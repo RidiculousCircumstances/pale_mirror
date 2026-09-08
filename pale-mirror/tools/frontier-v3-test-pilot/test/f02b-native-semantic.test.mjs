@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assertPrimaryEvidence, f02bNamespaces, hashJson, laneFor, mergeSemanticMatrix } from '../src/f02b-native-semantic.mjs';
+import { assertPrimaryEvidence, assertRecoveryCausalMilestones, f02bNamespaces, hashJson, laneFor, mergeSemanticMatrix } from '../src/f02b-native-semantic.mjs';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateScenario } from '../src/scenario.mjs';
 
 const sha = 'a'.repeat(40); const hash = 'b'.repeat(64);
 const expected = Object.freeze({ qualificationId: 'f02b-r1', repository: 'RidiculousCircumstances/pale_mirror', headSha: sha, workflowSha: sha,
@@ -34,7 +35,15 @@ function evidence(worker, index = Number(worker.at(-1))) {
       physicalIntentKinds: ['EXACT_ITEM_CONSUMPTION:CONFIRMED', 'PRODUCTION_TRANSFORMATION:CONFIRMED'], admissionAction: 3 } },
     families: { depot: { inputWheat: 64, outputBread: 64, terminalBread: 63, foodAvailable: 63, foodFulfilled: 0 },
       hive: { inputBiomass: 64, outputBiomass: 0, growthJobs: 0, addedOrgans: 1, spawnedBioforms: 1 } },
-    ...(history === 'graceful-product-recovery' ? { recovery: { mode: 'graceful', beforeEpoch: 1, afterEpoch: 2, splitAfterAction: 5 } } : {}) });
+    ...(history === 'graceful-product-recovery' ? { recovery: { mode: 'graceful', beforeEpoch: 1, afterEpoch: 2, splitAfterAction: 5, milestones: {
+      activeAdmission: { phase: 'before_restart', kind: 'reference_container', id: 'f02b', instant: 3300, taskKinds: ['GROW_HIVE_ORGANISM', 'PRODUCE_BREAD'],
+        schedules: [{ id: 'schedule:hive-growth' }, { id: 'schedule:produce-bread' }], orders: [{ reservationActive: true }] },
+      afterReacquire: { phase: 'after_restart', kind: 'reference_container', id: 'f02b', instant: 12500, taskKinds: ['GROW_HIVE_ORGANISM'] },
+      liveHivePending: { phase: 'after_restart', kind: 'hive', id: 'hive:frontier', instant: 12510, growthJobs: 1, addedOrgans: 0, spawnedBioforms: 0 },
+      depotReleased: { phase: 'after_restart', kind: 'container', id: 'container:1-depot', instant: 12520, custodyStatus: 'RELEASED', chunk: 'UNLOADED' },
+      hiveReleased: { phase: 'after_restart', kind: 'container', id: 'container:hive-east-store', instant: 12521, custodyStatus: 'RELEASED', chunk: 'UNLOADED' },
+      coldEffectConfirmed: { phase: 'after_restart', kind: 'hive', id: 'hive:frontier', instant: 14000, growthJobs: 0, addedOrgans: 1, spawnedBioforms: 1 }
+    } } } : {}) });
   const histories = lane === 'normal-never-visited' ? [normal('never-visited')]
     : lane === 'normal-visited-unloaded' ? [normal('visited-unloaded')]
       : lane === 'normal-zero-player-recovery' ? [normal('zero-player'), normal('graceful-product-recovery')] : undefined;
@@ -101,7 +110,7 @@ test('F0.2B primary receipts retain both sides of a graceful restart', async () 
   const runner = await readFile(resolve(project, 'tools/frontier-v3-test-pilot/src/run-f02b-native-semantic.mjs'), 'utf8');
   assert.match(runner, /beforeRestartManifest/);
   assert.match(runner, /beforeRestartSha256/);
-  assert.match(runner, /\[beforeRestart, manifest\]/);
+  assert.match(runner, /\[\[beforeRestart, 'before_restart'\], \[manifest, 'after_restart'\]\]/);
 });
 
 test('F0.2B conflict recovery uses only the declared same-world persistent-client path', async () => {
@@ -239,28 +248,56 @@ test('F0.2B graceful product recovery retains both family admissions and their a
   const beforeRestart = scenario.actions.slice(0, restart);
   assert.equal(beforeRestart.filter(action => action.type === 'visit' && action.dimension === 'pale_mirror:frontier_graybox').length, 2);
   assert.equal(beforeRestart.filter(action => action.type === 'wait_until_diagnostic' && action.expect?.custody?.status === 'ACQUIRED').length, 2);
-  assert.deepEqual(beforeRestart.at(-1), { type: 'inspect', view: 'reference_container', id: 'f02b' });
+  assert.equal(beforeRestart.at(-1)?.causalMilestone, 'recovery_active_admission');
   const activeAdmission = beforeRestart.findLastIndex(action => action.type === 'inspect'
     && action.view === 'reference_container' && action.id === 'f02b');
   assert.equal(restart, activeAdmission + 1,
     'the graceful boundary follows the read-only active-admission observation, rather than fabricating a pre-seeded reservation');
   assert.equal(scenario.actions[activeAdmission - 1]?.type, 'fast_forward_to_instant',
     'the retained admission observation follows its engine-owned due advance');
-  const recoveredDepot = scenario.actions.findIndex((action, index) => index >= restart && action.type === 'wait_until_diagnostic'
-    && action.id === 'container:1-depot' && action.expect?.custody?.status === 'ACQUIRED');
-  const liveFood = scenario.assertions.find(assertion => assertion.after === recoveredDepot + 5);
-  const releasedDepot = scenario.actions.findIndex((action, index) => index > recoveredDepot && action.type === 'wait_until_diagnostic'
-    && action.id === 'container:1-depot' && action.expect?.custody?.status === 'RELEASED');
-  const coldAdvance = scenario.actions.findIndex((action, index) => index > releasedDepot && action.type === 'fast_forward_to_instant'
-    && action.targetInstant === 14000);
-  const coldFood = scenario.assertions.find(assertion => assertion.after === coldAdvance + 4);
+  const milestone = name => scenario.actions.findIndex(action => action.causalMilestone === name);
+  const afterReacquire = milestone('recovery_after_reacquire');
+  const pendingHive = milestone('recovery_live_hive_pending');
+  const depotReleased = milestone('recovery_depot_released');
+  const hiveReleased = milestone('recovery_hive_released');
+  const coldEffect = milestone('recovery_cold_effect_confirmed');
+  const liveFood = scenario.assertions.find(assertion => assertion.after === afterReacquire + 3);
+  const coldFood = scenario.assertions.find(assertion => assertion.after === coldEffect + 4);
   const coldHive = scenario.assertions.find(assertion => assertion.view === 'hive' && assertion.id === 'hive:frontier');
   assert.equal(liveFood?.expect.food.available, 64,
     'a recovered live custodian excludes the competing COLD birth permit');
+  assert.ok(afterReacquire >= restart && pendingHive > afterReacquire && depotReleased > pendingHive && hiveReleased > pendingHive && coldEffect > hiveReleased,
+    'named milestones retain the active admission, recovery, per-container release and released-COLD terminal order without binding to an ordinal');
+  assert.equal(scenario.actions[coldEffect]?.type, 'wait_until_diagnostic',
+    'released COLD completion is a domain fact, not a fabricated absolute-time request');
   assert.equal(coldFood?.expect.food.available, 63,
     'the same released, safely unloaded scope admits COLD without waiting for another visit');
   assert.equal(coldHive?.after, scenario.actions.length,
-    'the hive terminal effect is asserted only after its released COLD advance, not while live custody still owns it');
+    'the hive terminal effect is asserted only after its retained released-COLD fact');
+});
+
+test('F0.2B recovery causal oracle fails closed for missing, stale, reordered and wrong-subject facts', () => {
+  const milestones = evidence('worker-2').terminal.histories.find(value => value.history === 'graceful-product-recovery').recovery.milestones;
+  assert.doesNotThrow(() => assertRecoveryCausalMilestones(milestones));
+  const missing = structuredClone(milestones); delete missing.activeAdmission;
+  assert.throws(() => assertRecoveryCausalMilestones(missing), /missing causal milestone/);
+  const stale = structuredClone(milestones); stale.afterReacquire.instant = 3299;
+  assert.throws(() => assertRecoveryCausalMilestones(stale), /stale or wrong-subject/);
+  const reordered = structuredClone(milestones); reordered.hiveReleased.instant = 12509;
+  assert.throws(() => assertRecoveryCausalMilestones(reordered), /reordered or wrong-subject/);
+  const wrongSubject = structuredClone(milestones); wrongSubject.coldEffectConfirmed.id = 'hive:other';
+  assert.throws(() => assertRecoveryCausalMilestones(wrongSubject), /confirmed released-COLD/);
+});
+
+test('F0.2B recovery semantic milestones remain stable when an unrelated evidence action is inserted', async () => {
+  const project = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+  const scenario = JSON.parse(await readFile(resolve(project, 'tools/frontier-v3-test-pilot/scenarios/disposable-f02b-normal-product-recovery.json'), 'utf8'));
+  const before = scenario.actions.filter(action => action.causalMilestone).map(action => action.causalMilestone);
+  const inserted = structuredClone(scenario);
+  inserted.actions.splice(12, 0, { type: 'inspect', view: 'summary', id: '' });
+  validateScenario(inserted);
+  assert.deepEqual(inserted.actions.filter(action => action.causalMilestone).map(action => action.causalMilestone), before,
+    'a transport-only action insertion cannot rebind the retained causal facts to another semantic milestone');
 });
 
 test('F0.2B foreign-container lane observes the ordinary break before placing foreign evidence', async () => {
