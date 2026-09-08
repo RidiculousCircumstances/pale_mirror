@@ -222,7 +222,53 @@ function assertNormalHistory(history) {
     }
   } else if (history.history === 'graceful-product-recovery') {
     if (history.recovery?.mode !== 'graceful' || admission.targetVisitsBeforeDue < 1 || !history.recovery.beforeEpoch || !history.recovery.afterEpoch) throw new Error('F0.2B product recovery lacks a fenced custody boundary');
+    assertRecoveryCausalMilestones(history.recovery.milestones);
   } else throw new Error('F0.2B normal history is unknown');
+}
+
+/**
+ * The recovery oracle consumes named read-only facts rather than scenario ordinals.  Each fact
+ * is tied to its exact canonical subject and instant; a transient cleared request, a later
+ * unrelated hive state, or a reordered receipt cannot satisfy this predicate.
+ */
+export function assertRecoveryCausalMilestones(milestones) {
+  const required = ['activeAdmission', 'afterReacquire', 'liveHivePending', 'depotReleased', 'hiveReleased', 'coldEffectConfirmed'];
+  if (!milestones || typeof milestones !== 'object' || required.some(key => !milestones[key])) {
+    throw new Error('F0.2B product recovery has missing causal milestone evidence');
+  }
+  const active = milestones.activeAdmission;
+  if (active.phase !== 'before_restart' || active.kind !== 'reference_container' || active.id !== 'f02b'
+      || !Number.isSafeInteger(active.instant) || !active.taskKinds?.includes('PRODUCE_BREAD') || !active.taskKinds?.includes('GROW_HIVE_ORGANISM')
+      || !Array.isArray(active.schedules) || active.schedules.length < 2 || !Array.isArray(active.orders)
+      || !active.orders.some(order => order.reservationActive === true)) {
+    throw new Error('F0.2B product recovery lacks retained active-admission evidence');
+  }
+  const after = milestones.afterReacquire;
+  if (after.phase !== 'after_restart' || after.kind !== 'reference_container' || after.id !== 'f02b'
+      || !Number.isSafeInteger(after.instant) || after.instant < active.instant
+      || !after.taskKinds?.includes('GROW_HIVE_ORGANISM')) {
+    throw new Error('F0.2B product recovery has stale or wrong-subject reacquire evidence');
+  }
+  const pending = milestones.liveHivePending;
+  if (pending.phase !== 'after_restart' || pending.kind !== 'hive' || pending.id !== 'hive:frontier'
+      || !Number.isSafeInteger(pending.instant) || pending.instant < after.instant || pending.growthJobs < 1) {
+    throw new Error('F0.2B product recovery lacks an in-flight hive boundary');
+  }
+  for (const [key, id] of [['depotReleased', 'container:1-depot'], ['hiveReleased', 'container:hive-east-store']]) {
+    const released = milestones[key];
+    if (released.phase !== 'after_restart' || released.kind !== 'container' || released.id !== id
+        || !Number.isSafeInteger(released.instant) || released.instant < pending.instant
+        || released.custodyStatus !== 'RELEASED' || released.chunk !== 'UNLOADED') {
+      throw new Error('F0.2B product recovery has reordered or wrong-subject release evidence');
+    }
+  }
+  const terminal = milestones.coldEffectConfirmed;
+  if (terminal.phase !== 'after_restart' || terminal.kind !== 'hive' || terminal.id !== 'hive:frontier'
+      || !Number.isSafeInteger(terminal.instant) || terminal.instant < milestones.hiveReleased.instant
+      || terminal.growthJobs !== 0 || terminal.addedOrgans !== 1 || terminal.spawnedBioforms !== 1) {
+    throw new Error('F0.2B product recovery lacks confirmed released-COLD hive evidence');
+  }
+  return milestones;
 }
 
 function assertHistoryComparator(checked) {
