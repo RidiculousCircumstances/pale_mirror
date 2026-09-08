@@ -105,7 +105,8 @@ function terminalFacts(manifests, assignedLane) {
 function normalHistory(scenario, declaration, manifest, beforeRestart) {
   if (manifest?.status !== 'ok' || manifest.initialCanonicalHold !== true || !Array.isArray(manifest.diagnostics) || !Array.isArray(manifest.actions)) throw new Error('F0.2B normal scenario has no complete receipt');
   const profile = declaration?.server?.profile;
-  const diagnostics = [beforeRestart, manifest].flatMap(receipt => Array.isArray(receipt?.diagnostics) ? receipt.diagnostics : [])
+  const diagnostics = [[beforeRestart, 'before_restart'], [manifest, 'after_restart']]
+    .flatMap(([receipt, phase]) => Array.isArray(receipt?.diagnostics) ? receipt.diagnostics.map(entry => ({ ...entry, phase })) : [])
     .map(entry => ({ ...entry, actionStep: entry.actionStep ?? entry.observed?.actionStep ?? null, value: diagnosticValue(entry) }));
   const values = diagnostics.map(entry => ({ ...entry.value, actionStep: entry.actionStep })).filter(value => value?.status === 'ok');
   const at = (kind, id) => values.filter(value => value.kind === kind && value.id === id);
@@ -189,9 +190,49 @@ function normalHistory(scenario, declaration, manifest, beforeRestart) {
   if (history === 'graceful-product-recovery') {
     const before = beforeRestart?.diagnostics?.map(diagnosticValue).filter(value => value?.kind === 'container' && value.id === 'container:1-depot').at(-1);
     result.recovery = { mode: manifest.recovery?.mode, beforeEpoch: before?.custody?.epoch ?? null, afterEpoch: depot.custody?.epoch ?? null,
-      splitAfterAction: manifest.recovery?.splitAfterAction ?? null };
+      splitAfterAction: manifest.recovery?.splitAfterAction ?? null, milestones: recoveryMilestones(diagnostics) };
   }
   return result;
+}
+
+function recoveryMilestones(diagnostics) {
+  const byName = new Map();
+  for (const entry of diagnostics) {
+    const value = entry.value;
+    const name = value?.pilotCausalMilestone;
+    if (!name) continue;
+    byName.set(name, { phase: entry.phase, value });
+  }
+  const reference = name => {
+    const entry = byName.get(name); const value = entry?.value;
+    return entry && { phase: entry.phase, kind: value.kind, id: value.id, instant: value.instant,
+      actionStep: value.pilotActionStep,
+      tasks: (value.tasks ?? []).map(task => ({ id: task.id, kind: task.kind, status: task.status })).sort(compareJson),
+      taskKinds: [...new Set((value.tasks ?? []).map(task => task.kind))].sort(),
+      schedules: (value.schedules ?? []).map(schedule => ({ id: schedule.id, subject: schedule.subject, kind: schedule.kind, dueAt: schedule.dueAt, weight: schedule.weight })).sort(compareJson),
+      orders: (value.orders ?? []).map(order => ({ task: order.task, job: order.job, reservation: order.reservation, reservationActive: order.reservationActive, status: order.status })).sort(compareJson) };
+  };
+  const hive = name => {
+    const entry = byName.get(name); const value = entry?.value;
+    return entry && { phase: entry.phase, kind: value.kind, id: value.id, instant: value.instant,
+      growthJobs: value.growthJobs, addedOrgans: value.addedOrgans, spawnedBioforms: value.spawnedBioforms };
+  };
+  const released = name => {
+    const entry = byName.get(name); const value = entry?.value;
+    return entry && { phase: entry.phase, kind: value.kind, id: value.id, instant: value.instant,
+      custodyStatus: value.custody?.status, chunk: value.physicalSocket?.chunk };
+  };
+  const custody = name => {
+    const entry = byName.get(name); const value = entry?.value;
+    return entry && { phase: entry.phase, kind: value.kind, id: value.id, instant: value.instant,
+      actionStep: value.pilotActionStep, custodyStatus: value.custody?.status, custodyEpoch: value.custody?.epoch,
+      replicaRevision: value.replica?.revision, replicaFingerprint: value.replica?.fingerprint };
+  };
+  return { activeAdmission: reference('recovery_active_admission'), afterReacquire: reference('recovery_after_reacquire'),
+    activeDepotCustody: custody('recovery_active_depot_custody'), hydratedInflight: reference('recovery_hydrated_inflight'),
+    hydratedDepotCustody: custody('recovery_hydrated_depot_custody'), terminalProduct: reference('recovery_terminal_product'),
+    liveHivePending: hive('recovery_live_hive_pending'), depotReleased: released('recovery_depot_released'),
+    hiveReleased: released('recovery_hive_released'), coldEffectConfirmed: hive('recovery_cold_effect_confirmed') };
 }
 
 function referenceCausality(observations) {
