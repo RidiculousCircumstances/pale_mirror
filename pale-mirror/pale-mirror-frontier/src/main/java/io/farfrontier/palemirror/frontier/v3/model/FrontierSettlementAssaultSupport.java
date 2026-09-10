@@ -26,7 +26,8 @@ final class FrontierSettlementAssaultSupport {
                 throw new IllegalArgumentException("settlement assault must retain the observed canonical hive and settlement anchor");
             }
             boolean active = assault.status() != SettlementAssaultStatus.RESOLVED;
-            if (active && !activeSettlements.add(settlement.id())) {
+            boolean targetAdmissionActive = active && assault.status() != SettlementAssaultStatus.UNKNOWN_AFTER_RESTART;
+            if (targetAdmissionActive && !activeSettlements.add(settlement.id())) {
                 throw new IllegalArgumentException("only one active assault may target one settlement");
             }
             for (SettlementAssaultAttacker attacker : assault.attackers()) {

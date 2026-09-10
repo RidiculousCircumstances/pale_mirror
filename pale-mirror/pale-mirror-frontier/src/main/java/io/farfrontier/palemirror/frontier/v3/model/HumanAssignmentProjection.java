@@ -39,7 +39,11 @@ public record HumanAssignmentProjection(Map<SubjectId, HumanAssignment> assignme
                 .filter(RoutePatrol::active)
                 .forEach(patrol -> patrol.memberIds().forEach(member -> claim(values, member, HumanAssignmentKind.ROUTE_PATROL, patrol.taskId())));
         state.strategicPlans().settlementAssaults().values().stream().sorted(Comparator.comparing(SettlementAssault::id))
-                .filter(assault -> assault.status() != SettlementAssaultStatus.RESOLVED)
+                // Recovery-unknown work remains an exact scene-admission authority, but cannot
+                // create a second human job claim while the inspector decides whether its old
+                // lease survived. The retained roster is still checked by COLD admission.
+                .filter(assault -> assault.status() != SettlementAssaultStatus.RESOLVED
+                        && assault.status() != SettlementAssaultStatus.UNKNOWN_AFTER_RESTART)
                 .forEach(assault -> assault.defenderIds().forEach(id -> claim(values, id, HumanAssignmentKind.SETTLEMENT_DEFENCE, assault.id())));
         state.routeConstructions().values().stream().sorted(Comparator.comparing(RouteConstruction::id))
                 .filter(project -> project.status() != RouteConstructionStatus.CONFLICT)

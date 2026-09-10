@@ -318,7 +318,7 @@ class HiveSettlementAssaultProcessTest {
         assertEquals(state, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state)));
     }
 
-    @Test void coldProgressUsesTheBoundedDurableAssaultOwnerSetBeforeTheSelectorCompilesItsProvider() {
+    @Test void coldProgressDefersProviderDerivationToTheRegisteredSelectorAndHonorsAnUnadmissibleForeignDefenderOwner() {
         Fixture fixture = fixture(true);
         FrontierWorldState state = fixture.state();
         for (Bioform bioform : state.bootstrap().hive().bioforms().stream()
@@ -331,24 +331,47 @@ class HiveSettlementAssaultProcessTest {
         state = StrategicObjectiveProcess.reduceTaskTransition(state, fixture.hive(), (StrategicTaskTransition) start.getFirst().payload());
         state = HiveSettlementAssaultProcess.reduceStarted(state, fixture.hive(), (SettlementAssaultStarted) start.get(1).payload());
         ScheduledAction next = scheduled(start, "frontier.settlement_assault.progress");
-        ScheduledAction terminal = null;
+        SettlementAssault current = state.strategicPlans().settlementAssaults().get(next.subject());
+        java.util.concurrent.atomic.AtomicInteger providerDerivations = new java.util.concurrent.atomic.AtomicInteger();
+        FrontierSceneAdmission.ProviderCompiler countedProvider = candidateState -> {
+            providerDerivations.incrementAndGet();
+            return FrontierSceneAdmission.providerCompiler().compile(candidateState);
+        };
 
-        for (int step = 0; step < 256; step++) {
-            List<ProposedEvent> events = HiveSettlementAssaultProcess.planProgress(state, next);
-            for (ProposedEvent event : events) {
-                if (event.payload() instanceof SettlementAssaultAttackerAdvanced advanced) state = HiveSettlementAssaultProcess.reduceAdvanced(state, fixture.hive(), advanced);
-                if (event.payload() instanceof SettlementAssaultTransition transition) state = HiveSettlementAssaultProcess.reduceTransition(state, fixture.hive(), transition);
-            }
-            terminal = events.stream().map(ProposedEvent::payload).filter(ScheduleEffect.Created.class::isInstance)
-                    .map(ScheduleEffect.Created.class::cast).map(ScheduleEffect.Created::action).findFirst().orElseThrow();
-            if (state.strategicPlans().settlementAssaults().get(next.subject()).status() == SettlementAssaultStatus.COLD_COMBAT) break;
-            next = terminal;
-        }
+        List<ProposedEvent> ordinaryProgress = HiveSettlementAssaultProcess.planProgress(state, next);
+        assertInstanceOf(SettlementAssaultAttackerAdvanced.class, ordinaryProgress.getFirst().payload(),
+                "the real COLD process advances its retained attacker before any scene selection");
+        assertEquals(0, providerDerivations.get(), "COLD eligibility cannot derive a physical battlefield before the selector boundary");
+        FrontierSceneAdmission.ReservationAdmission selector = FrontierSceneAdmission.reservationAdmission(state, countedProvider);
+        assertEquals(1, providerDerivations.get(), "the registered selector owns one provider derivation for this immutable state");
+        assertTrue(selector.reserves(current.attackerIds().getFirst()), "the selector retains the exact canonical attacker");
 
-        SettlementAssault assault = state.strategicPlans().settlementAssaults().values().stream().findFirst().orElseThrow();
-        assertEquals(SettlementAssaultStatus.COLD_COMBAT, assault.status());
-        assertEquals(1, state.strategicPlans().settlementAssaults().size(), "the COLD driver reads its one bounded durable owner");
-        assertEquals("frontier.settlement_assault.combat", terminal.kind(), "COLD progress preserves the ordinary registered combat owner");
+        SubjectId otherAttacker = state.bootstrap().hive().bioforms().stream().map(Bioform::id)
+                .filter(id -> !current.attackerIds().contains(id)).findFirst().orElseThrow();
+        StrategicObjective otherObjective = new StrategicObjective(new SubjectId("objective:assault-foreign-defender"), fixture.hive(),
+                StrategicObjectiveKind.HIVE_ASSAULT_SETTLEMENT, Optional.empty(), 2, StrategicObjectiveStatus.COMPLETED);
+        StrategicTask otherTask = new StrategicTask(new SubjectId("task:assault-foreign-defender"), otherObjective.id(), fixture.hive(),
+                StrategicTaskKind.ASSAULT_SETTLEMENT, Optional.empty(), List.of(StrategicTaskRequirement.AVAILABLE_HIVE_GUARD,
+                StrategicTaskRequirement.AVAILABLE_HIVE_BOMBER), List.of(), StrategicTaskStatus.COMPLETED);
+        SettlementAssault other = new SettlementAssault(new SubjectId("assault:foreign-defender"), otherTask.id(), fixture.hive(), fixture.sighting(), otherAttacker,
+                List.of(new SettlementAssaultAttacker(otherAttacker, current.attackers().getFirst().route(), 0)),
+                List.of(current.defenderIds().getFirst()), SettlementAssaultStatus.UNKNOWN_AFTER_RESTART, 0, Optional.empty());
+        java.util.Map<SubjectId, StrategicObjective> objectives = new java.util.LinkedHashMap<>(state.strategicPlans().objectives());
+        java.util.Map<SubjectId, StrategicTask> tasks = new java.util.LinkedHashMap<>(state.strategicPlans().tasks());
+        java.util.Map<SubjectId, SettlementAssault> assaults = new java.util.LinkedHashMap<>(state.strategicPlans().settlementAssaults());
+        objectives.put(otherObjective.id(), otherObjective); tasks.put(otherTask.id(), otherTask); assaults.put(other.id(), other);
+        StrategicPlanState plans = new StrategicPlanState(objectives, tasks, state.strategicPlans().routePatrols(), state.strategicPlans().routeEngagements(),
+                state.strategicPlans().infectionKnowledge(), state.strategicPlans().hiveOperationKnowledge(), state.strategicPlans().hiveTerritoryKnowledge(),
+                state.strategicPlans().hiveSettlementKnowledge(), state.strategicPlans().hiveDoctrine(), assaults);
+        FrontierWorldState contested = state.withStrategicPlans(plans);
+
+        assertTrue(FrontierSettlementAssaultBattlefield.candidate(contested, other).isEmpty(),
+                "the foreign defender owner has no currently admissible physical scene candidate");
+        List<ProposedEvent> blocked = HiveSettlementAssaultProcess.planProgress(contested, next);
+        ScheduledAction deferred = scheduled(blocked, "frontier.settlement_assault.progress");
+        assertEquals(1, blocked.size(), "the current process defers rather than moving an exactly foreign-owned defender");
+        assertEquals(next.subject(), deferred.subject());
+        assertEquals(next.dueAt().ticks() + contested.bootstrap().ruleset().cadence().hiveSettlementAssaultStepInterval(), deferred.dueAt().ticks());
     }
 
     @Test void hotAndColdAssaultViewsDeriveOneExactStrikeCauseWithoutModeSpecificAliases() {

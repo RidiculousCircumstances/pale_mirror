@@ -183,8 +183,15 @@ public final class StrategicPlanState {
                     || !task.ownerId().equals(assault.hiveId())) {
                 throw new IllegalArgumentException("settlement assault must retain one hive assault task");
             }
-            if (assault.status() != SettlementAssaultStatus.RESOLVED
-                    && (!activeAssaultTargets.add(assault.settlementId()) || !activeAssaultAttackers.addAll(assault.attackerIds()))) {
+            // Restart-unknown work retains its exact actors as an authority, but it cannot
+            // permanently occupy a fresh target's normal single-assault admission slot.  The
+            // progressing assault still observes that retained roster through scene admission
+            // until recovery settles the unknown record.
+            boolean targetAdmissionActive = assault.status() != SettlementAssaultStatus.RESOLVED
+                    && assault.status() != SettlementAssaultStatus.UNKNOWN_AFTER_RESTART;
+            boolean actorAuthorityActive = assault.status() != SettlementAssaultStatus.RESOLVED;
+            if ((targetAdmissionActive && !activeAssaultTargets.add(assault.settlementId()))
+                    || (actorAuthorityActive && !activeAssaultAttackers.addAll(assault.attackerIds()))) {
                 throw new IllegalArgumentException("active settlement assaults cannot share a target or attacker");
             }
         });
