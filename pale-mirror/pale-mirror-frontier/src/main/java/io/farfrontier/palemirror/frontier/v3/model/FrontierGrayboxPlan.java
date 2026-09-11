@@ -68,6 +68,31 @@ public final class FrontierGrayboxPlan {
     public Map<InfectionCell, FixedRatio> infection() { return infection; }
 
     /**
+     * Resolves the current physical-provider cells at an already bounded set of positions.
+     *
+     * <p>This is deliberately not a partial desired projection and does not retain any state:
+     * the caller supplies its exact positions again for every immutable canonical revision.
+     * It applies the same owner precedence, structure conditions, route topology, worksite
+     * staging and physical-loss mask as {@link #compile(FrontierWorldState)}, but never expands
+     * the complete route footprint merely to answer local admission eligibility.</p>
+     */
+    static Map<BlockPosition, GrayboxCell> currentCellsAt(FrontierWorldState state, Set<BlockPosition> positions) {
+        Objects.requireNonNull(state, "provider state"); Objects.requireNonNull(positions, "provider positions");
+        if (positions.isEmpty()) return Map.of();
+        Set<BlockPosition> requested = Set.copyOf(positions);
+        Map<BlockPosition, GrayboxCell> cells = new LinkedHashMap<>();
+        state.bootstrap().settlements().forEach(settlement -> settlement.structures().forEach(structure ->
+                addStructureAt(cells, requested, state.bootstrap().terrain(), structure, state.structureConditions().get(structure.id()))));
+        state.bootstrap().hive().organs().forEach(organ -> addOrganAt(cells, requested, state.bootstrap().terrain(), organ));
+        state.hiveColony().addedOrgans().values().forEach(organ -> addOrganAt(cells, requested, state.bootstrap().terrain(), organ));
+        addOccupiedCocoonsAt(cells, requested, state.bootstrap(), state.hiveColony());
+        addRoutesAt(cells, requested, state.bootstrap(), state.routeTopology());
+        addActiveWorksiteStagingAt(cells, requested, state);
+        state.physicalDeltas().keySet().forEach(cells::remove);
+        return Map.copyOf(cells);
+    }
+
+    /**
      * Exact immutable inputs for the static structural baseline, deliberately excluding moving
      * actors, inventory, active operations, infection and individual physical losses. Those
      * domains have independent executors (or, for loss, a per-cell canonical mask) and must not
@@ -366,6 +391,14 @@ public final class FrontierGrayboxPlan {
         });
     }
 
+    private static void addStructureAt(Map<BlockPosition, GrayboxCell> cells, Set<BlockPosition> requested,
+                                       TerrainSurfacePlan terrain, SettlementStructure structure, StructureCondition condition) {
+        visitStructureCells(terrain, structure, condition, (position, part) -> {
+            if (requested.contains(position)) add(cells, position, structure.id(), structureMaterial(structure.kind(), part), part);
+            return false;
+        });
+    }
+
     /**
      * Graybox stations stay simple colour-coded floor cubes. They are not an item container or
      * a second production authority: the retained service port and ProductionJob own both facts.
@@ -447,6 +480,32 @@ public final class FrontierGrayboxPlan {
         addOrgan(cells, organ, material);
     }
 
+    private static void addOrganAt(Map<BlockPosition, GrayboxCell> cells, Set<BlockPosition> requested,
+                                   TerrainSurfacePlan terrain, HiveOrgan organ) {
+        GrayboxMaterial material = organMaterial(organ);
+        for (BlockPosition root : HiveOrganSupportPlan.foundationCells(terrain, organ)) {
+            if (requested.contains(root)) add(cells, root, organ.id(), material, GrayboxSemanticPart.FOUNDATION);
+        }
+        if (organ.kind() == HiveOrganKind.HIBERNACULUM) {
+            for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) {
+                BlockPosition position = organ.anchor().offset(x, 0, z);
+                if (requested.contains(position)) add(cells, position, organ.id(), material, GrayboxSemanticPart.HIVE_TISSUE);
+            }
+            return;
+        }
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) for (int y = 0; y <= 3; y++) {
+            boolean ganglionThroat = organ.kind() == HiveOrganKind.GANGLION && y > 0 && y < 3
+                    && (Math.abs(x) == 2 && z == 0 || Math.abs(z) == 2 && x == 0);
+            if (!ganglionThroat && (y == 3 || Math.abs(x) == 2 || Math.abs(z) == 2)) {
+                BlockPosition position = organ.anchor().offset(x, y, z);
+                if (requested.contains(position)) add(cells, position, organ.id(), material, GrayboxSemanticPart.HIVE_TISSUE);
+            }
+        }
+        if (organ.containerId().isPresent() && requested.contains(organ.anchor())) {
+            add(cells, organ.anchor(), organ.id(), material, GrayboxSemanticPart.HIVE_TISSUE);
+        }
+    }
+
     private static void addOrgan(Map<BlockPosition, GrayboxCell> cells, HiveOrgan organ) {
         addOrgan(cells, organ, organMaterial(organ));
     }
@@ -500,6 +559,19 @@ public final class FrontierGrayboxPlan {
                 });
     }
 
+    private static void addOccupiedCocoonsAt(Map<BlockPosition, GrayboxCell> cells, Set<BlockPosition> requested,
+                                             FrontierBootstrap bootstrap, HiveColony colony) {
+        colony.bioformLifecycles().entrySet().stream().filter(entry -> entry.getValue().phase().occupiesCocoon()
+                        || entry.getValue().phase() == BioformLifecyclePhase.WAKING)
+                .sorted(Map.Entry.comparingByKey()).forEach(entry -> {
+                    HiveCocoonSlot slot = entry.getValue().homeSlot().orElseThrow();
+                    BlockPosition position = HiveCocoonPlan.cocoonCell(findHiveOrgan(bootstrap, colony, slot.hibernaculumId()), slot);
+                    if (requested.contains(position)) {
+                        add(cells, position, entry.getKey(), GrayboxMaterial.HIVE_COCOON, GrayboxSemanticPart.COCOON);
+                    }
+                });
+    }
+
     private static HiveOrgan findHiveOrgan(FrontierBootstrap bootstrap, HiveColony colony, SubjectId id) {
         return java.util.stream.Stream.concat(bootstrap.hive().organs().stream(), colony.addedOrgans().values().stream())
                 .filter(organ -> organ.id().equals(id)).findFirst().orElseThrow(() -> new IllegalArgumentException("unknown hive organ: " + id.value()));
@@ -549,9 +621,62 @@ public final class FrontierGrayboxPlan {
         }
     }
 
+    private static void addRoutesAt(Map<BlockPosition, GrayboxCell> cells, Set<BlockPosition> requested,
+                                    FrontierBootstrap bootstrap, RouteTopology topology) {
+        for (BlockPosition position : requested) {
+            if (FrontierRouteNetwork.isFoundationCell(bootstrap, topology, position) && !cells.containsKey(position)) {
+                add(cells, position, FrontierRouteNetwork.OWNER, GrayboxMaterial.ROUTE_FOUNDATION, GrayboxSemanticPart.ROUTE_FOUNDATION);
+            }
+        }
+        for (Settlement settlement : bootstrap.settlements()) {
+            SettlementResidentIngressPlan.Plan ingress = SettlementResidentIngressPlan.compile(bootstrap.bounds(), bootstrap.terrain(), settlement,
+                    bootstrap.ruleset().facilityCapacity().intactHousingBeds());
+            for (BlockPosition foundation : ingress.foundationCells()) {
+                if (requested.contains(foundation) && !cells.containsKey(foundation)) {
+                    add(cells, foundation, settlement.id(), GrayboxMaterial.ROUTE_FOUNDATION, GrayboxSemanticPart.FOUNDATION);
+                }
+            }
+            for (BlockPosition foundation : SettlementLocalCirculation.foundationCells(bootstrap.terrain(), settlement)) {
+                if (requested.contains(foundation) && !cells.containsKey(foundation)) {
+                    add(cells, foundation, settlement.id(), GrayboxMaterial.ROUTE_FOUNDATION, GrayboxSemanticPart.FOUNDATION);
+                }
+            }
+        }
+        for (BlockPosition position : requested) {
+            if (!FrontierRouteNetwork.isSurfaceCell(bootstrap, topology, position)) continue;
+            GrayboxCell existing = cells.get(position);
+            if (existing != null && existing.semanticPart() == GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE) continue;
+            add(cells, position, FrontierRouteNetwork.OWNER, GrayboxMaterial.ROUTE, GrayboxSemanticPart.ROUTE_SURFACE);
+        }
+        for (Settlement settlement : bootstrap.settlements()) {
+            SettlementResidentIngressPlan.Plan ingress = SettlementResidentIngressPlan.compile(bootstrap.bounds(), bootstrap.terrain(), settlement,
+                    bootstrap.ruleset().facilityCapacity().intactHousingBeds());
+            for (SurfaceAnchor surface : ingress.ownedSurfaces()) {
+                BlockPosition position = surface.support();
+                if (requested.contains(position) && !cells.containsKey(position)) {
+                    add(cells, position, settlement.id(), GrayboxMaterial.ROUTE, GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE);
+                }
+            }
+            for (BlockPosition surface : SettlementLocalCirculation.surfaceCells(settlement)) {
+                if (requested.contains(surface) && !cells.containsKey(surface)) {
+                    add(cells, surface, settlement.id(), GrayboxMaterial.ROUTE, GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE);
+                }
+            }
+        }
+    }
+
     private static void addActiveWorksiteStaging(Map<BlockPosition, GrayboxCell> cells, FrontierWorldState state) {
         activeWorksiteStaging(state).forEach((projectId, positions) -> positions.forEach(position ->
                 add(cells, position, projectId, GrayboxMaterial.WORKSITE, GrayboxSemanticPart.WORKSITE_STAGING)));
+    }
+
+    private static void addActiveWorksiteStagingAt(Map<BlockPosition, GrayboxCell> cells, Set<BlockPosition> requested,
+                                                   FrontierWorldState state) {
+        activeWorksiteStaging(state).forEach((projectId, positions) -> positions.forEach(position -> {
+            if (requested.contains(position)) {
+                add(cells, position, projectId, GrayboxMaterial.WORKSITE, GrayboxSemanticPart.WORKSITE_STAGING);
+            }
+        }));
     }
 
     private static Map<SubjectId, java.util.List<BlockPosition>> activeWorksiteStaging(FrontierWorldState state) {

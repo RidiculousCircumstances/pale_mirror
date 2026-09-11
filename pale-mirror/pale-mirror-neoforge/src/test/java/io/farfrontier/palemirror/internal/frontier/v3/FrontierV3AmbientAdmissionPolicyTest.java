@@ -93,6 +93,7 @@ class FrontierV3AmbientAdmissionPolicyTest {
             AtomicInteger replacementDerivations = new AtomicInteger();
             AtomicInteger beforeProviders = new AtomicInteger();
             AtomicInteger replacementProviders = new AtomicInteger();
+            List<FrontierSettlementAssaultBattlefield.ProviderView> providerViews = new ArrayList<>();
             FrontierSceneAdmission.ProviderCompiler realProvider = FrontierSceneAdmission.providerCompiler();
             FrontierV3AmbientAdmissionPolicy.AdmissionDeriver countedDeriver = state -> {
                 derivations.incrementAndGet();
@@ -102,7 +103,9 @@ class FrontierV3AmbientAdmissionPolicyTest {
                     providers.incrementAndGet();
                     if (providerState == originalState) beforeProviders.incrementAndGet();
                     if (providerState == replacementState.get()) replacementProviders.incrementAndGet();
-                    return realProvider.compile(providerState);
+                    FrontierSettlementAssaultBattlefield.ProviderView view = realProvider.compile(providerState);
+                    providerViews.add(view);
+                    return view;
                 });
             };
             FrontierV3AmbientAdmissionPolicy.Session policy = FrontierV3AmbientAdmissionPolicy.begin(originalState, countedDeriver);
@@ -145,6 +148,9 @@ class FrontierV3AmbientAdmissionPolicyTest {
             assertEquals(1, replacementDerivations.get());
             assertEquals(1, beforeProviders.get());
             assertEquals(1, replacementProviders.get());
+            assertEquals(2, providerViews.size(), "the production reservation path must derive one bounded provider view per state segment");
+            assertTrue(providerViews.stream().allMatch(view -> view.retainedCellCount() <= view.requestedCellCount()),
+                    "fault control: a restored full-world provider compilation exceeds its exact support/headroom work set");
             FrontierSceneAdmission.ReservationAdmission replacement = decisions.get(2).admission();
             assertFalse(replacement.settlementAssaultCandidates().stream().anyMatch(candidate -> candidate.assaultId().equals(firstAssault.id())),
                     "a later actor decision must use the changed state contents, not a stale reservation view");

@@ -23,7 +23,11 @@ public final class FrontierSettlementAssaultBattlefield {
         }
         Set<BlockPosition> structureCells = FrontierSettlementActorSlots.intactStructureOccupancy(state.bootstrap().terrain(), settlement.structures());
         long settlementEnvelopeSquared = residentEnvelopeSquared(state, settlement);
-        Map<BlockPosition, GrayboxCell> providerCells = FrontierGrayboxPlan.compile(state).cells();
+        List<BlockPosition> declaredFloors = declaredProviderFloors(state, settlement);
+        Set<BlockPosition> providerPositions = new LinkedHashSet<>(declaredFloors);
+        defenderIds.stream().map(state.actorLocations()::get).filter(java.util.Objects::nonNull)
+                .map(location -> location.supportingSurface().support()).forEach(providerPositions::add);
+        Map<BlockPosition, GrayboxCell> providerCells = providerView(state, providerPositions).cells();
         Set<BlockPosition> occupied = new LinkedHashSet<>();
         for (SubjectId defender : defenderIds) {
             ActorLocation location = state.actorLocations().get(defender);
@@ -34,8 +38,9 @@ public final class FrontierSettlementAssaultBattlefield {
                 return Optional.empty();
             }
         }
-        List<BlockPosition> choices = declaredProviderFloors(state, settlement).stream()
+        List<BlockPosition> choices = declaredFloors.stream()
                 .filter(position -> localClearFloor(state.bootstrap().bounds(), settlement.anchor(), settlementEnvelopeSquared, structureCells, position))
+                .filter(position -> serviceableFloor(providerCells, position))
                 .filter(position -> !occupied.contains(position)).limit(attackerCount).toList();
         return choices.size() == attackerCount ? Optional.of(choices) : Optional.empty();
     }
@@ -45,7 +50,28 @@ public final class FrontierSettlementAssaultBattlefield {
     }
 
     static ProviderView providerView(FrontierWorldState state) {
-        return new ProviderView(FrontierGrayboxPlan.compile(state).cells());
+        Set<BlockPosition> positions = new LinkedHashSet<>();
+        state.strategicPlans().settlementAssaults().values().stream()
+                .filter(assault -> assault.status() == SettlementAssaultStatus.WAITING_FOR_BATTLE
+                        || assault.status() == SettlementAssaultStatus.COLD_COMBAT)
+                .forEach(assault -> assault.attackerIds().stream().map(state.actorLocations()::get)
+                        .filter(java.util.Objects::nonNull).map(location -> location.supportingSurface().support()).forEach(positions::add));
+        state.strategicPlans().settlementAssaults().values().stream()
+                .filter(assault -> assault.status() == SettlementAssaultStatus.WAITING_FOR_BATTLE
+                        || assault.status() == SettlementAssaultStatus.COLD_COMBAT)
+                .forEach(assault -> assault.defenderIds().stream().map(state.actorLocations()::get)
+                        .filter(java.util.Objects::nonNull).map(location -> location.supportingSurface().support()).forEach(positions::add));
+        return providerView(state, positions);
+    }
+
+    private static ProviderView providerView(FrontierWorldState state, Set<BlockPosition> supports) {
+        Set<BlockPosition> positions = new LinkedHashSet<>();
+        supports.forEach(support -> {
+            positions.add(support);
+            positions.add(support.offset(0, 1, 0));
+            positions.add(support.offset(0, 2, 0));
+        });
+        return new ProviderView(FrontierGrayboxPlan.currentCellsAt(state, positions), positions.size());
     }
 
     static Optional<SettlementAssaultSceneCandidate> candidate(FrontierWorldState state, SettlementAssault assault,
@@ -85,21 +111,29 @@ public final class FrontierSettlementAssaultBattlefield {
      * terrain is not a provider and cannot become one when the scene is visited.
      */
     static boolean serviceableFloor(FrontierWorldState state, BlockPosition position) {
-        return serviceableFloor(FrontierGrayboxPlan.compile(state).cells(), position);
+        return serviceableFloor(providerView(state, Set.of(position)).cells(), position);
     }
 
     /** One disposable loss-masked physical-provider observation for one admission derivation. */
     /** Immutable current physical-provider observation used by one admission derivation. */
     public static final class ProviderView {
         private final Map<BlockPosition, GrayboxCell> cells;
+        private final int requestedCellCount;
 
-        private ProviderView(Map<BlockPosition, GrayboxCell> cells) {
+        private ProviderView(Map<BlockPosition, GrayboxCell> cells, int requestedCellCount) {
             this.cells = cells;
+            this.requestedCellCount = requestedCellCount;
         }
 
         private Map<BlockPosition, GrayboxCell> cells() {
             return cells;
         }
+
+        /** Immutable work bound for the actual provider view, not a canonical counter. */
+        public int retainedCellCount() { return cells.size(); }
+
+        /** Exact support/headroom query size for this disposable current-state view. */
+        public int requestedCellCount() { return requestedCellCount; }
     }
 
     private static boolean serviceableFloor(Map<BlockPosition, GrayboxCell> cells, BlockPosition position) {
@@ -110,13 +144,11 @@ public final class FrontierSettlementAssaultBattlefield {
     }
 
     private static List<BlockPosition> declaredProviderFloors(FrontierWorldState state, Settlement settlement) {
-        Map<BlockPosition, GrayboxCell> cells = FrontierGrayboxPlan.compile(state).cells();
         return SettlementResidentIngressPlan.compile(state.bootstrap().bounds(), state.bootstrap().terrain(), settlement,
                 state.bootstrap().ruleset().facilityCapacity().intactHousingBeds()).perimeterSurfaces().stream()
                 .map(SurfaceAnchor::support).sorted(Comparator.comparingLong((BlockPosition position) -> distanceSquared(settlement.anchor(), position))
                         .thenComparingInt(BlockPosition::x)
-                        .thenComparingInt(BlockPosition::y).thenComparingInt(BlockPosition::z))
-                .filter(position -> serviceableFloor(cells, position)).toList();
+                        .thenComparingInt(BlockPosition::y).thenComparingInt(BlockPosition::z)).toList();
     }
 
     private static boolean isDeclaredBodySurface(GrayboxCell cell) {
