@@ -10,9 +10,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /** Pure compiler for the exact, local floor columns of a settlement assault. */
 public final class FrontierSettlementAssaultBattlefield {
+    private static final ThreadLocal<Consumer<FrontierWorldState>> PROVIDER_COMPILATION_OBSERVER = new ThreadLocal<>();
+
     private FrontierSettlementAssaultBattlefield() { }
 
     public static Optional<List<BlockPosition>> attackerFloors(FrontierWorldState state, HiveSettlementKnowledge.Sighting sighting,
@@ -45,7 +48,28 @@ public final class FrontierSettlementAssaultBattlefield {
     }
 
     static ProviderView providerView(FrontierWorldState state) {
+        Consumer<FrontierWorldState> observer = PROVIDER_COMPILATION_OBSERVER.get();
+        if (observer != null) observer.accept(state);
         return new ProviderView(FrontierGrayboxPlan.compile(state).cells());
+    }
+
+    /**
+     * Opens one thread-local diagnostic scope for the registered physical-provider boundary.
+     * The observer can measure a production call without participating in candidate selection.
+     */
+    static ProviderCompilationObservation observeProviderCompilations(Consumer<FrontierWorldState> observer) {
+        Consumer<FrontierWorldState> previous = PROVIDER_COMPILATION_OBSERVER.get();
+        PROVIDER_COMPILATION_OBSERVER.set(java.util.Objects.requireNonNull(observer, "observer"));
+        return () -> {
+            if (previous == null) PROVIDER_COMPILATION_OBSERVER.remove();
+            else PROVIDER_COMPILATION_OBSERVER.set(previous);
+        };
+    }
+
+    @FunctionalInterface
+    interface ProviderCompilationObservation extends AutoCloseable {
+        @Override
+        void close();
     }
 
     static Optional<SettlementAssaultSceneCandidate> candidate(FrontierWorldState state, SettlementAssault assault,

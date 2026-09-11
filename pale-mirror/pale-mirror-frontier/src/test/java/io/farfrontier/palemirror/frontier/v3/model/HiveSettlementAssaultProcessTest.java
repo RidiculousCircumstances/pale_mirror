@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -330,25 +331,28 @@ class HiveSettlementAssaultProcessTest {
                 HiveSettlementAssaultProcess.start(fixture.task(), fixture.sighting(), 200L));
         state = StrategicObjectiveProcess.reduceTaskTransition(state, fixture.hive(), (StrategicTaskTransition) start.getFirst().payload());
         state = HiveSettlementAssaultProcess.reduceStarted(state, fixture.hive(), (SettlementAssaultStarted) start.get(1).payload());
-        ScheduledAction next = scheduled(start, "frontier.settlement_assault.progress");
-        ScheduledAction terminal = null;
-
-        for (int step = 0; step < 256; step++) {
-            List<ProposedEvent> events = HiveSettlementAssaultProcess.planProgress(state, next);
-            for (ProposedEvent event : events) {
-                if (event.payload() instanceof SettlementAssaultAttackerAdvanced advanced) state = HiveSettlementAssaultProcess.reduceAdvanced(state, fixture.hive(), advanced);
-                if (event.payload() instanceof SettlementAssaultTransition transition) state = HiveSettlementAssaultProcess.reduceTransition(state, fixture.hive(), transition);
-            }
-            terminal = events.stream().map(ProposedEvent::payload).filter(ScheduleEffect.Created.class::isInstance)
-                    .map(ScheduleEffect.Created.class::cast).map(ScheduleEffect.Created::action).findFirst().orElseThrow();
-            if (state.strategicPlans().settlementAssaults().get(next.subject()).status() == SettlementAssaultStatus.COLD_COMBAT) break;
-            next = terminal;
+        SettlementAssault assault = state.strategicPlans().settlementAssaults().values().stream().findFirst().orElseThrow();
+        ScheduledAction dueProgress = scheduled(start, "frontier.settlement_assault.progress");
+        AtomicInteger providerCompilations = new AtomicInteger();
+        List<ProposedEvent> events;
+        try (FrontierSettlementAssaultBattlefield.ProviderCompilationObservation ignored =
+                     FrontierSettlementAssaultBattlefield.observeProviderCompilations(ignoredState -> providerCompilations.incrementAndGet())) {
+            events = HiveSettlementAssaultProcess.planProgress(state, dueProgress);
         }
 
-        SettlementAssault assault = state.strategicPlans().settlementAssaults().values().stream().findFirst().orElseThrow();
-        assertEquals(SettlementAssaultStatus.COLD_COMBAT, assault.status());
-        assertEquals(1, state.strategicPlans().settlementAssaults().size(), "the COLD driver reads its one bounded durable owner");
-        assertEquals("frontier.settlement_assault.combat", terminal.kind(), "COLD progress preserves the ordinary registered combat owner");
+        SettlementAssaultAttacker expected = assault.attackers().stream().filter(attacker -> !attacker.atDestination()).findFirst().orElseThrow();
+        assertEquals(2, events.size(), "one ordinary due progress call retains its advancement and continuation");
+        assertEquals(new SettlementAssaultAttackerAdvanced(assault.id(), expected.actorId(), expected.routeIndex() + 1), events.getFirst().payload());
+        ScheduleEffect.Created continuation = assertInstanceOf(ScheduleEffect.Created.class, events.get(1).payload());
+        long nextDue = dueProgress.dueAt().ticks() + state.bootstrap().ruleset().cadence().hiveSettlementAssaultStepInterval();
+        assertEquals("schedule:settlement-assault-progress-" + assault.id().value().substring("assault:".length()) + "-at-" + nextDue,
+                continuation.action().id().value());
+        assertEquals(new SimInstant(nextDue), continuation.action().dueAt());
+        assertEquals(0, continuation.action().priority());
+        assertEquals(assault.id(), continuation.action().subject());
+        assertEquals("frontier.settlement_assault.progress", continuation.action().kind());
+        assertEquals(1, continuation.action().weight());
+        assertEquals(0, providerCompilations.get(), "ordinary COLD progress must not compile a physical assault provider before the selector");
     }
 
     @Test void hotAndColdAssaultViewsDeriveOneExactStrikeCauseWithoutModeSpecificAliases() {
