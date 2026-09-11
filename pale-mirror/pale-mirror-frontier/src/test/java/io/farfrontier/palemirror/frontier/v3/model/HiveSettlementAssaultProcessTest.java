@@ -182,11 +182,11 @@ class HiveSettlementAssaultProcessTest {
                 .map(attacker -> attacker.route().getLast()).toList());
         supports.addAll(assault.defenderIds().stream().map(id -> fixture.state().actorLocations().get(id).supportingSurface().support()).toList());
         assertEquals(assault.attackerIds().size() + assault.defenderIds().size(), supports.size());
-        assertTrue(supports.stream().allMatch(position -> FrontierSettlementAssaultBattlefield.serviceableFloor(fixture.state(), position)),
+        assertTrue(supports.stream().allMatch(position -> fullPlanServiceableFloor(fixture.state(), position)),
                 "every admitted assault support must have one declared provider surface and planned headroom");
 
         BlockPosition retainedR11AttackerFloor = new BlockPosition(-362, 64, -346);
-        assertFalse(FrontierSettlementAssaultBattlefield.serviceableFloor(fixture.state(), retainedR11AttackerFloor),
+        assertFalse(fullPlanServiceableFloor(fixture.state(), retainedR11AttackerFloor),
                 "the retained R11 attacker floor is clear terrain, not a declared graybox provider surface");
 
         BlockPosition unavailable = assault.attackers().getFirst().route().getLast();
@@ -195,7 +195,7 @@ class HiveSettlementAssaultProcessTest {
         losses.put(unavailable, new PhysicalDelta(unavailable, PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS,
                 Optional.of(provider.ownerId()), Optional.of(provider.semanticPart()), "test:assault-provider-unavailable"));
         FrontierWorldState unavailableState = fixture.state().withChanges(FrontierWorldStateUpdate.begin().physicalDeltas(losses));
-        assertFalse(FrontierSettlementAssaultBattlefield.serviceableFloor(unavailableState, unavailable),
+        assertFalse(fullPlanServiceableFloor(unavailableState, unavailable),
                 "a missing declared provider surface must fail admission instead of becoming an opportunistic floor");
         assertTrue(unavailableState.coldSettlementAssaultSceneCandidates().isEmpty(),
                 "one unavailable registered support must keep the complete assault out of scene admission");
@@ -361,6 +361,53 @@ class HiveSettlementAssaultProcessTest {
                 "HOT presentation and COLD scheduling must correlate the same semantic strike");
         assertTrue(!coldCause.equals(SettlementAssaultCauseIdentity.strike(hot, new SubjectId("bioform:other-bomber"), 4L)));
         assertTrue(!coldCause.equals(SettlementAssaultCauseIdentity.strike(hot, attacker, 5L)));
+    }
+
+    @Test void productionAssaultProviderHasNoCompiledDependencyOnTheGlobalProjection() throws java.io.IOException {
+        byte[] bytecode;
+        try (java.io.InputStream stream = FrontierSettlementAssaultBattlefield.class
+                .getResourceAsStream("FrontierSettlementAssaultBattlefield.class")) {
+            bytecode = stream.readAllBytes();
+        }
+        assertFalse(invokes(bytecode, "io/farfrontier/palemirror/frontier/v3/model/FrontierGrayboxPlan", "compile"),
+                "restoring FrontierGrayboxPlan.compile behind the production provider must fail this compiled dependency boundary");
+        assertFalse(invokes(bytecode, "io/farfrontier/palemirror/frontier/v3/model/FrontierRouteNetwork", "footprint"),
+                "restoring FrontierRouteNetwork.footprint behind the production provider must fail this compiled dependency boundary");
+    }
+
+    private static boolean invokes(byte[] bytecode, String owner, String method) throws java.io.IOException {
+        try (java.io.DataInputStream input = new java.io.DataInputStream(new java.io.ByteArrayInputStream(bytecode))) {
+            input.readInt(); input.readUnsignedShort(); input.readUnsignedShort();
+            int count = input.readUnsignedShort(); String[] utf8 = new String[count]; int[] classNames = new int[count];
+            int[] nameAndTypes = new int[count]; int[] refClasses = new int[count]; int[] refNames = new int[count];
+            for (int index = 1; index < count; index++) {
+                switch (input.readUnsignedByte()) {
+                    case 1 -> utf8[index] = input.readUTF();
+                    case 7 -> classNames[index] = input.readUnsignedShort();
+                    case 12 -> { nameAndTypes[index] = input.readUnsignedShort(); input.readUnsignedShort(); }
+                    case 10, 11 -> { refClasses[index] = input.readUnsignedShort(); refNames[index] = input.readUnsignedShort(); }
+                    case 3, 4 -> input.readInt();
+                    case 5, 6 -> { input.readLong(); index++; }
+                    case 8, 16, 19, 20 -> input.readUnsignedShort();
+                    case 9, 17, 18 -> { input.readUnsignedShort(); input.readUnsignedShort(); }
+                    case 15 -> { input.readUnsignedByte(); input.readUnsignedShort(); }
+                    default -> throw new java.io.IOException("unknown constant-pool entry");
+                }
+            }
+            for (int index = 1; index < count; index++) {
+                if (refClasses[index] != 0 && owner.equals(utf8[classNames[refClasses[index]]])
+                        && method.equals(utf8[nameAndTypes[refNames[index]]])) return true;
+            }
+            return false;
+        }
+    }
+
+    private static boolean fullPlanServiceableFloor(FrontierWorldState state, BlockPosition position) {
+        java.util.Map<BlockPosition, GrayboxCell> cells = FrontierGrayboxPlan.compile(state).cells();
+        GrayboxCell support = cells.get(position);
+        return support != null && (support.semanticPart() == GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE
+                || support.semanticPart() == GrayboxSemanticPart.ROUTE_SURFACE)
+                && !cells.containsKey(position.offset(0, 1, 0)) && !cells.containsKey(position.offset(0, 2, 0));
     }
 
     private static Fixture fixture(boolean territory) {

@@ -170,6 +170,59 @@ public final class FrontierRouteNetwork {
     }
 
     /**
+     * Exact route-surface predicate for one settlement's bounded local demand.  It uses the
+     * same carriageway segment grammar as the full footprint, but only the target settlement's
+     * own grid legs, incident grid joins and retained supply corridor can supply an assault
+     * support/headroom query.
+     */
+    static boolean isSettlementLocalSurfaceCell(FrontierBootstrap bootstrap, RouteTopology topology, SubjectId settlementId,
+                                                BlockPosition position) {
+        Objects.requireNonNull(bootstrap, "bootstrap"); Objects.requireNonNull(topology, "route topology");
+        Objects.requireNonNull(settlementId, "settlement id"); Objects.requireNonNull(position, "route position");
+        List<Settlement> settlements = bootstrap.settlements();
+        int index = -1;
+        for (int candidate = 0; candidate < settlements.size(); candidate++) {
+            if (settlements.get(candidate).id().equals(settlementId)) { index = candidate; break; }
+        }
+        if (index < 0) throw new IllegalArgumentException("unknown local route settlement: " + settlementId.value());
+        Settlement settlement = settlements.get(index); BlockPosition anchor = settlement.anchor();
+        int laneX = anchor.x() + 36, laneZ = anchor.z() + 36;
+        if (onCarriagewaySegment(position, surveyedGridSurface(bootstrap, anchor.x(), laneZ), surveyedGridSurface(bootstrap, laneX, laneZ))
+                || onCarriagewaySegment(position, surveyedGridSurface(bootstrap, laneX, anchor.z()), surveyedGridSurface(bootstrap, laneX, laneZ))) return true;
+        if (index % 4 != 3 && onCarriagewaySegment(position, surveyedGridSurface(bootstrap, laneX, laneZ),
+                surveyedGridSurface(bootstrap, settlements.get(index + 1).anchor().x() + 36, laneZ))) return true;
+        if (index < 8 && onCarriagewaySegment(position, surveyedGridSurface(bootstrap, laneX, laneZ),
+                surveyedGridSurface(bootstrap, laneX, settlements.get(index + 4).anchor().z() + 36))) return true;
+        if (index % 4 != 0) {
+            Settlement west = settlements.get(index - 1);
+            int westLaneZ = west.anchor().z() + 36, westLaneX = west.anchor().x() + 36;
+            if (onCarriagewaySegment(position, surveyedGridSurface(bootstrap, westLaneX, westLaneZ),
+                    surveyedGridSurface(bootstrap, laneX, westLaneZ))) return true;
+        }
+        if (index >= 4) {
+            Settlement north = settlements.get(index - 4);
+            int northLaneX = north.anchor().x() + 36, northLaneZ = north.anchor().z() + 36;
+            if (onCarriagewaySegment(position, surveyedGridSurface(bootstrap, northLaneX, northLaneZ),
+                    surveyedGridSurface(bootstrap, northLaneX, laneZ))) return true;
+        }
+        List<BlockPosition> supply = topology.supplyWaypoints(bootstrap, settlementId);
+        for (int segment = 1; segment < supply.size(); segment++) {
+            if (onCarriagewaySegment(position, supply.get(segment - 1), supply.get(segment))) return true;
+        }
+        // A different retained supply corridor may cross this settlement's bounded assault
+        // envelope at a graded junction.  Inspect its at-most-four declared segments directly;
+        // never expand the whole route footprint just to preserve that shared deck precedence.
+        for (Settlement other : settlements) {
+            if (other.id().equals(settlementId)) continue;
+            List<BlockPosition> otherSupply = topology.supplyWaypoints(bootstrap, other.id());
+            for (int segment = 1; segment < otherSupply.size(); segment++) {
+                if (onCarriagewaySegment(position, otherSupply.get(segment - 1), otherSupply.get(segment))) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Highest declared carriageway support at one horizontal column.
      *
      * <p>This is a bounded topology query, not a path search or a Minecraft height lookup.

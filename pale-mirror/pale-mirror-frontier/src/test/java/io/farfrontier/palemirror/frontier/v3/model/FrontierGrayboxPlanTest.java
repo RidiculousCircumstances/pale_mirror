@@ -89,6 +89,74 @@ class FrontierGrayboxPlanTest {
     }
 
     @Test
+    void settlementProviderQueryMatchesTheCanonicalPlanAcrossLossAndStructureChanges() {
+        FrontierWorldState state = initial();
+        Settlement settlement = state.bootstrap().settlements().getFirst();
+        SettlementResidentIngressPlan.Plan ingress = SettlementResidentIngressPlan.compile(state.bootstrap().bounds(),
+                state.bootstrap().terrain(), settlement, state.bootstrap().ruleset().facilityCapacity().intactHousingBeds());
+        java.util.Set<BlockPosition> requested = new java.util.LinkedHashSet<>();
+        ingress.perimeterSurfaces().forEach(surface -> {
+            requested.add(surface.support()); requested.add(surface.support().offset(0, 1, 0)); requested.add(surface.support().offset(0, 2, 0));
+        });
+        SettlementStructure hall = settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.HALL).findFirst().orElseThrow();
+        BlockPosition hallRoof = hall.anchor().offset(0, 5, 0);
+        requested.add(hallRoof); requested.add(hall.anchor().offset(0, 2, 0));
+
+        assertEquals(canonicalCells(state, requested), FrontierGrayboxPlan.localSettlementCells(state, settlement, requested),
+                "the bounded support/headroom query must preserve the canonical plan's cells and air openings");
+
+        BlockPosition lostPosition = ingress.perimeterSurfaces().iterator().next().support();
+        GrayboxCell lost = FrontierGrayboxPlan.compile(state).cells().get(lostPosition);
+        FrontierWorldState afterLoss = state.recordPhysicalDelta(new PhysicalDelta(lostPosition, PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS,
+                java.util.Optional.of(lost.ownerId()), java.util.Optional.of(lost.semanticPart()), "test:local-provider-loss"));
+        assertEquals(canonicalCells(afterLoss, requested), FrontierGrayboxPlan.localSettlementCells(afterLoss, settlement, requested),
+                "one current local loss removes exactly its support and cannot leave stale provider authority");
+
+        FrontierWorldState damaged = state.withStructureCondition(hall.id(), StructureCondition.DAMAGED);
+        assertEquals(canonicalCells(damaged, requested), FrontierGrayboxPlan.localSettlementCells(damaged, settlement, requested),
+                "a relevant structure condition replacement must use the same current local geometry as the full plan");
+
+        io.farfrontier.palemirror.frontier.v3.api.SubjectId unrelatedActor = state.humanPopulation().residentIds().stream().sorted().findFirst().orElseThrow();
+        FrontierWorldState moved = state.withActorBody(unrelatedActor, state.actorLocations().get(unrelatedActor).body().offset(1, 0, 0));
+        assertEquals(FrontierGrayboxPlan.localSettlementCells(state, settlement, requested),
+                FrontierGrayboxPlan.localSettlementCells(moved, settlement, requested),
+                "an unrelated immutable-state replacement cannot change local provider authority");
+    }
+
+    @Test
+    void settlementProviderRetainsRouteDeckPrecedenceAtAGradedOverlap() {
+        FrontierWorldState initial = initial();
+        Settlement settlement = initial.bootstrap().settlements().getFirst();
+        java.util.List<BlockPosition> baseline = FrontierRouteNetwork.supplyWaypoints(initial.bootstrap(), settlement.id());
+        java.util.List<BlockPosition> raised = new java.util.ArrayList<>();
+        raised.add(baseline.getFirst()); raised.add(baseline.getFirst().offset(0, 2, 8)); raised.addAll(baseline.subList(1, baseline.size()));
+        FrontierWorldState state = initial.withRouteTopology(RouteTopology.initial().replaceSupplyRoute(initial.bootstrap(), settlement.id(), raised));
+        java.util.Map<BlockPosition, GrayboxCell> full = FrontierGrayboxPlan.compile(state).cells();
+        java.util.Map<String, java.util.List<BlockPosition>> byColumn = full.values().stream()
+                .filter(cell -> cell.semanticPart() == GrayboxSemanticPart.ROUTE_SURFACE)
+                .map(GrayboxCell::position).collect(java.util.stream.Collectors.groupingBy(position -> position.x() + ":" + position.z()));
+        java.util.List<BlockPosition> decks = byColumn.values().stream().filter(positions -> positions.size() > 1).findFirst().orElseThrow();
+        BlockPosition lower = decks.stream().min(java.util.Comparator.comparingInt(BlockPosition::y)).orElseThrow();
+        java.util.Set<BlockPosition> requested = java.util.Set.of(lower, lower.offset(0, 1, 0), lower.offset(0, 2, 0));
+
+        java.util.Map<BlockPosition, GrayboxCell> local = FrontierGrayboxPlan.localSettlementCells(state, settlement, requested);
+        assertEquals(canonicalCells(state, requested), local,
+                "a lower route deck remains a route surface while an overlapping upper deck still occupies its headroom");
+        assertTrue(local.containsKey(lower.offset(0, 1, 0)) || local.containsKey(lower.offset(0, 2, 0)),
+                "the lower support cannot bypass the upper route deck by being mistaken for foundation or clear headroom");
+    }
+
+    private static java.util.Map<BlockPosition, GrayboxCell> canonicalCells(FrontierWorldState state, java.util.Set<BlockPosition> requested) {
+        java.util.Map<BlockPosition, GrayboxCell> canonical = new java.util.LinkedHashMap<>();
+        java.util.Map<BlockPosition, GrayboxCell> fullPlan = FrontierGrayboxPlan.compile(state).cells();
+        requested.forEach(position -> {
+            GrayboxCell cell = fullPlan.get(position);
+            if (cell != null) canonical.put(position, cell);
+        });
+        return java.util.Map.copyOf(canonical);
+    }
+
+    @Test
     void localObjectCellIndexMatchesTheFullPlanForEveryBuildingAndHiveOrgan() {
         FrontierWorldState state = initial();
         GrayboxCell lost = FrontierGrayboxPlan.compile(state).cells().values().stream()

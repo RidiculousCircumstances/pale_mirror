@@ -23,7 +23,14 @@ public final class FrontierSettlementAssaultBattlefield {
         }
         Set<BlockPosition> structureCells = FrontierSettlementActorSlots.intactStructureOccupancy(state.bootstrap().terrain(), settlement.structures());
         long settlementEnvelopeSquared = residentEnvelopeSquared(state, settlement);
-        Map<BlockPosition, GrayboxCell> providerCells = FrontierGrayboxPlan.compile(state).cells();
+        List<BlockPosition> perimeterFloors = declaredProviderFloorPositions(state, settlement);
+        Set<BlockPosition> demand = supportAndHeadroom(perimeterFloors);
+        for (SubjectId defender : defenderIds) {
+            ActorLocation location = state.actorLocations().get(defender);
+            if (location != null) addSupportAndHeadroom(demand, location.supportingSurface().support());
+        }
+        Map<BlockPosition, GrayboxCell> providerCells = FrontierGrayboxPlan.localSettlementCells(state, settlement, demand);
+        List<BlockPosition> declaredFloors = perimeterFloors.stream().filter(position -> serviceableFloor(providerCells, position)).toList();
         Set<BlockPosition> occupied = new LinkedHashSet<>();
         for (SubjectId defender : defenderIds) {
             ActorLocation location = state.actorLocations().get(defender);
@@ -34,7 +41,7 @@ public final class FrontierSettlementAssaultBattlefield {
                 return Optional.empty();
             }
         }
-        List<BlockPosition> choices = declaredProviderFloors(state, settlement).stream()
+        List<BlockPosition> choices = declaredFloors.stream()
                 .filter(position -> localClearFloor(state.bootstrap().bounds(), settlement.anchor(), settlementEnvelopeSquared, structureCells, position))
                 .filter(position -> !occupied.contains(position)).limit(attackerCount).toList();
         return choices.size() == attackerCount ? Optional.of(choices) : Optional.empty();
@@ -45,7 +52,7 @@ public final class FrontierSettlementAssaultBattlefield {
     }
 
     static ProviderView providerView(FrontierWorldState state) {
-        return new ProviderView(FrontierGrayboxPlan.compile(state).cells());
+        return new ProviderView(state);
     }
 
     static Optional<SettlementAssaultSceneCandidate> candidate(FrontierWorldState state, SettlementAssault assault,
@@ -57,20 +64,20 @@ public final class FrontierSettlementAssaultBattlefield {
         Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), assault.settlementId());
         Set<BlockPosition> structureCells = FrontierSettlementActorSlots.intactStructureOccupancy(state.bootstrap().terrain(), settlement.structures());
         long settlementEnvelopeSquared = residentEnvelopeSquared(state, settlement);
-        Map<BlockPosition, GrayboxCell> providerCells = providerView.cells();
         Map<SubjectId, BlockPosition> positions = new LinkedHashMap<>();
         List<SubjectId> members = new ArrayList<>(assault.attackerIds()); members.addAll(assault.defenderIds());
         members.sort(Comparator.naturalOrder());
         for (SubjectId member : members) {
             ActorLocation location = state.actorLocations().get(member);
             if (location == null || location.condition().status() != ActorLifeStatus.ALIVE
-                    || !serviceableFloor(providerCells, location.supportingSurface().support())
                     || !localClearFloor(state.bootstrap().bounds(), settlement.anchor(), settlementEnvelopeSquared, structureCells,
                     location.supportingSurface().support()) || positions.put(member, location.supportingSurface().support()) != null) {
                 return Optional.empty();
             }
         }
         if (positions.values().stream().distinct().count() != positions.size()) return Optional.empty();
+        Map<BlockPosition, GrayboxCell> providerCells = providerView.cellsFor(settlement, positions.values());
+        if (positions.values().stream().anyMatch(position -> !serviceableFloor(providerCells, position))) return Optional.empty();
         return Optional.of(new SettlementAssaultSceneCandidate(assault.id(), settlement.id(), settlement.anchor(), positions));
     }
 
@@ -79,27 +86,28 @@ public final class FrontierSettlementAssaultBattlefield {
                 FrontierSettlementActorSlots.intactStructureOccupancy(state.bootstrap().terrain(), settlement.structures()), position);
     }
 
-    /**
-     * The graybox plan is the one registered physical provider for the current flat-provider
-     * contract.  A battle may use only one of its declared load-bearing surface columns; clear
-     * terrain is not a provider and cannot become one when the scene is visited.
-     */
-    static boolean serviceableFloor(FrontierWorldState state, BlockPosition position) {
-        return serviceableFloor(FrontierGrayboxPlan.compile(state).cells(), position);
-    }
-
-    /** One disposable loss-masked physical-provider observation for one admission derivation. */
     /** Immutable current physical-provider observation used by one admission derivation. */
     public static final class ProviderView {
-        private final Map<BlockPosition, GrayboxCell> cells;
+        private final FrontierWorldState state;
 
-        private ProviderView(Map<BlockPosition, GrayboxCell> cells) {
-            this.cells = cells;
+        private ProviderView(FrontierWorldState state) {
+            this.state = state;
         }
 
-        private Map<BlockPosition, GrayboxCell> cells() {
-            return cells;
+        private Map<BlockPosition, GrayboxCell> cellsFor(Settlement settlement, java.util.Collection<BlockPosition> supports) {
+            Set<BlockPosition> demand = supportAndHeadroom(supports);
+            return FrontierGrayboxPlan.localSettlementCells(state, settlement, demand);
         }
+    }
+
+    private static Set<BlockPosition> supportAndHeadroom(java.util.Collection<BlockPosition> supports) {
+        Set<BlockPosition> demand = new LinkedHashSet<>();
+        for (BlockPosition support : supports) addSupportAndHeadroom(demand, support);
+        return demand;
+    }
+
+    private static void addSupportAndHeadroom(Set<BlockPosition> demand, BlockPosition support) {
+        demand.add(support); demand.add(support.offset(0, 1, 0)); demand.add(support.offset(0, 2, 0));
     }
 
     private static boolean serviceableFloor(Map<BlockPosition, GrayboxCell> cells, BlockPosition position) {
@@ -109,14 +117,13 @@ public final class FrontierSettlementAssaultBattlefield {
                 && !cells.containsKey(position.offset(0, 2, 0));
     }
 
-    private static List<BlockPosition> declaredProviderFloors(FrontierWorldState state, Settlement settlement) {
-        Map<BlockPosition, GrayboxCell> cells = FrontierGrayboxPlan.compile(state).cells();
+    private static List<BlockPosition> declaredProviderFloorPositions(FrontierWorldState state, Settlement settlement) {
         return SettlementResidentIngressPlan.compile(state.bootstrap().bounds(), state.bootstrap().terrain(), settlement,
                 state.bootstrap().ruleset().facilityCapacity().intactHousingBeds()).perimeterSurfaces().stream()
                 .map(SurfaceAnchor::support).sorted(Comparator.comparingLong((BlockPosition position) -> distanceSquared(settlement.anchor(), position))
                         .thenComparingInt(BlockPosition::x)
                         .thenComparingInt(BlockPosition::y).thenComparingInt(BlockPosition::z))
-                .filter(position -> serviceableFloor(cells, position)).toList();
+                .toList();
     }
 
     private static boolean isDeclaredBodySurface(GrayboxCell cell) {

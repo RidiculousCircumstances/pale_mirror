@@ -19,6 +19,8 @@ import java.util.Set;
  */
 public final class FrontierGrayboxPlan {
     private static final int MAX_CELLS = 65_536;
+    /** One assault may inspect its 240-cell resident perimeter, 24 retained defenders and three body cells per support. */
+    private static final int MAX_SETTLEMENT_PROVIDER_CELLS = (240 + SettlementAssault.MAX_DEFENDERS) * 3;
     private final Map<BlockPosition, GrayboxCell> cells;
     private final Map<InfectionCell, FixedRatio> infection;
 
@@ -66,6 +68,78 @@ public final class FrontierGrayboxPlan {
     public Map<BlockPosition, GrayboxCell> cells() { return cells; }
     /** Sparse source cells; the dedicated overlay projects one owned marker for each loaded 4×4 cell. */
     public Map<InfectionCell, FixedRatio> infection() { return infection; }
+
+    /**
+     * Resolves a bounded settlement-local demand with the same structure, ingress and loss
+     * grammar as the full projection.  Scene admission supplies only support columns and their
+     * body headroom, so compiling the unrelated world projection here would turn one local
+     * authority check into a server-thread-sized scan.
+     *
+     * <p>This is deliberately an ephemeral query, not a second plan or a cache.  The target
+     * settlement and requested cells are both retained by the calling candidate; every current
+     * loss is applied after the immutable local grammar exactly as it is by {@link #compile}.</p>
+     */
+    static Map<BlockPosition, GrayboxCell> localSettlementCells(FrontierWorldState state, Settlement settlement,
+                                                                  Set<BlockPosition> requested) {
+        Objects.requireNonNull(state, "state"); Objects.requireNonNull(settlement, "settlement");
+        Set<BlockPosition> demand = Set.copyOf(Objects.requireNonNull(requested, "requested cells"));
+        if (demand.isEmpty()) return Map.of();
+        if (demand.size() > MAX_SETTLEMENT_PROVIDER_CELLS) {
+            throw new IllegalArgumentException("settlement provider demand exceeds support/headroom bound");
+        }
+
+        Map<BlockPosition, GrayboxCell> cells = new LinkedHashMap<>();
+        for (SettlementStructure structure : settlement.structures()) {
+            StructureCondition condition = state.structureConditions().get(structure.id());
+            visitStructureCells(state.bootstrap().terrain(), structure, condition, (position, part) -> {
+                addRequested(cells, demand, position, structure.id(), structureMaterial(structure.kind(), part), part);
+                return false;
+            });
+        }
+
+        SettlementResidentIngressPlan.Plan ingress = SettlementResidentIngressPlan.compile(state.bootstrap().bounds(),
+                state.bootstrap().terrain(), settlement, state.bootstrap().ruleset().facilityCapacity().intactHousingBeds());
+        // Route surfaces are installed before settlement access surfaces in the full compiler.
+        // The target's own supply corridor can cross its resident apron, so its complete local
+        // segment descriptor participates here; a Hall sill is not the only route-owned seam.
+        for (BlockPosition position : demand) {
+            if (FrontierRouteNetwork.isSettlementLocalSurfaceCell(state.bootstrap(), state.routeTopology(), settlement.id(), position)) {
+                GrayboxCell existing = cells.get(position);
+                if (existing == null) cells.put(position, new GrayboxCell(position, FrontierRouteNetwork.OWNER,
+                        GrayboxMaterial.ROUTE, GrayboxSemanticPart.ROUTE_SURFACE));
+                else if (existing.semanticPart() != GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE) {
+                    throw new IllegalArgumentException("local route overlaps non-access structure at " + position);
+                }
+            }
+        }
+        for (BlockPosition foundation : ingress.foundationCells()) {
+            addRequestedIfAbsent(cells, demand, foundation, settlement.id(), GrayboxMaterial.ROUTE_FOUNDATION, GrayboxSemanticPart.FOUNDATION);
+        }
+        for (BlockPosition foundation : SettlementLocalCirculation.foundationCells(state.bootstrap().terrain(), settlement)) {
+            addRequestedIfAbsent(cells, demand, foundation, settlement.id(), GrayboxMaterial.ROUTE_FOUNDATION, GrayboxSemanticPart.FOUNDATION);
+        }
+        for (SurfaceAnchor surface : ingress.ownedSurfaces()) {
+            addRequestedIfAbsent(cells, demand, surface.support(), settlement.id(), GrayboxMaterial.ROUTE, GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE);
+        }
+        for (BlockPosition surface : SettlementLocalCirculation.surfaceCells(settlement)) {
+            addRequestedIfAbsent(cells, demand, surface, settlement.id(), GrayboxMaterial.ROUTE, GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE);
+        }
+        state.physicalDeltas().keySet().forEach(cells::remove);
+        return Map.copyOf(cells);
+    }
+
+    private static void addRequested(Map<BlockPosition, GrayboxCell> cells, Set<BlockPosition> requested, BlockPosition position,
+                                     SubjectId owner, GrayboxMaterial material, GrayboxSemanticPart part) {
+        if (!requested.contains(position)) return;
+        GrayboxCell cell = new GrayboxCell(position, owner, material, part);
+        GrayboxCell prior = cells.putIfAbsent(position, cell);
+        if (prior != null && !prior.equals(cell)) throw new IllegalArgumentException("overlapping local graybox cells at " + position);
+    }
+
+    private static void addRequestedIfAbsent(Map<BlockPosition, GrayboxCell> cells, Set<BlockPosition> requested, BlockPosition position,
+                                             SubjectId owner, GrayboxMaterial material, GrayboxSemanticPart part) {
+        if (requested.contains(position) && !cells.containsKey(position)) cells.put(position, new GrayboxCell(position, owner, material, part));
+    }
 
     /**
      * Exact immutable inputs for the static structural baseline, deliberately excluding moving
