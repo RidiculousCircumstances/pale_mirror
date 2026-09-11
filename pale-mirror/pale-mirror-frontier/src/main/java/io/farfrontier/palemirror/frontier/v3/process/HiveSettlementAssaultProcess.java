@@ -102,17 +102,24 @@ public final class HiveSettlementAssaultProcess {
         if (assault == null || (assault.status() != SettlementAssaultStatus.APPROACHING
                 && assault.status() != SettlementAssaultStatus.WAITING_FOR_BATTLE)
                 || !action.id().equals(progress(assault, action.dueAt().ticks()).id())) return List.of();
-        if (assault.status() == SettlementAssaultStatus.WAITING_FOR_BATTLE) {
-            List<SubjectId> attackers = livingCombatantAttackers(state, assault), defenders = livingDefenders(state, assault);
-            if (attackers.isEmpty() || defenders.isEmpty()) return terminal(assault, attackers, defenders);
-            if (FrontierSettlementAssaultBattlefield.candidate(state, assault).isEmpty()) {
-                return List.of(new ProposedEvent(assault.hiveId(), new SettlementAssaultTransition(assault.id(), SettlementAssaultStatus.CONFLICT)));
-            }
-            if (!coldAvailable(state, assault)) return List.of(schedule(progress(assault, action.dueAt().ticks()
-                    + state.bootstrap().ruleset().cadence().hiveSettlementAssaultStepInterval())));
-            return List.of(new ProposedEvent(assault.hiveId(), new SettlementAssaultTransition(assault.id(), SettlementAssaultStatus.COLD_COMBAT)),
-                    schedule(combat(assault, action.dueAt().ticks() + state.bootstrap().ruleset().cadence().hiveSettlementAssaultCombatInterval())));
+        if (assault.status() == SettlementAssaultStatus.WAITING_FOR_BATTLE) return planBattleEntry(state, assault, action);
+        return planApproachProgress(state, assault, action);
+    }
+
+    private static List<ProposedEvent> planBattleEntry(FrontierWorldState state, SettlementAssault assault, ScheduledAction action) {
+        List<SubjectId> attackers = livingCombatantAttackers(state, assault), defenders = livingDefenders(state, assault);
+        if (attackers.isEmpty() || defenders.isEmpty()) return terminal(assault, attackers, defenders);
+        if (FrontierSettlementAssaultBattlefield.candidate(state, assault).isEmpty()) {
+            return List.of(new ProposedEvent(assault.hiveId(), new SettlementAssaultTransition(assault.id(), SettlementAssaultStatus.CONFLICT)));
         }
+        if (!coldAvailable(state, assault)) return List.of(schedule(progress(assault, action.dueAt().ticks()
+                + state.bootstrap().ruleset().cadence().hiveSettlementAssaultStepInterval())));
+        return List.of(new ProposedEvent(assault.hiveId(), new SettlementAssaultTransition(assault.id(), SettlementAssaultStatus.COLD_COMBAT)),
+                schedule(combat(assault, action.dueAt().ticks() + state.bootstrap().ruleset().cadence().hiveSettlementAssaultCombatInterval())));
+    }
+
+    /** COLD approach advances solely from the retained assault owner and actor custody. */
+    private static List<ProposedEvent> planApproachProgress(FrontierWorldState state, SettlementAssault assault, ScheduledAction action) {
         if (!coldAvailable(state, assault)) return List.of(schedule(progress(assault, action.dueAt().ticks()
                 + state.bootstrap().ruleset().cadence().hiveSettlementAssaultStepInterval())));
         SettlementAssaultAttacker next = assault.attackers().stream().filter(value -> !value.atDestination()).findFirst().orElse(null);

@@ -13,6 +13,9 @@ import io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 
@@ -349,6 +352,22 @@ class HiveSettlementAssaultProcessTest {
         assertEquals(SettlementAssaultStatus.COLD_COMBAT, assault.status());
         assertEquals(1, state.strategicPlans().settlementAssaults().size(), "the COLD driver reads its one bounded durable owner");
         assertEquals("frontier.settlement_assault.combat", terminal.kind(), "COLD progress preserves the ordinary registered combat owner");
+    }
+
+    @Test void coldApproachBytecodeCannotCallThePhysicalBattlefieldProvider() throws Exception {
+        Path classes = Path.of(HiveSettlementAssaultProcess.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        Path javap = Path.of(System.getProperty("java.home"), "bin", "javap");
+        assertTrue(Files.isExecutable(javap), "the Java 21 toolchain must expose javap for the compiled boundary check");
+        Process process = new ProcessBuilder(javap.toString(), "-classpath", classes.toString(), "-c", "-p",
+                HiveSettlementAssaultProcess.class.getName()).redirectErrorStream(true).start();
+        String disassembly = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, process.waitFor(), disassembly);
+        int approach = disassembly.indexOf(" planApproachProgress(");
+        int combat = disassembly.indexOf(" planCombat(", approach);
+        assertTrue(approach >= 0 && combat > approach, disassembly);
+        String approachBytecode = disassembly.substring(approach, combat);
+        assertFalse(approachBytecode.contains("FrontierSettlementAssaultBattlefield"), approachBytecode);
+        assertFalse(approachBytecode.contains("FrontierGrayboxPlan"), approachBytecode);
     }
 
     @Test void hotAndColdAssaultViewsDeriveOneExactStrikeCauseWithoutModeSpecificAliases() {
