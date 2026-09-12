@@ -10,13 +10,16 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** Bounded read-only local pose series for a named client-rendered body. */
 final class FrontierV3PilotMotionObserver {
     private static long actionStartedTick = Long.MIN_VALUE;
     private static int entityRuntimeId = -1;
     private static List<Pose> samples = List.of();
+    private static Set<Long> sampledTicks = Set.of();
 
     private FrontierV3PilotMotionObserver() { }
 
@@ -37,17 +40,18 @@ final class FrontierV3PilotMotionObserver {
             }
             return false;
         }
-        if (entityRuntimeId < 0) { entityRuntimeId = body.getId(); samples = new ArrayList<>(); }
+        if (entityRuntimeId < 0) { entityRuntimeId = body.getId(); samples = new ArrayList<>(); sampledTicks = new HashSet<>(); }
         long elapsed = minecraft.level.getGameTime() - startedTick;
         int interval = action.get("sampleEveryTicks").getAsInt();
         long gameTime = minecraft.level.getGameTime();
-        if (elapsed % interval == 0L && samples.size() < 256
-                && (samples.isEmpty() || samples.getLast().tick() != gameTime)) samples.add(new Pose(gameTime, body.getX(), body.getY(), body.getZ()));
+        if (elapsed % interval == 0L && samples.size() < 256 && sampledTicks.add(gameTime)) {
+            samples.add(new Pose(gameTime, body.getX(), body.getY(), body.getZ()));
+        }
         if (elapsed < action.get("durationTicks").getAsLong()) return false;
         emit(action, expectedType, interval, actionStep, milestone); return true;
     }
 
-    static void reset() { actionStartedTick = Long.MIN_VALUE; entityRuntimeId = -1; samples = List.of(); }
+    static void reset() { actionStartedTick = Long.MIN_VALUE; entityRuntimeId = -1; samples = List.of(); sampledTicks = Set.of(); }
 
     private static boolean matches(Entity body, ResourceLocation expectedType, String expectedName) {
         return body != null && !body.isRemoved() && BuiltInRegistries.ENTITY_TYPE.getKey(body.getType()).equals(expectedType)

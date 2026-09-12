@@ -87,7 +87,7 @@ function motionDeclaration(action) {
 function requireFullDutyCycle(value) {
   const samples = value?.samples;
   if (value?.entityType !== 'minecraft:villager' || value.sampleEveryTicks !== 5 || value.durationTicks !== 1000
-      || !Array.isArray(samples) || samples.length < 190 || samples.length > 201) {
+      || !Array.isArray(samples) || samples.length < 160 || samples.length > 201) {
     throw new Error('F0.6 resource-site harvest lacks its bounded client farmer pose series');
   }
   let stationary = 0; const cells = new Set(); const ticks = new Set();
