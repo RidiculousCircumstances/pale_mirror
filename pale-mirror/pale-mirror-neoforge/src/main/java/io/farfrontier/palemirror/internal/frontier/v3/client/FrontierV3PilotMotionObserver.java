@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -45,7 +46,11 @@ final class FrontierV3PilotMotionObserver {
         int interval = action.get("sampleEveryTicks").getAsInt();
         long gameTime = minecraft.level.getGameTime();
         if (elapsed % interval == 0L && samples.size() < 256 && sampledTicks.add(gameTime)) {
-            samples.add(new Pose(gameTime, body.getX(), body.getY(), body.getZ()));
+            // This is a presentation observation, not a new process phase: it records whether
+            // the exact retained body is visibly using its normal work animation while held at a
+            // station.  The carrier must not relabel an unanimated stationary pose as travel.
+            boolean workAnimation = body instanceof LivingEntity living && living.getAttackAnim(1.0F) > 0.0F;
+            samples.add(new Pose(gameTime, body.getX(), body.getY(), body.getZ(), workAnimation));
         }
         if (elapsed < action.get("durationTicks").getAsLong()) return false;
         emit(action, expectedType, interval, actionStep, milestone); return true;
@@ -67,10 +72,11 @@ final class FrontierV3PilotMotionObserver {
         value.addProperty("status", "ok"); value.addProperty("entityType", type.toString()); value.addProperty("sampleEveryTicks", interval);
         value.addProperty("durationTicks", action.get("durationTicks").getAsLong()); value.addProperty("entityRuntimeId", entityRuntimeId);
         JsonArray values = new JsonArray(); for (Pose pose : samples) { JsonObject sample = new JsonObject(); sample.addProperty("tick", pose.tick());
-            sample.addProperty("x", pose.x()); sample.addProperty("y", pose.y()); sample.addProperty("z", pose.z()); values.add(sample); }
+            sample.addProperty("x", pose.x()); sample.addProperty("y", pose.y()); sample.addProperty("z", pose.z());
+            sample.addProperty("workAnimation", pose.workAnimation()); values.add(sample); }
         value.add("samples", values); FrontierV3PilotSessionControl.stampDiagnostic(value, actionStep, milestone);
         PaleMirrorMod.LOGGER.info("PMV3_PILOT_DIAGNOSTIC {}", value);
     }
 
-    private record Pose(long tick, double x, double y, double z) { }
+    private record Pose(long tick, double x, double y, double z, boolean workAnimation) { }
 }

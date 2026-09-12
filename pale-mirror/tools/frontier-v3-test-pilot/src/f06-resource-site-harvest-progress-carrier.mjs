@@ -27,7 +27,7 @@ export function assertF06ResourceSiteHarvestProgressCarrier({ declaration, manif
   const released = exactly(diagnostics, 7, 'process', JOB);
   const returned = exactly(diagnostics, 9, 'process', JOB);
   requireFirstCrop(first);
-  requireFullDutyCycle(motion);
+  const dutyCycle = requireFullDutyCycle(motion);
   if (released.claims?.lease !== null || completed(released) < completed(first) || released.result?.intentStatus !== 'RUNNING') {
     throw new Error('F0.6 resource-site harvest did not release the exact progressed job on departure');
   }
@@ -44,7 +44,7 @@ export function assertF06ResourceSiteHarvestProgressCarrier({ declaration, manif
     throw new Error('F0.6 resource-site harvest lacks the exact first-crop world-effect binding');
   }
   return Object.freeze({ job: first.identity.job, worker: first.identity.worker, firstCrop: completed(first),
-    returnedCropFloor: completed(returned), released: true, physicalCropEffect: true, fullDutyCycle: true });
+    returnedCropFloor: completed(returned), released: true, physicalCropEffect: true, fullDutyCycle: dutyCycle });
 }
 
 /** The literal visit is bound to the fixture's first crop, not a broad settlement demand radius. */
@@ -90,18 +90,36 @@ function requireFullDutyCycle(value) {
       || !Array.isArray(samples) || samples.length < 160 || samples.length > 201) {
     throw new Error('F0.6 resource-site harvest lacks its bounded client farmer pose series');
   }
-  let stationary = 0; const cells = new Set(); const ticks = new Set();
-  for (let index = 0; index < samples.length; index++) {
-    const sample = samples[index];
-    if (!Number.isInteger(sample?.tick) || !Number.isFinite(sample?.x) || !Number.isFinite(sample?.y) || !Number.isFinite(sample?.z)) {
+  const ordered = [...samples].sort((left, right) => left.tick - right.tick);
+  let travelled = 0; let stationary = 0; let maximumUnanimatedStationary = 0; let unanimatedStationary = 0;
+  let visibleStationWork = 0; const cells = new Set(); const ticks = new Set();
+  for (let index = 0; index < ordered.length; index++) {
+    const sample = ordered[index];
+    if (!Number.isInteger(sample?.tick) || !Number.isFinite(sample?.x) || !Number.isFinite(sample?.y) || !Number.isFinite(sample?.z)
+        || typeof sample?.workAnimation !== 'boolean') {
       throw new Error('F0.6 resource-site harvest motion receipt is malformed');
     }
     ticks.add(sample.tick); cells.add(`${Math.floor(sample.x)},${Math.floor(sample.y)},${Math.floor(sample.z)}`);
-    if (index > 0 && Math.hypot(sample.x - samples[index - 1].x, sample.z - samples[index - 1].z) < 0.0001) stationary++;
+    if (index > 0) {
+      const distance = Math.hypot(sample.x - ordered[index - 1].x, sample.z - ordered[index - 1].z);
+      travelled += distance;
+      if (distance < 0.0001) {
+        stationary++;
+        if (sample.workAnimation) { visibleStationWork++; unanimatedStationary = 0; }
+        else { unanimatedStationary++; maximumUnanimatedStationary = Math.max(maximumUnanimatedStationary, unanimatedStationary); }
+      } else unanimatedStationary = 0;
+    }
   }
-  if (ticks.size !== samples.length || cells.size < 5 || stationary >= samples.length - 12) {
+  const net = Math.hypot(ordered.at(-1).x - ordered[0].x, ordered.at(-1).z - ordered[0].z);
+  // The retained topology for this ordinary field episode is a straight row.  A body may stop
+  // only while visibly working at its exact arrived station; repeated reversal over an already
+  // consumed edge produces a large total/net ratio and is intentionally rejected.
+  if (ticks.size !== samples.length || cells.size < 5 || stationary >= samples.length - 12 || visibleStationWork === 0
+      || maximumUnanimatedStationary > 2 || net < 4.5 || travelled > net * 1.5 + 1.0) {
     throw new Error('F0.6 resource-site harvest motion receipt lacks sustained multi-cell HOT cadence');
   }
+  return Object.freeze({ samples: ordered.length, cells: cells.size, netTravel: net, totalTravel: travelled,
+    stationarySamples: stationary, visibleStationWorkSamples: visibleStationWork, maximumUnanimatedStationarySamples: maximumUnanimatedStationary });
 }
 function completed(value) { return value?.conservation?.completedCropSlots; }
 function samePosition(left, right) {

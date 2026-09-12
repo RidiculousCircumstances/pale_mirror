@@ -155,10 +155,11 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
             if (!atTraversalSurface(worker, job.traversal().linearCorridorSurfaces().get(job.traversalCursor()))) {
                 // The physical edge can arrive one entity tick before the canonical command
                 // records its cursor. It is still only evidence for the shared due turn: an
-                // early arrival cannot gain a HOT-only canonical step.  Before the shared due
-                // turn, retain the same two-support local pace rather than stranding the body
-                // at one endpoint for the full canonical retry interval. A different body
-                // position remains a player/world conflict and is never direct-line repaired.
+                // early arrival cannot gain a HOT-only canonical step.  The farmer therefore
+                // stops at that exact next field station and visibly works there until the
+                // shared action is due.  Walking back across the already-observed edge would
+                // be filler motion, not useful field progress. A different body position
+                // remains a player/world conflict and is never direct-line repaired.
                 if (atTraversalSurface(worker, target)) {
                     var binding = FrontierV3TraversalScheduleGate.dueBinding(runtime.checkpointImage().orElseThrow(), job.id());
                     // The F0.V effect gate closes only the irreversible crop/output path.
@@ -168,13 +169,13 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
                     if (binding.isPresent()) {
                         submitBound(runtime, "resource-site-harvest-traversal-advanced", lease.id().value(),
                                 checkpoint(job, lease, worker), binding.orElseThrow());
-                    } else keepTraversalPhysicallyActive(level, runtime, job, worker, target);
+                    } else holdAtRetainedFieldStation(level, worker);
                 } else if (withinTraversalEdgeEnvelope(worker, job.traversal().linearCorridorSurfaces().get(job.traversalCursor()), target)) {
                     // Minecraft resolves a descending grid edge through an intermediate feet
                     // cell (the horizontal successor before gravity settles one block down).
                     // It is still only the exact retained edge: keep driving that same target,
                     // without advancing or rewriting the cursor, until an endpoint is observed.
-                    keepTraversalPhysicallyActive(level, runtime, job, worker, target);
+                    moveTowardRetainedFieldStation(level, worker, target);
                 } else conflict(level, runtime, lease, mismatchReason(worker, job));
                 return;
             }
@@ -186,9 +187,9 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
                 if (binding.isPresent()) {
                     submitBound(runtime, "resource-site-harvest-traversal-advanced", lease.id().value(),
                             checkpoint(job, lease, worker), binding.orElseThrow());
-                } else keepTraversalPhysicallyActive(level, runtime, job, worker, target);
+                } else holdAtRetainedFieldStation(level, worker);
             } else {
-                keepTraversalPhysicallyActive(level, runtime, job, worker, target);
+                moveTowardRetainedFieldStation(level, worker, target);
             }
             return;
         }
@@ -254,17 +255,28 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
                 + ":retained=" + job.traversal().linearCorridorSurfaces().get(job.traversalCursor()).standingBody();
     }
 
-    private static void keepTraversalPhysicallyActive(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-                                                      io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestJob job,
-                                                      Mob worker, io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor surface) {
-        var checkpoint = runtime.checkpointImage().orElseThrow();
-        long remaining = FrontierV3TraversalScheduleGate.binding(checkpoint, job.id())
-                .map(action -> Math.max(0L, action.dueAt().ticks() - checkpoint.instant().ticks())).orElse(0L);
-        var current = job.traversal().linearCorridorSurfaces().get(job.traversalCursor());
-        FrontierV3ControlledMobMotion.keepRetainedEdgeActive(level, worker,
-                new Vec3(current.x() + 0.5D, current.y() + 1.0D, current.z() + 0.5D),
-                new Vec3(surface.x() + 0.5D, surface.y() + 1.0D, surface.z() + 0.5D),
-                remaining);
+    private static void moveTowardRetainedFieldStation(ServerLevel level, Mob worker,
+                                                        io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor surface) {
+        // There is exactly one admissible forward target: the next support retained by the
+        // process topology.  The physical actuator is collision checked and its normal arrival
+        // still cannot advance the canonical cursor; only the due-bound observed checkpoint can.
+        FrontierV3ControlledMobMotion.moveToward(level, worker,
+                new Vec3(surface.x() + 0.5D, surface.y() + 1.0D, surface.z() + 0.5D));
+    }
+
+    private static void holdAtRetainedFieldStation(ServerLevel level, Mob worker) {
+        // The canonical continuation is intentionally still pending, so this may not prepare a
+        // crop, alter an intent, or synthesize a traversal receipt.  It is an ordinary visible
+        // farmer action at the exact arrived field station, not a second scheduler or a patrol
+        // over the previous support.  Repeated normal swing animation makes the legitimate
+        // labor dwell legible to nearby players while the durable action remains its sole clock.
+        FrontierV3ControlledMobMotion.stop(worker);
+        // LivingEntity coalesces a repeated same-hand request into its normal swing duration.
+        // Asking on each physical turn therefore preserves one visibly active work animation
+        // for the whole dwell without adding a process tick, a prepared crop, or any durable
+        // side effect; sparse five-tick client observations cannot otherwise distinguish the
+        // real station work from a silent plateau.
+        worker.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
     }
 
     /** Emits the complete observed causal checkpoint; the reducer rejects any stale or foreign tuple. */

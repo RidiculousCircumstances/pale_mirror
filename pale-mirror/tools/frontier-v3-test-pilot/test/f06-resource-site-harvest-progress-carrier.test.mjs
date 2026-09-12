@@ -14,7 +14,8 @@ function site() { return { kind: 'site', id: 'site:1-wheat-field', status: 'ok',
   activeWork: 'job:site-harvest-1-wheat-field-1', firstCrop: { x: -343, y: 64, z: -346 } }; }
 function motion() { return { kind: 'pilot_motion', id: 'job:site-harvest-1-wheat-field-1', status: 'ok', entityType: 'minecraft:villager',
   sampleEveryTicks: 5, durationTicks: 1000, entityRuntimeId: 91, samples: Array.from({ length: 200 }, (_, index) => ({
-    tick: 100 + index * 5, x: -343.5 + (index % 40) / 20, y: 65, z: -346.5 + Math.floor(index / 40) })) }; }
+    tick: 100 + index * 5, x: -343.5 + Math.floor(index / 40) + Math.min(index % 40, 20) / 20, y: 65, z: -346.5,
+    workAnimation: index % 40 >= 20 })) }; }
 function manifest() { return { status: 'ok', scenarioId: declaration.id, recovery: null, actions: declaration.actions.map(action => ({ action: structuredClone(action) })), diagnostics: [
   observed(2, process({ lease: { status: 'HOT', members: 1, body: { x: -343, y: 64, z: -346 } }, completed: 1 })),
   observed(3, motion()),
@@ -33,7 +34,10 @@ test('F0.6 declaration binds ordinary farmer demand to the first retained crop, 
 test('F0.6 carrier requires physical first-crop progress and preserves exact farmer/job custody over departure and return', () => {
   assert.deepEqual(assertF06ResourceSiteHarvestProgressCarrier({ declaration, manifest: manifest() }), {
     job: 'job:site-harvest-1-wheat-field-1', worker: 'resident:1-3', firstCrop: 1, returnedCropFloor: 6,
-    released: true, physicalCropEffect: true, fullDutyCycle: true
+    released: true, physicalCropEffect: true, fullDutyCycle: {
+      samples: 200, cells: 6, netTravel: 5, totalTravel: 5, stationarySamples: 99,
+      visibleStationWorkSamples: 95, maximumUnanimatedStationarySamples: 1
+    }
   });
 });
 
@@ -44,7 +48,13 @@ test('F0.6 carrier rejects a silent harvest phase, synthetic crop receipt, reset
     value => { value.diagnostics[2].observed.value.firstCrop.x++; },
     value => { value.diagnostics[4].observed.value.conservation.completedCropSlots = 0; },
     value => { value.diagnostics.push(structuredClone(value.diagnostics[0])); },
-    value => { value.recovery = { mode: 'graceful' }; }
+    value => { value.recovery = { mode: 'graceful' }; },
+    // Former two-support filler pacing crosses the same short edge repeatedly while awaiting
+    // the canonical due turn.  Its nonzero samples must not be accepted as directed travel.
+    value => { value.diagnostics[1].observed.value.samples.forEach((sample, index) => {
+      sample.x = -343.5 + (index % 40) / 20; sample.z = -346.5 + Math.floor(index / 40); sample.workAnimation = false;
+    }); },
+    value => { value.diagnostics[1].observed.value.samples.forEach(sample => { sample.workAnimation = false; }); }
   ]) {
     const value = manifest(); mutate(value);
     assert.throws(() => assertF06ResourceSiteHarvestProgressCarrier({ declaration, manifest: value }), /F0\.6/);
