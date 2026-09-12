@@ -23,9 +23,11 @@ export function assertF06ResourceSiteHarvestProgressCarrier({ declaration, manif
   });
   const diagnostics = observed(manifest);
   const first = exactly(diagnostics, 2, 'process', JOB);
-  const released = exactly(diagnostics, 6, 'process', JOB);
-  const returned = exactly(diagnostics, 8, 'process', JOB);
+  const motion = exactly(diagnostics, 3, 'pilot_motion', JOB);
+  const released = exactly(diagnostics, 7, 'process', JOB);
+  const returned = exactly(diagnostics, 9, 'process', JOB);
   requireFirstCrop(first);
+  requireFullDutyCycle(motion);
   if (released.claims?.lease !== null || completed(released) !== 1 || released.result?.intentStatus !== 'RUNNING') {
     throw new Error('F0.6 resource-site harvest did not release the exact progressed job on departure');
   }
@@ -37,26 +39,26 @@ export function assertF06ResourceSiteHarvestProgressCarrier({ declaration, manif
   // A successful immutable wait_until_block action means the real client read minecraft:air.
   // Its diagnostic-position resolution is recorded as this site receipt, which also ties that
   // physical read to the exact leased worker rather than to an arbitrary world coordinate.
-  const site = exactly(diagnostics, 3, 'site', SITE);
+  const site = exactly(diagnostics, 4, 'site', SITE);
   if (site.phase !== 'HARVESTING' || site.activeWork !== JOB || !samePosition(site.firstCrop, first.claims?.lease?.body)) {
     throw new Error('F0.6 resource-site harvest lacks the exact first-crop world-effect binding');
   }
   return Object.freeze({ job: first.identity.job, worker: first.identity.worker, firstCrop: completed(first),
-    returnedCropFloor: completed(returned), released: true, physicalCropEffect: true });
+    returnedCropFloor: completed(returned), released: true, physicalCropEffect: true, fullDutyCycle: true });
 }
 
 /** The literal visit is bound to the fixture's first crop, not a broad settlement demand radius. */
 export function assertF06ResourceSiteHarvestProgressDeclaration(declaration) {
   const actions = declaration?.actions;
   if (declaration?.id !== SCENARIO || declaration?.isolation?.mode !== 'disposable_lite'
-      || declaration?.server?.profile !== 'resource-site-harvest' || !Array.isArray(actions) || actions.length !== 8
+      || declaration?.server?.profile !== 'resource-site-harvest' || !Array.isArray(actions) || actions.length !== 9
       || actions[0]?.type !== 'visit' || actions[0].dimension !== DIMENSION || !isDeepStrictEqual(actions[0].position, FIRST_CROP_VISIT)
-      || !processExpectation(actions[1], { lease: 'HOT', completed: 1 }) || actions[2]?.type !== 'wait_until_block'
-      || actions[2].position?.diagnostic?.view !== 'site' || actions[2].position.diagnostic.id !== SITE
-      || actions[2].position.diagnostic.field !== 'firstCrop' || actions[2].block !== 'minecraft:air'
-      || actions[4]?.type !== 'visit' || actions[4].dimension !== 'minecraft:overworld' || !processExpectation(actions[5], { lease: null, completed: 1 })
-      || actions[6]?.type !== 'visit' || actions[6].dimension !== DIMENSION || !isDeepStrictEqual(actions[6].position, FIRST_CROP_VISIT)
-      || !processExpectation(actions[7], { lease: 'HOT', completed: 1 })) {
+      || !processExpectation(actions[1], { lease: 'HOT', completed: 1 }) || !motionDeclaration(actions[2]) || actions[3]?.type !== 'wait_until_block'
+      || actions[3].position?.diagnostic?.view !== 'site' || actions[3].position.diagnostic.id !== SITE
+      || actions[3].position.diagnostic.field !== 'firstCrop' || actions[3].block !== 'minecraft:air'
+      || actions[5]?.type !== 'visit' || actions[5].dimension !== 'minecraft:overworld' || !processExpectation(actions[6], { lease: null, completed: 1 })
+      || actions[7]?.type !== 'visit' || actions[7].dimension !== DIMENSION || !isDeepStrictEqual(actions[7].position, FIRST_CROP_VISIT)
+      || !processExpectation(actions[8], { lease: 'HOT', completed: 1 })) {
     throw new Error('F0.6 resource-site harvest declaration lacks first-crop demand/effect/return continuity');
   }
   return Object.freeze({ scenario: SCENARIO, job: JOB, site: SITE, firstCropVisit: FIRST_CROP_VISIT });
@@ -74,6 +76,30 @@ function requireFirstCrop(value) {
       || value.result?.intentStatus !== 'RUNNING' || value.result?.complete !== false
       || value.identity?.job !== JOB || typeof value.identity?.worker !== 'string' || !value.identity.worker) {
     throw new Error('F0.6 resource-site harvest did not commit its first exact HOT crop boundary');
+  }
+}
+function motionDeclaration(action) {
+  return action?.type === 'observe_entity_motion' && action.id === JOB && action.entityType === 'minecraft:villager'
+    && action.nameContains === 'AGRICULTURAL WORKER' && action.maxDistance === 64
+    && action.durationTicks === 1000 && action.sampleEveryTicks === 5 && action.timeoutMs === 90000;
+}
+function requireFullDutyCycle(value) {
+  const samples = value?.samples;
+  if (value?.entityType !== 'minecraft:villager' || value.sampleEveryTicks !== 5 || value.durationTicks !== 1000
+      || !Array.isArray(samples) || samples.length < 190 || samples.length > 201) {
+    throw new Error('F0.6 resource-site harvest lacks its bounded client farmer pose series');
+  }
+  let stationary = 0; const cells = new Set(); const ticks = new Set();
+  for (let index = 0; index < samples.length; index++) {
+    const sample = samples[index];
+    if (!Number.isInteger(sample?.tick) || !Number.isFinite(sample?.x) || !Number.isFinite(sample?.y) || !Number.isFinite(sample?.z)) {
+      throw new Error('F0.6 resource-site harvest motion receipt is malformed');
+    }
+    ticks.add(sample.tick); cells.add(`${Math.floor(sample.x)},${Math.floor(sample.y)},${Math.floor(sample.z)}`);
+    if (index > 0 && Math.hypot(sample.x - samples[index - 1].x, sample.z - samples[index - 1].z) < 0.0001) stationary++;
+  }
+  if (ticks.size !== samples.length || cells.size < 5 || stationary >= samples.length - 12) {
+    throw new Error('F0.6 resource-site harvest motion receipt lacks sustained multi-cell HOT cadence');
   }
 }
 function completed(value) { return value?.conservation?.completedCropSlots; }

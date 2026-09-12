@@ -21,6 +21,8 @@
       "conservation": { "completedCropSlots": 1, "pendingCropSlot": -1 },
       "result": { "sitePhase": "HARVESTING", "intentStatus": "RUNNING", "complete": false }
     }, "timeoutMs": 30000, "causalMilestone": "first_crop_observed" },
+    { "type": "observe_entity_motion", "id": "job:site-harvest-1-wheat-field-1", "entityType": "minecraft:villager", "nameContains": "AGRICULTURAL WORKER",
+      "maxDistance": 64, "durationTicks": 1000, "sampleEveryTicks": 5, "timeoutMs": 90000, "causalMilestone": "farmer_full_duty_cycle" },
     { "type": "wait_until_block", "position": { "diagnostic": { "view": "site", "id": "site:1-wheat-field", "field": "firstCrop" } }, "block": "minecraft:air", "timeoutMs": 30000, "causalMilestone": "first_crop_physical_effect" },
     { "type": "inspect", "view": "process", "id": "job:site-harvest-1-wheat-field-1", "causalMilestone": "first_crop_receipt" },
     { "type": "visit", "dimension": "minecraft:overworld", "position": { "x": 0, "y": 64, "z": 0 }, "settleMs": 0, "causalMilestone": "harvest_departure" },
@@ -41,15 +43,15 @@
       "status": "ok", "conservation": { "completedCropSlots": 1, "pendingCropSlot": -1 },
       "result": { "intentStatus": "RUNNING" }
     } },
-    { "after": 6, "view": "process", "id": "job:site-harvest-1-wheat-field-1", "expect": {
+    { "after": 7, "view": "process", "id": "job:site-harvest-1-wheat-field-1", "expect": {
       "status": "ok", "claims": { "lease": null }, "conservation": { "completedCropSlots": 1 }
     } },
-    { "after": 8, "view": "process", "id": "job:site-harvest-1-wheat-field-1", "expect": {
+    { "after": 9, "view": "process", "id": "job:site-harvest-1-wheat-field-1", "expect": {
       "status": "ok", "claims": { "lease": { "status": "HOT" } }, "conservation": { "completedCropSlots": 1 }
     } }
   ],
   "frames": [
-    { "after": 3, "name": "first-crop-observed" },
-    { "after": 8, "name": "field-after-return" }
+    { "after": 4, "name": "first-crop-observed" },
+    { "after": 9, "name": "field-after-return" }
   ]
 }

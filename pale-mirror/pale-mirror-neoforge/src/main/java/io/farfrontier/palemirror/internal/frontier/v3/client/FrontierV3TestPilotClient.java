@@ -37,10 +37,7 @@ import static io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3Pi
 import static io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotDiagnosticMatcher.harvestComplete;
 import static io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotDiagnosticMatcher.increasedAtPath;
 import static io.farfrontier.palemirror.internal.frontier.v3.client.FrontierV3PilotDiagnosticMatcher.matches;
-/**
- * Development-only visible pilot. It drives the ordinary NeoForge client interaction layer;
- * it has no v3 API, server state or world-file access. The server still receives normal player packets.
- */
+/** Development-only visible pilot: ordinary client packets only, no v3 API, server state or world-file access. */
 @EventBusSubscriber(modid = PaleMirrorMod.MOD_ID, value = Dist.CLIENT)
 public final class FrontierV3TestPilotClient {
     private static final String SCENARIO_PROPERTY = "pale_mirror.frontier_v3.test_pilot.scenario";
@@ -98,6 +95,7 @@ public final class FrontierV3TestPilotClient {
             boardInteractionAttempted = false;
             entityInteractionAttempted = false;
             attackedEntityRuntimeId = -1; entityAttackAttempts = 0; lastEntityAttackTick = Long.MIN_VALUE; lastAttackedEntityPosition = null;
+            FrontierV3PilotMotionObserver.reset();
             captureBarrier = null; diagnostics.clear();
             FrontierV3TestPilotPresentation.clear(Minecraft.getInstance());
             if (FrontierV3PilotSessionControl.resumed()) {
@@ -265,6 +263,7 @@ public final class FrontierV3TestPilotClient {
                 case "inspect" -> inspect(minecraft, action);
                 case "look" -> lookAtPosition(minecraft, action);
                 case "look_nearest_entity" -> lookNearestEntity(minecraft, action);
+                case "observe_entity_motion" -> { if (FrontierV3PilotMotionObserver.observe(minecraft, action, actionStartedTick, index + 1, currentCausalMilestone)) advance(type); }
                 case "look_operation" -> lookOperation(minecraft, action);
                 case "walk" -> walk(minecraft, position(action, "position"), action.has("radius") ? action.get("radius").getAsDouble() : 1.0D);
                 case "break" -> {
@@ -980,6 +979,7 @@ public final class FrontierV3TestPilotClient {
         boardInteractionAttempted = false; entityInteractionAttempted = false;
         attackedEntityRuntimeId = -1; entityAttackAttempts = 0; lastEntityAttackTick = Long.MIN_VALUE;
         diagnostics.clear(); FrontierV3PilotSessionControl.reset(); fastForwardSent = false; fastForwardBaseline = null; currentCausalMilestone = null;
+        FrontierV3PilotMotionObserver.reset();
         diagnosticWaitBaseline = null; diagnosticWaitRequestNanos = 0L;
     }
     private static void clearExpectedLossTransientState() {

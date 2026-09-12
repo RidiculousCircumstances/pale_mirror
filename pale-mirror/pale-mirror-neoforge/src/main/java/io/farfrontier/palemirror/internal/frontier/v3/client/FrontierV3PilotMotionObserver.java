@@ -1,0 +1,62 @@
+package io.farfrontier.palemirror.internal.frontier.v3.client;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import io.farfrontier.palemirror.PaleMirrorMod;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Bounded read-only local pose series for a named client-rendered body. */
+final class FrontierV3PilotMotionObserver {
+    private static long actionStartedTick = Long.MIN_VALUE;
+    private static int entityRuntimeId = -1;
+    private static List<Pose> samples = List.of();
+
+    private FrontierV3PilotMotionObserver() { }
+
+    static boolean observe(Minecraft minecraft, JsonObject action, long startedTick, int actionStep, String milestone) {
+        if (actionStartedTick != startedTick) { reset(); actionStartedTick = startedTick; }
+        ResourceLocation expectedType = ResourceLocation.parse(action.get("entityType").getAsString());
+        String expectedName = action.get("nameContains").getAsString();
+        double maximum = action.has("maxDistance") ? action.get("maxDistance").getAsDouble() : 64.0D;
+        Entity body = entityRuntimeId < 0
+                ? FrontierV3TestPilotPresentation.nearestVisibleNamedEntity(minecraft, expectedType, expectedName, maximum)
+                : minecraft.level.getEntity(entityRuntimeId);
+        if (!matches(body, expectedType, expectedName)) {
+            if ((minecraft.level.getGameTime() - startedTick) * 50L >= action.get("timeoutMs").getAsLong()) {
+                throw new IllegalStateException("local named motion body was unavailable: " + expectedType + " " + expectedName);
+            }
+            return false;
+        }
+        if (entityRuntimeId < 0) { entityRuntimeId = body.getId(); samples = new ArrayList<>(); }
+        long elapsed = minecraft.level.getGameTime() - startedTick;
+        int interval = action.get("sampleEveryTicks").getAsInt();
+        if (elapsed % interval == 0L && samples.size() < 256) samples.add(new Pose(minecraft.level.getGameTime(), body.getX(), body.getY(), body.getZ()));
+        if (elapsed < action.get("durationTicks").getAsLong()) return false;
+        emit(action, expectedType, interval, actionStep, milestone); return true;
+    }
+
+    static void reset() { actionStartedTick = Long.MIN_VALUE; entityRuntimeId = -1; samples = List.of(); }
+
+    private static boolean matches(Entity body, ResourceLocation expectedType, String expectedName) {
+        return body != null && !body.isRemoved() && BuiltInRegistries.ENTITY_TYPE.getKey(body.getType()).equals(expectedType)
+                && body.getCustomName() != null && body.getCustomName().getString().contains(expectedName);
+    }
+
+    private static void emit(JsonObject action, ResourceLocation type, int interval, int actionStep, String milestone) {
+        JsonObject value = new JsonObject(); value.addProperty("kind", "pilot_motion"); value.addProperty("id", action.get("id").getAsString());
+        value.addProperty("status", "ok"); value.addProperty("entityType", type.toString()); value.addProperty("sampleEveryTicks", interval);
+        value.addProperty("durationTicks", action.get("durationTicks").getAsLong()); value.addProperty("entityRuntimeId", entityRuntimeId);
+        JsonArray values = new JsonArray(); for (Pose pose : samples) { JsonObject sample = new JsonObject(); sample.addProperty("tick", pose.tick());
+            sample.addProperty("x", pose.x()); sample.addProperty("y", pose.y()); sample.addProperty("z", pose.z()); values.add(sample); }
+        value.add("samples", values); FrontierV3PilotSessionControl.stampDiagnostic(value, actionStep, milestone);
+        PaleMirrorMod.LOGGER.info("PMV3_PILOT_DIAGNOSTIC {}", value);
+    }
+
+    private record Pose(long tick, double x, double y, double z) { }
+}

@@ -13,7 +13,7 @@ final class FrontierV3TestPilotScenario {
     private static final Set<String> ACTION_TYPES = Set.of(
             "wait", "wait_until_block", "wait_until_diagnostic", "wait_until_harvest_result", "fast_forward", "fast_forward_to_instant", "release_fast_forward_hold", "command", "inspect", "look", "look_nearest_entity",
             "walk", "break", "place", "assert_fixture", "visit", "assert_visible_block", "assert_visible_board", "open_container", "quick_move_from_inventory", "quick_move_from_container", "split_move_from_container",
-            "wait_until_container_item", "interact_board", "interact_nearest_entity", "attack_nearest_entity", "visit_operation", "look_operation", "assert_visible_entity");
+            "wait_until_container_item", "interact_board", "interact_nearest_entity", "attack_nearest_entity", "visit_operation", "look_operation", "assert_visible_entity", "observe_entity_motion");
     record Parsed(JsonArray setup, JsonArray actions, JsonArray frames) {
         int setupCount() { return setup.size(); }
         int actionCount() { return actions.size(); }
@@ -70,6 +70,7 @@ final class FrontierV3TestPilotScenario {
                     (type.equals("assert_visible_board") && !validVisibleBoard(action)) ||
                     (type.equals("assert_visible_entity") && !validVisibleEntity(action)) ||
                     (type.equals("look_nearest_entity") && !validLookNearestEntity(action)) ||
+                    (type.equals("observe_entity_motion") && !validEntityMotionObservation(action)) ||
                     (type.equals("interact_board") && !validBoardInteraction(action)) ||
                     (type.equals("interact_nearest_entity") && !validEntityInteraction(action)) ||
                     (type.equals("attack_nearest_entity") && !validEntityAttack(action)) ||
@@ -256,6 +257,14 @@ final class FrontierV3TestPilotScenario {
                 && action.get("entityType").getAsString().matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
                 && action.has("nameContains") && action.get("nameContains").isJsonPrimitive() && !action.get("nameContains").getAsString().isBlank()
                 && timeout(action, 120_000L) && boundedOptionalNumber(action, "maxDistance", 1.0D, 128.0D);
+    }
+
+    /** Read-only bounded client pose capture for a naturally rendered named body. */
+    private static boolean validEntityMotionObservation(JsonObject action) {
+        return validLookNearestEntity(action) && action.has("id") && action.get("id").isJsonPrimitive()
+                && action.get("id").getAsString().matches("[a-z][a-z0-9:_-]{0,127}")
+                && wholeWithin(action, "durationTicks", 20, 1_200) && wholeWithin(action, "sampleEveryTicks", 1, 20)
+                && action.get("durationTicks").getAsInt() / action.get("sampleEveryTicks").getAsInt() <= 256;
     }
 
     /** A bounded ordinary right-click on one already-rendered semantic board. */

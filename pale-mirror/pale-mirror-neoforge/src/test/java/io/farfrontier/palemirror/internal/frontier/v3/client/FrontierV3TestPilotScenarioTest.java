@@ -282,6 +282,18 @@ class FrontierV3TestPilotScenarioTest {
     }
 
     @Test
+    void permitsOnlyBoundedReadOnlyLocalMotionObservations() {
+        assertEquals(1, FrontierV3TestPilotScenario.parse("""
+                {"schema":1,"actions":[{"type":"observe_entity_motion","id":"job:site-harvest-1-wheat-field-1",
+                "entityType":"minecraft:villager","nameContains":"AGRICULTURAL WORKER","durationTicks":1000,
+                "sampleEveryTicks":5,"maxDistance":64,"timeoutMs":90000}]}""").actionCount());
+        assertThrows(IllegalArgumentException.class, () -> FrontierV3TestPilotScenario.parse("""
+                {"schema":1,"actions":[{"type":"observe_entity_motion","id":"job:site-harvest-1-wheat-field-1",
+                "entityType":"minecraft:villager","nameContains":"AGRICULTURAL WORKER","durationTicks":1200,
+                "sampleEveryTicks":1,"timeoutMs":90000}]}"""));
+    }
+
+    @Test
     void acceptsAReadOnlyOperationRelativeCameraAndLocalEntityPresentationProof() {
         FrontierV3TestPilotScenario.Parsed parsed = FrontierV3TestPilotScenario.parse("""
                 {"schema":1,"actions":[
