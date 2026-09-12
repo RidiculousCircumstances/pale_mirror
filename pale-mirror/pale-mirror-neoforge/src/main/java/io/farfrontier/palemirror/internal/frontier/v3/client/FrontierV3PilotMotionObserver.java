@@ -40,7 +40,9 @@ final class FrontierV3PilotMotionObserver {
         if (entityRuntimeId < 0) { entityRuntimeId = body.getId(); samples = new ArrayList<>(); }
         long elapsed = minecraft.level.getGameTime() - startedTick;
         int interval = action.get("sampleEveryTicks").getAsInt();
-        if (elapsed % interval == 0L && samples.size() < 256) samples.add(new Pose(minecraft.level.getGameTime(), body.getX(), body.getY(), body.getZ()));
+        long gameTime = minecraft.level.getGameTime();
+        if (elapsed % interval == 0L && samples.size() < 256
+                && (samples.isEmpty() || samples.getLast().tick() != gameTime)) samples.add(new Pose(gameTime, body.getX(), body.getY(), body.getZ()));
         if (elapsed < action.get("durationTicks").getAsLong()) return false;
         emit(action, expectedType, interval, actionStep, milestone); return true;
     }
