@@ -286,11 +286,15 @@ class FrontierV3TestPilotScenarioTest {
         assertEquals(1, FrontierV3TestPilotScenario.parse("""
                 {"schema":1,"actions":[{"type":"observe_entity_motion","id":"job:site-harvest-1-wheat-field-1",
                 "entityType":"minecraft:villager","nameContains":"AGRICULTURAL WORKER","durationTicks":1000,
-                "sampleEveryTicks":5,"maxDistance":64,"timeoutMs":90000}]}""").actionCount());
+                "sampleEveryTicks":5,"maxDistance":64,"anchor":{"x":-343,"y":64,"z":-346},"timeoutMs":90000}]}""").actionCount());
         assertThrows(IllegalArgumentException.class, () -> FrontierV3TestPilotScenario.parse("""
                 {"schema":1,"actions":[{"type":"observe_entity_motion","id":"job:site-harvest-1-wheat-field-1",
                 "entityType":"minecraft:villager","nameContains":"AGRICULTURAL WORKER","durationTicks":1200,
                 "sampleEveryTicks":1,"timeoutMs":90000}]}"""));
+        assertThrows(IllegalArgumentException.class, () -> FrontierV3TestPilotScenario.parse("""
+                {"schema":1,"actions":[{"type":"observe_entity_motion","id":"job:site-harvest-1-wheat-field-1",
+                "entityType":"minecraft:villager","durationTicks":1000,"sampleEveryTicks":5,
+                "anchor":{"x":-343,"y":64.5,"z":-346},"timeoutMs":90000}]}"""));
     }
 
     @Test

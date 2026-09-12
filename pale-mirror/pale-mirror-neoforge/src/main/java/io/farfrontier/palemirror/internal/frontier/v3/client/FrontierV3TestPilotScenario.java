@@ -269,7 +269,7 @@ final class FrontierV3TestPilotScenario {
                 && action.get("id").getAsString().matches("[a-z][a-z0-9:_-]{0,127}")
                 && wholeWithin(action, "durationTicks", 20, 1_200) && wholeWithin(action, "sampleEveryTicks", 1, 20)
                 && action.get("durationTicks").getAsInt() / action.get("sampleEveryTicks").getAsInt() <= 256
-                && (!action.has("anchor") || position(action.getAsJsonObject("anchor")));
+                && (!action.has("anchor") || coordinates(action.getAsJsonObject("anchor")));
     }
 
     /** A bounded ordinary right-click on one already-rendered semantic board. */
@@ -300,6 +300,10 @@ final class FrontierV3TestPilotScenario {
 
     private static boolean position(JsonObject action) {
         JsonObject position = action.has("position") ? action.getAsJsonObject("position") : action.getAsJsonObject("at");
+        return coordinates(position);
+    }
+
+    private static boolean coordinates(JsonObject position) {
         return position != null && whole(position, "x") && whole(position, "y") && whole(position, "z");
     }
 
