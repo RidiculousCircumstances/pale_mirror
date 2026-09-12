@@ -32,6 +32,13 @@ class FrontierV3GameTestSliceTest {
     }
 
     @Test
+    void cargoSliceSelectsOnlyTheTerminalCarrierBoundary() {
+        assertTrue(FrontierV3GameTestSlice.includes("scene-cargo", "pm-frontier-v3-scene-cargo"));
+        assertFalse(FrontierV3GameTestSlice.includes("scene-cargo", "pm-frontier-v3-scene-handoff"));
+        assertFalse(FrontierV3GameTestSlice.includes("scene-cargo", "pm-frontier-v3-cargo-loading"));
+    }
+
+    @Test
     void emptySliceCannotAccidentallyFilterTheFullGateAndUnknownSlicesFailClosed() {
         assertTrue(FrontierV3GameTestSlice.includes("", "core-integration"));
         assertThrows(IllegalArgumentException.class, () -> FrontierV3GameTestSlice.includes("all", "pm-frontier-v3-scene-handoff"));

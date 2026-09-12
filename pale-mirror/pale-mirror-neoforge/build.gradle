@@ -220,7 +220,8 @@ neoForge {
             gameDirectory = frontierV3SceneGameTestDirectory
             systemProperty 'neoforge.enabledGameTestNamespaces',
                     rootProject.providers.gradleProperty('mod_id').get() + ',minecraft,pale_mirror_visuals'
-            systemProperty 'pale_mirror.frontier_v3.game_test_slice', 'scene'
+            systemProperty 'pale_mirror.frontier_v3.game_test_slice',
+                    providers.gradleProperty('frontierV3GameTestSlice').orElse('scene').get()
         }
         frontierV3EconomyGameTestServer {
             type = 'gameTestServer'
