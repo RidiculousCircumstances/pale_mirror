@@ -15,6 +15,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -96,31 +97,34 @@ public final class FrontierV3LocalNavigationGameTests {
         Zombie worker = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(2.5D, 1.0D, 2.5D));
         Vec3 currentCanonicalCheckpoint = new Vec3(origin.getX() + .5D, origin.getY() + 1.0D, origin.getZ() + .5D);
         Vec3 nextCanonicalCheckpoint = new Vec3(origin.getX() + 1.5D, origin.getY() + 1.0D, origin.getZ() + .5D);
-        // Schedule the whole retained edge before the first callback.  Recursive one-tick
-        // callbacks are not a real cadence proof: GameTest may fast-forward a server catch-up
-        // and expire the test before it schedules the next callback.
-        for (int turn = 1; turn <= 200; turn++) {
-            int remaining = 201 - turn;
-            helper.runAtTickTime(turn, () -> {
+        List<ObservedPose> observed = new ArrayList<>();
+        // A sequence executes one normal GameTest tick at a time.  This intentionally records
+        // every pose, including stationary ones, rather than reconstructing cadence from the
+        // actuator's move-only trace after a catch-up callback has collapsed the interval.
+        helper.startSequence().thenExecuteFor(200, () -> {
+                int remaining = Math.max(1, 201 - observed.size());
                 FrontierV3ServerLifecycle.advanceControlledMob(worker);
                 FrontierV3ControlledMobMotion.keepRetainedEdgeActive(helper.getLevel(), worker, currentCanonicalCheckpoint,
                         nextCanonicalCheckpoint, remaining);
-            });
-        }
-        helper.runAtTickTime(201, () -> {
+                observed.add(new ObservedPose(helper.getLevel().getGameTime(), worker.getX(), worker.getY(), worker.getZ()));
+            }).thenExecute(() -> {
             FrontierV3ServerLifecycle.advanceControlledMob(worker);
             List<FrontierV3ControlledMobMotion.MotionSample> trace = FrontierV3ControlledMobMotion.trace(worker);
             long distinctSubBlockPositions = trace.stream().map(value -> Math.round(value.x() * 1_000.0D)).distinct().count();
             long timestampedTurns = trace.stream().map(FrontierV3ControlledMobMotion.MotionSample::gameTime).distinct().count();
             int longestStall = longestStall(trace.stream().map(FrontierV3ControlledMobMotion.MotionSample::x).toList());
+            int longestObservedPlateau = longestStall(observed.stream().map(ObservedPose::x).toList());
+            long observedTurns = observed.stream().map(ObservedPose::gameTime).distinct().count();
             long distinctColumns = trace.stream().map(value -> (int) Math.floor(value.x())).distinct().count();
             long normalCadenceTurns = trace.stream().filter(value -> value.horizontalVelocity() >= .15D).count();
             helper.assertTrue(distinctSubBlockPositions >= 3 && timestampedTurns >= 24 && distinctColumns >= 2
-                            && longestStall <= 2 && normalCadenceTurns >= 24,
+                            && longestStall <= 2 && normalCadenceTurns >= 24
+                            && observedTurns >= 180 && longestObservedPlateau <= 2,
                     "a HOT worker must emit many timestamped sub-block pose changes across the retained corridor: "
                             + "samples=" + trace.size() + " subBlocks=" + distinctSubBlockPositions
                             + " turns=" + timestampedTurns + " columns=" + distinctColumns + " stall=" + longestStall
-                            + " normalCadenceTurns=" + normalCadenceTurns);
+                            + " normalCadenceTurns=" + normalCadenceTurns + " observedTurns=" + observedTurns
+                            + " observedPlateau=" + longestObservedPlateau);
             helper.assertTrue(worker.getX() >= currentCanonicalCheckpoint.x - .35D && worker.getX() <= nextCanonicalCheckpoint.x + .35D,
                     "smooth local pose remains on the retained edge and does not create a canonical route cursor");
             helper.succeed();
@@ -180,4 +184,7 @@ public final class FrontierV3LocalNavigationGameTests {
         }
         return longest;
     }
+
+    /** Test-only server-tick observation, deliberately including zero-displacement turns. */
+    private record ObservedPose(long gameTime, double x, double y, double z) { }
 }

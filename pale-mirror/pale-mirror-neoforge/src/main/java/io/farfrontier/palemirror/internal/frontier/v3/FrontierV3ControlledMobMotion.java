@@ -93,7 +93,14 @@ final class FrontierV3ControlledMobMotion {
                 pacing = new RetainedEdgePacing(current, next, pacing.target().equals(next) ? current : next);
             }
             PACING.put(actor, pacing);
-            moveToward(level, actor, pacing.target());
+            // This pre-due leg is deliberately continuous.  `moveToward` treats the normal
+            // arrival radius as terminal and calls stop(), which also clears PACING.  That
+            // made a farmer walk most of one cell once, then lose its retained local leg and
+            // wait for the 200-tick canonical continuation.  Continuous submission keeps the
+            // same two retained supports active; it does not advance the cursor, inspect a
+            // later node, or alter the canonical due action.  The due window above remains
+            // the only non-continuous exact-next witness for observed canonical progress.
+            followContinuously(level, actor, pacing.target());
         }
     }
 
