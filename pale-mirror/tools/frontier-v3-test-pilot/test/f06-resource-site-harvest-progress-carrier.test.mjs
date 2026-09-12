@@ -19,8 +19,8 @@ function manifest() { return { status: 'ok', scenarioId: declaration.id, recover
   observed(2, process({ lease: { status: 'HOT', members: 1, body: { x: -343, y: 64, z: -346 } }, completed: 1 })),
   observed(3, motion()),
   observed(4, site()),
-  observed(7, process({ lease: null, completed: 1 })),
-  observed(9, process({ lease: { status: 'HOT', members: 1 }, completed: 1 }))
+  observed(7, process({ lease: null, completed: 6 })),
+  observed(9, process({ lease: { status: 'HOT', members: 1 }, completed: 6 }))
 ] }; }
 
 test('F0.6 declaration binds ordinary farmer demand to the first retained crop, not a manufactured result', () => {
@@ -32,7 +32,7 @@ test('F0.6 declaration binds ordinary farmer demand to the first retained crop, 
 
 test('F0.6 carrier requires physical first-crop progress and preserves exact farmer/job custody over departure and return', () => {
   assert.deepEqual(assertF06ResourceSiteHarvestProgressCarrier({ declaration, manifest: manifest() }), {
-    job: 'job:site-harvest-1-wheat-field-1', worker: 'resident:1-3', firstCrop: 1, returnedCropFloor: 1,
+    job: 'job:site-harvest-1-wheat-field-1', worker: 'resident:1-3', firstCrop: 1, returnedCropFloor: 6,
     released: true, physicalCropEffect: true, fullDutyCycle: true
   });
 });

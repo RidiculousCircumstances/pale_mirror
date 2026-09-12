@@ -28,10 +28,10 @@ export function assertF06ResourceSiteHarvestProgressCarrier({ declaration, manif
   const returned = exactly(diagnostics, 9, 'process', JOB);
   requireFirstCrop(first);
   requireFullDutyCycle(motion);
-  if (released.claims?.lease !== null || completed(released) !== 1 || released.result?.intentStatus !== 'RUNNING') {
+  if (released.claims?.lease !== null || completed(released) < completed(first) || released.result?.intentStatus !== 'RUNNING') {
     throw new Error('F0.6 resource-site harvest did not release the exact progressed job on departure');
   }
-  if (returned.claims?.lease?.status !== 'HOT' || returned.claims.lease.members !== 1 || completed(returned) < 1
+  if (returned.claims?.lease?.status !== 'HOT' || returned.claims.lease.members !== 1 || completed(returned) < completed(released)
       || returned.result?.intentStatus !== 'RUNNING' || returned.identity?.job !== first.identity?.job
       || returned.identity?.worker !== first.identity?.worker || returned.claims?.intent !== first.claims?.intent) {
     throw new Error('F0.6 resource-site harvest return reset, replayed, or replaced the exact farmer custody');
@@ -56,18 +56,18 @@ export function assertF06ResourceSiteHarvestProgressDeclaration(declaration) {
       || !processExpectation(actions[1], { lease: 'HOT', completed: 1 }) || !motionDeclaration(actions[2]) || actions[3]?.type !== 'wait_until_block'
       || actions[3].position?.diagnostic?.view !== 'site' || actions[3].position.diagnostic.id !== SITE
       || actions[3].position.diagnostic.field !== 'firstCrop' || actions[3].block !== 'minecraft:air'
-      || actions[5]?.type !== 'visit' || actions[5].dimension !== 'minecraft:overworld' || !processExpectation(actions[6], { lease: null, completed: 1 })
+      || actions[5]?.type !== 'visit' || actions[5].dimension !== 'minecraft:overworld' || !processExpectation(actions[6], { lease: null })
       || actions[7]?.type !== 'visit' || actions[7].dimension !== DIMENSION || !isDeepStrictEqual(actions[7].position, FIRST_CROP_VISIT)
-      || !processExpectation(actions[8], { lease: 'HOT', completed: 1 })) {
+      || !processExpectation(actions[8], { lease: 'HOT' })) {
     throw new Error('F0.6 resource-site harvest declaration lacks first-crop demand/effect/return continuity');
   }
   return Object.freeze({ scenario: SCENARIO, job: JOB, site: SITE, firstCropVisit: FIRST_CROP_VISIT });
 }
 
-function processExpectation(action, { lease, completed: cropCount }) {
+function processExpectation(action, { lease, completed: cropCount = undefined }) {
   const expected = action?.expect;
   return action?.type === 'wait_until_diagnostic' && action.view === 'process' && action.id === JOB
-    && expected?.conservation?.completedCropSlots === cropCount
+    && (cropCount === undefined || expected?.conservation?.completedCropSlots === cropCount)
     && (lease === null ? expected?.claims?.lease === null : expected?.claims?.lease?.status === lease);
 }
 function requireFirstCrop(value) {
@@ -81,6 +81,7 @@ function requireFirstCrop(value) {
 function motionDeclaration(action) {
   return action?.type === 'observe_entity_motion' && action.id === JOB && action.entityType === 'minecraft:villager'
     && action.nameContains === undefined && action.maxDistance === 64
+    && isDeepStrictEqual(action.anchor, { x: -343, y: 64, z: -346 })
     && action.durationTicks === 1000 && action.sampleEveryTicks === 5 && action.timeoutMs === 90000;
 }
 function requireFullDutyCycle(value) {

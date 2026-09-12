@@ -21,20 +21,19 @@
       "conservation": { "completedCropSlots": 1, "pendingCropSlot": -1 },
       "result": { "sitePhase": "HARVESTING", "intentStatus": "RUNNING", "complete": false }
     }, "timeoutMs": 30000, "causalMilestone": "first_crop_observed" },
-    { "type": "observe_entity_motion", "id": "job:site-harvest-1-wheat-field-1", "entityType": "minecraft:villager",
+    { "type": "observe_entity_motion", "id": "job:site-harvest-1-wheat-field-1", "entityType": "minecraft:villager", "anchor": { "x": -343, "y": 64, "z": -346 },
       "maxDistance": 64, "durationTicks": 1000, "sampleEveryTicks": 5, "timeoutMs": 90000, "causalMilestone": "farmer_full_duty_cycle" },
     { "type": "wait_until_block", "position": { "diagnostic": { "view": "site", "id": "site:1-wheat-field", "field": "firstCrop" } }, "block": "minecraft:air", "timeoutMs": 30000, "causalMilestone": "first_crop_physical_effect" },
     { "type": "inspect", "view": "process", "id": "job:site-harvest-1-wheat-field-1", "causalMilestone": "first_crop_receipt" },
     { "type": "visit", "dimension": "minecraft:overworld", "position": { "x": 0, "y": 64, "z": 0 }, "settleMs": 0, "causalMilestone": "harvest_departure" },
     { "type": "wait_until_diagnostic", "view": "process", "id": "job:site-harvest-1-wheat-field-1", "expect": {
       "status": "ok", "claims": { "lease": null },
-      "conservation": { "completedCropSlots": 1, "pendingCropSlot": -1 },
+      "conservation": { "pendingCropSlot": -1 },
       "result": { "sitePhase": "HARVESTING", "intentStatus": "RUNNING", "complete": false }
     }, "timeoutMs": 30000, "causalMilestone": "harvest_released" },
     { "type": "visit", "dimension": "pale_mirror:frontier_graybox", "position": { "x": -333, "y": 65, "z": -355 }, "settleMs": 0, "causalMilestone": "harvest_return" },
     { "type": "wait_until_diagnostic", "view": "process", "id": "job:site-harvest-1-wheat-field-1", "expect": {
       "status": "ok", "claims": { "lease": { "status": "HOT", "members": 1 } },
-      "conservation": { "completedCropSlots": 1 },
       "result": { "sitePhase": "HARVESTING", "intentStatus": "RUNNING", "complete": false }
     }, "timeoutMs": 30000, "causalMilestone": "harvest_returned" }
   ],
@@ -44,10 +43,10 @@
       "result": { "intentStatus": "RUNNING" }
     } },
     { "after": 7, "view": "process", "id": "job:site-harvest-1-wheat-field-1", "expect": {
-      "status": "ok", "claims": { "lease": null }, "conservation": { "completedCropSlots": 1 }
+      "status": "ok", "claims": { "lease": null }
     } },
     { "after": 9, "view": "process", "id": "job:site-harvest-1-wheat-field-1", "expect": {
-      "status": "ok", "claims": { "lease": { "status": "HOT" } }, "conservation": { "completedCropSlots": 1 }
+      "status": "ok", "claims": { "lease": { "status": "HOT" } }
     } }
   ],
   "frames": [

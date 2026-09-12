@@ -51,6 +51,15 @@ final class FrontierV3TestPilotPresentation {
                         !entity.isRemoved() && BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).equals(expectedType)
                                 && minecraft.player.hasLineOfSight(entity))
                 .stream().sorted(java.util.Comparator.comparingDouble((Entity entity) -> entity.distanceToSqr(minecraft.player))
+                .thenComparing(Entity::getUUID)).findFirst().orElse(null);
+    }
+
+    /** Read-only client selection around an already server-receipted physical anchor. */
+    static Entity nearestVisibleEntityAt(Minecraft minecraft, ResourceLocation expectedType, Vec3 anchor, double maximum) {
+        return minecraft.level.getEntitiesOfClass(Entity.class, new net.minecraft.world.phys.AABB(anchor, anchor).inflate(maximum), entity ->
+                        !entity.isRemoved() && BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).equals(expectedType)
+                                && minecraft.player.hasLineOfSight(entity))
+                .stream().sorted(java.util.Comparator.comparingDouble((Entity entity) -> entity.position().distanceToSqr(anchor))
                         .thenComparing(Entity::getUUID)).findFirst().orElse(null);
     }
 

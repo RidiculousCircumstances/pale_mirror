@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,8 +25,10 @@ final class FrontierV3PilotMotionObserver {
         ResourceLocation expectedType = ResourceLocation.parse(action.get("entityType").getAsString());
         String expectedName = action.has("nameContains") ? action.get("nameContains").getAsString() : "";
         double maximum = action.has("maxDistance") ? action.get("maxDistance").getAsDouble() : 64.0D;
+        Vec3 anchor = action.has("anchor") ? position(action.getAsJsonObject("anchor")) : null;
         Entity body = entityRuntimeId < 0
-                ? (expectedName.isBlank() ? FrontierV3TestPilotPresentation.nearestVisibleEntity(minecraft, expectedType, maximum)
+                ? (anchor != null ? FrontierV3TestPilotPresentation.nearestVisibleEntityAt(minecraft, expectedType, anchor, maximum)
+                : expectedName.isBlank() ? FrontierV3TestPilotPresentation.nearestVisibleEntity(minecraft, expectedType, maximum)
                 : FrontierV3TestPilotPresentation.nearestVisibleNamedEntity(minecraft, expectedType, expectedName, maximum))
                 : minecraft.level.getEntity(entityRuntimeId);
         if (!matches(body, expectedType, expectedName)) {
@@ -47,6 +50,10 @@ final class FrontierV3PilotMotionObserver {
     private static boolean matches(Entity body, ResourceLocation expectedType, String expectedName) {
         return body != null && !body.isRemoved() && BuiltInRegistries.ENTITY_TYPE.getKey(body.getType()).equals(expectedType)
                 && (expectedName.isBlank() || body.getCustomName() != null && body.getCustomName().getString().contains(expectedName));
+    }
+
+    private static Vec3 position(JsonObject value) {
+        return new Vec3(value.get("x").getAsDouble(), value.get("y").getAsDouble(), value.get("z").getAsDouble());
     }
 
     private static void emit(JsonObject action, ResourceLocation type, int interval, int actionStep, String milestone) {

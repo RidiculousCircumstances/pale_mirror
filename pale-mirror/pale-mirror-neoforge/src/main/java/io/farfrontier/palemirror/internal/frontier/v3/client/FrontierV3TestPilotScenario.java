@@ -268,7 +268,8 @@ final class FrontierV3TestPilotScenario {
                 && boundedOptionalNumber(action, "maxDistance", 1.0D, 128.0D) && action.has("id") && action.get("id").isJsonPrimitive()
                 && action.get("id").getAsString().matches("[a-z][a-z0-9:_-]{0,127}")
                 && wholeWithin(action, "durationTicks", 20, 1_200) && wholeWithin(action, "sampleEveryTicks", 1, 20)
-                && action.get("durationTicks").getAsInt() / action.get("sampleEveryTicks").getAsInt() <= 256;
+                && action.get("durationTicks").getAsInt() / action.get("sampleEveryTicks").getAsInt() <= 256
+                && (!action.has("anchor") || position(action.getAsJsonObject("anchor")));
     }
 
     /** A bounded ordinary right-click on one already-rendered semantic board. */
