@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3.client;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import io.farfrontier.palemirror.PaleMirrorMod;
+import io.farfrontier.palemirror.internal.frontier.v3.mixin.FrontierV3LevelRendererAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -54,7 +55,12 @@ final class FrontierV3PilotMotionObserver {
             // vanilla break overlay is active.  Record the client-visible pose rather than a
             // server phase so a silent stationary actor cannot be relabelled as working.
             boolean workFacingStation = body instanceof LivingEntity && body.getXRot() >= 35.0F;
-            samples.add(new Pose(gameTime, body.getX(), body.getY(), body.getZ(), workAnimation, workFacingStation));
+            // The exact vanilla packet used by the server-owned station action is retained in
+            // LevelRenderer by the same entity runtime id.  This only observes client-visible
+            // state; it neither reconstructs nor creates a work cue.
+            boolean workBreakOverlay = ((FrontierV3LevelRendererAccessor) minecraft.levelRenderer)
+                    .frontierV3$destroyingBlocks().containsKey(body.getId());
+            samples.add(new Pose(gameTime, body.getX(), body.getY(), body.getZ(), workAnimation, workFacingStation, workBreakOverlay));
         }
         if (elapsed < action.get("durationTicks").getAsLong()) return false;
         emit(action, expectedType, interval, actionStep, milestone); return true;
@@ -77,10 +83,12 @@ final class FrontierV3PilotMotionObserver {
         value.addProperty("durationTicks", action.get("durationTicks").getAsLong()); value.addProperty("entityRuntimeId", entityRuntimeId);
         JsonArray values = new JsonArray(); for (Pose pose : samples) { JsonObject sample = new JsonObject(); sample.addProperty("tick", pose.tick());
             sample.addProperty("x", pose.x()); sample.addProperty("y", pose.y()); sample.addProperty("z", pose.z());
-            sample.addProperty("workAnimation", pose.workAnimation()); sample.addProperty("workFacingStation", pose.workFacingStation()); values.add(sample); }
+            sample.addProperty("workAnimation", pose.workAnimation()); sample.addProperty("workFacingStation", pose.workFacingStation());
+            sample.addProperty("workBreakOverlay", pose.workBreakOverlay()); values.add(sample); }
         value.add("samples", values); FrontierV3PilotSessionControl.stampDiagnostic(value, actionStep, milestone);
         PaleMirrorMod.LOGGER.info("PMV3_PILOT_DIAGNOSTIC {}", value);
     }
 
-    private record Pose(long tick, double x, double y, double z, boolean workAnimation, boolean workFacingStation) { }
+    private record Pose(long tick, double x, double y, double z, boolean workAnimation, boolean workFacingStation,
+                        boolean workBreakOverlay) { }
 }

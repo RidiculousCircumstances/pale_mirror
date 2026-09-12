@@ -7,5 +7,8 @@
     "FrontierV3CargoCarrierMinecartMixin",
     "FrontierV3VehicleEntityMixin",
     "FrontierV3PlayerActionMixin"
+  ],
+  "client": [
+    "FrontierV3LevelRendererAccessor"
   ]
 }

@@ -96,7 +96,8 @@ function requireFullDutyCycle(value) {
   for (let index = 0; index < ordered.length; index++) {
     const sample = ordered[index];
     if (!Number.isInteger(sample?.tick) || !Number.isFinite(sample?.x) || !Number.isFinite(sample?.y) || !Number.isFinite(sample?.z)
-        || typeof sample?.workAnimation !== 'boolean' || typeof sample?.workFacingStation !== 'boolean') {
+        || typeof sample?.workAnimation !== 'boolean' || typeof sample?.workFacingStation !== 'boolean'
+        || typeof sample?.workBreakOverlay !== 'boolean') {
       throw new Error('F0.6 resource-site harvest motion receipt is malformed');
     }
     ticks.add(sample.tick); cells.add(`${Math.floor(sample.x)},${Math.floor(sample.y)},${Math.floor(sample.z)}`);
@@ -105,10 +106,10 @@ function requireFullDutyCycle(value) {
       travelled += distance;
       if (distance < 0.0001) {
         stationary++;
-        // This is a client pose observation, not a copied server phase. The presentation
-        // boundary uses the vanilla crop-break cue plus the exact worker looking down at that
-        // crop; normal swing remains an additional, deliberately non-required signal.
-        if (sample.workAnimation || sample.workFacingStation) { visibleStationWork++; unanimatedStationary = 0; }
+        // Each signal is actual client presentation state, not a copied server phase. The
+        // tracked vanilla crop-break overlay is the required cue; normal animation/pose are
+        // ancillary and cannot let a silent stationary actor pass alone.
+        if (sample.workBreakOverlay) { visibleStationWork++; unanimatedStationary = 0; }
         else { unanimatedStationary++; maximumUnanimatedStationary = Math.max(maximumUnanimatedStationary, unanimatedStationary); }
       } else unanimatedStationary = 0;
     }
