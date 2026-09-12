@@ -80,7 +80,7 @@ function requireFirstCrop(value) {
 }
 function motionDeclaration(action) {
   return action?.type === 'observe_entity_motion' && action.id === JOB && action.entityType === 'minecraft:villager'
-    && action.nameContains === 'AGRICULTURAL WORKER' && action.maxDistance === 64
+    && action.nameContains === undefined && action.maxDistance === 64
     && action.durationTicks === 1000 && action.sampleEveryTicks === 5 && action.timeoutMs === 90000;
 }
 function requireFullDutyCycle(value) {

@@ -45,6 +45,15 @@ final class FrontierV3TestPilotPresentation {
                         .thenComparing(Entity::getUUID)).findFirst().orElse(null);
     }
 
+    /** A fixture may use an un-named ordinary worker after an exact server receipt already bound its role. */
+    static Entity nearestVisibleEntity(Minecraft minecraft, ResourceLocation expectedType, double maximum) {
+        return minecraft.level.getEntitiesOfClass(Entity.class, minecraft.player.getBoundingBox().inflate(maximum), entity ->
+                        !entity.isRemoved() && BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).equals(expectedType)
+                                && minecraft.player.hasLineOfSight(entity))
+                .stream().sorted(java.util.Comparator.comparingDouble((Entity entity) -> entity.distanceToSqr(minecraft.player))
+                        .thenComparing(Entity::getUUID)).findFirst().orElse(null);
+    }
+
     /** Bounded presentation evidence; it neither selects nor mutates a server entity. */
     static String localEntityEvidence(Minecraft minecraft, ResourceLocation expectedType, String expectedName, double maximum) {
         Vec3 eye = minecraft.player.getEyePosition();

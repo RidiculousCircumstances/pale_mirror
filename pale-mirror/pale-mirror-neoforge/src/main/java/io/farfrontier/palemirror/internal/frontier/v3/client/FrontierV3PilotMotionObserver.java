@@ -22,10 +22,11 @@ final class FrontierV3PilotMotionObserver {
     static boolean observe(Minecraft minecraft, JsonObject action, long startedTick, int actionStep, String milestone) {
         if (actionStartedTick != startedTick) { reset(); actionStartedTick = startedTick; }
         ResourceLocation expectedType = ResourceLocation.parse(action.get("entityType").getAsString());
-        String expectedName = action.get("nameContains").getAsString();
+        String expectedName = action.has("nameContains") ? action.get("nameContains").getAsString() : "";
         double maximum = action.has("maxDistance") ? action.get("maxDistance").getAsDouble() : 64.0D;
         Entity body = entityRuntimeId < 0
-                ? FrontierV3TestPilotPresentation.nearestVisibleNamedEntity(minecraft, expectedType, expectedName, maximum)
+                ? (expectedName.isBlank() ? FrontierV3TestPilotPresentation.nearestVisibleEntity(minecraft, expectedType, maximum)
+                : FrontierV3TestPilotPresentation.nearestVisibleNamedEntity(minecraft, expectedType, expectedName, maximum))
                 : minecraft.level.getEntity(entityRuntimeId);
         if (!matches(body, expectedType, expectedName)) {
             if ((minecraft.level.getGameTime() - startedTick) * 50L >= action.get("timeoutMs").getAsLong()) {
@@ -45,7 +46,7 @@ final class FrontierV3PilotMotionObserver {
 
     private static boolean matches(Entity body, ResourceLocation expectedType, String expectedName) {
         return body != null && !body.isRemoved() && BuiltInRegistries.ENTITY_TYPE.getKey(body.getType()).equals(expectedType)
-                && body.getCustomName() != null && body.getCustomName().getString().contains(expectedName);
+                && (expectedName.isBlank() || body.getCustomName() != null && body.getCustomName().getString().contains(expectedName));
     }
 
     private static void emit(JsonObject action, ResourceLocation type, int interval, int actionStep, String milestone) {

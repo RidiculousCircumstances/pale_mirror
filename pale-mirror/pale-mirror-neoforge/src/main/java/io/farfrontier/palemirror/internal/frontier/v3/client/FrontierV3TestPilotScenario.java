@@ -261,7 +261,11 @@ final class FrontierV3TestPilotScenario {
 
     /** Read-only bounded client pose capture for a naturally rendered named body. */
     private static boolean validEntityMotionObservation(JsonObject action) {
-        return validLookNearestEntity(action) && action.has("id") && action.get("id").isJsonPrimitive()
+        return action.has("entityType") && action.get("entityType").isJsonPrimitive()
+                && action.get("entityType").getAsString().matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
+                && (!action.has("nameContains") || action.get("nameContains").isJsonPrimitive()
+                && !action.get("nameContains").getAsString().isBlank()) && timeout(action, 120_000L)
+                && boundedOptionalNumber(action, "maxDistance", 1.0D, 128.0D) && action.has("id") && action.get("id").isJsonPrimitive()
                 && action.get("id").getAsString().matches("[a-z][a-z0-9:_-]{0,127}")
                 && wholeWithin(action, "durationTicks", 20, 1_200) && wholeWithin(action, "sampleEveryTicks", 1, 20)
                 && action.get("durationTicks").getAsInt() / action.get("sampleEveryTicks").getAsInt() <= 256;

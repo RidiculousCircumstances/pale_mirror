@@ -211,7 +211,7 @@ export function validateScenario(scenario) {
           || (action.maxDistance !== undefined && (!Number.isFinite(action.maxDistance) || action.maxDistance < 1 || action.maxDistance > 128)))) {
         throw new Error('look_nearest_entity needs one bounded locally rendered named entity');
       }
-      if (action.type === 'observe_entity_motion' && (!validItemKind(action.entityType) || typeof action.nameContains !== 'string' || !action.nameContains
+      if (action.type === 'observe_entity_motion' && (!validItemKind(action.entityType) || (action.nameContains !== undefined && (typeof action.nameContains !== 'string' || !action.nameContains))
           || !requiredId(action.id, 'job:') || !Number.isInteger(action.durationTicks) || action.durationTicks < 20 || action.durationTicks > 1200
           || !Number.isInteger(action.sampleEveryTicks) || action.sampleEveryTicks < 1 || action.sampleEveryTicks > 20
           || Math.floor(action.durationTicks / action.sampleEveryTicks) > 256

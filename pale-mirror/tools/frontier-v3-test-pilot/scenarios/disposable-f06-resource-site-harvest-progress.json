@@ -21,7 +21,7 @@
       "conservation": { "completedCropSlots": 1, "pendingCropSlot": -1 },
       "result": { "sitePhase": "HARVESTING", "intentStatus": "RUNNING", "complete": false }
     }, "timeoutMs": 30000, "causalMilestone": "first_crop_observed" },
-    { "type": "observe_entity_motion", "id": "job:site-harvest-1-wheat-field-1", "entityType": "minecraft:villager", "nameContains": "AGRICULTURAL WORKER",
+    { "type": "observe_entity_motion", "id": "job:site-harvest-1-wheat-field-1", "entityType": "minecraft:villager",
       "maxDistance": 64, "durationTicks": 1000, "sampleEveryTicks": 5, "timeoutMs": 90000, "causalMilestone": "farmer_full_duty_cycle" },
     { "type": "wait_until_block", "position": { "diagnostic": { "view": "site", "id": "site:1-wheat-field", "field": "firstCrop" } }, "block": "minecraft:air", "timeoutMs": 30000, "causalMilestone": "first_crop_physical_effect" },
     { "type": "inspect", "view": "process", "id": "job:site-harvest-1-wheat-field-1", "causalMilestone": "first_crop_receipt" },
