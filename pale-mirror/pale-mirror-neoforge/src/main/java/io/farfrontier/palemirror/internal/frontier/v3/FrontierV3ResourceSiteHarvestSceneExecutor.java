@@ -167,32 +167,37 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
                     // traversal action: consume its exact engine binding so HOT advances the
                     // same cursor and continuation as COLD, while the intent remains PREPARED.
                     if (binding.isPresent()) {
+                        clearStationWork(level, worker, crop);
                         submitBound(runtime, "resource-site-harvest-traversal-advanced", lease.id().value(),
                                 checkpoint(job, lease, worker), binding.orElseThrow());
-                    } else holdAtRetainedFieldStation(level, worker);
+                    } else holdAtRetainedFieldStation(level, worker, crop);
                 } else if (withinTraversalEdgeEnvelope(worker, job.traversal().linearCorridorSurfaces().get(job.traversalCursor()), target)) {
                     // Minecraft resolves a descending grid edge through an intermediate feet
                     // cell (the horizontal successor before gravity settles one block down).
                     // It is still only the exact retained edge: keep driving that same target,
                     // without advancing or rewriting the cursor, until an endpoint is observed.
+                    clearStationWork(level, worker, crop);
                     moveTowardRetainedFieldStation(level, worker, target);
                 } else conflict(level, runtime, lease, mismatchReason(worker, job));
                 return;
             }
             if (atTraversalSurface(worker, target)) {
-                    // A loaded body may reach an edge before the retained COLD action is due.
-                    // It waits at that exact cell until the shared due edge is eligible; then
-                    // HOT consumes that one action and reschedules from its existing deadline.
-                    var binding = FrontierV3TraversalScheduleGate.dueBinding(runtime.checkpointImage().orElseThrow(), job.id());
+                // A loaded body may reach an edge before the retained COLD action is due.
+                // It waits at that exact cell until the shared due edge is eligible; then
+                // HOT consumes that one action and reschedules from its existing deadline.
+                var binding = FrontierV3TraversalScheduleGate.dueBinding(runtime.checkpointImage().orElseThrow(), job.id());
                 if (binding.isPresent()) {
+                    clearStationWork(level, worker, crop);
                     submitBound(runtime, "resource-site-harvest-traversal-advanced", lease.id().value(),
                             checkpoint(job, lease, worker), binding.orElseThrow());
-                } else holdAtRetainedFieldStation(level, worker);
+                } else holdAtRetainedFieldStation(level, worker, crop);
             } else {
+                clearStationWork(level, worker, crop);
                 moveTowardRetainedFieldStation(level, worker, target);
             }
             return;
         }
+        clearStationWork(level, worker, crop);
         if (!job.atCurrentCropStation() || !atTraversalSurface(worker, job.traversal().linearCorridorSurfaces().get(job.traversalCursor()))) {
             conflict(level, runtime, lease, stationMismatchReason(worker, job)); return;
         }
@@ -264,19 +269,27 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
                 new Vec3(surface.x() + 0.5D, surface.y() + 1.0D, surface.z() + 0.5D));
     }
 
-    private static void holdAtRetainedFieldStation(ServerLevel level, Mob worker) {
+    private static void holdAtRetainedFieldStation(ServerLevel level, Mob worker,
+                                                   io.farfrontier.palemirror.frontier.v3.model.BlockPosition crop) {
         // The canonical continuation is intentionally still pending, so this may not prepare a
         // crop, alter an intent, or synthesize a traversal receipt.  It is an ordinary visible
         // farmer action at the exact arrived field station, not a second scheduler or a patrol
-        // over the previous support.  Repeated normal swing animation makes the legitimate
-        // labor dwell legible to nearby players while the durable action remains its sole clock.
+        // over the previous support.  The vanilla break overlay and downward work pose make a
+        // multi-turn labor dwell legible to nearby players while the durable action remains its
+        // sole clock.  The crop itself is never changed by this presentation-only boundary.
         FrontierV3ControlledMobMotion.stop(worker);
-        // LivingEntity coalesces a repeated same-hand request into its normal swing duration.
-        // Asking on each physical turn therefore preserves one visibly active work animation
-        // for the whole dwell without adding a process tick, a prepared crop, or any durable
-        // side effect; sparse five-tick client observations cannot otherwise distinguish the
-        // real station work from a silent plateau.
+        BlockPos target = new BlockPos(crop.x(), crop.y(), crop.z());
+        worker.getLookControl().setLookAt(target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D);
+        // Vanilla's tracked break-progress packet is a bounded visual work cue.  It carries the
+        // exact worker and crop position, causes no block mutation, and is explicitly cleared
+        // before the retained cursor is allowed to leave this station.
+        level.destroyBlockProgress(worker.getId(), target, 4);
         worker.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+    }
+
+    private static void clearStationWork(ServerLevel level, Mob worker,
+                                         io.farfrontier.palemirror.frontier.v3.model.BlockPosition crop) {
+        level.destroyBlockProgress(worker.getId(), new BlockPos(crop.x(), crop.y(), crop.z()), -1);
     }
 
     /** Emits the complete observed causal checkpoint; the reducer rejects any stale or foreign tuple. */

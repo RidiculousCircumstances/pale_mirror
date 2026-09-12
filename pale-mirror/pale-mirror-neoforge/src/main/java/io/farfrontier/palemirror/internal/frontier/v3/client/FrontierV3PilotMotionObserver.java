@@ -50,7 +50,11 @@ final class FrontierV3PilotMotionObserver {
             // the exact retained body is visibly using its normal work animation while held at a
             // station.  The carrier must not relabel an unanimated stationary pose as travel.
             boolean workAnimation = body instanceof LivingEntity living && living.getAttackAnim(1.0F) > 0.0F;
-            samples.add(new Pose(gameTime, body.getX(), body.getY(), body.getZ(), workAnimation));
+            // The worker's natural work pose looks down at its exact crop while the server's
+            // vanilla break overlay is active.  Record the client-visible pose rather than a
+            // server phase so a silent stationary actor cannot be relabelled as working.
+            boolean workFacingStation = body instanceof LivingEntity && body.getXRot() >= 35.0F;
+            samples.add(new Pose(gameTime, body.getX(), body.getY(), body.getZ(), workAnimation, workFacingStation));
         }
         if (elapsed < action.get("durationTicks").getAsLong()) return false;
         emit(action, expectedType, interval, actionStep, milestone); return true;
@@ -73,10 +77,10 @@ final class FrontierV3PilotMotionObserver {
         value.addProperty("durationTicks", action.get("durationTicks").getAsLong()); value.addProperty("entityRuntimeId", entityRuntimeId);
         JsonArray values = new JsonArray(); for (Pose pose : samples) { JsonObject sample = new JsonObject(); sample.addProperty("tick", pose.tick());
             sample.addProperty("x", pose.x()); sample.addProperty("y", pose.y()); sample.addProperty("z", pose.z());
-            sample.addProperty("workAnimation", pose.workAnimation()); values.add(sample); }
+            sample.addProperty("workAnimation", pose.workAnimation()); sample.addProperty("workFacingStation", pose.workFacingStation()); values.add(sample); }
         value.add("samples", values); FrontierV3PilotSessionControl.stampDiagnostic(value, actionStep, milestone);
         PaleMirrorMod.LOGGER.info("PMV3_PILOT_DIAGNOSTIC {}", value);
     }
 
-    private record Pose(long tick, double x, double y, double z, boolean workAnimation) { }
+    private record Pose(long tick, double x, double y, double z, boolean workAnimation, boolean workFacingStation) { }
 }

@@ -96,7 +96,7 @@ function requireFullDutyCycle(value) {
   for (let index = 0; index < ordered.length; index++) {
     const sample = ordered[index];
     if (!Number.isInteger(sample?.tick) || !Number.isFinite(sample?.x) || !Number.isFinite(sample?.y) || !Number.isFinite(sample?.z)
-        || typeof sample?.workAnimation !== 'boolean') {
+        || typeof sample?.workAnimation !== 'boolean' || typeof sample?.workFacingStation !== 'boolean') {
       throw new Error('F0.6 resource-site harvest motion receipt is malformed');
     }
     ticks.add(sample.tick); cells.add(`${Math.floor(sample.x)},${Math.floor(sample.y)},${Math.floor(sample.z)}`);
@@ -105,7 +105,10 @@ function requireFullDutyCycle(value) {
       travelled += distance;
       if (distance < 0.0001) {
         stationary++;
-        if (sample.workAnimation) { visibleStationWork++; unanimatedStationary = 0; }
+        // This is a client pose observation, not a copied server phase. The presentation
+        // boundary uses the vanilla crop-break cue plus the exact worker looking down at that
+        // crop; normal swing remains an additional, deliberately non-required signal.
+        if (sample.workAnimation || sample.workFacingStation) { visibleStationWork++; unanimatedStationary = 0; }
         else { unanimatedStationary++; maximumUnanimatedStationary = Math.max(maximumUnanimatedStationary, unanimatedStationary); }
       } else unanimatedStationary = 0;
     }

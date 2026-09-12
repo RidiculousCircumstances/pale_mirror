@@ -15,7 +15,7 @@ function site() { return { kind: 'site', id: 'site:1-wheat-field', status: 'ok',
 function motion() { return { kind: 'pilot_motion', id: 'job:site-harvest-1-wheat-field-1', status: 'ok', entityType: 'minecraft:villager',
   sampleEveryTicks: 5, durationTicks: 1000, entityRuntimeId: 91, samples: Array.from({ length: 200 }, (_, index) => ({
     tick: 100 + index * 5, x: -343.5 + Math.floor(index / 40) + Math.min(index % 40, 20) / 20, y: 65, z: -346.5,
-    workAnimation: index % 40 >= 20 })) }; }
+    workAnimation: false, workFacingStation: index % 40 >= 20 })) }; }
 function manifest() { return { status: 'ok', scenarioId: declaration.id, recovery: null, actions: declaration.actions.map(action => ({ action: structuredClone(action) })), diagnostics: [
   observed(2, process({ lease: { status: 'HOT', members: 1, body: { x: -343, y: 64, z: -346 } }, completed: 1 })),
   observed(3, motion()),
@@ -52,9 +52,12 @@ test('F0.6 carrier rejects a silent harvest phase, synthetic crop receipt, reset
     // Former two-support filler pacing crosses the same short edge repeatedly while awaiting
     // the canonical due turn.  Its nonzero samples must not be accepted as directed travel.
     value => { value.diagnostics[1].observed.value.samples.forEach((sample, index) => {
-      sample.x = -343.5 + (index % 40) / 20; sample.z = -346.5 + Math.floor(index / 40); sample.workAnimation = false;
+      sample.x = -343.5 + (index % 40) / 20; sample.z = -346.5 + Math.floor(index / 40);
+      sample.workAnimation = false; sample.workFacingStation = false;
     }); },
-    value => { value.diagnostics[1].observed.value.samples.forEach(sample => { sample.workAnimation = false; }); }
+    value => { value.diagnostics[1].observed.value.samples.forEach(sample => {
+      sample.workAnimation = false; sample.workFacingStation = false;
+    }); }
   ]) {
     const value = manifest(); mutate(value);
     assert.throws(() => assertF06ResourceSiteHarvestProgressCarrier({ declaration, manifest: value }), /F0\.6/);
