@@ -155,9 +155,10 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
             if (!atTraversalSurface(worker, job.traversal().linearCorridorSurfaces().get(job.traversalCursor()))) {
                 // The physical edge can arrive one entity tick before the canonical command
                 // records its cursor. It is still only evidence for the shared due turn: an
-                // early arrival waits at that exact next node rather than gaining a HOT-only
-                // canonical step. A different body position remains a player/world conflict
-                // and is never direct-line repaired.
+                // early arrival cannot gain a HOT-only canonical step.  Before the shared due
+                // turn, retain the same two-support local pace rather than stranding the body
+                // at one endpoint for the full canonical retry interval. A different body
+                // position remains a player/world conflict and is never direct-line repaired.
                 if (atTraversalSurface(worker, target)) {
                     var binding = FrontierV3TraversalScheduleGate.dueBinding(runtime.checkpointImage().orElseThrow(), job.id());
                     // The F0.V effect gate closes only the irreversible crop/output path.
@@ -167,7 +168,7 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
                     if (binding.isPresent()) {
                         submitBound(runtime, "resource-site-harvest-traversal-advanced", lease.id().value(),
                                 checkpoint(job, lease, worker), binding.orElseThrow());
-                    }
+                    } else keepTraversalPhysicallyActive(level, runtime, job, worker, target);
                 } else if (withinTraversalEdgeEnvelope(worker, job.traversal().linearCorridorSurfaces().get(job.traversalCursor()), target)) {
                     // Minecraft resolves a descending grid edge through an intermediate feet
                     // cell (the horizontal successor before gravity settles one block down).
