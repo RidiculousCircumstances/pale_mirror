@@ -28,6 +28,8 @@ final class HumanPopulationStateCodec {
             FrontierWorldStateCodec.writeString(output, job.id().value()); FrontierWorldStateCodec.writeString(output, job.settlementId().value());
             FrontierWorldStateCodec.writeString(output, job.householdId().value()); FrontierWorldStateCodec.writeString(output, job.foodItemId().value());
             FrontierWorldStateCodec.writeString(output, job.consumptionIntentId().value()); writeProfile(output, job.resident()); FrontierWorldStateCodec.writePosition(output, job.position());
+            FrontierWorldStateCodec.writeCount(output, job.participantIds().size()); for (SubjectId participant : job.participantIds()) FrontierWorldStateCodec.writeString(output, participant.value());
+            FrontierWorldStateCodec.writeString(output, job.homeFacilityId().value()); FrontierWorldStateCodec.writeCount(output, job.bedSlot()); output.writeByte(job.stage().ordinal());
         }
         FrontierWorldStateCodec.writeCount(output, population.health().size());
         for (Map.Entry<SubjectId, ResidentHealth> entry : population.health().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
@@ -102,8 +104,12 @@ final class HumanPopulationStateCodec {
         for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) {
             SubjectId id = new SubjectId(FrontierWorldStateCodec.readString(input)); SubjectId settlement = new SubjectId(FrontierWorldStateCodec.readString(input));
             SubjectId household = new SubjectId(FrontierWorldStateCodec.readString(input)); SubjectId food = new SubjectId(FrontierWorldStateCodec.readString(input));
-            ResidentBirthJob job = new ResidentBirthJob(id, settlement, household, food, new PhysicalIntentId(FrontierWorldStateCodec.readString(input)),
-                    readProfile(input, hasCapabilityProfile), FrontierWorldStateCodec.readPosition(input));
+            PhysicalIntentId intent = new PhysicalIntentId(FrontierWorldStateCodec.readString(input)); ResidentProfile resident = readProfile(input, hasCapabilityProfile);
+            BlockPosition position = FrontierWorldStateCodec.readPosition(input); java.util.List<SubjectId> participants = new java.util.ArrayList<>();
+            for (int participant = 0, countParticipants = FrontierWorldStateCodec.readCount(input); participant < countParticipants; participant++) participants.add(new SubjectId(FrontierWorldStateCodec.readString(input)));
+            SubjectId home = new SubjectId(FrontierWorldStateCodec.readString(input)); int bed = FrontierWorldStateCodec.readCount(input); int stage = input.readUnsignedByte();
+            if (stage >= HouseholdBirthStage.values().length) throw new IllegalArgumentException("unknown household birth stage");
+            ResidentBirthJob job = new ResidentBirthJob(id, settlement, household, food, intent, resident, position, participants, home, bed, HouseholdBirthStage.values()[stage]);
             if (birthJobs.put(id, job) != null) throw new IllegalArgumentException("duplicate resident birth job");
         }
         if (!hasHealth) return new HumanPopulation(households, residents, birthJobs);

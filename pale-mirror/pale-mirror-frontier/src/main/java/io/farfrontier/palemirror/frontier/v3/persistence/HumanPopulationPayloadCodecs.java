@@ -131,14 +131,19 @@ final class HumanPopulationPayloadCodecs {
         FrontierWorldPayloadCodecs.writeSubject(output, job.householdId()); FrontierWorldPayloadCodecs.writeSubject(output, job.foodItemId());
         FrontierWorldPayloadCodecs.writeString(output, job.consumptionIntentId().value()); writeProfile(output, job.resident());
         FrontierWorldPayloadCodecs.writePosition(output, job.position());
+        FrontierWorldStateCodec.writeCount(output, job.participantIds().size()); for (var participant : job.participantIds()) FrontierWorldPayloadCodecs.writeSubject(output, participant);
+        FrontierWorldPayloadCodecs.writeSubject(output, job.homeFacilityId()); FrontierWorldStateCodec.writeCount(output, job.bedSlot()); output.writeByte(job.stage().ordinal());
     }
 
     private static ResidentBirthJob readBirthJob(DataInputStream input) throws IOException {
         var id = FrontierWorldPayloadCodecs.readSubject(input); var settlement = FrontierWorldPayloadCodecs.readSubject(input);
         var household = FrontierWorldPayloadCodecs.readSubject(input); var food = FrontierWorldPayloadCodecs.readSubject(input);
-        return new ResidentBirthJob(id.value(), settlement.value(), household.value(), food.value(),
-                new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId(FrontierWorldPayloadCodecs.readString(input)),
-                readProfile(input), FrontierWorldPayloadCodecs.readPosition(input));
+        var intent = new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId(FrontierWorldPayloadCodecs.readString(input)); var resident = readProfile(input);
+        var position = FrontierWorldPayloadCodecs.readPosition(input); java.util.List<io.farfrontier.palemirror.frontier.v3.api.SubjectId> participants = new java.util.ArrayList<>();
+        for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) participants.add(FrontierWorldPayloadCodecs.readSubject(input).value());
+        var home = FrontierWorldPayloadCodecs.readSubject(input).value(); int bed = FrontierWorldStateCodec.readCount(input); int stage = input.readUnsignedByte();
+        if (stage >= HouseholdBirthStage.values().length) throw new IllegalArgumentException("unknown household birth stage");
+        return new ResidentBirthJob(id.value(), settlement.value(), household.value(), food.value(), intent, resident, position, participants, home, bed, HouseholdBirthStage.values()[stage]);
     }
 
     private static void writeJourney(DataOutputStream output, ResidentMigrationJourney journey) throws IOException {
