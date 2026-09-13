@@ -40,6 +40,16 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
                         FrontierSceneBehaviors.medicalTreatment(handoff.lease())), handoff)));
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
+        if (command.payload() instanceof HouseholdBirthSceneLeasePrepared prepared) {
+            try { return new CommandPlan.Accepted(List.of(new ProposedEvent(FrontierHouseholdBirthSceneSupport.owner(state,
+                    FrontierSceneBehaviors.householdBirth(prepared.lease())), prepared))); }
+            catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
+        }
+        if (command.payload() instanceof HouseholdBirthSceneLeaseHandoff handoff) {
+            try { return new CommandPlan.Accepted(List.of(new ProposedEvent(FrontierHouseholdBirthSceneSupport.owner(state,
+                    FrontierSceneBehaviors.householdBirth(handoff.lease())), handoff))); }
+            catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
+        }
         return FrontierWorldCommandPlanner.rejected("population process does not admit command: " + command.payload().type());
     }
 
@@ -53,6 +63,7 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
             case ResidentMigrationBlocked blocked -> reduceBlocked(state, event.subject(), blocked);
             case ResidentMigrationResumed resumed -> reduceResumed(state, event.subject(), resumed);
             case ResidentBirthStarted started -> PopulationBirthProcess.reduceStarted(state, event.subject(), started);
+            case ResidentBirthFoodConsumed consumed -> PopulationBirthProcess.reduceColdFoodConsumed(state, event.subject(), consumed);
             case ResidentBirthCancelled cancelled -> PopulationBirthProcess.reduceCancelled(state, event.subject(), cancelled);
             case LegacySettlementProvisionStarted started -> SettlementProvisionProcess.reduceLegacyStarted(state, event.subject(), started);
             case SettlementProvisionStarted started -> SettlementProvisionProcess.reduceStarted(state, event.subject(), started);
@@ -64,6 +75,8 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
             case MedicalTreatmentTransition transition -> MedicalTreatmentProcess.reduceTransition(state, event.subject(), event.instant().ticks(), transition);
             case MedicalTreatmentSceneLeasePrepared prepared -> reduceMedicalScenePrepared(state, event.subject(), event, prepared);
             case MedicalTreatmentSceneLeaseHandoff handoff -> reduceMedicalSceneHandoff(state, event.subject(), event, handoff);
+            case HouseholdBirthSceneLeasePrepared prepared -> reduceBirthScenePrepared(state, event.subject(), event, prepared);
+            case HouseholdBirthSceneLeaseHandoff handoff -> reduceBirthSceneHandoff(state, event.subject(), event, handoff);
             default -> throw new IllegalArgumentException("population process does not own event: " + event.payload().type());
         };
     }
@@ -118,6 +131,26 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
         if (!subject.equals(FrontierMedicalTreatmentSceneSupport.owner(state, FrontierSceneBehaviors.medicalTreatment(lease)))
                 || !lease.handoffInstant().equals(event.instant())) {
             throw new IllegalArgumentException("medical scene hand-off does not match its retained treatment");
+        }
+        return state.handoffAmbientScene(new SceneLeaseHandoff(lease, handoff.ambientMembers()));
+    }
+
+    private static FrontierWorldState reduceBirthScenePrepared(FrontierWorldState state, SubjectId subject, FrontierEvent event,
+                                                                HouseholdBirthSceneLeasePrepared prepared) {
+        SceneLease lease = prepared.lease();
+        if (!subject.equals(FrontierHouseholdBirthSceneSupport.owner(state, FrontierSceneBehaviors.householdBirth(lease)))
+                || !lease.handoffInstant().equals(event.instant())) {
+            throw new IllegalArgumentException("household birth scene lease does not match its retained permit");
+        }
+        return state.prepareSceneLease(lease);
+    }
+
+    private static FrontierWorldState reduceBirthSceneHandoff(FrontierWorldState state, SubjectId subject, FrontierEvent event,
+                                                               HouseholdBirthSceneLeaseHandoff handoff) {
+        SceneLease lease = handoff.lease();
+        if (!subject.equals(FrontierHouseholdBirthSceneSupport.owner(state, FrontierSceneBehaviors.householdBirth(lease)))
+                || !lease.handoffInstant().equals(event.instant())) {
+            throw new IllegalArgumentException("household birth scene hand-off does not match its retained permit");
         }
         return state.handoffAmbientScene(new SceneLeaseHandoff(lease, handoff.ambientMembers()));
     }

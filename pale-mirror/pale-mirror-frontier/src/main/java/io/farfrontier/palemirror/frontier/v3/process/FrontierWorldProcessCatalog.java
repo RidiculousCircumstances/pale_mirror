@@ -57,12 +57,13 @@ public final class FrontierWorldProcessCatalog {
     private static final Set<String> POPULATION = types(
             "frontier.resident_born", "frontier.resident_migrated", "frontier.resident_migration_started",
             "frontier.resident_migration_advanced", "frontier.resident_transit_advanced", "frontier.resident_migration_blocked",
-            "frontier.resident_migration_resumed", "frontier.resident_birth_started", "frontier.resident_birth_cancelled",
+            "frontier.resident_migration_resumed", "frontier.resident_birth_started", "frontier.resident_birth_cancelled", "frontier.resident_birth_food_consumed",
             "frontier.settlement_provision_started", "frontier.settlement_provision_started_v2",
             "frontier.settlement_provision_consumed", "frontier.settlement_provision_resolved",
             "frontier.resident_health_transition", "frontier.settlement_quarantine_transition",
             "frontier.medical_treatment_started", "frontier.medical_treatment_transition",
-            "frontier.medical_treatment_scene_lease_prepared", "frontier.medical_treatment_scene_lease_handoff");
+            "frontier.medical_treatment_scene_lease_prepared", "frontier.medical_treatment_scene_lease_handoff",
+            "frontier.household_birth_scene_lease_prepared", "frontier.household_birth_scene_lease_handoff");
     private static final Set<String> ECONOMY = types(
             "frontier.company_registered", "frontier.employment_contract_opened", "frontier.employment_contract_terminated",
             "frontier.market_demand_opened", "frontier.market_quote_published", "frontier.market_work_order_accepted",

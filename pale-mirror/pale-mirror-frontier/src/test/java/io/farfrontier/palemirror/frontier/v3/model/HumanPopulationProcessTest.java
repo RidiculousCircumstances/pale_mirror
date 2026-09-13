@@ -115,6 +115,90 @@ class HumanPopulationProcessTest {
     }
 
     @Test
+    void householdBirthSceneRetainsTheExactCareParticipantsAndFencesItsPhysicalFoodReceipt() {
+        WorldId world = new WorldId("frontier:birth-scene");
+        FrontierWorldState state = stateWithActiveBread(FrontierWorldState.initial(FrontierBootstrapper.create(world, 91L)), new SubjectId("settlement:1"));
+        var planned = PopulationBirthProcess.planReview(state, PopulationBirthProcess.review(new SubjectId("settlement:1"), 1, 100L));
+        ResidentBirthStarted started = planned.stream().map(event -> event.payload()).filter(ResidentBirthStarted.class::isInstance)
+                .map(ResidentBirthStarted.class::cast).findFirst().orElseThrow();
+        PhysicalIntentPrepared prepared = planned.stream().map(event -> event.payload()).filter(PhysicalIntentPrepared.class::isInstance)
+                .map(PhysicalIntentPrepared.class::cast).findFirst().orElseThrow();
+        state = PopulationBirthProcess.reduceStarted(state, started.job().settlementId(), started);
+        state = PopulationBirthProcess.reducePrepared(state, started.job().settlementId(), prepared.intent());
+        ResidentBirthJob job = state.humanPopulation().birthJobs().get(started.job().id());
+        java.util.Map<SubjectId, BlockPosition> supports = new java.util.LinkedHashMap<>();
+        for (SubjectId participant : job.participantIds()) supports.put(participant, state.actorLocations().get(participant).supportingSurface().support());
+        SceneLease lease = SceneLease.forCause(new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId("lease:household-birth-test"), world,
+                new HouseholdBirthSceneCause(job.id()), job.position(), new SimInstant(100L), 1L, SceneLeaseStatus.PREPARED,
+                job.participantIds().stream().map(participant -> new SceneMember(participant, SceneLease.deterministicEntityId(world, participant))).toList(),
+                SceneLease.bodiesAboveSupportCells(supports), java.util.Set.of(), java.util.Optional.empty());
+        HouseholdBirthSceneLeasePrepared admission = new HouseholdBirthSceneLeasePrepared(lease);
+        assertEquals(admission, FrontierWorldRuntimeDefinition.payloadCodecs().decode(admission.type(), FrontierWorldRuntimeDefinition.payloadCodecs().encode(admission)));
+        assertTrue(!FrontierHouseholdBirthSceneSupport.permitsCurrentConsumptionIntent(state, prepared.intent()));
+
+        FrontierWorldState preparedScene = state.prepareSceneLease(lease);
+        FrontierWorldState hot = preparedScene.transitionSceneLease(lease.id(), SceneLeaseStatus.HOT);
+        assertTrue(FrontierHouseholdBirthSceneSupport.permitsCurrentConsumptionIntent(hot, prepared.intent()));
+        assertEquals(job.participantIds().size(), hot.sceneLeases().get(lease.id()).members().size());
+        assertEquals(hot, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(hot)));
+
+        SubjectId deceased = job.participantIds().getFirst();
+        FrontierWorldState interrupted = hot.recordActorDeath(new ActorDied(lease.id(), deceased, hot.actorLocations().get(deceased).body(), "test:birth-participant-death"), 101L);
+        assertEquals(HouseholdBirthStage.INTERRUPTED, interrupted.humanPopulation().birthJobs().get(job.id()).stage());
+        assertEquals(ActorLifeStatus.DEAD, interrupted.actorLocations().get(deceased).condition().status());
+        assertTrue(!FrontierHouseholdBirthSceneSupport.permitsCurrentConsumptionIntent(interrupted, prepared.intent()));
+    }
+
+    @Test
+    void householdBirthRestartPermitsOnlyInspectionOfTheSameUnknownPhysicalReceipt() {
+        WorldId world = new WorldId("frontier:birth-scene-restart");
+        FrontierWorldState state = stateWithActiveBread(FrontierWorldState.initial(FrontierBootstrapper.create(world, 91L)), new SubjectId("settlement:1"));
+        var planned = PopulationBirthProcess.planReview(state, PopulationBirthProcess.review(new SubjectId("settlement:1"), 1, 100L));
+        ResidentBirthStarted started = planned.stream().map(event -> event.payload()).filter(ResidentBirthStarted.class::isInstance)
+                .map(ResidentBirthStarted.class::cast).findFirst().orElseThrow();
+        PhysicalIntentPrepared prepared = planned.stream().map(event -> event.payload()).filter(PhysicalIntentPrepared.class::isInstance)
+                .map(PhysicalIntentPrepared.class::cast).findFirst().orElseThrow();
+        state = PopulationBirthProcess.reduceStarted(state, started.job().settlementId(), started);
+        state = PopulationBirthProcess.reducePrepared(state, started.job().settlementId(), prepared.intent());
+        ResidentBirthJob job = state.humanPopulation().birthJobs().get(started.job().id());
+        java.util.Map<SubjectId, BlockPosition> supports = new java.util.LinkedHashMap<>();
+        for (SubjectId participant : job.participantIds()) supports.put(participant, state.actorLocations().get(participant).supportingSurface().support());
+        SceneLease lease = SceneLease.forCause(new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId("lease:household-birth-restart"), world,
+                new HouseholdBirthSceneCause(job.id()), job.position(), new SimInstant(100L), 1L, SceneLeaseStatus.PREPARED,
+                job.participantIds().stream().map(participant -> new SceneMember(participant, SceneLease.deterministicEntityId(world, participant))).toList(),
+                SceneLease.bodiesAboveSupportCells(supports), java.util.Set.of(), java.util.Optional.empty());
+        state = state.prepareSceneLease(lease).transitionSceneLease(lease.id(), SceneLeaseStatus.HOT);
+        assertTrue(FrontierHouseholdBirthSceneSupport.permitsCurrentConsumptionIntent(state, prepared.intent()));
+        state = state.transitionPhysicalIntent(prepared.intent().id(), PhysicalIntentStatus.UNKNOWN_AFTER_RESTART, java.util.Optional.empty())
+                .transitionSceneLease(lease.id(), SceneLeaseStatus.UNKNOWN_AFTER_RESTART);
+        assertEquals(HouseholdBirthStage.UNKNOWN_AFTER_RESTART, state.humanPopulation().birthJobs().get(job.id()).stage());
+        assertTrue(FrontierHouseholdBirthSceneSupport.permitsCurrentConsumptionIntent(state, prepared.intent()));
+        assertEquals(state, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state)));
+    }
+
+    @Test
+    void coldBirthConsumesOnlyTheExactUnmaterializedDepotStackAndRetainsTheSameDuePermit() {
+        FrontierWorldState state = stateWithBread(FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:birth-cold"), 91L)),
+                new SubjectId("settlement:1"));
+        var planned = PopulationBirthProcess.planReview(state, PopulationBirthProcess.review(new SubjectId("settlement:1"), 1, 100L));
+        ResidentBirthStarted started = planned.stream().map(event -> event.payload()).filter(ResidentBirthStarted.class::isInstance)
+                .map(ResidentBirthStarted.class::cast).findFirst().orElseThrow();
+        ResidentBirthFoodConsumed consumed = planned.stream().map(event -> event.payload()).filter(ResidentBirthFoodConsumed.class::isInstance)
+                .map(ResidentBirthFoodConsumed.class::cast).findFirst().orElseThrow();
+        assertEquals(consumed, FrontierWorldRuntimeDefinition.payloadCodecs().decode(consumed.type(), FrontierWorldRuntimeDefinition.payloadCodecs().encode(consumed)));
+        state = PopulationBirthProcess.reduceStarted(state, started.job().settlementId(), started);
+        state = PopulationBirthProcess.reduceColdFoodConsumed(state, started.job().settlementId(), consumed);
+        assertEquals(HouseholdBirthStage.DUE, state.humanPopulation().birthJobs().get(started.job().id()).stage());
+        assertEquals(63, state.inventory().items().get(started.job().foodItemId()).count());
+        assertTrue(state.physicalIntents().isEmpty(), "COLD retained custody does not manufacture a Minecraft observation boundary");
+        var completion = PopulationBirthProcess.planCompletion(state, new ScheduledAction(new io.farfrontier.palemirror.frontier.v3.api.ScheduleId("schedule:resident-birth-complete-cold"),
+                new SimInstant(300L), 0, started.job().id(), "frontier.population.birth.complete", 1));
+        FrontierWorldState completed = PopulationBirthProcess.reduceBorn(state, started.job().settlementId(), (ResidentBorn) completion.getFirst().payload());
+        assertEquals(HouseholdBirthStage.COMPLETED, completed.humanPopulation().birthJobs().get(started.job().id()).stage());
+        assertEquals(completed, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(completed)));
+    }
+
+    @Test
     void birthReviewWaitsWithoutCreatingAHiddenPopulationWhenNoOwnedActiveFoodExists() {
         FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:birth-no-food"), 91L));
         Settlement settlement = state.bootstrap().settlements().getFirst();
@@ -135,10 +219,11 @@ class HumanPopulationProcessTest {
 
         var proposed = PopulationBirthProcess.planReview(released, PopulationBirthProcess.review(new SubjectId("settlement:1"), 1, 100L));
 
-        assertEquals(3, proposed.size(), "a safely released reference depot remains COLD eligible despite retained replica history");
+        assertEquals(4, proposed.size(), "a safely released unmaterialized reference depot remains COLD eligible despite retained replica history");
         assertTrue(proposed.getFirst().payload() instanceof io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created);
         assertTrue(proposed.get(1).payload() instanceof ResidentBirthStarted);
-        assertTrue(proposed.get(2).payload() instanceof PhysicalIntentPrepared);
+        assertTrue(proposed.get(2).payload() instanceof ResidentBirthFoodConsumed);
+        assertTrue(proposed.get(3).payload() instanceof io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created);
 
         PhysicalReplicaCustodyState heldCustody = PhysicalReplicaCustodyState.empty().declare(replica)
                 .observe(depot, 7L, 1L, replica.fingerprint(), replica.provenance(), 7L)

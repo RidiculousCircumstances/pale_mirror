@@ -23,13 +23,13 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
             new SceneLeaseTransitionCodec(), new SceneLeaseReleasedCodec(), new ActorDiedCodec(), new SceneRecoveryPayloadCodec(), new SceneRecoveryRevokedPayloadCodec(), new OperationFailedCodec(), new TerminalLogisticsCompactedCodec())),
             EngineeringWorkScenePayloadCodecs.codecs()); }
     static PayloadCodecs populationCodecs() { return PayloadCodecs.merge(new PayloadCodecs(List.of(
-            HumanPopulationPayloadCodecs.born(), HumanPopulationPayloadCodecs.migrated(), HumanPopulationPayloadCodecs.birthStarted(), HumanPopulationPayloadCodecs.birthCancelled(),
+            HumanPopulationPayloadCodecs.born(), HumanPopulationPayloadCodecs.migrated(), HumanPopulationPayloadCodecs.birthStarted(), HumanPopulationPayloadCodecs.birthCancelled(), HumanPopulationPayloadCodecs.birthFoodConsumed(),
             HumanPopulationPayloadCodecs.migrationStarted(), HumanPopulationPayloadCodecs.migrationAdvanced(), HumanPopulationPayloadCodecs.transitAdvanced(),
             HumanPopulationPayloadCodecs.migrationBlocked(), HumanPopulationPayloadCodecs.migrationResumed(), SettlementProvisionPayloadCodecs.legacyStarted(),
             SettlementProvisionPayloadCodecs.started(), SettlementProvisionPayloadCodecs.consumed(), SettlementProvisionPayloadCodecs.resolved(),
             HumanHealthPayloadCodecs.residentTransition(), HumanHealthPayloadCodecs.quarantineTransition(),
             MedicalTreatmentPayloadCodecs.started(), MedicalTreatmentPayloadCodecs.transition())),
-            MedicalTreatmentScenePayloadCodecs.codecs()); }
+            MedicalTreatmentScenePayloadCodecs.codecs(), HouseholdBirthScenePayloadCodecs.codecs()); }
     static PayloadCodecs economyCodecs() { return PayloadCodecs.merge(new PayloadCodecs(List.of(
             new ProductionStartedCodec(), new ProductionCompletedCodec(), FungibleResourcePayloadCodecs.productionCompleted(), new ProductionBlockedCodec(), ProductionInterruptionPayloadCodec.interrupted(),
             new CompanyRegisteredCodec(), new EmploymentContractOpenedCodec(), new EmploymentContractTerminatedCodec(), MarketPayloadCodecs.opened(),

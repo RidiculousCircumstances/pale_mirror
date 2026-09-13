@@ -27,6 +27,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ResourceLot;
 import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierMedicalTreatmentSceneSupport;
+import io.farfrontier.palemirror.frontier.v3.model.FrontierHouseholdBirthSceneSupport;
 import io.farfrontier.palemirror.frontier.v3.model.InventoryCustody;
 import io.farfrontier.palemirror.frontier.v3.model.PhysicalEffectObservation;
 import io.farfrontier.palemirror.frontier.v3.model.PhysicalIntentTransition;
@@ -53,6 +54,8 @@ final class FrontierV3ExactItemConsumptionExecutor {
                         || intent.status() == PhysicalIntentStatus.UNKNOWN_AFTER_RESTART)
                 .filter(intent -> !state.humanPopulation().medicalOperations().containsKey(intent.causeSubjectId())
                         || FrontierMedicalTreatmentSceneSupport.permitsCurrentConsumptionIntent(state, intent))
+                .filter(intent -> !state.humanPopulation().birthJobs().containsKey(intent.causeSubjectId())
+                        || FrontierHouseholdBirthSceneSupport.permitsCurrentConsumptionIntent(state, intent))
                 .findFirst().ifPresent(intent -> execute(level, runtime, state, intent));
     }
 
