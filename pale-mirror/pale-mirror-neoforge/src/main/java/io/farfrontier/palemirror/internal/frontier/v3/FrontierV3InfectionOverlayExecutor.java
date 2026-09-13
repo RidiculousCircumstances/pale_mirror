@@ -59,6 +59,16 @@ final class FrontierV3InfectionOverlayExecutor {
 
     static void forget(FrontierV3ServerRuntime<?, ?> runtime) { CURSORS.remove(runtime); }
 
+    /**
+     * Returns the exact dynamic overlay already compiled by the overlay owner for this runtime.
+     * Read-only presentation gates may inspect this snapshot, but must not compile a second
+     * whole-world overlay from their per-board or per-cocoon hot path.
+     */
+    static Optional<Map<InfectionCell, InfectionOverlayCell>> publishedOverlay(FrontierV3ServerRuntime<?, ?> runtime) {
+        Cursor cursor = CURSORS.get(runtime);
+        return cursor == null ? Optional.empty() : Optional.of(cursor.desiredByCell);
+    }
+
     static BlockBreakObservation observeBlockBreak(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, ServerLevel level,
                                                    BlockPos position, String cause) {
         FrontierV3InfectionOverlayLedger ledger = FrontierV3InfectionOverlayLedger.get(level);
@@ -180,11 +190,20 @@ final class FrontierV3InfectionOverlayExecutor {
 
     private static List<BlockPos> discoveredPatch(ServerLevel level, InfectionOverlayCell desired) {
         List<BlockPos> positions = new java.util.ArrayList<>(FrontierV3InfectionOverlayLedger.PATCH_COLUMNS);
+        FrontierV3GrayboxLedger structural = FrontierV3GrayboxLedger.get(level);
         for (InfectionOverlayCell.SurfaceColumn column : desired.surfaceColumns()) {
             BlockPos columnProbe = new BlockPos(column.x(), 0, column.z());
             if (!level.hasChunkAt(columnProbe)) return null;
             BlockPos position = new BlockPos(column.x(), level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column.x(), column.z()), column.z());
             if (!level.hasChunkAt(position)) return null;
+            // The heightmap can legitimately select the top of an already-current PM organ.
+            // Infection is an owned surface layer in that case, so place its marker immediately
+            // above the proved structural cell.  An unclaimed/foreign non-air baseline remains a
+            // conflict below; this is not a repair or a way to overwrite it.
+            while (isCurrentStructuralCell(structural, position)) {
+                position = position.above();
+                if (!level.hasChunkAt(position)) return null;
+            }
             // A prior interrupted v3 write can itself become the motion-blocking surface.  Keep
             // that exact carpet in the failed baseline so a later retry conflicts rather than
             // silently placing another carpet one block above it.
@@ -192,6 +211,11 @@ final class FrontierV3InfectionOverlayExecutor {
             positions.add(position);
         }
         return List.copyOf(positions);
+    }
+
+    private static boolean isCurrentStructuralCell(FrontierV3GrayboxLedger structural, BlockPos position) {
+        FrontierV3GrayboxLedger.Claim claim = structural.claim(position);
+        return claim != null && !claim.conflicted();
     }
 
     private static boolean replace(ServerLevel level, List<BlockPos> positions, BlockState expected) {
@@ -209,13 +233,16 @@ final class FrontierV3InfectionOverlayExecutor {
     private static final class Cursor {
         private final Revision revision;
         private final List<InfectionOverlayCell> desired;
+        private final Map<InfectionCell, InfectionOverlayCell> desiredByCell;
         private final List<Map.Entry<InfectionCell, FrontierV3InfectionOverlayLedger.Claim>> retractions;
         private int desiredIndex;
         private int retractionIndex;
 
         private Cursor(Revision revision, List<InfectionOverlayCell> desired,
                        List<Map.Entry<InfectionCell, FrontierV3InfectionOverlayLedger.Claim>> retractions) {
-            this.revision = revision; this.desired = desired; this.retractions = retractions;
+            this.revision = revision; this.desired = desired;
+            this.desiredByCell = desired.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(InfectionOverlayCell::cell, value -> value));
+            this.retractions = retractions;
         }
         static Cursor from(Revision revision, FrontierInfectionOverlayPlan plan, FrontierV3InfectionOverlayLedger ledger) {
             List<InfectionOverlayCell> desired = plan.cells().values().stream().sorted(Comparator.comparingInt((InfectionOverlayCell cell) -> cell.cell().x())

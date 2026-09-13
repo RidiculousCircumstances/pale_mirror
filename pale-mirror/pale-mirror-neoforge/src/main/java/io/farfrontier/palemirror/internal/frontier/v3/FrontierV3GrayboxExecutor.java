@@ -14,6 +14,7 @@ import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec
 import io.farfrontier.palemirror.frontier.v3.model.GrayboxCell;
 import io.farfrontier.palemirror.frontier.v3.model.GrayboxMaterial;
 import io.farfrontier.palemirror.frontier.v3.model.GrayboxSemanticPart;
+import io.farfrontier.palemirror.frontier.v3.model.InfectionCell;
 import io.farfrontier.palemirror.frontier.v3.model.PhysicalDelta;
 import io.farfrontier.palemirror.frontier.v3.model.PhysicalDeltaKind;
 import io.farfrontier.palemirror.frontier.v3.model.PhysicalDeltaObserved;
@@ -108,7 +109,7 @@ final class FrontierV3GrayboxExecutor {
             if (cursor == null || !input.equals(cursor.input())) {
                 work.planCompilations++;
                 FrontierGrayboxPlan plan = FrontierGrayboxPlan.compileStructuralBaseline(state);
-                cursor = Cursor.from(input, plan, cursor);
+                cursor = Cursor.from(input, plan, cursor, state);
                 CURSORS.put(runtime, cursor);
             } else {
                 cursor.replaceInput(input);
@@ -153,6 +154,11 @@ final class FrontierV3GrayboxExecutor {
                 ? Optional.empty() : Optional.of(cursor.structuralBaseline);
     }
 
+    static Optional<FrontierV3HiveFoundryAudit.HiveExpectations> publishedHiveExpectations(FrontierV3ServerRuntime<?, ?> runtime) {
+        Cursor cursor = CURSORS.get(runtime);
+        return cursor == null ? Optional.empty() : Optional.ofNullable(cursor.hiveExpectations);
+    }
+
     /** Releases only volatile exposure bookkeeping with the normal runtime cleanup. */
     static void forgetFirstVisibility(FrontierV3ServerRuntime<?, ?> runtime) { FIRST_VISIBILITY.remove(runtime); }
 
@@ -178,6 +184,36 @@ final class FrontierV3GrayboxExecutor {
         Objects.requireNonNull(runtime, "first visibility runtime"); Objects.requireNonNull(chunk, "first visibility chunk");
         if (runtime.decodedState().isEmpty()) return;
         retainFirstVisibility(runtime, chunk);
+        retainSiblingHiveVisibility(runtime, chunk);
+    }
+
+    /**
+     * A seed nest is one player-facing object even where its named organs straddle adjacent
+     * chunks.  Ingress into one naturally loaded organ chunk therefore fences the other
+     * already-natural sibling chunks before any label/cocoon can advertise the nest.  The
+     * infection owner has a separate, already-published patch snapshot; retain the small set of
+     * corresponding surface chunks too, so the ordinary overlay pass can complete the same
+     * declared nest before its presentation becomes eligible.  This is bookkeeping only: it
+     * neither asks the chunk manager for a sibling nor compiles either plan.
+     */
+    private static void retainSiblingHiveVisibility(FrontierV3ServerRuntime<?, ?> runtime, ChunkPos ingress) {
+        Cursor cursor = CURSORS.get(runtime);
+        if (cursor == null || cursor.hiveExpectations == null) return;
+        java.util.Set<io.farfrontier.palemirror.frontier.v3.api.SubjectId> entered = cursor.hiveExpectations.cells().entrySet().stream()
+                .filter(entry -> entry.getValue().stream().anyMatch(cell -> cell.position().x() >> 4 == ingress.x && cell.position().z() >> 4 == ingress.z))
+                .map(Map.Entry::getKey).collect(java.util.stream.Collectors.toSet());
+        if (entered.isEmpty()) return;
+        java.util.Set<io.farfrontier.palemirror.frontier.v3.api.SubjectId> siblings = entered.stream()
+                .flatMap(organ -> cursor.hiveExpectations.nestMembers().getOrDefault(organ, List.of()).stream())
+                .collect(java.util.stream.Collectors.toSet());
+        siblings.forEach(organ -> cursor.hiveExpectations.cells().getOrDefault(organ, List.of()).forEach(cell ->
+                retainFirstVisibility(runtime, new ChunkPos(cell.position().x() >> 4, cell.position().z() >> 4))));
+        java.util.Set<InfectionCell> infectionCells = siblings.stream()
+                .flatMap(organ -> cursor.hiveExpectations.cells().getOrDefault(organ, List.of()).stream())
+                .map(cell -> InfectionCell.at(cell.position())).collect(java.util.stream.Collectors.toSet());
+        FrontierV3InfectionOverlayExecutor.publishedOverlay(runtime).ifPresent(overlay -> infectionCells.stream()
+                .map(overlay::get).filter(Objects::nonNull).flatMap(cell -> cell.surfaceColumns().stream())
+                .forEach(column -> retainFirstVisibility(runtime, new ChunkPos(column.x() >> 4, column.z() >> 4))));
     }
 
     private static void retainFirstVisibility(FrontierV3ServerRuntime<?, ?> runtime, ChunkPos chunk) {
@@ -527,30 +563,32 @@ final class FrontierV3GrayboxExecutor {
     static final class Cursor {
         private FrontierGrayboxPlan.StructuralInput input;
         private final FrontierGrayboxPlan structuralBaseline;
+        private final FrontierV3HiveFoundryAudit.HiveExpectations hiveExpectations;
         private final List<ChunkCells> chunks;
         private int nextChunkIndex;
 
-        private Cursor(FrontierGrayboxPlan.StructuralInput input, FrontierGrayboxPlan structuralBaseline, List<ChunkCells> chunks, int nextChunkIndex,
+        private Cursor(FrontierGrayboxPlan.StructuralInput input, FrontierGrayboxPlan structuralBaseline, FrontierV3HiveFoundryAudit.HiveExpectations hiveExpectations, List<ChunkCells> chunks, int nextChunkIndex,
                        java.util.Set<BlockPos> activeWorksiteStaging) {
             this.input = input;
             this.structuralBaseline = structuralBaseline;
+            this.hiveExpectations = hiveExpectations;
             this.chunks = chunks;
             this.nextChunkIndex = nextChunkIndex;
             this.activeWorksiteStaging = activeWorksiteStaging;
         }
         private final java.util.Set<BlockPos> activeWorksiteStaging;
-        static Cursor from(FrontierGrayboxPlan.StructuralInput input, FrontierGrayboxPlan plan, Cursor prior) {
+        static Cursor from(FrontierGrayboxPlan.StructuralInput input, FrontierGrayboxPlan plan, Cursor prior, FrontierWorldState state) {
             List<GrayboxCell> cells = plan.cells().values().stream().sorted(Comparator
                     .comparingInt((GrayboxCell cell) -> cell.position().y())
                     .thenComparingInt(cell -> cell.position().x()).thenComparingInt(cell -> cell.position().z())).toList();
-            return fromCells(input, plan, cells, prior, plan.cells().values().stream()
+            return fromCells(input, plan, FrontierV3HiveFoundryAudit.expectations(state, plan), cells, prior, plan.cells().values().stream()
                     .filter(cell -> cell.semanticPart() == GrayboxSemanticPart.WORKSITE_STAGING)
                     .map(FrontierV3GrayboxExecutor::toMinecraft).collect(java.util.stream.Collectors.toUnmodifiableSet()));
         }
         static Cursor fromCells(FrontierGrayboxPlan.StructuralInput input, List<GrayboxCell> cells, Cursor prior) {
-            return fromCells(input, null, cells, prior, java.util.Set.of());
+            return fromCells(input, null, null, cells, prior, java.util.Set.of());
         }
-        private static Cursor fromCells(FrontierGrayboxPlan.StructuralInput input, FrontierGrayboxPlan structuralBaseline,
+        private static Cursor fromCells(FrontierGrayboxPlan.StructuralInput input, FrontierGrayboxPlan structuralBaseline, FrontierV3HiveFoundryAudit.HiveExpectations hiveExpectations,
                                         List<GrayboxCell> cells, Cursor prior,
                                         java.util.Set<BlockPos> activeWorksiteStaging) {
             Map<ChunkKey, List<GrayboxCell>> grouped = new LinkedHashMap<>();
@@ -560,7 +598,7 @@ final class FrontierV3GrayboxExecutor {
                 return new ChunkCells(entry.getKey(), List.copyOf(entry.getValue()), before);
             }).toList();
             int next = prior == null || chunks.isEmpty() ? 0 : indexOf(chunks, prior.nextChunkKey());
-            return new Cursor(input, structuralBaseline, chunks, next, activeWorksiteStaging);
+            return new Cursor(input, structuralBaseline, hiveExpectations, chunks, next, activeWorksiteStaging);
         }
         /** Test-only cell ordering probe; production cursors always retain an exact structural input. */
         static Cursor fromCells(List<GrayboxCell> cells, Cursor prior) {
