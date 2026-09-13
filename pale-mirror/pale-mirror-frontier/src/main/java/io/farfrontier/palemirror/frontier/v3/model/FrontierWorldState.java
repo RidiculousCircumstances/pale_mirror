@@ -847,6 +847,9 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId; import java.util.Has
                     ? hiveColony.consumeTransferredNutrient(current.causeSubjectId(), itemId) : hiveColony;
             FrontierWorldState consumedState = next(actorLocations, structureConditions, infection, inventory.consume(itemId, consumed.consumedCount()), productionJobs, contracts, operations,
                     next, observations, sceneLeases, consumedColony, structureDamage, physicalDeltas, ambientLeases);
+            if (humanPopulation.birthJobs().containsKey(current.causeSubjectId())) {
+                return consumedState.withHumanPopulation(consumedState.humanPopulation().transitionBirth(current.causeSubjectId(), HouseholdBirthStage.DUE));
+            }
             if (humanPopulation.provisions().values().stream().anyMatch(provision -> provision.activeIntentId().filter(current.id()::equals).isPresent())) {
                 return SettlementProvisionStateSupport.reducePhysicalConsumptionAfterInventory(consumedState, current, consumed);
             }

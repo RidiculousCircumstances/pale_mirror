@@ -211,6 +211,21 @@ public record HumanPopulation(Map<SubjectId, Household> households, Map<SubjectI
         Map<SubjectId, ResidentBirthJob> next = new LinkedHashMap<>(birthJobs); next.remove(jobId);
         return new HumanPopulation(households, residents, next, health, quarantines, migrations, provisions, nutrition, medicalOperations);
     }
+    public HumanPopulation transitionBirth(SubjectId jobId, HouseholdBirthStage nextStage) {
+        ResidentBirthJob job = birthJobs.get(Objects.requireNonNull(jobId, "resident birth job id"));
+        if (job == null || !allowedBirthTransition(job.stage(), Objects.requireNonNull(nextStage, "resident birth stage"))) {
+            throw new IllegalArgumentException("invalid household birth stage transition");
+        }
+        Map<SubjectId, ResidentBirthJob> next = new LinkedHashMap<>(birthJobs); next.put(jobId, job.withStage(nextStage));
+        return new HumanPopulation(households, residents, next, health, quarantines, migrations, provisions, nutrition, medicalOperations);
+    }
+    private static boolean allowedBirthTransition(HouseholdBirthStage from, HouseholdBirthStage to) {
+        return from == HouseholdBirthStage.PREPARING && to == HouseholdBirthStage.CARE
+                || from == HouseholdBirthStage.CARE && to == HouseholdBirthStage.DUE
+                || from == HouseholdBirthStage.DUE && to == HouseholdBirthStage.BIRTH_TRANSITION
+                || (from != HouseholdBirthStage.COMPLETED && to == HouseholdBirthStage.INTERRUPTED)
+                || (from != HouseholdBirthStage.COMPLETED && to == HouseholdBirthStage.UNKNOWN_AFTER_RESTART);
+    }
 
     public HumanPopulation transitionHealth(SubjectId residentId, ResidentHealthStatus nextStatus, long tick) {
         ResidentHealth current = health.get(Objects.requireNonNull(residentId, "resident health resident"));

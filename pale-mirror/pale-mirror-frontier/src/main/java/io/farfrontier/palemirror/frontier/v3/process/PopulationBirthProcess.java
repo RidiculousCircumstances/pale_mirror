@@ -111,7 +111,8 @@ public final class PopulationBirthProcess {
                 .map(item -> item.id().equals(job.foodItemId())).orElse(false)) {
             throw new IllegalArgumentException("resident birth food intent does not bind an active owned stack");
         }
-        return state.preparePhysicalIntent(intent);
+        FrontierWorldState prepared = state.preparePhysicalIntent(intent);
+        return prepared.withHumanPopulation(prepared.humanPopulation().transitionBirth(job.id(), HouseholdBirthStage.CARE));
     }
 
     public static FrontierWorldState reduceBorn(FrontierWorldState state, SubjectId subject, ResidentBorn birth) {
@@ -119,6 +120,7 @@ public final class PopulationBirthProcess {
         ResidentBirthJob job = state.humanPopulation().birthJobs().values().stream()
                 .filter(value -> value.resident().equals(birth.resident()) && value.position().equals(birth.position())).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("resident birth has no active exact permit"));
+        if (job.stage() != HouseholdBirthStage.DUE) throw new IllegalArgumentException("resident birth is not due");
         PhysicalIntent intent = state.physicalIntents().get(job.consumptionIntentId());
         if (intent == null || intent.status() != PhysicalIntentStatus.CONFIRMED) throw new IllegalArgumentException("resident birth food has not been physically confirmed");
         return state.completeResidentBirth(job);

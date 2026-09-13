@@ -93,13 +93,14 @@ class HumanPopulationProcessTest {
         assertEquals(started, FrontierWorldRuntimeDefinition.payloadCodecs().decode(started.type(), FrontierWorldRuntimeDefinition.payloadCodecs().encode(started)));
         active = PopulationBirthProcess.reduceStarted(active, started.job().settlementId(), started);
         active = PopulationBirthProcess.reducePrepared(active, started.job().settlementId(), prepared.intent());
-        assertEquals(started.job(), active.humanPopulation().birthJobs().get(started.job().id()));
+        assertEquals(HouseholdBirthStage.CARE, active.humanPopulation().birthJobs().get(started.job().id()).stage());
         assertEquals(active, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(active)));
 
         ExactItemConsumedObservation receipt = new ExactItemConsumedObservation(new PhysicalObservationId("observation:birth-food"), prepared.intent().id(),
                 started.job().foodItemId(), 64, 63);
         active = active.transitionPhysicalIntent(prepared.intent().id(), PhysicalIntentStatus.RUNNING, java.util.Optional.empty());
         active = active.transitionPhysicalIntent(prepared.intent().id(), PhysicalIntentStatus.CONFIRMED, java.util.Optional.of(receipt));
+        assertEquals(HouseholdBirthStage.DUE, active.humanPopulation().birthJobs().get(started.job().id()).stage());
         var completion = PopulationBirthProcess.planCompletion(active, new ScheduledAction(new io.farfrontier.palemirror.frontier.v3.api.ScheduleId("schedule:resident-birth-complete-test"),
                 new io.farfrontier.palemirror.frontier.v3.api.SimInstant(300L), 0, started.job().id(), "frontier.population.birth.complete", 1));
         ResidentBorn born = (ResidentBorn) completion.getFirst().payload();
