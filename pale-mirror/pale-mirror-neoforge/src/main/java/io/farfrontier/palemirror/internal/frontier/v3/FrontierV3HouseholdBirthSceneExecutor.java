@@ -12,7 +12,10 @@ import net.minecraft.core.BlockPos;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -23,11 +26,15 @@ import java.util.Set;
  */
 final class FrontierV3HouseholdBirthSceneExecutor {
     private static final long MINIMUM_OBSERVED_CARE_TICKS = 40L;
+    private static final int MAX_OBSERVED_CARE = 4_096;
+    /** Volatile dwell timing only; the retained birth permit/lease is canonical authority. */
+    private static final Map<FrontierV3ServerRuntime<?, ?>, Map<SceneLeaseId, Long>> CARE_ARRIVED_SINCE = new IdentityHashMap<>();
     private FrontierV3HouseholdBirthSceneExecutor() { }
 
     static boolean tick(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         FrontierWorldState state = runtime.decodedState().orElse(null);
         if (state == null) return false;
+        forgetInactiveCare(runtime, state);
         Optional<SceneLease> active = state.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isHouseholdBirth)
                 .filter(lease -> lease.status() != SceneLeaseStatus.CLOSED && lease.status() != SceneLeaseStatus.CONFLICT)
                 .min(Comparator.comparing(SceneLease::id));
@@ -85,12 +92,18 @@ final class FrontierV3HouseholdBirthSceneExecutor {
         FrontierV3SceneDemand.Snapshot demand = FrontierV3SceneExecutor.demandSnapshot(level, lease.handoffPosition());
         if (FrontierV3SceneExecutor.drainAfterDemandHysteresis(runtime, lease.id(), level.getGameTime(), demand,
                 FrontierV3SceneExecutor.playerWithinSafeRadius(level, lease))) {
+            forgetCare(runtime, lease.id());
             submit(runtime, "household-birth-draining", lease.id().value(), new SceneLeaseTransition(lease.id(), SceneLeaseStatus.DRAINING)); return;
         }
         if (!demand.active()) return;
+        BlockPos careStation = FrontierV3StandingPosition.aboveExactFloor(level, job.position());
+        if (careStation == null) { forgetCare(runtime, lease.id()); conflict(level, runtime, lease, "care-station-unavailable"); return; }
+        net.minecraft.world.phys.Vec3 carePoint = new net.minecraft.world.phys.Vec3(careStation.getX() + 0.5D, careStation.getY(), careStation.getZ() + 0.5D);
+        boolean allAtCareStation = true;
         for (SceneMember member : lease.members()) {
             Entity entity = level.getEntity(member.entityId());
-            if (!(entity instanceof Mob body) || !FrontierV3SceneExecutor.recognizes(runtime, body) || !body.isAlive()) { conflict(level, runtime, lease, "hot-body-unavailable"); return; }
+            if (!(entity instanceof Mob body) || !FrontierV3SceneExecutor.recognizes(runtime, body) || !body.isAlive()) { forgetCare(runtime, lease.id()); conflict(level, runtime, lease, "hot-body-unavailable"); return; }
+            if (body.distanceToSqr(carePoint) > 2.25D) { FrontierV3ControlledMobMotion.moveToward(level, body, carePoint); allAtCareStation = false; }
             if (level.getGameTime() % 20L == 0L) body.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         }
         // The durable food receipt makes this permit DUE.  The final population transition is
@@ -98,11 +111,28 @@ final class FrontierV3HouseholdBirthSceneExecutor {
         // create one deterministic newborn body, then submit the observation that names it.
         // A restart before the command is accepted sees the same UUID and cannot create a
         // second child; a restart with an UNKNOWN lease is handled by ordinary scene recovery.
-        if (job.stage() == HouseholdBirthStage.DUE && level.getGameTime() >= lease.handoffInstant().ticks() + MINIMUM_OBSERVED_CARE_TICKS) {
+        if (!allAtCareStation) { forgetCare(runtime, lease.id()); FrontierV3SceneExecutor.rememberObserved(level, runtime, state, lease); return; }
+        if (job.stage() == HouseholdBirthStage.DUE && level.getGameTime() - careSince(runtime, lease.id(), level.getGameTime()) >= MINIMUM_OBSERVED_CARE_TICKS) {
+            forgetCare(runtime, lease.id());
             observeBirth(level, runtime, state, lease, job);
             return;
         }
         FrontierV3SceneExecutor.rememberObserved(level, runtime, state, lease);
+    }
+
+    private static long careSince(FrontierV3ServerRuntime<?, ?> runtime, SceneLeaseId leaseId, long gameTime) {
+        Map<SceneLeaseId, Long> values = CARE_ARRIVED_SINCE.computeIfAbsent(runtime, ignored -> new LinkedHashMap<>());
+        if (values.size() >= MAX_OBSERVED_CARE && !values.containsKey(leaseId)) return gameTime;
+        return values.computeIfAbsent(leaseId, ignored -> gameTime);
+    }
+    private static void forgetCare(FrontierV3ServerRuntime<?, ?> runtime, SceneLeaseId leaseId) {
+        Map<SceneLeaseId, Long> values = CARE_ARRIVED_SINCE.get(runtime); if (values == null) return;
+        values.remove(leaseId); if (values.isEmpty()) CARE_ARRIVED_SINCE.remove(runtime);
+    }
+    private static void forgetInactiveCare(FrontierV3ServerRuntime<?, ?> runtime, FrontierWorldState state) {
+        Map<SceneLeaseId, Long> values = CARE_ARRIVED_SINCE.get(runtime); if (values == null) return;
+        values.keySet().removeIf(id -> { SceneLease lease = state.sceneLeases().get(id); return lease == null || lease.status() != SceneLeaseStatus.HOT || !FrontierSceneBehaviors.isHouseholdBirth(lease); });
+        if (values.isEmpty()) CARE_ARRIVED_SINCE.remove(runtime);
     }
 
     private static void observeBirth(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,

@@ -96,6 +96,18 @@ final class FrontierV3DiagnosticTrace {
                     new Context("", lease.id().value(), "",
                             lease.members().stream().map(member -> member.actorId().value()).sorted().toList()));
         }
+        if (FrontierSceneBehaviors.isHouseholdBirth(lease)) {
+            var birth = FrontierSceneBehaviors.householdBirth(lease);
+            return new SceneTrace("household-birth:" + birth.jobId().value(), birth.jobId(),
+                    new Context("", lease.id().value(), "",
+                            lease.members().stream().map(member -> member.actorId().value()).sorted().toList()));
+        }
+        if (FrontierSceneBehaviors.isProvisionServing(lease)) {
+            var serving = FrontierSceneBehaviors.provisionServing(lease);
+            return new SceneTrace("provision-serving:" + serving.allocationId().value(), serving.settlementId(),
+                    new Context("", lease.id().value(), "",
+                            lease.members().stream().map(member -> member.actorId().value()).sorted().toList()));
+        }
         if (FrontierSceneBehaviors.isResourceSiteHarvest(lease)) {
             var harvest = FrontierSceneBehaviors.resourceSiteHarvest(lease);
             return new SceneTrace("resource-site-harvest:" + harvest.jobId().value(), harvest.jobId(),
