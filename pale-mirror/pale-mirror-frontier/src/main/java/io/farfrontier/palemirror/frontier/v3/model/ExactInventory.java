@@ -491,6 +491,31 @@ public record ExactInventory(Map<SubjectId, ContainerRecord> containers, Map<Sub
         return new ExactInventory(containers, nextItems, cargo, nextPlayers, nextCarriers, conflicts, surfaces, economics, fungibleResources);
     }
 
+    /**
+     * Splits an observed owned-container stack into one separately named actor-held batch.
+     *
+     * <p>This is deliberately not {@link #moveObservedItem}: provision source issue may hand a
+     * bounded serving batch out of a larger retained source stack.  Both identities remain
+     * explicit, and the method changes neither ownership nor any unrelated slot.  A caller must
+     * still retain the physical source/recipient observation which makes this custody transition
+     * authoritative.</p>
+     */
+    public ExactInventory extractObservedItemToActor(SubjectId sourceItemId, SubjectId issuedItemId, int count, SubjectId actorId) {
+        Objects.requireNonNull(sourceItemId, "source item id"); Objects.requireNonNull(issuedItemId, "issued item id");
+        Objects.requireNonNull(actorId, "issued actor");
+        ExactItemStack source = items.get(sourceItemId);
+        if (source == null || !(source.custody() instanceof InventoryCustody.ContainerSlot) || count < 1 || count > source.count()
+                || items.containsKey(issuedItemId)) {
+            throw new IllegalArgumentException("observed issue has invalid exact source, amount or issued identity");
+        }
+        InventoryCustody.Actor target = new InventoryCustody.Actor(actorId);
+        Map<SubjectId, ExactItemStack> nextItems = new HashMap<>(items);
+        if (count == source.count()) nextItems.remove(source.id());
+        else nextItems.put(source.id(), new ExactItemStack(source.id(), source.economicOwnerId(), source.itemKind(), source.count() - count, source.custody()));
+        nextItems.put(issuedItemId, new ExactItemStack(issuedItemId, source.economicOwnerId(), source.itemKind(), count, target));
+        return new ExactInventory(containers, nextItems, cargo, playerItems, worldCarrierItems, conflicts, surfaces, economics, fungibleResources);
+    }
+
     public ExactInventory recordConflict(InventoryConflict conflict) {
         Objects.requireNonNull(conflict, "inventory conflict");
         InventoryConflict previous = conflicts.get(conflict.id());

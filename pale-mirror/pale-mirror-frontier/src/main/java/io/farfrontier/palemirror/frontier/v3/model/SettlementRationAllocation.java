@@ -34,6 +34,15 @@ public record SettlementRationAllocation(SubjectId allocationId, SubjectId itemI
     public boolean fungible() { return fungibleSource.isPresent(); }
     public SubjectId identity() { return allocationId; }
 
+    /** Deterministic child identity created only after this allocation's source issue is observed. */
+    public SubjectId issuedItemId() {
+        if (fungible()) throw new IllegalStateException("fungible allocation has no exact issued stack");
+        return new SubjectId("item:provision-issued-" + allocationId.value().substring("allocation:".length()));
+    }
+
+    /** The first exact recipient is the bounded batch bearer; it does not imply consumption. */
+    public SubjectId batchBearerId() { return recipientIds.getFirst(); }
+
     public int count() {
         return recipientIds.size();
     }
