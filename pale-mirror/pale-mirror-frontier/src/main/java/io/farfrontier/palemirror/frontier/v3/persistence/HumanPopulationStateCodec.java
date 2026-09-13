@@ -69,6 +69,10 @@ final class HumanPopulationStateCodec {
             }
             FrontierWorldStateCodec.writeCount(output, provision.nextAllocation()); output.writeByte(provision.status().wireTag()); output.writeBoolean(provision.activeIntentId().isPresent());
             if (provision.activeIntentId().isPresent()) FrontierWorldStateCodec.writeString(output, provision.activeIntentId().orElseThrow().value());
+            FrontierWorldStateCodec.writeCount(output, provision.recipientStages().size());
+            for (SubjectId recipient : provision.recipientIds()) {
+                FrontierWorldStateCodec.writeString(output, recipient.value()); output.writeByte(provision.recipientStages().get(recipient).wireTag());
+            }
         }
         FrontierWorldStateCodec.writeCount(output, population.medicalOperations().size());
         for (MedicalEvacuationOperation operation : population.medicalOperations().values().stream().sorted(Comparator.comparing(MedicalEvacuationOperation::id)).toList()) {
@@ -174,8 +178,15 @@ final class HumanPopulationStateCodec {
             int next = FrontierWorldStateCodec.readCount(input); int status = input.readUnsignedByte(); boolean active = input.readBoolean();
             if (status >= SettlementProvisionStatus.values().length) throw new IllegalArgumentException("unknown settlement provision status");
             java.util.Optional<PhysicalIntentId> intent = active ? java.util.Optional.of(new PhysicalIntentId(FrontierWorldStateCodec.readString(input))) : java.util.Optional.empty();
+            Map<SubjectId, ProvisionRecipientStage> stages = new LinkedHashMap<>();
+            for (int stageIndex = 0, stageCount = FrontierWorldStateCodec.readCount(input); stageIndex < stageCount; stageIndex++) {
+                SubjectId recipient = new SubjectId(FrontierWorldStateCodec.readString(input)); int stage = input.readUnsignedByte();
+                if (stage >= ProvisionRecipientStage.values().length || stages.put(recipient, FrontierWireTags.require(ProvisionRecipientStage.class, stage)) != null) {
+                    throw new IllegalArgumentException("invalid or duplicate provision recipient stage");
+                }
+            }
             SettlementProvision provision = new SettlementProvision(settlement, cycle, startedAt, required, fulfilled, recipients, allocations, next,
-                    FrontierWireTags.require(SettlementProvisionStatus.class, status), intent);
+                    FrontierWireTags.require(SettlementProvisionStatus.class, status), intent, stages);
             if (provisions.put(settlement, provision) != null) throw new IllegalArgumentException("duplicate settlement provision");
         }
         if (!hasNutrition) nutrition = legacyNutrition(residents, provisions);

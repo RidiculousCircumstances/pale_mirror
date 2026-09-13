@@ -90,6 +90,10 @@ final class SettlementProvisionPayloadCodecs {
         }
         FrontierWorldStateCodec.writeCount(output, provision.nextAllocation()); output.writeByte(provision.status().wireTag()); output.writeBoolean(provision.activeIntentId().isPresent());
         if (provision.activeIntentId().isPresent()) FrontierWorldStateCodec.writeString(output, provision.activeIntentId().orElseThrow().value());
+        FrontierWorldStateCodec.writeCount(output, provision.recipientStages().size());
+        for (SubjectId recipient : provision.recipientIds()) {
+            FrontierWorldPayloadCodecs.writeSubject(output, recipient); output.writeByte(provision.recipientStages().get(recipient).wireTag());
+        }
     }
 
     private static SettlementProvision read(DataInputStream input) throws IOException {
@@ -111,7 +115,14 @@ final class SettlementProvisionPayloadCodecs {
         int next = FrontierWorldStateCodec.readCount(input); int status = input.readUnsignedByte(); boolean active = input.readBoolean();
         if (status >= SettlementProvisionStatus.values().length) throw new IllegalArgumentException("unknown settlement provision status");
         Optional<PhysicalIntentId> intent = active ? Optional.of(new PhysicalIntentId(FrontierWorldStateCodec.readString(input))) : Optional.empty();
+        java.util.Map<SubjectId, ProvisionRecipientStage> stages = new java.util.LinkedHashMap<>();
+        for (int stageIndex = 0, stageCount = FrontierWorldStateCodec.readCount(input); stageIndex < stageCount; stageIndex++) {
+            SubjectId recipient = FrontierWorldPayloadCodecs.readSubject(input).value(); int stage = input.readUnsignedByte();
+            if (stage >= ProvisionRecipientStage.values().length || stages.put(recipient, FrontierWireTags.require(ProvisionRecipientStage.class, stage)) != null) {
+                throw new IllegalArgumentException("invalid or duplicate provision recipient stage");
+            }
+        }
         return new SettlementProvision(settlement, cycle, startedAt, required, fulfilled, List.copyOf(recipients), List.copyOf(allocations), next,
-                FrontierWireTags.require(SettlementProvisionStatus.class, status), intent);
+                FrontierWireTags.require(SettlementProvisionStatus.class, status), intent, stages);
     }
 }

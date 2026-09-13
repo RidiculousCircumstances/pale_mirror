@@ -53,6 +53,8 @@ class SettlementProvisionProcessTest {
         SettlementProvision provision = settled.humanPopulation().provision(settlement.id());
         assertEquals(SettlementProvisionStatus.SECURE, provision.status()); assertEquals(settlement.residents().size(), provision.requiredRations());
         assertEquals(settlement.residents().size(), provision.fulfilledRations());
+        assertTrue(provision.recipientStages().values().stream().allMatch(stage -> stage == ProvisionRecipientStage.CONSUMED),
+                "the terminal cycle retains the exact people who consumed instead of only a nutrition aggregate");
         assertEquals(64 - settlement.residents().size(), settled.inventory().items().get(new SubjectId("item:provision-bread")).count());
         assertTrue(settled.humanPopulation().residents().values().stream().filter(resident -> resident.settlementId().equals(settlement.id()))
                 .allMatch(resident -> settled.humanPopulation().nutrition(resident.id()).status() == ResidentNutritionStatus.NOURISHED));
