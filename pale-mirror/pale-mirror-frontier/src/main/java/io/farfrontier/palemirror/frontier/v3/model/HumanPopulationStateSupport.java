@@ -110,9 +110,11 @@ public final class HumanPopulationStateSupport {
     static FrontierWorldState completeBirth(FrontierWorldState state, ResidentBirthJob job) {
         ResidentBirthJob current = state.humanPopulation().birthJobs().get(Objects.requireNonNull(job, "resident birth job").id());
         if (!job.equals(current)) throw new IllegalArgumentException("resident birth completion differs from its active permit");
+        if (current.stage() != HouseholdBirthStage.BIRTH_TRANSITION) throw new IllegalArgumentException("resident birth completion requires the exact birth transition");
         if (SettlementFacilityCapability.livingResidents(state, job.settlementId()) >= SettlementFacilityCapability.housingCapacity(state, job.settlementId())) {
             throw new IllegalArgumentException("resident birth lost required housing before completion");
         }
+        if (state.actorLocations().containsKey(job.resident().id())) throw new IllegalArgumentException("resident birth output body already exists");
         var actors = new LinkedHashMap<>(state.actorLocations()); actors.put(job.resident().id(), ActorLocation.standingOn(new SurfaceAnchor(job.position())));
         return copy(state, actors, state.humanPopulation().completeBirth(job.id()));
     }

@@ -775,8 +775,13 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId; import java.util.Has
             if (RouteMaintenanceStateSupport.ownsIntent(current) && nextStatus == PhysicalIntentStatus.UNKNOWN_AFTER_RESTART) return RouteMaintenanceStateSupport.conflict(this, current, next);
             if (HiveNutrientTransferStateSupport.isEndpointIntent(current) && nextStatus == PhysicalIntentStatus.UNKNOWN_AFTER_RESTART) return HiveNutrientTransferStateSupport.unknownEndpoint(this, current, next);
             if (nextStatus == PhysicalIntentStatus.UNKNOWN_AFTER_RESTART && SettlementServiceDecontaminationStateSupport.owns(this, current)) return SettlementServiceDecontaminationStateSupport.unknown(this, current, next);
-            return next(actorLocations, structureConditions, infection, inventory, productionJobs, contracts, operations,
+            FrontierWorldState transitioned = next(actorLocations, structureConditions, infection, inventory, productionJobs, contracts, operations,
                     next, physicalObservations, sceneLeases, hiveColony, structureDamage, physicalDeltas, ambientLeases);
+            if (nextStatus == PhysicalIntentStatus.UNKNOWN_AFTER_RESTART && humanPopulation.birthJobs().containsKey(current.causeSubjectId())) {
+                return transitioned.withHumanPopulation(transitioned.humanPopulation()
+                        .transitionBirth(current.causeSubjectId(), HouseholdBirthStage.UNKNOWN_AFTER_RESTART));
+            }
+            return transitioned;
         }
         PhysicalEffectObservation evidence = observation.orElseThrow(() -> new IllegalArgumentException("confirmed physical intent requires observation evidence"));
         if (!current.id().equals(evidence.intentId()) || physicalObservations.containsKey(evidence.id())) {

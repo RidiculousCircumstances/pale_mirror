@@ -71,15 +71,13 @@ public final class PopulationBirthProcess {
         ProposedEvent physical = new ProposedEvent(job.settlementId(), transition);
         if (transition.status() == PhysicalIntentStatus.CONFIRMED) return List.of(physical,
                 schedule(complete(job, now + state.bootstrap().ruleset().cadence().populationBirthCompletionDelay())));
-        if (transition.status() == PhysicalIntentStatus.UNKNOWN_AFTER_RESTART) {
-            return List.of(physical, new ProposedEvent(job.settlementId(), new ResidentBirthCancelled(job.id())));
-        }
         return List.of(physical);
     }
 
     public static List<ProposedEvent> planCompletion(FrontierWorldState state, ScheduledAction action) {
         ResidentBirthJob job = state.humanPopulation().birthJobs().get(action.subject());
         if (job == null) throw new IllegalStateException("resident birth completion has no active permit: " + action.subject().value());
+        if (job.stage() != HouseholdBirthStage.DUE) throw new IllegalStateException("resident birth completion is not due: " + action.subject().value());
         PhysicalIntent consumption = state.physicalIntents().get(job.consumptionIntentId());
         if (consumption == null || consumption.status() != PhysicalIntentStatus.CONFIRMED) {
             throw new IllegalStateException("resident birth completion has no confirmed food receipt");
@@ -123,18 +121,22 @@ public final class PopulationBirthProcess {
         if (job.stage() != HouseholdBirthStage.DUE) throw new IllegalArgumentException("resident birth is not due");
         PhysicalIntent intent = state.physicalIntents().get(job.consumptionIntentId());
         if (intent == null || intent.status() != PhysicalIntentStatus.CONFIRMED) throw new IllegalArgumentException("resident birth food has not been physically confirmed");
-        return state.completeResidentBirth(job);
+        FrontierWorldState transitioning = state.withHumanPopulation(state.humanPopulation()
+                .transitionBirth(job.id(), HouseholdBirthStage.BIRTH_TRANSITION));
+        return transitioning.completeResidentBirth(transitioning.humanPopulation().birthJobs().get(job.id()));
     }
 
     public static ResidentBirthJob jobForIntent(FrontierWorldState state, PhysicalIntent intent) {
         if (intent.kind() != PhysicalIntentKind.EXACT_ITEM_CONSUMPTION) throw new IllegalArgumentException("resident birth has invalid physical intent kind");
         ResidentBirthJob job = state.humanPopulation().birthJobs().get(intent.causeSubjectId());
-        if (job == null || !job.consumptionIntentId().equals(intent.id())) throw new IllegalArgumentException("resident birth food intent has no active permit");
+        if (job == null || HumanPopulation.terminalBirth(job) || !job.consumptionIntentId().equals(intent.id())) {
+            throw new IllegalArgumentException("resident birth food intent has no active permit");
+        }
         return job;
     }
 
     private static boolean hasActiveJob(FrontierWorldState state, SubjectId settlementId) {
-        return state.humanPopulation().birthJobs().values().stream().anyMatch(job -> job.settlementId().equals(settlementId));
+        return state.humanPopulation().birthJobs().values().stream().anyMatch(job -> job.settlementId().equals(settlementId) && !HumanPopulation.terminalBirth(job));
     }
 
     private static boolean hasHousing(FrontierWorldState state, SubjectId settlementId) {

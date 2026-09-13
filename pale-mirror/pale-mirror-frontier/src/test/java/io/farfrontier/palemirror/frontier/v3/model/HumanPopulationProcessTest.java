@@ -108,7 +108,9 @@ class HumanPopulationProcessTest {
         assertEquals(born.resident(), completed.humanPopulation().resident(born.resident().id()));
         assertEquals(born.position(), FrontierTestPositions.supportOf(completed.actorLocations().get(born.resident().id())));
         assertEquals(63, completed.inventory().items().get(started.job().foodItemId()).count());
-        assertTrue(completed.humanPopulation().birthJobs().isEmpty());
+        assertEquals(HouseholdBirthStage.COMPLETED, completed.humanPopulation().birthJobs().get(started.job().id()).stage());
+        assertThrows(IllegalArgumentException.class, () -> PopulationBirthProcess.reduceBorn(completed, started.job().settlementId(), born));
+        assertEquals(completed, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(completed)));
         assertEquals(born, FrontierWorldRuntimeDefinition.payloadCodecs().decode(born.type(), FrontierWorldRuntimeDefinition.payloadCodecs().encode(born)));
     }
 
@@ -195,7 +197,7 @@ class HumanPopulationProcessTest {
     }
 
     @Test
-    void unknownFoodEffectReleasesThePermitWithoutInventingAResidentOrDiscardingFood() {
+    void unknownFoodEffectRetainsTheExactPermitForPostRestartInspectionWithoutInventingAResidentOrDiscardingFood() {
         FrontierWorldState state = stateWithActiveBread(FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:birth-unknown"), 91L)),
                 new SubjectId("settlement:1"));
         ScheduledAction review = PopulationBirthProcess.review(new SubjectId("settlement:1"), 1, 100L);
@@ -210,12 +212,16 @@ class HumanPopulationProcessTest {
         PhysicalIntentTransition unknown = new PhysicalIntentTransition(prepared.intent().id(), PhysicalIntentStatus.UNKNOWN_AFTER_RESTART, java.util.Optional.empty());
         var outcome = PopulationBirthProcess.planTransition(state, prepared.intent(), unknown, 110L);
         state = state.transitionPhysicalIntent(prepared.intent().id(), PhysicalIntentStatus.UNKNOWN_AFTER_RESTART, java.util.Optional.empty());
-        ResidentBirthCancelled cancelled = outcome.stream().map(event -> event.payload()).filter(ResidentBirthCancelled.class::isInstance)
-                .map(ResidentBirthCancelled.class::cast).findFirst().orElseThrow();
-        state = PopulationBirthProcess.reduceCancelled(state, started.job().settlementId(), cancelled);
-        assertTrue(state.humanPopulation().birthJobs().isEmpty());
+        assertEquals(1, outcome.size(), "unknown observation retains the permit rather than manufacturing an immediate cancellation");
+        assertEquals(HouseholdBirthStage.UNKNOWN_AFTER_RESTART, state.humanPopulation().birthJobs().get(started.job().id()).stage());
+        state = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state));
         assertTrue(state.humanPopulation().resident(started.job().resident().id()) == null);
         assertTrue(state.inventory().items().containsKey(started.job().foodItemId()));
+
+        ExactItemConsumedObservation receipt = new ExactItemConsumedObservation(new PhysicalObservationId("observation:birth-unknown-confirmed"), prepared.intent().id(),
+                started.job().foodItemId(), 64, 63);
+        state = state.transitionPhysicalIntent(prepared.intent().id(), PhysicalIntentStatus.CONFIRMED, java.util.Optional.of(receipt));
+        assertEquals(HouseholdBirthStage.DUE, state.humanPopulation().birthJobs().get(started.job().id()).stage());
     }
 
     @Test
