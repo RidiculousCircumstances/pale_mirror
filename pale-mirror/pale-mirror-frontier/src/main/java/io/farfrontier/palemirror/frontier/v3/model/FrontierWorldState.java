@@ -343,6 +343,8 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId; import java.util.Has
                         && (subject.equals(routeConstruction.plannedCargoId())
                         || subject.equals(routeConstruction.plannedCargoItemId()));
                 boolean reservedRouteMaintenanceCargo = RouteMaintenanceStateSupport.reservesSubject(routeMaintenances, intent, subject);
+                boolean provisionAllocationSubject = ProvisionSourceIssueStateSupport.owns(intent)
+                        && humanPopulation.provision(intent.causeSubjectId()).allocations().stream().anyMatch(allocation -> allocation.allocationId().equals(subject));
                 if (!hiveNutrientSubject && !expectedActors.contains(subject) && !inventory.cargo().containsKey(subject) && !operations.containsKey(subject) && !expectedStructures.contains(subject) && !inventory.items().containsKey(subject)
                         && !hiveColony.growthJobs().containsKey(subject) && !humanPopulation.birthJobs().containsKey(subject) && !productionJobs.containsKey(subject) && !contracts.containsKey(subject)
                         && !inventory.fungibleResources().lots().containsKey(subject) && !inventory.fungibleResources().claims().containsKey(subject)
@@ -353,7 +355,8 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId; import java.util.Has
                         && !FrontierRouteNetwork.OWNER.equals(subject) && !routeConstructions.containsKey(subject) && !RouteMaintenanceStateSupport.ownsMaintenance(routeMaintenances, subject)
                         && !strategicPlans.routeEngagements().containsKey(subject) && !strategicPlans.settlementAssaults().containsKey(subject)
                         && contracts.values().stream().noneMatch(contract -> contract.cargoId().equals(subject))
-                        && !reservedRouteConstructionCargo && !reservedRouteMaintenanceCargo && !ResourceSitePhysicalIntentStateSupport.ownsNonterminalSubject(resourceSites, subject)) {
+                        && !reservedRouteConstructionCargo && !reservedRouteMaintenanceCargo && !provisionAllocationSubject
+                        && !ResourceSitePhysicalIntentStateSupport.ownsNonterminalSubject(resourceSites, subject)) {
                     throw new IllegalArgumentException("physical intent references an unknown canonical subject");
                 }
             }
@@ -867,6 +870,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId; import java.util.Has
             return ProductionTransformationStateSupport.complete(this, current, production, next);
         }
         if (SettlementServiceInputIssueStateSupport.owns(current)) return SettlementServiceInputIssueStateSupport.complete(this, current, SettlementServiceInputIssueStateSupport.requireReceipt(evidence), next);
+        if (ProvisionSourceIssueStateSupport.owns(current)) return ProvisionSourceIssueStateSupport.complete(this, current, ProvisionSourceIssueStateSupport.requireReceipt(evidence), next);
         if (current.kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.CARGO_LOADING) return CargoLoadingStateSupport.complete(this, current, evidence, next);
         if (HiveNutrientTransferStateSupport.isEndpointIntent(current)) return HiveNutrientTransferStateSupport.completeEndpoint(this, current, evidence, next);
         if (HumanEquipmentStateSupport.owns(current)) return HumanEquipmentStateSupport.complete(this, current, evidence, next);

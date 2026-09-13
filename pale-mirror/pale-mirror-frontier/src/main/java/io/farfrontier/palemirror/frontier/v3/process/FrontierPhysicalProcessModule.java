@@ -160,6 +160,9 @@ final class FrontierPhysicalProcessModule implements FrontierWorldProcessModule 
             if (state.humanPopulation().provisions().containsKey(intent.causeSubjectId())) return SettlementProvisionProcess.reducePrepared(state, subject, intent);
             throw new IllegalArgumentException("exact consumption has no supported owning process");
         }
+        if (intent.kind() == PhysicalIntentKind.PROVISION_SOURCE_ISSUE) {
+            return SettlementProvisionProcess.reducePrepared(state, subject, intent);
+        }
         if (intent.kind() == PhysicalIntentKind.SCENE_STRIKE) {
             SceneStrikeStateSupport.validateIntent(state, intent);
             if (!subject.equals(SceneStrikeStateSupport.owner(state, intent))) throw new IllegalArgumentException("scene strike must be prepared by its exact scene owner");
@@ -196,6 +199,11 @@ final class FrontierPhysicalProcessModule implements FrontierWorldProcessModule 
             if (work == null || !subject.equals(work.settlementId())) {
                 throw new IllegalArgumentException("service input issue transition lacks its retained settlement work owner");
             }
+            return fencedTransition(state, intent, transition);
+        }
+        if (intent.kind() == PhysicalIntentKind.PROVISION_SOURCE_ISSUE) {
+            SettlementProvision provision = ProvisionSourceIssueStateSupport.validateIntent(state, intent);
+            if (!subject.equals(provision.settlementId())) throw new IllegalArgumentException("provision source issue transition lacks settlement ownership");
             return fencedTransition(state, intent, transition);
         }
         if (intent.kind() == PhysicalIntentKind.DECONTAMINATION && SettlementServiceDecontaminationStateSupport.owns(state, intent)) {

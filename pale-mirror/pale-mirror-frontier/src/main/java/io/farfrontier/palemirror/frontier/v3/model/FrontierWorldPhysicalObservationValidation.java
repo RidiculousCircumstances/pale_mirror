@@ -104,6 +104,8 @@ final class FrontierWorldPhysicalObservationValidation {
                 EquipmentReturnStateSupport.validateReceiptForRecovery(inventory, intent, returned);
             } else if (observation instanceof SettlementServiceInputIssueObservation issue) {
                 SettlementServiceInputIssueStateSupport.validateReceiptForRecovery(intent, issue);
+            } else if (observation instanceof ProvisionSourceIssueObservation issue) {
+                ProvisionSourceIssueStateSupport.validateReceiptForRecovery(intent, issue);
             } else throw new IllegalArgumentException("physical observation has an unknown effect kind");
         }
     }

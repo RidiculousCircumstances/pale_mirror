@@ -132,7 +132,7 @@ public final class SettlementProvisionProcess {
         if (surface.status() != ContainerSurfaceStatus.ACTIVE) {
             return List.of(new ProposedEvent(provision.settlementId(), new SettlementProvisionResolved(provision.settlementId(), SettlementProvisionStatus.CONFLICT)));
         }
-        PhysicalIntent intent = intent(state.bootstrap(), provision, allocation);
+        PhysicalIntent intent = intent(state, provision, allocation);
         return List.of(new ProposedEvent(provision.settlementId(), new PhysicalIntentPrepared(intent)));
     }
 
@@ -236,35 +236,39 @@ public final class SettlementProvisionProcess {
     }
 
     private static SettlementProvision provisionForIntent(FrontierWorldState state, PhysicalIntent intent) {
-        if (intent.kind() != PhysicalIntentKind.EXACT_ITEM_CONSUMPTION) throw new IllegalArgumentException("not a settlement provision intent");
+        if (intent.kind() != PhysicalIntentKind.PROVISION_SOURCE_ISSUE) throw new IllegalArgumentException("not a settlement provision source issue");
         SettlementProvision provision = state.humanPopulation().provision(intent.causeSubjectId());
         if (provision.activeIntentId().filter(intent.id()::equals).isEmpty()) throw new IllegalArgumentException("exact consumption has no active settlement provision");
         SettlementRationAllocation allocation = provision.currentOrActiveAllocation();
-        if (!intent.subjectIds().equals(List.of(provision.settlementId(), allocation.itemId()))) throw new IllegalArgumentException("settlement provision intent names a foreign allocation");
+        if (!intent.subjectIds().equals(List.of(provision.settlementId(), allocation.allocationId(), allocation.itemId(), allocation.batchBearerId()))) {
+            throw new IllegalArgumentException("settlement provision source issue names a foreign allocation");
+        }
         return provision;
     }
 
     private static SettlementProvision provisionForPreparedIntent(FrontierWorldState state, PhysicalIntent intent) {
-        if (intent.kind() != PhysicalIntentKind.EXACT_ITEM_CONSUMPTION) throw new IllegalArgumentException("not a settlement provision intent");
+        if (intent.kind() != PhysicalIntentKind.PROVISION_SOURCE_ISSUE) throw new IllegalArgumentException("not a settlement provision source issue");
         SettlementProvision provision = state.humanPopulation().provision(intent.causeSubjectId());
         if (provision.status() != SettlementProvisionStatus.IN_PROGRESS || provision.activeIntentId().isPresent()) {
             throw new IllegalArgumentException("settlement provision is not ready to prepare an exact consumption");
         }
         SettlementRationAllocation allocation = provision.currentAllocation();
-        if (!intent.id().equals(intent(state.bootstrap(), provision, allocation).id())
-                || !intent.subjectIds().equals(List.of(provision.settlementId(), allocation.itemId()))) {
+        if (!intent.id().equals(intent(state, provision, allocation).id())
+                || !intent.subjectIds().equals(List.of(provision.settlementId(), allocation.allocationId(), allocation.itemId(), allocation.batchBearerId()))) {
             throw new IllegalArgumentException("settlement provision prepared intent names a foreign allocation");
         }
         return provision;
     }
 
-    private static PhysicalIntent intent(FrontierBootstrap bootstrap, SettlementProvision provision, SettlementRationAllocation allocation) {
+    private static PhysicalIntent intent(FrontierWorldState state, SettlementProvision provision, SettlementRationAllocation allocation) {
         String suffix = suffix(provision.settlementId()) + "-" + provision.cycleOrdinal() + "-" + provision.nextAllocation();
-        ProvisionServingStation station = provision.servingStation().orElseThrow(() -> new IllegalArgumentException("settlement provision has no retained serving station"));
-        return new PhysicalIntent(new PhysicalIntentId("intent:settlement-provision-" + suffix), PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
-                PhysicalIntentStatus.PREPARED, provision.settlementId(), List.of(provision.settlementId(), allocation.itemId()),
-                new FixedPosition(FixedScalar.whole(station.position().x()), FixedScalar.whole(station.position().y()), FixedScalar.whole(station.position().z())),
-                0, PhysicalPostcondition.EXACT_ITEM_CONSUMED_OBSERVED);
+        SubjectId depot = FrontierWorldState.depotId(provision.settlementId()); ContainerSurface source = state.inventory().surfaces().get(depot);
+        // Source issue is anchored at the retained exact depot surface; serving will later use
+        // the separately retained mess station rather than treating this withdrawal as eating.
+        return new PhysicalIntent(new PhysicalIntentId("intent:settlement-provision-source-issue-" + suffix), PhysicalIntentKind.PROVISION_SOURCE_ISSUE,
+                PhysicalIntentStatus.PREPARED, provision.settlementId(), List.of(provision.settlementId(), allocation.allocationId(), allocation.itemId(), allocation.batchBearerId()),
+                new FixedPosition(FixedScalar.whole(source.position().x()), FixedScalar.whole(source.position().y()), FixedScalar.whole(source.position().z())),
+                0, PhysicalPostcondition.PROVISION_SOURCE_ISSUED_OBSERVED);
     }
 
     private static List<SettlementRationAllocation> allocations(FrontierWorldState state, SubjectId settlementId, List<SubjectId> recipients, int cycleOrdinal) {
