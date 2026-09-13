@@ -237,9 +237,11 @@ class SettlementProvisionProcessTest {
         PhysicalIntent first = state(engine).physicalIntents().get(state(engine).humanPopulation().provision(settlement.id()).activeIntentId().orElseThrow());
         assertInstanceOf(CommandResult.Accepted.class, submit(engine, world, "partial-running-1",
                 new PhysicalIntentTransition(first.id(), PhysicalIntentStatus.RUNNING, Optional.empty())));
+        SettlementRationAllocation firstAllocation = state(engine).humanPopulation().provision(settlement.id()).currentOrActiveAllocation();
         assertInstanceOf(CommandResult.Accepted.class, submit(engine, world, "partial-confirmed-1", new PhysicalIntentTransition(first.id(), PhysicalIntentStatus.CONFIRMED,
-                Optional.of(new ExactItemConsumedObservation(new PhysicalObservationId("observation:provision-partial-1"), first.id(),
-                        new SubjectId("item:provision-bread-0"), 20, 0)))));
+                Optional.of(new ProvisionSourceIssueObservation(new PhysicalObservationId("observation:provision-partial-1"), first.id(), settlement.id(),
+                        firstAllocation.allocationId(), firstAllocation.itemId(), firstAllocation.issuedItemId(), firstAllocation.batchBearerId(),
+                        (InventoryCustody.ContainerSlot) state(engine).inventory().items().get(firstAllocation.itemId()).custody(), 20, 0)))));
         var nextTick = engine.advanceTo(new SimInstant(102L), new WorkBudget(32, 128));
         assertEquals(EngineStatus.Kind.ACTIVE, nextTick.status().kind(), nextTick.status().failureDetail().orElse("frontier provision engine quarantined"));
 
@@ -273,8 +275,11 @@ class SettlementProvisionProcessTest {
         PhysicalIntent intent = state(recovered).physicalIntents().get(intentId);
         assertInstanceOf(CommandResult.Accepted.class, submit(recovered, world, "restart-running",
                 new PhysicalIntentTransition(intentId, PhysicalIntentStatus.RUNNING, Optional.empty())));
-        int rationCount = settlement.residents().size(); ExactItemConsumedObservation receipt = new ExactItemConsumedObservation(
-                new PhysicalObservationId("observation:provision-restart-confirmed"), intentId, new SubjectId("item:provision-bread"), 64, 64 - rationCount);
+        SettlementRationAllocation allocation = state(recovered).humanPopulation().provision(settlement.id()).currentOrActiveAllocation();
+        int rationCount = settlement.residents().size(); ProvisionSourceIssueObservation receipt = new ProvisionSourceIssueObservation(
+                new PhysicalObservationId("observation:provision-restart-confirmed"), intentId, settlement.id(), allocation.allocationId(), allocation.itemId(),
+                allocation.issuedItemId(), allocation.batchBearerId(), (InventoryCustody.ContainerSlot) state(recovered).inventory().items().get(allocation.itemId()).custody(),
+                64, 64 - rationCount);
         assertInstanceOf(CommandResult.Accepted.class, submit(recovered, world, "restart-confirmed",
                 new PhysicalIntentTransition(intentId, PhysicalIntentStatus.CONFIRMED, Optional.of(receipt))));
 
