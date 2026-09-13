@@ -76,8 +76,6 @@ public final class PopulationBirthProcess {
     public static List<ProposedEvent> planTransition(FrontierWorldState state, PhysicalIntent intent, PhysicalIntentTransition transition, long now) {
         ResidentBirthJob job = jobForIntent(state, intent);
         ProposedEvent physical = new ProposedEvent(job.settlementId(), transition);
-        if (transition.status() == PhysicalIntentStatus.CONFIRMED) return List.of(physical,
-                schedule(complete(job, now + state.bootstrap().ruleset().cadence().populationBirthCompletionDelay())));
         return List.of(physical);
     }
 
@@ -86,6 +84,9 @@ public final class PopulationBirthProcess {
         if (job == null) throw new IllegalStateException("resident birth completion has no active permit: " + action.subject().value());
         if (job.stage() != HouseholdBirthStage.DUE) throw new IllegalStateException("resident birth completion is not due: " + action.subject().value());
         if (!hasCompletedFoodReceipt(state, job)) throw new IllegalStateException("resident birth completion has no completed food receipt");
+        // A HOT permit's resident is admitted by the exact native household observation, never
+        // by an elapsed COLD schedule.  The schedule remains the COLD completion driver only.
+        if (state.physicalIntents().containsKey(job.consumptionIntentId())) return List.of();
         return List.of(new ProposedEvent(job.settlementId(), new ResidentBorn(job.resident(), job.position())));
     }
 
@@ -142,6 +143,31 @@ public final class PopulationBirthProcess {
                 .orElseThrow(() -> new IllegalArgumentException("resident birth has no active exact permit"));
         if (job.stage() != HouseholdBirthStage.DUE) throw new IllegalArgumentException("resident birth is not due");
         if (!hasCompletedFoodReceipt(state, job)) throw new IllegalArgumentException("resident birth food has no completed retained receipt");
+        FrontierWorldState transitioning = state.withHumanPopulation(state.humanPopulation()
+                .transitionBirth(job.id(), HouseholdBirthStage.BIRTH_TRANSITION));
+        return transitioning.completeResidentBirth(transitioning.humanPopulation().birthJobs().get(job.id()));
+    }
+
+    /** Completes only the materialized branch after its retained household scene observed the newborn body. */
+    public static FrontierWorldState reduceObservedBirth(FrontierWorldState state, SubjectId subject, HouseholdBirthObserved observed) {
+        ResidentBirthJob job = state.humanPopulation().birthJobs().get(observed.jobId());
+        if (job == null || !subject.equals(job.settlementId()) || job.stage() != HouseholdBirthStage.DUE
+                || !hasCompletedFoodReceipt(state, job)) {
+            throw new IllegalArgumentException("household birth observation has no due exact permit");
+        }
+        PhysicalIntent intent = state.physicalIntents().get(job.consumptionIntentId());
+        if (intent == null || intent.status() != PhysicalIntentStatus.CONFIRMED) {
+            throw new IllegalArgumentException("household birth observation may not complete a COLD permit");
+        }
+        SceneLease lease = state.sceneLeases().get(observed.leaseId());
+        if (lease == null || lease.status() != SceneLeaseStatus.HOT || !FrontierSceneBehaviors.isHouseholdBirth(lease)
+                || !FrontierSceneBehaviors.householdBirth(lease).jobId().equals(job.id())
+                || !lease.handoffPosition().equals(job.position())
+                || !lease.members().stream().map(SceneMember::actorId).collect(java.util.stream.Collectors.toSet())
+                        .equals(new java.util.LinkedHashSet<>(job.participantIds()))
+                || !observed.newbornEntityId().equals(SceneLease.deterministicEntityId(lease.worldId(), job.resident().id()))) {
+            throw new IllegalArgumentException("household birth observation does not match its retained HOT family and newborn body");
+        }
         FrontierWorldState transitioning = state.withHumanPopulation(state.humanPopulation()
                 .transitionBirth(job.id(), HouseholdBirthStage.BIRTH_TRANSITION));
         return transitioning.completeResidentBirth(transitioning.humanPopulation().birthJobs().get(job.id()));

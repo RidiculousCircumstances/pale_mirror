@@ -24,6 +24,22 @@ final class HumanPopulationPayloadCodecs {
         };
     }
 
+    static PayloadCodec birthObserved() {
+        return new PayloadCodec() {
+            @Override public String type() { return "frontier.household_birth_observed"; }
+            @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+                HouseholdBirthObserved observed = (HouseholdBirthObserved) payload;
+                FrontierWorldPayloadCodecs.writeSubject(output, observed.jobId());
+                FrontierWorldPayloadCodecs.writeString(output, observed.leaseId().value());
+                output.writeLong(observed.newbornEntityId().getMostSignificantBits()); output.writeLong(observed.newbornEntityId().getLeastSignificantBits());
+            }); }
+            @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input ->
+                    new HouseholdBirthObserved(FrontierWorldPayloadCodecs.readSubject(input).value(),
+                            new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId(FrontierWorldPayloadCodecs.readString(input)),
+                            new java.util.UUID(input.readLong(), input.readLong()))); }
+        };
+    }
+
     static PayloadCodec migrated() {
         return new PayloadCodec() {
             @Override public String type() { return "frontier.resident_migrated"; }

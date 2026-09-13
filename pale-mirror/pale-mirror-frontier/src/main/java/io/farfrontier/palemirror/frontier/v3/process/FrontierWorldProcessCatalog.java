@@ -55,7 +55,7 @@ public final class FrontierWorldProcessCatalog {
             "frontier.settlement_assault_scene_lease_handoff", "frontier.engineering_work_scene_lease_prepared",
             "frontier.engineering_work_scene_lease_handoff");
     private static final Set<String> POPULATION = types(
-            "frontier.resident_born", "frontier.resident_migrated", "frontier.resident_migration_started",
+            "frontier.resident_born", "frontier.household_birth_observed", "frontier.resident_migrated", "frontier.resident_migration_started",
             "frontier.resident_migration_advanced", "frontier.resident_transit_advanced", "frontier.resident_migration_blocked",
             "frontier.resident_migration_resumed", "frontier.resident_birth_started", "frontier.resident_birth_cancelled", "frontier.resident_birth_food_consumed",
             "frontier.settlement_provision_started", "frontier.settlement_provision_started_v2",
@@ -289,7 +289,7 @@ public final class FrontierWorldProcessCatalog {
             "frontier.settlement_assault_scene_lease_prepared", "frontier.settlement_assault_scene_lease_handoff",
             "frontier.engineering_work_scene_lease_prepared", "frontier.engineering_work_scene_lease_handoff"); }
     private static Set<String> populationCommands() { return types(
-            "frontier.resident_born", "frontier.resident_migrated", "frontier.resident_transit_advanced",
+            "frontier.resident_born", "frontier.household_birth_observed", "frontier.resident_migrated", "frontier.resident_transit_advanced",
             "frontier.medical_treatment_scene_lease_prepared", "frontier.medical_treatment_scene_lease_handoff"); }
     private static Set<String> economyCommands() { return types(
             "frontier.production_work_progressed", "frontier.production_work_traversal_advanced", "frontier.production_work_traversal_blocked",
@@ -416,7 +416,7 @@ public final class FrontierWorldProcessCatalog {
                     "frontier.hive_mobilization_started", "frontier.hive_mobilization_departed");
             case "population" -> types(
                     "kernel.schedule_created", "kernel.schedule_cancelled", "kernel.schedule_consumed", "kernel.schedule_rescheduled",
-                    "frontier.resident_born", "frontier.resident_migrated", "frontier.resident_migration_started", "frontier.resident_migration_advanced",
+                    "frontier.resident_born", "frontier.household_birth_observed", "frontier.resident_migrated", "frontier.resident_migration_started", "frontier.resident_migration_advanced",
                     "frontier.resident_transit_advanced", "frontier.resident_migration_blocked", "frontier.resident_migration_resumed", "frontier.resident_birth_started",
                     "frontier.resident_birth_cancelled", "frontier.settlement_provision_started", "frontier.settlement_provision_started_v2", "frontier.settlement_provision_consumed",
                     "frontier.settlement_provision_resolved", "frontier.resident_health_transition", "frontier.settlement_quarantine_transition",

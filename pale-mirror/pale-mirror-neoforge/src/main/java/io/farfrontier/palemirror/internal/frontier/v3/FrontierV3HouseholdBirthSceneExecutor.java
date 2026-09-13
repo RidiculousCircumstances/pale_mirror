@@ -6,6 +6,9 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.core.BlockPos;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -19,6 +22,7 @@ import java.util.Set;
  * resident creation remains the PopulationBirthProcess reducer after its observed receipt.
  */
 final class FrontierV3HouseholdBirthSceneExecutor {
+    private static final long MINIMUM_OBSERVED_CARE_TICKS = 40L;
     private FrontierV3HouseholdBirthSceneExecutor() { }
 
     static boolean tick(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
@@ -74,7 +78,8 @@ final class FrontierV3HouseholdBirthSceneExecutor {
         // A death/interruption is canonically atomic with its ActorCondition.  The retained
         // scene then gets exactly one ordinary drain path; it must not attempt to re-admit a
         // terminal permit or throw from the server tick before that release can occur.
-        if (job == null || HumanPopulation.terminalBirth(job) || job.stage() != HouseholdBirthStage.CARE) {
+        if (job == null || HumanPopulation.terminalBirth(job)
+                || (job.stage() != HouseholdBirthStage.CARE && job.stage() != HouseholdBirthStage.DUE)) {
             submit(runtime, "household-birth-draining", lease.id().value(), new SceneLeaseTransition(lease.id(), SceneLeaseStatus.DRAINING)); return;
         }
         FrontierV3SceneDemand.Snapshot demand = FrontierV3SceneExecutor.demandSnapshot(level, lease.handoffPosition());
@@ -88,7 +93,38 @@ final class FrontierV3HouseholdBirthSceneExecutor {
             if (!(entity instanceof Mob body) || !FrontierV3SceneExecutor.recognizes(runtime, body) || !body.isAlive()) { conflict(level, runtime, lease, "hot-body-unavailable"); return; }
             if (level.getGameTime() % 20L == 0L) body.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         }
+        // The durable food receipt makes this permit DUE.  The final population transition is
+        // intentionally not timed: retain the exact parents at the named household care site,
+        // create one deterministic newborn body, then submit the observation that names it.
+        // A restart before the command is accepted sees the same UUID and cannot create a
+        // second child; a restart with an UNKNOWN lease is handled by ordinary scene recovery.
+        if (job.stage() == HouseholdBirthStage.DUE && level.getGameTime() >= lease.handoffInstant().ticks() + MINIMUM_OBSERVED_CARE_TICKS) {
+            observeBirth(level, runtime, state, lease, job);
+            return;
+        }
         FrontierV3SceneExecutor.rememberObserved(level, runtime, state, lease);
+    }
+
+    private static void observeBirth(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
+                                     FrontierWorldState state, SceneLease lease, ResidentBirthJob job) {
+        java.util.UUID newbornId = SceneLease.deterministicEntityId(lease.worldId(), job.resident().id());
+        net.minecraft.world.entity.Entity existing = level.getEntity(newbornId);
+        if (existing == null) {
+            BlockPos position = new BlockPos(job.position().x(), job.position().y() + 1, job.position().z());
+            if (!level.hasChunkAt(position) || !level.noCollision(new net.minecraft.world.phys.AABB(position))) return;
+            Villager newborn = EntityType.VILLAGER.create(level);
+            if (newborn == null) return;
+            newborn.setUUID(newbornId); newborn.setPos(job.position().x() + 0.5D, job.position().y() + 1.0D, job.position().z() + 0.5D);
+            newborn.setPersistenceRequired(); newborn.setNoAi(true);
+            newborn.getPersistentData().putString(FrontierV3AmbientActorExecutor.ACTOR_KEY, job.resident().id().value());
+            newborn.getPersistentData().putString(FrontierV3AmbientActorExecutor.KIND_KEY, "RESIDENT");
+            if (!level.addFreshEntity(newborn)) { conflict(level, runtime, lease, "newborn-body-conflict"); return; }
+        } else if (!(existing instanceof Villager newborn) || newborn.isRemoved()
+                || !FrontierV3AmbientActorExecutor.owned(newborn, job.resident().id(), false)) {
+            conflict(level, runtime, lease, "newborn-body-conflict"); return;
+        }
+        FrontierV3DiagnosticTrace.recordScene(level.getServer(), "household_birth_observed", lease,
+                submit(runtime, "household-birth-observed", lease.id().value(), new HouseholdBirthObserved(job.id(), lease.id(), newbornId)));
     }
 
     private static void handoff(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, FrontierWorldState state, SceneLease lease) {

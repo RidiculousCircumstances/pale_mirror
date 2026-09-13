@@ -16,6 +16,14 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
         if (command.payload() instanceof ResidentBorn) {
             return FrontierWorldCommandPlanner.rejected("resident birth is emitted only by a confirmed population permit");
         }
+        if (command.payload() instanceof HouseholdBirthObserved observed) {
+            try {
+                ResidentBirthJob job = state.humanPopulation().birthJobs().get(observed.jobId());
+                if (job == null) return FrontierWorldCommandPlanner.rejected("household birth observation has no exact permit");
+                PopulationBirthProcess.reduceObservedBirth(state, job.settlementId(), observed);
+                return new CommandPlan.Accepted(List.of(new ProposedEvent(job.settlementId(), observed)));
+            } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
+        }
         if (command.payload() instanceof ResidentMigrated migration) {
             try { state.recordResidentMigration(migration); }
             catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
@@ -56,6 +64,7 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
     @Override public FrontierWorldState reduce(FrontierWorldState state, FrontierEvent event) {
         return switch (event.payload()) {
             case ResidentBorn birth -> PopulationBirthProcess.reduceBorn(state, event.subject(), birth);
+            case HouseholdBirthObserved observed -> PopulationBirthProcess.reduceObservedBirth(state, event.subject(), observed);
             case ResidentMigrated migration -> reduceMigrated(state, event.subject(), migration);
             case ResidentMigrationStarted started -> reduceStarted(state, event.subject(), started);
             case ResidentMigrationAdvanced advanced -> reduceAdvanced(state, event.subject(), advanced);

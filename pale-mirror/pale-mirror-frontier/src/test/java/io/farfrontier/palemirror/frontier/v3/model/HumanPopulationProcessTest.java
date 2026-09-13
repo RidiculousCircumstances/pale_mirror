@@ -96,6 +96,14 @@ class HumanPopulationProcessTest {
         assertEquals(HouseholdBirthStage.CARE, active.humanPopulation().birthJobs().get(started.job().id()).stage());
         assertEquals(active, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(active)));
 
+        ResidentBirthJob care = active.humanPopulation().birthJobs().get(started.job().id());
+        java.util.Map<SubjectId, BlockPosition> supports = new java.util.LinkedHashMap<>();
+        for (SubjectId participant : care.participantIds()) supports.put(participant, active.actorLocations().get(participant).supportingSurface().support());
+        SceneLease lease = SceneLease.forCause(new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId("lease:household-birth-observed"), world,
+                new HouseholdBirthSceneCause(care.id()), care.position(), new io.farfrontier.palemirror.frontier.v3.api.SimInstant(100L), 1L,
+                SceneLeaseStatus.PREPARED, care.participantIds().stream().map(participant -> new SceneMember(participant,
+                SceneLease.deterministicEntityId(world, participant))).toList(), SceneLease.bodiesAboveSupportCells(supports), java.util.Set.of(), java.util.Optional.empty());
+        active = active.prepareSceneLease(lease).transitionSceneLease(lease.id(), SceneLeaseStatus.HOT);
         ExactItemConsumedObservation receipt = new ExactItemConsumedObservation(new PhysicalObservationId("observation:birth-food"), prepared.intent().id(),
                 started.job().foodItemId(), 64, 63);
         active = active.transitionPhysicalIntent(prepared.intent().id(), PhysicalIntentStatus.RUNNING, java.util.Optional.empty());
@@ -103,15 +111,17 @@ class HumanPopulationProcessTest {
         assertEquals(HouseholdBirthStage.DUE, active.humanPopulation().birthJobs().get(started.job().id()).stage());
         var completion = PopulationBirthProcess.planCompletion(active, new ScheduledAction(new io.farfrontier.palemirror.frontier.v3.api.ScheduleId("schedule:resident-birth-complete-test"),
                 new io.farfrontier.palemirror.frontier.v3.api.SimInstant(300L), 0, started.job().id(), "frontier.population.birth.complete", 1));
-        ResidentBorn born = (ResidentBorn) completion.getFirst().payload();
-        FrontierWorldState completed = PopulationBirthProcess.reduceBorn(active, started.job().settlementId(), born);
-        assertEquals(born.resident(), completed.humanPopulation().resident(born.resident().id()));
-        assertEquals(born.position(), FrontierTestPositions.supportOf(completed.actorLocations().get(born.resident().id())));
+        assertTrue(completion.isEmpty(), "a HOT permit may not become a resident merely because its old completion schedule elapsed");
+        ResidentBirthJob due = active.humanPopulation().birthJobs().get(started.job().id());
+        HouseholdBirthObserved observed = new HouseholdBirthObserved(due.id(), lease.id(), SceneLease.deterministicEntityId(world, due.resident().id()));
+        FrontierWorldState completed = PopulationBirthProcess.reduceObservedBirth(active, due.settlementId(), observed);
+        assertEquals(due.resident(), completed.humanPopulation().resident(due.resident().id()));
+        assertEquals(due.position(), FrontierTestPositions.supportOf(completed.actorLocations().get(due.resident().id())));
         assertEquals(63, completed.inventory().items().get(started.job().foodItemId()).count());
         assertEquals(HouseholdBirthStage.COMPLETED, completed.humanPopulation().birthJobs().get(started.job().id()).stage());
-        assertThrows(IllegalArgumentException.class, () -> PopulationBirthProcess.reduceBorn(completed, started.job().settlementId(), born));
+        assertThrows(IllegalArgumentException.class, () -> PopulationBirthProcess.reduceObservedBirth(completed, due.settlementId(), observed));
         assertEquals(completed, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(completed)));
-        assertEquals(born, FrontierWorldRuntimeDefinition.payloadCodecs().decode(born.type(), FrontierWorldRuntimeDefinition.payloadCodecs().encode(born)));
+        assertEquals(observed, FrontierWorldRuntimeDefinition.payloadCodecs().decode(observed.type(), FrontierWorldRuntimeDefinition.payloadCodecs().encode(observed)));
     }
 
     @Test
@@ -276,9 +286,9 @@ class HumanPopulationProcessTest {
         assertTrue(state(engine).humanPopulation().resident(job.resident().id()) == null);
 
         engine.advanceTo(new SimInstant(300L), new WorkBudget(16, 64));
-        FrontierWorldState born = state(engine);
-        assertEquals(job.resident(), born.humanPopulation().resident(job.resident().id()));
-        assertEquals(63, born.inventory().items().get(job.foodItemId()).count());
+        FrontierWorldState due = state(engine);
+        assertEquals(null, due.humanPopulation().resident(job.resident().id()), "HOT birth waits for its native household observation");
+        assertEquals(63, due.inventory().items().get(job.foodItemId()).count());
     }
 
     @Test
