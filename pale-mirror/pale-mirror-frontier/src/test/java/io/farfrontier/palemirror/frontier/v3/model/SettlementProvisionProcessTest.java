@@ -413,7 +413,7 @@ class SettlementProvisionProcessTest {
                 SceneLeaseStatus.PREPARED, candidate.memberPositions().keySet().stream().sorted()
                         .map(actor -> new SceneMember(actor, SceneLease.deterministicEntityId(world, actor))).toList(),
                 SceneLease.bodiesAboveSupportCells(candidate.memberPositions()), java.util.Set.of(), Optional.empty());
-        assertInstanceOf(CommandResult.Accepted.class, submitPayload(engine, world, suffix + "-prepare", new SceneLeasePrepared(lease)));
+        assertInstanceOf(CommandResult.Accepted.class, submitPayload(engine, world, suffix + "-prepare", new ProvisionServingSceneLeasePrepared(lease)));
         assertInstanceOf(CommandResult.Accepted.class, submitPayload(engine, world, suffix + "-hot", new SceneLeaseTransition(leaseId, SceneLeaseStatus.HOT)));
     }
 

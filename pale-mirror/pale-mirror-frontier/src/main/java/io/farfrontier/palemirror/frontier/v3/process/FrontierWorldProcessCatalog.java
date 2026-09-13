@@ -53,7 +53,7 @@ public final class FrontierWorldProcessCatalog {
             "frontier.scene_lease_handoff", "frontier.scene_lease_transition", "frontier.scene_lease_released_v2",
             "frontier.scene_lease_recovery_unresolved", "frontier.scene_lease_recovery_revoked", "frontier.actor_died", "frontier.settlement_assault_scene_lease_prepared",
             "frontier.settlement_assault_scene_lease_handoff", "frontier.engineering_work_scene_lease_prepared",
-            "frontier.engineering_work_scene_lease_handoff");
+            "frontier.engineering_work_scene_lease_handoff", "frontier.provision_serving_scene_lease_prepared");
     private static final Set<String> POPULATION = types(
             "frontier.resident_born", "frontier.household_birth_observed", "frontier.resident_migrated", "frontier.resident_migration_started",
             "frontier.resident_migration_advanced", "frontier.resident_transit_advanced", "frontier.resident_migration_blocked",
@@ -287,7 +287,8 @@ public final class FrontierWorldProcessCatalog {
             "frontier.scene_lease_prepared", "frontier.scene_lease_handoff", "frontier.scene_lease_transition",
             "frontier.scene_lease_released_v2", "frontier.scene_lease_recovery_unresolved", "frontier.scene_lease_recovery_revoked", "frontier.actor_died",
             "frontier.settlement_assault_scene_lease_prepared", "frontier.settlement_assault_scene_lease_handoff",
-            "frontier.engineering_work_scene_lease_prepared", "frontier.engineering_work_scene_lease_handoff"); }
+            "frontier.engineering_work_scene_lease_prepared", "frontier.engineering_work_scene_lease_handoff",
+            "frontier.provision_serving_scene_lease_prepared"); }
     private static Set<String> populationCommands() { return types(
             "frontier.resident_born", "frontier.household_birth_observed", "frontier.resident_migrated", "frontier.resident_transit_advanced",
             "frontier.medical_treatment_scene_lease_prepared", "frontier.medical_treatment_scene_lease_handoff",
@@ -394,6 +395,7 @@ public final class FrontierWorldProcessCatalog {
                     "frontier.terminal_logistics_compacted", "frontier.scene_lease_prepared", "frontier.scene_lease_handoff", "frontier.scene_lease_transition",
                     "frontier.scene_lease_released_v2", "frontier.scene_lease_recovery_unresolved", "frontier.scene_lease_recovery_revoked", "frontier.actor_died", "frontier.settlement_assault_scene_lease_prepared",
                     "frontier.settlement_assault_scene_lease_handoff", "frontier.engineering_work_scene_lease_prepared", "frontier.engineering_work_scene_lease_handoff",
+                    "frontier.provision_serving_scene_lease_prepared",
                     // The shared release executor owns the physical confirmation of every typed
                     // scene.  A blocked production scene therefore finalizes through this
                     // logistics-owned release command, while Economy remains the only reducer.

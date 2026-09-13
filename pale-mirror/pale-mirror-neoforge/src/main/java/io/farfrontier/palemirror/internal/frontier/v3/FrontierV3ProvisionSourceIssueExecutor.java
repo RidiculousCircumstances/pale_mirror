@@ -32,7 +32,12 @@ final class FrontierV3ProvisionSourceIssueExecutor {
     private static void execute(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
                                 FrontierWorldState state, PhysicalIntent intent) {
         Target target = target(state, intent);
-        if (target == null) { unknown(runtime, intent.id(), "canonical-conflict"); return; }
+        // A prepared source issue may legitimately retain COLD container custody.  In
+        // particular, bootstrap must not turn an unmaterialized depot into a terminal
+        // ambiguity before the naturally loaded station can establish its owned chest.
+        // The intent is already reducer-validated; wait for the active retained surface
+        // instead of manufacturing UNKNOWN from a missing projection.
+        if (target == null) return;
         if (!level.hasChunkAt(target.position())) return;
         ChestBlockEntity chest = FrontierV3ContainerSurfaceExecutor.activeChest(level, target.position(), target.slot().containerId());
         if (chest == null) return;

@@ -28,7 +28,7 @@ final class FrontierV3ProvisionServingSceneExecutor {
         SceneLease lease = SceneLease.forCause(id, checkpoint.worldId(), new ProvisionServingSceneCause(value.provision().settlementId(), value.allocation().allocationId()),
                 value.provision().servingStation().orElseThrow().position(), checkpoint.instant(), checkpoint.revision().value(), SceneLeaseStatus.PREPARED,
                 members, SceneLease.bodiesAboveSupportCells(value.memberPositions()), Set.of(), Optional.empty());
-        submit(runtime, "prepare", lease.id().value(), new SceneLeasePrepared(lease)); return true;
+        submit(runtime, "prepare", lease.id().value(), new ProvisionServingSceneLeasePrepared(lease)); return true;
     }
     private static void execute(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, FrontierWorldState state, SceneLease lease) {
         FrontierV3SceneExecutor.requireRegisteredSceneTurn(lease);

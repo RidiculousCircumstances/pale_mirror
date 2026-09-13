@@ -21,7 +21,7 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
             new OperationTravelAdvancedCodec(), new OperationTravelSegmentCompletedCodec(), new OperationColdSuspendedCodec(), new SceneLeasePreparedCodec(),
             new SceneLeaseHandoffCodec(), new SettlementAssaultSceneLeasePreparedCodec(), new SettlementAssaultSceneLeaseHandoffCodec(),
             new SceneLeaseTransitionCodec(), new SceneLeaseReleasedCodec(), new ActorDiedCodec(), new SceneRecoveryPayloadCodec(), new SceneRecoveryRevokedPayloadCodec(), new OperationFailedCodec(), new TerminalLogisticsCompactedCodec())),
-            EngineeringWorkScenePayloadCodecs.codecs()); }
+            EngineeringWorkScenePayloadCodecs.codecs(), ProvisionServingScenePayloadCodecs.codecs()); }
     static PayloadCodecs populationCodecs() { return PayloadCodecs.merge(new PayloadCodecs(List.of(
             HumanPopulationPayloadCodecs.born(), HumanPopulationPayloadCodecs.birthObserved(), HumanPopulationPayloadCodecs.migrated(), HumanPopulationPayloadCodecs.birthStarted(), HumanPopulationPayloadCodecs.birthCancelled(), HumanPopulationPayloadCodecs.birthFoodConsumed(),
             HumanPopulationPayloadCodecs.migrationStarted(), HumanPopulationPayloadCodecs.migrationAdvanced(), HumanPopulationPayloadCodecs.transitAdvanced(),

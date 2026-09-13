@@ -90,6 +90,23 @@ class SceneCausePersistenceTest {
         assertEquals(3, retained.workCellIndex());
     }
 
+    @Test void provisionServingSceneWalRetainsExactSettlementAndAllocation() {
+        WorldId world = new WorldId("frontier:provision-serving-wal");
+        SubjectId recipient = new SubjectId("resident:provision-serving-wal");
+        SceneLease lease = SceneLease.forCause(new SceneLeaseId("lease:provision-serving-wal"), world,
+                new ProvisionServingSceneCause(new SubjectId("settlement:northwatch"), new SubjectId("allocation:provision-wal-1")),
+                new BlockPosition(8, 64, 8), new SimInstant(10L), 1L, SceneLeaseStatus.PREPARED,
+                List.of(new SceneMember(recipient, SceneLease.deterministicEntityId(world, recipient))),
+                Map.of(recipient, BodyPosition.aboveSupportCell(new BlockPosition(8, 64, 8))), Set.of(), Optional.empty());
+
+        ProvisionServingSceneLeasePrepared payload = new ProvisionServingSceneLeasePrepared(lease);
+        ProvisionServingSceneLeasePrepared decoded = assertInstanceOf(ProvisionServingSceneLeasePrepared.class,
+                FrontierWorldRuntimeDefinition.payloadCodecs().decode(payload.type(), FrontierWorldRuntimeDefinition.payloadCodecs().encode(payload)));
+        ProvisionServingSceneCause retained = assertInstanceOf(ProvisionServingSceneCause.class, decoded.lease().cause());
+        assertEquals(new SubjectId("settlement:northwatch"), retained.settlementId());
+        assertEquals(new SubjectId("allocation:provision-wal-1"), retained.allocationId());
+    }
+
     @Test void currentStateRejectsATypeWhoseOwnerValidatorDoesNotExistYet() {
         FrontierWorldState state = FrontierDevelopmentScenarios.hotSceneStrikeState(new WorldId("frontier:scene-cause-owner"), 91L);
         SubjectId actor = state.bootstrap().hive().bioforms().getFirst().id();
