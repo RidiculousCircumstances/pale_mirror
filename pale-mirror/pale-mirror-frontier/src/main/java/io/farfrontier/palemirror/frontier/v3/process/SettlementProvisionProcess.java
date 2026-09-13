@@ -27,6 +27,8 @@ import java.util.List;
  */
 public final class SettlementProvisionProcess {
     public static final String BREAD = "minecraft:bread";
+    /** One HOT serving turn is deliberately small enough to retain exact people and a station. */
+    public static final int MAX_PHYSICAL_RECIPIENTS = 8;
     private SettlementProvisionProcess() { }
 
     public static ScheduledAction review(SubjectId settlementId, int ordinal, long dueAt) {
@@ -130,7 +132,7 @@ public final class SettlementProvisionProcess {
         if (surface.status() != ContainerSurfaceStatus.ACTIVE) {
             return List.of(new ProposedEvent(provision.settlementId(), new SettlementProvisionResolved(provision.settlementId(), SettlementProvisionStatus.CONFLICT)));
         }
-        PhysicalIntent intent = intent(state.bootstrap(), provision, allocation);
+        PhysicalIntent intent = intent(state, provision, allocation);
         return List.of(new ProposedEvent(provision.settlementId(), new PhysicalIntentPrepared(intent)));
     }
 
@@ -186,6 +188,7 @@ public final class SettlementProvisionProcess {
     public static FrontierWorldState reducePrepared(FrontierWorldState state, SubjectId subject, PhysicalIntent intent) {
         SettlementProvision provision = provisionForPreparedIntent(state, intent);
         if (!subject.equals(provision.settlementId())) throw new IllegalArgumentException("settlement provision intent has a foreign owner");
+        requireExactServingAdmission(state, provision.currentAllocation());
         return state.withHumanPopulation(state.humanPopulation().withProvision(provision.beginPhysical(intent.id()))).preparePhysicalIntent(intent);
     }
 
@@ -248,19 +251,21 @@ public final class SettlementProvisionProcess {
             throw new IllegalArgumentException("settlement provision is not ready to prepare an exact consumption");
         }
         SettlementRationAllocation allocation = provision.currentAllocation();
-        if (!intent.id().equals(intent(state.bootstrap(), provision, allocation).id())
+        if (!intent.id().equals(intent(state, provision, allocation).id())
                 || !intent.subjectIds().equals(List.of(provision.settlementId(), allocation.itemId()))) {
             throw new IllegalArgumentException("settlement provision prepared intent names a foreign allocation");
         }
         return provision;
     }
 
-    private static PhysicalIntent intent(FrontierBootstrap bootstrap, SettlementProvision provision, SettlementRationAllocation allocation) {
+    private static PhysicalIntent intent(FrontierWorldState state, SettlementProvision provision, SettlementRationAllocation allocation) {
         String suffix = suffix(provision.settlementId()) + "-" + provision.cycleOrdinal() + "-" + provision.nextAllocation();
-        Settlement settlement = FrontierWorldStateSupport.settlement(bootstrap, provision.settlementId());
+        SubjectId depot = FrontierWorldState.depotId(provision.settlementId());
+        ContainerSurface station = state.inventory().surfaces().get(depot);
+        if (station == null) throw new IllegalArgumentException("settlement provision has no retained serving station");
         return new PhysicalIntent(new PhysicalIntentId("intent:settlement-provision-" + suffix), PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
                 PhysicalIntentStatus.PREPARED, provision.settlementId(), List.of(provision.settlementId(), allocation.itemId()),
-                new FixedPosition(FixedScalar.whole(settlement.anchor().x()), FixedScalar.whole(settlement.anchor().y()), FixedScalar.whole(settlement.anchor().z())),
+                new FixedPosition(FixedScalar.whole(station.position().x()), FixedScalar.whole(station.position().y()), FixedScalar.whole(station.position().z())),
                 0, PhysicalPostcondition.EXACT_ITEM_CONSUMED_OBSERVED);
     }
 
@@ -269,7 +274,7 @@ public final class SettlementProvisionProcess {
         for (ExactItemStack item : state.inventory().items().values().stream().sorted(Comparator.comparing(ExactItemStack::id)).toList()) {
             if (nextRecipient == recipients.size()) break;
             if (!BREAD.equals(item.itemKind()) || !(item.custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(depot)) continue;
-            int count = Math.min(recipients.size() - nextRecipient, item.count());
+            int count = Math.min(Math.min(recipients.size() - nextRecipient, item.count()), MAX_PHYSICAL_RECIPIENTS);
             allocations.add(new SettlementRationAllocation(item.id(), recipients.subList(nextRecipient, nextRecipient + count))); nextRecipient += count;
         }
         if (nextRecipient == recipients.size()) return List.copyOf(allocations);
@@ -283,7 +288,7 @@ public final class SettlementProvisionProcess {
                 if (!BREAD.equals(lot.itemKind())) continue;
                 int remainingLot = entry.getValue();
                 while (nextRecipient < recipients.size() && remainingLot > 0) {
-                    int count = Math.min(Math.min(recipients.size() - nextRecipient, 64), remainingLot);
+                    int count = Math.min(Math.min(recipients.size() - nextRecipient, MAX_PHYSICAL_RECIPIENTS), remainingLot);
                     SubjectId claim = rationClaimId(settlementId, cycleOrdinal, ordinal++);
                     allocations.add(SettlementRationAllocation.fungible(lot.id(), account.id(), claim,
                             recipients.subList(nextRecipient, nextRecipient + count)));
@@ -363,6 +368,26 @@ public final class SettlementProvisionProcess {
             population = population.resolveNutrition(residentId, provision.cycleOrdinal(), true);
         }
         return population;
+    }
+
+    /**
+     * A provision intent may not silently take a resident already owned by another exact lane.
+     * This is deliberately participant-scoped: unrelated household work in the same settlement
+     * remains independently admissible.
+     */
+    private static void requireExactServingAdmission(FrontierWorldState state, SettlementRationAllocation allocation) {
+        if (allocation.recipientIds().size() > MAX_PHYSICAL_RECIPIENTS) {
+            throw new IllegalArgumentException("settlement provision exceeds the bounded HOT serving batch");
+        }
+        for (SubjectId recipient : allocation.recipientIds()) {
+            ActorLocation actor = state.actorLocations().get(recipient);
+            if (actor == null || actor.condition().status() != ActorLifeStatus.ALIVE
+                    || FrontierWorldStateSupport.activeOperationClaim(state, recipient)
+                    || FrontierWorldStateSupport.activePatrolClaim(state, recipient)
+                    || FrontierSceneAdmission.reserved(state, recipient)) {
+                throw new IllegalArgumentException("settlement provision recipient lacks exact serving admission");
+            }
+        }
     }
 
     /** Only allocations already confirmed by this cycle count as food actually eaten. */
