@@ -48,6 +48,9 @@ class SettlementProvisionProcessTest {
                 provision.allocations().stream().map(SettlementRationAllocation::identity).toList());
         assertEquals(1, provision.allocations().stream().map(SettlementRationAllocation::itemId).distinct().count(),
                 "source identity remains explicit and cannot be replaced by a batch identity");
+        assertEquals(new SubjectId("item:provision-issued-serving-0"), provision.allocations().getFirst().issuedItemId());
+        assertEquals(recipients.getFirst(), provision.allocations().getFirst().batchBearerId(),
+                "the batch bearer is an exact named person, not an aggregate serving actor");
         assertEquals(station, provision.servingStation().orElseThrow());
     }
 
