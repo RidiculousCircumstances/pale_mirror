@@ -38,7 +38,7 @@ public final class PopulationBirthProcess {
         Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), action.subject());
         List<ProposedEvent> events = new java.util.ArrayList<>();
         events.add(schedule(review(settlement.id(), nextOrdinal(action), action.dueAt().ticks() + state.bootstrap().ruleset().cadence().populationBirthReviewInterval())));
-        if (hasActiveJob(state, settlement.id()) || !hasHousing(state, settlement.id()) || strategicWorkClaimsSettlement(state, settlement.id())) return List.copyOf(events);
+        if (hasActiveJob(state, settlement.id()) || !hasHousing(state, settlement.id())) return List.copyOf(events);
         // A retained replica is evidence, not a spending authority.  The one
         // exceptional boundary is an actually live physical custodian: do not
         // create a second exact-item consumer while that owner is responsible
@@ -52,12 +52,14 @@ public final class PopulationBirthProcess {
         if (food.isEmpty()) return List.copyOf(events);
         Household household = household(state, settlement.id());
         if (household == null) return List.copyOf(events);
+        List<SubjectId> participants = participants(state, household);
+        if (participants.isEmpty()) return List.copyOf(events);
         int ordinal = nextOrdinal(action);
         int placementOrdinal = Math.toIntExact(state.humanPopulation().residents().values().stream()
                 .filter(resident -> resident.settlementId().equals(settlement.id())).count());
         ResidentBirthJob job = job(state.bootstrap().bounds(), state.bootstrap().terrain(), settlement,
                 Math.toIntExact(SettlementFacilityCapability.housingCapacity(state, settlement.id())), household, food.orElseThrow(), ordinal, placementOrdinal,
-                action.dueAt().ticks() + state.bootstrap().ruleset().cadence().populationBirthCompletionDelay(), participants(state, household), homeFacility(settlement));
+                action.dueAt().ticks() + state.bootstrap().ruleset().cadence().populationBirthCompletionDelay(), participants, homeFacility(settlement));
         events.add(new ProposedEvent(settlement.id(), new ResidentBirthStarted(job)));
         if (coldFoodCustody(state, job)) {
             events.add(new ProposedEvent(settlement.id(), new ResidentBirthFoodConsumed(job.id(), job.foodItemId())));
@@ -158,12 +160,6 @@ public final class PopulationBirthProcess {
         return state.humanPopulation().birthJobs().values().stream().anyMatch(job -> job.settlementId().equals(settlementId) && !HumanPopulation.terminalBirth(job));
     }
 
-    /** Birth care never steals people or food from an already-retained strategic work chain. */
-    private static boolean strategicWorkClaimsSettlement(FrontierWorldState state, SubjectId settlementId) {
-        return state.strategicPlans().tasks().values().stream().anyMatch(task -> task.ownerId().equals(settlementId)
-                && (task.status() == StrategicTaskStatus.PENDING || task.status() == StrategicTaskStatus.ACTIVE));
-    }
-
     private static boolean hasHousing(FrontierWorldState state, SubjectId settlementId) {
         return SettlementFacilityCapability.livingResidents(state, settlementId) < SettlementFacilityCapability.housingCapacity(state, settlementId);
     }
@@ -178,6 +174,7 @@ public final class PopulationBirthProcess {
                 // different owned bread stack rather than shaving the contract below its
                 // retained count and silently starving its already admitted cargo lifecycle.
                 && !reservedForSupplyContract(state, settlementId, item)
+                && !reservedForPendingBreadCargo(state, settlementId, item)
                 && (referenceDepot || state.inventory().surfaces().get(depot).status() == ContainerSurfaceStatus.ACTIVE)).findFirst();
     }
 
@@ -185,6 +182,23 @@ public final class PopulationBirthProcess {
         return state.contracts().values().stream().anyMatch(contract -> contract.settlementId().equals(settlementId)
                 && contract.itemKind().equals(item.itemKind()) && contract.status() != ContractStatus.DELIVERED
                 && contract.status() != ContractStatus.INTERRUPTED && item.count() == contract.itemCount());
+    }
+
+    /**
+     * A pending cargo task has not emitted its contract yet, but it has already retained one
+     * indivisible 64-bread export unit by task identity.  A different 64-stack is eligible only
+     * when the depot has more such units than its exact pending cargo task count.
+     */
+    private static boolean reservedForPendingBreadCargo(FrontierWorldState state, SubjectId settlementId, ExactItemStack item) {
+        if (item.count() != 64) return false;
+        long cargoTasks = state.strategicPlans().tasks().values().stream().filter(task -> task.ownerId().equals(settlementId)
+                && task.kind() == StrategicTaskKind.PREPARE_BREAD_CARGO
+                && (task.status() == StrategicTaskStatus.PENDING || task.status() == StrategicTaskStatus.ACTIVE)).count();
+        if (cargoTasks == 0L) return false;
+        SubjectId depot = FrontierWorldState.depotId(settlementId);
+        long cargoStacks = state.inventory().items().values().stream().filter(candidate -> BREAD.equals(candidate.itemKind()) && candidate.count() == 64
+                && candidate.custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(depot)).count();
+        return cargoStacks <= cargoTasks;
     }
 
     private static boolean coldFoodCustody(FrontierWorldState state, ResidentBirthJob job) {
@@ -224,6 +238,10 @@ public final class PopulationBirthProcess {
     private static List<SubjectId> participants(FrontierWorldState state, Household household) {
         return state.humanPopulation().residents().values().stream().filter(resident -> resident.householdId().equals(household.id()))
                 .filter(resident -> state.actorLocations().get(resident.id()).condition().status() == ActorLifeStatus.ALIVE)
+                .filter(resident -> !FrontierWorldStateSupport.activeOperationClaim(state, resident.id()))
+                .filter(resident -> !FrontierWorldStateSupport.activePatrolClaim(state, resident.id()))
+                .filter(resident -> !FrontierWorldStateSupport.activeEmploymentClaim(state, resident.id()))
+                .filter(resident -> !FrontierSceneAdmission.reserved(state, resident.id()))
                 .map(ResidentProfile::id).sorted().limit(2).toList();
     }
     private static SubjectId homeFacility(Settlement settlement) {

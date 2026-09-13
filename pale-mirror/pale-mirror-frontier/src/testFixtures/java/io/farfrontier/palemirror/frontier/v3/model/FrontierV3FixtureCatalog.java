@@ -103,7 +103,13 @@ public final class FrontierV3FixtureCatalog {
     public static List<Profile> profiles() { return List.copyOf(PROFILES.values()); }
 
     public static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> uncontestedSupplyConfiguration(WorldId worldId, long seed) {
-        return withReserve(FrontierWorldRuntimeDefinition.configuration(worldId, seed, false), false);
+        FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> base = FrontierWorldRuntimeDefinition.configuration(worldId, seed, false);
+        // This fixture establishes one isolated cargo vertical.  Population lifecycle scenarios
+        // use their own explicit schedules; allowing autonomous births here would make a supply
+        // oracle depend on unrelated household cadence rather than on the retained cargo chain.
+        List<ScheduledAction> cargoOnly = base.initialSchedules().stream()
+                .filter(action -> !action.kind().startsWith("frontier.population.birth.")).toList();
+        return withReserve(configured(base.worldId(), base.initialState(), base.initialInstant(), cargoOnly, false), false);
     }
 
     public static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> autonomousSupplyInterceptionConfiguration(WorldId worldId, long seed) {
