@@ -60,7 +60,11 @@ class FrontierWorldProcessCatalogTest {
                         new FrontierDurationProcessDriverRegistry.ColdDriver(FrontierDurationProcessDriverRegistry.Family.RESOURCE_SITE_HARVEST,
                                 "frontier.resource_site.harvest.cold_progress"),
                         new FrontierDurationProcessDriverRegistry.HotDriver(FrontierDurationProcessDriverRegistry.Family.RESOURCE_SITE_HARVEST,
-                                SceneCauseKind.RESOURCE_SITE_HARVEST)),
+                                SceneCauseKind.RESOURCE_SITE_HARVEST),
+                        new FrontierDurationProcessDriverRegistry.ColdDriver(FrontierDurationProcessDriverRegistry.Family.SETTLEMENT_PROVISION,
+                                "frontier.settlement.provision.progress"),
+                        new FrontierDurationProcessDriverRegistry.HotDriver(FrontierDurationProcessDriverRegistry.Family.SETTLEMENT_PROVISION,
+                                SceneCauseKind.PROVISION_SERVING)),
                 FrontierDurationProcessDriverRegistry.currentRegistrations());
     }
 

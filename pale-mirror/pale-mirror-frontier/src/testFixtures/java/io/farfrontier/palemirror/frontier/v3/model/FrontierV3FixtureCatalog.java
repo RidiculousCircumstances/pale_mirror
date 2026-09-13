@@ -191,12 +191,19 @@ public final class FrontierV3FixtureCatalog {
         HumanPopulation population = state.humanPopulation();
         for (SubjectId recipient : recipients) population = population.resolveNutrition(recipient, 1, false);
         SettlementStructure hall = settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.HALL).findFirst().orElseThrow();
+        List<SettlementRationAllocation> allocations = new ArrayList<>();
+        for (int offset = 0, ordinal = 0; offset < recipients.size(); offset += ProvisionServingStation.MAX_BATCH_LIMIT, ordinal++) {
+            int end = Math.min(recipients.size(), offset + ProvisionServingStation.MAX_BATCH_LIMIT);
+            allocations.add(SettlementRationAllocation.exact(new SubjectId("allocation:provision-fixture-" + ordinal), bread, recipients.subList(offset, end)));
+        }
+        SettlementRationAllocation allocation = allocations.getFirst();
         SettlementProvision provision = SettlementProvision.started(settlement.id(), 2, 0L, rations, recipients,
-                List.of(SettlementRationAllocation.exact(new SubjectId("allocation:provision-fixture-0"), bread, recipients)),
+                allocations,
                 new ProvisionServingStation(hall.id(), hall.anchor(), ProvisionServingStation.MAX_BATCH_LIMIT));
-        PhysicalIntent intent = new PhysicalIntent(new PhysicalIntentId("intent:settlement-provision-1-2-0"), PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
-                PhysicalIntentStatus.PREPARED, settlement.id(), List.of(settlement.id(), bread), new FixedPosition(FixedScalar.whole(settlement.anchor().x()),
-                FixedScalar.whole(settlement.anchor().y()), FixedScalar.whole(settlement.anchor().z())), 0, PhysicalPostcondition.EXACT_ITEM_CONSUMED_OBSERVED);
+        PhysicalIntent intent = new PhysicalIntent(new PhysicalIntentId("intent:settlement-provision-source-issue-1-2-0"), PhysicalIntentKind.PROVISION_SOURCE_ISSUE,
+                PhysicalIntentStatus.PREPARED, settlement.id(), List.of(settlement.id(), allocation.allocationId(), bread, allocation.batchBearerId()),
+                new FixedPosition(FixedScalar.whole(state.inventory().surfaces().get(depot).position().x()), FixedScalar.whole(state.inventory().surfaces().get(depot).position().y()),
+                FixedScalar.whole(state.inventory().surfaces().get(depot).position().z())), 0, PhysicalPostcondition.PROVISION_SOURCE_ISSUED_OBSERVED);
         state = state.withInventory(state.inventory().store(stack)).withHumanPopulation(population.withProvision(provision.beginPhysical(intent.id())))
                 .preparePhysicalIntent(intent);
         return new FrontierEngineConfiguration<>(base.worldId(), state, SimInstant.ZERO, base.commandPlanner(), base.scheduledPlanner(), base.reducer(),

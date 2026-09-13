@@ -290,7 +290,8 @@ public final class FrontierWorldProcessCatalog {
             "frontier.engineering_work_scene_lease_prepared", "frontier.engineering_work_scene_lease_handoff"); }
     private static Set<String> populationCommands() { return types(
             "frontier.resident_born", "frontier.household_birth_observed", "frontier.resident_migrated", "frontier.resident_transit_advanced",
-            "frontier.medical_treatment_scene_lease_prepared", "frontier.medical_treatment_scene_lease_handoff"); }
+            "frontier.medical_treatment_scene_lease_prepared", "frontier.medical_treatment_scene_lease_handoff",
+            "frontier.settlement_provision_consumed"); }
     private static Set<String> economyCommands() { return types(
             "frontier.production_work_progressed", "frontier.production_work_traversal_advanced", "frontier.production_work_traversal_blocked",
             "frontier.production_work_scene_lease_prepared", "frontier.production_work_scene_lease_handoff"); }

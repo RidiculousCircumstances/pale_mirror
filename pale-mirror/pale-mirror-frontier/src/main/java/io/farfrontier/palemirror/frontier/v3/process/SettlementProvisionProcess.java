@@ -139,16 +139,24 @@ public final class SettlementProvisionProcess {
     public static List<ProposedEvent> planTransition(FrontierWorldState state, PhysicalIntent intent, PhysicalIntentTransition transition, long now) {
         SettlementProvision provision = provisionForIntent(state, intent);
         List<ProposedEvent> events = new ArrayList<>(); events.add(new ProposedEvent(provision.settlementId(), transition));
-        if (transition.status() == PhysicalIntentStatus.CONFIRMED) {
-            // Source issue and recipient receipt are distinct durable facts: this receipt names
-            // the issued actor-held batch, so it cannot silently consume the depot stack.
-            events.add(new ProposedEvent(provision.settlementId(), new SettlementProvisionConsumed(provision.settlementId(),
-                    provision.currentOrActiveAllocation().issuedItemId(), provision.currentOrActiveAllocation().count())));
-            if (provision.nextAllocation() + 1 < provision.allocations().size()) events.add(schedule(progressAfter(provision, now + 1L)));
-        }
+        // Source issue and consumption are deliberately distinct durable boundaries.  A confirmed
+        // issue retains the exact actor-held batch until the matching class-F serving scene
+        // observes its named recipients at the retained station.
         if (transition.status() == PhysicalIntentStatus.UNKNOWN_AFTER_RESTART) {
             events.add(new ProposedEvent(provision.settlementId(), new SettlementProvisionResolved(provision.settlementId(), SettlementProvisionStatus.CONFLICT)));
         }
+        return List.copyOf(events);
+    }
+
+    /** HOT serving observation; it may advance only the issued batch currently retained by the population owner. */
+    public static List<ProposedEvent> planObservedConsumption(FrontierWorldState state, SettlementProvisionConsumed consumed, long now) {
+        SettlementProvision provision = state.humanPopulation().provision(consumed.settlementId());
+        SettlementRationAllocation allocation = provision.currentOrActiveAllocation();
+        if (!consumed.itemId().equals(allocation.issuedItemId()) || consumed.count() != allocation.count()) {
+            throw new IllegalArgumentException("serving observation does not match current issued provision batch");
+        }
+        List<ProposedEvent> events = new ArrayList<>(); events.add(new ProposedEvent(provision.settlementId(), consumed));
+        if (provision.nextAllocation() + 1 < provision.allocations().size()) events.add(schedule(progressAfter(provision, now + 1L)));
         return List.copyOf(events);
     }
 
@@ -294,8 +302,12 @@ public final class SettlementProvisionProcess {
         for (ExactItemStack item : state.inventory().items().values().stream().sorted(Comparator.comparing(ExactItemStack::id)).toList()) {
             if (nextRecipient == recipients.size()) break;
             if (!BREAD.equals(item.itemKind()) || !(item.custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(depot)) continue;
-            int count = Math.min(recipients.size() - nextRecipient, item.count());
-            allocations.add(SettlementRationAllocation.exact(rationAllocationId(settlementId, cycleOrdinal, ordinal++), item.id(), recipients.subList(nextRecipient, nextRecipient + count))); nextRecipient += count;
+            int remainingItem = item.count();
+            while (nextRecipient < recipients.size() && remainingItem > 0) {
+                int count = Math.min(Math.min(recipients.size() - nextRecipient, MAX_PHYSICAL_RECIPIENTS), remainingItem);
+                allocations.add(SettlementRationAllocation.exact(rationAllocationId(settlementId, cycleOrdinal, ordinal++), item.id(), recipients.subList(nextRecipient, nextRecipient + count)));
+                nextRecipient += count; remainingItem -= count;
+            }
         }
         if (nextRecipient == recipients.size()) return List.copyOf(allocations);
         for (CustodyAccount account : state.inventory().fungibleResources().accounts().values().stream().sorted(Comparator.comparing(CustodyAccount::id)).toList()) {
@@ -307,7 +319,7 @@ public final class SettlementProvisionProcess {
                 if (!BREAD.equals(lot.itemKind())) continue;
                 int remainingLot = entry.getValue();
                 while (nextRecipient < recipients.size() && remainingLot > 0) {
-                    int count = Math.min(Math.min(recipients.size() - nextRecipient, 64), remainingLot);
+                    int count = Math.min(Math.min(recipients.size() - nextRecipient, MAX_PHYSICAL_RECIPIENTS), remainingLot);
                     SubjectId claim = rationClaimId(settlementId, cycleOrdinal, ordinal++);
                     allocations.add(SettlementRationAllocation.fungible(lot.id(), account.id(), claim,
                             recipients.subList(nextRecipient, nextRecipient + count)));

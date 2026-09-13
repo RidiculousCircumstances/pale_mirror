@@ -58,8 +58,8 @@ public final class FrontierDurationProcessDriverRegistry {
                 FrontierProcessSceneSdk.ExecutionArchetype.SPATIAL_FRONTIER, null, null, ContractState.DEFERRED),
         HIVE_NUTRIENT_TRANSFER("frontier.hive-nutrient-transfer", "HiveNutrientTransfer", "F0.6 revalidation", "hive",
                 FrontierProcessSceneSdk.ExecutionArchetype.DURATION_WORK, "frontier.hive.nutrient.transfer.progress", null, ContractState.DEFERRED),
-        SETTLEMENT_PROVISION("frontier.settlement-provision", "SettlementProvision", "F0.2 revalidation", "economy",
-                FrontierProcessSceneSdk.ExecutionArchetype.ATOMIC_INTENT, null, null, ContractState.DEFERRED),
+        SETTLEMENT_PROVISION("frontier.settlement-provision", "SettlementProvision", "MAT-006", "population",
+                FrontierProcessSceneSdk.ExecutionArchetype.DURATION_WORK, "frontier.settlement.provision.progress", SceneCauseKind.PROVISION_SERVING, ContractState.ENFORCED),
         HOUSEHOLD_BIRTH("frontier.household-birth", "ResidentBirthJob", "MAT-006", "population",
                 FrontierProcessSceneSdk.ExecutionArchetype.DURATION_WORK, "frontier.population.birth.complete", SceneCauseKind.HOUSEHOLD_BIRTH, ContractState.DEFERRED),
         RESOURCE_SITE_PREPARATION("frontier.resource-site-preparation", "ResourceSiteLifecycle", "F0.6 revalidation", "resource-sites",
@@ -179,6 +179,7 @@ public final class FrontierDurationProcessDriverRegistry {
             SceneAdmissionBinding.fixed(SceneCauseKind.SERVICE_WORK, Family.SETTLEMENT_SERVICE_WORK, 0, 0),
             SceneAdmissionBinding.fixed(SceneCauseKind.ROUTE_PATROL, Family.ROUTE_PATROL, 0, 0),
             SceneAdmissionBinding.fixed(SceneCauseKind.HOUSEHOLD_BIRTH, Family.HOUSEHOLD_BIRTH, 0, 0),
+            SceneAdmissionBinding.fixed(SceneCauseKind.PROVISION_SERVING, Family.SETTLEMENT_PROVISION, 0, 0),
             SceneAdmissionBinding.logistics()));
 
     public sealed interface Driver permits ColdDriver, HotDriver { Family family(); }
@@ -200,7 +201,9 @@ public final class FrontierDurationProcessDriverRegistry {
     /** The existing paired-driver contract admits only fully completed foundation families. */
     public static List<Driver> currentRegistrations() {
         return List.of(new ColdDriver(Family.RESOURCE_SITE_HARVEST, ResourceSiteHarvestProcess.COLD_PROGRESS_KIND),
-                new HotDriver(Family.RESOURCE_SITE_HARVEST, SceneCauseKind.RESOURCE_SITE_HARVEST));
+                new HotDriver(Family.RESOURCE_SITE_HARVEST, SceneCauseKind.RESOURCE_SITE_HARVEST),
+                new ColdDriver(Family.SETTLEMENT_PROVISION, "frontier.settlement.provision.progress"),
+                new HotDriver(Family.SETTLEMENT_PROVISION, SceneCauseKind.PROVISION_SERVING));
     }
 
     /**

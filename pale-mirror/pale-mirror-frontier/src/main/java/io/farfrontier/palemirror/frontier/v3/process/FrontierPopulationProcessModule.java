@@ -24,6 +24,12 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
                 return new CommandPlan.Accepted(List.of(new ProposedEvent(job.settlementId(), observed)));
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
+        if (command.payload() instanceof SettlementProvisionConsumed consumed) {
+            try {
+                FrontierProvisionServingSceneSupport.validateObservedConsumption(state, consumed.settlementId(), consumed.itemId(), consumed.count());
+                return new CommandPlan.Accepted(SettlementProvisionProcess.planObservedConsumption(state, consumed, command.submittedAt().ticks()));
+            } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
+        }
         if (command.payload() instanceof ResidentMigrated migration) {
             try { state.recordResidentMigration(migration); }
             catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }

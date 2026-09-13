@@ -22,7 +22,7 @@ import java.util.Set;
 public final class FrontierSceneBehaviors {
     private static final FrontierSceneBehaviors CURRENT = new FrontierSceneBehaviors(List.of(
             new LogisticsBehavior(), new SettlementAssaultBehavior(), new EngineeringWorksiteBehavior(), new MedicalTreatmentBehavior(),
-            new ResourceSiteHarvestBehavior(), new ProductionWorkBehavior(), new SettlementServiceWorkBehavior(), new RoutePatrolBehavior(), new HouseholdBirthBehavior()));
+            new ResourceSiteHarvestBehavior(), new ProductionWorkBehavior(), new SettlementServiceWorkBehavior(), new RoutePatrolBehavior(), new HouseholdBirthBehavior(), new ProvisionServingBehavior()));
 
     private final Map<SceneCauseKind, SceneBehavior<?>> behaviors;
 
@@ -89,6 +89,7 @@ public final class FrontierSceneBehaviors {
     public static SettlementServiceWorkSceneCause serviceWork(SceneLease lease) { return behavior(lease).serviceWork(lease); }
     public static RoutePatrolSceneCause routePatrol(SceneLease lease) { return behavior(lease).routePatrol(lease); }
     public static HouseholdBirthSceneCause householdBirth(SceneLease lease) { return behavior(lease).householdBirth(lease); }
+    public static ProvisionServingSceneCause provisionServing(SceneLease lease) { return behavior(lease).provisionServing(lease); }
 
     public static boolean isLogistics(SceneLease lease) { return behavior(lease).kind() == SceneCauseKind.LOGISTICS; }
     public static boolean isSettlementAssault(SceneLease lease) { return behavior(lease).kind() == SceneCauseKind.SETTLEMENT_ASSAULT; }
@@ -99,6 +100,7 @@ public final class FrontierSceneBehaviors {
     public static boolean isServiceWork(SceneLease lease) { return behavior(lease).kind() == SceneCauseKind.SERVICE_WORK; }
     public static boolean isRoutePatrol(SceneLease lease) { return behavior(lease).kind() == SceneCauseKind.ROUTE_PATROL; }
     public static boolean isHouseholdBirth(SceneLease lease) { return behavior(lease).kind() == SceneCauseKind.HOUSEHOLD_BIRTH; }
+    public static boolean isProvisionServing(SceneLease lease) { return behavior(lease).kind() == SceneCauseKind.PROVISION_SERVING; }
     public static boolean owns(SceneLease lease, SubjectId subjectId) { return behavior(lease).owns(lease, subjectId); }
     public static SubjectId owner(FrontierWorldState state, SceneLease lease) { return behavior(lease).owner(state, lease); }
     public static void validatePrepared(FrontierWorldState state, SceneLease lease) {
@@ -190,6 +192,9 @@ public final class FrontierSceneBehaviors {
         }
         default HouseholdBirthSceneCause householdBirth(SceneLease lease) {
             throw new IllegalStateException("scene behavior has no household-birth binding: " + kind());
+        }
+        default ProvisionServingSceneCause provisionServing(SceneLease lease) {
+            throw new IllegalStateException("scene behavior has no provision-serving binding: " + kind());
         }
         boolean owns(SceneLease lease, SubjectId subjectId);
         SubjectId owner(FrontierWorldState state, SceneLease lease);
@@ -744,6 +749,34 @@ public final class FrontierSceneBehaviors {
             return new SceneDeathOutcome(state.humanPopulation().cancelBirth(job.id()), state.resourceSites(), state.strategicPlans(),
                     state.physicalIntents(), state.serviceWorks());
         }
+    }
+
+    /** Class-F exact meal scene: the retained source batch and station outlive the physical bodies. */
+    private static final class ProvisionServingBehavior implements SceneBehavior<ProvisionServingSceneCause> {
+        @Override public SceneCauseKind kind() { return SceneCauseKind.PROVISION_SERVING; }
+        @Override public Class<ProvisionServingSceneCause> causeType() { return ProvisionServingSceneCause.class; }
+        @Override public ProvisionServingSceneCause sampleCause() { return new ProvisionServingSceneCause(new SubjectId("settlement:registry"), new SubjectId("allocation:provision-registry-1-0")); }
+        @Override public ProvisionServingSceneCause provisionServing(SceneLease lease) { return cause(lease); }
+        @Override public boolean owns(SceneLease lease, SubjectId subjectId) { return cause(lease).settlementId().equals(subjectId); }
+        @Override public SubjectId owner(FrontierWorldState state, SceneLease lease) { return FrontierProvisionServingSceneSupport.owner(state, cause(lease)); }
+        @Override public void validatePrepared(FrontierWorldState state, SceneLease lease) { FrontierProvisionServingSceneSupport.validatePrepared(state, lease); }
+        @Override public Set<SubjectId> expectedMembers(FrontierBootstrap bootstrap, HumanPopulation population, Map<SubjectId, ActorLocation> actors,
+                                                         Map<SubjectId, StructureCondition> structures, Map<SubjectId, RouteOperation> operations,
+                                                         Map<SubjectId, RouteConstruction> constructions, Map<SubjectId, RouteMaintenance> maintenances,
+                                                         StrategicPlanState plans, ResourceSiteState resourceSites, Map<SubjectId, ProductionJob> productionJobs,
+                                                         Map<SubjectId, SettlementServiceWork> serviceWorks, SceneLease lease, Set<SubjectId> leasedOperations) {
+            SettlementProvision provision = population.provision(cause(lease).settlementId());
+            if (provision.status() != SettlementProvisionStatus.IN_PROGRESS || provision.nextAllocation() >= provision.allocations().size()
+                    || !provision.currentOrActiveAllocation().allocationId().equals(cause(lease).allocationId())) {
+                return lease.members().stream().map(SceneMember::actorId).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            }
+            return Set.copyOf(provision.currentOrActiveAllocation().recipientIds());
+        }
+        @Override public StrategicPlanState transitionPlans(FrontierWorldState state, SceneLease lease, SceneLeaseStatus nextStatus) { return state.strategicPlans(); }
+        @Override public StrategicPlanState releasePlans(FrontierWorldState state, SceneLease lease) { return state.strategicPlans(); }
+        @Override public BodyPosition releasedBody(FrontierWorldState state, SceneLease lease, SubjectId actorId, BodyPosition observed) { return observed; }
+        @Override public SceneReleasePlan releasePlan(FrontierWorldState state, SceneLease lease, long submittedAt, SceneLeaseReleased released) { return new SceneReleasePlan(owner(state, lease), released, new SceneContinuation.None()); }
+        @Override public SceneRecoveryPlan recoveryUnresolvedPlan(FrontierWorldState state, SceneLease lease, SceneLeaseRecoveryUnresolved unresolved) { return new SceneRecoveryPlan(owner(state, lease), unresolved, new SceneContinuation.None()); }
     }
 
     /** Class-D route patrol: generic guard motion never substitutes for this retained formation. */

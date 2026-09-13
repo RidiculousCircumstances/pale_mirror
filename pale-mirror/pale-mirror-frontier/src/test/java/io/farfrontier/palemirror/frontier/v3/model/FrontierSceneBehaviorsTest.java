@@ -13,12 +13,13 @@ class FrontierSceneBehaviorsTest {
         assertDoesNotThrow(() -> FrontierSceneBehaviors.requireCompleteKindsForTest(List.of(
                 SceneCauseKind.LOGISTICS, SceneCauseKind.SETTLEMENT_ASSAULT, SceneCauseKind.ENGINEERING_WORKSITE,
                 SceneCauseKind.MEDICAL_TREATMENT, SceneCauseKind.RESOURCE_SITE_HARVEST, SceneCauseKind.PRODUCTION_WORK,
-                SceneCauseKind.SERVICE_WORK, SceneCauseKind.ROUTE_PATROL)));
+                SceneCauseKind.SERVICE_WORK, SceneCauseKind.ROUTE_PATROL, SceneCauseKind.HOUSEHOLD_BIRTH,
+                SceneCauseKind.PROVISION_SERVING)));
         assertThrows(IllegalArgumentException.class, () -> FrontierSceneBehaviors.requireCompleteKindsForTest(List.of(SceneCauseKind.LOGISTICS)));
         assertThrows(IllegalArgumentException.class, () -> FrontierSceneBehaviors.requireCompleteKindsForTest(List.of(
                 SceneCauseKind.LOGISTICS, SceneCauseKind.LOGISTICS, SceneCauseKind.SETTLEMENT_ASSAULT,
                 SceneCauseKind.ENGINEERING_WORKSITE, SceneCauseKind.MEDICAL_TREATMENT,
                 SceneCauseKind.RESOURCE_SITE_HARVEST, SceneCauseKind.PRODUCTION_WORK, SceneCauseKind.SERVICE_WORK,
-                SceneCauseKind.ROUTE_PATROL)));
+                SceneCauseKind.ROUTE_PATROL, SceneCauseKind.HOUSEHOLD_BIRTH, SceneCauseKind.PROVISION_SERVING)));
     }
 }
