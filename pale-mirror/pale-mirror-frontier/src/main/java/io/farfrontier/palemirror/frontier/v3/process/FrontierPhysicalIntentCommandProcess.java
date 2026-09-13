@@ -51,7 +51,7 @@ public final class FrontierPhysicalIntentCommandProcess {
                 case EQUIPMENT_ISSUE -> equipmentIssueTransition(state, intent, transition, command.submittedAt().ticks());
                 case EQUIPMENT_RETURN -> equipmentReturnTransition(state, intent, transition, command.submittedAt().ticks());
                 case SETTLEMENT_SERVICE_INPUT_ISSUE -> serviceInputIssueTransition(state, intent, transition);
-                case PROVISION_SOURCE_ISSUE -> provisionSourceIssueTransition(state, intent, transition);
+                case PROVISION_SOURCE_ISSUE -> provisionSourceIssueTransition(state, intent, transition, command.submittedAt().ticks());
                 case CARGO_HANDOFF -> routeTransition(state, intent, transition, command.submittedAt().ticks());
                 case EXPLOSION -> new CommandPlan.Accepted(List.of(new ProposedEvent(state.bootstrap().hive().id(), transition)));
                 case SCENE_STRIKE -> new CommandPlan.Accepted(List.of(new ProposedEvent(SceneStrikeStateSupport.owner(state, intent), transition)));
@@ -96,9 +96,9 @@ public final class FrontierPhysicalIntentCommandProcess {
         return new CommandPlan.Accepted(List.of(new ProposedEvent(work.settlementId(), transition)));
     }
 
-    private static CommandPlan provisionSourceIssueTransition(FrontierWorldState state, PhysicalIntent intent, PhysicalIntentTransition transition) {
-        SettlementProvision provision = ProvisionSourceIssueStateSupport.validateIntent(state, intent);
-        return new CommandPlan.Accepted(List.of(new ProposedEvent(provision.settlementId(), transition)));
+    private static CommandPlan provisionSourceIssueTransition(FrontierWorldState state, PhysicalIntent intent, PhysicalIntentTransition transition, long now) {
+        ProvisionSourceIssueStateSupport.validateIntent(state, intent);
+        return new CommandPlan.Accepted(SettlementProvisionProcess.planTransition(state, intent, transition, now));
     }
 
     private static CommandPlan serviceDecontaminationTransition(FrontierWorldState state, PhysicalIntent intent, PhysicalIntentTransition transition) {

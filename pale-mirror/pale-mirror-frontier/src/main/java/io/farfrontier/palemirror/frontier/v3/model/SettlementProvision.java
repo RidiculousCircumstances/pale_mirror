@@ -117,7 +117,9 @@ public record SettlementProvision(SubjectId settlementId, int cycleOrdinal, long
 
     public SettlementProvision consumeCurrent(SubjectId itemId, int count) {
         SettlementRationAllocation allocation = currentOrActiveAllocation();
-        if (!allocation.itemId().equals(itemId) || allocation.count() != count) throw new IllegalArgumentException("provision receipt does not match current allocation");
+        boolean source = allocation.itemId().equals(itemId);
+        boolean issued = !allocation.fungible() && allocation.issuedItemId().equals(itemId);
+        if ((!source && !issued) || allocation.count() != count) throw new IllegalArgumentException("provision receipt does not match current allocation");
         int fulfilled = Math.addExact(fulfilledRations, count); int next = Math.addExact(nextAllocation, 1);
         if (next < allocations.size()) return new SettlementProvision(settlementId, cycleOrdinal, startedAtTick, requiredRations, fulfilled,
                 recipientIds, allocations, next, SettlementProvisionStatus.IN_PROGRESS, Optional.empty(),

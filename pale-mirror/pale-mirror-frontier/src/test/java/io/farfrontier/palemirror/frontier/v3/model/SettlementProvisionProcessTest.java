@@ -217,16 +217,15 @@ class SettlementProvisionProcessTest {
                 (InventoryCustody.ContainerSlot) prepared.inventory().items().get(allocation.itemId()).custody(), 64, 64 - expected);
         assertInstanceOf(CommandResult.Accepted.class, submit(engine, world, "confirmed", new PhysicalIntentTransition(intent.id(), PhysicalIntentStatus.CONFIRMED, java.util.Optional.of(receipt))));
 
-        FrontierWorldState settled = state(engine); assertEquals(SettlementProvisionStatus.IN_PROGRESS, settled.humanPopulation().provision(settlement.id()).status());
+        FrontierWorldState settled = state(engine); assertEquals(SettlementProvisionStatus.SECURE, settled.humanPopulation().provision(settlement.id()).status());
         FencedRecoveryTombstone tombstone = settled.fencedRecovery().tombstones().get(FencedRecoveryPhysicalIntentSupport.bindingId(intent));
         assertEquals(FencedRecoveryDisposition.REJECT_STALE,
                 settled.fencedRecovery().lateLoad(tombstone.bindingId(), FencedRecoveryAsset.EFFECT, intent.causeSubjectId(), tombstone.retiredEpoch()),
                 "a confirmed effect leaves an exact tombstone; a late projection may not replay the consumed ration");
         ExactItemStack remaining = settled.inventory().items().get(new SubjectId("item:provision-bread"));
         assertEquals(64 - expected, remaining.count()); assertEquals(settlement.id(), remaining.economicOwnerId());
-        assertEquals(new InventoryCustody.Actor(allocation.batchBearerId()), settled.inventory().items().get(allocation.issuedItemId()).custody());
-        assertEquals(prepared.humanPopulation().nutrition(allocation.batchBearerId()), settled.humanPopulation().nutrition(allocation.batchBearerId()),
-                "source withdrawal is not an exact-recipient consumption receipt");
+        assertEquals(null, settled.inventory().items().get(allocation.issuedItemId()), "the distinct issued batch is consumed by its separately retained recipient receipt");
+        assertEquals(ResidentNutritionStatus.NOURISHED, settled.humanPopulation().nutrition(allocation.batchBearerId()).status());
     }
 
     @Test

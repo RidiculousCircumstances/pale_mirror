@@ -139,8 +139,12 @@ public final class SettlementProvisionProcess {
     public static List<ProposedEvent> planTransition(FrontierWorldState state, PhysicalIntent intent, PhysicalIntentTransition transition, long now) {
         SettlementProvision provision = provisionForIntent(state, intent);
         List<ProposedEvent> events = new ArrayList<>(); events.add(new ProposedEvent(provision.settlementId(), transition));
-        if (transition.status() == PhysicalIntentStatus.CONFIRMED && provision.nextAllocation() + 1 < provision.allocations().size()) {
-            events.add(schedule(progressAfter(provision, now + 1L)));
+        if (transition.status() == PhysicalIntentStatus.CONFIRMED) {
+            // Source issue and recipient receipt are distinct durable facts: this receipt names
+            // the issued actor-held batch, so it cannot silently consume the depot stack.
+            events.add(new ProposedEvent(provision.settlementId(), new SettlementProvisionConsumed(provision.settlementId(),
+                    provision.currentOrActiveAllocation().issuedItemId(), provision.currentOrActiveAllocation().count())));
+            if (provision.nextAllocation() + 1 < provision.allocations().size()) events.add(schedule(progressAfter(provision, now + 1L)));
         }
         if (transition.status() == PhysicalIntentStatus.UNKNOWN_AFTER_RESTART) {
             events.add(new ProposedEvent(provision.settlementId(), new SettlementProvisionResolved(provision.settlementId(), SettlementProvisionStatus.CONFLICT)));
@@ -219,9 +223,23 @@ public final class SettlementProvisionProcess {
     private static FrontierWorldState consume(FrontierWorldState state, SettlementProvision provision, SubjectId itemId, int count, boolean physical) {
         SettlementRationAllocation allocation = provision.currentOrActiveAllocation();
         ExactItemStack item = state.inventory().items().get(itemId); SubjectId depot = FrontierWorldState.depotId(provision.settlementId());
-        if (allocation.fungible() || !allocation.itemId().equals(itemId) || allocation.count() != count || item == null || !BREAD.equals(item.itemKind()) || item.count() < count
-                || !(item.custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(depot)) {
+        boolean issued = !allocation.fungible() && allocation.issuedItemId().equals(itemId);
+        if (allocation.fungible() || allocation.count() != count || item == null || !BREAD.equals(item.itemKind()) || item.count() < count) {
             throw new IllegalArgumentException("settlement provision consumption does not match its exact food allocation");
+        }
+        if (issued) {
+            PhysicalIntent issue = provision.activeIntentId().map(state.physicalIntents()::get).orElse(null);
+            if (issue == null || issue.kind() != PhysicalIntentKind.PROVISION_SOURCE_ISSUE || issue.status() != PhysicalIntentStatus.CONFIRMED
+                    || !item.custody().equals(new InventoryCustody.Actor(allocation.batchBearerId()))) {
+                throw new IllegalArgumentException("recipient receipt lacks a confirmed exact source issue batch");
+            }
+            HumanPopulation population = feedCurrentAllocation(state.humanPopulation(), provision);
+            if (provision.nextAllocation() + 1 == provision.allocations().size()) population = resolveUnserved(population, provision, provision.nextAllocation() + 1);
+            return state.withInventory(state.inventory().consume(itemId, count))
+                    .withHumanPopulation(population.withProvision(provision.consumeCurrent(itemId, count)));
+        }
+        if (!allocation.itemId().equals(itemId) || !(item.custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(depot)) {
+            throw new IllegalArgumentException("settlement provision consumption does not match its depot source allocation");
         }
         ContainerSurfaceStatus surface = state.inventory().surfaces().get(depot).status();
         if (ReferenceContainerCustody.blocksCanonicalUse(state, depot)) throw new IllegalArgumentException("settlement provision cannot use conflicted depot evidence");
