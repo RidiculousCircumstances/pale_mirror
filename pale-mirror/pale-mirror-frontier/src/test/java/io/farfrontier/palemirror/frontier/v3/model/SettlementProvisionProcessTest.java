@@ -55,6 +55,19 @@ class SettlementProvisionProcessTest {
     }
 
     @Test
+    void provisionSourceIssueReceiptSurvivesTheWalEnvelopeWithoutReusingTheDepotStackIdentity() {
+        ProvisionSourceIssueObservation receipt = new ProvisionSourceIssueObservation(
+                new io.farfrontier.palemirror.frontier.v3.api.PhysicalObservationId("observation:provision-source-issue"),
+                new PhysicalIntentId("intent:provision-source-issue"), new SubjectId("settlement:serving"),
+                new SubjectId("allocation:serving-0"), new SubjectId("item:serving-source"), new SubjectId("item:provision-issued-serving-0"),
+                new SubjectId("resident:serving-0"), new InventoryCustody.ContainerSlot(new SubjectId("container:serving-depot"), 2), 16, 8);
+        PhysicalIntentTransition transition = new PhysicalIntentTransition(receipt.intentId(), PhysicalIntentStatus.CONFIRMED, Optional.of(receipt));
+
+        assertEquals(transition, FrontierWorldRuntimeDefinition.payloadCodecs().decode(transition.type(),
+                FrontierWorldRuntimeDefinition.payloadCodecs().encode(transition)));
+    }
+
+    @Test
     void provisionRejectsAnUnboundedExactRecipientLedger() {
         SubjectId settlement = new SubjectId("settlement:bounded-provision");
         List<SubjectId> recipients = java.util.stream.IntStream.rangeClosed(1, HumanPopulation.MAX_RESIDENTS + 1)
