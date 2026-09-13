@@ -58,8 +58,11 @@ public final class FrontierV3ExactItemConsumptionGameTests {
                 .store(new ExactItemStack(food, settlement.id(), "minecraft:bread", 64, new InventoryCustody.ContainerSlot(depot, 1))));
         ResidentProfile parent = state.humanPopulation().resident(new SubjectId("resident:1-1"));
         ResidentProfile newborn = new ResidentProfile(new SubjectId("resident:1-born-game-test"), parent.householdId(), settlement.id(), ResidentRole.FARMER, 200L, parent.skills());
+        SubjectId home = settlement.structures().stream().filter(structure -> structure.kind() == io.farfrontier.palemirror.frontier.v3.model.StructureKind.HOUSING)
+                .findFirst().orElseThrow().id();
         ResidentBirthJob job = new ResidentBirthJob(new SubjectId("job:resident-birth-game-test"), settlement.id(), parent.householdId(), food,
-                new PhysicalIntentId("intent:resident-birth-food-game-test"), newborn, settlement.anchor());
+                new PhysicalIntentId("intent:resident-birth-food-game-test"), newborn, settlement.anchor(), java.util.List.of(parent.id()), home, 0,
+                io.farfrontier.palemirror.frontier.v3.model.HouseholdBirthStage.PREPARING);
         PhysicalIntent intent = new PhysicalIntent(job.consumptionIntentId(), PhysicalIntentKind.EXACT_ITEM_CONSUMPTION, PhysicalIntentStatus.PREPARED,
                 job.id(), java.util.List.of(job.id(), food), new FixedPosition(FixedScalar.whole(settlement.anchor().x()), FixedScalar.whole(settlement.anchor().y()),
                 FixedScalar.whole(settlement.anchor().z())), 0, PhysicalPostcondition.EXACT_ITEM_CONSUMED_OBSERVED);
