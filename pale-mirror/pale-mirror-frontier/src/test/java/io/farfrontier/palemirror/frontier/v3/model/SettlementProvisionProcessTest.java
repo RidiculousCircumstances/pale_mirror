@@ -34,6 +34,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SettlementProvisionProcessTest {
     @Test
+    void servingBatchesKeepDistinctAllocationIdentityWhileSharingOneExactSourceStack() {
+        SubjectId settlement = new SubjectId("settlement:serving-batches");
+        SubjectId bread = new SubjectId("item:serving-batches-bread");
+        List<SubjectId> recipients = java.util.stream.IntStream.range(0, 16)
+                .mapToObj(index -> new SubjectId("resident:serving-" + index)).toList();
+        ProvisionServingStation station = new ProvisionServingStation(new SubjectId("structure:serving-hall"), new BlockPosition(4, 65, 4), 8);
+        SettlementProvision provision = SettlementProvision.started(settlement, 1, 10L, recipients.size(), recipients, List.of(
+                SettlementRationAllocation.exact(new SubjectId("allocation:serving-0"), bread, recipients.subList(0, 8)),
+                SettlementRationAllocation.exact(new SubjectId("allocation:serving-1"), bread, recipients.subList(8, 16))), station);
+
+        assertEquals(List.of(new SubjectId("allocation:serving-0"), new SubjectId("allocation:serving-1")),
+                provision.allocations().stream().map(SettlementRationAllocation::identity).toList());
+        assertEquals(1, provision.allocations().stream().map(SettlementRationAllocation::itemId).distinct().count(),
+                "source identity remains explicit and cannot be replaced by a batch identity");
+        assertEquals(station, provision.servingStation().orElseThrow());
+    }
+
+    @Test
     void provisionRejectsAnUnboundedExactRecipientLedger() {
         SubjectId settlement = new SubjectId("settlement:bounded-provision");
         List<SubjectId> recipients = java.util.stream.IntStream.rangeClosed(1, HumanPopulation.MAX_RESIDENTS + 1)

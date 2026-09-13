@@ -7,9 +7,10 @@ import java.util.Objects;
 import java.util.Optional;
 
 /** One bounded ration slice from either an exact item or a COLD lot claim. */
-public record SettlementRationAllocation(SubjectId itemId, List<SubjectId> recipientIds,
+public record SettlementRationAllocation(SubjectId allocationId, SubjectId itemId, List<SubjectId> recipientIds,
                                          Optional<FungibleSource> fungibleSource) {
     public SettlementRationAllocation {
+        Objects.requireNonNull(allocationId, "ration allocation id");
         Objects.requireNonNull(itemId, "ration item id");
         recipientIds = List.copyOf(Objects.requireNonNull(recipientIds, "ration recipients"));
         fungibleSource = Objects.requireNonNull(fungibleSource, "ration fungible source");
@@ -19,15 +20,19 @@ public record SettlementRationAllocation(SubjectId itemId, List<SubjectId> recip
     }
 
     public SettlementRationAllocation(SubjectId itemId, List<SubjectId> recipientIds) {
-        this(itemId, recipientIds, Optional.empty());
+        this(itemId, itemId, recipientIds, Optional.empty());
+    }
+
+    public static SettlementRationAllocation exact(SubjectId allocationId, SubjectId itemId, List<SubjectId> recipientIds) {
+        return new SettlementRationAllocation(allocationId, itemId, recipientIds, Optional.empty());
     }
 
     public static SettlementRationAllocation fungible(SubjectId lotId, SubjectId accountId, SubjectId claimId, List<SubjectId> recipientIds) {
-        return new SettlementRationAllocation(lotId, recipientIds, Optional.of(new FungibleSource(accountId, claimId)));
+        return new SettlementRationAllocation(claimId, lotId, recipientIds, Optional.of(new FungibleSource(accountId, claimId)));
     }
 
     public boolean fungible() { return fungibleSource.isPresent(); }
-    public SubjectId identity() { return fungibleSource.map(FungibleSource::claimId).orElse(itemId); }
+    public SubjectId identity() { return allocationId; }
 
     public int count() {
         return recipientIds.size();

@@ -27,6 +27,7 @@ import java.util.List;
  */
 public final class SettlementProvisionProcess {
     public static final String BREAD = "minecraft:bread";
+    public static final int MAX_PHYSICAL_RECIPIENTS = ProvisionServingStation.MAX_BATCH_LIMIT;
     private SettlementProvisionProcess() { }
 
     public static ScheduledAction review(SubjectId settlementId, int ordinal, long dueAt) {
@@ -44,7 +45,8 @@ public final class SettlementProvisionProcess {
         List<SubjectId> recipients = recipients(state, settlement.id(), nextOrdinal);
         SubjectId depot = FrontierWorldState.depotId(settlement.id());
         SettlementProvision provision = SettlementProvision.started(settlement.id(), nextOrdinal, action.dueAt().ticks(), recipients.size(), recipients,
-                ReferenceContainerCustody.blocksCanonicalUse(state, depot) ? List.of() : allocations(state, settlement.id(), recipients, nextOrdinal));
+                ReferenceContainerCustody.blocksCanonicalUse(state, depot) ? List.of() : allocations(state, settlement.id(), recipients, nextOrdinal),
+                servingStation(state.bootstrap(), settlement));
         events.add(new ProposedEvent(settlement.id(), new SettlementProvisionStarted(provision)));
         if (provision.status() == SettlementProvisionStatus.IN_PROGRESS) events.add(schedule(progress(provision, action.dueAt().ticks() + 1L)));
         return List.copyOf(events);
@@ -164,14 +166,15 @@ public final class SettlementProvisionProcess {
                 || legacy.nextAllocation() != 0 || legacy.status() == SettlementProvisionStatus.CONFLICT) {
             throw new IllegalArgumentException("legacy provision event cannot be losslessly upgraded");
         }
-        List<SettlementRationAllocation> allocations = new ArrayList<>(); int nextRecipient = 0;
+        List<SettlementRationAllocation> allocations = new ArrayList<>(); int nextRecipient = 0; int ordinal = 0;
         for (LegacySettlementProvisionStarted.LegacyAllocation allocation : legacy.allocations()) {
             int end = Math.addExact(nextRecipient, allocation.count());
             if (end > recipients.size()) throw new IllegalArgumentException("legacy provision allocation exceeds current recipients");
-            allocations.add(new SettlementRationAllocation(allocation.itemId(), recipients.subList(nextRecipient, end))); nextRecipient = end;
+            allocations.add(SettlementRationAllocation.exact(rationAllocationId(legacy.settlementId(), legacy.cycleOrdinal(), ordinal++), allocation.itemId(), recipients.subList(nextRecipient, end))); nextRecipient = end;
         }
+        Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), legacy.settlementId());
         SettlementProvision upgraded = SettlementProvision.started(legacy.settlementId(), legacy.cycleOrdinal(), legacy.startedAtTick(), legacy.requiredRations(),
-                recipients, allocations);
+                recipients, allocations, servingStation(state.bootstrap(), settlement));
         if (upgraded.status() != legacy.status()) throw new IllegalArgumentException("legacy provision terminal status cannot be losslessly upgraded");
         return reduceStarted(state, subject, new SettlementProvisionStarted(upgraded));
     }
@@ -257,23 +260,22 @@ public final class SettlementProvisionProcess {
 
     private static PhysicalIntent intent(FrontierBootstrap bootstrap, SettlementProvision provision, SettlementRationAllocation allocation) {
         String suffix = suffix(provision.settlementId()) + "-" + provision.cycleOrdinal() + "-" + provision.nextAllocation();
-        Settlement settlement = FrontierWorldStateSupport.settlement(bootstrap, provision.settlementId());
+        ProvisionServingStation station = provision.servingStation().orElseThrow(() -> new IllegalArgumentException("settlement provision has no retained serving station"));
         return new PhysicalIntent(new PhysicalIntentId("intent:settlement-provision-" + suffix), PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
                 PhysicalIntentStatus.PREPARED, provision.settlementId(), List.of(provision.settlementId(), allocation.itemId()),
-                new FixedPosition(FixedScalar.whole(settlement.anchor().x()), FixedScalar.whole(settlement.anchor().y()), FixedScalar.whole(settlement.anchor().z())),
+                new FixedPosition(FixedScalar.whole(station.position().x()), FixedScalar.whole(station.position().y()), FixedScalar.whole(station.position().z())),
                 0, PhysicalPostcondition.EXACT_ITEM_CONSUMED_OBSERVED);
     }
 
     private static List<SettlementRationAllocation> allocations(FrontierWorldState state, SubjectId settlementId, List<SubjectId> recipients, int cycleOrdinal) {
-        int nextRecipient = 0; List<SettlementRationAllocation> allocations = new ArrayList<>(); SubjectId depot = FrontierWorldState.depotId(settlementId);
+        int nextRecipient = 0; List<SettlementRationAllocation> allocations = new ArrayList<>(); SubjectId depot = FrontierWorldState.depotId(settlementId); int ordinal = 0;
         for (ExactItemStack item : state.inventory().items().values().stream().sorted(Comparator.comparing(ExactItemStack::id)).toList()) {
             if (nextRecipient == recipients.size()) break;
             if (!BREAD.equals(item.itemKind()) || !(item.custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(depot)) continue;
             int count = Math.min(recipients.size() - nextRecipient, item.count());
-            allocations.add(new SettlementRationAllocation(item.id(), recipients.subList(nextRecipient, nextRecipient + count))); nextRecipient += count;
+            allocations.add(SettlementRationAllocation.exact(rationAllocationId(settlementId, cycleOrdinal, ordinal++), item.id(), recipients.subList(nextRecipient, nextRecipient + count))); nextRecipient += count;
         }
         if (nextRecipient == recipients.size()) return List.copyOf(allocations);
-        int ordinal = allocations.size();
         for (CustodyAccount account : state.inventory().fungibleResources().accounts().values().stream().sorted(Comparator.comparing(CustodyAccount::id)).toList()) {
             if (nextRecipient == recipients.size() || !(account.custody() instanceof ResourceCustody.Container container) || !container.containerId().equals(depot)
                     || state.inventory().fungibleResources().bindings().values().stream().anyMatch(binding -> binding.accountId().equals(account.id()))) continue;
@@ -346,6 +348,15 @@ public final class SettlementProvisionProcess {
 
     private static SubjectId rationClaimId(SubjectId settlementId, int cycle, int ordinal) {
         return new SubjectId("claim:provision-" + suffix(settlementId) + "-" + cycle + "-" + ordinal);
+    }
+    private static SubjectId rationAllocationId(SubjectId settlementId, int cycle, int ordinal) {
+        return new SubjectId("allocation:provision-" + suffix(settlementId) + "-" + cycle + "-" + ordinal);
+    }
+
+    private static ProvisionServingStation servingStation(FrontierBootstrap bootstrap, Settlement settlement) {
+        SettlementStructure facility = settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.HALL)
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("settlement provision has no semantic mess facility"));
+        return new ProvisionServingStation(facility.id(), facility.anchor(), MAX_PHYSICAL_RECIPIENTS);
     }
 
     /** Rotating exact order keeps a persistent shortage from always selecting lexicographically first residents. */

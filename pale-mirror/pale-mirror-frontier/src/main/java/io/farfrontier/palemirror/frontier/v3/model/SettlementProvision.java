@@ -17,7 +17,8 @@ import java.util.Optional;
 public record SettlementProvision(SubjectId settlementId, int cycleOrdinal, long startedAtTick, int requiredRations,
                                   int fulfilledRations, List<SubjectId> recipientIds, List<SettlementRationAllocation> allocations, int nextAllocation,
                                   SettlementProvisionStatus status, Optional<PhysicalIntentId> activeIntentId,
-                                  Map<SubjectId, ProvisionRecipientStage> recipientStages) {
+                                  Map<SubjectId, ProvisionRecipientStage> recipientStages,
+                                  Optional<ProvisionServingStation> servingStation) {
     public SettlementProvision {
         Objects.requireNonNull(settlementId, "provision settlement");
         if (cycleOrdinal < 0 || startedAtTick < 0 || requiredRations < 0 || fulfilledRations < 0 || fulfilledRations > requiredRations) {
@@ -43,6 +44,10 @@ public record SettlementProvision(SubjectId settlementId, int cycleOrdinal, long
         int allocated = allocations.stream().mapToInt(SettlementRationAllocation::count).sum();
         if (allocated > requiredRations || (status == SettlementProvisionStatus.IN_PROGRESS && fulfilledRations > allocated)) {
             throw new IllegalArgumentException("invalid settlement provision allocation total");
+        }
+        Objects.requireNonNull(servingStation, "provision serving station");
+        if (status == SettlementProvisionStatus.IN_PROGRESS && servingStation.isEmpty()) {
+            throw new IllegalArgumentException("active provision must retain its semantic serving station");
         }
         if (status == SettlementProvisionStatus.IN_PROGRESS && nextAllocation == allocations.size() && activeIntentId.isEmpty()) {
             throw new IllegalArgumentException("completed provision allocation may not remain in progress");
@@ -70,21 +75,30 @@ public record SettlementProvision(SubjectId settlementId, int cycleOrdinal, long
                                int fulfilledRations, List<SubjectId> recipientIds, List<SettlementRationAllocation> allocations, int nextAllocation,
                                SettlementProvisionStatus status, Optional<PhysicalIntentId> activeIntentId) {
         this(settlementId, cycleOrdinal, startedAtTick, requiredRations, fulfilledRations, recipientIds, allocations, nextAllocation, status,
-                activeIntentId, inferredStages(recipientIds, allocations, nextAllocation, status));
+                activeIntentId, inferredStages(recipientIds, allocations, nextAllocation, status), Optional.empty());
     }
 
     public static SettlementProvision idle(SubjectId settlementId) {
-        return new SettlementProvision(settlementId, 0, 0L, 0, 0, List.of(), List.of(), 0, SettlementProvisionStatus.IDLE, Optional.empty(), Map.of());
+        return new SettlementProvision(settlementId, 0, 0L, 0, 0, List.of(), List.of(), 0, SettlementProvisionStatus.IDLE, Optional.empty(), Map.of(), Optional.empty());
     }
 
     public static SettlementProvision started(SubjectId settlementId, int cycleOrdinal, long tick, int required,
-                                       List<SubjectId> recipientIds, List<SettlementRationAllocation> allocations) {
+                                       List<SubjectId> recipientIds, List<SettlementRationAllocation> allocations, ProvisionServingStation station) {
+        Objects.requireNonNull(station, "provision serving station");
         if (allocations.isEmpty()) {
             return new SettlementProvision(settlementId, cycleOrdinal, tick, required, 0, recipientIds, List.of(), 0,
-                    SettlementProvisionStatus.SHORTAGE, Optional.empty(), stages(recipientIds, ProvisionRecipientStage.MISSED));
+                    SettlementProvisionStatus.SHORTAGE, Optional.empty(), stages(recipientIds, ProvisionRecipientStage.MISSED), Optional.of(station));
         }
         return new SettlementProvision(settlementId, cycleOrdinal, tick, required, 0, recipientIds, allocations, 0,
-                SettlementProvisionStatus.IN_PROGRESS, Optional.empty(), stages(recipientIds, ProvisionRecipientStage.SCHEDULED));
+                SettlementProvisionStatus.IN_PROGRESS, Optional.empty(), stages(recipientIds, ProvisionRecipientStage.SCHEDULED), Optional.of(station));
+    }
+
+    /** Terminal shortage compatibility only; active modern provision must name its serving station. */
+    public static SettlementProvision started(SubjectId settlementId, int cycleOrdinal, long tick, int required,
+                                               List<SubjectId> recipientIds, List<SettlementRationAllocation> allocations) {
+        if (!allocations.isEmpty()) throw new IllegalArgumentException("active provision requires a retained serving station");
+        return new SettlementProvision(settlementId, cycleOrdinal, tick, required, 0, recipientIds, List.of(), 0,
+                SettlementProvisionStatus.SHORTAGE, Optional.empty(), stages(recipientIds, ProvisionRecipientStage.MISSED), Optional.empty());
     }
 
     public SettlementRationAllocation currentAllocation() {
@@ -98,7 +112,7 @@ public record SettlementProvision(SubjectId settlementId, int cycleOrdinal, long
         if (status != SettlementProvisionStatus.IN_PROGRESS || activeIntentId.isPresent()) throw new IllegalStateException("provision is not ready for physical consumption");
         return new SettlementProvision(settlementId, cycleOrdinal, startedAtTick, requiredRations, fulfilledRations, recipientIds, allocations,
                 nextAllocation, status, Optional.of(Objects.requireNonNull(intentId, "provision intent")),
-                withCurrentStage(ProvisionRecipientStage.SERVED));
+                withCurrentStage(ProvisionRecipientStage.SERVED), servingStation);
     }
 
     public SettlementProvision consumeCurrent(SubjectId itemId, int count) {
@@ -107,24 +121,24 @@ public record SettlementProvision(SubjectId settlementId, int cycleOrdinal, long
         int fulfilled = Math.addExact(fulfilledRations, count); int next = Math.addExact(nextAllocation, 1);
         if (next < allocations.size()) return new SettlementProvision(settlementId, cycleOrdinal, startedAtTick, requiredRations, fulfilled,
                 recipientIds, allocations, next, SettlementProvisionStatus.IN_PROGRESS, Optional.empty(),
-                withCurrentStage(ProvisionRecipientStage.CONSUMED));
+                withCurrentStage(ProvisionRecipientStage.CONSUMED), servingStation);
         return new SettlementProvision(settlementId, cycleOrdinal, startedAtTick, requiredRations, fulfilled, recipientIds, List.of(), 0,
                 fulfilled == requiredRations ? SettlementProvisionStatus.SECURE : SettlementProvisionStatus.RATIONED, Optional.empty(),
-                finishCurrent(ProvisionRecipientStage.CONSUMED, ProvisionRecipientStage.MISSED));
+                finishCurrent(ProvisionRecipientStage.CONSUMED, ProvisionRecipientStage.MISSED), servingStation);
     }
 
     public SettlementProvision shortage() {
         if (status != SettlementProvisionStatus.IN_PROGRESS || activeIntentId.isPresent()) throw new IllegalStateException("provision is not ready for shortage resolution");
         return new SettlementProvision(settlementId, cycleOrdinal, startedAtTick, requiredRations, fulfilledRations, recipientIds, List.of(), 0,
                 fulfilledRations == 0 ? SettlementProvisionStatus.SHORTAGE : SettlementProvisionStatus.RATIONED, Optional.empty(),
-                finishCurrent(ProvisionRecipientStage.SERVED, ProvisionRecipientStage.MISSED));
+                finishCurrent(ProvisionRecipientStage.SERVED, ProvisionRecipientStage.MISSED), servingStation);
     }
 
     public SettlementProvision conflict() {
         if (status != SettlementProvisionStatus.IN_PROGRESS) throw new IllegalStateException("only current provision can conflict");
         return new SettlementProvision(settlementId, cycleOrdinal, startedAtTick, requiredRations, fulfilledRations, recipientIds, List.of(), 0,
                 SettlementProvisionStatus.CONFLICT, Optional.empty(),
-                finishCurrent(ProvisionRecipientStage.SERVED, ProvisionRecipientStage.CONFLICTED));
+                finishCurrent(ProvisionRecipientStage.SERVED, ProvisionRecipientStage.CONFLICTED), servingStation);
     }
 
     public SettlementRationAllocation currentOrActiveAllocation() {

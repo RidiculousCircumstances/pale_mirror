@@ -80,7 +80,7 @@ final class SettlementProvisionPayloadCodecs {
         for (SubjectId recipient : provision.recipientIds()) FrontierWorldPayloadCodecs.writeSubject(output, recipient);
         FrontierWorldStateCodec.writeCount(output, provision.allocations().size());
         for (SettlementRationAllocation allocation : provision.allocations()) {
-            FrontierWorldPayloadCodecs.writeSubject(output, allocation.itemId()); output.writeBoolean(allocation.fungible());
+            FrontierWorldPayloadCodecs.writeSubject(output, allocation.allocationId()); FrontierWorldPayloadCodecs.writeSubject(output, allocation.itemId()); output.writeBoolean(allocation.fungible());
             if (allocation.fungible()) {
                 FrontierWorldPayloadCodecs.writeSubject(output, allocation.fungibleSource().orElseThrow().accountId());
                 FrontierWorldPayloadCodecs.writeSubject(output, allocation.fungibleSource().orElseThrow().claimId());
@@ -90,6 +90,12 @@ final class SettlementProvisionPayloadCodecs {
         }
         FrontierWorldStateCodec.writeCount(output, provision.nextAllocation()); output.writeByte(provision.status().wireTag()); output.writeBoolean(provision.activeIntentId().isPresent());
         if (provision.activeIntentId().isPresent()) FrontierWorldStateCodec.writeString(output, provision.activeIntentId().orElseThrow().value());
+        output.writeBoolean(provision.servingStation().isPresent());
+        if (provision.servingStation().isPresent()) {
+            ProvisionServingStation station = provision.servingStation().orElseThrow();
+            FrontierWorldPayloadCodecs.writeSubject(output, station.facilityId()); FrontierWorldPayloadCodecs.writePosition(output, station.position());
+            FrontierWorldStateCodec.writeCount(output, station.batchLimit());
+        }
         FrontierWorldStateCodec.writeCount(output, provision.recipientStages().size());
         for (SubjectId recipient : provision.recipientIds()) {
             FrontierWorldPayloadCodecs.writeSubject(output, recipient); output.writeByte(provision.recipientStages().get(recipient).wireTag());
@@ -102,19 +108,22 @@ final class SettlementProvisionPayloadCodecs {
         for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) recipients.add(FrontierWorldPayloadCodecs.readSubject(input).value());
         List<SettlementRationAllocation> allocations = new ArrayList<>();
         for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) {
-            SubjectId item = FrontierWorldPayloadCodecs.readSubject(input).value(); boolean fungible = input.readBoolean();
+            SubjectId allocationId = FrontierWorldPayloadCodecs.readSubject(input).value(); SubjectId item = FrontierWorldPayloadCodecs.readSubject(input).value(); boolean fungible = input.readBoolean();
             SettlementRationAllocation.FungibleSource source = fungible ? new SettlementRationAllocation.FungibleSource(
                     FrontierWorldPayloadCodecs.readSubject(input).value(), FrontierWorldPayloadCodecs.readSubject(input).value()) : null;
             List<SubjectId> allocationRecipients = new ArrayList<>();
             for (int recipient = 0, recipientCount = FrontierWorldStateCodec.readCount(input); recipient < recipientCount; recipient++) {
                 allocationRecipients.add(FrontierWorldPayloadCodecs.readSubject(input).value());
             }
-            allocations.add(fungible ? new SettlementRationAllocation(item, allocationRecipients, Optional.of(source))
-                    : new SettlementRationAllocation(item, allocationRecipients));
+            allocations.add(fungible ? new SettlementRationAllocation(allocationId, item, allocationRecipients, Optional.of(source))
+                    : SettlementRationAllocation.exact(allocationId, item, allocationRecipients));
         }
         int next = FrontierWorldStateCodec.readCount(input); int status = input.readUnsignedByte(); boolean active = input.readBoolean();
         if (status >= SettlementProvisionStatus.values().length) throw new IllegalArgumentException("unknown settlement provision status");
         Optional<PhysicalIntentId> intent = active ? Optional.of(new PhysicalIntentId(FrontierWorldStateCodec.readString(input))) : Optional.empty();
+        Optional<ProvisionServingStation> station = input.readBoolean() ? Optional.of(new ProvisionServingStation(
+                FrontierWorldPayloadCodecs.readSubject(input).value(), FrontierWorldPayloadCodecs.readPosition(input), FrontierWorldStateCodec.readCount(input)))
+                : Optional.empty();
         java.util.Map<SubjectId, ProvisionRecipientStage> stages = new java.util.LinkedHashMap<>();
         for (int stageIndex = 0, stageCount = FrontierWorldStateCodec.readCount(input); stageIndex < stageCount; stageIndex++) {
             SubjectId recipient = FrontierWorldPayloadCodecs.readSubject(input).value(); int stage = input.readUnsignedByte();
@@ -123,6 +132,6 @@ final class SettlementProvisionPayloadCodecs {
             }
         }
         return new SettlementProvision(settlement, cycle, startedAt, required, fulfilled, List.copyOf(recipients), List.copyOf(allocations), next,
-                FrontierWireTags.require(SettlementProvisionStatus.class, status), intent, stages);
+                FrontierWireTags.require(SettlementProvisionStatus.class, status), intent, stages, station);
     }
 }

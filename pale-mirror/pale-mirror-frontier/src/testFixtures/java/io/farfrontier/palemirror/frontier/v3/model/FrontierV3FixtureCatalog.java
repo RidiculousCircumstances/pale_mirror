@@ -190,8 +190,10 @@ public final class FrontierV3FixtureCatalog {
                 .map(ResidentProfile::id).sorted().toList();
         HumanPopulation population = state.humanPopulation();
         for (SubjectId recipient : recipients) population = population.resolveNutrition(recipient, 1, false);
+        SettlementStructure hall = settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.HALL).findFirst().orElseThrow();
         SettlementProvision provision = SettlementProvision.started(settlement.id(), 2, 0L, rations, recipients,
-                List.of(new SettlementRationAllocation(bread, recipients)));
+                List.of(SettlementRationAllocation.exact(new SubjectId("allocation:provision-fixture-0"), bread, recipients)),
+                new ProvisionServingStation(hall.id(), hall.anchor(), ProvisionServingStation.MAX_BATCH_LIMIT));
         PhysicalIntent intent = new PhysicalIntent(new PhysicalIntentId("intent:settlement-provision-1-2-0"), PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
                 PhysicalIntentStatus.PREPARED, settlement.id(), List.of(settlement.id(), bread), new FixedPosition(FixedScalar.whole(settlement.anchor().x()),
                 FixedScalar.whole(settlement.anchor().y()), FixedScalar.whole(settlement.anchor().z())), 0, PhysicalPostcondition.EXACT_ITEM_CONSUMED_OBSERVED);
