@@ -378,15 +378,16 @@ public final class SettlementProvisionProcess {
     }
 
     private static ScheduledAction progress(SettlementProvision provision, long dueAt) {
-        return new ScheduledAction(new ScheduleId("schedule:settlement-provision-progress-" + suffix(provision.settlementId()) + "-" + provision.cycleOrdinal() + "-" + provision.nextAllocation()),
-                new SimInstant(dueAt), 0, provision.settlementId(), "frontier.settlement.provision.progress", 1);
+        return progress(provision.settlementId(), provision.cycleOrdinal(), provision.nextAllocation(), dueAt);
     }
 
     private static ScheduledAction progressAfter(SettlementProvision provision, long dueAt) {
-        SettlementProvision next = new SettlementProvision(provision.settlementId(), provision.cycleOrdinal(), provision.startedAtTick(), provision.requiredRations(),
-                provision.fulfilledRations(), provision.recipientIds(), provision.allocations(), provision.nextAllocation() + 1, SettlementProvisionStatus.IN_PROGRESS,
-                java.util.Optional.empty());
-        return progress(next, dueAt);
+        return progress(provision.settlementId(), provision.cycleOrdinal(), Math.addExact(provision.nextAllocation(), 1), dueAt);
+    }
+
+    private static ScheduledAction progress(SubjectId settlementId, int cycleOrdinal, int allocationOrdinal, long dueAt) {
+        return new ScheduledAction(new ScheduleId("schedule:settlement-provision-progress-" + suffix(settlementId) + "-" + cycleOrdinal + "-" + allocationOrdinal),
+                new SimInstant(dueAt), 0, settlementId, "frontier.settlement.provision.progress", 1);
     }
 
     private static ProposedEvent schedule(ScheduledAction action) { return new ProposedEvent(action.subject(), new ScheduleEffect.Created(action)); }

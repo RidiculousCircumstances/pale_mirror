@@ -56,9 +56,8 @@ public record SettlementProvision(SubjectId settlementId, int cycleOrdinal, long
         if (!stages.keySet().equals(new java.util.LinkedHashSet<>(recipientIds))) {
             throw new IllegalArgumentException("provision stages must retain every exact recipient once");
         }
-        if (status != SettlementProvisionStatus.IN_PROGRESS
-                && fulfilledRations != stages.values().stream().filter(stage -> stage == ProvisionRecipientStage.CONSUMED).count()) {
-            throw new IllegalArgumentException("terminal provision fulfilled count must equal exact consumed recipients");
+        if (fulfilledRations != stages.values().stream().filter(stage -> stage == ProvisionRecipientStage.CONSUMED).count()) {
+            throw new IllegalArgumentException("provision fulfilled count must equal exact consumed recipients");
         }
         if (status != SettlementProvisionStatus.IN_PROGRESS && stages.values().stream().anyMatch(stage -> !stage.terminal())) {
             throw new IllegalArgumentException("terminal provision cannot retain an unfinished recipient");
