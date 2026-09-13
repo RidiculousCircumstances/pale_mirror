@@ -61,6 +61,16 @@ public record HumanPopulation(Map<SubjectId, Household> households, Map<SubjectI
                     || residents.containsKey(job.resident().id()) || !intents.add(job.consumptionIntentId())) {
                 throw new IllegalArgumentException("resident birth job has invalid exact identity or household");
             }
+            for (SubjectId participant : job.participantIds()) {
+                ResidentProfile profile = residents.get(participant);
+                if (profile == null || !profile.householdId().equals(job.householdId()) || !profile.settlementId().equals(job.settlementId())) {
+                    throw new IllegalArgumentException("resident birth must retain only exact current household participants");
+                }
+            }
+            if (birthJobs.values().stream().filter(other -> !other.id().equals(job.id())).anyMatch(other -> other.homeFacilityId().equals(job.homeFacilityId())
+                    && other.bedSlot() == job.bedSlot() && !other.stage().equals(HouseholdBirthStage.INTERRUPTED))) {
+                throw new IllegalArgumentException("resident birth home bed is already reserved");
+            }
         }
         for (Map.Entry<SubjectId, ResidentMigrationJourney> entry : migrations.entrySet()) {
             ResidentMigrationJourney journey = entry.getValue(); ResidentProfile resident = residents.get(journey.residentId());

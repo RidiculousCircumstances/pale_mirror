@@ -57,7 +57,7 @@ public final class PopulationBirthProcess {
                 .filter(resident -> resident.settlementId().equals(settlement.id())).count());
         ResidentBirthJob job = job(state.bootstrap().bounds(), state.bootstrap().terrain(), settlement,
                 Math.toIntExact(SettlementFacilityCapability.housingCapacity(state, settlement.id())), household, food.orElseThrow(), ordinal, placementOrdinal,
-                action.dueAt().ticks() + state.bootstrap().ruleset().cadence().populationBirthCompletionDelay());
+                action.dueAt().ticks() + state.bootstrap().ruleset().cadence().populationBirthCompletionDelay(), participants(state, household), homeFacility(settlement));
         PhysicalIntent intent = new PhysicalIntent(job.consumptionIntentId(), PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
                 PhysicalIntentStatus.PREPARED, job.id(), List.of(job.id(), job.foodItemId()), fixed(job.position()), 0,
                 PhysicalPostcondition.EXACT_ITEM_CONSUMED_OBSERVED);
@@ -155,13 +155,25 @@ public final class PopulationBirthProcess {
     }
 
     private static ResidentBirthJob job(WorldBounds bounds, TerrainSurfacePlan terrain, Settlement settlement, int housingBeds,
-                                        Household household, ExactItemStack food, int ordinal, int placementOrdinal, long birthTick) {
+                                        Household household, ExactItemStack food, int ordinal, int placementOrdinal, long birthTick,
+                                        List<SubjectId> participants, SubjectId homeFacility) {
         String suffix = suffix(settlement.id()) + "-" + ordinal;
         ResidentProfile resident = new ResidentProfile(new SubjectId("resident:" + suffix(settlement.id()) + "-born-" + ordinal), household.id(), settlement.id(), ResidentRole.FARMER,
                 birthTick, HumanPopulation.birthSkills(ordinal));
         return new ResidentBirthJob(new SubjectId("job:resident-birth-" + suffix), settlement.id(), household.id(), food.id(),
                 new PhysicalIntentId("intent:resident-birth-food-" + suffix), resident,
-                FrontierSettlementActorSlots.residentSlot(bounds, terrain, settlement, housingBeds, placementOrdinal));
+                FrontierSettlementActorSlots.residentSlot(bounds, terrain, settlement, housingBeds, placementOrdinal), participants, homeFacility,
+                placementOrdinal % housingBeds, HouseholdBirthStage.PREPARING);
+    }
+
+    private static List<SubjectId> participants(FrontierWorldState state, Household household) {
+        return state.humanPopulation().residents().values().stream().filter(resident -> resident.householdId().equals(household.id()))
+                .filter(resident -> state.actorLocations().get(resident.id()).condition().status() == ActorLifeStatus.ALIVE)
+                .map(ResidentProfile::id).sorted().limit(2).toList();
+    }
+    private static SubjectId homeFacility(Settlement settlement) {
+        return settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.HOUSING).map(SettlementStructure::id).sorted().findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("birth household has no semantic housing facility"));
     }
 
     private static int nextOrdinal(ScheduledAction action) {
