@@ -120,6 +120,11 @@ public record PhysicalIntent(
                     throw new IllegalArgumentException("service input issue must bind work, worker and exact stack without an area radius");
                 }
             }
+            case PROVISION_SOURCE_ISSUE -> {
+                if (radiusBlocks != 0 || postcondition != PhysicalPostcondition.PROVISION_SOURCE_ISSUED_OBSERVED || subjectIds.size() != 4) {
+                    throw new IllegalArgumentException("provision source issue must bind settlement, allocation, source stack and exact bearer without an area radius");
+                }
+            }
         }
         if (kind != PhysicalIntentKind.EQUIPMENT_RETURN && targetSlot.isPresent()) {
             throw new IllegalArgumentException("only equipment return may retain a typed target slot");

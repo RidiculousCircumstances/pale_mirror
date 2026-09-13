@@ -82,6 +82,13 @@ final class PhysicalEffectObservationPayloadCodec {
             FrontierWorldPayloadCodecs.writeSubject(output, issue.workerId()); FrontierWorldPayloadCodecs.writeSubject(output, issue.itemId());
             FrontierWorldPayloadCodecs.writeSubject(output, issue.sourceSlot().containerId()); output.writeByte(issue.sourceSlot().slot());
         }
+        else if (observation instanceof ProvisionSourceIssueObservation issue) {
+            output.writeByte(23); ids(output, issue); FrontierWorldPayloadCodecs.writeSubject(output, issue.settlementId());
+            FrontierWorldPayloadCodecs.writeSubject(output, issue.allocationId()); FrontierWorldPayloadCodecs.writeSubject(output, issue.sourceItemId());
+            FrontierWorldPayloadCodecs.writeSubject(output, issue.issuedItemId()); FrontierWorldPayloadCodecs.writeSubject(output, issue.bearerId());
+            FrontierWorldPayloadCodecs.writeSubject(output, issue.sourceSlot().containerId()); output.writeByte(issue.sourceSlot().slot());
+            output.writeByte(issue.sourceCountBefore()); output.writeByte(issue.sourceCountAfter());
+        }
         else if (observation instanceof FungibleCargoHandoffObservation cargo) writeFungibleCargo(output, cargo);
         else if (observation instanceof FungibleResourceConsumedObservation consumed) {
             output.writeByte(21); ids(output, consumed); FrontierWorldPayloadCodecs.writeSubject(output, consumed.accountId());
@@ -139,6 +146,11 @@ final class PhysicalEffectObservationPayloadCodec {
             case 20 -> fungibleCargo(input);
             case 21 -> fungibleConsumed(input);
             case 22 -> fungibleNutrientDeparture(input);
+            case 23 -> new ProvisionSourceIssueObservation(id(input), intent(input), FrontierWorldPayloadCodecs.readSubject(input).value(),
+                    FrontierWorldPayloadCodecs.readSubject(input).value(), FrontierWorldPayloadCodecs.readSubject(input).value(),
+                    FrontierWorldPayloadCodecs.readSubject(input).value(), FrontierWorldPayloadCodecs.readSubject(input).value(),
+                    new InventoryCustody.ContainerSlot(FrontierWorldPayloadCodecs.readSubject(input).value(), input.readUnsignedByte()),
+                    input.readUnsignedByte(), input.readUnsignedByte());
             default -> throw new IllegalArgumentException("unknown physical effect observation kind");
         };
     }

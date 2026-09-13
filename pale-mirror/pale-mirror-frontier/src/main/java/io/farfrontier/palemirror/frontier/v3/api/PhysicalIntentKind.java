@@ -33,7 +33,9 @@ public enum PhysicalIntentKind {
     /** One exact maintenance-depot stack becomes cargo for one retained-route repair. */
     ROUTE_MAINTENANCE_MATERIAL_LOADING,
     /** One exact depot stack visibly crosses to one named settlement service worker. */
-    SETTLEMENT_SERVICE_INPUT_ISSUE;
+    SETTLEMENT_SERVICE_INPUT_ISSUE,
+    /** One bounded provision batch visibly leaves its exact depot source for its named bearer. */
+    PROVISION_SOURCE_ISSUE;
 
     public int wireTag() {
         return switch (this) {
@@ -56,6 +58,7 @@ public enum PhysicalIntentKind {
             case ROUTE_MAINTENANCE -> 16;
             case ROUTE_MAINTENANCE_MATERIAL_LOADING -> 17;
             case SETTLEMENT_SERVICE_INPUT_ISSUE -> 18;
+            case PROVISION_SOURCE_ISSUE -> 19;
         };
     }
 }

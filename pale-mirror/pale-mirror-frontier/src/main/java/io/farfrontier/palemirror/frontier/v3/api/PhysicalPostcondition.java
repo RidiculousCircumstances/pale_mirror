@@ -20,7 +20,9 @@ public enum PhysicalPostcondition {
     EQUIPMENT_RETURNED_OBSERVED,
     ROUTE_MAINTENANCE_OBSERVED,
     ROUTE_MAINTENANCE_MATERIAL_LOADED_OBSERVED,
-    SETTLEMENT_SERVICE_INPUT_ISSUED_OBSERVED;
+    SETTLEMENT_SERVICE_INPUT_ISSUED_OBSERVED,
+    /** One retained provision source stack and its exact bounded bearer batch were observed. */
+    PROVISION_SOURCE_ISSUED_OBSERVED;
 
     public int wireTag() {
         return switch (this) {
@@ -43,6 +45,7 @@ public enum PhysicalPostcondition {
             case ROUTE_MAINTENANCE_OBSERVED -> 16;
             case ROUTE_MAINTENANCE_MATERIAL_LOADED_OBSERVED -> 17;
             case SETTLEMENT_SERVICE_INPUT_ISSUED_OBSERVED -> 18;
+            case PROVISION_SOURCE_ISSUED_OBSERVED -> 19;
         };
     }
 }
