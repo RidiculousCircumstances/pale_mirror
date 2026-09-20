@@ -2,12 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.process;
 
 import io.farfrontier.palemirror.frontier.v3.api.FrontierEvent;
 import io.farfrontier.palemirror.frontier.v3.kernel.DeterministicProcessRegistry;
-import io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState;
-import io.farfrontier.palemirror.frontier.v3.model.DiagnosticIncidentExtractor;
-import io.farfrontier.palemirror.frontier.v3.model.KernelQuarantineObserved;
-import io.farfrontier.palemirror.frontier.v3.model.DiagnosticIncidentContext;
-import io.farfrontier.palemirror.frontier.v3.model.DiagnosticProducerContract;
-import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestTrace;
+import io.farfrontier.palemirror.frontier.v3.model.*;
 
 /** Ordered reducer facade; type-specific policy belongs to the registered owning module. */
 public final class FrontierWorldEventReducer {
