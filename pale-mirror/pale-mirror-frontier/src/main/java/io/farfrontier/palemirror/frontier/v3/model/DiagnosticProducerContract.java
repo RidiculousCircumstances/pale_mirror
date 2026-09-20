@@ -76,7 +76,7 @@ public final class DiagnosticProducerContract {
         "frontier.production_cold_work_advanced", "frontier.production_completed", "frontier.production_interrupted", "frontier.production_started",
         "frontier.production_work_progressed", "frontier.production_work_scene_finalized", "frontier.production_work_scene_lease_handoff",
         "frontier.production_work_scene_lease_prepared", "frontier.production_work_scene_preparation_aborted", "frontier.production_work_traversal_advanced",
-        "frontier.production_work_traversal_blocked", "frontier.resident_birth_cancelled", "frontier.resident_birth_started", "frontier.resident_born",
+        "frontier.production_work_traversal_blocked", "frontier.resident_birth_cancelled", "frontier.resident_birth_started", "frontier.resident_birth_food_consumed", "frontier.resident_born",
         "frontier.resident_health_transition", "frontier.resident_migrated", "frontier.resident_migration_advanced",
         "frontier.resident_migration_resumed", "frontier.resident_migration_started", "frontier.resident_transit_advanced", "frontier.resource_deposited",
         "frontier.resource_site_growth_advanced", "frontier.resource_site_harvest_cold_traversal_advanced", "frontier.resource_site_harvest_crop_prepared",
@@ -100,6 +100,7 @@ public final class DiagnosticProducerContract {
         "frontier.settlement_service_work_started", "frontier.settlement_service_work_traversal_advanced", "frontier.settlement_service_work_traversal_blocked",
         "frontier.strategic_objective_selected", "frontier.strategic_task_planned", "frontier.strategic_task_transition", "frontier.structure_damaged",
         "frontier.supply_contract_abandoned", "frontier.supply_contract_created", "frontier.terminal_logistics_compacted",
+        "frontier.provision_serving_scene_lease_prepared", "frontier.household_birth_scene_lease_prepared", "frontier.household_birth_scene_lease_handoff", "frontier.household_birth_observed",
         "kernel.schedule_consumed", "kernel.schedule_rescheduled", "kernel.schedule_created", "kernel.schedule_cancelled");
     /** SavedData quarantine is a separately persisted producer, explicitly bridged rather than inferred from an adapter status. */
     private static final Set<DiagnosticReason> OUT_OF_BAND = Set.of(DiagnosticReason.FRONTIER_QUARANTINE);

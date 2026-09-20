@@ -191,6 +191,28 @@ class ExactInventoryTest {
     }
 
     @Test
+    void observedPartialIssuePreservesTheSourceIdentityAndCreatesOneNamedServingBatch() {
+        SubjectId container = new SubjectId("container:mess-depot");
+        SubjectId owner = new SubjectId("settlement:one");
+        SubjectId source = new SubjectId("item:mess-bread-source");
+        SubjectId issued = new SubjectId("item:provision-issued-one-1-0");
+        SubjectId bearer = new SubjectId("resident:mess-bearer");
+        InventoryCustody.ContainerSlot slot = new InventoryCustody.ContainerSlot(container, 0);
+        ExactInventory inventory = new ExactInventory(Map.of(container, new ContainerRecord(container, owner, 2)),
+                Map.of(source, new ExactItemStack(source, owner, "minecraft:bread", 16, slot)), Map.of(), Map.of(), Map.of(), Map.of(), surfaceFor(container));
+
+        ExactInventory issuedInventory = inventory.extractObservedItemToActor(source, issued, 8, bearer);
+
+        assertEquals(8, issuedInventory.items().get(source).count());
+        assertEquals(slot, issuedInventory.items().get(source).custody());
+        assertEquals(new InventoryCustody.Actor(bearer), issuedInventory.items().get(issued).custody());
+        assertEquals(8, issuedInventory.items().get(issued).count());
+        assertEquals(owner, issuedInventory.items().get(issued).economicOwnerId());
+        assertThrows(IllegalArgumentException.class, () -> inventory.extractObservedItemToActor(source, issued, 17, bearer));
+        assertThrows(IllegalArgumentException.class, () -> issuedInventory.extractObservedItemToActor(source, issued, 1, bearer));
+    }
+
+    @Test
     void cargoRetainsTheSenderClaimUntilObservedReceiptTransfersItToTheReceiver() {
         SubjectId senderContainer = new SubjectId("container:sender");
         SubjectId receiverContainer = new SubjectId("container:receiver");

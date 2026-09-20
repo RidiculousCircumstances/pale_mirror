@@ -20,7 +20,7 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
     }
 
     private static PhysicalIntentLifecycleCapability birthConsumptionCapability() {
-        return new FunctionalPhysicalIntentLifecycleCapability(PhysicalIntentLifecycleDeclaration.physical(PhysicalIntentLifecycleOwner.POPULATION_MIGRATION,
+        return new FunctionalPhysicalIntentLifecycleCapability(PhysicalIntentLifecycleDeclaration.physical(PhysicalIntentLifecycleOwner.POPULATION_BIRTH,
                 Set.of(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EXACT_ITEM_CONSUMPTION),
                 Set.of(PhysicalIntentRoleSchema.POPULATION_BIRTH_CONSUMPTION)),
                 (state, command, prepared) -> FrontierWorldCommandPlanner.rejected("physical executor cannot prepare population consumption"),
@@ -43,7 +43,7 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
                             }
                             return reducePopulationConsumption(state, intent, transition);
                         }), intent -> FencedRecoveryAsset.EFFECT,
-                retirementAccount(PhysicalIntentLifecycleOwner.POPULATION_MIGRATION), PhysicalIntentResolvedRetentionPolicy.confirmedReceiptWithoutRecovery(), PhysicalIntentRecoveryDiagnosticProducer.POPULATION_MIGRATION);
+                retirementAccount(PhysicalIntentLifecycleOwner.POPULATION_BIRTH), PhysicalIntentResolvedRetentionPolicy.confirmedReceiptWithoutRecovery(), PhysicalIntentRecoveryDiagnosticProducer.POPULATION_BIRTH);
     }
 
     private static PhysicalIntentLifecycleCapability medicalConsumptionCapability() {
@@ -95,8 +95,9 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
 
     private static PhysicalIntentLifecycleCapability provisionConsumptionCapability() {
         return new FunctionalPhysicalIntentLifecycleCapability(PhysicalIntentLifecycleDeclaration.physical(PhysicalIntentLifecycleOwner.SETTLEMENT_PROVISION,
-                Set.of(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EXACT_ITEM_CONSUMPTION),
-                Set.of(PhysicalIntentRoleSchema.SETTLEMENT_PROVISION_CONSUMPTION)),
+                Set.of(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
+                        io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.PROVISION_SOURCE_ISSUE),
+                Set.of(PhysicalIntentRoleSchema.SETTLEMENT_PROVISION_CONSUMPTION, PhysicalIntentRoleSchema.PROVISION_SOURCE_ISSUE)),
                 (state, command, prepared) -> FrontierWorldCommandPlanner.rejected("physical executor cannot prepare settlement provision"),
                 (state, command, intent, transition) -> new CommandPlan.Accepted(
                         SettlementProvisionProcess.planTransition(state, intent, transition, command.submittedAt().ticks())),
@@ -105,7 +106,7 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
                     if (!state.humanPopulation().provisions().containsKey(intent.causeSubjectId()) || !subject.equals(intent.causeSubjectId())) {
                         throw new IllegalArgumentException("settlement provision consumption transition lacks settlement ownership");
                     }
-                    return reducePopulationConsumption(state, intent, transition);
+                    return reduceProvisionTransition(state, intent, transition);
                 }, PhysicalIntentLifecycleRetirementPolicy.of(
                         (state, command, intent, transition) -> new CommandPlan.Accepted(
                                 SettlementProvisionProcess.planTransition(state, intent, transition, command.submittedAt().ticks())),
@@ -113,7 +114,7 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
                             if (!state.humanPopulation().provisions().containsKey(intent.causeSubjectId()) || !subject.equals(intent.causeSubjectId())) {
                                 throw new IllegalArgumentException("settlement provision consumption retirement lacks settlement ownership");
                             }
-                            return reducePopulationConsumption(state, intent, transition);
+                            return reduceProvisionTransition(state, intent, transition);
                 }), intent -> FencedRecoveryAsset.EFFECT,
                 retirementAccount(PhysicalIntentLifecycleOwner.SETTLEMENT_PROVISION), PhysicalIntentResolvedRetentionPolicy.confirmedReceiptWithoutRecovery(), PhysicalIntentRecoveryDiagnosticProducer.SETTLEMENT_PROVISION);
     }
@@ -165,7 +166,7 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
     private static SubjectId populationCommitment(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent intent,
                                                   PhysicalIntentLifecycleOwner owner) {
         return switch (owner) {
-            case POPULATION_MIGRATION -> {
+            case POPULATION_BIRTH -> {
                 ResidentBirthJob birth = state.humanPopulation().birthJobs().get(intent.causeSubjectId());
                 if (birth == null || !birth.consumptionIntentId().equals(intent.id())) throw new IllegalArgumentException("birth retirement has no exact retained permit");
                 yield birth.foodItemId();
@@ -196,6 +197,27 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
                                                                    PhysicalIntentTransition transition) {
         return PhysicalIntentTransitionStorage.reduce(state, intent, transition,
                 FrontierPopulationProcessModule::confirmPopulationConsumption,
+                (current, stored, nextIntents) -> {
+                    FrontierWorldState retained = PhysicalIntentTransitionStorage.recordUnknown(current, intent, nextIntents);
+                    return intent.lifecycleOwner() == PhysicalIntentLifecycleOwner.POPULATION_BIRTH
+                            ? PopulationBirthProcess.reduceRecoveryUnknown(retained, intent.causeSubjectId(), intent.id())
+                            : retained;
+                });
+    }
+
+    /** The source issue is a separate observed custody boundary from the later serving consumption. */
+    private static FrontierWorldState reduceProvisionTransition(FrontierWorldState state,
+                                                                 io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent intent,
+                                                                 PhysicalIntentTransition transition) {
+        if (intent.kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EXACT_ITEM_CONSUMPTION) {
+            return reducePopulationConsumption(state, intent, transition);
+        }
+        if (intent.kind() != io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.PROVISION_SOURCE_ISSUE) {
+            throw new IllegalArgumentException("settlement provision capability received a foreign physical kind");
+        }
+        return PhysicalIntentTransitionStorage.reduce(state, intent, transition,
+                (current, ignored, evidence, intents) -> ProvisionSourceIssueStateSupport.complete(current, intent,
+                        ProvisionSourceIssueStateSupport.requireReceipt(evidence), intents),
                 PhysicalIntentTransitionStorage::recordUnknown);
     }
 
@@ -221,8 +243,16 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
         java.util.Map<io.farfrontier.palemirror.frontier.v3.api.PhysicalObservationId, PhysicalEffectObservation> observations =
                 new java.util.LinkedHashMap<>(state.physicalObservations());
         observations.put(consumed.id(), consumed);
-        FrontierWorldState consumedState = state.withChanges(FrontierWorldStateUpdate.begin().physicalIntents(intents)
-                .physicalObservations(observations).inventory(state.inventory().consume(itemId, consumed.consumedCount())));
+        FrontierWorldState observedState = state.withChanges(FrontierWorldStateUpdate.begin().physicalIntents(intents)
+                .physicalObservations(observations));
+        if (intent.lifecycleOwner() == PhysicalIntentLifecycleOwner.POPULATION_BIRTH) {
+            ResidentBirthJob birth = observedState.humanPopulation().birthJobs().get(intent.causeSubjectId());
+            if (birth == null || birth.stage() != HouseholdBirthStage.CARE) {
+                throw new IllegalArgumentException("resident birth consumption has no exact CARE permit");
+            }
+            return PopulationBirthProcess.reduceConfirmedFoodReceipt(observedState, birth.settlementId(), intent.id());
+        }
+        FrontierWorldState consumedState = observedState.withInventory(state.inventory().consume(itemId, consumed.consumedCount()));
         if (state.humanPopulation().provisions().values().stream()
                 .anyMatch(provision -> provision.activeIntentId().filter(intent.id()::equals).isPresent())) {
             return SettlementProvisionStateSupport.reducePhysicalConsumptionAfterInventory(consumedState, intent, consumed);
@@ -232,6 +262,20 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
     @Override public CommandPlan planCommand(FrontierWorldState state, FrontierCommand command) {
         if (command.payload() instanceof ResidentBorn) {
             return FrontierWorldCommandPlanner.rejected("resident birth is emitted only by a confirmed population permit");
+        }
+        if (command.payload() instanceof HouseholdBirthObserved observed) {
+            try {
+                ResidentBirthJob job = state.humanPopulation().birthJobs().get(observed.jobId());
+                if (job == null) return FrontierWorldCommandPlanner.rejected("household birth observation has no exact permit");
+                PopulationBirthProcess.reduceObservedBirth(state, job.settlementId(), observed);
+                return new CommandPlan.Accepted(List.of(new ProposedEvent(job.settlementId(), observed)));
+            } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
+        }
+        if (command.payload() instanceof SettlementProvisionConsumed consumed) {
+            try {
+                FrontierProvisionServingSceneSupport.validateObservedConsumption(state, consumed.settlementId(), consumed.itemId(), consumed.count());
+                return new CommandPlan.Accepted(SettlementProvisionProcess.planObservedConsumption(state, consumed, command.submittedAt().ticks()));
+            } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof ResidentMigrated migration) {
             try { state.recordResidentMigration(migration); }
@@ -257,12 +301,23 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
                         FrontierSceneBehaviors.medicalTreatment(handoff.lease())), handoff)));
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
+        if (command.payload() instanceof HouseholdBirthSceneLeasePrepared prepared) {
+            try { return new CommandPlan.Accepted(List.of(new ProposedEvent(FrontierHouseholdBirthSceneSupport.owner(state,
+                    FrontierSceneBehaviors.householdBirth(prepared.lease())), prepared))); }
+            catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
+        }
+        if (command.payload() instanceof HouseholdBirthSceneLeaseHandoff handoff) {
+            try { return new CommandPlan.Accepted(List.of(new ProposedEvent(FrontierHouseholdBirthSceneSupport.owner(state,
+                    FrontierSceneBehaviors.householdBirth(handoff.lease())), handoff))); }
+            catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
+        }
         return FrontierWorldCommandPlanner.rejected("population process does not admit command: " + command.payload().type());
     }
 
     @Override public FrontierWorldState reduce(FrontierWorldState state, FrontierEvent event) {
         return switch (event.payload()) {
             case ResidentBorn birth -> PopulationBirthProcess.reduceBorn(state, event.subject(), birth);
+            case HouseholdBirthObserved observed -> PopulationBirthProcess.reduceObservedBirth(state, event.subject(), observed);
             case ResidentMigrated migration -> reduceMigrated(state, event.subject(), migration);
             case ResidentMigrationStarted started -> reduceStarted(state, event.subject(), started);
             case ResidentMigrationAdvanced advanced -> reduceAdvanced(state, event.subject(), advanced);
@@ -270,6 +325,7 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
             case ResidentMigrationBlocked blocked -> reduceBlocked(state, event.subject(), blocked);
             case ResidentMigrationResumed resumed -> reduceResumed(state, event.subject(), resumed);
             case ResidentBirthStarted started -> PopulationBirthProcess.reduceStarted(state, event.subject(), started);
+            case ResidentBirthFoodConsumed consumed -> PopulationBirthProcess.reduceColdFoodConsumed(state, event.subject(), consumed);
             case ResidentBirthCancelled cancelled -> PopulationBirthProcess.reduceCancelled(state, event.subject(), cancelled);
             case LegacySettlementProvisionStarted started -> SettlementProvisionProcess.reduceLegacyStarted(state, event.subject(), started);
             case SettlementProvisionStarted started -> SettlementProvisionProcess.reduceStarted(state, event.subject(), started);
@@ -281,6 +337,8 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
             case MedicalTreatmentTransition transition -> MedicalTreatmentProcess.reduceTransition(state, event.subject(), event.instant().ticks(), transition);
             case MedicalTreatmentSceneLeasePrepared prepared -> reduceMedicalScenePrepared(state, event.subject(), event, prepared);
             case MedicalTreatmentSceneLeaseHandoff handoff -> reduceMedicalSceneHandoff(state, event.subject(), event, handoff);
+            case HouseholdBirthSceneLeasePrepared prepared -> reduceBirthScenePrepared(state, event.subject(), event, prepared);
+            case HouseholdBirthSceneLeaseHandoff handoff -> reduceBirthSceneHandoff(state, event.subject(), event, handoff);
             default -> throw new IllegalArgumentException("population process does not own event: " + event.payload().type());
         };
     }
@@ -335,6 +393,26 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
         if (!subject.equals(FrontierMedicalTreatmentSceneSupport.owner(state, FrontierSceneBehaviors.medicalTreatment(lease)))
                 || !lease.handoffInstant().equals(event.instant())) {
             throw new IllegalArgumentException("medical scene hand-off does not match its retained treatment");
+        }
+        return state.handoffAmbientScene(new SceneLeaseHandoff(lease, handoff.ambientMembers()));
+    }
+
+    private static FrontierWorldState reduceBirthScenePrepared(FrontierWorldState state, SubjectId subject, FrontierEvent event,
+                                                                HouseholdBirthSceneLeasePrepared prepared) {
+        SceneLease lease = prepared.lease();
+        if (!subject.equals(FrontierHouseholdBirthSceneSupport.owner(state, FrontierSceneBehaviors.householdBirth(lease)))
+                || !lease.handoffInstant().equals(event.instant())) {
+            throw new IllegalArgumentException("household birth scene lease does not match its retained permit");
+        }
+        return state.prepareSceneLease(lease);
+    }
+
+    private static FrontierWorldState reduceBirthSceneHandoff(FrontierWorldState state, SubjectId subject, FrontierEvent event,
+                                                               HouseholdBirthSceneLeaseHandoff handoff) {
+        SceneLease lease = handoff.lease();
+        if (!subject.equals(FrontierHouseholdBirthSceneSupport.owner(state, FrontierSceneBehaviors.householdBirth(lease)))
+                || !lease.handoffInstant().equals(event.instant())) {
+            throw new IllegalArgumentException("household birth scene hand-off does not match its retained permit");
         }
         return state.handoffAmbientScene(new SceneLeaseHandoff(lease, handoff.ambientMembers()));
     }

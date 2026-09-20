@@ -9,7 +9,7 @@ public sealed interface PhysicalEffectObservation permits CargoHandoffObservatio
         ExplosionObservation, ProductionTransformationObservation, ResourceSiteHarvestObservation, ResourceSitePreparationObservation,
         RouteConstructionMaterialLoadObservation, RouteConstructionObservation, SceneStrikeObservation, StructuralRepairObservation,
         HiveNutrientDepartureObservation, HiveNutrientArrivalObservation, EquipmentIssueObservation, EquipmentReturnObservation,
-        RouteMaintenanceObservation, RouteMaintenanceMaterialLoadObservation, SettlementServiceInputIssueObservation {
+        RouteMaintenanceObservation, RouteMaintenanceMaterialLoadObservation, SettlementServiceInputIssueObservation, ProvisionSourceIssueObservation {
     PhysicalObservationId id();
     PhysicalIntentId intentId();
 }

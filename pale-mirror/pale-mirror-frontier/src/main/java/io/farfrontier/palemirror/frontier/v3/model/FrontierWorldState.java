@@ -368,6 +368,8 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId; import java.util.Has
                         && !hiveColony.growthJobs().containsKey(subject) && !humanPopulation.birthJobs().containsKey(subject) && !productionJobs.containsKey(subject) && !contracts.containsKey(subject)
                         && !inventory.fungibleResources().lots().containsKey(subject) && !inventory.fungibleResources().claims().containsKey(subject)
                         && !humanPopulation.provisions().containsKey(subject) && !humanPopulation.medicalOperations().containsKey(subject)
+                        && humanPopulation.provisions().values().stream().flatMap(provision -> provision.allocations().stream())
+                        .noneMatch(allocation -> allocation.allocationId().equals(subject))
                         && !serviceWorks.containsKey(subject)
                         && productionJobs.values().stream().noneMatch(job -> job.outputItemId().equals(subject))
                         && !FrontierWorldStateSupport.isHiveOrgan(bootstrap, hiveColony, subject)
@@ -777,10 +779,15 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId; import java.util.Has
      */
     FrontierWorldState transitionPhysicalIntent(PhysicalIntentId intentId, PhysicalIntentStatus nextStatus,
                                                 java.util.Optional<PhysicalEffectObservation> observation) {
+        return transitionPhysicalIntent(intentId, nextStatus, observation, java.util.Optional.empty());
+    }
+    FrontierWorldState transitionPhysicalIntent(PhysicalIntentId intentId, PhysicalIntentStatus nextStatus,
+                                                java.util.Optional<PhysicalEffectObservation> observation,
+                                                java.util.Optional<DiagnosticTuple> diagnostic) {
         PhysicalIntent current = physicalIntents.get(Objects.requireNonNull(intentId, "physical intent id"));
         if (current == null) throw new IllegalArgumentException("unknown physical intent: " + intentId.value());
         return PhysicalIntentTransitionStorage.reduce(this, current,
-                new PhysicalIntentTransition(intentId, nextStatus, observation),
+                new PhysicalIntentTransition(intentId, nextStatus, observation, java.util.Optional.empty(), diagnostic),
                 PhysicalIntentTransitionStorage::recordConfirmed,
                 PhysicalIntentTransitionStorage::recordUnknown);
     }

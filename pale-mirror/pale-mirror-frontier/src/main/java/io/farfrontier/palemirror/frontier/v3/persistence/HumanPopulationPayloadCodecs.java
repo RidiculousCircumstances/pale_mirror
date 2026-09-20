@@ -24,6 +24,22 @@ final class HumanPopulationPayloadCodecs {
         };
     }
 
+    static PayloadCodec birthObserved() {
+        return new PayloadCodec() {
+            @Override public String type() { return "frontier.household_birth_observed"; }
+            @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+                HouseholdBirthObserved observed = (HouseholdBirthObserved) payload;
+                FrontierWorldPayloadCodecs.writeSubject(output, observed.jobId());
+                FrontierWorldPayloadCodecs.writeString(output, observed.leaseId().value());
+                output.writeLong(observed.newbornEntityId().getMostSignificantBits()); output.writeLong(observed.newbornEntityId().getLeastSignificantBits());
+            }); }
+            @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes, input ->
+                    new HouseholdBirthObserved(FrontierWorldPayloadCodecs.readSubject(input).value(),
+                            new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId(FrontierWorldPayloadCodecs.readString(input)),
+                            new java.util.UUID(input.readLong(), input.readLong()))); }
+        };
+    }
+
     static PayloadCodec migrated() {
         return new PayloadCodec() {
             @Override public String type() { return "frontier.resident_migrated"; }
@@ -53,6 +69,18 @@ final class HumanPopulationPayloadCodecs {
                     FrontierWorldPayloadCodecs.writeSubject(output, ((ResidentBirthCancelled) payload).jobId())); }
             @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes,
                     input -> new ResidentBirthCancelled(FrontierWorldPayloadCodecs.readSubject(input).value())); }
+        };
+    }
+
+    static PayloadCodec birthFoodConsumed() {
+        return new PayloadCodec() {
+            @Override public String type() { return "frontier.resident_birth_food_consumed"; }
+            @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> {
+                ResidentBirthFoodConsumed consumed = (ResidentBirthFoodConsumed) payload;
+                FrontierWorldPayloadCodecs.writeSubject(output, consumed.jobId()); FrontierWorldPayloadCodecs.writeSubject(output, consumed.itemId());
+            }); }
+            @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes,
+                    input -> new ResidentBirthFoodConsumed(FrontierWorldPayloadCodecs.readSubject(input).value(), FrontierWorldPayloadCodecs.readSubject(input).value())); }
         };
     }
 
@@ -131,14 +159,19 @@ final class HumanPopulationPayloadCodecs {
         FrontierWorldPayloadCodecs.writeSubject(output, job.householdId()); FrontierWorldPayloadCodecs.writeSubject(output, job.foodItemId());
         FrontierWorldPayloadCodecs.writeString(output, job.consumptionIntentId().value()); writeProfile(output, job.resident());
         FrontierWorldPayloadCodecs.writePosition(output, job.position());
+        FrontierWorldStateCodec.writeCount(output, job.participantIds().size()); for (var participant : job.participantIds()) FrontierWorldPayloadCodecs.writeSubject(output, participant);
+        FrontierWorldPayloadCodecs.writeSubject(output, job.homeFacilityId()); FrontierWorldStateCodec.writeCount(output, job.bedSlot()); output.writeByte(FrontierWireTags.tag(job.stage()));
     }
 
     private static ResidentBirthJob readBirthJob(DataInputStream input) throws IOException {
         var id = FrontierWorldPayloadCodecs.readSubject(input); var settlement = FrontierWorldPayloadCodecs.readSubject(input);
         var household = FrontierWorldPayloadCodecs.readSubject(input); var food = FrontierWorldPayloadCodecs.readSubject(input);
-        return new ResidentBirthJob(id.value(), settlement.value(), household.value(), food.value(),
-                new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId(FrontierWorldPayloadCodecs.readString(input)),
-                readProfile(input), FrontierWorldPayloadCodecs.readPosition(input));
+        var intent = new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId(FrontierWorldPayloadCodecs.readString(input)); var resident = readProfile(input);
+        var position = FrontierWorldPayloadCodecs.readPosition(input); java.util.List<io.farfrontier.palemirror.frontier.v3.api.SubjectId> participants = new java.util.ArrayList<>();
+        for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) participants.add(FrontierWorldPayloadCodecs.readSubject(input).value());
+        var home = FrontierWorldPayloadCodecs.readSubject(input).value(); int bed = FrontierWorldStateCodec.readCount(input); int stage = input.readUnsignedByte();
+        return new ResidentBirthJob(id.value(), settlement.value(), household.value(), food.value(), intent, resident, position, participants, home, bed,
+                FrontierWireTags.require(HouseholdBirthStage.class, stage));
     }
 
     private static void writeJourney(DataOutputStream output, ResidentMigrationJourney journey) throws IOException {

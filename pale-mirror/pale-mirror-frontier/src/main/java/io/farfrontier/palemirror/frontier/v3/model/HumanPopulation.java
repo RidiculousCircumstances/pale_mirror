@@ -22,6 +22,8 @@ public record HumanPopulation(Map<SubjectId, Household> households, Map<SubjectI
     public static final int MAX_HOUSEHOLDS = 1_024;
     public static final int MAX_RESIDENTS = 4_096;
     public static final int MAX_BIRTH_JOBS = 1_024;
+    /** Retained terminal permits make replay and home-slot history explicit without retaining an unbounded demographic log. */
+    public static final int MAX_TERMINAL_BIRTH_AUDIT = 256;
     public static final int MAX_MIGRATIONS = 256;
     /** One retained provision owner per inhabited settlement; a settlement necessarily has a household. */
     public static final int MAX_PROVISIONS = MAX_HOUSEHOLDS;
@@ -57,10 +59,24 @@ public record HumanPopulation(Map<SubjectId, Household> households, Map<SubjectI
         java.util.Set<PhysicalIntentId> intents = new java.util.HashSet<>();
         for (Map.Entry<SubjectId, ResidentBirthJob> entry : birthJobs.entrySet()) {
             ResidentBirthJob job = entry.getValue(); Household household = households.get(job.householdId());
+            boolean completed = job.stage() == HouseholdBirthStage.COMPLETED;
             if (!entry.getKey().equals(job.id()) || household == null || !household.settlementId().equals(job.settlementId())
-                    || residents.containsKey(job.resident().id()) || !intents.add(job.consumptionIntentId())) {
+                    || residents.containsKey(job.resident().id()) != completed || !intents.add(job.consumptionIntentId())) {
                 throw new IllegalArgumentException("resident birth job has invalid exact identity or household");
             }
+            for (SubjectId participant : job.participantIds()) {
+                ResidentProfile profile = residents.get(participant);
+                if (profile == null || !profile.householdId().equals(job.householdId()) || !profile.settlementId().equals(job.settlementId())) {
+                    throw new IllegalArgumentException("resident birth must retain only exact current household participants");
+                }
+            }
+            if (birthJobs.values().stream().filter(other -> !other.id().equals(job.id())).anyMatch(other -> other.homeFacilityId().equals(job.homeFacilityId())
+                    && other.bedSlot() == job.bedSlot() && !other.stage().equals(HouseholdBirthStage.INTERRUPTED))) {
+                throw new IllegalArgumentException("resident birth home bed is already reserved");
+            }
+        }
+        if (birthJobs.values().stream().filter(HumanPopulation::terminalBirth).count() > MAX_TERMINAL_BIRTH_AUDIT) {
+            throw new IllegalArgumentException("resident birth terminal audit retention limit exceeded");
         }
         for (Map.Entry<SubjectId, ResidentMigrationJourney> entry : migrations.entrySet()) {
             ResidentMigrationJourney journey = entry.getValue(); ResidentProfile resident = residents.get(journey.residentId());
@@ -189,17 +205,50 @@ public record HumanPopulation(Map<SubjectId, Household> households, Map<SubjectI
 
     public HumanPopulation completeBirth(SubjectId jobId) {
         ResidentBirthJob job = birthJobs.get(Objects.requireNonNull(jobId, "resident birth job id"));
-        if (job == null || residents.containsKey(job.resident().id())) throw new IllegalArgumentException("resident birth completion lacks a unique output");
-        Map<SubjectId, ResidentBirthJob> next = new LinkedHashMap<>(birthJobs); next.remove(jobId);
+        if (job == null || job.stage() != HouseholdBirthStage.BIRTH_TRANSITION || residents.containsKey(job.resident().id())) {
+            throw new IllegalArgumentException("resident birth completion lacks an exact transition output");
+        }
+        Map<SubjectId, ResidentBirthJob> next = new LinkedHashMap<>(birthJobs); next.put(jobId, job.withStage(HouseholdBirthStage.COMPLETED));
+        trimTerminalBirthAudit(next);
         Map<SubjectId, ResidentProfile> nextResidents = new LinkedHashMap<>(residents); nextResidents.put(job.resident().id(), job.resident());
         return new HumanPopulation(households, nextResidents, next, withHealthy(health, job.resident().id(), job.resident().birthTick()), quarantines, migrations,
                 provisions, withNourished(nutrition, job.resident().id()), medicalOperations);
     }
 
     public HumanPopulation cancelBirth(SubjectId jobId) {
-        if (!birthJobs.containsKey(Objects.requireNonNull(jobId, "resident birth job id"))) throw new IllegalArgumentException("unknown resident birth job");
-        Map<SubjectId, ResidentBirthJob> next = new LinkedHashMap<>(birthJobs); next.remove(jobId);
+        ResidentBirthJob job = birthJobs.get(Objects.requireNonNull(jobId, "resident birth job id"));
+        if (job == null || terminalBirth(job)) throw new IllegalArgumentException("unknown active resident birth job");
+        Map<SubjectId, ResidentBirthJob> next = new LinkedHashMap<>(birthJobs); next.put(jobId, job.withStage(HouseholdBirthStage.INTERRUPTED));
+        trimTerminalBirthAudit(next);
         return new HumanPopulation(households, residents, next, health, quarantines, migrations, provisions, nutrition, medicalOperations);
+    }
+    public HumanPopulation transitionBirth(SubjectId jobId, HouseholdBirthStage nextStage) {
+        ResidentBirthJob job = birthJobs.get(Objects.requireNonNull(jobId, "resident birth job id"));
+        if (job == null || !allowedBirthTransition(job.stage(), Objects.requireNonNull(nextStage, "resident birth stage"))) {
+            throw new IllegalArgumentException("invalid household birth stage transition");
+        }
+        Map<SubjectId, ResidentBirthJob> next = new LinkedHashMap<>(birthJobs); next.put(jobId, job.withStage(nextStage));
+        return new HumanPopulation(households, residents, next, health, quarantines, migrations, provisions, nutrition, medicalOperations);
+    }
+    private static boolean allowedBirthTransition(HouseholdBirthStage from, HouseholdBirthStage to) {
+        return from == HouseholdBirthStage.PREPARING && to == HouseholdBirthStage.CARE
+                || from == HouseholdBirthStage.CARE && to == HouseholdBirthStage.DUE
+                || from == HouseholdBirthStage.DUE && to == HouseholdBirthStage.BIRTH_TRANSITION
+                || from == HouseholdBirthStage.UNKNOWN_AFTER_RESTART && to == HouseholdBirthStage.DUE
+                || (from != HouseholdBirthStage.COMPLETED && to == HouseholdBirthStage.INTERRUPTED)
+                || (from != HouseholdBirthStage.COMPLETED && to == HouseholdBirthStage.UNKNOWN_AFTER_RESTART);
+    }
+
+    public static boolean terminalBirth(ResidentBirthJob job) {
+        return job.stage() == HouseholdBirthStage.COMPLETED || job.stage() == HouseholdBirthStage.INTERRUPTED;
+    }
+
+    private static void trimTerminalBirthAudit(Map<SubjectId, ResidentBirthJob> jobs) {
+        while (jobs.values().stream().filter(HumanPopulation::terminalBirth).count() > MAX_TERMINAL_BIRTH_AUDIT) {
+            SubjectId oldest = jobs.entrySet().stream().filter(entry -> terminalBirth(entry.getValue()))
+                    .map(Map.Entry::getKey).min(java.util.Comparator.comparing(SubjectId::value)).orElseThrow();
+            jobs.remove(oldest);
+        }
     }
 
     public HumanPopulation transitionHealth(SubjectId residentId, ResidentHealthStatus nextStatus, long tick) {

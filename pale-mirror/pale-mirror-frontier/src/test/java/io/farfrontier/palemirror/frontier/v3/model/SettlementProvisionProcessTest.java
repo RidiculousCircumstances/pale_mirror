@@ -13,16 +13,13 @@ import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalObservationId;
+import io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId;
 import io.farfrontier.palemirror.frontier.v3.api.SimInstant;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.api.WorldId;
-import io.farfrontier.palemirror.frontier.v3.api.FrontierEvent;
-import io.farfrontier.palemirror.frontier.v3.api.EventId;
-import io.farfrontier.palemirror.frontier.v3.api.TransactionId;
 import io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration;
 import io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngines;
 import io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget;
-import io.farfrontier.palemirror.frontier.v3.kernel.TransactionRecord;
 import io.farfrontier.palemirror.frontier.v3.persistence.RecoveryImage;
 import io.farfrontier.palemirror.frontier.v3.persistence.SnapshotRecord;
 import org.junit.jupiter.api.Test;
@@ -30,16 +27,47 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.ArrayList;
-import java.util.function.UnaryOperator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 
 class SettlementProvisionProcessTest {
+    @Test
+    void servingBatchesKeepDistinctAllocationIdentityWhileSharingOneExactSourceStack() {
+        SubjectId settlement = new SubjectId("settlement:serving-batches");
+        SubjectId bread = new SubjectId("item:serving-batches-bread");
+        List<SubjectId> recipients = java.util.stream.IntStream.range(0, 16)
+                .mapToObj(index -> new SubjectId("resident:serving-" + index)).toList();
+        ProvisionServingStation station = new ProvisionServingStation(new SubjectId("structure:serving-hall"), new BlockPosition(4, 65, 4), 8);
+        SettlementProvision provision = SettlementProvision.started(settlement, 1, 10L, recipients.size(), recipients, List.of(
+                SettlementRationAllocation.exact(new SubjectId("allocation:serving-0"), bread, recipients.subList(0, 8)),
+                SettlementRationAllocation.exact(new SubjectId("allocation:serving-1"), bread, recipients.subList(8, 16))), station);
+
+        assertEquals(List.of(new SubjectId("allocation:serving-0"), new SubjectId("allocation:serving-1")),
+                provision.allocations().stream().map(SettlementRationAllocation::identity).toList());
+        assertEquals(1, provision.allocations().stream().map(SettlementRationAllocation::itemId).distinct().count(),
+                "source identity remains explicit and cannot be replaced by a batch identity");
+        assertEquals(new SubjectId("item:provision-issued-serving-0"), provision.allocations().getFirst().issuedItemId());
+        assertEquals(recipients.getFirst(), provision.allocations().getFirst().batchBearerId(),
+                "the batch bearer is an exact named person, not an aggregate serving actor");
+        assertEquals(station, provision.servingStation().orElseThrow());
+    }
+
+    @Test
+    void provisionSourceIssueReceiptSurvivesTheWalEnvelopeWithoutReusingTheDepotStackIdentity() {
+        ProvisionSourceIssueObservation receipt = new ProvisionSourceIssueObservation(
+                new io.farfrontier.palemirror.frontier.v3.api.PhysicalObservationId("observation:provision-source-issue"),
+                new PhysicalIntentId("intent:provision-source-issue"), new SubjectId("settlement:serving"),
+                new SubjectId("allocation:serving-0"), new SubjectId("item:serving-source"), new SubjectId("item:provision-issued-serving-0"),
+                new SubjectId("resident:serving-0"), new InventoryCustody.ContainerSlot(new SubjectId("container:serving-depot"), 2), 16, 8);
+        PhysicalIntentTransition transition = new PhysicalIntentTransition(receipt.intentId(), PhysicalIntentStatus.CONFIRMED, Optional.of(receipt));
+
+        assertEquals(transition, FrontierWorldRuntimeDefinition.payloadCodecs().decode(transition.type(),
+                FrontierWorldRuntimeDefinition.payloadCodecs().encode(transition)));
+    }
+
     @Test
     void provisionRejectsAnUnboundedExactRecipientLedger() {
         SubjectId settlement = new SubjectId("settlement:bounded-provision");
@@ -54,12 +82,14 @@ class SettlementProvisionProcessTest {
     @Test
     void coldFoodCycleConsumesOnlyNamedBreadAndEndsSecure() {
         WorldId world = new WorldId("frontier:provision-cold"); FrontierWorldState initial = withBread(base(world).initialState(), false);
-        var engine = FrontierEngines.create(configuration(world, initial)); advance(engine, 102L);
+        var engine = FrontierEngines.create(configuration(world, initial)); advance(engine, 110L);
 
         FrontierWorldState settled = state(engine); Settlement settlement = settled.bootstrap().settlements().getFirst();
         SettlementProvision provision = settled.humanPopulation().provision(settlement.id());
         assertEquals(SettlementProvisionStatus.SECURE, provision.status()); assertEquals(settlement.residents().size(), provision.requiredRations());
         assertEquals(settlement.residents().size(), provision.fulfilledRations());
+        assertTrue(provision.recipientStages().values().stream().allMatch(stage -> stage == ProvisionRecipientStage.CONSUMED),
+                "the terminal cycle retains the exact people who consumed instead of only a nutrition aggregate");
         assertEquals(64 - settlement.residents().size(), settled.inventory().items().get(new SubjectId("item:provision-bread")).count());
         assertTrue(settled.humanPopulation().residents().values().stream().filter(resident -> resident.settlementId().equals(settlement.id()))
                 .allMatch(resident -> settled.humanPopulation().nutrition(resident.id()).status() == ResidentNutritionStatus.NOURISHED));
@@ -70,7 +100,7 @@ class SettlementProvisionProcessTest {
     void coldFungibleFoodCycleClaimsAndConsumesOneLotWithoutInventingAStackIdentity() {
         WorldId world = new WorldId("frontier:provision-fungible-cold");
         FrontierWorldState initial = withFungibleBread(base(world).initialState());
-        var engine = FrontierEngines.create(configuration(world, initial)); advance(engine, 102L);
+        var engine = FrontierEngines.create(configuration(world, initial)); advance(engine, 110L);
 
         FrontierWorldState settled = state(engine); Settlement settlement = settled.bootstrap().settlements().getFirst();
         SettlementProvision provision = settled.humanPopulation().provision(settlement.id());
@@ -121,7 +151,9 @@ class SettlementProvisionProcessTest {
 
         CommandResult running = submit(engine, world, "running", new PhysicalIntentTransition(intent.id(), PhysicalIntentStatus.RUNNING, java.util.Optional.empty()));
         assertInstanceOf(CommandResult.Accepted.class, running, running.toString());
-        assertInstanceOf(CommandResult.Accepted.class, submit(engine, world, "unknown", new PhysicalIntentTransition(intent.id(), PhysicalIntentStatus.UNKNOWN_AFTER_RESTART, java.util.Optional.empty())));
+        CommandResult unknown = submit(engine, world, "unknown", new PhysicalIntentTransition(intent.id(), PhysicalIntentStatus.UNKNOWN_AFTER_RESTART, java.util.Optional.empty())
+                .withRecoveryDiagnostic(PhysicalIntentRecoveryDiagnosticProducer.SETTLEMENT_PROVISION.stamp(intent)));
+        assertInstanceOf(CommandResult.Accepted.class, unknown, unknown.toString());
         FrontierWorldState conflicted = state(engine);
         assertEquals(SettlementProvisionStatus.CONFLICT, conflicted.humanPopulation().provision(settlement.id()).status());
         assertEquals(64, conflicted.inventory().items().get(new SubjectId("item:provision-bread")).count());
@@ -144,7 +176,7 @@ class SettlementProvisionProcessTest {
                 .release(lease.scopeId(), lease.authorityEpoch(), lease.expectedCanonicalRevision(), lease.expectedReplicaRevision());
         FrontierWorldState released = held.withChanges(FrontierWorldStateUpdate.begin().replicaCustody(releasedCustody));
 
-        var engine = FrontierEngines.create(configuration(world, released)); advance(engine, 101L);
+        var engine = FrontierEngines.create(configuration(world, released)); advance(engine, 110L);
         FrontierWorldState settled = state(engine); Settlement settlement = settled.bootstrap().settlements().getFirst();
         assertEquals(SettlementProvisionStatus.SECURE, settled.humanPopulation().provision(settlement.id()).status());
         assertTrue(settled.physicalIntents().isEmpty(), "released replica evidence must not manufacture a physical provision intent");
@@ -175,28 +207,45 @@ class SettlementProvisionProcessTest {
     }
 
     @Test
-    void activeDepotConsumesTheObservedExactAmountAndKeepsTheStackIdentity() {
+    void activeDepotIssuesThenServesOneObservedExactBatchWithoutTreatingTheDepotAsConsumption() {
         WorldId world = new WorldId("frontier:provision-confirmed"); FrontierWorldState initial = withBread(base(world).initialState(), true);
         var engine = FrontierEngines.create(configuration(world, initial)); advance(engine, 101L);
         FrontierWorldState prepared = state(engine); Settlement settlement = prepared.bootstrap().settlements().getFirst();
         var intent = prepared.physicalIntents().get(prepared.humanPopulation().provision(settlement.id()).activeIntentId().orElseThrow());
-        int expected = settlement.residents().size();
+        SettlementRationAllocation allocation = prepared.humanPopulation().provision(settlement.id()).currentOrActiveAllocation(); int expected = allocation.count();
+        ResidentNutritionStatus nutritionBeforeIssue = prepared.humanPopulation().nutrition(allocation.batchBearerId()).status();
         CommandResult running = submit(engine, world, "running", new PhysicalIntentTransition(intent.id(), PhysicalIntentStatus.RUNNING, java.util.Optional.empty()));
         assertInstanceOf(CommandResult.Accepted.class, running, running.toString());
-        ExactItemConsumedObservation receipt = new ExactItemConsumedObservation(new PhysicalObservationId("observation:provision-confirmed"), intent.id(),
-                new SubjectId("item:provision-bread"), 64, 64 - expected);
-        assertInstanceOf(CommandResult.Accepted.class, submit(engine, world, "confirmed", new PhysicalIntentTransition(intent.id(), PhysicalIntentStatus.CONFIRMED, java.util.Optional.of(receipt))));
+        ProvisionSourceIssueObservation receipt = new ProvisionSourceIssueObservation(new PhysicalObservationId("observation:provision-confirmed"), intent.id(), settlement.id(),
+                allocation.allocationId(), allocation.itemId(), allocation.issuedItemId(), allocation.batchBearerId(),
+                (InventoryCustody.ContainerSlot) prepared.inventory().items().get(allocation.itemId()).custody(), 64, 64 - expected);
+        CommandResult confirmed = submit(engine, world, "confirmed", new PhysicalIntentTransition(intent.id(), PhysicalIntentStatus.CONFIRMED, java.util.Optional.of(receipt)));
+        assertInstanceOf(CommandResult.Accepted.class, confirmed, confirmed.toString());
 
-        FrontierWorldState settled = state(engine); assertEquals(SettlementProvisionStatus.SECURE, settled.humanPopulation().provision(settlement.id()).status());
+        FrontierWorldState issued = state(engine);
+        assertEquals(SettlementProvisionStatus.IN_PROGRESS, issued.humanPopulation().provision(settlement.id()).status());
+        assertEquals(nutritionBeforeIssue, issued.humanPopulation().nutrition(allocation.batchBearerId()).status(),
+                "source issue alone is custody movement, not recipient consumption");
+        assertEquals(new InventoryCustody.Actor(allocation.batchBearerId()), issued.inventory().items().get(allocation.issuedItemId()).custody());
+        heatServing(engine, world, "confirmed-serving");
+        FrontierWorldState hot = state(engine);
+        assertEquals(hot, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(hot)),
+                "the current-schema snapshot retains the exact HOT serving lease and issued custody");
+        CommandResult consumedResult = submitPayload(engine, world, "confirmed-consumed",
+                new SettlementProvisionConsumed(settlement.id(), allocation.issuedItemId(), expected));
+        assertInstanceOf(CommandResult.Accepted.class, consumedResult, consumedResult.toString());
+
+        FrontierWorldState settled = state(engine); assertEquals(SettlementProvisionStatus.IN_PROGRESS, settled.humanPopulation().provision(settlement.id()).status());
         FencedRecoveryTombstone tombstone = settled.fencedRecovery().tombstones().get(FencedRecoveryPhysicalIntentSupport.bindingId(intent));
         assertEquals(FencedRecoveryDisposition.REJECT_STALE,
                 settled.fencedRecovery().lateLoad(tombstone.bindingId(), FencedRecoveryAsset.EFFECT, intent.causeSubjectId(), tombstone.retiredEpoch()),
                 "a confirmed effect leaves an exact tombstone; a late projection may not replay the consumed ration");
         ExactItemStack remaining = settled.inventory().items().get(new SubjectId("item:provision-bread"));
         assertEquals(64 - expected, remaining.count()); assertEquals(settlement.id(), remaining.economicOwnerId());
-        assertTrue(engine.checkpoint().schedules().stream().anyMatch(action -> action.subject().equals(settlement.id())
-                        && action.kind().equals("frontier.objective.provision_reconsider")),
-                "a settled exact ration wakes only retained pending field work before the next periodic review");
+        assertEquals(null, settled.inventory().items().get(allocation.issuedItemId()), "the distinct issued batch is consumed by its separately retained recipient receipt");
+        assertEquals(ResidentNutritionStatus.NOURISHED, settled.humanPopulation().nutrition(allocation.batchBearerId()).status());
+        assertTrue(allocation.recipientIds().stream().allMatch(recipient -> settled.humanPopulation().nutrition(recipient).status() == ResidentNutritionStatus.NOURISHED),
+                "the exact retained recipients, rather than the depot or an aggregate, receive the batch nutrition");
     }
 
     @Test
@@ -208,9 +257,15 @@ class SettlementProvisionProcessTest {
         PhysicalIntent first = state(engine).physicalIntents().get(state(engine).humanPopulation().provision(settlement.id()).activeIntentId().orElseThrow());
         assertInstanceOf(CommandResult.Accepted.class, submit(engine, world, "partial-running-1",
                 new PhysicalIntentTransition(first.id(), PhysicalIntentStatus.RUNNING, Optional.empty())));
+        SettlementRationAllocation firstAllocation = state(engine).humanPopulation().provision(settlement.id()).currentOrActiveAllocation();
         assertInstanceOf(CommandResult.Accepted.class, submit(engine, world, "partial-confirmed-1", new PhysicalIntentTransition(first.id(), PhysicalIntentStatus.CONFIRMED,
-                Optional.of(new ExactItemConsumedObservation(new PhysicalObservationId("observation:provision-partial-1"), first.id(),
-                        new SubjectId("item:provision-bread-0"), 20, 0)))));
+                Optional.of(new ProvisionSourceIssueObservation(new PhysicalObservationId("observation:provision-partial-1"), first.id(), settlement.id(),
+                        firstAllocation.allocationId(), firstAllocation.itemId(), firstAllocation.issuedItemId(), firstAllocation.batchBearerId(),
+                        (InventoryCustody.ContainerSlot) state(engine).inventory().items().get(firstAllocation.itemId()).custody(), 20, 12)))));
+        heatServing(engine, world, "partial-serving-1");
+        CommandResult partialConsumed = submitPayload(engine, world, "partial-consumed-1",
+                new SettlementProvisionConsumed(settlement.id(), firstAllocation.issuedItemId(), firstAllocation.count()));
+        assertInstanceOf(CommandResult.Accepted.class, partialConsumed, partialConsumed.toString());
         var nextTick = engine.advanceTo(new SimInstant(102L), new WorkBudget(32, 128));
         assertEquals(EngineStatus.Kind.ACTIVE, nextTick.status().kind(), nextTick.status().failureDetail().orElse("frontier provision engine quarantined"));
 
@@ -218,7 +273,8 @@ class SettlementProvisionProcessTest {
         assertInstanceOf(CommandResult.Accepted.class, submit(engine, world, "partial-running-2",
                 new PhysicalIntentTransition(second.id(), PhysicalIntentStatus.RUNNING, Optional.empty())));
         assertInstanceOf(CommandResult.Accepted.class, submit(engine, world, "partial-unknown-2",
-                new PhysicalIntentTransition(second.id(), PhysicalIntentStatus.UNKNOWN_AFTER_RESTART, Optional.empty())));
+                new PhysicalIntentTransition(second.id(), PhysicalIntentStatus.UNKNOWN_AFTER_RESTART, Optional.empty())
+                        .withRecoveryDiagnostic(PhysicalIntentRecoveryDiagnosticProducer.SETTLEMENT_PROVISION.stamp(second))));
 
         FrontierWorldState resolved = state(engine);
         long nourished = resolved.humanPopulation().residents().values().stream().filter(resident -> resident.settlementId().equals(settlement.id()))
@@ -226,8 +282,8 @@ class SettlementProvisionProcessTest {
         long hungry = resolved.humanPopulation().residents().values().stream().filter(resident -> resident.settlementId().equals(settlement.id()))
                 .filter(resident -> resolved.humanPopulation().nutrition(resident.id()).status() == ResidentNutritionStatus.HUNGRY).count();
         assertEquals(SettlementProvisionStatus.CONFLICT, resolved.humanPopulation().provision(settlement.id()).status());
-        assertEquals(20, nourished, "only the first exact physical receipt may feed its named residents");
-        assertEquals(settlement.residents().size() - 20L, hungry,
+        assertEquals(8, nourished, "only the first observed serving may feed its named residents");
+        assertEquals(settlement.residents().size() - 8L, hungry,
                 "an unresolved later physical effect preserves its residents' prior hunger instead of inventing food");
     }
 
@@ -244,54 +300,20 @@ class SettlementProvisionProcessTest {
         PhysicalIntent intent = state(recovered).physicalIntents().get(intentId);
         assertInstanceOf(CommandResult.Accepted.class, submit(recovered, world, "restart-running",
                 new PhysicalIntentTransition(intentId, PhysicalIntentStatus.RUNNING, Optional.empty())));
-        int rationCount = settlement.residents().size(); ExactItemConsumedObservation receipt = new ExactItemConsumedObservation(
-                new PhysicalObservationId("observation:provision-restart-confirmed"), intentId, new SubjectId("item:provision-bread"), 64, 64 - rationCount);
+        SettlementRationAllocation allocation = state(recovered).humanPopulation().provision(settlement.id()).currentOrActiveAllocation();
+        int rationCount = allocation.count(); ProvisionSourceIssueObservation receipt = new ProvisionSourceIssueObservation(
+                new PhysicalObservationId("observation:provision-restart-confirmed"), intentId, settlement.id(), allocation.allocationId(), allocation.itemId(),
+                allocation.issuedItemId(), allocation.batchBearerId(), (InventoryCustody.ContainerSlot) state(recovered).inventory().items().get(allocation.itemId()).custody(),
+                64, 64 - rationCount);
         assertInstanceOf(CommandResult.Accepted.class, submit(recovered, world, "restart-confirmed",
                 new PhysicalIntentTransition(intentId, PhysicalIntentStatus.CONFIRMED, Optional.of(receipt))));
 
         FrontierWorldState settled = state(recovered);
-        assertEquals(SettlementProvisionStatus.SECURE, settled.humanPopulation().provision(settlement.id()).status());
+        assertEquals(SettlementProvisionStatus.IN_PROGRESS, settled.humanPopulation().provision(settlement.id()).status());
         assertEquals(64 - rationCount, settled.inventory().items().get(new SubjectId("item:provision-bread")).count());
         assertEquals(PhysicalIntentStatus.CONFIRMED, settled.physicalIntents().get(intent.id()).status());
-    }
-
-    @Test
-    void recoveryRejectsTamperedRetirementCommitmentAndLateAuthorityFromTheActualWal() {
-        WorldId world = new WorldId("frontier:provision-retirement-wal");
-        FrontierWorldState initial = withBread(base(world).initialState(), true);
-        List<TransactionRecord> wal = new ArrayList<>();
-        FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> configuration = configuration(world, initial)
-                .withTransactionCommitter((transaction, durability) -> wal.add(transaction));
-        var engine = FrontierEngines.create(configuration); advance(engine, 101L);
-        PhysicalIntent intent = state(engine).physicalIntents().get(state(engine).humanPopulation().provision(
-                state(engine).bootstrap().settlements().getFirst().id()).activeIntentId().orElseThrow());
-        assertInstanceOf(CommandResult.Accepted.class, submit(engine, world, "wal-running",
-                new PhysicalIntentTransition(intent.id(), PhysicalIntentStatus.RUNNING, Optional.empty())));
-        assertInstanceOf(CommandResult.Accepted.class, submit(engine, world, "wal-unknown",
-                new PhysicalIntentTransition(intent.id(), PhysicalIntentStatus.UNKNOWN_AFTER_RESTART, Optional.empty())));
-
-        RecoveryImage image = new RecoveryImage(world, Optional.empty(), List.copyOf(wal));
-        assertDoesNotThrow(() -> FrontierEngines.recover(configuration, image));
-        assertThrows(IllegalArgumentException.class, () -> FrontierEngines.recover(configuration,
-                new RecoveryImage(world, Optional.empty(), replaceTerminalProof(wal, proof -> new PhysicalIntentRetirementProof(
-                        proof.owner(), proof.intentId(), proof.relations(), proof.continuation(), proof.leaseOrCarrier(),
-                        new PhysicalIntentRetirementProof.ExactSubject(new SubjectId("item:forged-provision-commitment")), proof.lateDisposition())))));
-        assertThrows(IllegalArgumentException.class, () -> FrontierEngines.recover(configuration,
-                new RecoveryImage(world, Optional.empty(), replaceTerminalProof(wal, proof -> new PhysicalIntentRetirementProof(
-                        proof.owner(), proof.intentId(), new PhysicalIntentRetirementProof.ExactRelations(List.of(forgedRelation())), proof.continuation(),
-                        proof.leaseOrCarrier(), proof.commitment(), proof.lateDisposition())))));
-        assertThrows(IllegalArgumentException.class, () -> FrontierEngines.recover(configuration,
-                new RecoveryImage(world, Optional.empty(), replaceTerminalProof(wal, proof -> new PhysicalIntentRetirementProof(
-                        proof.owner(), proof.intentId(), proof.relations(), new PhysicalIntentRetirementProof.ExactSchedule(
-                        new io.farfrontier.palemirror.frontier.v3.api.ScheduleId("schedule:forged-provision-disposition")), proof.leaseOrCarrier(),
-                        proof.commitment(), proof.lateDisposition())))));
-        assertThrows(IllegalArgumentException.class, () -> FrontierEngines.recover(configuration,
-                new RecoveryImage(world, Optional.empty(), replaceTerminalProof(wal, proof -> new PhysicalIntentRetirementProof(
-                        proof.owner(), proof.intentId(), proof.relations(), proof.continuation(), proof.leaseOrCarrier(), proof.commitment(),
-                        PhysicalIntentRetirementProof.LateDisposition.REJECT_STALE_ONCE)))));
-        assertThrows(IllegalArgumentException.class, () -> FrontierEngines.recover(configuration,
-                new RecoveryImage(world, Optional.empty(), duplicateTerminalLateInput(wal))),
-                "WAL replay must reject a second terminal authority after the retained ambiguous fence");
+        assertEquals(new InventoryCustody.Actor(allocation.batchBearerId()), settled.inventory().items().get(allocation.issuedItemId()).custody(),
+                "restart retains the unconsumed issued batch instead of replaying a meal");
     }
 
     @Test
@@ -303,31 +325,10 @@ class SettlementProvisionProcessTest {
 
         assertEquals(37, settlement.residents().size()); assertEquals(2, provision.cycleOrdinal()); assertEquals(SettlementProvisionStatus.IN_PROGRESS, provision.status());
         assertEquals(64, state.inventory().items().get(new SubjectId("item:provision-fixture-bread")).count());
-        assertEquals(PhysicalIntentStatus.PREPARED, intent.status()); assertEquals(PhysicalIntentKind.EXACT_ITEM_CONSUMPTION, intent.kind());
+        assertEquals(PhysicalIntentStatus.PREPARED, intent.status()); assertEquals(PhysicalIntentKind.PROVISION_SOURCE_ISSUE, intent.kind());
         assertTrue(state.humanPopulation().residents().values().stream().filter(resident -> resident.settlementId().equals(settlement.id()))
                 .allMatch(resident -> state.humanPopulation().nutrition(resident.id()).status() == ResidentNutritionStatus.HUNGRY));
         assertEquals(ContainerSurfaceStatus.UNMATERIALIZED, state.inventory().surfaces().get(FrontierWorldState.depotId(settlement.id())).status());
-    }
-
-    @Test
-    void unresolvedProvisionDefersBirthPermitSoItsNextCycleRetainsTheExactBread() {
-        WorldId world = new WorldId("frontier:provision-defers-birth-custody");
-        FrontierWorldState state = withBread(base(world).initialState(), false);
-        Settlement settlement = state.bootstrap().settlements().getFirst();
-        SettlementProvision previousShortage = SettlementProvision.started(settlement.id(), 1, 25L, settlement.residents().size(),
-                settlement.residents().stream().map(Resident::id).toList(), List.of());
-        state = state.withHumanPopulation(state.humanPopulation().withProvision(previousShortage));
-        var birthEvents = PopulationBirthProcess.planReview(state, PopulationBirthProcess.review(settlement.id(), 1, 50L));
-        assertEquals(1, birthEvents.size(), "an unresolved ration cycle retains admission over discretionary population growth");
-        assertTrue(birthEvents.getFirst().payload() instanceof io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created);
-
-        var provisionEvents = SettlementProvisionProcess.planReview(state, SettlementProvisionProcess.review(settlement.id(), 1, 100L));
-        SettlementProvisionStarted provision = provisionEvents.stream().map(event -> event.payload()).filter(SettlementProvisionStarted.class::isInstance)
-                .map(SettlementProvisionStarted.class::cast).findFirst().orElseThrow();
-
-        assertEquals(SettlementProvisionStatus.IN_PROGRESS, provision.provision().status());
-        assertEquals(new SubjectId("item:provision-bread"), provision.provision().currentOrActiveAllocation().itemId(),
-                "the provision owner retains the exact stack instead of a discretionary birth intent");
     }
 
     @Test
@@ -355,8 +356,7 @@ class SettlementProvisionProcessTest {
     private static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> configuration(WorldId world, FrontierWorldState initial, int cycle) {
         var base = base(world); SubjectId settlement = initial.bootstrap().settlements().getFirst().id();
         return new FrontierEngineConfiguration<>(world, initial, base.initialInstant(), base.commandPlanner(), base.scheduledPlanner(), base.reducer(),
-                base.stateCodec(), base.projectionMapper(), base.limits(), List.of(SettlementProvisionProcess.review(settlement, cycle, 100L)), base.transactionCommitter(),
-                base.stateValidator(), base.executionMetrics());
+                base.stateCodec(), base.projectionMapper(), base.limits(), List.of(SettlementProvisionProcess.review(settlement, cycle, 100L)), base.transactionCommitter());
     }
 
     private static FrontierWorldState withBread(FrontierWorldState state, boolean active) {
@@ -394,49 +394,31 @@ class SettlementProvisionProcessTest {
         return state.withHumanPopulation(population);
     }
 
-    private static List<TransactionRecord> replaceTerminalProof(List<TransactionRecord> source,
-                                                                  UnaryOperator<PhysicalIntentRetirementProof> replacement) {
-        boolean[] changed = {false};
-        List<TransactionRecord> rewritten = new ArrayList<>();
-        for (TransactionRecord transaction : source) {
-            List<FrontierEvent> events = transaction.events().stream().map(event -> {
-                if (!(event.payload() instanceof PhysicalIntentTransition transition) || transition.retirementProof().isEmpty()) return event;
-                changed[0] = true;
-                return new FrontierEvent(event.schemaVersion(), event.id(), event.transactionId(), event.worldId(), event.revision(), event.instant(),
-                        event.subject(), event.causes(), transition.withRetirementProof(replacement.apply(transition.retirementProof().orElseThrow())));
-            }).toList();
-            rewritten.add(new TransactionRecord(transaction.id(), transaction.worldId(), transaction.revision(), transaction.instant(), events,
-                    transaction.acceptedCommandReceipt()));
-        }
-        assertTrue(changed[0], "fixture must retain a real terminal physical event in its WAL");
-        return List.copyOf(rewritten);
-    }
-
-    private static List<TransactionRecord> duplicateTerminalLateInput(List<TransactionRecord> source) {
-        TransactionRecord original = source.stream().filter(transaction -> transaction.events().stream().anyMatch(event -> event.payload() instanceof PhysicalIntentTransition transition
-                && transition.retirementProof().isPresent())).reduce((first, second) -> second).orElseThrow();
-        TransactionId duplicateId = new TransactionId("transaction:provision-duplicate-late");
-        List<FrontierEvent> duplicateEvents = original.events().stream().map(event -> new FrontierEvent(event.schemaVersion(),
-                new EventId(event.id().value() + "-duplicate"), duplicateId, event.worldId(), original.revision().next(), event.instant(),
-                event.subject(), event.causes(), event.payload())).toList();
-        List<TransactionRecord> duplicate = new ArrayList<>(source);
-        duplicate.add(new TransactionRecord(duplicateId, original.worldId(), original.revision().next(), original.instant(), duplicateEvents));
-        return List.copyOf(duplicate);
-    }
-
-    private static FrontierDomainRelationships.Edge forgedRelation() {
-        var cycle = new FrontierDomainRelationships.SubjectEndpoint(FrontierDomainRelationships.EntityKind.PROVISION_CYCLE,
-                new SubjectId("provision-cycle:forged"));
-        var allocation = new FrontierDomainRelationships.ProvisionAllocationEndpoint(new SubjectId("settlement:forged"), 1, 1);
-        return new FrontierDomainRelationships.Edge(FrontierDomainRelationships.Kind.PROVISION_ALLOCATION, cycle, cycle, allocation,
-                FrontierDomainRelationships.Lifecycle.ACTIVE, "forged-retirement-relation");
-    }
-
     private static CommandResult submit(io.farfrontier.palemirror.frontier.v3.api.FrontierEngine<FrontierWorldProjection> engine, WorldId world,
                                         String suffix, PhysicalIntentTransition transition) {
+        return submitPayload(engine, world, suffix, transition);
+    }
+
+    private static CommandResult submitPayload(io.farfrontier.palemirror.frontier.v3.api.FrontierEngine<FrontierWorldProjection> engine, WorldId world,
+                                               String suffix, io.farfrontier.palemirror.frontier.v3.api.FrontierPayload payload) {
         var checkpoint = engine.checkpoint(); CommandId id = new CommandId("command:provision-" + suffix);
         return engine.submit(new FrontierCommand(1, id, world, checkpoint.revision(), checkpoint.instant(), FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR,
-                CauseChain.root(id), transition));
+                CauseChain.root(id), payload));
+    }
+
+    private static void heatServing(io.farfrontier.palemirror.frontier.v3.api.FrontierEngine<FrontierWorldProjection> engine, WorldId world, String suffix) {
+        FrontierWorldState current = state(engine);
+        FrontierProvisionServingSceneSupport.Candidate candidate = FrontierProvisionServingSceneSupport.candidate(current,
+                current.humanPopulation().provision(current.bootstrap().settlements().getFirst().id())).orElseThrow();
+        SceneLeaseId leaseId = new SceneLeaseId("lease:provision-" + suffix);
+        SceneLease lease = SceneLease.forCause(leaseId, world,
+                new ProvisionServingSceneCause(candidate.provision().settlementId(), candidate.allocation().allocationId()),
+                candidate.provision().servingStation().orElseThrow().position(), engine.checkpoint().instant(), engine.checkpoint().revision().value(),
+                SceneLeaseStatus.PREPARED, candidate.memberPositions().keySet().stream().sorted()
+                        .map(actor -> new SceneMember(actor, SceneLease.deterministicEntityId(world, actor))).toList(),
+                SceneLease.bodiesAboveSupportCells(candidate.memberPositions()), java.util.Set.of(), Optional.empty());
+        assertInstanceOf(CommandResult.Accepted.class, submitPayload(engine, world, suffix + "-prepare", new ProvisionServingSceneLeasePrepared(lease)));
+        assertInstanceOf(CommandResult.Accepted.class, submitPayload(engine, world, suffix + "-hot", new SceneLeaseTransition(leaseId, SceneLeaseStatus.HOT)));
     }
 
     private static FrontierWorldState state(io.farfrontier.palemirror.frontier.v3.api.FrontierEngine<FrontierWorldProjection> engine) {

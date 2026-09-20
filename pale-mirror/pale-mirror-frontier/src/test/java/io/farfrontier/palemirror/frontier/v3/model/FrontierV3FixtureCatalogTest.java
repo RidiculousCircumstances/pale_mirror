@@ -63,7 +63,8 @@ class FrontierV3FixtureCatalogTest {
         var engine = (io.farfrontier.palemirror.frontier.v3.api.FrontierCanonicalStateAccess<FrontierWorldState, FrontierWorldProjection>)
                 FrontierEngines.createCanonicalStateAccess(configuration);
         engine.advanceTo(new SimInstant(1_000L), new WorkBudget(64, 512));
-        var result = engine.advanceTo(new SimInstant(1_001L), new WorkBudget(64, 512));
+        io.farfrontier.palemirror.frontier.v3.api.AdvanceResult result = null;
+        for (long tick = 1_001L; tick <= 1_006L; tick++) result = engine.advanceTo(new SimInstant(tick), new WorkBudget(64, 512));
         assertEquals(EngineStatus.Kind.ACTIVE, result.status().kind(), result.status().failureDetail().orElse("active"));
         SettlementProvision provision = engine.canonicalState().state().humanPopulation().provision(new SubjectId("settlement:2"));
         assertEquals(SettlementProvisionStatus.SECURE, provision.status(),

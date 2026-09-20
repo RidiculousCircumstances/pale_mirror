@@ -28,6 +28,8 @@ final class HumanPopulationStateCodec {
             FrontierWorldStateCodec.writeString(output, job.id().value()); FrontierWorldStateCodec.writeString(output, job.settlementId().value());
             FrontierWorldStateCodec.writeString(output, job.householdId().value()); FrontierWorldStateCodec.writeString(output, job.foodItemId().value());
             FrontierWorldStateCodec.writeString(output, job.consumptionIntentId().value()); writeProfile(output, job.resident()); FrontierWorldStateCodec.writePosition(output, job.position());
+            FrontierWorldStateCodec.writeCount(output, job.participantIds().size()); for (SubjectId participant : job.participantIds()) FrontierWorldStateCodec.writeString(output, participant.value());
+            FrontierWorldStateCodec.writeString(output, job.homeFacilityId().value()); FrontierWorldStateCodec.writeCount(output, job.bedSlot()); output.writeByte(FrontierWireTags.tag(job.stage()));
         }
         FrontierWorldStateCodec.writeCount(output, population.health().size());
         for (Map.Entry<SubjectId, ResidentHealth> entry : population.health().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
@@ -59,7 +61,7 @@ final class HumanPopulationStateCodec {
             for (SubjectId recipient : provision.recipientIds()) FrontierWorldStateCodec.writeString(output, recipient.value());
             FrontierWorldStateCodec.writeCount(output, provision.allocations().size());
             for (SettlementRationAllocation allocation : provision.allocations()) {
-                FrontierWorldStateCodec.writeString(output, allocation.itemId().value()); output.writeBoolean(allocation.fungible());
+                FrontierWorldStateCodec.writeString(output, allocation.allocationId().value()); FrontierWorldStateCodec.writeString(output, allocation.itemId().value()); output.writeBoolean(allocation.fungible());
                 if (allocation.fungible()) {
                     FrontierWorldStateCodec.writeString(output, allocation.fungibleSource().orElseThrow().accountId().value());
                     FrontierWorldStateCodec.writeString(output, allocation.fungibleSource().orElseThrow().claimId().value());
@@ -69,6 +71,16 @@ final class HumanPopulationStateCodec {
             }
             FrontierWorldStateCodec.writeCount(output, provision.nextAllocation()); output.writeByte(provision.status().wireTag()); output.writeBoolean(provision.activeIntentId().isPresent());
             if (provision.activeIntentId().isPresent()) FrontierWorldStateCodec.writeString(output, provision.activeIntentId().orElseThrow().value());
+            output.writeBoolean(provision.servingStation().isPresent());
+            if (provision.servingStation().isPresent()) {
+                ProvisionServingStation station = provision.servingStation().orElseThrow();
+                FrontierWorldStateCodec.writeString(output, station.facilityId().value()); FrontierWorldStateCodec.writePosition(output, station.position());
+                FrontierWorldStateCodec.writeCount(output, station.batchLimit());
+            }
+            FrontierWorldStateCodec.writeCount(output, provision.recipientStages().size());
+            for (SubjectId recipient : provision.recipientIds()) {
+                FrontierWorldStateCodec.writeString(output, recipient.value()); output.writeByte(provision.recipientStages().get(recipient).wireTag());
+            }
         }
         FrontierWorldStateCodec.writeCount(output, population.medicalOperations().size());
         for (MedicalEvacuationOperation operation : population.medicalOperations().values().stream().sorted(Comparator.comparing(MedicalEvacuationOperation::id)).toList()) {
@@ -98,8 +110,12 @@ final class HumanPopulationStateCodec {
         for (int index = 0, count = FrontierWorldStateCodec.readCount(input); index < count; index++) {
             SubjectId id = new SubjectId(FrontierWorldStateCodec.readString(input)); SubjectId settlement = new SubjectId(FrontierWorldStateCodec.readString(input));
             SubjectId household = new SubjectId(FrontierWorldStateCodec.readString(input)); SubjectId food = new SubjectId(FrontierWorldStateCodec.readString(input));
-            ResidentBirthJob job = new ResidentBirthJob(id, settlement, household, food, new PhysicalIntentId(FrontierWorldStateCodec.readString(input)),
-                    readProfile(input, hasCapabilityProfile), FrontierWorldStateCodec.readPosition(input));
+            PhysicalIntentId intent = new PhysicalIntentId(FrontierWorldStateCodec.readString(input)); ResidentProfile resident = readProfile(input, hasCapabilityProfile);
+            BlockPosition position = FrontierWorldStateCodec.readPosition(input); java.util.List<SubjectId> participants = new java.util.ArrayList<>();
+            for (int participant = 0, countParticipants = FrontierWorldStateCodec.readCount(input); participant < countParticipants; participant++) participants.add(new SubjectId(FrontierWorldStateCodec.readString(input)));
+            SubjectId home = new SubjectId(FrontierWorldStateCodec.readString(input)); int bed = FrontierWorldStateCodec.readCount(input); int stage = input.readUnsignedByte();
+            ResidentBirthJob job = new ResidentBirthJob(id, settlement, household, food, intent, resident, position, participants, home, bed,
+                    FrontierWireTags.require(HouseholdBirthStage.class, stage));
             if (birthJobs.put(id, job) != null) throw new IllegalArgumentException("duplicate resident birth job");
         }
         if (!hasHealth) return new HumanPopulation(households, residents, birthJobs);
@@ -156,7 +172,7 @@ final class HumanPopulationStateCodec {
             } else recipients.addAll(legacyRecipients(residents, settlement, required));
             java.util.List<SettlementRationAllocation> allocations = new java.util.ArrayList<>();
             for (int allocation = 0, allocationCount = FrontierWorldStateCodec.readCount(input); allocation < allocationCount; allocation++) {
-                SubjectId item = new SubjectId(FrontierWorldStateCodec.readString(input)); boolean fungible = input.readBoolean();
+                SubjectId allocationId = new SubjectId(FrontierWorldStateCodec.readString(input)); SubjectId item = new SubjectId(FrontierWorldStateCodec.readString(input)); boolean fungible = input.readBoolean();
                 SettlementRationAllocation.FungibleSource source = fungible ? new SettlementRationAllocation.FungibleSource(
                         new SubjectId(FrontierWorldStateCodec.readString(input)), new SubjectId(FrontierWorldStateCodec.readString(input))) : null;
                 java.util.List<SubjectId> allocationRecipients = new java.util.ArrayList<>();
@@ -168,14 +184,24 @@ final class HumanPopulationStateCodec {
                     int legacyCount = FrontierWorldStateCodec.readCount(input); int start = allocations.stream().mapToInt(SettlementRationAllocation::count).sum();
                     allocationRecipients.addAll(recipients.subList(start, Math.min(Math.addExact(start, legacyCount), recipients.size())));
                 }
-                allocations.add(fungible ? new SettlementRationAllocation(item, allocationRecipients, java.util.Optional.of(source))
-                        : new SettlementRationAllocation(item, allocationRecipients));
+                allocations.add(fungible ? new SettlementRationAllocation(allocationId, item, allocationRecipients, java.util.Optional.of(source))
+                        : SettlementRationAllocation.exact(allocationId, item, allocationRecipients));
             }
             int next = FrontierWorldStateCodec.readCount(input); int status = input.readUnsignedByte(); boolean active = input.readBoolean();
             if (status >= SettlementProvisionStatus.values().length) throw new IllegalArgumentException("unknown settlement provision status");
             java.util.Optional<PhysicalIntentId> intent = active ? java.util.Optional.of(new PhysicalIntentId(FrontierWorldStateCodec.readString(input))) : java.util.Optional.empty();
+            java.util.Optional<ProvisionServingStation> station = input.readBoolean()
+                    ? java.util.Optional.of(new ProvisionServingStation(new SubjectId(FrontierWorldStateCodec.readString(input)),
+                    FrontierWorldStateCodec.readPosition(input), FrontierWorldStateCodec.readCount(input))) : java.util.Optional.empty();
+            Map<SubjectId, ProvisionRecipientStage> stages = new LinkedHashMap<>();
+            for (int stageIndex = 0, stageCount = FrontierWorldStateCodec.readCount(input); stageIndex < stageCount; stageIndex++) {
+                SubjectId recipient = new SubjectId(FrontierWorldStateCodec.readString(input)); int stage = input.readUnsignedByte();
+                if (stage >= ProvisionRecipientStage.values().length || stages.put(recipient, FrontierWireTags.require(ProvisionRecipientStage.class, stage)) != null) {
+                    throw new IllegalArgumentException("invalid or duplicate provision recipient stage");
+                }
+            }
             SettlementProvision provision = new SettlementProvision(settlement, cycle, startedAt, required, fulfilled, recipients, allocations, next,
-                    FrontierWireTags.require(SettlementProvisionStatus.class, status), intent);
+                    FrontierWireTags.require(SettlementProvisionStatus.class, status), intent, stages, station);
             if (provisions.put(settlement, provision) != null) throw new IllegalArgumentException("duplicate settlement provision");
         }
         if (!hasNutrition) nutrition = legacyNutrition(residents, provisions);

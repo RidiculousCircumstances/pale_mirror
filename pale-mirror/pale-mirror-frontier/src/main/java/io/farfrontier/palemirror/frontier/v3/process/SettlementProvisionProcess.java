@@ -5,7 +5,6 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.api.FixedPosition;
 import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent;
-import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus;
@@ -28,6 +27,7 @@ import java.util.List;
  */
 public final class SettlementProvisionProcess {
     public static final String BREAD = "minecraft:bread";
+    public static final int MAX_PHYSICAL_RECIPIENTS = ProvisionServingStation.MAX_BATCH_LIMIT;
     private SettlementProvisionProcess() { }
 
     public static ScheduledAction review(SubjectId settlementId, int ordinal, long dueAt) {
@@ -45,7 +45,8 @@ public final class SettlementProvisionProcess {
         List<SubjectId> recipients = recipients(state, settlement.id(), nextOrdinal);
         SubjectId depot = FrontierWorldState.depotId(settlement.id());
         SettlementProvision provision = SettlementProvision.started(settlement.id(), nextOrdinal, action.dueAt().ticks(), recipients.size(), recipients,
-                ReferenceContainerCustody.blocksCanonicalUse(state, depot) ? List.of() : allocations(state, settlement.id(), recipients, nextOrdinal));
+                ReferenceContainerCustody.blocksCanonicalUse(state, depot) ? List.of() : allocations(state, settlement.id(), recipients, nextOrdinal),
+                servingStation(state.bootstrap(), settlement));
         events.add(new ProposedEvent(settlement.id(), new SettlementProvisionStarted(provision)));
         if (provision.status() == SettlementProvisionStatus.IN_PROGRESS) events.add(schedule(progress(provision, action.dueAt().ticks() + 1L)));
         return List.copyOf(events);
@@ -61,22 +62,11 @@ public final class SettlementProvisionProcess {
         return Math.addExact(Math.multiplyExact(living, 2), pending);
     }
 
-    /**
-     * Population growth may only reserve exact food after this settlement's
-     * current ration outcome is settled.  The provision aggregate remains the
-     * sole authority for that determination and for the food itself.
-     */
-    public static boolean allowsPopulationGrowth(FrontierWorldState state, SubjectId settlementId) {
-        SettlementProvisionStatus status = state.humanPopulation().provision(settlementId).status();
-        return status == SettlementProvisionStatus.IDLE || status == SettlementProvisionStatus.SECURE;
-    }
-
     public static int availableFood(FrontierWorldState state, SubjectId settlementId) {
         SubjectId depot = FrontierWorldState.depotId(settlementId);
         if (ReferenceContainerCustody.blocksCanonicalUse(state, depot)) return 0;
         int exact = state.inventory().items().values().stream().filter(item -> BREAD.equals(item.itemKind()))
                 .filter(item -> item.custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(depot))
-                .filter(item -> !hasUnconfirmedPhysicalCustody(state, item.id()))
                 .mapToInt(ExactItemStack::count).reduce(0, Math::addExact);
         int fungible = state.inventory().fungibleResources().accounts().values().stream()
                 .filter(account -> account.custody() instanceof ResourceCustody.Container container && container.containerId().equals(depot))
@@ -91,7 +81,6 @@ public final class SettlementProvisionProcess {
         int reserve = reserveRequirement(state, settlementId); int available = availableFood(state, settlementId); SubjectId depot = FrontierWorldState.depotId(settlementId);
         return state.inventory().items().values().stream().sorted(Comparator.comparing(ExactItemStack::id)).filter(item -> BREAD.equals(item.itemKind()))
                 .filter(item -> item.custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(depot))
-                .filter(item -> !hasUnconfirmedPhysicalCustody(state, item.id()))
                 .filter(item -> item.count() == 64 && available - item.count() >= reserve).findFirst();
     }
 
@@ -137,30 +126,37 @@ public final class SettlementProvisionProcess {
             events.add(new ProposedEvent(provision.settlementId(), new SettlementProvisionConsumed(provision.settlementId(), item.id(), allocation.count())));
             if (provision.nextAllocation() + 1 < provision.allocations().size()) {
                 events.add(schedule(progressAfter(provision, action.dueAt().ticks() + 1L)));
-            } else {
-                events.add(schedule(StrategicObjectiveProcess.provisionReconsideration(provision, action.dueAt().ticks() + 1L)));
             }
             return List.copyOf(events);
         }
         if (surface.status() != ContainerSurfaceStatus.ACTIVE) {
             return List.of(new ProposedEvent(provision.settlementId(), TerminalDiagnosticProducer.provisionConflict(provision.settlementId())));
         }
-        PhysicalIntent intent = intent(state.bootstrap(), provision, allocation);
+        PhysicalIntent intent = intent(state, provision, allocation);
         return List.of(new ProposedEvent(provision.settlementId(), new PhysicalIntentPrepared(intent)));
     }
 
     public static List<ProposedEvent> planTransition(FrontierWorldState state, PhysicalIntent intent, PhysicalIntentTransition transition, long now) {
         SettlementProvision provision = provisionForIntent(state, intent);
         List<ProposedEvent> events = new ArrayList<>(); events.add(new ProposedEvent(provision.settlementId(), transition));
-        if (transition.status() == PhysicalIntentStatus.CONFIRMED && provision.nextAllocation() + 1 < provision.allocations().size()) {
-            events.add(schedule(progressAfter(provision, now + 1L)));
-        }
-        if (transition.status() == PhysicalIntentStatus.CONFIRMED && provision.nextAllocation() + 1 == provision.allocations().size()) {
-            events.add(schedule(StrategicObjectiveProcess.provisionReconsideration(provision, now + 1L)));
-        }
+        // Source issue and consumption are deliberately distinct durable boundaries.  A confirmed
+        // issue retains the exact actor-held batch until the matching class-F serving scene
+        // observes its named recipients at the retained station.
         if (transition.status() == PhysicalIntentStatus.UNKNOWN_AFTER_RESTART) {
             events.add(new ProposedEvent(provision.settlementId(), TerminalDiagnosticProducer.provisionConflict(provision.settlementId())));
         }
+        return List.copyOf(events);
+    }
+
+    /** HOT serving observation; it may advance only the issued batch currently retained by the population owner. */
+    public static List<ProposedEvent> planObservedConsumption(FrontierWorldState state, SettlementProvisionConsumed consumed, long now) {
+        SettlementProvision provision = state.humanPopulation().provision(consumed.settlementId());
+        SettlementRationAllocation allocation = provision.currentOrActiveAllocation();
+        if (!consumed.itemId().equals(allocation.issuedItemId()) || consumed.count() != allocation.count()) {
+            throw new IllegalArgumentException("serving observation does not match current issued provision batch");
+        }
+        List<ProposedEvent> events = new ArrayList<>(); events.add(new ProposedEvent(provision.settlementId(), consumed));
+        if (provision.nextAllocation() + 1 < provision.allocations().size()) events.add(schedule(progressAfter(provision, now + 1L)));
         return List.copyOf(events);
     }
 
@@ -182,14 +178,15 @@ public final class SettlementProvisionProcess {
                 || legacy.nextAllocation() != 0 || legacy.status() == SettlementProvisionStatus.CONFLICT) {
             throw new IllegalArgumentException("legacy provision event cannot be losslessly upgraded");
         }
-        List<SettlementRationAllocation> allocations = new ArrayList<>(); int nextRecipient = 0;
+        List<SettlementRationAllocation> allocations = new ArrayList<>(); int nextRecipient = 0; int ordinal = 0;
         for (LegacySettlementProvisionStarted.LegacyAllocation allocation : legacy.allocations()) {
             int end = Math.addExact(nextRecipient, allocation.count());
             if (end > recipients.size()) throw new IllegalArgumentException("legacy provision allocation exceeds current recipients");
-            allocations.add(new SettlementRationAllocation(allocation.itemId(), recipients.subList(nextRecipient, end))); nextRecipient = end;
+            allocations.add(SettlementRationAllocation.exact(rationAllocationId(legacy.settlementId(), legacy.cycleOrdinal(), ordinal++), allocation.itemId(), recipients.subList(nextRecipient, end))); nextRecipient = end;
         }
+        Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), legacy.settlementId());
         SettlementProvision upgraded = SettlementProvision.started(legacy.settlementId(), legacy.cycleOrdinal(), legacy.startedAtTick(), legacy.requiredRations(),
-                recipients, allocations);
+                recipients, allocations, servingStation(state.bootstrap(), settlement));
         if (upgraded.status() != legacy.status()) throw new IllegalArgumentException("legacy provision terminal status cannot be losslessly upgraded");
         return reduceStarted(state, subject, new SettlementProvisionStarted(upgraded));
     }
@@ -234,9 +231,23 @@ public final class SettlementProvisionProcess {
     private static FrontierWorldState consume(FrontierWorldState state, SettlementProvision provision, SubjectId itemId, int count, boolean physical) {
         SettlementRationAllocation allocation = provision.currentOrActiveAllocation();
         ExactItemStack item = state.inventory().items().get(itemId); SubjectId depot = FrontierWorldState.depotId(provision.settlementId());
-        if (allocation.fungible() || !allocation.itemId().equals(itemId) || allocation.count() != count || item == null || !BREAD.equals(item.itemKind()) || item.count() < count
-                || !(item.custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(depot)) {
+        boolean issued = !allocation.fungible() && allocation.issuedItemId().equals(itemId);
+        if (allocation.fungible() || allocation.count() != count || item == null || !BREAD.equals(item.itemKind()) || item.count() < count) {
             throw new IllegalArgumentException("settlement provision consumption does not match its exact food allocation");
+        }
+        if (issued) {
+            PhysicalIntent issue = provision.activeIntentId().map(state.physicalIntents()::get).orElse(null);
+            if (issue == null || issue.kind() != PhysicalIntentKind.PROVISION_SOURCE_ISSUE || issue.status() != PhysicalIntentStatus.CONFIRMED
+                    || !item.custody().equals(new InventoryCustody.Actor(allocation.batchBearerId()))) {
+                throw new IllegalArgumentException("recipient receipt lacks a confirmed exact source issue batch");
+            }
+            HumanPopulation population = feedCurrentAllocation(state.humanPopulation(), provision);
+            if (provision.nextAllocation() + 1 == provision.allocations().size()) population = resolveUnserved(population, provision, provision.nextAllocation() + 1);
+            return state.withInventory(state.inventory().consume(itemId, count))
+                    .withHumanPopulation(population.withProvision(provision.consumeCurrent(itemId, count)));
+        }
+        if (!allocation.itemId().equals(itemId) || !(item.custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(depot)) {
+            throw new IllegalArgumentException("settlement provision consumption does not match its depot source allocation");
         }
         ContainerSurfaceStatus surface = state.inventory().surfaces().get(depot).status();
         if (ReferenceContainerCustody.blocksCanonicalUse(state, depot)) throw new IllegalArgumentException("settlement provision cannot use conflicted depot evidence");
@@ -251,53 +262,56 @@ public final class SettlementProvisionProcess {
     }
 
     private static SettlementProvision provisionForIntent(FrontierWorldState state, PhysicalIntent intent) {
-        if (intent.kind() != PhysicalIntentKind.EXACT_ITEM_CONSUMPTION) throw new IllegalArgumentException("not a settlement provision intent");
+        if (intent.kind() != PhysicalIntentKind.PROVISION_SOURCE_ISSUE) throw new IllegalArgumentException("not a settlement provision source issue");
         SettlementProvision provision = state.humanPopulation().provision(intent.causeSubjectId());
         if (provision.activeIntentId().filter(intent.id()::equals).isEmpty()) throw new IllegalArgumentException("exact consumption has no active settlement provision");
         SettlementRationAllocation allocation = provision.currentOrActiveAllocation();
-        if (!intent.roles().equals(PhysicalIntentRoleBinding.settlementProvisionConsumption(provision.settlementId(), allocation.itemId()))) throw new IllegalArgumentException("settlement provision intent names a foreign allocation");
+        if (!intent.roles().equals(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding.provisionSourceIssue(
+                provision.settlementId(), allocation.allocationId(), allocation.itemId(), allocation.batchBearerId()))) {
+            throw new IllegalArgumentException("settlement provision source issue names a foreign allocation");
+        }
         return provision;
     }
 
     private static SettlementProvision provisionForPreparedIntent(FrontierWorldState state, PhysicalIntent intent) {
-        if (intent.kind() != PhysicalIntentKind.EXACT_ITEM_CONSUMPTION) throw new IllegalArgumentException("not a settlement provision intent");
+        if (intent.kind() != PhysicalIntentKind.PROVISION_SOURCE_ISSUE) throw new IllegalArgumentException("not a settlement provision source issue");
         SettlementProvision provision = state.humanPopulation().provision(intent.causeSubjectId());
         if (provision.status() != SettlementProvisionStatus.IN_PROGRESS || provision.activeIntentId().isPresent()) {
             throw new IllegalArgumentException("settlement provision is not ready to prepare an exact consumption");
         }
         SettlementRationAllocation allocation = provision.currentAllocation();
-        if (!intent.id().equals(intent(state.bootstrap(), provision, allocation).id())
-                || !intent.roles().equals(PhysicalIntentRoleBinding.settlementProvisionConsumption(provision.settlementId(), allocation.itemId()))) {
+        if (!intent.id().equals(intent(state, provision, allocation).id())
+                || !intent.roles().equals(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding.provisionSourceIssue(
+                provision.settlementId(), allocation.allocationId(), allocation.itemId(), allocation.batchBearerId()))) {
             throw new IllegalArgumentException("settlement provision prepared intent names a foreign allocation");
         }
         return provision;
     }
 
-    private static PhysicalIntent intent(FrontierBootstrap bootstrap, SettlementProvision provision, SettlementRationAllocation allocation) {
+    private static PhysicalIntent intent(FrontierWorldState state, SettlementProvision provision, SettlementRationAllocation allocation) {
         String suffix = suffix(provision.settlementId()) + "-" + provision.cycleOrdinal() + "-" + provision.nextAllocation();
-        Settlement settlement = FrontierWorldStateSupport.settlement(bootstrap, provision.settlementId());
-        return new PhysicalIntent(new PhysicalIntentId("intent:settlement-provision-" + suffix), PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
-                PhysicalIntentStatus.PREPARED, provision.settlementId(), PhysicalIntentRoleBinding.settlementProvisionConsumption(provision.settlementId(), allocation.itemId()),
-                new FixedPosition(FixedScalar.whole(settlement.anchor().x()), FixedScalar.whole(settlement.anchor().y()), FixedScalar.whole(settlement.anchor().z())),
-                0, PhysicalPostcondition.EXACT_ITEM_CONSUMED_OBSERVED, io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentLifecycleOwner.SETTLEMENT_PROVISION);
+        SubjectId depot = FrontierWorldState.depotId(provision.settlementId()); ContainerSurface source = state.inventory().surfaces().get(depot);
+        // Source issue is anchored at the retained exact depot surface; serving will later use
+        // the separately retained mess station rather than treating this withdrawal as eating.
+        return new PhysicalIntent(new PhysicalIntentId("intent:settlement-provision-source-issue-" + suffix), PhysicalIntentKind.PROVISION_SOURCE_ISSUE,
+                PhysicalIntentStatus.PREPARED, provision.settlementId(), io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding.provisionSourceIssue(provision.settlementId(), allocation.allocationId(), allocation.itemId(), allocation.batchBearerId()),
+                new FixedPosition(FixedScalar.whole(source.position().x()), FixedScalar.whole(source.position().y()), FixedScalar.whole(source.position().z())),
+                0, PhysicalPostcondition.PROVISION_SOURCE_ISSUED_OBSERVED, io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentLifecycleOwner.SETTLEMENT_PROVISION);
     }
 
     private static List<SettlementRationAllocation> allocations(FrontierWorldState state, SubjectId settlementId, List<SubjectId> recipients, int cycleOrdinal) {
-        int nextRecipient = 0; List<SettlementRationAllocation> allocations = new ArrayList<>(); SubjectId depot = FrontierWorldState.depotId(settlementId);
+        int nextRecipient = 0; List<SettlementRationAllocation> allocations = new ArrayList<>(); SubjectId depot = FrontierWorldState.depotId(settlementId); int ordinal = 0;
         for (ExactItemStack item : state.inventory().items().values().stream().sorted(Comparator.comparing(ExactItemStack::id)).toList()) {
             if (nextRecipient == recipients.size()) break;
             if (!BREAD.equals(item.itemKind()) || !(item.custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(depot)) continue;
-            // An exact item named by a PREPARED/RUNNING/UNKNOWN physical intent remains in
-            // that intent's custody until its typed receipt resolves it.  Provisioning may use
-            // another current stack or report its own shortage, but it may not consume the
-            // subject underneath an unrelated birth/operation intent and leave global state
-            // structurally invalid on the next COLD schedule turn.
-            if (hasUnconfirmedPhysicalCustody(state, item.id())) continue;
-            int count = Math.min(recipients.size() - nextRecipient, item.count());
-            allocations.add(new SettlementRationAllocation(item.id(), recipients.subList(nextRecipient, nextRecipient + count))); nextRecipient += count;
+            int remainingItem = item.count();
+            while (nextRecipient < recipients.size() && remainingItem > 0) {
+                int count = Math.min(Math.min(recipients.size() - nextRecipient, MAX_PHYSICAL_RECIPIENTS), remainingItem);
+                allocations.add(SettlementRationAllocation.exact(rationAllocationId(settlementId, cycleOrdinal, ordinal++), item.id(), recipients.subList(nextRecipient, nextRecipient + count)));
+                nextRecipient += count; remainingItem -= count;
+            }
         }
         if (nextRecipient == recipients.size()) return List.copyOf(allocations);
-        int ordinal = allocations.size();
         for (CustodyAccount account : state.inventory().fungibleResources().accounts().values().stream().sorted(Comparator.comparing(CustodyAccount::id)).toList()) {
             if (nextRecipient == recipients.size() || !(account.custody() instanceof ResourceCustody.Container container) || !container.containerId().equals(depot)
                     || state.inventory().fungibleResources().bindings().values().stream().anyMatch(binding -> binding.accountId().equals(account.id()))) continue;
@@ -307,7 +321,7 @@ public final class SettlementProvisionProcess {
                 if (!BREAD.equals(lot.itemKind())) continue;
                 int remainingLot = entry.getValue();
                 while (nextRecipient < recipients.size() && remainingLot > 0) {
-                    int count = Math.min(Math.min(recipients.size() - nextRecipient, 64), remainingLot);
+                    int count = Math.min(Math.min(recipients.size() - nextRecipient, MAX_PHYSICAL_RECIPIENTS), remainingLot);
                     SubjectId claim = rationClaimId(settlementId, cycleOrdinal, ordinal++);
                     allocations.add(SettlementRationAllocation.fungible(lot.id(), account.id(), claim,
                             recipients.subList(nextRecipient, nextRecipient + count)));
@@ -316,12 +330,6 @@ public final class SettlementProvisionProcess {
             }
         }
         return List.copyOf(allocations);
-    }
-
-    private static boolean hasUnconfirmedPhysicalCustody(FrontierWorldState state, SubjectId itemId) {
-        return state.physicalIntents().values().stream()
-                .anyMatch(intent -> intent.status() != PhysicalIntentStatus.CONFIRMED && intent.kind() == PhysicalIntentKind.EXACT_ITEM_CONSUMPTION
-                        && intent.roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.ITEM).equals(itemId));
     }
 
     private static List<ProposedEvent> planFungibleProgress(FrontierWorldState state, ScheduledAction action, SettlementProvision provision,
@@ -338,11 +346,7 @@ public final class SettlementProvisionProcess {
         }
         List<ProposedEvent> events = new ArrayList<>();
         events.add(new ProposedEvent(provision.settlementId(), new SettlementProvisionConsumed(provision.settlementId(), allocation.itemId(), allocation.count(), true)));
-        if (provision.nextAllocation() + 1 < provision.allocations().size()) {
-            events.add(schedule(progressAfter(provision, action.dueAt().ticks() + 1L)));
-        } else {
-            events.add(schedule(StrategicObjectiveProcess.provisionReconsideration(provision, action.dueAt().ticks() + 1L)));
-        }
+        if (provision.nextAllocation() + 1 < provision.allocations().size()) events.add(schedule(progressAfter(provision, action.dueAt().ticks() + 1L)));
         return List.copyOf(events);
     }
 
@@ -381,6 +385,15 @@ public final class SettlementProvisionProcess {
     private static SubjectId rationClaimId(SubjectId settlementId, int cycle, int ordinal) {
         return new SubjectId("claim:provision-" + suffix(settlementId) + "-" + cycle + "-" + ordinal);
     }
+    private static SubjectId rationAllocationId(SubjectId settlementId, int cycle, int ordinal) {
+        return new SubjectId("allocation:provision-" + suffix(settlementId) + "-" + cycle + "-" + ordinal);
+    }
+
+    private static ProvisionServingStation servingStation(FrontierBootstrap bootstrap, Settlement settlement) {
+        SettlementStructure facility = settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.HALL)
+                .findFirst().orElseThrow(() -> new IllegalArgumentException("settlement provision has no semantic mess facility"));
+        return new ProvisionServingStation(facility.id(), facility.anchor(), MAX_PHYSICAL_RECIPIENTS);
+    }
 
     /** Rotating exact order keeps a persistent shortage from always selecting lexicographically first residents. */
     private static List<SubjectId> recipients(FrontierWorldState state, SubjectId settlementId, int cycleOrdinal) {
@@ -412,15 +425,16 @@ public final class SettlementProvisionProcess {
     }
 
     private static ScheduledAction progress(SettlementProvision provision, long dueAt) {
-        return new ScheduledAction(new ScheduleId("schedule:settlement-provision-progress-" + suffix(provision.settlementId()) + "-" + provision.cycleOrdinal() + "-" + provision.nextAllocation()),
-                new SimInstant(dueAt), 0, provision.settlementId(), "frontier.settlement.provision.progress", 1);
+        return progress(provision.settlementId(), provision.cycleOrdinal(), provision.nextAllocation(), dueAt);
     }
 
     private static ScheduledAction progressAfter(SettlementProvision provision, long dueAt) {
-        SettlementProvision next = new SettlementProvision(provision.settlementId(), provision.cycleOrdinal(), provision.startedAtTick(), provision.requiredRations(),
-                provision.fulfilledRations(), provision.recipientIds(), provision.allocations(), provision.nextAllocation() + 1, SettlementProvisionStatus.IN_PROGRESS,
-                java.util.Optional.empty());
-        return progress(next, dueAt);
+        return progress(provision.settlementId(), provision.cycleOrdinal(), Math.addExact(provision.nextAllocation(), 1), dueAt);
+    }
+
+    private static ScheduledAction progress(SubjectId settlementId, int cycleOrdinal, int allocationOrdinal, long dueAt) {
+        return new ScheduledAction(new ScheduleId("schedule:settlement-provision-progress-" + suffix(settlementId) + "-" + cycleOrdinal + "-" + allocationOrdinal),
+                new SimInstant(dueAt), 0, settlementId, "frontier.settlement.provision.progress", 1);
     }
 
     private static ProposedEvent schedule(ScheduledAction action) { return new ProposedEvent(action.subject(), new ScheduleEffect.Created(action)); }

@@ -3,9 +3,11 @@ package io.farfrontier.palemirror.frontier.v3.persistence;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import io.farfrontier.palemirror.frontier.v3.model.EngineeringWorkSceneCause;
+import io.farfrontier.palemirror.frontier.v3.model.HouseholdBirthSceneCause;
 import io.farfrontier.palemirror.frontier.v3.model.LogisticsSceneCause;
 import io.farfrontier.palemirror.frontier.v3.model.MedicalTreatmentSceneCause;
 import io.farfrontier.palemirror.frontier.v3.model.ProductionWorkSceneCause;
+import io.farfrontier.palemirror.frontier.v3.model.ProvisionServingSceneCause;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestSceneCause;
 import io.farfrontier.palemirror.frontier.v3.model.RoutePatrolSceneCause;
 import io.farfrontier.palemirror.frontier.v3.model.SceneCause;
@@ -40,6 +42,8 @@ final class SceneCauseStateCodec {
         if (cause instanceof ProductionWorkSceneCause production) { output.writeByte(5); FrontierWorldStateCodec.writeString(output, production.jobId().value()); return; }
         if (cause instanceof SettlementServiceWorkSceneCause service) { output.writeByte(6); FrontierWorldStateCodec.writeString(output, service.workId().value()); return; }
         if (cause instanceof RoutePatrolSceneCause patrol) { output.writeByte(7); FrontierWorldStateCodec.writeString(output, patrol.taskId().value()); return; }
+        if (cause instanceof HouseholdBirthSceneCause birth) { output.writeByte(8); FrontierWorldStateCodec.writeString(output, birth.jobId().value()); return; }
+        if (cause instanceof ProvisionServingSceneCause provision) { output.writeByte(9); FrontierWorldStateCodec.writeString(output, provision.settlementId().value()); FrontierWorldStateCodec.writeString(output, provision.allocationId().value()); return; }
         throw new IllegalArgumentException("unknown scene cause: " + cause.getClass().getName());
     }
 
@@ -54,6 +58,8 @@ final class SceneCauseStateCodec {
             case 5 -> new ProductionWorkSceneCause(new SubjectId(FrontierWorldStateCodec.readString(input)));
             case 6 -> new SettlementServiceWorkSceneCause(new SubjectId(FrontierWorldStateCodec.readString(input)));
             case 7 -> new RoutePatrolSceneCause(new SubjectId(FrontierWorldStateCodec.readString(input)));
+            case 8 -> new HouseholdBirthSceneCause(new SubjectId(FrontierWorldStateCodec.readString(input)));
+            case 9 -> new ProvisionServingSceneCause(new SubjectId(FrontierWorldStateCodec.readString(input)), new SubjectId(FrontierWorldStateCodec.readString(input)));
             default -> throw new IllegalArgumentException("unknown scene cause kind");
         };
     }

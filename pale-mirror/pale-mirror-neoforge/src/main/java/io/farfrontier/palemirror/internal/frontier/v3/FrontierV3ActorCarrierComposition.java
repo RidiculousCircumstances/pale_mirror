@@ -44,6 +44,8 @@ final class FrontierV3ActorCarrierComposition {
         SETTLEMENT_ASSAULT(FrontierV3SettlementAssaultSceneExecutor.class, Role.ADOPTER),
         ENGINEERING_WORK(FrontierV3EngineeringWorkSceneExecutor.class, Role.ADOPTER),
         MEDICAL_TREATMENT(FrontierV3MedicalTreatmentSceneExecutor.class, Role.ADOPTER),
+        PROVISION_SERVING(FrontierV3ProvisionServingSceneExecutor.class, Role.ADOPTER),
+        HOUSEHOLD_BIRTH(FrontierV3HouseholdBirthSceneExecutor.class, Role.ADOPTER),
         ROUTE_PATROL(FrontierV3RoutePatrolSceneExecutor.class, Role.ADOPTER);
         private final Class<?> boundaryType;
         private final Role role;

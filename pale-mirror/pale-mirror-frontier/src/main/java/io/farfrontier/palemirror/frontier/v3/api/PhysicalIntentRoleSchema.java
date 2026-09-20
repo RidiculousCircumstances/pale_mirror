@@ -29,7 +29,7 @@ public enum PhysicalIntentRoleSchema {
             PhysicalIntentSubjectRole.ATTACKER, PhysicalIntentSubjectRole.TARGET),
     HIVE_GROWTH_CONSUMPTION(9, PhysicalIntentLifecycleOwner.HIVE_GROWTH, PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
             PhysicalIntentSubjectRole.HIVE_GROWTH_JOB, PhysicalIntentSubjectRole.ITEM),
-    POPULATION_BIRTH_CONSUMPTION(10, PhysicalIntentLifecycleOwner.POPULATION_MIGRATION, PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
+    POPULATION_BIRTH_CONSUMPTION(10, PhysicalIntentLifecycleOwner.POPULATION_BIRTH, PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
             PhysicalIntentSubjectRole.POPULATION_BIRTH_JOB, PhysicalIntentSubjectRole.ITEM),
     MEDICAL_TREATMENT_CONSUMPTION(11, PhysicalIntentLifecycleOwner.MEDICAL_TREATMENT, PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
             PhysicalIntentSubjectRole.MEDICAL_TREATMENT_OPERATION, PhysicalIntentSubjectRole.ITEM),
@@ -62,7 +62,10 @@ public enum PhysicalIntentRoleSchema {
     ROUTE_MAINTENANCE_LOADING(25, PhysicalIntentLifecycleOwner.ENGINEERING_WORKSITE, PhysicalIntentKind.ROUTE_MAINTENANCE_MATERIAL_LOADING,
             PhysicalIntentSubjectRole.ROUTE, PhysicalIntentSubjectRole.ROUTE_MAINTENANCE, PhysicalIntentSubjectRole.CARGO, PhysicalIntentSubjectRole.CARGO_ITEM, PhysicalIntentSubjectRole.SOURCE_ITEM),
     SERVICE_INPUT_ISSUE(26, PhysicalIntentLifecycleOwner.SETTLEMENT_SERVICE_WORK, PhysicalIntentKind.SETTLEMENT_SERVICE_INPUT_ISSUE,
-            PhysicalIntentSubjectRole.SETTLEMENT_SERVICE_WORK, PhysicalIntentSubjectRole.WORKER, PhysicalIntentSubjectRole.INPUT_ITEM);
+            PhysicalIntentSubjectRole.SETTLEMENT_SERVICE_WORK, PhysicalIntentSubjectRole.WORKER, PhysicalIntentSubjectRole.INPUT_ITEM),
+    PROVISION_SOURCE_ISSUE(27, PhysicalIntentLifecycleOwner.SETTLEMENT_PROVISION, PhysicalIntentKind.PROVISION_SOURCE_ISSUE,
+            PhysicalIntentSubjectRole.SETTLEMENT_PROVISION, PhysicalIntentSubjectRole.PROVISION_ALLOCATION,
+            PhysicalIntentSubjectRole.SOURCE_ITEM, PhysicalIntentSubjectRole.PROVISION_RECIPIENT);
 
     private final int wireTag;
     private final PhysicalIntentLifecycleOwner owner;

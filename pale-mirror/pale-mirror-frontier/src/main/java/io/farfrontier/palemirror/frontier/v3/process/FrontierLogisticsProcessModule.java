@@ -206,9 +206,19 @@ final class FrontierLogisticsProcessModule implements FrontierWorldProcessModule
             return new CommandPlan.Accepted(List.of(new ProposedEvent(operation.settlementId(), started)));
         }
         if (command.payload() instanceof SceneLeasePrepared prepared) {
+            if (FrontierSceneBehaviors.isProvisionServing(prepared.lease())) {
+                try { return new CommandPlan.Accepted(List.of(new ProposedEvent(FrontierProvisionServingSceneSupport.owner(state,
+                        FrontierSceneBehaviors.provisionServing(prepared.lease())), prepared))); }
+                catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
+            }
             RouteOperation operation = state.operations().get(FrontierSceneBehaviors.logistics(prepared.lease()).operationId());
             if (operation == null) return FrontierWorldCommandPlanner.rejected("scene lease has no owning operation");
             return new CommandPlan.Accepted(List.of(new ProposedEvent(operation.settlementId(), prepared)));
+        }
+        if (command.payload() instanceof ProvisionServingSceneLeasePrepared prepared) {
+            try { return new CommandPlan.Accepted(List.of(new ProposedEvent(FrontierProvisionServingSceneSupport.owner(state,
+                    FrontierSceneBehaviors.provisionServing(prepared.lease())), prepared))); }
+            catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof SettlementAssaultSceneLeasePrepared prepared) {
             try { return new CommandPlan.Accepted(List.of(new ProposedEvent(FrontierSettlementAssaultSceneSupport.owner(state, prepared.lease()), prepared))); }
@@ -261,6 +271,7 @@ final class FrontierLogisticsProcessModule implements FrontierWorldProcessModule
             case OperationTravelSegmentCompleted completed -> reduceTravelSegmentCompleted(state, event.subject(), completed);
             case OperationColdSuspended suspended -> reduceColdSuspended(state, event.subject(), suspended);
             case SceneLeasePrepared prepared -> reduceScenePrepared(state, event.subject(), event, prepared);
+            case ProvisionServingSceneLeasePrepared prepared -> reduceProvisionPrepared(state, event.subject(), event, prepared);
             case SceneLeaseHandoff handoff -> reduceSceneHandoff(state, event.subject(), event, handoff);
             case SettlementAssaultSceneLeasePrepared prepared -> reduceAssaultPrepared(state, event.subject(), event, prepared);
             case SettlementAssaultSceneLeaseHandoff handoff -> reduceAssaultHandoff(state, event.subject(), event, handoff);
@@ -415,9 +426,24 @@ final class FrontierLogisticsProcessModule implements FrontierWorldProcessModule
 
     private static FrontierWorldState reduceScenePrepared(FrontierWorldState state, SubjectId subject, FrontierEvent event, SceneLeasePrepared prepared) {
         SceneLease lease = prepared.lease();
+        if (FrontierSceneBehaviors.isProvisionServing(lease)) {
+            if (!subject.equals(FrontierProvisionServingSceneSupport.owner(state, FrontierSceneBehaviors.provisionServing(lease)))
+                    || !lease.handoffInstant().equals(event.instant())) throw new IllegalArgumentException("provision scene lease does not match its retained serving batch");
+            return state.prepareSceneLease(lease);
+        }
         RouteOperation operation = state.operations().get(FrontierSceneBehaviors.logistics(lease).operationId());
         if (operation == null || !subject.equals(operation.settlementId()) || !lease.handoffInstant().equals(event.instant())) {
             throw new IllegalArgumentException("scene lease does not match its current operation hand-off");
+        }
+        return state.prepareSceneLease(lease);
+    }
+
+    private static FrontierWorldState reduceProvisionPrepared(FrontierWorldState state, SubjectId subject, FrontierEvent event,
+                                                              ProvisionServingSceneLeasePrepared prepared) {
+        SceneLease lease = prepared.lease();
+        if (!subject.equals(FrontierProvisionServingSceneSupport.owner(state, FrontierSceneBehaviors.provisionServing(lease)))
+                || !lease.handoffInstant().equals(event.instant())) {
+            throw new IllegalArgumentException("provision scene lease does not match its retained serving batch");
         }
         return state.prepareSceneLease(lease);
     }

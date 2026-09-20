@@ -6,7 +6,6 @@ import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinit
 import io.farfrontier.palemirror.frontier.v3.api.FixedPosition;
 import io.farfrontier.palemirror.frontier.v3.api.FixedScalar;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent;
-import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus;
@@ -104,7 +103,13 @@ public final class FrontierV3FixtureCatalog {
     public static List<Profile> profiles() { return List.copyOf(PROFILES.values()); }
 
     public static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> uncontestedSupplyConfiguration(WorldId worldId, long seed) {
-        return withReserve(FrontierWorldRuntimeDefinition.configuration(worldId, seed, false), false);
+        FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> base = FrontierWorldRuntimeDefinition.configuration(worldId, seed, false);
+        // This fixture establishes one isolated cargo vertical.  Population lifecycle scenarios
+        // use their own explicit schedules; allowing autonomous births here would make a supply
+        // oracle depend on unrelated household cadence rather than on the retained cargo chain.
+        List<ScheduledAction> cargoOnly = base.initialSchedules().stream()
+                .filter(action -> !action.kind().startsWith("frontier.population.birth.")).toList();
+        return withReserve(configured(base.worldId(), base.initialState(), base.initialInstant(), cargoOnly, false), false);
     }
 
     public static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> autonomousSupplyInterceptionConfiguration(WorldId worldId, long seed) {
@@ -185,11 +190,21 @@ public final class FrontierV3FixtureCatalog {
                 .map(ResidentProfile::id).sorted().toList();
         HumanPopulation population = state.humanPopulation();
         for (SubjectId recipient : recipients) population = population.resolveNutrition(recipient, 1, false);
+        SettlementStructure hall = settlement.structures().stream().filter(structure -> structure.kind() == StructureKind.HALL).findFirst().orElseThrow();
+        List<SettlementRationAllocation> allocations = new ArrayList<>();
+        for (int offset = 0, ordinal = 0; offset < recipients.size(); offset += ProvisionServingStation.MAX_BATCH_LIMIT, ordinal++) {
+            int end = Math.min(recipients.size(), offset + ProvisionServingStation.MAX_BATCH_LIMIT);
+            allocations.add(SettlementRationAllocation.exact(new SubjectId("allocation:provision-fixture-" + ordinal), bread, recipients.subList(offset, end)));
+        }
+        SettlementRationAllocation allocation = allocations.getFirst();
         SettlementProvision provision = SettlementProvision.started(settlement.id(), 2, 0L, rations, recipients,
-                List.of(new SettlementRationAllocation(bread, recipients)));
-        PhysicalIntent intent = new PhysicalIntent(new PhysicalIntentId("intent:settlement-provision-1-2-0"), PhysicalIntentKind.EXACT_ITEM_CONSUMPTION,
-                PhysicalIntentStatus.PREPARED, settlement.id(), PhysicalIntentRoleBinding.settlementProvisionConsumption(settlement.id(), bread), new FixedPosition(FixedScalar.whole(settlement.anchor().x()),
-                FixedScalar.whole(settlement.anchor().y()), FixedScalar.whole(settlement.anchor().z())), 0, PhysicalPostcondition.EXACT_ITEM_CONSUMED_OBSERVED,
+                allocations,
+                new ProvisionServingStation(hall.id(), hall.anchor(), ProvisionServingStation.MAX_BATCH_LIMIT));
+        PhysicalIntent intent = new PhysicalIntent(new PhysicalIntentId("intent:settlement-provision-source-issue-1-2-0"), PhysicalIntentKind.PROVISION_SOURCE_ISSUE,
+                PhysicalIntentStatus.PREPARED, settlement.id(), io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleBinding
+                .provisionSourceIssue(settlement.id(), allocation.allocationId(), bread, allocation.batchBearerId()),
+                new FixedPosition(FixedScalar.whole(state.inventory().surfaces().get(depot).position().x()), FixedScalar.whole(state.inventory().surfaces().get(depot).position().y()),
+                FixedScalar.whole(state.inventory().surfaces().get(depot).position().z())), 0, PhysicalPostcondition.PROVISION_SOURCE_ISSUED_OBSERVED,
                 io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentLifecycleOwner.SETTLEMENT_PROVISION);
         state = state.withInventory(state.inventory().store(stack)).withHumanPopulation(population.withProvision(provision.beginPhysical(intent.id())))
                 .preparePhysicalIntent(intent);
