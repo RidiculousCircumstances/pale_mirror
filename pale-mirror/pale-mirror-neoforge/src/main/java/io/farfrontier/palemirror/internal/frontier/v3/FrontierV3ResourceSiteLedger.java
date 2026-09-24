@@ -20,7 +20,7 @@ import java.util.Map;
 /** Durable ownership boundary for the twelve fixed v3 farm sites, never a block template. */
 final class FrontierV3ResourceSiteLedger extends SavedData {
     private static final String NAME = "pale_mirror_frontier_v3_resource_sites";
-    private static final int FORMAT = 6;
+    private static final int FORMAT = 7;
     static final int MAX_SITES = 12;
     private final Map<SubjectId, Claim> claims;
     /** First blocked native crop attempt is a diagnostic fact, not part of facility ownership. */
@@ -87,7 +87,7 @@ final class FrontierV3ResourceSiteLedger extends SavedData {
     /**
      * Re-establishes only the durable terminal predecessor shape of an exact composed
      * successor.  Its following projection retains this stage-seven/64-slot origin, so an
-     * interruption cannot reinterpret irrigated farmland and AIR crops as a neutral field.
+     * interruption cannot reinterpret irrigated farmland and replanted crops as a neutral field.
      */
     void reserveComposedTerminalSuccessor(SubjectId siteId, PhysicalIntentId intentId) {
         reserveComposedSuccessor(siteId, intentId, 7, 64);
@@ -152,7 +152,12 @@ final class FrontierV3ResourceSiteLedger extends SavedData {
         Claim prior = required(siteId);
         if (prior.status() != Status.ACTIVE) throw new IllegalStateException("v3 resource site stage is not active");
         if (prior.stage() == stage) return;
-        claims.put(siteId, new Claim(prior.intentId(), prior.status(), stage, stage == 7 ? prior.harvestedCropSlots() : 0, prior.projection())); setDirty();
+        Claim next = new Claim(prior.intentId(), prior.status(), stage, stage == 7 ? prior.harvestedCropSlots() : 0, prior.projection());
+        // The validated projector has completed regrowth into a new nonmature
+        // surface. Its predecessor's receipt must not fence the next harvest.
+        // Mature-to-mature restoration retires it separately in restoreOne().
+        if (prior.stage() == 7 && stage < 7) harvestReceipts.remove(siteId);
+        claims.put(siteId, next); setDirty();
     }
     void harvestOne(SubjectId siteId, int completedCropSlots) {
         Claim prior = required(siteId);
@@ -185,7 +190,8 @@ final class FrontierV3ResourceSiteLedger extends SavedData {
     }
 
     static FrontierV3ResourceSiteLedger load(CompoundTag tag, HolderLookup.Provider registries) {
-        int format = tag.getInt("format"); if (format != 3 && format != 4 && format != 5 && format != FORMAT) throw new IllegalStateException("incompatible v3 resource site ledger");
+        int format = tag.getInt("format");
+        if (format != FORMAT) throw new IllegalStateException("incompatible v3 resource site ledger: format " + format + "; fresh current-schema world required");
         ListTag values = tag.getList("claims", Tag.TAG_COMPOUND);
         if (values.size() > MAX_SITES) throw new IllegalStateException("v3 resource site claim limit exceeded");
         Map<SubjectId, Claim> claims = new LinkedHashMap<>();

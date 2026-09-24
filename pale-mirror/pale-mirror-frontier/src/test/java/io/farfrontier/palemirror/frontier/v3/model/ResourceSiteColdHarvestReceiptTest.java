@@ -65,9 +65,13 @@ class ResourceSiteColdHarvestReceiptTest {
                 ResourceSiteHarvestProcess.planColdProgress(terminal, pending.action()).stream().map(ProposedEvent::payload).toList(),
                 "a recovery tail is consumable only through the retained resolved terminal lineage");
         ScheduledAction unknown = new ScheduledAction(new io.farfrontier.palemirror.frontier.v3.api.ScheduleId("schedule:resource-site-harvest-cold-progress-site-harvest-forged"),
-                pending.action().dueAt(), 0, new SubjectId("job:site-harvest-forged"), ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, 1);
+                pending.action().dueAt(), 0, new SubjectId("site:forged"), ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, 1);
         assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestProcess.planColdProgress(terminal, unknown),
                 "an unclassified durable action must not be silently consumed as a late materialization tail");
+        ScheduledAction wrongOwner = new ScheduledAction(pending.action().id(), pending.action().dueAt(), 0,
+                new SubjectId("site:forged"), ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, 1);
+        assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestProcess.planColdProgress(terminal, wrongOwner),
+                "the correct retired job ID cannot borrow another site's terminal lineage");
 
         FrontierWorldState renewed = terminal;
         for (int stage = 0; stage < ResourceSiteLifecycle.MATURE_STAGE; stage++) {

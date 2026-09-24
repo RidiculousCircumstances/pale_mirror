@@ -132,8 +132,10 @@ class ResourceSiteHarvestTraversalTest extends ResourceSiteHarvestProcessTest {
                 state.actorLocations().get(farmer).body(),
                 new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId("intent:site-harvest-1-wheat-field-1"),
                 new InventoryCustody.ContainerSlot(new SubjectId("container:1-depot"), 0), true, Optional.empty(), Optional.empty());
+        ResourceFieldCycle readyCycle = state.resourceSites().cycle(site);
         state = state.withResourceSites(state.resourceSites().replace(new ResourceSiteLifecycle(site, ResourceSitePhase.READY, 2L,
-                ResourceSiteLifecycle.MATURE_STAGE, Optional.empty(), Optional.empty(), Optional.of(lineage))));
+                ResourceSiteLifecycle.MATURE_STAGE, Optional.empty(), Optional.empty(), Optional.of(lineage)),
+                ResourceFieldCycle.restore(site, readyCycle.layout(), 2L, readyCycle.cellStates())));
         FrontierWorldState tasked = harvestTask(state, site, 22_000L); StrategicTask task = onlyHarvestTask(tasked);
         BodyPosition body = tasked.actorLocations().get(farmer).body();
         AmbientActorLease lease = AmbientActorProcess.nextLease(tasked, farmer, new SimInstant(22_050L));
@@ -225,12 +227,39 @@ class ResourceSiteHarvestTraversalTest extends ResourceSiteHarvestProcessTest {
         assertTrue(ResourceSiteHarvestProcess.irreversibleCropEffectsAdmitted(),
                 "the current physical-effect owner must admit observed HOT crop work");
         HotHarvest hot = hotHarvestAfterColdSteps(0);
+        ScheduledAction action = ResourceSiteHarvestProcess.coldProgress(hot.job(), 22_301L);
         CommandId commandId = new CommandId("command:site-harvest-f0v2-gate");
         FrontierCommand command = new FrontierCommand(1, commandId, hot.state().bootstrap().worldId(), new Revision(1L),
                 new SimInstant(22_302L), FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR, CauseChain.root(commandId),
-                new ResourceSiteHarvestProgressed(hot.job().id(), 1));
+                new ResourceSiteHarvestProgressed(hot.job().id(), 1,
+                        hot.state().resourceSites().cycle(hot.job().siteId()).layout().revision(),
+                        hot.state().resourceSites().cycle(hot.job().siteId()).layout().cells().getFirst().id(),
+                        ResourceFieldCycle.WorkOutcome.HARVESTED, action.id(), action.dueAt().ticks()));
         assertTrue(FrontierWorldProcessCatalog.planCommand("resource-sites", hot.state(), command) instanceof CommandPlan.Rejected,
                 "a forged crop observation must fail before event/WAL admission without its exact HOT field scene");
+    }
+
+    @Test
+    void hotCropReceiptMustCarryTheExactBoundContinuationIdentityAndDueInstant() {
+        HotHarvest hot = hotHarvestAfterColdSteps(0);
+        ScheduledAction action = ResourceSiteHarvestProcess.coldProgress(hot.job(), 22_301L);
+        ResourceFieldCycle field = hot.state().resourceSites().cycle(hot.site());
+        for (ResourceSiteHarvestProgressed receipt : List.of(
+                new ResourceSiteHarvestProgressed(hot.job().id(), 1, field.layout().revision(),
+                        field.layout().cells().getFirst().id(), ResourceFieldCycle.WorkOutcome.HARVESTED,
+                        new io.farfrontier.palemirror.frontier.v3.api.ScheduleId("schedule:resource-site-harvest-cold-progress-foreign"), action.dueAt().ticks()),
+                new ResourceSiteHarvestProgressed(hot.job().id(), 1, field.layout().revision(),
+                        field.layout().cells().getFirst().id(), ResourceFieldCycle.WorkOutcome.HARVESTED,
+                        action.id(), action.dueAt().ticks() + 1))) {
+            CommandId id = new CommandId("command:site-harvest-foreign-receipt-" + receipt.coldDueAt());
+            FrontierCommand command = new FrontierCommand(FrontierCommand.SCHEMA_VERSION, id,
+                    hot.state().bootstrap().worldId(), new Revision(1L), new SimInstant(22_302L),
+                    FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR, CauseChain.root(id), receipt,
+                    Optional.of(new EngineScheduleBinding(new Revision(1L), action)));
+            CommandPlan.Rejected rejection = assertInstanceOf(CommandPlan.Rejected.class,
+                    FrontierWorldProcessCatalog.planCommand("resource-sites", hot.state(), command));
+            assertTrue(rejection.rejection().detail().contains("foreign or missing continuation evidence"));
+        }
     }
 
     @Test
@@ -680,16 +709,60 @@ class ResourceSiteHarvestTraversalTest extends ResourceSiteHarvestProcessTest {
     void terminalColdCompositionCancelsItsExactContinuationAndARecoveredObsoleteActionIsConsumed() {
         ColdHarvest cold = coldHarvestAfterSteps(125L, 0);
         ResourceSiteHarvestJob job = cold.job();
-        FrontierWorldState completed = completeHarvestWork(cold.state(), cold.site(), job);
+        FrontierWorldState completed = cold.state();
+        ScheduledAction action = ResourceSiteHarvestProcess.coldProgress(job, 22_201L);
+        for (int step = 0; step < 256 && completed.resourceSites().site(cold.site()).phase() == ResourceSitePhase.HARVESTING; step++) {
+            for (io.farfrontier.palemirror.frontier.v3.api.ProposedEvent event : ResourceSiteHarvestProcess.planColdProgress(completed, action)) {
+                switch (event.payload()) {
+                    case ResourceSiteHarvestColdTraversalAdvanced advanced -> completed = ResourceSiteHarvestProcess.reduceColdTraversalAdvanced(completed, cold.site(), advanced);
+                    case ResourceSiteHarvestCropPrepared prepared -> completed = ResourceSiteHarvestProcess.reduceCropPrepared(completed, cold.site(), prepared);
+                    case ResourceSiteHarvestProgressed progressed -> completed = ResourceSiteHarvestProcess.reduceProgressed(completed, cold.site(), progressed);
+                    case StrategicTaskTransition transition -> completed = StrategicObjectiveProcess.reduceTaskTransition(completed, new SubjectId("settlement:1"), transition);
+                    case ScheduleEffect.Rescheduled rescheduled -> action = rescheduled.replacement();
+                    case ScheduleEffect.Cancelled ignored -> { }
+                    case ScheduleEffect.Created ignored -> { }
+                    default -> throw new AssertionError("unexpected renewable COLD terminal event: " + event.payload().type());
+                }
+            }
+        }
+        assertEquals(ResourceSitePhase.GROWING, completed.resourceSites().site(cold.site()).phase());
         assertFalse(completed.physicalIntents().containsKey(job.intentId()),
                 "the canonical COLD output fences its old physical intent before the successor lifecycle can replace it");
 
         List<io.farfrontier.palemirror.frontier.v3.api.ProposedEvent> obsolete = ResourceSiteHarvestProcess.planColdProgress(
-                completed,
-                ResourceSiteHarvestProcess.coldProgress(job, 22_201L));
+                completed, action);
         assertEquals(List.of(new ScheduleEffect.Consumed(ResourceSiteHarvestProcess.coldProgress(job, 0L).id())),
                 obsolete.stream().map(io.farfrontier.palemirror.frontier.v3.api.ProposedEvent::payload).toList(),
                 "an obsolete recovered tail must complete deterministically without reopening field work");
+        FrontierWorldState terminal = completed;
+        ScheduledAction wrongDue = ResourceSiteHarvestProcess.coldProgress(job, action.dueAt().ticks() + 1);
+        assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestProcess.planColdProgress(terminal, wrongDue),
+                "the same schedule ID at an unrecorded due instant is not the resolved terminal tail");
+    }
+
+    @Test
+    void finalHotCropKeepsItsContinuationUntilThePhysicalOutputReceiptCancelsIt() {
+        HotHarvest hot = hotHarvestAfterColdSteps(0);
+        FrontierWorldState worked = completeHarvestWorkHot(hot.state(), hot.site(), hot.job(), hot.lease().id());
+        ResourceSiteHarvestJob completedJob = (ResourceSiteHarvestJob) worked.resourceSites().site(hot.site()).activeWork().orElseThrow();
+        FrontierWorldState released = worked.transitionSceneLease(hot.lease().id(), SceneLeaseStatus.DRAINING)
+                .releaseSceneLease(hot.lease().id(), List.of(new SceneMemberPosition(completedJob.workerId(),
+                        worked.actorLocations().get(completedJob.workerId()).body(),
+                        worked.actorLocations().get(completedJob.workerId()).condition().health())));
+        ScheduledAction action = ResourceSiteHarvestProcess.coldProgress(completedJob, 22_301L);
+
+        assertEquals(ResourceSitePhase.HARVESTING, released.resourceSites().site(hot.site()).phase());
+        assertTrue(completedJob.progress().complete());
+        assertTrue(ResourceSiteHarvestProcess.coldProgressHeld(released, action),
+                "a completed HOT cursor waits for the real output receipt, not another crop turn");
+        ScheduledAction foreignKind = new ScheduledAction(action.id(), action.dueAt(), action.priority(),
+                action.subject(), "frontier.resource_site.growth", action.weight());
+        assertFalse(ResourceSiteHarvestProcess.coldProgressHeld(released, foreignKind),
+                "a lookalike action may not hide behind the completed job's physical-receipt hold");
+        assertEquals(List.of(new io.farfrontier.palemirror.frontier.v3.api.ProposedEvent(hot.site(),
+                        new ScheduleEffect.Rescheduled(action.id(), action))),
+                ResourceSiteHarvestProcess.planColdProgress(released, action),
+                "even direct planning cannot return an empty quarantining result or consume the receipt's action");
     }
 
     @Test
@@ -782,6 +855,12 @@ class ResourceSiteHarvestTraversalTest extends ResourceSiteHarvestProcessTest {
         ResourceSiteHarvestHotTraversalAdvanced valid = new ResourceSiteHarvestHotTraversalAdvanced(job.id(), hot.lease().id(),
                 job.workerId(), expected, job.traversalCursor() + 1);
 
+        assertRejectedHotCheckpoint(hot.state(), "foreign-job", new ResourceSiteHarvestHotTraversalAdvanced(
+                new SubjectId("job:site-harvest-foreign"), hot.lease().id(), job.workerId(), expected, job.traversalCursor() + 1));
+        SubjectId foreignSite = hot.state().resourceSites().sites().keySet().stream()
+                .filter(id -> !id.equals(hot.site())).findFirst().orElseThrow();
+        assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestProcess.reduceHotTraversalAdvanced(
+                hot.state(), foreignSite, valid), "another site's declaration cannot borrow this worker checkpoint");
         assertRejectedHotCheckpoint(hot.state(), "foreign-farmer", new ResourceSiteHarvestHotTraversalAdvanced(job.id(), hot.lease().id(),
                 new SubjectId("resident:1-999"), expected, job.traversalCursor() + 1));
         assertRejectedHotCheckpoint(hot.state(), "wrong-body", new ResourceSiteHarvestHotTraversalAdvanced(job.id(), hot.lease().id(),

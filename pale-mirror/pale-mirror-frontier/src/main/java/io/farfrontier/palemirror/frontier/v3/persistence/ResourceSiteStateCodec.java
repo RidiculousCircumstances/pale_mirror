@@ -35,12 +35,14 @@ final class ResourceSiteStateCodec {
             }
             output.writeBoolean(lifecycle.harvestLineage().isPresent());
             if (lifecycle.harvestLineage().isPresent()) writeHarvestLineage(output, lifecycle.harvestLineage().orElseThrow());
+            ResourceFieldCycleStateCodec.write(output, state.cycle(lifecycle.siteId()));
         }
     }
 
     static ResourceSiteState read(DataInputStream input) throws IOException {
         int count = input.readUnsignedByte(); if (count > MAX_SITES) throw new IllegalArgumentException("resource-site retention limit exceeded");
         Map<SubjectId, ResourceSiteLifecycle> sites = new LinkedHashMap<>();
+        Map<SubjectId, ResourceFieldCycle> cycles = new LinkedHashMap<>();
         for (int index = 0; index < count; index++) {
             SubjectId siteId = new SubjectId(FrontierWorldStateCodec.readString(input)); int phase = input.readUnsignedByte();
             long epoch = input.readLong(); int stage = input.readUnsignedByte(); boolean hasWork = input.readBoolean();
@@ -56,8 +58,9 @@ final class ResourceSiteStateCodec {
             Optional<ResourceSiteHarvestLineage> lineage = input.readBoolean() ? Optional.of(readHarvestLineage(input)) : Optional.empty();
             ResourceSiteLifecycle lifecycle = new ResourceSiteLifecycle(siteId, FrontierWireTags.require(ResourceSitePhase.class, phase), epoch, stage, work, disposition, lineage);
             if (sites.put(siteId, lifecycle) != null) throw new IllegalArgumentException("duplicate resource-site lifecycle");
+            cycles.put(siteId, ResourceFieldCycleStateCodec.read(input));
         }
-        return new ResourceSiteState(sites);
+        return new ResourceSiteState(sites, cycles);
     }
 
     private static void writeHarvestLineage(DataOutputStream output, ResourceSiteHarvestLineage lineage) throws IOException {
@@ -148,8 +151,9 @@ final class ResourceSiteStateCodec {
             output.writeByte(1); writeIdentity(output, harvest); FrontierWorldStateCodec.writeString(output, harvest.taskId().value());
             FrontierWorldStateCodec.writeString(output, harvest.workerId().value());
             FrontierWorldStateCodec.writeString(output, harvest.outputItemId().value()); FrontierWorldStateCodec.writeCustody(output, harvest.outputSlot());
-            output.writeByte(harvest.progress().completedCropSlots()); output.writeByte(harvest.progress().pendingCropSlotIndex());
-            TraversalTopologyStateCodec.write(output, harvest.traversal()); output.writeShort(harvest.traversalCursor()); return;
+            output.writeInt(harvest.progress().totalCropSlots()); output.writeInt(harvest.progress().completedCropSlots());
+            output.writeInt(harvest.progress().pendingCropSlotIndex());
+            TraversalTopologyStateCodec.write(output, harvest.traversal()); output.writeInt(harvest.traversalCursor()); return;
         }
         throw new IllegalArgumentException("unknown resource-site work type");
     }
@@ -161,7 +165,8 @@ final class ResourceSiteStateCodec {
             case 0 -> new ResourceSitePreparationJob(id, site, intent);
             case 1 -> new ResourceSiteHarvestJob(id, new SubjectId(FrontierWorldStateCodec.readString(input)), site, new SubjectId(FrontierWorldStateCodec.readString(input)),
                     new SubjectId(FrontierWorldStateCodec.readString(input)), readOutputSlot(input), intent,
-                    new ResourceSiteHarvestProgress(input.readUnsignedByte(), input.readByte()), TraversalTopologyStateCodec.read(input), input.readUnsignedShort());
+                    new ResourceSiteHarvestProgress(input.readInt(), input.readInt(), input.readInt()),
+                    TraversalTopologyStateCodec.read(input), input.readInt());
             default -> throw new IllegalArgumentException("unknown resource-site work type");
         };
     }

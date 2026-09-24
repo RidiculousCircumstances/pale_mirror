@@ -86,7 +86,8 @@ public final class FrontierWorldProcessCatalog {
             "frontier.resource_site_harvest_cold_traversal_advanced", "frontier.resource_site_harvest_hot_traversal_advanced",
             "frontier.resource_site_harvest_scene_lease_prepared",
             "frontier.resource_site_harvest_scene_lease_handoff",
-            "frontier.resource_site_conflict_observed");
+            "frontier.resource_site_conflict_observed", "frontier.resource_field_cell_observed",
+            "frontier.resource_field_player_break_prepared");
     private static final Set<String> HIVE = types(
             "frontier.infection_changed", "frontier.hive_growth_started", "frontier.hive_growth_biomass_consumed",
             "frontier.hive_growth_completed", "frontier.hive_growth_blocked", "frontier.hive_nutrient_transfer_started",
@@ -355,6 +356,8 @@ public final class FrontierWorldProcessCatalog {
             "frontier.production_work_scene_lease_prepared", "frontier.production_work_scene_lease_handoff"); }
     private static Set<String> resourceCommands() { return types(
             "frontier.resource_site_conflict_observed",
+            "frontier.resource_field_cell_observed",
+            "frontier.resource_field_player_break_prepared",
             "frontier.resource_site_harvest_crop_prepared",
             "frontier.resource_site_harvest_progressed",
             "frontier.resource_site_harvest_hot_traversal_advanced",
@@ -419,6 +422,7 @@ public final class FrontierWorldProcessCatalog {
         return switch (processId) {
             case "kernel-schedule" -> KERNEL;
             case "physical-observation" -> types(
+                    "frontier.physical_custody_checkpointed", "frontier.physical_custody_released",
                     "kernel.schedule_created", "kernel.schedule_cancelled", "kernel.schedule_consumed", "kernel.schedule_rescheduled",
                     "frontier.physical_delta_observed", "frontier.physical_deltas_observed", "frontier.physical_intent_prepared", "frontier.physical_intent_transition", "frontier.structure_damaged",
                     "frontier.resource_deposited", "frontier.fungible_stack_layout_observed", "frontier.fungible_resource_handoff_observed",
@@ -509,7 +513,8 @@ public final class FrontierWorldProcessCatalog {
                     "frontier.resource_site_harvest_progressed", "frontier.resource_site_harvest_cold_traversal_advanced",
                     "frontier.resource_site_harvest_hot_traversal_advanced", "frontier.resource_site_harvest_scene_lease_prepared",
                     "frontier.resource_site_harvest_scene_lease_handoff",
-                    "frontier.resource_site_conflict_observed",
+                    "frontier.resource_site_conflict_observed", "frontier.resource_field_cell_observed",
+                    "frontier.resource_field_player_break_prepared",
                     "frontier.physical_delta_observed", "frontier.physical_deltas_observed", "frontier.physical_intent_prepared", "frontier.physical_intent_transition", "frontier.structure_damaged",
                     "frontier.resource_deposited", "frontier.exact_item_custody_changed", "frontier.exact_item_destroyed", "frontier.inventory_conflict_observed",
                     "frontier.container_surface_transition", "frontier.cargo_carrier_released", "frontier.settlement_infection_observed", "frontier.strategic_objective_selected",

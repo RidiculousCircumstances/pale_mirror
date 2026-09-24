@@ -63,7 +63,7 @@ public final class FrontierWorldRuntimeDefinition {
                     @Override public List<ScheduledAction> retiredBy(FrontierWorldState previous, FrontierWorldState next,
                                                                     io.farfrontier.palemirror.frontier.v3.api.FrontierEvent event,
                                                                     java.util.function.Supplier<List<ScheduledAction>> pending) {
-                        return FrontierWorldProcessCatalog.retiredSchedules(PROCESS_REGISTRY, previous, next, event, pending);
+                        return retiredSchedules(previous, next, event, pending);
                     }
                 }, FrontierWorldRuntimeDefinition::reduce, new FrontierWorldStateCodec(bootstrap), FrontierWorldProjectionCompiler::compile,
                 new EngineLimits(4_096, 1_200L, 4_096, 4_096), FrontierWorldProcessCatalog.initialSchedule(bootstrap), TransactionCommitter.noOp(), FrontierWorldStateTransitionValidator.INSTANCE)
@@ -76,6 +76,12 @@ public final class FrontierWorldRuntimeDefinition {
     public static PayloadCodecs payloadCodecs() { return PAYLOAD_CODECS; }
     public static boolean scheduledHeld(FrontierWorldState state, ScheduledAction action) {
         return FrontierWorldProcessCatalog.scheduledHeld(PROCESS_REGISTRY, state, action);
+    }
+
+    public static List<ScheduledAction> retiredSchedules(FrontierWorldState previous, FrontierWorldState next,
+            io.farfrontier.palemirror.frontier.v3.api.FrontierEvent event,
+            java.util.function.Supplier<List<ScheduledAction>> pending) {
+        return FrontierWorldProcessCatalog.retiredSchedules(PROCESS_REGISTRY, previous, next, event, pending);
     }
 
     public static DeterministicProcessRegistry processRegistry() {

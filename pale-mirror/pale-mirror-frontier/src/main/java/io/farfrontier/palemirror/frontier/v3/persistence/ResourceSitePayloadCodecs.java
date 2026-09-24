@@ -57,8 +57,9 @@ final class ResourceSitePayloadCodecs {
                     FrontierWorldPayloadCodecs.writeSubject(output, job.siteId()); FrontierWorldPayloadCodecs.writeSubject(output, job.workerId());
                     FrontierWorldPayloadCodecs.writeSubject(output, job.outputItemId()); FrontierWorldPayloadCodecs.writeSubject(output, job.outputSlot().containerId());
                     output.writeByte(job.outputSlot().slot()); FrontierWorldPayloadCodecs.writeString(output, job.intentId().value());
-                    output.writeByte(job.progress().completedCropSlots()); output.writeByte(job.progress().pendingCropSlotIndex());
-                    TraversalTopologyStateCodec.write(output, job.traversal()); output.writeShort(job.traversalCursor());
+                    output.writeInt(job.progress().totalCropSlots()); output.writeInt(job.progress().completedCropSlots());
+                    output.writeInt(job.progress().pendingCropSlotIndex());
+                    TraversalTopologyStateCodec.write(output, job.traversal()); output.writeInt(job.traversalCursor());
                 });
             }
             @Override public FrontierPayload decode(byte[] bytes) {
@@ -67,10 +68,11 @@ final class ResourceSitePayloadCodecs {
                     SubjectId site = FrontierWorldPayloadCodecs.readSubject(input).value(), worker = FrontierWorldPayloadCodecs.readSubject(input).value();
                     SubjectId output = FrontierWorldPayloadCodecs.readSubject(input).value(), depot = FrontierWorldPayloadCodecs.readSubject(input).value();
                     int slot = input.readUnsignedByte(); String intent = FrontierWorldPayloadCodecs.readString(input);
-                    int completed = input.readUnsignedByte(), pending = input.readByte(); TraversalTopology topology = TraversalTopologyStateCodec.read(input); int cursor = input.readUnsignedShort();
+                    int total = input.readInt(), completed = input.readInt(), pending = input.readInt();
+                    TraversalTopology topology = TraversalTopologyStateCodec.read(input); int cursor = input.readInt();
                     return new ResourceSiteHarvestStarted(new ResourceSiteHarvestJob(id, task, site, worker, output,
                             new InventoryCustody.ContainerSlot(depot, slot), new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId(intent),
-                            new ResourceSiteHarvestProgress(completed, pending), topology, cursor));
+                            new ResourceSiteHarvestProgress(total, completed, pending), topology, cursor));
                 });
             }
         };
@@ -83,12 +85,12 @@ final class ResourceSitePayloadCodecs {
                 return FrontierWorldPayloadCodecs.encodeProduction(output -> {
                     FrontierWorldPayloadCodecs.writeSubject(output, advanced.jobId());
                     FrontierWorldPayloadCodecs.writeSubject(output, advanced.workerId());
-                    output.writeShort(advanced.nextCursor());
+                    output.writeInt(advanced.nextCursor());
                 });
             }
             @Override public FrontierPayload decode(byte[] bytes) {
                 return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new ResourceSiteHarvestColdTraversalAdvanced(
-                        FrontierWorldPayloadCodecs.readSubject(input).value(), FrontierWorldPayloadCodecs.readSubject(input).value(), input.readUnsignedShort()));
+                        FrontierWorldPayloadCodecs.readSubject(input).value(), FrontierWorldPayloadCodecs.readSubject(input).value(), input.readInt()));
             }
         };
     }
@@ -102,14 +104,14 @@ final class ResourceSitePayloadCodecs {
                     FrontierWorldPayloadCodecs.writeString(output, advanced.leaseId().value());
                     FrontierWorldPayloadCodecs.writeSubject(output, advanced.workerId());
                     FrontierWorldPayloadCodecs.writeBody(output, advanced.observedWorker());
-                    output.writeShort(advanced.nextCursor());
+                    output.writeInt(advanced.nextCursor());
                 });
             }
             @Override public FrontierPayload decode(byte[] bytes) {
                 return FrontierWorldPayloadCodecs.decodeProduction(bytes, input -> new ResourceSiteHarvestHotTraversalAdvanced(
                         FrontierWorldPayloadCodecs.readSubject(input).value(),
                         new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId(FrontierWorldPayloadCodecs.readString(input)),
-                        FrontierWorldPayloadCodecs.readSubject(input).value(), FrontierWorldPayloadCodecs.readBody(input), input.readUnsignedShort()));
+                        FrontierWorldPayloadCodecs.readSubject(input).value(), FrontierWorldPayloadCodecs.readBody(input), input.readInt()));
             }
         };
     }
@@ -118,12 +120,13 @@ final class ResourceSitePayloadCodecs {
             @Override public String type() { return "frontier.resource_site_harvest_crop_prepared"; }
             @Override public byte[] encode(FrontierPayload payload) {
                 ResourceSiteHarvestCropPrepared prepared = (ResourceSiteHarvestCropPrepared) payload; byte[] job = bytes(prepared.jobId().value());
-                return ByteBuffer.allocate(1 + job.length + 1).put((byte) job.length).put(job).put((byte) prepared.cropSlotIndex()).array();
+                return ByteBuffer.allocate(1 + job.length + Integer.BYTES).put((byte) job.length).put(job)
+                        .putInt(prepared.cropSlotIndex()).array();
             }
             @Override public FrontierPayload decode(byte[] bytes) {
                 ByteBuffer input = ByteBuffer.wrap(bytes); String job = read(input);
-                if (input.remaining() != 1) throw new IllegalArgumentException("malformed resource-site harvest crop preparation payload");
-                return new ResourceSiteHarvestCropPrepared(new SubjectId(job), Byte.toUnsignedInt(input.get()));
+                if (input.remaining() != Integer.BYTES) throw new IllegalArgumentException("malformed resource-site harvest crop preparation payload");
+                return new ResourceSiteHarvestCropPrepared(new SubjectId(job), input.getInt());
             }
         };
     }
@@ -133,17 +136,144 @@ final class ResourceSitePayloadCodecs {
             @Override public byte[] encode(FrontierPayload payload) {
                 ResourceSiteHarvestProgressed progressed = (ResourceSiteHarvestProgressed) payload;
                 byte[] job = bytes(progressed.jobId().value());
-                byte[] schedule = bytes(progressed.coldScheduleId());
-                return ByteBuffer.allocate(1 + job.length + 1 + 1 + schedule.length + Long.BYTES).put((byte) job.length).put(job)
-                        .put((byte) progressed.completedCropSlots()).put((byte) schedule.length).put(schedule).putLong(progressed.coldDueAt()).array();
+                byte[] schedule = bytes(progressed.coldScheduleId().value());
+                return ByteBuffer.allocate(1 + job.length + Integer.BYTES + Long.BYTES * 3 + 1 + 1 + schedule.length)
+                        .put((byte) job.length).put(job).putInt(progressed.completedCropSlots())
+                        .putLong(progressed.layoutRevision()).putLong(progressed.cellId().value())
+                        .put((byte) workOutcomeTag(progressed.outcome()))
+                        .put((byte) schedule.length).put(schedule).putLong(progressed.coldDueAt()).array();
             }
             @Override public FrontierPayload decode(byte[] bytes) {
                 ByteBuffer input = ByteBuffer.wrap(bytes); String job = read(input);
-                if (!input.hasRemaining()) throw new IllegalArgumentException("truncated resource-site harvest progress payload");
-                int completed = Byte.toUnsignedInt(input.get()); String schedule = read(input);
+                if (input.remaining() < Integer.BYTES) throw new IllegalArgumentException("truncated resource-site harvest progress payload");
+                int completed = input.getInt();
+                if (input.remaining() < Long.BYTES * 2 + 2) throw new IllegalArgumentException("truncated resource-site cell work receipt");
+                long revision = input.getLong();
+                var cellId = new ResourceFieldLayout.CellId(input.getLong());
+                var outcome = workOutcome(Byte.toUnsignedInt(input.get()));
+                String schedule = read(input);
                 if (input.remaining() != Long.BYTES) throw new IllegalArgumentException("malformed resource-site harvest progress payload");
-                return new ResourceSiteHarvestProgressed(new SubjectId(job), completed, schedule, input.getLong());
+                return new ResourceSiteHarvestProgressed(new SubjectId(job), completed, revision, cellId, outcome,
+                        new io.farfrontier.palemirror.frontier.v3.api.ScheduleId(schedule), input.getLong());
             }
+        };
+    }
+    private static int workOutcomeTag(ResourceFieldCycle.WorkOutcome outcome) {
+        return switch (outcome) {
+            case HARVESTED -> 1; case PLANTED -> 2; case TILLED_AND_PLANTED -> 3;
+            case SKIPPED_IMMATURE -> 4; case SKIPPED_BLOCKED -> 5;
+        };
+    }
+    private static ResourceFieldCycle.WorkOutcome workOutcome(int tag) {
+        return switch (tag) {
+            case 1 -> ResourceFieldCycle.WorkOutcome.HARVESTED;
+            case 2 -> ResourceFieldCycle.WorkOutcome.PLANTED;
+            case 3 -> ResourceFieldCycle.WorkOutcome.TILLED_AND_PLANTED;
+            case 4 -> ResourceFieldCycle.WorkOutcome.SKIPPED_IMMATURE;
+            case 5 -> ResourceFieldCycle.WorkOutcome.SKIPPED_BLOCKED;
+            default -> throw new IllegalArgumentException("unknown resource-site cell work outcome wire tag " + tag);
+        };
+    }
+    static PayloadCodec cellObserved() {
+        return new PayloadCodec() {
+            @Override public String type() { return "frontier.resource_field_cell_observed"; }
+            @Override public byte[] encode(FrontierPayload payload) {
+                ResourceFieldCellObserved observed = (ResourceFieldCellObserved) payload;
+                byte[] site = bytes(observed.siteId().value()), cause = bytes(observed.causationId());
+                return ByteBuffer.allocate(1 + site.length + Long.BYTES * 2 + 8 + 1 + cause.length)
+                        .put((byte) site.length).put(site).putLong(observed.layoutRevision()).putLong(observed.cellId().value())
+                        .put((byte) soilTag(observed.before().soil())).put((byte) cropTag(observed.before().crop()))
+                        .put((byte) observed.before().growthStage())
+                        .put((byte) soilTag(observed.after().soil())).put((byte) cropTag(observed.after().crop()))
+                        .put((byte) observed.after().growthStage())
+                        .put((byte) changeTag(observed.change())).put((byte) sourceTag(observed.source()))
+                        .put((byte) cause.length).put(cause).array();
+            }
+            @Override public FrontierPayload decode(byte[] bytes) {
+                ByteBuffer input = ByteBuffer.wrap(bytes);
+                String site = read(input);
+                if (input.remaining() < Long.BYTES * 2 + 9)
+                    throw new IllegalArgumentException("truncated resource-field cell observation");
+                long revision = input.getLong();
+                ResourceFieldLayout.CellId cellId = new ResourceFieldLayout.CellId(input.getLong());
+                var before = new ResourceFieldPhysicalSurface.Condition(soil(input.get()), crop(input.get()), Byte.toUnsignedInt(input.get()));
+                var after = new ResourceFieldPhysicalSurface.Condition(soil(input.get()), crop(input.get()), Byte.toUnsignedInt(input.get()));
+                var change = change(input.get()); var source = source(input.get());
+                String cause = read(input);
+                if (input.hasRemaining()) throw new IllegalArgumentException("trailing resource-field cell observation");
+                return new ResourceFieldCellObserved(new SubjectId(site), revision, cellId, before, after, change, source, cause);
+            }
+        };
+    }
+    static PayloadCodec playerBreakPrepared() {
+        return new PayloadCodec() {
+            @Override public String type() { return "frontier.resource_field_player_break_prepared"; }
+            @Override public byte[] encode(FrontierPayload payload) {
+                ResourceFieldPlayerBreakPrepared prepared = (ResourceFieldPlayerBreakPrepared) payload;
+                byte[] site = bytes(prepared.siteId().value()), action = bytes(prepared.actionId());
+                return ByteBuffer.allocate(1 + site.length + Long.BYTES * 4 + 3 + 1 + action.length)
+                        .put((byte) site.length).put(site).putLong(prepared.layoutRevision()).putLong(prepared.cellId().value())
+                        .put((byte) soilTag(prepared.before().soil())).put((byte) cropTag(prepared.before().crop()))
+                        .put((byte) prepared.before().growthStage())
+                        .putLong(prepared.playerId().getMostSignificantBits()).putLong(prepared.playerId().getLeastSignificantBits())
+                        .put((byte) action.length).put(action).array();
+            }
+            @Override public FrontierPayload decode(byte[] bytes) {
+                ByteBuffer input = ByteBuffer.wrap(bytes); String site = read(input);
+                if (input.remaining() < Long.BYTES * 4 + 4)
+                    throw new IllegalArgumentException("truncated prepared field break");
+                long revision = input.getLong(); var cellId = new ResourceFieldLayout.CellId(input.getLong());
+                var before = new ResourceFieldPhysicalSurface.Condition(soil(input.get()), crop(input.get()), Byte.toUnsignedInt(input.get()));
+                var player = new java.util.UUID(input.getLong(), input.getLong());
+                String action = read(input);
+                if (input.hasRemaining()) throw new IllegalArgumentException("trailing prepared field break");
+                return new ResourceFieldPlayerBreakPrepared(new SubjectId(site), revision, cellId, before, player, action);
+            }
+        };
+    }
+    private static int soilTag(ResourceFieldCycle.Soil soil) {
+        return switch (soil) { case FARMLAND -> 1; case DIRT -> 2; default -> throw new IllegalArgumentException("unowned field soil cannot enter an exact observation"); };
+    }
+    private static ResourceFieldCycle.Soil soil(byte tag) {
+        return switch (Byte.toUnsignedInt(tag)) {
+            case 1 -> ResourceFieldCycle.Soil.FARMLAND;
+            case 2 -> ResourceFieldCycle.Soil.DIRT;
+            default -> throw new IllegalArgumentException("unknown field observation soil wire tag");
+        };
+    }
+    private static int cropTag(ResourceFieldCycle.Crop crop) {
+        return switch (crop) {
+            case ABSENT -> 1; case GROWING -> 2; case MATURE -> 3;
+            default -> throw new IllegalArgumentException("unowned field crop cannot enter an exact observation");
+        };
+    }
+    private static ResourceFieldCycle.Crop crop(byte tag) {
+        return switch (Byte.toUnsignedInt(tag)) {
+            case 1 -> ResourceFieldCycle.Crop.ABSENT;
+            case 2 -> ResourceFieldCycle.Crop.GROWING;
+            case 3 -> ResourceFieldCycle.Crop.MATURE;
+            default -> throw new IllegalArgumentException("unknown field observation crop wire tag");
+        };
+    }
+    private static int changeTag(ResourceFieldCellObserved.Change change) {
+        return switch (change) { case CROP_REMOVED -> 1; case SOIL_BECAME_DIRT -> 2; case UNCHANGED -> 3; };
+    }
+    private static ResourceFieldCellObserved.Change change(byte tag) {
+        return switch (Byte.toUnsignedInt(tag)) {
+            case 1 -> ResourceFieldCellObserved.Change.CROP_REMOVED;
+            case 2 -> ResourceFieldCellObserved.Change.SOIL_BECAME_DIRT;
+            case 3 -> ResourceFieldCellObserved.Change.UNCHANGED;
+            default -> throw new IllegalArgumentException("unknown field observation change wire tag");
+        };
+    }
+    private static int sourceTag(ResourceFieldCellObserved.Source source) {
+        return switch (source) { case PLAYER -> 1; case WORLD -> 2; };
+    }
+    private static ResourceFieldCellObserved.Source source(byte tag) {
+        return switch (Byte.toUnsignedInt(tag)) {
+            case 1 -> ResourceFieldCellObserved.Source.PLAYER;
+            case 2 -> ResourceFieldCellObserved.Source.WORLD;
+            default -> throw new IllegalArgumentException("unknown field observation source wire tag");
         };
     }
     static PayloadCodec prepared() {

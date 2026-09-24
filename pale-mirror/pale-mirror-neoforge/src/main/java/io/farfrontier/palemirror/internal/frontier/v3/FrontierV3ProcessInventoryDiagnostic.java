@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestJob;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteLifecycle;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceSitePhase;
 import io.farfrontier.palemirror.frontier.v3.model.SceneLeaseStatus;
+import io.farfrontier.palemirror.frontier.v3.process.ResourceSiteHarvestProcess;
 
 /** Bounded read-only settlement aggregate distinguishing COLD work from observer admission. */
 final class FrontierV3ProcessInventoryDiagnostic {
@@ -25,9 +26,12 @@ final class FrontierV3ProcessInventoryDiagnostic {
         ResourceSiteHarvestJob job = lifecycle.activeWork().filter(ResourceSiteHarvestJob.class::isInstance).map(ResourceSiteHarvestJob.class::cast).orElse(null);
         if (job == null) return new Entry(false, "{\"site\":\"" + quote(lifecycle.siteId().value()) + "\",\"phase\":\"" + lifecycle.phase()
                 + "\",\"waitReason\":\"" + waitReason(lifecycle, null) + "\"}");
-        long dueAt = checkpoint.schedules().stream().filter(value -> value.subject().equals(job.id())).mapToLong(value -> value.dueAt().ticks()).min().orElse(-1L);
+        long dueAt = checkpoint.schedules().stream()
+                .filter(value -> ResourceSiteHarvestProcess.coldProgress(job, value.dueAt().ticks()).equals(value))
+                .mapToLong(value -> value.dueAt().ticks()).min().orElse(-1L);
         boolean hotOwned = state.sceneLeases().values().stream().anyMatch(lease -> lease.status() != SceneLeaseStatus.CLOSED
                 && FrontierSceneBehaviors.isResourceSiteHarvest(lease)
+                && FrontierSceneBehaviors.resourceSiteHarvest(lease).siteId().equals(job.siteId())
                 && FrontierSceneBehaviors.resourceSiteHarvest(lease).jobId().equals(job.id()));
         boolean coldEligible = lifecycle.phase() == ResourceSitePhase.HARVESTING && !job.progress().complete() && !hotOwned;
         return new Entry(coldEligible, "{\"site\":\"" + quote(lifecycle.siteId().value()) + "\",\"phase\":\"" + lifecycle.phase()

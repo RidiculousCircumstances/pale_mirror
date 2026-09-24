@@ -41,6 +41,100 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ResourceSiteHarvestProcessTest {
     @Test
+    void admittedHarvestReservesItsExactDepotSlotAcrossRestart() {
+        SubjectId site = new SubjectId("site:1-wheat-field");
+        FrontierWorldState tasked = harvestTask(ready(initial()), site, 22_000L);
+        StrategicTask task = onlyHarvestTask(tasked);
+        List<io.farfrontier.palemirror.frontier.v3.api.ProposedEvent> planned = ResourceSiteHarvestProcess.plan(tasked,
+                ResourceSiteHarvestProcess.start(task, 22_100L));
+        ResourceSiteHarvestJob job = ((ResourceSiteHarvestStarted) planned.get(1).payload()).job();
+        assertTrue(tasked.containerSlotAvailable(job.outputSlot()), "the selected slot must really be free before admission");
+
+        FrontierWorldState active = StrategicObjectiveProcess.reduceTaskTransition(tasked, new SubjectId("settlement:1"),
+                (StrategicTaskTransition) planned.getFirst().payload());
+        FrontierWorldState harvesting = ResourceSiteHarvestProcess.reduceStarted(active, site,
+                (ResourceSiteHarvestStarted) planned.get(1).payload());
+        ExactItemStack colliding = new ExactItemStack(new SubjectId("item:forced-harvest-slot"),
+                new SubjectId("settlement:1"), "minecraft:cobblestone", 1, job.outputSlot());
+        assertThrows(IllegalArgumentException.class, () -> harvesting.withInventory(harvesting.inventory().store(colliding)),
+                "a direct inventory update cannot bypass the active job's output-slot reservation");
+        SubjectId accountId = new SubjectId("custody:container-1-depot");
+        FungibleResourceLedger resources = harvesting.inventory().fungibleResources();
+        var overlapping = FungiblePhysicalObservation.bind(resources, accountId, 1L,
+                List.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(job.outputSlot()),
+                        "minecraft:wheat", 64)));
+        FrontierWorldState beforeBinding = harvesting;
+        assertThrows(IllegalArgumentException.class, () -> beforeBinding.withInventory(beforeBinding.inventory()
+                .withFungibleResources(resources.rebind(accountId, 1L, overlapping))),
+                "a HOT fungible binding cannot silently occupy the promised output slot");
+        for (FrontierWorldState state : List.of(harvesting,
+                new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(harvesting)))) {
+            assertTrue(state.harvestOutputReserves(job.outputSlot()));
+            assertFalse(state.containerSlotAvailable(job.outputSlot()),
+                    "another deposit cannot take the output slot before the field yields");
+            assertTrue(state.firstFreeContainerSlot(job.outputSlot().containerId()).isPresent());
+            assertTrue(state.firstFreeContainerSlot(job.outputSlot().containerId()).orElseThrow() != job.outputSlot().slot(),
+                    "another producer must select a different depot slot");
+        }
+    }
+
+    @Test
+    void coldFarmerCannotOvertakeAnUnresolvedPlayerBreakAtItsNextCellAfterRestart() {
+        SubjectId site = new SubjectId("site:1-wheat-field");
+        FrontierWorldState tasked = harvestTask(ready(initial()), site, 22_000L);
+        StrategicTask task = onlyHarvestTask(tasked);
+        List<io.farfrontier.palemirror.frontier.v3.api.ProposedEvent> planned = ResourceSiteHarvestProcess.plan(tasked,
+                ResourceSiteHarvestProcess.start(task, 22_100L));
+        ResourceSiteHarvestStarted started = (ResourceSiteHarvestStarted) planned.get(1).payload();
+        FrontierWorldState harvesting = StrategicObjectiveProcess.reduceTaskTransition(tasked, new SubjectId("settlement:1"),
+                (StrategicTaskTransition) planned.getFirst().payload());
+        harvesting = ResourceSiteHarvestProcess.reduceStarted(harvesting, site, started);
+        harvesting = ResourceSiteHarvestProcess.reducePrepared(harvesting, site,
+                ((PhysicalIntentPrepared) planned.get(2).payload()).intent());
+        ScheduledAction cold = ((ScheduleEffect.Created) planned.get(3).payload()).action();
+        ScheduledAction foreignSameSite = new ScheduledAction(
+                new io.farfrontier.palemirror.frontier.v3.api.ScheduleId("schedule:resource-site-harvest-cold-progress-foreign"),
+                cold.dueAt(), cold.priority(), site, cold.kind(), cold.weight());
+        FrontierWorldState admitted = harvesting;
+        assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestProcess.planColdProgress(admitted, foreignSameSite),
+                "a forged job action at the correct site must not vanish as an empty scheduler result");
+        ResourceFieldCycle field = harvesting.resourceSites().cycle(site);
+        ResourceFieldLayout.CellId nextCell = field.layout().cells().getFirst().id();
+        var before = ResourceFieldPhysicalSurface.Condition.of(field.cell(nextCell));
+        String actionId = "player:harvest-cold-fence";
+        FrontierWorldState pending = ResourceSiteProcess.reducePlayerBreakPrepared(harvesting, site,
+                new ResourceFieldPlayerBreakPrepared(site, field.layout().revision(), nextCell, before,
+                        java.util.UUID.fromString("00000000-0000-0000-0000-000000000125"), actionId));
+        FrontierWorldState recovered = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(pending));
+
+        assertTrue(ResourceSiteHarvestProcess.coldProgressHeld(recovered, cold));
+        assertEquals(List.of(new io.farfrontier.palemirror.frontier.v3.api.ProposedEvent(cold.subject(),
+                new ScheduleEffect.Rescheduled(cold.id(), cold))),
+                ResourceSiteHarvestProcess.planColdProgress(recovered, cold));
+
+        FrontierWorldState closed = ResourceSiteProcess.reduceCellObserved(recovered, site,
+                new ResourceFieldCellObserved(site, field.layout().revision(), nextCell, before, before,
+                        ResourceFieldCellObserved.Change.UNCHANGED, ResourceFieldCellObserved.Source.PLAYER, actionId));
+        assertFalse(ResourceSiteHarvestProcess.coldProgressHeld(closed, cold));
+        assertInstanceOf(ResourceSiteHarvestColdTraversalAdvanced.class,
+                ResourceSiteHarvestProcess.planColdProgress(closed, cold).getFirst().payload());
+    }
+
+    @Test
+    void harvestAdmissionRejectsACursorSizedForAnotherFieldLayout() {
+        SubjectId site = new SubjectId("site:1-wheat-field");
+        FrontierWorldState tasked = harvestTask(ready(initial()), site, 22_000L);
+        StrategicTask task = onlyHarvestTask(tasked);
+        ResourceSiteHarvestStarted started = (ResourceSiteHarvestStarted) ResourceSiteHarvestProcess.plan(tasked,
+                ResourceSiteHarvestProcess.start(task, 22_100L)).get(1).payload();
+        FrontierWorldState active = StrategicObjectiveProcess.reduceTaskTransition(tasked, new SubjectId("settlement:1"),
+                new StrategicTaskTransition(task.id(), StrategicTaskStatus.ACTIVE));
+        ResourceSiteHarvestJob forged = started.job().withProgress(ResourceSiteHarvestProgress.notStarted(65));
+        assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestProcess.reduceStarted(active, site,
+                new ResourceSiteHarvestStarted(forged)));
+    }
+
+    @Test
     void directHarvestPreparationInstallsOneExactRecoveryFenceBeforeAnyPhysicalRun() {
         FrontierWorldState ready = ready(initial()); SubjectId site = new SubjectId("site:1-wheat-field");
         FrontierWorldState tasked = harvestTask(ready, site, 22_000L); StrategicTask task = onlyHarvestTask(tasked);
@@ -101,7 +195,7 @@ class ResourceSiteHarvestProcessTest {
         BodyPosition observedBody = BodyPosition.aboveSupportCell(observedSurface.support());
         BlockPosition crop = FrontierResourceSitePlan.compile(harvesting.bootstrap()).get(site).cropSlots().getFirst();
         SceneLease lease = SceneLease.forCause(new SceneLeaseId("lease:site-harvest-observed-handoff"), harvesting.bootstrap().worldId(),
-                new ResourceSiteHarvestSceneCause(job.id()), crop, new SimInstant(22_200L), 0L, SceneLeaseStatus.PREPARED,
+                new ResourceSiteHarvestSceneCause(job.siteId(), job.id()), crop, new SimInstant(22_200L), 0L, SceneLeaseStatus.PREPARED,
                 List.of(new SceneMember(job.workerId(), SceneLease.deterministicEntityId(harvesting.bootstrap().worldId(), job.workerId()))),
                 java.util.Map.of(job.workerId(), observedBody), java.util.Set.of(job.workerId()), Optional.empty());
         ResourceSiteHarvestSceneLeaseHandoff handoff = new ResourceSiteHarvestSceneLeaseHandoff(lease,
@@ -141,7 +235,7 @@ class ResourceSiteHarvestProcessTest {
         BodyPosition retained = job.traversal().linearCorridorSurfaces().get(job.traversalCursor()).standingBody();
         BlockPosition crop = FrontierResourceSitePlan.compile(afterCold.bootstrap()).get(site).cropSlots().getFirst();
         SceneLease lease = SceneLease.forCause(new SceneLeaseId("lease:site-harvest-cold-handoff"), afterCold.bootstrap().worldId(),
-                new ResourceSiteHarvestSceneCause(job.id()), crop, new SimInstant(22_200L), 0L, SceneLeaseStatus.PREPARED,
+                new ResourceSiteHarvestSceneCause(job.siteId(), job.id()), crop, new SimInstant(22_200L), 0L, SceneLeaseStatus.PREPARED,
                 List.of(new SceneMember(job.workerId(), SceneLease.deterministicEntityId(afterCold.bootstrap().worldId(), job.workerId()))),
                 java.util.Map.of(job.workerId(), retained), java.util.Set.of(job.workerId()), Optional.empty());
         ResourceSiteHarvestSceneLeaseHandoff handoff = new ResourceSiteHarvestSceneLeaseHandoff(lease,
@@ -170,7 +264,7 @@ class ResourceSiteHarvestProcessTest {
         harvesting = harvesting.withActorBody(job.workerId(), workerBody);
         BlockPosition currentCrop = FrontierResourceSitePlan.compile(harvesting.bootstrap()).get(site).cropSlots().get(job.progress().nextCropSlotIndex());
         SceneLease lease = SceneLease.forCause(new SceneLeaseId("lease:site-harvest-release"), harvesting.bootstrap().worldId(),
-                new ResourceSiteHarvestSceneCause(job.id()), currentCrop, new SimInstant(22_200L), 0L,
+                new ResourceSiteHarvestSceneCause(job.siteId(), job.id()), currentCrop, new SimInstant(22_200L), 0L,
                 SceneLeaseStatus.PREPARED, List.of(new SceneMember(job.workerId(), SceneLease.deterministicEntityId(harvesting.bootstrap().worldId(), job.workerId()))),
                 java.util.Map.of(job.workerId(), workerBody), java.util.Set.of(job.workerId()), Optional.empty());
         FrontierWorldState draining = harvesting.prepareSceneLease(lease).transitionSceneLease(lease.id(), SceneLeaseStatus.HOT)
@@ -210,7 +304,7 @@ class ResourceSiteHarvestProcessTest {
         harvesting = harvesting.withActorBody(atField.workerId(), workerBody);
         BlockPosition crop = FrontierResourceSitePlan.compile(harvesting.bootstrap()).get(site).cropSlots().get(atField.progress().nextCropSlotIndex());
         SceneLease lease = SceneLease.forCause(new SceneLeaseId("lease:site-harvest-confirmation"), harvesting.bootstrap().worldId(),
-                new ResourceSiteHarvestSceneCause(atField.id()), crop, new SimInstant(22_200L), 0L, SceneLeaseStatus.PREPARED,
+                new ResourceSiteHarvestSceneCause(atField.siteId(), atField.id()), crop, new SimInstant(22_200L), 0L, SceneLeaseStatus.PREPARED,
                 List.of(new SceneMember(atField.workerId(), SceneLease.deterministicEntityId(harvesting.bootstrap().worldId(), atField.workerId()))),
                 java.util.Map.of(atField.workerId(), workerBody), java.util.Set.of(atField.workerId()), Optional.empty());
         FrontierWorldState hot = harvesting.prepareSceneLease(lease).transitionSceneLease(lease.id(), SceneLeaseStatus.HOT);
@@ -246,7 +340,7 @@ class ResourceSiteHarvestProcessTest {
         harvesting = harvesting.withActorBody(atField.workerId(), workerBody);
         BlockPosition crop = FrontierResourceSitePlan.compile(harvesting.bootstrap()).get(site).cropSlots().get(atField.progress().nextCropSlotIndex());
         SceneLease lease = SceneLease.forCause(new SceneLeaseId("lease:site-harvest-terminal-receipt"), harvesting.bootstrap().worldId(),
-                new ResourceSiteHarvestSceneCause(atField.id()), crop, new SimInstant(22_200L), 0L, SceneLeaseStatus.PREPARED,
+                new ResourceSiteHarvestSceneCause(atField.siteId(), atField.id()), crop, new SimInstant(22_200L), 0L, SceneLeaseStatus.PREPARED,
                 List.of(new SceneMember(atField.workerId(), SceneLease.deterministicEntityId(harvesting.bootstrap().worldId(), atField.workerId()))),
                 java.util.Map.of(atField.workerId(), workerBody), java.util.Set.of(atField.workerId()), Optional.empty());
         FrontierWorldState completeWork = completeHarvestWorkHot(harvesting.prepareSceneLease(lease).transitionSceneLease(lease.id(), SceneLeaseStatus.HOT),
@@ -258,17 +352,20 @@ class ResourceSiteHarvestProcessTest {
         SceneLeaseReleased released = new SceneLeaseReleased(lease.id(), List.of(new SceneMemberPosition(atField.workerId(), workerBody,
                 receiptFirst.actorLocations().get(atField.workerId()).condition().health())));
 
-        assertTrue(FrontierResourceSiteHarvestSceneSupport.isTerminalReceiptRelease(receiptFirst, new ResourceSiteHarvestSceneCause(atField.id())));
+        assertTrue(FrontierResourceSiteHarvestSceneSupport.isTerminalReceiptRelease(receiptFirst, new ResourceSiteHarvestSceneCause(atField.siteId(), atField.id())));
+        assertFalse(FrontierResourceSiteHarvestSceneSupport.isTerminalReceiptRelease(receiptFirst,
+                new ResourceSiteHarvestSceneCause(new SubjectId("site:foreign"), atField.id())),
+                "a real predecessor job cannot make another declared site its terminal owner");
         for (int stage = 0; stage < ResourceSiteLifecycle.MATURE_STAGE; stage++) {
             var lifecycle = receiptFirst.resourceSites().site(site);
             receiptFirst = ResourceSiteProcess.reduceGrowth(receiptFirst, site,
                     new ResourceSiteGrowthAdvanced(site, lifecycle.growthEpoch(), lifecycle.growthStage()));
             assertTrue(FrontierResourceSiteHarvestSceneSupport.isTerminalReceiptRelease(receiptFirst,
-                    new ResourceSiteHarvestSceneCause(atField.id())), "growth cannot orphan the exact pending body exit");
+                    new ResourceSiteHarvestSceneCause(atField.siteId(), atField.id())), "growth cannot orphan the exact pending body exit");
             var codec = new FrontierWorldStateCodec();
             assertEquals(receiptFirst, codec.decode(codec.encode(receiptFirst)));
             assertFalse(FrontierResourceSiteHarvestSceneSupport.isTerminalReceiptRelease(receiptFirst,
-                    new ResourceSiteHarvestSceneCause(new SubjectId("job:site-harvest-foreign"))));
+                    new ResourceSiteHarvestSceneCause(atField.siteId(), new SubjectId("job:site-harvest-foreign"))));
         }
         assertEquals(List.of(released), FrontierSceneContinuationPlanner.releaseEvents(receiptFirst,
                 receiptFirst.sceneLeases().get(lease.id()), 22_220L, released, Optional.empty()).stream()
@@ -328,6 +425,18 @@ class ResourceSiteHarvestProcessTest {
                 receipt(prepared.intent(), started.job(), output), new java.util.LinkedHashMap<>(state.physicalIntents())));
 
         harvesting = advanceToCurrentCropStation(harvesting, site, started.job().id());
+        FrontierWorldState beforeCropPreparation = harvesting;
+        ResourceSiteHarvestCropPrepared foreignPreparation = new ResourceSiteHarvestCropPrepared(
+                new SubjectId("job:site-harvest-foreign"), 0);
+        assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestProcess.reduceCropPrepared(
+                beforeCropPreparation, site, foreignPreparation));
+        SubjectId otherOwner = beforeCropPreparation.resourceSites().sites().keySet().stream()
+                .filter(id -> !id.equals(site)).findFirst().orElseThrow();
+        assertThrows(IllegalArgumentException.class, () -> FrontierResourceSiteHarvestSceneSupport.require(
+                beforeCropPreparation, new ResourceSiteHarvestSceneCause(otherOwner, started.job().id())),
+                "a matching job ID cannot make a different declared site the scene owner");
+        assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestProcess.reduceCropPrepared(
+                beforeCropPreparation, otherOwner, new ResourceSiteHarvestCropPrepared(started.job().id(), 0)));
         harvesting = ResourceSiteHarvestProcess.reduceCropPrepared(harvesting, site, new ResourceSiteHarvestCropPrepared(started.job().id(), 0));
         assertTrue(harvesting.resourceSites().site(site).activeWork().orElseThrow() instanceof ResourceSiteHarvestJob);
         ResourceSiteHarvestJob pending = (ResourceSiteHarvestJob) harvesting.resourceSites().site(site).activeWork().orElseThrow();
@@ -336,7 +445,33 @@ class ResourceSiteHarvestProcessTest {
         assertEquals(cropPrepared, FrontierWorldRuntimeDefinition.payloadCodecs().decode(cropPrepared.type(), FrontierWorldRuntimeDefinition.payloadCodecs().encode(cropPrepared)));
         assertEquals(pending, (ResourceSiteHarvestJob) new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(harvesting))
                 .resourceSites().site(site).activeWork().orElseThrow());
-        harvesting = ResourceSiteHarvestProcess.reduceProgressed(harvesting, site, new ResourceSiteHarvestProgressed(started.job().id(), 1));
+        FrontierWorldState beforeFirstReceipt = harvesting;
+        ResourceSiteHarvestProgressed exact = progressReceipt(beforeFirstReceipt, site, started.job().id(), 1);
+        assertEquals(exact, FrontierWorldRuntimeDefinition.payloadCodecs().decode(exact.type(),
+                FrontierWorldRuntimeDefinition.payloadCodecs().encode(exact)));
+        var field = beforeFirstReceipt.resourceSites().cycle(site);
+        var wrongCell = field.layout().cells().get(1).id();
+        ScheduledAction receiptAction = ResourceSiteHarvestProcess.coldProgress(started.job(), 22_301L);
+        assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestProcess.reduceProgressed(beforeFirstReceipt, site,
+                new ResourceSiteHarvestProgressed(new SubjectId("job:site-harvest-foreign"), 1,
+                        field.layout().revision(), exact.cellId(), ResourceFieldCycle.WorkOutcome.HARVESTED,
+                        receiptAction.id(), receiptAction.dueAt().ticks())),
+                "a declared site cannot borrow another job merely because its cell receipt fits");
+        SubjectId anotherSite = beforeFirstReceipt.resourceSites().sites().keySet().stream()
+                .filter(id -> !id.equals(site)).findFirst().orElseThrow();
+        assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestProcess.reduceProgressed(beforeFirstReceipt, anotherSite, exact),
+                "a job ID found at another site cannot repair a false declared event owner");
+        assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestProcess.reduceProgressed(beforeFirstReceipt, site,
+                new ResourceSiteHarvestProgressed(started.job().id(), 1, field.layout().revision(), wrongCell,
+                        ResourceFieldCycle.WorkOutcome.HARVESTED, receiptAction.id(), receiptAction.dueAt().ticks())));
+        assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestProcess.reduceProgressed(beforeFirstReceipt, site,
+                new ResourceSiteHarvestProgressed(started.job().id(), 1, field.layout().revision() + 1,
+                        exact.cellId(), ResourceFieldCycle.WorkOutcome.HARVESTED, receiptAction.id(), receiptAction.dueAt().ticks())));
+        assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestProcess.reduceProgressed(beforeFirstReceipt, site,
+                new ResourceSiteHarvestProgressed(started.job().id(), 1, field.layout().revision(), exact.cellId(),
+                        ResourceFieldCycle.WorkOutcome.PLANTED, receiptAction.id(), receiptAction.dueAt().ticks())));
+        harvesting = ResourceSiteHarvestProcess.reduceProgressed(harvesting, site,
+                progressReceipt(harvesting, site, started.job().id(), 1));
         assertEquals(1, ((ResourceSiteHarvestJob) harvesting.resourceSites().site(site).activeWork().orElseThrow()).progress().completedCropSlots());
     }
 
@@ -356,7 +491,7 @@ class ResourceSiteHarvestProcessTest {
         BlockPosition crop = FrontierResourceSitePlan.compile(harvesting.bootstrap()).get(site).cropSlots().getFirst();
         SceneMember member = new SceneMember(job.workerId(), SceneLease.deterministicEntityId(new WorldId("frontier:resource-site-harvest"), job.workerId()));
         SceneLease lease = SceneLease.forCause(new SceneLeaseId("lease:site-harvest-worker-death"), new WorldId("frontier:resource-site-harvest"),
-                new ResourceSiteHarvestSceneCause(job.id()), crop, new SimInstant(22_200L), 0L, SceneLeaseStatus.PREPARED, List.of(member),
+                new ResourceSiteHarvestSceneCause(job.siteId(), job.id()), crop, new SimInstant(22_200L), 0L, SceneLeaseStatus.PREPARED, List.of(member),
                 SceneLease.bodiesAboveSupportCells(java.util.Map.of(job.workerId(), harvesting.actorLocations().get(job.workerId()).supportingSurface().support())),
                 java.util.Set.of(), Optional.empty());
         harvesting = harvesting.prepareSceneLease(lease).transitionSceneLease(lease.id(), SceneLeaseStatus.HOT);
@@ -408,8 +543,11 @@ class ResourceSiteHarvestProcessTest {
         assertEquals(StrategicTaskStatus.BLOCKED, conflicted.strategicPlans().tasks().get(job.taskId()).status());
         assertEquals(SceneLeaseStatus.DRAINING, conflicted.sceneLeases().get(hot.lease().id()).status(),
                 "the former HOT worker has no second physical interpretation after admission");
-        assertTrue(ResourceSiteHarvestProcess.planColdProgress(conflicted, ResourceSiteHarvestProcess.coldProgress(job, 22_303L)).isEmpty(),
-                "a retained pre-conflict COLD action is consumed rather than resurrecting the conflicted harvest");
+        ScheduledAction cancelledContinuation = ResourceSiteHarvestProcess.coldProgress(job, 22_303L);
+        assertEquals(List.of(new io.farfrontier.palemirror.frontier.v3.api.ProposedEvent(hot.site(),
+                        new ScheduleEffect.Consumed(cancelledContinuation.id()))),
+                ResourceSiteHarvestProcess.planColdProgress(conflicted, cancelledContinuation),
+                "a retained pre-conflict COLD action has an explicit terminal acknowledgement, never an empty quarantining plan");
         SceneLeaseReleased released = new SceneLeaseReleased(hot.lease().id(), List.of(new SceneMemberPosition(job.workerId(),
                 hot.lease().memberPosition(job.workerId()), hot.state().actorLocations().get(job.workerId()).condition().health())));
         assertTrue(FrontierSceneBehaviors.releasePlan(conflicted, conflicted.sceneLeases().get(hot.lease().id()), 22_303L, released)
@@ -538,10 +676,9 @@ class ResourceSiteHarvestProcessTest {
         harvesting = ResourceSiteHarvestProcess.reducePrepared(harvesting, site, prepared.intent());
         harvesting = harvesting.transitionPhysicalIntent(prepared.intent().id(), PhysicalIntentStatus.RUNNING, Optional.empty());
         ExactItemStack output = new ExactItemStack(started.job().outputItemId(), new SubjectId("settlement:1"), "minecraft:wheat", 64, started.job().outputSlot());
-        FrontierWorldState withDuplicate = harvesting.withInventory(harvesting.inventory().store(output));
-        ResourceSiteHarvestObservation receipt = receipt(prepared.intent(), started.job(), output);
-        assertThrows(IllegalArgumentException.class, () -> ResourceSitePhysicalIntentStateSupport.completeHarvest(withDuplicate, prepared.intent(), receipt,
-                new java.util.LinkedHashMap<>(withDuplicate.physicalIntents())));
+        FrontierWorldState beforeDuplicate = harvesting;
+        assertThrows(IllegalArgumentException.class, () -> beforeDuplicate.withInventory(beforeDuplicate.inventory().store(output)),
+                "the aggregate rejects duplicate canonical output before a second harvest receipt can consume it");
     }
 
     @Test
@@ -633,7 +770,8 @@ class ResourceSiteHarvestProcessTest {
         for (int index = 0; index < ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS; index++) {
             current = advanceToCurrentCropStation(current, site, job.id());
             current = ResourceSiteHarvestProcess.reduceCropPrepared(current, site, new ResourceSiteHarvestCropPrepared(job.id(), index));
-            current = ResourceSiteHarvestProcess.reduceProgressed(current, site, new ResourceSiteHarvestProgressed(job.id(), index + 1));
+            current = ResourceSiteHarvestProcess.reduceProgressed(current, site,
+                    progressReceipt(current, site, job.id(), index + 1));
         }
         return current;
     }
@@ -649,9 +787,20 @@ class ResourceSiteHarvestProcessTest {
         for (int index = 0; index < ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS; index++) {
             current = advanceToCurrentCropStationHot(current, site, job.id(), leaseId);
             current = ResourceSiteHarvestProcess.reduceCropPrepared(current, site, new ResourceSiteHarvestCropPrepared(job.id(), index));
-            current = ResourceSiteHarvestProcess.reduceProgressed(current, site, new ResourceSiteHarvestProgressed(job.id(), index + 1));
+            current = ResourceSiteHarvestProcess.reduceProgressed(current, site,
+                    progressReceipt(current, site, job.id(), index + 1));
         }
         return current;
+    }
+
+    static ResourceSiteHarvestProgressed progressReceipt(FrontierWorldState state, SubjectId site,
+                                                        SubjectId jobId, int completed) {
+        ResourceFieldCycle field = state.resourceSites().cycle(site);
+        ResourceFieldLayout.CellId cellId = field.layout().cells().get(completed - 1).id();
+        ResourceSiteHarvestJob job = (ResourceSiteHarvestJob) state.resourceSites().site(site).activeWork().orElseThrow();
+        ScheduledAction action = ResourceSiteHarvestProcess.coldProgress(job, 22_301L);
+        return new ResourceSiteHarvestProgressed(jobId, completed, field.layout().revision(), cellId,
+                field.expectedWorkOutcome(cellId), action.id(), action.dueAt().ticks());
     }
 
     static FrontierWorldState advanceToCurrentCropStation(FrontierWorldState state, SubjectId site, SubjectId jobId) {
@@ -717,7 +866,7 @@ class ResourceSiteHarvestProcessTest {
         BodyPosition current = job.traversal().linearCorridorSurfaces().get(job.traversalCursor()).standingBody();
         BlockPosition crop = FrontierResourceSitePlan.compile(state.bootstrap()).get(site).cropSlots().get(job.progress().nextCropSlotIndex());
         return SceneLease.forCause(new SceneLeaseId("lease:site-harvest-" + suffix), state.bootstrap().worldId(),
-                new ResourceSiteHarvestSceneCause(job.id()), crop, new SimInstant(22_300L), 0L, SceneLeaseStatus.PREPARED,
+                new ResourceSiteHarvestSceneCause(job.siteId(), job.id()), crop, new SimInstant(22_300L), 0L, SceneLeaseStatus.PREPARED,
                 List.of(new SceneMember(job.workerId(), SceneLease.deterministicEntityId(state.bootstrap().worldId(), job.workerId()))),
                 java.util.Map.of(job.workerId(), current), java.util.Set.of(job.workerId()), Optional.empty());
     }
@@ -725,8 +874,11 @@ class ResourceSiteHarvestProcessTest {
     static CommandPlan hotCheckpointPlan(FrontierWorldState state, String suffix,
                                                   ResourceSiteHarvestHotTraversalAdvanced checkpoint) {
         CommandId commandId = new CommandId("command:site-harvest-hot-" + suffix);
-        ResourceSiteHarvestJob job = FrontierResourceSiteHarvestSceneSupport.require(state,
-                new ResourceSiteHarvestSceneCause(checkpoint.jobId()));
+        SceneLease actualLease = Optional.ofNullable(state.sceneLeases().get(checkpoint.leaseId()))
+                .orElseGet(() -> state.sceneLeases().values().stream()
+                        .filter(FrontierSceneBehaviors::isResourceSiteHarvest).findFirst().orElseThrow());
+        ResourceSiteHarvestSceneCause cause = FrontierSceneBehaviors.resourceSiteHarvest(actualLease);
+        ResourceSiteHarvestJob job = FrontierResourceSiteHarvestSceneSupport.require(state, cause);
         ScheduledAction action = ResourceSiteHarvestProcess.coldProgress(job, 22_301L);
         FrontierCommand command = new FrontierCommand(FrontierCommand.SCHEMA_VERSION, commandId, state.bootstrap().worldId(), new Revision(1L),
                 new SimInstant(22_301L), FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR, CauseChain.root(commandId), checkpoint,

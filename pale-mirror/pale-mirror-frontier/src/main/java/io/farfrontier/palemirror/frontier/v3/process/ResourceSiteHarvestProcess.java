@@ -54,6 +54,7 @@ public final class ResourceSiteHarvestProcess {
         ResourceSiteLifecycle lifecycle = state.resourceSites().site(task.resourceSiteTarget().orElseThrow());
         if (lifecycle.phase() != ResourceSitePhase.READY) return blocked(task);
         ResourceSite site = site(state, lifecycle.siteId()); Settlement settlement = settlement(state, site.settlementId());
+        if (!ResourceSiteHarvestTraversal.supportsCurrentHarvest(site)) return blocked(task);
         if (!task.ownerId().equals(settlement.id()) || !task.resourceSiteTarget().equals(java.util.Optional.of(site.id()))) {
             throw new IllegalArgumentException("resource-site harvest task has a foreign field owner");
         }
@@ -125,13 +126,14 @@ public final class ResourceSiteHarvestProcess {
     }
 
     /**
-     * One deterministic COLD step of the exact harvest worker. The action has the job's stable
-     * identity, so HOT hand-off and later release resume the same due action rather than creating
+     * One deterministic COLD step of the exact harvest worker. The action declares its site
+     * owner; its stable ID still identifies the job, so HOT hand-off and later release resume
+     * the same due action rather than creating
      * an auxiliary scene cursor or a second worker journey.
      */
     public static ScheduledAction coldProgress(ResourceSiteHarvestJob job, long dueAt) {
         return new ScheduledAction(new ScheduleId("schedule:resource-site-harvest-cold-progress-"
-                + job.id().value().substring("job:".length())), new SimInstant(dueAt), 0, job.id(),
+                + job.id().value().substring("job:".length())), new SimInstant(dueAt), 0, job.siteId(),
                 COLD_PROGRESS_KIND, 1);
     }
 
@@ -167,7 +169,7 @@ public final class ResourceSiteHarvestProcess {
      * reads or writes an unloaded Minecraft crop or depot surface.
      */
     public static List<ProposedEvent> planColdProgress(FrontierWorldState state, ScheduledAction action) {
-        ResourceSiteHarvestJob job = activeJob(state, action.subject());
+        ResourceSiteHarvestJob job = activeJobAtSite(state, action.subject());
         // A terminal receipt retires its recurrent continuation by stable schedule identity.
         // Recovery can still encounter that exact, already-retired action in a pre-transition
         // checkpoint/WAL seam.  It is a bounded terminal disposition only when the owning
@@ -180,17 +182,24 @@ public final class ResourceSiteHarvestProcess {
             }
             return List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Consumed(action.id())));
         }
-        if (!action.id().equals(coldProgress(job, action.dueAt().ticks()).id())) return List.of();
+        if (!coldProgress(job, action.dueAt().ticks()).equals(action)) {
+            if (retiredContinuation(state, action))
+                return List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Consumed(action.id())));
+            throw new IllegalArgumentException("resource-site harvest continuation is neither this site's active job nor its resolved terminal tail");
+        }
         // A player-admitted conflict retains this job only as terminal causal evidence.  Its
         // already-durable COLD action must be consumed without a successor; otherwise a stale
         // scheduler turn could recreate field-work after the sole player disposition.
-        if (state.resourceSites().site(job.siteId()).phase() != ResourceSitePhase.HARVESTING) return List.of();
+        if (state.resourceSites().site(job.siteId()).phase() == ResourceSitePhase.CONFLICT)
+            return List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Consumed(action.id())));
+        if (state.resourceSites().site(job.siteId()).phase() != ResourceSitePhase.HARVESTING)
+            throw new IllegalArgumentException("resource-site harvest continuation has an active job outside HARVESTING or terminal CONFLICT");
         long nextDue = Math.addExact(action.dueAt().ticks(), continuationInterval(state, job));
         if (coldProgressHeld(state, action)) {
             // The current engine action is also the HOT checkpoint's only binding.  Advancing its
-            // due instant while the scene owns the worker makes a physically observed arrival
-            // wait for an unrelated new cadence turn, so preserve it byte-for-byte until the
-            // HOT command either consumes the semantic step or the scene releases it.
+        // due instant while another owner holds this step (a HOT scene or a pending player
+        // removal at the next cell) makes its eventual observation wait for an unrelated
+        // cadence turn. Preserve the action byte-for-byte until that owner closes it.
             return List.of(reschedule(action, action));
         }
         // COLD owns the same recurrent duty cycle as HOT while no physical scene owns this
@@ -198,10 +207,11 @@ public final class ResourceSiteHarvestProcess {
         // one across unload/restart intervals, so elapsed zero-player time had no truthful
         // continuation.  Each step below advances one retained pedestrian edge or one exact
         // crop receipt; it still never touches an unloaded block or manufactures final output.
-        // The terminal receipt has crossed its durable COLD admission boundary and is now
-        // owned by the bounded loaded-world executor.  The recurring semantic driver is done;
-        // retaining it would make a later scheduler turn invent a second terminal transition.
-        if (job.progress().complete()) return List.of();
+        // A scene may have observed the final crop while its physical output receipt is still
+        // pending. Keep the exact action until that receipt atomically cancels it; an empty
+        // planner result would quarantine the scheduler, while consuming it here would make
+        // the later confirmed physical receipt's cancellation fail.
+        if (job.progress().complete()) return List.of(reschedule(action, action));
         if (!job.hasNextTraversalStep()) return coldCropReceipt(state, action, job);
         int nextCursor = job.traversalCursor() + 1;
         ProposedEvent traversal = new ProposedEvent(job.siteId(),
@@ -215,11 +225,22 @@ public final class ResourceSiteHarvestProcess {
     }
 
     public static boolean coldProgressHeld(FrontierWorldState state, ScheduledAction action) {
-        ResourceSiteHarvestJob job = activeJob(state, action.subject());
-        return job != null && action.id().equals(coldProgress(job, action.dueAt().ticks()).id())
+        ResourceSiteHarvestJob job = activeJobAtSite(state, action.subject());
+        return job != null && action.equals(coldProgress(job, action.dueAt().ticks()))
                 && state.resourceSites().site(job.siteId()).phase() == ResourceSitePhase.HARVESTING
-                && (FrontierResourceSiteHarvestSceneSupport.hasNonClosedScene(state, job.id())
-                    || !FrontierSceneAdmission.available(state, List.of(job.workerId())));
+                && (job.progress().complete()
+                    || FrontierResourceSiteHarvestSceneSupport.hasNonClosedScene(state, job)
+                    || !FrontierSceneAdmission.available(state, List.of(job.workerId()))
+                    || pendingPlayerBreakAtNextCell(state, job));
+    }
+
+    private static boolean pendingPlayerBreakAtNextCell(FrontierWorldState state, ResourceSiteHarvestJob job) {
+        if (job.progress().complete()) return false;
+        ResourceFieldCycle cycle = state.resourceSites().cycle(job.siteId());
+        ResourceFieldLayout.CellId nextCell = cycle.layout().cells().get(job.progress().completedCropSlots()).id();
+        // A durable Vanilla removal permission is not yet a crop-loss observation.  Neither
+        // travel onto the workstation nor a COLD receipt may overtake that unresolved effect.
+        return cycle.pendingPlayerBreaks().containsKey(nextCell);
     }
 
     private static List<ProposedEvent> coldCropReceipt(FrontierWorldState state, ScheduledAction action, ResourceSiteHarvestJob job, ProposedEvent... prefix) {
@@ -228,10 +249,15 @@ public final class ResourceSiteHarvestProcess {
         }
         ResourceSiteHarvestProgress progressed = job.progress().prepareNextCrop().confirmPreparedCrop();
         ResourceSiteHarvestJob replacement = job.withProgress(progressed);
+        ResourceFieldCycle field = state.resourceSites().cycle(job.siteId());
+        ResourceFieldLayout.CellId cellId = field.layout().cells().get(job.progress().completedCropSlots()).id();
         List<ProposedEvent> events = new java.util.ArrayList<>(List.of(prefix));
         events.add(new ProposedEvent(job.siteId(), new ResourceSiteHarvestCropPrepared(job.id(), job.progress().nextCropSlotIndex())));
-        events.add(new ProposedEvent(job.siteId(), new ResourceSiteHarvestProgressed(job.id(), progressed.completedCropSlots(), action.id(), action.dueAt().ticks())));
+        events.add(new ProposedEvent(job.siteId(), new ResourceSiteHarvestProgressed(job.id(), progressed.completedCropSlots(),
+                field.layout().revision(), cellId, field.expectedWorkOutcome(cellId), action.id(), action.dueAt().ticks())));
         if (progressed.complete()) {
+            if (progressed.totalCropSlots() != ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS)
+                throw new IllegalArgumentException("variable-yield field cannot use the fixed-output harvest terminal");
             // COLD owns the last retained crop just as it owns every preceding crop.  Its exact
             // output becomes canonical in the matching reducer.  An untouched PREPARED effect
             // can be composed and fenced there; a HOT-started RUNNING effect is an actual
@@ -271,22 +297,37 @@ public final class ResourceSiteHarvestProcess {
     }
 
     public static FrontierWorldState reduceProgressed(FrontierWorldState state, SubjectId subject, ResourceSiteHarvestProgressed progressed) {
-        ResourceSiteLifecycle lifecycle = state.resourceSites().sites().values().stream().filter(value -> value.activeWork()
-                .filter(ResourceSiteHarvestJob.class::isInstance).map(ResourceSiteHarvestJob.class::cast)
-                .map(job -> job.id().equals(progressed.jobId())).orElse(false)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("resource-site harvest progress has no active job"));
-        ResourceSiteHarvestJob job = lifecycle.activeWork().filter(ResourceSiteHarvestJob.class::isInstance).map(ResourceSiteHarvestJob.class::cast).orElseThrow();
-        if (!subject.equals(lifecycle.siteId())) {
-            throw new IllegalArgumentException("resource-site harvest progress has a foreign owner");
-        }
+        // The event already declares its site owner. Never discover authority by
+        // scanning for a matching job in another site's active-work collection.
+        ResourceSiteLifecycle lifecycle = state.resourceSites().site(subject);
+        ResourceSiteHarvestJob job = lifecycle.activeWork().filter(ResourceSiteHarvestJob.class::isInstance)
+                .map(ResourceSiteHarvestJob.class::cast)
+                .orElseThrow(() -> new IllegalArgumentException("resource-site harvest progress has no active job at its declared site owner"));
+        if (!job.id().equals(progressed.jobId()))
+            throw new IllegalArgumentException("resource-site harvest progress has a foreign job for its declared site owner");
+        requireContinuationBinding(job, new ScheduledAction(progressed.coldScheduleId(), new SimInstant(progressed.coldDueAt()),
+                0, subject, COLD_PROGRESS_KIND, 1));
+        ResourceFieldCycle field = state.resourceSites().cycle(job.siteId());
+        ResourceFieldLayout.Cell cell = field.layout().cells().get(job.progress().completedCropSlots());
+        if (progressed.layoutRevision() != field.layout().revision() || !progressed.cellId().equals(cell.id()))
+            throw new IllegalArgumentException("resource-site harvest receipt targets a stale or foreign field cell");
+        ResourceFieldCycle worked = field.worked(cell.id(), progressed.outcome());
         ResourceSiteLifecycle advanced = lifecycle.advanceHarvest(job, progressed.completedCropSlots());
-        ResourceSiteLifecycle next = progressed.completedCropSlots() == ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS
-                && !FrontierResourceSiteHarvestSceneSupport.hasNonClosedScene(state, job.id())
+        ResourceSiteLifecycle next = progressed.completedCropSlots() == job.progress().totalCropSlots()
+                && !FrontierResourceSiteHarvestSceneSupport.hasNonClosedScene(state, job)
                 ? terminalLifecycle(state, advanced, job, progressed)
                 : advanced;
-        if (next.phase() != ResourceSitePhase.GROWING || progressed.completedCropSlots() != ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS) {
-            return state.withResourceSites(state.resourceSites().replace(next));
+        if (next.phase() != ResourceSitePhase.GROWING || progressed.completedCropSlots() != job.progress().totalCropSlots()) {
+            return state.withResourceSites(state.resourceSites().replace(next, worked));
         }
+        if (job.progress().totalCropSlots() != ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS
+                || !worked.cycleAccounted())
+            throw new IllegalArgumentException("fixed-output harvest cannot complete with unaccounted or non-yielding field cells");
+        ResourceFieldYield yield = ResourceFieldYield.fromCompletedCycle(job.siteId(),
+                site(state, job.siteId()).settlementId(), worked);
+        if (yield.quantity() != ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS)
+            throw new IllegalArgumentException("fixed-output harvest cannot credit a partial cell-derived yield");
+        ResourceFieldCycle successor = worked.nextEpoch();
         ExactItemStack output = new ExactItemStack(job.outputItemId(), site(state, job.siteId()).settlementId(),
                 "minecraft:wheat", 64, job.outputSlot());
         PhysicalIntent intent = state.physicalIntents().get(job.intentId());
@@ -300,7 +341,7 @@ public final class ResourceSiteHarvestProcess {
         java.util.Map<PhysicalIntentId, PhysicalIntent> intents = new java.util.LinkedHashMap<>(state.physicalIntents());
         FencedRecoveryState recovery = retireSupersededPendingReceipt(state, lifecycle, intents);
         FrontierWorldStateUpdate update = FrontierWorldStateUpdate.begin()
-                .resourceSites(state.resourceSites().replace(next))
+                .resourceSites(state.resourceSites().replace(next, successor))
                 .inventory(state.inventory().store(output))
                 .physicalIntents(intents)
                 .fencedRecovery(recovery)
@@ -308,7 +349,7 @@ public final class ResourceSiteHarvestProcess {
         if (intent.status() == PhysicalIntentStatus.RUNNING) return state.withChanges(update);
         intents.remove(intent.id());
         return state.withChanges(FrontierWorldStateUpdate.begin()
-                .resourceSites(state.resourceSites().replace(next))
+                .resourceSites(state.resourceSites().replace(next, successor))
                 .inventory(state.inventory().store(output))
                 .physicalIntents(intents)
                 .fencedRecovery(FencedRecoveryPhysicalIntentSupport.composed(recovery, intent, FencedRecoveryAsset.EFFECT))
@@ -362,11 +403,8 @@ public final class ResourceSiteHarvestProcess {
         if (intent == null || (intent.status() != PhysicalIntentStatus.PREPARED && intent.status() != PhysicalIntentStatus.RUNNING)) {
             throw new IllegalArgumentException("resource-site COLD terminal lifecycle lacks its exact admissible physical intent");
         }
-        if (progressed.coldScheduleId().equals("not_captured")) {
-            return advanced.harvestedDeferred(intent.status() == PhysicalIntentStatus.PREPARED);
-        }
-        ScheduledAction action = new ScheduledAction(new ScheduleId(progressed.coldScheduleId()), new SimInstant(progressed.coldDueAt()),
-                0, job.id(), COLD_PROGRESS_KIND, 1);
+        ScheduledAction action = new ScheduledAction(progressed.coldScheduleId(), new SimInstant(progressed.coldDueAt()),
+                0, job.siteId(), COLD_PROGRESS_KIND, 1);
         requireContinuationBinding(job, action);
         ResourceSiteHarvestJob completed = advanced.activeWork().filter(ResourceSiteHarvestJob.class::isInstance)
                 .map(ResourceSiteHarvestJob.class::cast).orElseThrow();
@@ -375,12 +413,12 @@ public final class ResourceSiteHarvestProcess {
     }
 
     public static FrontierWorldState reduceCropPrepared(FrontierWorldState state, SubjectId subject, ResourceSiteHarvestCropPrepared prepared) {
-        ResourceSiteLifecycle lifecycle = state.resourceSites().sites().values().stream().filter(value -> value.activeWork()
-                .filter(ResourceSiteHarvestJob.class::isInstance).map(ResourceSiteHarvestJob.class::cast)
-                .map(job -> job.id().equals(prepared.jobId())).orElse(false)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("resource-site harvest crop preparation has no active job"));
-        ResourceSiteHarvestJob job = lifecycle.activeWork().filter(ResourceSiteHarvestJob.class::isInstance).map(ResourceSiteHarvestJob.class::cast).orElseThrow();
-        if (!subject.equals(lifecycle.siteId())) throw new IllegalArgumentException("resource-site harvest crop preparation has a foreign owner");
+        ResourceSiteLifecycle lifecycle = state.resourceSites().site(subject);
+        ResourceSiteHarvestJob job = lifecycle.activeWork().filter(ResourceSiteHarvestJob.class::isInstance)
+                .map(ResourceSiteHarvestJob.class::cast)
+                .orElseThrow(() -> new IllegalArgumentException("resource-site harvest crop preparation has no active job at its declared site owner"));
+        if (!job.id().equals(prepared.jobId()))
+            throw new IllegalArgumentException("resource-site harvest crop preparation has a foreign job for its declared site owner");
         if (!job.atCurrentCropStation()) throw new IllegalArgumentException("resource-site harvest crop preparation requires its exact retained workstation");
         return state.withResourceSites(state.resourceSites().replace(lifecycle.prepareHarvestCrop(job, prepared.cropSlotIndex())));
     }
@@ -393,7 +431,7 @@ public final class ResourceSiteHarvestProcess {
     public static FrontierWorldState reduceColdTraversalAdvanced(FrontierWorldState state, SubjectId subject,
                                                                   ResourceSiteHarvestColdTraversalAdvanced advanced) {
         HarvestTraversal current = requireTraversal(state, subject, advanced.jobId(), advanced.workerId(), advanced.nextCursor());
-        if (FrontierResourceSiteHarvestSceneSupport.hasNonClosedScene(state, current.job().id())) {
+        if (FrontierResourceSiteHarvestSceneSupport.hasNonClosedScene(state, current.job())) {
             throw new IllegalArgumentException("resource-site COLD traversal cannot advance while its physical lease is retained");
         }
         if (!FrontierSceneAdmission.available(state, List.of(current.job().workerId()))) {
@@ -428,14 +466,12 @@ public final class ResourceSiteHarvestProcess {
     /** Shared semantic precondition for both COLD and HOT executions of one retained edge. */
     private static HarvestTraversal requireTraversal(FrontierWorldState state, SubjectId subject, SubjectId jobId,
                                                       SubjectId workerId, int nextCursor) {
-        ResourceSiteLifecycle lifecycle = state.resourceSites().sites().values().stream().filter(value -> value.activeWork()
-                .filter(ResourceSiteHarvestJob.class::isInstance).map(ResourceSiteHarvestJob.class::cast)
-                .map(job -> job.id().equals(jobId)).orElse(false)).findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("resource-site field-work traversal has no active job"));
-        ResourceSiteHarvestJob job = lifecycle.activeWork().filter(ResourceSiteHarvestJob.class::isInstance).map(ResourceSiteHarvestJob.class::cast).orElseThrow();
-        if (!subject.equals(lifecycle.siteId()) || !job.workerId().equals(workerId)) {
-            throw new IllegalArgumentException("resource-site field-work traversal has a foreign owner or worker");
-        }
+        ResourceSiteLifecycle lifecycle = state.resourceSites().site(subject);
+        ResourceSiteHarvestJob job = lifecycle.activeWork().filter(ResourceSiteHarvestJob.class::isInstance)
+                .map(ResourceSiteHarvestJob.class::cast)
+                .orElseThrow(() -> new IllegalArgumentException("resource-site field-work traversal has no active job at its declared site owner"));
+        if (!job.id().equals(jobId) || !job.workerId().equals(workerId))
+            throw new IllegalArgumentException("resource-site field-work traversal has a foreign job or worker for its declared site owner");
         ResourceSiteHarvestJob replacement = job.advanceTraversal(nextCursor);
         return new HarvestTraversal(lifecycle, job, replacement);
     }
@@ -518,6 +554,7 @@ public final class ResourceSiteHarvestProcess {
     private static boolean hotLeaseOwnsCropWork(FrontierWorldState state, ResourceSiteHarvestJob job) {
         return state.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isResourceSiteHarvest)
                 .anyMatch(lease -> lease.status() == SceneLeaseStatus.HOT
+                        && FrontierSceneBehaviors.resourceSiteHarvest(lease).siteId().equals(job.siteId())
                         && FrontierSceneBehaviors.resourceSiteHarvest(lease).jobId().equals(job.id()));
     }
 
@@ -543,7 +580,7 @@ public final class ResourceSiteHarvestProcess {
         if (hotLeaseOwnsCropWork(state, job)) return;
         ActorLocation actor = state.actorLocations().get(job.workerId());
         BodyPosition terminal = job.traversal().linearCorridorSurfaces().get(job.traversalCursor()).standingBody();
-        if (!job.progress().complete() || FrontierResourceSiteHarvestSceneSupport.hasNonClosedScene(state, job.id())
+        if (!job.progress().complete() || FrontierResourceSiteHarvestSceneSupport.hasNonClosedScene(state, job)
                 || actor == null || !actor.body().equals(terminal)) {
             throw new IllegalArgumentException("resource-site COLD terminal admission lacks its exact completed farmer cursor");
         }
@@ -568,10 +605,10 @@ public final class ResourceSiteHarvestProcess {
                 .filter(job -> job.intentId().equals(intentId)).orElseThrow(() -> new IllegalArgumentException("resource-site harvest has no matching active work"));
     }
 
-    private static ResourceSiteHarvestJob activeJob(FrontierWorldState state, SubjectId jobId) {
-        return state.resourceSites().sites().values().stream().map(ResourceSiteLifecycle::activeWork).flatMap(java.util.Optional::stream)
-                .filter(ResourceSiteHarvestJob.class::isInstance).map(ResourceSiteHarvestJob.class::cast)
-                .filter(job -> job.id().equals(jobId)).findFirst().orElse(null);
+    private static ResourceSiteHarvestJob activeJobAtSite(FrontierWorldState state, SubjectId siteId) {
+        ResourceSiteLifecycle lifecycle = state.resourceSites().sites().get(siteId);
+        return lifecycle == null ? null : lifecycle.activeWork().filter(ResourceSiteHarvestJob.class::isInstance)
+                .map(ResourceSiteHarvestJob.class::cast).filter(job -> job.siteId().equals(siteId)).orElse(null);
     }
 
     /**
@@ -581,11 +618,12 @@ public final class ResourceSiteHarvestProcess {
      */
     private static boolean retiredContinuation(FrontierWorldState state, ScheduledAction action) {
         if (!COLD_PROGRESS_KIND.equals(action.kind()) || action.priority() != 0 || action.weight() != 1) return false;
-        return state.resourceSites().sites().values().stream().map(ResourceSiteLifecycle::harvestLineage)
-                .flatMap(java.util.Optional::stream)
-                .filter(lineage -> lineage.outputReceiptResolved() && lineage.predecessorJobId().equals(action.subject()))
-                .anyMatch(lineage -> action.id().value().equals("schedule:resource-site-harvest-cold-progress-"
-                        + lineage.predecessorJobId().value().substring("job:".length())));
+        ResourceSiteLifecycle lifecycle = state.resourceSites().sites().get(action.subject());
+        if (lifecycle == null) return false;
+        return lifecycle.harvestLineage().stream().filter(ResourceSiteHarvestLineage::outputReceiptResolved)
+                .map(ResourceSiteHarvestLineage::causality)
+                .anyMatch(causality -> action.id().value().equals(causality.coldScheduleId())
+                        && action.dueAt().ticks() == causality.coldDueAt());
     }
 
     /**
@@ -614,6 +652,8 @@ public final class ResourceSiteHarvestProcess {
             throw new IllegalArgumentException("resource-site harvest completion does not match active work");
         }
         ResourceSite site = site(state, job.siteId()); Settlement settlement = settlement(state, site.settlementId());
+        if (job.progress().totalCropSlots() != state.resourceSites().cycle(job.siteId()).layout().cells().size())
+            throw new IllegalArgumentException("resource-site harvest job has a foreign admitted cell count");
         StrategicTask task = task(state, job.taskId(), StrategicTaskStatus.ACTIVE);
         if (!task.ownerId().equals(settlement.id()) || !task.resourceSiteTarget().equals(java.util.Optional.of(job.siteId()))) {
             throw new IllegalArgumentException("resource-site harvest job has a foreign strategic task");
@@ -653,7 +693,8 @@ public final class ResourceSiteHarvestProcess {
         if (worker == null) throw new IllegalArgumentException("resource-site harvest worker has no canonical body");
         return new ResourceSiteHarvestJob(jobId, task.id(), lifecycle.siteId(), farmer.id(),
                 new SubjectId("item:site-harvest-" + suffix + "-wheat"), outputSlot, new PhysicalIntentId("intent:site-harvest-" + suffix),
-                ResourceSiteHarvestProgress.notStarted(), ResourceSiteHarvestTraversal.compile(state.bootstrap(), site, worker, jobId), 0);
+                ResourceSiteHarvestProgress.notStarted(site.layout().cells().size()),
+                ResourceSiteHarvestTraversal.compile(state.bootstrap(), site, worker, jobId), 0);
     }
 
     private static PhysicalIntent intent(ResourceSite site, ResourceSiteHarvestJob job) {

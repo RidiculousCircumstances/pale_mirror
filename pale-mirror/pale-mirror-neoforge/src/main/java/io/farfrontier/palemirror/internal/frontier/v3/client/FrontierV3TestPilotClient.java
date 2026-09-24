@@ -1015,6 +1015,9 @@ public final class FrontierV3TestPilotClient {
         int completedAction = runningSetup ? 0 : index + 1;
         JsonObject reachedFrame = runningSetup ? null : frameAfter(completedAction);
         index++; actionStartedTick = -1L; actionStartedNanos = -1L; anchorResolutionStartedNanos = -1L; anchorResolutionLastRequestNanos = -1L;
+        // Each observation owns its exact job/worker and fresh progress window.
+        // A prior PASS must never satisfy another field or a later harvest epoch.
+        harvestSemanticOracle = null;
         currentCausalMilestone = null; breaking = false; placementAttempted = false;
         visitSent = false; visitChunkReadyTick = -1L; visitChunkReadyNanos = -1L; visitIngress = null; visitHandshakeArmed = false; visitHandshakeBaseline = null; containerOpenAttempted = false; quickMoveAttempted = false; inspectSent = false; inspectBaseline = null;
         fastForwardSent = false; fastForwardBaseline = null; releaseProjectionBaseline = null;

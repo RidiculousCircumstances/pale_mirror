@@ -22,11 +22,31 @@ public final class ResourceSiteHarvestTraversal {
     private static final int WORK_RETURN_DISTANCE = 4;
     private ResourceSiteHarvestTraversal() { }
 
+    /** Current executor capability: one adjacent, single-height, 64-cell graybox corridor. */
+    public static boolean supportsCurrentHarvest(ResourceSite site) {
+        Objects.requireNonNull(site, "harvest site");
+        List<ResourceFieldLayout.Cell> cells = site.layout().cells();
+        if (site.layout().revision() != 1 || cells.size() != ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS) return false;
+        for (int index = 0; index < cells.size(); index++) {
+            ResourceFieldLayout.Cell cell = cells.get(index);
+            if (!cell.workstation().equals(cell.soil())) return false;
+            if (index == 0) continue;
+            SurfaceAnchor previous = cells.get(index - 1).workstation();
+            SurfaceAnchor current = cell.workstation();
+            if (previous.y() != current.y()
+                    || Math.abs((long) previous.x() - current.x())
+                    + Math.abs((long) previous.z() - current.z()) != 1L) return false;
+        }
+        return true;
+    }
+
     public static TraversalTopology compile(FrontierBootstrap bootstrap, ResourceSite site, ActorLocation worker, SubjectId jobId) {
         Objects.requireNonNull(bootstrap, "harvest bootstrap"); Objects.requireNonNull(site, "harvest site");
         Objects.requireNonNull(worker, "harvest worker"); Objects.requireNonNull(jobId, "harvest job");
+        if (!supportsCurrentHarvest(site))
+            throw new IllegalArgumentException("resource-site harvest executor cannot admit this field layout yet");
         SurfaceAnchor start = worker.supportingSurface();
-        List<SurfaceAnchor> workstations = site.cropSlots().stream().map(slot -> new SurfaceAnchor(slot.offset(0, -1, 0))).toList();
+        List<SurfaceAnchor> workstations = site.layout().cells().stream().map(ResourceFieldLayout.Cell::workstation).toList();
         SurfaceAnchor first = workstations.getFirst();
         Set<BlockPosition> blocked = immutableBodyObstacles(bootstrap, site, first.support());
         List<SurfaceAnchor> approach = BoundedPedestrianApproach.compile(bootstrap, start, first, blocked,

@@ -64,7 +64,9 @@ public final class PopulationBirthProcess {
     public static List<ProposedEvent> planCompletion(FrontierWorldState state, ScheduledAction action) {
         ResidentBirthJob job = state.humanPopulation().birthJobs().get(action.subject());
         if (job == null) throw new IllegalStateException("resident birth completion has no active permit: " + action.subject().value());
-        return List.of(new ProposedEvent(job.settlementId(), new ResidentBorn(job.resident(), job.position())));
+        return List.of(new ProposedEvent(job.settlementId(), new ResidentBorn(job.resident(), job.position(),
+                new io.farfrontier.palemirror.frontier.v3.api.ActorBirthIdentity(job.resident().id(),
+                        io.farfrontier.palemirror.frontier.v3.api.ActorBirthIdentity.Kind.RESIDENT))));
     }
 
     public static FrontierWorldState reduceStarted(FrontierWorldState state, SubjectId subject, ResidentBirthStarted started) {

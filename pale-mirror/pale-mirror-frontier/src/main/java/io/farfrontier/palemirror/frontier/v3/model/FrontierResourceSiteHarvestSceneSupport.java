@@ -30,7 +30,7 @@ public final class FrontierResourceSiteHarvestSceneSupport {
         return candidate(state, job, true);
     }
     private static Optional<Candidate> candidate(FrontierWorldState state, ResourceSiteHarvestJob job, boolean rejectExistingScene) {
-        if ((rejectExistingScene && hasNonClosedScene(state, job.id())) || job.progress().complete()) return Optional.empty();
+        if ((rejectExistingScene && hasNonClosedScene(state, job)) || job.progress().complete()) return Optional.empty();
         // An exact physical-effect lifecycle is not a scene-readiness bit.  Before F0.2, the
         // retained traversal may use a PREPARED intent but must leave its non-replayable effect
         // unbegun; after F0.2 the process-owned effect admission supplies RUNNING instead.
@@ -72,16 +72,17 @@ public final class FrontierResourceSiteHarvestSceneSupport {
     /** Validation overload for the scene-state constructor, before a complete world state exists. */
     public static boolean isTerminalReceiptRelease(FrontierBootstrap bootstrap, ResourceSiteState resourceSites,
                                                    ResourceSiteHarvestSceneCause cause) {
-        return resourceSites.sites().values().stream().map(ResourceSiteLifecycle::activeWork).flatMap(Optional::stream)
-                .filter(ResourceSiteHarvestJob.class::isInstance).map(ResourceSiteHarvestJob.class::cast)
-                .noneMatch(job -> job.id().equals(cause.jobId()))
+        ResourceSiteLifecycle lifecycle = resourceSites.sites().get(cause.siteId());
+        return lifecycle != null && lifecycle.activeWork().filter(ResourceSiteHarvestJob.class::isInstance)
+                .map(ResourceSiteHarvestJob.class::cast).filter(job -> job.id().equals(cause.jobId())).isEmpty()
                 && terminalReceiptSite(bootstrap, resourceSites, cause) != null;
     }
 
     private static Optional<ResourceSiteHarvestJob> activeJob(FrontierWorldState state, ResourceSiteHarvestSceneCause cause) {
-        return state.resourceSites().sites().values().stream().map(ResourceSiteLifecycle::activeWork).flatMap(Optional::stream)
-                .filter(ResourceSiteHarvestJob.class::isInstance).map(ResourceSiteHarvestJob.class::cast)
-                .filter(job -> job.id().equals(cause.jobId())).findFirst();
+        ResourceSiteLifecycle lifecycle = state.resourceSites().sites().get(cause.siteId());
+        return lifecycle == null ? Optional.empty() : lifecycle.activeWork().filter(ResourceSiteHarvestJob.class::isInstance)
+                .map(ResourceSiteHarvestJob.class::cast)
+                .filter(job -> job.id().equals(cause.jobId()) && job.siteId().equals(cause.siteId()));
     }
 
     public static SubjectId owner(FrontierWorldState state, ResourceSiteHarvestSceneCause cause) {
@@ -105,17 +106,13 @@ public final class FrontierResourceSiteHarvestSceneSupport {
      */
     static ResourceSite terminalReceiptSite(FrontierBootstrap bootstrap, ResourceSiteState resourceSites,
                                                     ResourceSiteHarvestSceneCause cause) {
-        return resourceSites.sites().values().stream().filter(lifecycle ->
-                        (lifecycle.phase() == ResourceSitePhase.GROWING || lifecycle.phase() == ResourceSitePhase.READY
-                                || lifecycle.phase() == ResourceSitePhase.CONFLICT)
-                        && lifecycle.activeWork().isEmpty() && lifecycle.growthEpoch() > 0L)
-                .filter(lifecycle -> lifecycle.harvestLineage().filter(lineage ->
-                        lineage.predecessorJobId().equals(cause.jobId())
-                                && lineage.completedGrowthEpoch() == lifecycle.growthEpoch() - 1L).isPresent())
-                .map(ResourceSiteLifecycle::siteId).map(FrontierResourceSitePlan.compile(bootstrap)::get)
-                .filter(java.util.Objects::nonNull).reduce((first, second) -> {
-                    throw new IllegalArgumentException("resource-site terminal receipt is ambiguous");
-                }).orElse(null);
+        ResourceSiteLifecycle lifecycle = resourceSites.sites().get(cause.siteId());
+        if (lifecycle == null || (lifecycle.phase() != ResourceSitePhase.GROWING
+                && lifecycle.phase() != ResourceSitePhase.READY && lifecycle.phase() != ResourceSitePhase.CONFLICT)
+                || lifecycle.activeWork().isPresent() || lifecycle.growthEpoch() <= 0L
+                || lifecycle.harvestLineage().filter(lineage -> lineage.predecessorJobId().equals(cause.jobId())
+                        && lineage.completedGrowthEpoch() == lifecycle.growthEpoch() - 1L).isEmpty()) return null;
+        return FrontierResourceSitePlan.compile(bootstrap).get(cause.siteId());
     }
 
     /**
@@ -126,6 +123,7 @@ public final class FrontierResourceSiteHarvestSceneSupport {
     public static SceneLease requireHotLease(FrontierWorldState state, ResourceSiteHarvestJob job, SceneLeaseId leaseId) {
         SceneLease lease = state.sceneLeases().get(leaseId);
         if (lease == null || lease.status() != SceneLeaseStatus.HOT || !FrontierSceneBehaviors.isResourceSiteHarvest(lease)
+                || !FrontierSceneBehaviors.resourceSiteHarvest(lease).siteId().equals(job.siteId())
                 || !FrontierSceneBehaviors.resourceSiteHarvest(lease).jobId().equals(job.id())
                 || lease.members().size() != 1 || !lease.members().getFirst().actorId().equals(job.workerId())) {
             throw new IllegalArgumentException("resource-site HOT checkpoint has no matching exact farmer lease");
@@ -182,12 +180,13 @@ public final class FrontierResourceSiteHarvestSceneSupport {
         }
     }
 
-    public static boolean hasNonClosedScene(FrontierWorldState state, SubjectId jobId) {
+    public static boolean hasNonClosedScene(FrontierWorldState state, ResourceSiteHarvestJob job) {
         // A retained conflict still owns this farmer until its explicit recovery path closes
         // it; do not create a second exact-worker lease while the first one remains visible.
         return state.sceneLeases().values().stream().filter(lease -> lease.status() != SceneLeaseStatus.CLOSED)
                 .filter(FrontierSceneBehaviors::isResourceSiteHarvest)
-                .anyMatch(lease -> FrontierSceneBehaviors.resourceSiteHarvest(lease).jobId().equals(jobId));
+                .anyMatch(lease -> FrontierSceneBehaviors.resourceSiteHarvest(lease).siteId().equals(job.siteId())
+                        && FrontierSceneBehaviors.resourceSiteHarvest(lease).jobId().equals(job.id()));
     }
 
     public record Candidate(SubjectId jobId, SubjectId siteId, SubjectId workerId, int cropSlotIndex, BlockPosition cropSlot,

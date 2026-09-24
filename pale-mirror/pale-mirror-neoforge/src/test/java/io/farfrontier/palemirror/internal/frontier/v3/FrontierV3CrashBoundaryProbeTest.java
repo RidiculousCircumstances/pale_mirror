@@ -559,7 +559,8 @@ class FrontierV3CrashBoundaryProbeTest {
         WorldId world = new WorldId("frontier:crash-probe");
         SubjectId worker = worker();
         return SceneLease.forCause(new io.farfrontier.palemirror.frontier.v3.api.SceneLeaseId(lease), world,
-                new ResourceSiteHarvestSceneCause(new SubjectId(job)), new BlockPosition(1, 64, 1), new SimInstant(revision), revision,
+                new ResourceSiteHarvestSceneCause(new SubjectId("site:crash-probe"), new SubjectId(job)),
+                new BlockPosition(1, 64, 1), new SimInstant(revision), revision,
                 SceneLeaseStatus.PREPARED, List.of(new SceneMember(worker, SceneLease.deterministicEntityId(world, worker))),
                 Map.of(worker, body()), java.util.Set.of(), java.util.Optional.empty());
     }

@@ -24,6 +24,7 @@ import io.farfrontier.palemirror.frontier.v3.model.FrontierMarketOrderDiagnostic
 import io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState;
 import io.farfrontier.palemirror.frontier.v3.model.DiagnosticIncident;
 import io.farfrontier.palemirror.frontier.v3.model.DiagnosticSubject;
+import io.farfrontier.palemirror.frontier.v3.process.ResourceSiteHarvestProcess;
 import io.farfrontier.palemirror.frontier.v3.model.DiagnosticSubjectKind;
 import io.farfrontier.palemirror.frontier.v3.process.HivePerceptionProcess;
 import io.farfrontier.palemirror.frontier.v3.process.SettlementProvisionProcess;
@@ -303,7 +304,8 @@ final class FrontierV3DiagnosticJson {
         // later PREPARED/HOT retry for the same job merely because its historical lease id sorts
         // first: F0.V's process view reports the current ownership fact, not an archive index.
         SceneLease lease = FrontierV3DiagnosticExecutorJson.currentLease(state, job.id());
-        var schedules = checkpoint.schedules().stream().filter(value -> value.subject().equals(job.id()))
+        var schedules = checkpoint.schedules().stream()
+                .filter(value -> ResourceSiteHarvestProcess.coldProgress(job, value.dueAt().ticks()).equals(value))
                 .sorted().limit(4).toList();
         String scheduleEntries = schedules.stream().map(value -> "{\"id\":\"" + quote(value.id().value())
                 + "\",\"dueAt\":" + value.dueAt().ticks() + ",\"kind\":\"" + quote(value.kind())
@@ -344,7 +346,8 @@ final class FrontierV3DiagnosticJson {
                 + ",\"nextCropSlot\":" + (job.progress().complete() ? -1 : job.progress().nextCropSlotIndex())
                 + ",\"deferredMaterializationSlots\":" + job.progress().completedCropSlots()
                 + ",\"totalCropSlots\":" + ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS + "}"
-                + ",\"schedule\":{\"count\":" + checkpoint.schedules().stream().filter(value -> value.subject().equals(job.id())).count()
+                + ",\"schedule\":{\"count\":" + checkpoint.schedules().stream()
+                        .filter(value -> ResourceSiteHarvestProcess.coldProgress(job, value.dueAt().ticks()).equals(value)).count()
                 + ",\"entries\":" + scheduleEntries + "}"
                 + ",\"cursor\":{\"index\":" + job.traversalCursor() + ",\"length\":" + cursorLength
                 + ",\"retainedBody\":" + position(job.traversal().linearCorridorSurfaces().get(job.traversalCursor()).standingBody())
@@ -497,6 +500,9 @@ final class FrontierV3DiagnosticJson {
         SettlementProvision provision = state.humanPopulation().provision(subject);
         SubjectId depot = FrontierWorldState.depotId(subject);
         int availableFood = SettlementProvisionProcess.availableFood(state, subject);
+        var nextProvisionReview = checkpoint.schedules().stream()
+                .filter(action -> action.subject().equals(subject) && action.kind().equals("frontier.settlement.provision.review"))
+                .mapToLong(action -> action.dueAt().ticks()).min();
         int heldFood = state.inventory().fungibleResources().bindings().values().stream()
                 .filter(binding -> binding.itemKind().equals(SettlementProvisionProcess.BREAD))
                 .filter(binding -> {
@@ -532,7 +538,11 @@ final class FrontierV3DiagnosticJson {
                 + ",\"allocated\":" + allocatedFood + ",\"inTransfer\":" + inTransferFood + ",\"required\":" + provision.requiredRations()
                 + ",\"fulfilled\":" + provision.fulfilledRations() + ",\"nourished\":" + nourished + ",\"hungry\":" + hungry
                 + ",\"starving\":" + starving + ",\"intent\":\""
-                + quote(provision.activeIntentId().map(PhysicalIntentId::value).orElse("")) + "\"}"
+                + quote(provision.activeIntentId().map(PhysicalIntentId::value).orElse("")) + "\""
+                + ",\"cycleOrdinal\":" + provision.cycleOrdinal() + ",\"cycleStartedAt\":" + provision.startedAtTick()
+                + ",\"nextReviewAt\":" + (nextProvisionReview.isPresent() ? Long.toString(nextProvisionReview.getAsLong()) : "null")
+                + ",\"reviewOverdueTicks\":" + (nextProvisionReview.isPresent()
+                        ? Long.toString(Math.max(0L, checkpoint.instant().ticks() - nextProvisionReview.getAsLong())) : "null") + "}"
                 + ",\"farmAnchor\":" + position(geometry.farmAnchor())
                 + ",\"routeSurface\":" + position(geometry.routeSurface()) + "}";
     }
@@ -761,6 +771,8 @@ final class FrontierV3DiagnosticJson {
                 + value.playerId() + "\",\"slot\":" + value.slot() + "}";
         if (address instanceof PhysicalStackAddress.HopperSlot value) return "{\"kind\":\"HOPPER_SLOT\",\"position\":"
                 + position(value.position()) + ",\"slot\":" + value.slot() + "}";
+        if (address instanceof PhysicalStackAddress.ActorHand value) return "{\"kind\":\"ACTOR_HAND\",\"actor\":\""
+                + quote(value.actorId().value()) + "\",\"entity\":\"" + value.entityId() + "\"}";
         PhysicalStackAddress.WorldEntity value = (PhysicalStackAddress.WorldEntity) address;
         return "{\"kind\":\"WORLD_ENTITY\",\"entity\":\"" + value.entityId() + "\"}";
     }
@@ -813,6 +825,9 @@ final class FrontierV3DiagnosticJson {
      * second ledger or inferring history from a chest endpoint.
      */
     private static String referenceContainer(String id, CheckpointImage checkpoint, FrontierWorldState state) {
+        // Historical F0.2B composition report, not an arbitrary container lookup.
+        // Never label its fixed subjects with a caller-supplied container identity.
+        if (!"f02b".equals(id)) return unavailable("reference_container", id, checkpoint, "not_found");
         SubjectId settlement = new SubjectId("settlement:1");
         SubjectId hive = state.bootstrap().hive().id();
         java.util.List<StrategicTask> tasks = state.strategicPlans().tasks().values().stream()

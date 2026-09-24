@@ -75,6 +75,10 @@ final class FrontierV3FungibleResourceObservationExecutor {
                            CustodyAccount account, ChestBlockEntity chest, long epoch) {
         List<FungiblePhysicalObservation.Stack> stacks = FrontierV3ContainerSurfaceExecutor.observedFungibleSlots(chest, state,
                 ((ResourceCustody.Container) account.custody()).containerId());
+        if (FrontierV3ContainerSurfaceExecutor.overlapsHarvestOutputReservation(state, stacks)) {
+            FrontierV3ContainerSurfaceExecutor.reportConflict(runtime, ((ResourceCustody.Container) account.custody()).containerId());
+            return false;
+        }
         List<PhysicalStackBinding> expected;
         try {
             expected = FungiblePhysicalObservation.bind(state.inventory().fungibleResources(), account.id(), epoch, stacks);
@@ -295,8 +299,10 @@ final class FrontierV3FungibleResourceObservationExecutor {
 
     /** A physical departure may take live input only through its owner's atomic forfeiture path. */
     private static FungibleResourceHandoffObserved committedDeparture(FrontierWorldState state, FungibleResourceHandoffObserved observed) {
-        FungibleResourceHandoffObserved committed = observed.forfeitMovedClaims();
-        return committed.forfeitedClaimIds().isEmpty() || FungibleClaimForfeitureStateSupport.supports(state, committed) ? committed : null;
+        FungibleResourceHandoffObserved committed = observed.forfeitAffectedClaims(state.inventory().fungibleResources());
+        if (committed.forfeitedClaimIds().isEmpty()) return committed;
+        committed = FungibleClaimForfeitureStateSupport.stampOwnerDiagnostic(state, committed);
+        return FungibleClaimForfeitureStateSupport.supports(state, committed) ? committed : null;
     }
 
     private static List<ExternalTarget> externalTargets(ServerLevel level, BlockPos source, SourceDeparture departure) {

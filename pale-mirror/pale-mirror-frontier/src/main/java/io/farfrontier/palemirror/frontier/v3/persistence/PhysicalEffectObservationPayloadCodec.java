@@ -97,7 +97,7 @@ final class PhysicalEffectObservationPayloadCodec {
             for (FungiblePhysicalObservation.Stack stack : departure.remainingStacks()) writeConsumedStack(output, stack);
         }
         else if (observation instanceof FungibleProductionObservation production) {
-            output.writeByte(23); ids(output, production); FungibleProductionObservationCodec.write(output, production);
+            output.writeByte(production.inputLots().size() == 1 ? 23 : 24); ids(output, production); FungibleProductionObservationCodec.write(output, production);
         }
         else throw new IllegalArgumentException("unknown physical effect observation");
     }
@@ -143,6 +143,7 @@ final class PhysicalEffectObservationPayloadCodec {
             case 21 -> fungibleConsumed(input);
             case 22 -> fungibleNutrientDeparture(input);
             case 23 -> FungibleProductionObservationCodec.read(input, id(input), intent(input));
+            case 24 -> FungibleProductionObservationCodec.read(input, id(input), intent(input), true);
             default -> throw new IllegalArgumentException("unknown physical effect observation kind");
         };
     }

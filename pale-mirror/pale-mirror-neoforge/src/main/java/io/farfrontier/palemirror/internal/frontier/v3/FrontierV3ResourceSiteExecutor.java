@@ -72,7 +72,7 @@ final class FrontierV3ResourceSiteExecutor {
                 throw new IllegalArgumentException("managed facility progress does not match its immutable slot plan");
             }
         }
-        BlockState expected(int index) { return index < completedSlots ? Blocks.AIR.defaultBlockState() : crop(ResourceSiteLifecycle.MATURE_STAGE); }
+        BlockState expected(int index) { return index < completedSlots ? crop(0) : crop(ResourceSiteLifecycle.MATURE_STAGE); }
     }
     record HarvestRestartClassification(HarvestRestartPhysicalState state, ManagedFacilityProgressProjection projection,
                                         BlockPosition witness) { }
@@ -130,9 +130,26 @@ final class FrontierV3ResourceSiteExecutor {
         return FrontierV3ResourceSiteConflictExecutor.recordPlayerConflict(level, runtime, ledger, target.site(), canonical(position), cause)
                 ? BlockBreakObservation.ACCEPTED : BlockBreakObservation.REJECTED;
     }
+    /** Managed field soil is process-owned, like its growth clock; vanilla cannot retire it. */
+    static boolean blocksNativeSoilReversion(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
+                                             ServerLevel level, BlockPos position) {
+        FrontierWorldState state = runtime.stateForNativeGrowthFence().orElse(null);
+        if (state == null || !level.getBlockState(position).is(Blocks.FARMLAND)) return false;
+        Target target = target(state, position);
+        if (target == null) return false;
+        var lifecycle = state.resourceSites().sites().get(target.site().id());
+        return lifecycle != null && lifecycle.phase() != ResourceSitePhase.DESTROYED
+                && blocksNativeSoilReversion(FrontierV3ResourceSiteLedger.get(level).claim(target.site().id()),
+                        target.site().layout().soilAt(canonical(position)).isPresent());
+    }
+
+    static boolean blocksNativeSoilReversion(FrontierV3ResourceSiteLedger.Claim claim, boolean declaredSoilCell) {
+        return declaredSoilCell && claim != null && claim.status() == FrontierV3ResourceSiteLedger.Status.ACTIVE;
+    }
+
     static boolean blocksNativeCropGrowth(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, ServerLevel level, BlockPos position) {
-        FrontierWorldState state = runtime.decodedState().orElse(null); if (state == null) return false;
-        Target target = target(state, position); if (target == null || !target.site().cropSlots().contains(canonical(position))) return false;
+        FrontierWorldState state = runtime.stateForNativeGrowthFence().orElse(null); if (state == null) return false;
+        Target target = target(state, position); if (target == null || target.site().layout().cropAt(canonical(position)).isEmpty()) return false;
         FrontierV3ResourceSiteLedger ledger = FrontierV3ResourceSiteLedger.get(level);
         FrontierV3ResourceSiteLedger.Claim claim = ledger.claim(target.site().id());
         boolean blocked = blocksNativeCropGrowth(claim, projectionInFlight(runtime, target.site().id()),
@@ -146,7 +163,7 @@ final class FrontierV3ResourceSiteExecutor {
     }
     static boolean blocksNativeCropGrowth(ServerLevel level, FrontierV3ResourceSiteLedger ledger, ResourceSite site, BlockPos position) {
         FrontierV3ResourceSiteLedger.Claim claim = ledger.claim(site.id());
-        return site.cropSlots().contains(canonical(position)) && blocksNativeCropGrowth(claim, false,
+        return site.layout().cropAt(canonical(position)).isPresent() && blocksNativeCropGrowth(claim, false,
                 level.getBlockState(position).equals(crop(claim == null ? 0 : claim.stage())));
     }
     /**
@@ -157,14 +174,14 @@ final class FrontierV3ResourceSiteExecutor {
      */
     static boolean restoreNativeGrowthPostcondition(ServerLevel level, FrontierV3ResourceSiteLedger ledger,
                                                      ResourceSite site, BlockPos position) {
-        if (!site.cropSlots().contains(canonical(position))) return false;
+        if (site.layout().cropAt(canonical(position)).isEmpty()) return false;
         FrontierV3ResourceSiteLedger.Claim claim = ledger.claim(site.id());
         if (claim == null || claim.status() != FrontierV3ResourceSiteLedger.Status.ACTIVE || claim.projection() != null) return false;
         BlockState observed = level.getBlockState(position);
         if (!observed.is(Blocks.WHEAT)) return false;
         int index = site.cropSlots().indexOf(canonical(position));
         BlockState expected = claim.stage() == ResourceSiteLifecycle.MATURE_STAGE && index < claim.harvestedCropSlots()
-                ? Blocks.AIR.defaultBlockState() : crop(claim.stage());
+                ? crop(0) : crop(claim.stage());
         if (observed.equals(expected)) return false;
         if (!level.setBlock(position, expected, 2)) return false;
         ledger.recordNativeGrowthFence(site.id(), new FrontierV3ResourceSiteLedger.NativeGrowthFence(
@@ -173,7 +190,7 @@ final class FrontierV3ResourceSiteExecutor {
     }
     static boolean restoreNativeGrowthPostcondition(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
                                                      ServerLevel level, BlockPos position) {
-        FrontierWorldState state = runtime.decodedState().orElse(null);
+        FrontierWorldState state = runtime.stateForNativeGrowthFence().orElse(null);
         if (state == null) return false;
         Target target = target(state, position);
         return target != null && restoreNativeGrowthPostcondition(level, FrontierV3ResourceSiteLedger.get(level), target.site(), position);
@@ -205,7 +222,7 @@ final class FrontierV3ResourceSiteExecutor {
         if (infrastructure.isPresent()) return infrastructure;
         for (int index = 0; index < site.cropSlots().size(); index++) {
             BlockPosition slot = site.cropSlots().get(index);
-            BlockState expected = index < claim.harvestedCropSlots() ? Blocks.AIR.defaultBlockState() : crop(ResourceSiteLifecycle.MATURE_STAGE);
+            BlockState expected = index < claim.harvestedCropSlots() ? crop(0) : crop(ResourceSiteLifecycle.MATURE_STAGE);
             if (!level.getBlockState(minecraft(slot)).equals(expected)) return Optional.of(slot);
         }
         return Optional.empty();
@@ -267,7 +284,7 @@ final class FrontierV3ResourceSiteExecutor {
                 // look-alike field.
                 boolean exactCurrentSurface = matches(level, site, desiredStage);
                 // A completed COLD harvest deliberately leaves the owned irrigation and
-                // farmland in place while its complete crop cursor is AIR.  That is not
+                // farmland in place while its complete crop cursor is replanted. That is not
                 // the neutral, unprepared baseline.  When the retained lineage proves
                 // that this exact terminal receipt has already composed into canonical
                 // custody, it is the predecessor of the current successor epoch and
@@ -344,7 +361,7 @@ final class FrontierV3ResourceSiteExecutor {
                 // demand, or a restart turn turn that bounded lag into drift or regrowth.
                 if (deferredTerminalReceipt) return StageProjectionResult.DEFERRED;
                 // COLD may close the shared semantic cursor after a player leaves a HOT field.
-                // If its owned field stopped at an exact prefix, complete only the terminal AIR
+                // If its owned field stopped at an exact prefix, complete only the terminal replanted
                 // suffix through this bounded writer. The separate receipt executor still owns
                 // the sole depot write and confirmation.
                 if (deferredTerminalPrefix) {
@@ -413,7 +430,7 @@ final class FrontierV3ResourceSiteExecutor {
             else {
                 int index = site.cropSlots().indexOf(position);
                 writes.add(new FieldWrite(position, desiredStage == ResourceSiteLifecycle.MATURE_STAGE && index < completedCropSlots
-                        ? Blocks.AIR.defaultBlockState() : crop(desiredStage)));
+                        ? crop(0) : crop(desiredStage)));
             }
         }
         return List.copyOf(writes);
@@ -494,7 +511,7 @@ final class FrontierV3ResourceSiteExecutor {
         int index = site.cropSlots().indexOf(slot);
         if (index < 0) throw new IllegalArgumentException("unmanaged projection slot");
         return projection.fromStage() == ResourceSiteLifecycle.MATURE_STAGE && index < projection.fromHarvestedCropSlots()
-                ? Blocks.AIR.defaultBlockState() : crop(projection.fromStage());
+                ? crop(0) : crop(projection.fromStage());
     }
     private static String projectionSource(FrontierWorldState state, ResourceSite site) {
         ResourceSiteLifecycle lifecycle = state.resourceSites().site(site.id());
@@ -508,7 +525,7 @@ final class FrontierV3ResourceSiteExecutor {
         List<FieldWrite> writes = new java.util.ArrayList<>();
         if (claim.stage() != desiredStage) {
             for (int index = 0; index < site.cropSlots().size(); index++) writes.add(new FieldWrite(site.cropSlots().get(index),
-                    desiredStage == ResourceSiteLifecycle.MATURE_STAGE && index < completedCropSlots ? Blocks.AIR.defaultBlockState() : crop(desiredStage)));
+                    desiredStage == ResourceSiteLifecycle.MATURE_STAGE && index < completedCropSlots ? crop(0) : crop(desiredStage)));
         } else if (desiredStage == ResourceSiteLifecycle.MATURE_STAGE) {
             if (successorRegrowth) {
                 int restore = successorRegrowthRestoreSlots(claim.harvestedCropSlots(), completedCropSlots);
@@ -516,7 +533,7 @@ final class FrontierV3ResourceSiteExecutor {
                     writes.add(new FieldWrite(site.cropSlots().get(index), crop(ResourceSiteLifecycle.MATURE_STAGE)));
                 }
             } else for (int index = claim.harvestedCropSlots(); index < completedCropSlots; index++)
-                writes.add(new FieldWrite(site.cropSlots().get(index), Blocks.AIR.defaultBlockState()));
+                writes.add(new FieldWrite(site.cropSlots().get(index), crop(0)));
         }
         return List.copyOf(writes);
     }
@@ -527,7 +544,7 @@ final class FrontierV3ResourceSiteExecutor {
         }
         return predecessorHarvestedCropSlots - successorCompletedCropSlots;
     }
-    /** Same-stage mature regrowth must restore the old AIR prefix, not perform a zero-write advance. */
+    /** Same-stage mature regrowth must restore the old seedling prefix, not perform a zero-write advance. */
     static boolean restoresMaturePredecessor(FrontierV3ResourceSiteLedger.Claim claim, int desiredStage,
                                              int completedCropSlots, boolean admittedRegrowth) {
         return admittedRegrowth && claim.stage() == ResourceSiteLifecycle.MATURE_STAGE
@@ -732,14 +749,7 @@ final class FrontierV3ResourceSiteExecutor {
         if (claim == null || claim.status() != FrontierV3ResourceSiteLedger.Status.ACTIVE || claim.stage() != 0
                 || desiredStage != ResourceSiteLifecycle.MATURE_STAGE || completedCropSlots <= 0
                 || !matchesInfrastructure(level, site)) return false;
-        boolean reachedAirSuffix = false;
-        for (BlockPosition crop : site.cropSlots()) {
-            BlockState observed = level.getBlockState(minecraft(crop));
-            if (observed.equals(crop(0))) {
-                if (reachedAirSuffix) return false;
-            } else if (observed.isAir()) reachedAirSuffix = true;
-            else return false;
-        }
+        if (!matches(level, site, 0)) return false;
         return state.resourceSites().site(site.id()).activeWork().filter(ResourceSiteHarvestJob.class::isInstance)
                 .map(ResourceSiteHarvestJob.class::cast)
                 .map(job -> job.progress().completedCropSlots() == completedCropSlots).orElse(false);
@@ -808,7 +818,7 @@ final class FrontierV3ResourceSiteExecutor {
         }
         if (claim.harvestedCropSlots() == completedCropSlots) return StageProjectionResult.CURRENT;
         for (int index = claim.harvestedCropSlots(); index < projection.completedSlots(); index++) {
-            level.setBlock(minecraft(projection.slotPlan().get(index)), Blocks.AIR.defaultBlockState(), 3);
+            level.setBlock(minecraft(projection.slotPlan().get(index)), crop(0), 3);
             if (!matchesHarvestProgress(level, site, index + 1)) return StageProjectionResult.CONFLICT;
             ledger.harvestOne(site.id(), index + 1);
         }
@@ -1054,10 +1064,10 @@ final class FrontierV3ResourceSiteExecutor {
                 .map(site -> new Target(site, null)).orElse(null);
     }
     static boolean contains(ResourceSite site, BlockPos position) {
-        return site.managedSlots().stream().anyMatch(slot -> minecraft(slot).equals(position));
+        return site.contains(canonical(position));
     }
     static boolean loaded(ServerLevel level, ResourceSite site) {
-        return site.managedSlots().stream().map(FrontierV3ResourceSiteExecutor::minecraft).allMatch(level::hasChunkAt);
+        return site.occupiedChunks().stream().allMatch(chunk -> level.hasChunk(chunk.x(), chunk.z()));
     }
     static boolean baseline(ServerLevel level, ResourceSite site) {
         return site.managedSlots().stream().allMatch(slot -> matchesInitialProjectionBaseline(level, site, slot));

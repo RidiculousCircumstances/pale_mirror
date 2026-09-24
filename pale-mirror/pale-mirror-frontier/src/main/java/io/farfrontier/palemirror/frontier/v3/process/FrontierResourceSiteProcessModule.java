@@ -222,15 +222,21 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
                 return FrontierWorldCommandPlanner.rejected("resource-site irreversible harvest progress is deferred to F0.2");
             }
             try {
-                ResourceSiteHarvestJob job = FrontierResourceSiteHarvestSceneSupport.require(state,
-                        new ResourceSiteHarvestSceneCause(progressed.jobId()));
-                boolean hot = state.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isResourceSiteHarvest)
-                        .anyMatch(lease -> lease.status() == SceneLeaseStatus.HOT
-                                && FrontierSceneBehaviors.resourceSiteHarvest(lease).jobId().equals(job.id()));
-                if (!hot) return FrontierWorldCommandPlanner.rejected("resource-site harvest progress requires its HOT scene");
                 ScheduledAction binding = command.scheduleBinding().map(io.farfrontier.palemirror.frontier.v3.api.EngineScheduleBinding::action).orElseThrow(
                         () -> new IllegalArgumentException("resource-site harvest progress has no engine schedule binding"));
+                if (!binding.kind().equals(ResourceSiteHarvestProcess.COLD_PROGRESS_KIND))
+                    throw new IllegalArgumentException("resource-site harvest progress has a foreign owner declaration kind");
+                ResourceSiteHarvestJob job = FrontierResourceSiteHarvestSceneSupport.require(state,
+                        new ResourceSiteHarvestSceneCause(binding.subject(), progressed.jobId()));
+                boolean hot = state.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isResourceSiteHarvest)
+                        .anyMatch(lease -> lease.status() == SceneLeaseStatus.HOT
+                                && FrontierSceneBehaviors.resourceSiteHarvest(lease).siteId().equals(job.siteId())
+                                && FrontierSceneBehaviors.resourceSiteHarvest(lease).jobId().equals(job.id()));
+                if (!hot) return FrontierWorldCommandPlanner.rejected("resource-site harvest progress requires its HOT scene");
                 ResourceSiteHarvestProcess.requireDueContinuationBinding(job, binding, command.submittedAt().ticks());
+                if (!progressed.coldScheduleId().equals(binding.id())
+                        || progressed.coldDueAt() != binding.dueAt().ticks())
+                    throw new IllegalArgumentException("resource-site harvest progress has foreign or missing continuation evidence");
                 ResourceSiteHarvestProcess.reduceProgressed(state, job.siteId(), progressed);
                 return new CommandPlan.Accepted(java.util.List.of(new ProposedEvent(job.siteId(), progressed),
                         ResourceSiteHarvestProcess.advanceBoundContinuation(state, job, binding)));
@@ -241,24 +247,30 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
                 return FrontierWorldCommandPlanner.rejected("resource-site irreversible crop preparation is deferred to F0.2");
             }
             try {
+                ScheduledAction binding = command.scheduleBinding().map(io.farfrontier.palemirror.frontier.v3.api.EngineScheduleBinding::action).orElseThrow(
+                        () -> new IllegalArgumentException("resource-site crop preparation has no engine schedule binding"));
+                if (!binding.kind().equals(ResourceSiteHarvestProcess.COLD_PROGRESS_KIND))
+                    throw new IllegalArgumentException("resource-site crop preparation has a foreign owner declaration kind");
                 ResourceSiteHarvestJob job = FrontierResourceSiteHarvestSceneSupport.require(state,
-                        new ResourceSiteHarvestSceneCause(prepared.jobId()));
+                        new ResourceSiteHarvestSceneCause(binding.subject(), prepared.jobId()));
                 boolean hot = state.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isResourceSiteHarvest)
                         .anyMatch(lease -> lease.status() == SceneLeaseStatus.HOT
+                                && FrontierSceneBehaviors.resourceSiteHarvest(lease).siteId().equals(job.siteId())
                                 && FrontierSceneBehaviors.resourceSiteHarvest(lease).jobId().equals(job.id()));
                 if (!hot) return FrontierWorldCommandPlanner.rejected("resource-site crop preparation requires its HOT scene");
                 if (!job.atCurrentCropStation()) return FrontierWorldCommandPlanner.rejected("resource-site crop preparation requires its retained workstation");
-                ScheduledAction binding = command.scheduleBinding().map(io.farfrontier.palemirror.frontier.v3.api.EngineScheduleBinding::action).orElseThrow(
-                        () -> new IllegalArgumentException("resource-site crop preparation has no engine schedule binding"));
                 ResourceSiteHarvestProcess.requireDueContinuationBinding(job, binding, command.submittedAt().ticks());
                 return new CommandPlan.Accepted(java.util.List.of(new ProposedEvent(job.siteId(), prepared)));
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof ResourceSiteHarvestHotTraversalAdvanced advanced) {
             try {
-                ResourceSiteHarvestJob job = FrontierResourceSiteHarvestSceneSupport.require(state, new ResourceSiteHarvestSceneCause(advanced.jobId()));
                 ScheduledAction binding = command.scheduleBinding().map(io.farfrontier.palemirror.frontier.v3.api.EngineScheduleBinding::action).orElseThrow(
                         () -> new IllegalArgumentException("resource-site HOT checkpoint has no engine schedule binding"));
+                if (!binding.kind().equals(ResourceSiteHarvestProcess.COLD_PROGRESS_KIND))
+                    throw new IllegalArgumentException("resource-site HOT checkpoint has a foreign owner declaration kind");
+                ResourceSiteHarvestJob job = FrontierResourceSiteHarvestSceneSupport.require(state,
+                        new ResourceSiteHarvestSceneCause(binding.subject(), advanced.jobId()));
                 ResourceSiteHarvestProcess.requireContinuationBinding(job, binding);
                 if (!advanced.workerId().equals(job.workerId())) return FrontierWorldCommandPlanner.rejected("resource-site HOT checkpoint has a foreign farmer");
                 // The reducer is also the complete causal validator: exact job, exact HOT
@@ -272,6 +284,18 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
         if (command.payload() instanceof ResourceSiteConflictObserved conflict) {
             try { return new CommandPlan.Accepted(ResourceSiteProcess.planConflict(state, conflict)); }
             catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
+        }
+        if (command.payload() instanceof ResourceFieldCellObserved observed) {
+            try {
+                ResourceSiteProcess.reduceCellObserved(state, observed.siteId(), observed);
+                return new CommandPlan.Accepted(List.of(new ProposedEvent(observed.siteId(), observed)));
+            } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
+        }
+        if (command.payload() instanceof ResourceFieldPlayerBreakPrepared prepared) {
+            try {
+                ResourceSiteProcess.reducePlayerBreakPrepared(state, prepared.siteId(), prepared);
+                return new CommandPlan.Accepted(List.of(new ProposedEvent(prepared.siteId(), prepared)));
+            } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         return FrontierWorldCommandPlanner.rejected("resource-site process does not admit command: " + command.payload().type());
     }
@@ -289,6 +313,8 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
             case ResourceSiteHarvestSceneLeasePrepared prepared -> reduceHarvestScenePrepared(state, event.subject(), event, prepared);
             case ResourceSiteHarvestSceneLeaseHandoff handoff -> reduceHarvestSceneHandoff(state, event.subject(), event, handoff);
             case ResourceSiteConflictObserved conflict -> ResourceSiteProcess.reduceConflict(state, event.subject(), conflict);
+            case ResourceFieldCellObserved observed -> ResourceSiteProcess.reduceCellObserved(state, event.subject(), observed);
+            case ResourceFieldPlayerBreakPrepared prepared -> ResourceSiteProcess.reducePlayerBreakPrepared(state, event.subject(), prepared);
             default -> throw new IllegalArgumentException("resource-site process does not own event: " + event.payload().type());
         };
     }

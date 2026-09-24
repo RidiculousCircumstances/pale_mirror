@@ -592,7 +592,8 @@ public final class FrontierSceneBehaviors {
             return FrontierResourceSiteHarvestSceneSupport.isTerminalReceiptRelease(state, cause(lease))
                     ? SceneLeaseStatus.DRAINING : SceneLeaseStatus.HOT;
         }
-        @Override public ResourceSiteHarvestSceneCause sampleCause() { return new ResourceSiteHarvestSceneCause(new SubjectId("job:site-harvest-registry")); }
+        @Override public ResourceSiteHarvestSceneCause sampleCause() { return new ResourceSiteHarvestSceneCause(
+                new SubjectId("site:harvest-registry"), new SubjectId("job:site-harvest-registry")); }
         @Override public ResourceSiteHarvestSceneCause resourceSiteHarvest(SceneLease lease) { return cause(lease); }
         @Override public boolean owns(SceneLease lease, SubjectId subjectId) { return cause(lease).jobId().equals(subjectId); }
         @Override public SubjectId owner(FrontierWorldState state, SceneLease lease) {
@@ -663,7 +664,7 @@ public final class FrontierSceneBehaviors {
                 return new SceneReleasePlan(owner(state, lease), released, new SceneContinuation.None());
             }
             return new SceneReleasePlan(owner(state, lease), released,
-                    new SceneContinuation.ResumeResourceSiteHarvest(job.id()));
+                    new SceneContinuation.ResumeResourceSiteHarvest(job.siteId(), job.id()));
         }
         @Override public SceneRecoveryPlan recoveryUnresolvedPlan(FrontierWorldState state, SceneLease lease, SceneLeaseRecoveryUnresolved unresolved) {
             return new SceneRecoveryPlan(owner(state, lease), unresolved, new SceneContinuation.None());

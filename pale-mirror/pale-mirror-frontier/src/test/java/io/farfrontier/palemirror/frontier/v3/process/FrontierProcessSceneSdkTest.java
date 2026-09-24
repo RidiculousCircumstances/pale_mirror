@@ -115,7 +115,8 @@ class FrontierProcessSceneSdkTest {
             positions.put(actor, new BodyPosition(index * 16, 65, 0));
         }
         return SceneLease.forCause(new SceneLeaseId("lease:f0v-sdk-budget-" + count), world,
-                new ResourceSiteHarvestSceneCause(new SubjectId("job:site-harvest-f0v-sdk-budget")), new BlockPosition(0, 64, 0), new SimInstant(1L), 1L,
+                new ResourceSiteHarvestSceneCause(new SubjectId("site:f0v-sdk-budget"),
+                        new SubjectId("job:site-harvest-f0v-sdk-budget")), new BlockPosition(0, 64, 0), new SimInstant(1L), 1L,
                 SceneLeaseStatus.PREPARED, members, positions, Set.of(), Optional.empty());
     }
 
@@ -245,7 +246,7 @@ class FrontierProcessSceneSdkTest {
             assertEquals(PhysicalIntentStatus.PREPARED, state(engine).physicalIntents().get(job.intentId()).status());
             assertEquals(EngineStatus.Kind.ACTIVE, engine.engine().status().kind(),
                     "closed F0.2 commands must reject locally without quarantining the active engine");
-            ScheduledAction retained = scheduled(engine, ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.id());
+            ScheduledAction retained = scheduled(engine, ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.siteId());
             int cursor = job.traversalCursor();
             engine = advance(engine, retained.dueAt(), 8);
             assertEquals(EngineStatus.Kind.ACTIVE, engine.engine().status().kind(),
@@ -255,7 +256,7 @@ class FrontierProcessSceneSdkTest {
             return new HarvestContext(engine, site);
         }
         @Override public HarvestContext coldAdvance(HarvestContext context) {
-            ScheduledAction action = scheduled(context.engine(), ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, harvest(context).id());
+            ScheduledAction action = scheduled(context.engine(), ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, harvest(context).siteId());
             return context.with(advance(fork(context.engine()), action.dueAt(), 8));
         }
         @Override public HarvestContext acquireHot(HarvestContext context) {
@@ -263,11 +264,11 @@ class FrontierProcessSceneSdkTest {
             BodyPosition body = job.traversal().linearCorridorSurfaces().get(job.traversalCursor()).standingBody();
             BlockPosition crop = FrontierResourceSitePlan.compile(state(engine).bootstrap()).get(context.site()).cropSlots().get(job.progress().nextCropSlotIndex());
             SceneLease lease = SceneLease.forCause(new SceneLeaseId("lease:f0v-sdk-harvest-" + revision(engine).value()), state(engine).bootstrap().worldId(),
-                    new ResourceSiteHarvestSceneCause(job.id()), crop, instant(engine), revision(engine).value(), SceneLeaseStatus.PREPARED,
+                    new ResourceSiteHarvestSceneCause(job.siteId(), job.id()), crop, instant(engine), revision(engine).value(), SceneLeaseStatus.PREPARED,
                     List.of(new SceneMember(job.workerId(), SceneLease.deterministicEntityId(state(engine).bootstrap().worldId(), job.workerId()))),
                     java.util.Map.of(job.workerId(), body), Set.of(job.workerId()), Optional.empty());
             engine = submitBound(engine, new ResourceSiteHarvestSceneLeasePrepared(lease),
-                    scheduled(engine, ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.id()));
+                    scheduled(engine, ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.siteId()));
             return context.with(submit(engine, new SceneLeaseTransition(lease.id(), SceneLeaseStatus.HOT)));
         }
         @Override public HarvestContext hotCheckpoint(HarvestContext context) {
@@ -275,14 +276,14 @@ class FrontierProcessSceneSdkTest {
             SceneLease lease = activeHarvestLease(state(engine), job);
             return context.with(submitBound(engine, new ResourceSiteHarvestHotTraversalAdvanced(job.id(), lease.id(), job.workerId(),
                     job.nextTraversalSurface().standingBody(), job.traversalCursor() + 1),
-                    scheduled(engine, ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.id())));
+                    scheduled(engine, ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.siteId())));
         }
         @Override public HarvestContext releaseToCold(HarvestContext context) {
             EngineContext engine = fork(context.engine()); ResourceSiteHarvestJob job = FrontierProcessSceneSdkTest.harvest(engine, context.site()); SceneLease lease = activeHarvestLease(state(engine), job);
             engine = submit(engine, new SceneLeaseTransition(lease.id(), SceneLeaseStatus.DRAINING));
             ActorLocation actor = state(engine).actorLocations().get(job.workerId());
             return context.with(submitBound(engine, new SceneLeaseReleased(lease.id(), List.of(new SceneMemberPosition(job.workerId(), actor.body(), actor.condition().health()))),
-                    scheduled(engine, ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.id())));
+                    scheduled(engine, ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.siteId())));
         }
         @Override public HarvestContext snapshotWalRecovery(HarvestContext context) { assertRecovery(context.engine()); return context; }
         @Override public FrontierProcessSceneSdk.SemanticCheckpoint checkpoint(HarvestContext context) {
@@ -294,18 +295,18 @@ class FrontierProcessSceneSdkTest {
         @Override public FrontierProcessSceneSdk.RejectedAttempt<HarvestContext> rejectStaleObservation(HarvestContext context) {
             ResourceSiteHarvestJob job = harvest(context); SceneLease lease = activeHarvestLease(state(context.engine()), job);
             assertRejectedBound(context.engine(), new ResourceSiteHarvestHotTraversalAdvanced(job.id(), lease.id(), job.workerId(), state(context.engine()).actorLocations().get(job.workerId()).body(), job.traversalCursor()),
-                    scheduled(context.engine(), ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.id()));
+                    scheduled(context.engine(), ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.siteId()));
             return rejected(context, "stale harvest checkpoint");
         }
         @Override public FrontierProcessSceneSdk.RejectedAttempt<HarvestContext> rejectSecondCursor(HarvestContext context) {
             ResourceSiteHarvestJob job = harvest(context); SceneLease lease = activeHarvestLease(state(context.engine()), job); int skipped = job.traversalCursor() + 2;
             if (skipped >= job.traversal().linearCorridorSurfaces().size()) skipped = 0;
             assertRejectedBound(context.engine(), new ResourceSiteHarvestHotTraversalAdvanced(job.id(), lease.id(), job.workerId(), job.nextTraversalSurface().standingBody(), skipped),
-                    scheduled(context.engine(), ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.id()));
+                    scheduled(context.engine(), ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.siteId()));
             return rejected(context, "skipped harvest checkpoint");
         }
         @Override public FrontierProcessSceneSdk.RejectedAttempt<HarvestContext> rejectDuplicateSchedule(HarvestContext context) {
-            assertDuplicateSchedule(scheduled(context.engine(), ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, harvest(context).id())); return rejected(context, "duplicate harvest continuation");
+            assertDuplicateSchedule(scheduled(context.engine(), ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, harvest(context).siteId())); return rejected(context, "duplicate harvest continuation");
         }
         @Override public FrontierProcessSceneSdk.RejectedAttempt<HarvestContext> rejectUnregisteredPayload(HarvestContext context) {
             assertRejected(context.engine(), new UnregisteredF0vPayload());
@@ -314,10 +315,10 @@ class FrontierProcessSceneSdkTest {
         @Override public FrontierProcessSceneSdk.RejectedAttempt<HarvestContext> rejectMissingCodec(HarvestContext context) { assertMissingCodec(); return rejected(context, "missing harvest codec"); }
         @Override public FrontierProcessSceneSdk.RejectedAttempt<HarvestContext> rejectConcurrentAuthority(HarvestContext context) {
             ResourceSiteHarvestJob job = harvest(context); SceneLease current = activeHarvestLease(state(context.engine()), job);
-            SceneLease duplicate = SceneLease.forCause(new SceneLeaseId("lease:f0v-sdk-harvest-duplicate"), state(context.engine()).bootstrap().worldId(), new ResourceSiteHarvestSceneCause(job.id()),
+            SceneLease duplicate = SceneLease.forCause(new SceneLeaseId("lease:f0v-sdk-harvest-duplicate"), state(context.engine()).bootstrap().worldId(), new ResourceSiteHarvestSceneCause(job.siteId(), job.id()),
                     current.handoffPosition(), instant(context.engine()), revision(context.engine()).value(), SceneLeaseStatus.PREPARED, current.members(), current.memberPositions(), current.ambientHandoffActorIds(), Optional.empty());
             assertRejectedBound(context.engine(), new ResourceSiteHarvestSceneLeasePrepared(duplicate),
-                    scheduled(context.engine(), ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.id())); return rejected(context, "concurrent harvest lease");
+                    scheduled(context.engine(), ResourceSiteHarvestProcess.COLD_PROGRESS_KIND, job.siteId())); return rejected(context, "concurrent harvest lease");
         }
         @Override public FrontierProcessSceneSdk.ProcessOwnedIntervention<HarvestContext> interventionOwnedByProcess(HarvestContext context) {
             EngineContext engine = fork(context.engine()); ResourceSiteHarvestJob job = FrontierProcessSceneSdkTest.harvest(engine, context.site()); SceneLease lease = activeHarvestLease(state(engine), job);

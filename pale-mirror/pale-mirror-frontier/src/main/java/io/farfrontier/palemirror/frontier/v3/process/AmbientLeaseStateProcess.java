@@ -131,7 +131,8 @@ public final class AmbientLeaseStateProcess {
     }
 
     /**
-     * A naturally loaded anchor proved that the one expected pre-restart body is absent.
+     * The physical recovery owner has retained exact custody and observed no live body.
+     * An empty loaded anchor alone is not sufficient evidence for this command.
      * The canonical actor remains alive; this only completes the failed physical hand-off so
      * ordinary demand can make a fresh PREPARED lease.  It deliberately does not infer death
      * or synthesize a position/health observation.

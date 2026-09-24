@@ -43,6 +43,7 @@ public record PhysicalIntentRetirementProof(
     public static String entityKindTag(FrontierDomainRelationships.EntityKind kind) { return "rel.entity." + switch (kind) {
         case OBJECTIVE -> "objective"; case TASK -> "task"; case MARKET_DEMAND -> "market-demand"; case MARKET_QUOTE -> "market-quote";
         case MARKET_ORDER -> "market-order"; case FINANCIAL_RESERVATION -> "financial-reservation"; case PRODUCTION_JOB -> "production-job";
+        case HIVE_GROWTH_JOB -> "hive-growth-job";
         case RESOURCE_SITE -> "resource-site"; case RESOURCE_HARVEST_JOB -> "resource-harvest-job"; case RESIDENT -> "resident";
         case EXACT_ITEM -> "exact-item"; case RESOURCE_LOT -> "resource-lot"; case RESOURCE_CLAIM -> "resource-claim";
         case PROVISION_CYCLE -> "provision-cycle"; case PROVISION_ALLOCATION -> "provision-allocation"; case SCENE_LEASE -> "scene-lease";

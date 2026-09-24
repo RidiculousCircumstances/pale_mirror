@@ -69,7 +69,9 @@ class HumanPopulationProcessTest {
         FrontierWorldState initial = state(engine);
         ResidentProfile existing = initial.humanPopulation().resident(new SubjectId("resident:1-1"));
         ResidentBorn forged = new ResidentBorn(new ResidentProfile(new SubjectId("resident:forged"), existing.householdId(), existing.settlementId(), ResidentRole.FARMER,
-                0L, existing.skills()), initial.bootstrap().settlements().getFirst().anchor());
+                0L, existing.skills()), initial.bootstrap().settlements().getFirst().anchor(),
+                new io.farfrontier.palemirror.frontier.v3.api.ActorBirthIdentity(new SubjectId("resident:forged"),
+                        io.farfrontier.palemirror.frontier.v3.api.ActorBirthIdentity.Kind.RESIDENT));
         assertInstanceOf(CommandResult.Rejected.class, engine.submit(command(world, engine, "command:forged-birth", forged)));
 
         FrontierWorldState active = stateWithBread(initial, initial.bootstrap().settlements().getFirst().id());

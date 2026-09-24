@@ -114,7 +114,7 @@ final class PhysicalEffectObservationStateCodec {
                     FrontierWorldStateCodec.writeCustody(output, slot.slot()); string(output, stack.itemKind()); output.writeByte(stack.quantity());
                 }
             } else if (observation instanceof FungibleProductionObservation production) {
-                output.writeByte(23); string(output, production.id().value()); string(output, production.intentId().value());
+                output.writeByte(production.inputLots().size() == 1 ? 23 : 24); string(output, production.id().value()); string(output, production.intentId().value());
                 FungibleProductionObservationCodec.write(output, production);
             } else throw new IllegalArgumentException("unknown physical effect observation");
         }
@@ -151,6 +151,7 @@ final class PhysicalEffectObservationStateCodec {
                 case 21 -> fungibleConsumed(input, id, intentId);
                 case 22 -> fungibleNutrientDeparture(input, id, intentId);
                 case 23 -> FungibleProductionObservationCodec.read(input, id, intentId);
+                case 24 -> FungibleProductionObservationCodec.read(input, id, intentId, true);
                 default -> throw new IllegalArgumentException("unknown physical observation kind");
             };
             if (observations.put(id, observation) != null) throw new IllegalArgumentException("duplicate physical observation id");

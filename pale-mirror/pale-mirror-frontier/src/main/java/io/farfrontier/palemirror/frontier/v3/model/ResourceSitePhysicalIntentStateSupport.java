@@ -80,7 +80,8 @@ public final class ResourceSitePhysicalIntentStateSupport {
         if (!receipt.siteId().equals(job.siteId())) throw new IllegalArgumentException("resource-site preparation receipt has a foreign site");
         nextIntents.put(intent.id(), intent.withStatus(PhysicalIntentStatus.CONFIRMED, java.util.Optional.of(receipt.id())));
         Map<PhysicalObservationId, PhysicalEffectObservation> observations = new LinkedHashMap<>(state.physicalObservations()); observations.put(receipt.id(), receipt);
-        return replace(state, state.resourceSites().replace(lifecycle.prepared()), nextIntents, observations);
+        return replace(state, state.resourceSites().replace(lifecycle.prepared(),
+                ResourceFieldCycle.seeded(job.siteId(), state.resourceSites().cycle(job.siteId()).layout(), 1L)), nextIntents, observations);
     }
 
     public static FrontierWorldState completeHarvest(FrontierWorldState state, PhysicalIntent intent, ResourceSiteHarvestObservation receipt,
@@ -97,9 +98,13 @@ public final class ResourceSitePhysicalIntentStateSupport {
         if (!receipt.output().id().equals(job.outputItemId()) || !receipt.output().custody().equals(job.outputSlot())) {
             throw new IllegalArgumentException("resource-site harvest receipt has a foreign output slot");
         }
+        ResourceFieldCycle completedCycle = state.resourceSites().cycle(job.siteId());
+        if (!completedCycle.cycleAccounted() || completedCycle.harvestedCount() != ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS)
+            throw new IllegalArgumentException("fixed-output harvest receipt lacks exact yielding cell outcomes");
         nextIntents.put(intent.id(), intent.withStatus(PhysicalIntentStatus.CONFIRMED, java.util.Optional.of(receipt.id())));
         Map<PhysicalObservationId, PhysicalEffectObservation> observations = new LinkedHashMap<>(state.physicalObservations()); observations.put(receipt.id(), receipt);
-        return replace(state, state.resourceSites().replace(lifecycle.harvested()), state.inventory().store(receipt.output()), nextIntents, observations);
+        return replace(state, state.resourceSites().replace(lifecycle.harvested(), completedCycle.nextEpoch()),
+                state.inventory().store(receipt.output()), nextIntents, observations);
     }
 
     private static FrontierWorldState completeDeferredHarvest(FrontierWorldState state, PhysicalIntent intent, ResourceSiteHarvestObservation receipt,

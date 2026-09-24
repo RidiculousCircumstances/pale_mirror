@@ -17,10 +17,14 @@ final class HumanPopulationPayloadCodecs {
         return new PayloadCodec() {
             @Override public String type() { return "frontier.resident_born"; }
             @Override public byte[] encode(FrontierPayload payload) { return FrontierWorldPayloadCodecs.encodeProduction(output -> {
-                ResidentBorn birth = (ResidentBorn) payload; writeProfile(output, birth.resident()); FrontierWorldPayloadCodecs.writePosition(output, birth.position());
+                ResidentBorn birth = (ResidentBorn) payload; ActorBirthIdentityCodec.write(output, birth.birth());
+                writeProfile(output, birth.resident()); FrontierWorldPayloadCodecs.writePosition(output, birth.position());
             }); }
             @Override public FrontierPayload decode(byte[] bytes) { return FrontierWorldPayloadCodecs.decodeProduction(bytes,
-                    input -> new ResidentBorn(readProfile(input), FrontierWorldPayloadCodecs.readPosition(input))); }
+                    input -> {
+                        var birth = ActorBirthIdentityCodec.read(input);
+                        return new ResidentBorn(readProfile(input), FrontierWorldPayloadCodecs.readPosition(input), birth);
+                    }); }
         };
     }
 

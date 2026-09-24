@@ -57,9 +57,9 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
         SceneLease lease = lease(runtime, work);
         if (FrontierSceneAdmission.available(state, work.memberPositions().keySet())) {
             submitBound(runtime, "resource-site-harvest-scene-prepare", lease.id().value(), new ResourceSiteHarvestSceneLeasePrepared(lease),
-                    binding(runtime, work.jobId()));
+                    binding(runtime, work.siteId()));
         } else {
-            handoff(level, runtime, state, lease, binding(runtime, work.jobId()));
+            handoff(level, runtime, state, lease, binding(runtime, work.siteId()));
         }
         return true;
     }
@@ -91,7 +91,7 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
                 // use the actor-stable physical identity rather than a new lease-derived UUID.
                 // Lease ownership remains fully typed by the scene tags and revision.
                 .map(actor -> new SceneMember(actor, FrontierV3AmbientActorExecutor.entityId(current, actor))).toList();
-        return SceneLease.forCause(id, checkpoint.worldId(), new ResourceSiteHarvestSceneCause(candidate.jobId()), candidate.cropSlot(),
+        return SceneLease.forCause(id, checkpoint.worldId(), new ResourceSiteHarvestSceneCause(candidate.siteId(), candidate.jobId()), candidate.cropSlot(),
                 checkpoint.instant(), checkpoint.revision().value(), SceneLeaseStatus.PREPARED, members,
                 SceneLease.bodiesAboveSupportCells(candidate.memberPositions()), Set.of(), Optional.empty());
     }
@@ -111,29 +111,7 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
                     Entity entity = level.getEntity(member.entityId());
                     if (entity instanceof Mob worker) FrontierV3ControlledMobMotion.clearStationWorkGesture(level, worker);
                 }
-                boolean coldRelease = !FrontierV3SceneExecutor.demandExists(level, lease.handoffPosition())
-                        && !FrontierV3SceneExecutor.playerWithinSafeRadius(level, lease);
-                Entity retained = lease.members().size() == 1 ? level.getEntity(lease.members().getFirst().entityId()) : null;
-                FrontierV3AmbientActorExecutor.SceneCarrierFenceResult fence = coldRelease
-                        ? FrontierV3AmbientActorExecutor.fenceDrainingSceneBody(level, state, lease, lease.members().getFirst(), retained)
-                        : FrontierV3AmbientActorExecutor.SceneCarrierFenceResult.FENCED;
-                if (!fence.permitsRelease()) {
-                    // No carrier means no lawful disappearance.  Preserve the body and mark
-                    // only this owning field as ambiguous rather than letting COLD invent a
-                    // farmer.  This first accepted incident also owns the scene disposition.
-                    carrierFenceConflict(level, runtime, state, lease, fence);
-                    return;
-                }
                 FrontierV3SceneExecutor.release(level, runtime, lease, releaseBinding(runtime, state, lease));
-                if (coldRelease && fence == FrontierV3AmbientActorExecutor.SceneCarrierFenceResult.FENCED
-                        && runtime.decodedState().map(current -> current.sceneLeases().get(lease.id()))
-                        .filter(current -> current.status() == SceneLeaseStatus.CLOSED).isPresent() && retained instanceof Mob body
-                        && FrontierV3AmbientActorExecutor.hasInactiveCarrier(level, state, lease.members().getFirst().actorId())) {
-                    // The canonical release accepted the pre-fenced checkpoint.  Removing the
-                    // sole naturally loaded custodian now permits COLD without a serialized
-                    // duplicate, while return remains bound to this same UUID carrier.
-                    body.discard();
-                }
             }
             case UNKNOWN_AFTER_RESTART -> FrontierV3SceneExecutor.reclaim(level, runtime, state, lease);
             case CONFLICT, CLOSED -> { }
@@ -218,7 +196,7 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
             // local pose between supports never advances the cursor, and a water/collision
             // defect is a named owner-local disposition rather than a coordinate exception.
             if (FrontierV3SemanticMovement.arrived(level, worker, target)) {
-                var binding = FrontierV3TraversalScheduleGate.binding(runtime.checkpointImage().orElseThrow(), job.id());
+                var binding = FrontierV3TraversalScheduleGate.binding(runtime.checkpointImage().orElseThrow(), job.siteId());
                 if (binding.isPresent()) {
                     submitBound(runtime, "resource-site-harvest-traversal-advanced", lease.id().value(),
                             checkpoint(job, lease, worker), binding.orElseThrow());
@@ -283,7 +261,7 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
         // across a stationary crop dwell.
         FrontierV3ControlledMobMotion.showHarvestStationDuty(level, worker);
         tendCurrentCrop(level, worker, crop);
-        var dueBinding = FrontierV3TraversalScheduleGate.dueBinding(runtime.checkpointImage().orElseThrow(), job.id());
+        var dueBinding = FrontierV3TraversalScheduleGate.dueBinding(runtime.checkpointImage().orElseThrow(), job.siteId());
         if (dueBinding.isEmpty()) {
             if (job.progress().hasPendingCrop()) {
                 conflict(level, runtime, lease, "field-work-pending-crop-continuation-not-due"); return;
@@ -297,8 +275,14 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
             if (!observePreparedCrop(level, state, job, crop)) {
                 conflict(level, runtime, lease, "pending-crop-postcondition"); return;
             }
+            var field = state.resourceSites().cycle(job.siteId());
+            var cellId = field.layout().cells().get(job.progress().completedCropSlots()).id();
+            var admittedContinuation = dueBinding.orElseThrow();
             var result = submitBound(runtime, "resource-site-harvest-progress", lease.id().value(),
-                    new ResourceSiteHarvestProgressed(job.id(), job.progress().completedCropSlots() + 1), dueBinding.orElseThrow());
+                    new ResourceSiteHarvestProgressed(job.id(), job.progress().completedCropSlots() + 1,
+                            field.layout().revision(), cellId, io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCycle.WorkOutcome.HARVESTED,
+                            admittedContinuation.id(), admittedContinuation.dueAt().ticks()),
+                    admittedContinuation);
             if (result instanceof io.farfrontier.palemirror.frontier.v3.api.CommandResult.Accepted
                     && job.progress().completedCropSlots() + 1 == io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS) {
                 submit(runtime, "resource-site-harvest-scene-draining", lease.id().value(),
@@ -409,6 +393,15 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
      * terminal adapter failure.  First persist the resource-site incident; only an accepted
      * canonical disposition may then stop the paired scene.
      */
+    static void releaseCustodyConflict(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
+                                       FrontierWorldState state, SceneLease lease, String reason) {
+        io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn(
+                "Frontier v3 harvest release custody rejected lease={} revision={} reason={}",
+                lease.id().value(), lease.revision(), reason);
+        carrierFenceConflict(level, runtime, state, lease,
+                FrontierV3AmbientActorExecutor.SceneCarrierFenceResult.CARRIER_CONFLICT);
+    }
+
     private static void carrierFenceConflict(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
                                              FrontierWorldState state, SceneLease lease,
                                              FrontierV3AmbientActorExecutor.SceneCarrierFenceResult fence) {
@@ -472,7 +465,7 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
         return ordinary != null ? ordinary : FrontierV3StandingPosition.aboveExactHarvestFieldFloor(level, floor);
     }
 
-    /** Reconciles exactly the durable pending crop. A crash after AIR is recoverable by this postcondition. */
+    /** Reconciles exactly the durable pending farmer visit, including successor planting. */
     private static boolean observePreparedCrop(ServerLevel level, FrontierWorldState state,
                                                io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestJob acceptedJob,
                                                io.farfrontier.palemirror.frontier.v3.model.BlockPosition cropSlot) {
@@ -491,7 +484,7 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
         boolean observed = FrontierV3ResourceSiteExecutor.matchesHarvestProgress(level, site, current.progress().completedCropSlots() + 1);
         if (!observed && level.getBlockState(position).equals(Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE,
                 io.farfrontier.palemirror.frontier.v3.model.ResourceSiteLifecycle.MATURE_STAGE))) {
-            level.setBlock(position, Blocks.AIR.defaultBlockState(), 3);
+            level.setBlock(position, Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, 0), 3);
             observed = FrontierV3ResourceSiteExecutor.matchesHarvestProgress(level, site, current.progress().completedCropSlots() + 1);
         }
         if (!observed) return false;
@@ -514,8 +507,8 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
     }
 
     private static ScheduledAction binding(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-                                           io.farfrontier.palemirror.frontier.v3.api.SubjectId jobId) {
-        return FrontierV3ContinuationBinding.require(runtime.checkpointImage().orElseThrow(), jobId,
+                                           io.farfrontier.palemirror.frontier.v3.api.SubjectId siteId) {
+        return FrontierV3ContinuationBinding.require(runtime.checkpointImage().orElseThrow(), siteId,
                 ResourceSiteHarvestProcess.COLD_PROGRESS_KIND);
     }
 
@@ -535,14 +528,14 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
             return Optional.empty();
         }
         var job = FrontierResourceSiteHarvestSceneSupport.require(state, cause);
-        return releaseBinding(runtime.checkpointImage().orElseThrow(), job.id(),
+        return releaseBinding(runtime.checkpointImage().orElseThrow(), job.siteId(),
                 state.resourceSites().site(job.siteId()).phase());
     }
 
     static Optional<ScheduledAction> releaseBinding(io.farfrontier.palemirror.frontier.v3.api.CheckpointImage checkpoint,
-                                                    io.farfrontier.palemirror.frontier.v3.api.SubjectId jobId,
+                                                    io.farfrontier.palemirror.frontier.v3.api.SubjectId siteId,
                                                     io.farfrontier.palemirror.frontier.v3.model.ResourceSitePhase phase) {
-        return FrontierV3ResourceSiteHarvestReleaseBinding.forPhase(checkpoint, jobId, phase);
+        return FrontierV3ResourceSiteHarvestReleaseBinding.forPhase(checkpoint, siteId, phase);
     }
 
     /** Resource-harvest-specific closed-body retention stays at the registered behavior edge. */

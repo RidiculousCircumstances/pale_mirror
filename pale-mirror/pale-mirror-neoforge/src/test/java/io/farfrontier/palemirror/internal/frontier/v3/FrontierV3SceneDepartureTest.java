@@ -84,7 +84,7 @@ class FrontierV3SceneDepartureTest {
                 first.carrier().identity().owner(), first.carrier().identity().entityId(),
                 FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 8, 5);
         assertEquals(FrontierV3AmbientCarrierLedger.Reconciliation.DEPARTURE_CONFLICT, recovered.reconciliation(live));
-        assertFalse(recovered.adopt(live));
+        assertFalse(recovered.adopt(FrontierV3ActorAdoptionFixture.binding(live)));
         assertEquals(first, recovered.departure(ACTOR).orElseThrow());
         recovered.forgetDeparture(ACTOR);
         assertFalse(recovered.hasDepartureConflict(ACTOR));

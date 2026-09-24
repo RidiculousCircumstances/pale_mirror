@@ -91,7 +91,8 @@ class FrontierV3FastForwardSafetyTest {
                 io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentLifecycleOwner.RESOURCE_SITE_HARVEST);
         WorldId world = new WorldId("frontier:test");
         SceneMember member = new SceneMember(worker, SceneLease.deterministicEntityId(world, worker));
-        SceneLease active = SceneLease.forCause(new SceneLeaseId("lease:running-harvest"), world, new ResourceSiteHarvestSceneCause(job),
+        SceneLease active = SceneLease.forCause(new SceneLeaseId("lease:running-harvest"), world,
+                new ResourceSiteHarvestSceneCause(new SubjectId("site:1-wheat-field"), job),
                 new BlockPosition(48, 64, -32), new SimInstant(7), 9L, SceneLeaseStatus.HOT, List.of(member),
                 Map.of(worker, new BodyPosition(48, 65, -32)), java.util.Set.of(), Optional.empty());
 

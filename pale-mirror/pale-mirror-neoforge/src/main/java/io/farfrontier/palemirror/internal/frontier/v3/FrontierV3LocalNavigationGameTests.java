@@ -29,6 +29,49 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class FrontierV3LocalNavigationGameTests {
     private FrontierV3LocalNavigationGameTests() { }
 
+    @GameTest(batch = "pm-frontier-v3-scene-harvest-support", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 140)
+    public static void tendingThenLeavingHydratedFarmlandDoesNotInventTrampling(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var soil = helper.absolutePos(new BlockPos(4, 0, 4));
+        var road = soil.east();
+        level.setBlock(soil, Blocks.FARMLAND.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.FarmBlock.MOISTURE, 7), 3);
+        level.setBlock(soil.west(), Blocks.WATER.defaultBlockState(), 3);
+        level.setBlock(soil.above(), Blocks.WHEAT.defaultBlockState(), 3);
+        level.setBlock(soil.above(2), Blocks.AIR.defaultBlockState(), 3);
+        level.setBlock(road, Blocks.STONE.defaultBlockState(), 3);
+        level.setBlock(road.above(), Blocks.AIR.defaultBlockState(), 3);
+        level.setBlock(road.above(2), Blocks.AIR.defaultBlockState(), 3);
+        Villager worker = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new Vec3(4.5D, .9375D, 4.5D));
+        FrontierV3ControlledMobMotion.restoreOrdinaryPhysics(worker);
+        var from = SurfaceAnchor.at(soil.getX(), soil.getY(), soil.getZ());
+        var to = SurfaceAnchor.at(road.getX(), road.getY(), road.getZ());
+        for (int tick = 1; tick <= 100; tick++) {
+            final int turn = tick;
+            helper.runAtTickTime(tick, () -> {
+                helper.assertTrue(level.getBlockState(soil).is(Blocks.FARMLAND),
+                        "ordinary tending/exit must retain hydrated soil; turn=" + turn
+                                + " pos=" + worker.position() + " fall=" + worker.fallDistance
+                                + " motion=" + FrontierV3ControlledMobMotion.motionObservation(worker));
+                if (turn < 50) {
+                    FrontierV3ControlledMobMotion.tendCurrentCrop(level, worker,
+                            new BlockPosition(soil.getX(), soil.getY() + 1, soil.getZ()));
+                } else {
+                    if (turn == 50) level.setBlock(soil.above(), Blocks.AIR.defaultBlockState(), 3);
+                    FrontierV3ControlledMobMotion.pursueRetainedSemanticCheckpoint(level, worker,
+                            FrontierV3SemanticMovement.point(level, to),
+                            LocalNavigationEnvelope.around(from.standingBody(), to.standingBody()));
+                }
+            });
+        }
+        helper.runAtTickTime(110, () -> {
+            helper.assertTrue(FrontierV3SemanticMovement.arrived(level, worker, to),
+                    "worker must actually leave the fractional support for its retained road checkpoint");
+            helper.assertTrue(level.getBlockState(soil).is(Blocks.FARMLAND), "soil remains after exit");
+            FrontierV3ControlledMobMotion.stop(worker); worker.discard(); helper.succeed();
+        });
+    }
+
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/mobs/empty")
     public static void hotEnvelopeUsesOpenDoorStairAndHarmlessDetourWithoutChangingCheckpoint(GameTestHelper helper) {
         // Keep the full retained envelope inside the stock blank GameTest room rather than on

@@ -6,6 +6,7 @@
     "FrontierV3GameTestSliceMixin",
     "FrontierV3ServerEntityTrackerMixin",
     "FrontierV3EntityDepartureMixin",
+    "FrontierV3FarmlandObservationMixin",
     "FrontierV3EntityStorageMixin",
     "FrontierV3EntitySavePassMixin",
     "FrontierV3CargoCarrierMinecartMixin",

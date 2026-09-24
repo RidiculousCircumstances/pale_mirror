@@ -20,7 +20,7 @@ public record ResourceSiteHarvestJob(SubjectId id, SubjectId taskId, SubjectId s
             throw new IllegalArgumentException("resource-site harvest identities must use canonical namespaces");
         }
         if (!traversal.provenance().equals(siteId) || traversal.edges().stream().anyMatch(edge -> edge.kind() != TraversalKind.PEDESTRIAN
-                || !edge.traversableBy(TraversalCapability.PEDESTRIAN)) || traversal.linearCorridorSurfaces().size() < ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS
+                || !edge.traversableBy(TraversalCapability.PEDESTRIAN)) || traversal.linearCorridorSurfaces().size() < progress.totalCropSlots()
                 || traversalCursor < 0 || traversalCursor >= traversal.linearCorridorSurfaces().size()) {
             throw new IllegalArgumentException("resource-site harvest must retain one open pedestrian work traversal and cursor");
         }
@@ -46,7 +46,7 @@ public record ResourceSiteHarvestJob(SubjectId id, SubjectId taskId, SubjectId s
 
     /** The terminal field-edge tail is retained outside the immutable crop cursors. */
     public int firstCropCursor() {
-        return traversal.linearCorridorSurfaces().size() - ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS
+        return traversal.linearCorridorSurfaces().size() - progress.totalCropSlots()
                 - ResourceSiteHarvestTraversal.workReturnStationCount();
     }
     public int cropCursor() { return firstCropCursor() + progress.completedCropSlots(); }

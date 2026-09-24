@@ -14,7 +14,14 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
     // Version 180 requires cargo storage footprints from physical birth. Version 179
     // worlds may already contain carts with unknown historical storage columns;
     // accepting their state cannot manufacture that missing provider evidence.
-    static final int VERSION = 180; private static final int MAX_ENTRIES = 65_535;
+    // Version 184 retains every input lot in a completed production order's terminal relation.
+    // The inline market-order receipt grammar changed; schema-183 snapshots cannot be read as 184.
+    // Version 187 adds a nominal actor-hand physical stack address. Old readers
+    // cannot safely reinterpret a carried resource as another custody surface.
+    // Version 189 retains each field cycle's nominal site owner independently of its map key.
+    // Schema 187 job-only causes cannot be completed by scanning a recovered world.
+    // Version 190 retains the producer-declared strategic task in production and hive growth jobs.
+    static final int VERSION = 190; private static final int MAX_ENTRIES = 65_535;
     private final FrontierBootstrap pinnedBootstrap;
     /** Generic codec for independent snapshots and cross-world test fixtures. */
     public FrontierWorldStateCodec() { this.pinnedBootstrap = null; }
@@ -88,7 +95,7 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
             DeferredAftermathState deferredAftermath = DeferredAftermathStateCodec.read(input);
             FencedRecoveryState fencedRecovery = FencedRecoveryStateCodec.read(input);
             DiagnosticIncidentIndex diagnosticIncidents = DiagnosticIncidentIndexCodec.read(input);
-            Map<SubjectId, ProductionJob> jobs = ProductionJobStateCodec.read(input, true);
+            Map<SubjectId, ProductionJob> jobs = ProductionJobStateCodec.read(input);
             Map<SubjectId, SettlementServiceWork> serviceWorks = SettlementServiceWorkStateCodec.read(input);
             Map<SubjectId, SupplyContract> contracts = readContracts(input); Map<SubjectId, RouteOperation> operations = readOperations(input, true, true, true, true, true, true, true);
             LogisticsHistory history = readLogisticsHistory(input);
@@ -319,7 +326,7 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
         }
         writeCount(output, colony.growthJobs().size());
         for (HiveGrowthJob job : colony.growthJobs().values().stream().sorted(Comparator.comparing(HiveGrowthJob::id)).toList()) {
-            writeString(output, job.id().value()); writeString(output, job.hiveId().value()); writeString(output, job.nestId().value());
+            writeString(output, job.id().value()); writeString(output, job.taskId().value()); writeString(output, job.hiveId().value()); writeString(output, job.nestId().value());
             writeString(output, job.consumedItemId().value()); writeHiveGrowthInputHold(output, job.inputHold());
             writeString(output, job.consumptionIntentId().value());
             HiveOrgan organ = job.organ(); writeString(output, organ.id().value()); output.writeByte(organ.kind().wireTag()); writePosition(output, organ.anchor());
@@ -363,13 +370,13 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
         }
         Map<SubjectId, HiveGrowthJob> jobs = new LinkedHashMap<>();
         for (int index = 0, count = readCount(input); index < count; index++) {
-            SubjectId id = new SubjectId(readString(input)); SubjectId hive = new SubjectId(readString(input));
+            SubjectId id = new SubjectId(readString(input)); SubjectId task = new SubjectId(readString(input)); SubjectId hive = new SubjectId(readString(input));
             SubjectId nest = new SubjectId(readString(input)); SubjectId item = new SubjectId(readString(input));
             HiveGrowthInputHold hold = readHiveGrowthInputHold(input, item);
             io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId consumption = new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId(readString(input));
             SubjectId organId = new SubjectId(readString(input)); int kind = input.readUnsignedByte(); BlockPosition anchor = readPosition(input);
             SubjectId bioformId = new SubjectId(readString(input)); Bioform bioform = BioformProfileStateCodec.read(input, bioformId, hive, nest);
-            if (jobs.put(id, new HiveGrowthJob(id, hive, nest, item, hold, consumption,
+            if (jobs.put(id, new HiveGrowthJob(id, task, hive, nest, item, hold, consumption,
                     new HiveOrgan(organId, hive, nest, FrontierWireTags.require(HiveOrganKind.class, kind), anchor, java.util.Optional.empty()),
                     bioform)) != null) throw new IllegalArgumentException("invalid or duplicate hive growth job");
         }

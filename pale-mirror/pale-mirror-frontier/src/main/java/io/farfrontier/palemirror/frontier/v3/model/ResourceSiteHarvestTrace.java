@@ -14,7 +14,10 @@ public final class ResourceSiteHarvestTrace {
                 .map(lineage -> lineage.causality().trace()).filter(trace -> trace.correlation().equals(correlation)).findFirst();
     }
     public static FrontierWorldState retain(FrontierWorldState state, FrontierEvent event) {
-        if (event.payload() instanceof ResourceSiteHarvestProgressed progressed && progressed.completedCropSlots() == ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS) {
+        if (event.payload() instanceof ResourceSiteHarvestProgressed progressed
+                && state.resourceSites().sites().values().stream()
+                        .anyMatch(lifecycle -> lifecycle.harvestLineage().isPresent()
+                                && lifecycle.harvestLineage().orElseThrow().predecessorJobId().equals(progressed.jobId()))) {
             return update(state, "resource-site-harvest:" + progressed.jobId().value(), trace -> trace.cold(event));
         }
         if (event.payload() instanceof PhysicalIntentTransition transition

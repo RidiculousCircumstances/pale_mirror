@@ -268,7 +268,20 @@ public final class FrontierV3ServerLifecycle {
             RecoveryImage recovery = store.recover(configuration.worldId());
             configuration = FrontierWorldRecoveryConfiguration.select(configuration,
                     recovery.checkpoint().map(io.farfrontier.palemirror.frontier.v3.persistence.SnapshotRecord::checkpoint));
-            runtime = FrontierV3ServerRuntime.startRecovered(configuration.withExecutionMetrics(metrics), store, recovery, 200, diagnosticIdentity);
+            if (recovery.checkpoint().isEmpty() && recovery.walTail().isEmpty()) {
+                var firstLedger = FrontierV3AmbientCarrierLedger.get(physicalWorld, configuration.worldId());
+                var firstWorld = configuration.worldId();
+                FrontierV3ActorFirstAdmissionBootstrap.initialize(firstLedger, configuration.initialState(), recovery,
+                        () -> firstLedger.persist(physicalWorld, firstWorld));
+            }
+            var birthLedger = FrontierV3AmbientCarrierLedger.get(physicalWorld, configuration.worldId());
+            var birthWorld = configuration.worldId();
+            var birthCommitter = new FrontierV3ActorBirthCommitter(birthWorld, birthLedger,
+                    () -> birthLedger.persist(physicalWorld, birthWorld), new FrontierStoreTransactionCommitter(store));
+            runtime = FrontierV3ServerRuntime.startRecovered(configuration.withExecutionMetrics(metrics), store, recovery, 200,
+                    diagnosticIdentity, birthCommitter);
+            runtime.decodedState().ifPresent(recovered -> FrontierV3ActorBirthRecovery.retireUnpublished(recovered,
+                    birthLedger, () -> birthLedger.persist(physicalWorld, birthWorld)));
         } catch (RuntimeException error) {
             runtime = FrontierV3ServerRuntime.failedStart(configuration.withExecutionMetrics(metrics), store, 200, error, diagnosticIdentity);
         }
@@ -498,6 +511,7 @@ public final class FrontierV3ServerLifecycle {
     static void releaseRuntime(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         Objects.requireNonNull(runtime, "runtime");
         FrontierV3CargoCleanupPersistence.forget(runtime);
+        FrontierV3ActorAdoptionPersistence.forget(runtime);
         FrontierV3GrayboxExecutor.forgetFirstVisibility(runtime);
         FrontierV3GrayboxExecutor.forget(runtime);
         FrontierV3ResourceSiteExecutor.forget(runtime);
@@ -727,13 +741,20 @@ public final class FrontierV3ServerLifecycle {
         }
         JoinFirewallProof proof = observeSourceJoin(runtime, entity);
         FrontierV3CargoDepartureObserver.observeJoin(level, runtime, entity);
-        if (proof.verifiedV3Carrier()) FrontierV3SceneDepartureObserver.observeJoin(level, runtime, entity);
+        if (proof.verifiedV3Carrier()) {
+            FrontierV3SceneDepartureObserver.observeJoin(level, runtime, entity);
+            FrontierV3AmbientDepartureObserver.observeJoin(level, runtime, entity);
+        }
         return proof;
     }
     static JoinFirewallProof observeSourceJoin(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, Entity entity) {
         Objects.requireNonNull(runtime, "runtime"); Objects.requireNonNull(entity, "entity");
+        if (entity.level() instanceof ServerLevel level) runtime.decodedState().ifPresent(state ->
+                FrontierV3ActorHandoffRecovery.resume(level, state, entity));
         return composeSourceJoin(() -> observeEntityJoin(runtime, entity),
                 () -> FrontierV3AmbientActorExecutor.retainsPendingJoin(runtime, entity)
+                        || entity.level() instanceof ServerLevel level && runtime.decodedState()
+                            .map(state -> FrontierV3ActorHandoffRecovery.retainsRecordedBody(level, state, entity)).orElse(false)
                         || recognizesManagedAmbientCarrier(runtime, FrontierV3AmbientCarrierRecognition.ManagedCarrier.from(entity))
                         || FrontierV3SceneExecutor.recognizesDeclaration(runtime, entity));
     }
@@ -759,6 +780,7 @@ public final class FrontierV3ServerLifecycle {
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(level.getServer());
         return FrontierV3PhysicalWorld.isPhysical(level) && runtime != null && runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE
                 && (recognizesManagedAmbientCarrier(runtime, FrontierV3AmbientCarrierRecognition.ManagedCarrier.from(entity))
+                || runtime.decodedState().map(state -> FrontierV3ActorHandoffRecovery.retainsRecordedBody(level, state, entity)).orElse(false)
                 || FrontierV3SceneExecutor.recognizesDeclaration(runtime, entity));
     }
     static boolean recognizesManagedAmbientCarrier(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
@@ -793,6 +815,7 @@ public final class FrontierV3ServerLifecycle {
         if (entity.getRemovalReason() != Entity.RemovalReason.UNLOADED_TO_CHUNK) return false;
         return FrontierV3PhysicalWorld.isPhysical(level) && runtime != null && runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE
                 && (FrontierV3SceneDepartureObserver.observeLeave(level, runtime, entity)
+                    || FrontierV3AmbientDepartureObserver.observeLeave(level, runtime, entity)
                     || FrontierV3CargoDepartureObserver.observeLeave(level, runtime, entity));
     }
 
@@ -817,6 +840,7 @@ public final class FrontierV3ServerLifecycle {
         if (FrontierV3PhysicalWorld.isPhysical(level) && runtime != null
                 && runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE) {
             FrontierV3CargoCleanupPersistence.observeWrite(level, runtime, chunk, data, written);
+            FrontierV3ActorAdoptionPersistence.observeWrite(level, runtime, chunk, data, written);
         }
     }
 
@@ -826,6 +850,7 @@ public final class FrontierV3ServerLifecycle {
         if (FrontierV3PhysicalWorld.isPhysical(level) && runtime != null
                 && runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE) {
             FrontierV3CargoCleanupPersistence.completeSavePass(level, runtime, complete, synchronize);
+            FrontierV3ActorAdoptionPersistence.completeSavePass(level, runtime, complete, synchronize);
         }
     }
 
@@ -848,11 +873,42 @@ public final class FrontierV3ServerLifecycle {
         return FrontierV3PhysicalWorld.isPhysical(level) && runtime != null
                 && FrontierV3ResourceSiteExecutor.blocksNativeCropGrowth(runtime, level, position);
     }
+    /** Cancels only vanilla soil reversion in an active exact managed field footprint. */
+    public static boolean blocksNativeSoilReversion(ServerLevel level, BlockPos position) {
+        var runtime = RUNTIMES.get(level.getServer());
+        return FrontierV3PhysicalWorld.isPhysical(level) && runtime != null
+                && FrontierV3ResourceSiteExecutor.blocksNativeSoilReversion(runtime, level, position);
+    }
+    /** Observes any soil mutation not covered by the managed-soil protection policy. */
+    public static void observeFarmlandReversion(ServerLevel level, BlockPos position,
+                                                net.minecraft.world.level.block.state.BlockState previous, Entity entity) {
+        var runtime = RUNTIMES.get(level.getServer());
+        if (!FrontierV3PhysicalWorld.isPhysical(level) || runtime == null) return;
+        var state = runtime.stateForNativeGrowthFence().orElse(null);
+        if (state == null) return;
+        var cell = new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(position.getX(), position.getY(), position.getZ());
+        var site = io.farfrontier.palemirror.frontier.v3.model.FrontierResourceSitePlan.compile(state.bootstrap())
+                .values().stream().filter(candidate -> candidate.soilSlots().contains(cell)).findFirst().orElse(null);
+        if (site == null) return;
+        // Only actual managed-soil changes reach this branch, never every entity/block tick.
+        // The caller is retained explicitly; a null entity is not guessed to be drying.
+        String caller = StackWalker.getInstance().walk(frames -> frames
+                .filter(frame -> frame.getClassName().equals("net.minecraft.world.level.block.FarmBlock"))
+                .map(StackWalker.StackFrame::getMethodName)
+                .filter(name -> name.equals("randomTick") || name.equals("tick") || name.equals("fallOn"))
+                .findFirst().orElse("unknown"));
+        PaleMirrorMod.LOGGER.warn("PMV3_SOIL_CHANGE site={} cell={} gameTime={} caller={} before={} after={} entity={} declared={} position={} fallDistance={} motion={}",
+                site.id().value(), cell, level.getGameTime(), caller, previous, level.getBlockState(position),
+                entity == null ? "none" : entity.getUUID(),
+                entity == null ? "none" : FrontierV3ActorCarrierComposition.declaredBy(entity),
+                entity == null ? "none" : entity.position(), entity == null ? "none" : entity.fallDistance,
+                entity instanceof net.minecraft.world.entity.Mob mob ? FrontierV3ControlledMobMotion.motionObservation(mob) : "none");
+    }
     /** Restores an exact owned crop only when another listener forced native growth past the pre-event fence. */
     public static boolean restoreNativeCropGrowthPostcondition(ServerLevel level, BlockPos position) {
         Objects.requireNonNull(level, "level"); Objects.requireNonNull(position, "position");
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(level.getServer());
-        return FrontierV3PhysicalWorld.isPhysical(level) && runtime != null && runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE
+        return FrontierV3PhysicalWorld.isPhysical(level) && runtime != null
                 && FrontierV3ResourceSiteExecutor.restoreNativeGrowthPostcondition(runtime, level, position);
     }
     static boolean normalDemandLossReleased(MinecraftServer server) {

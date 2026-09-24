@@ -67,7 +67,9 @@ public final class ResourceSiteProcess {
         ResourceSitePreparationJob active = lifecycle.activeWork().filter(ResourceSitePreparationJob.class::isInstance).map(ResourceSitePreparationJob.class::cast)
                 .orElseThrow(() -> new IllegalArgumentException("resource-site preparation completion has no active work"));
         if (!active.equals(job)) throw new IllegalArgumentException("resource-site preparation completion does not match active work");
-        return state.withResourceSites(state.resourceSites().replace(lifecycle.prepared()));
+        ResourceFieldCycle seeded = ResourceFieldCycle.seeded(job.siteId(),
+                state.resourceSites().cycle(job.siteId()).layout(), 1L);
+        return state.withResourceSites(state.resourceSites().replace(lifecycle.prepared(), seeded));
     }
 
     public static FrontierWorldState reducePrepared(FrontierWorldState state, SubjectId subject, PhysicalIntent intent) {
@@ -113,7 +115,70 @@ public final class ResourceSiteProcess {
         if (current.phase() != ResourceSitePhase.GROWING || current.growthEpoch() != advanced.growthEpoch() || current.growthStage() != advanced.growthStage()) {
             throw new IllegalArgumentException("resource-site growth event is stale or invalid");
         }
-        return state.withResourceSites(state.resourceSites().replace(current.advanceGrowth()));
+        ResourceFieldCycle cycle = state.resourceSites().cycle(current.siteId());
+        return state.withResourceSites(state.resourceSites().replace(current.advanceGrowth(), cycle.advanceGrowthStage()));
+    }
+
+    /** Persists one exact permission before Vanilla can remove the owned crop. */
+    public static FrontierWorldState reducePlayerBreakPrepared(FrontierWorldState state, SubjectId subject,
+                                                               ResourceFieldPlayerBreakPrepared prepared) {
+        if (!subject.equals(prepared.siteId()))
+            throw new IllegalArgumentException("prepared field break has a foreign event owner");
+        ResourceSiteLifecycle lifecycle = state.resourceSites().site(prepared.siteId());
+        if (lifecycle.phase() == ResourceSitePhase.UNPREPARED || lifecycle.phase() == ResourceSitePhase.CONFLICT
+                || lifecycle.phase() == ResourceSitePhase.DESTROYED)
+            throw new IllegalArgumentException("prepared field break has no active owned field");
+        ResourceFieldCycle cycle = state.resourceSites().cycle(prepared.siteId());
+        if (cycle.layout().revision() != prepared.layoutRevision())
+            throw new IllegalArgumentException("prepared field break has a stale layout revision");
+        ResourceSiteHarvestJob job = lifecycle.activeWork().filter(ResourceSiteHarvestJob.class::isInstance)
+                .map(ResourceSiteHarvestJob.class::cast).orElse(null);
+        if (job != null && job.progress().hasPendingCrop()
+                && cycle.layout().cells().get(job.progress().pendingCropSlotIndex()).id().equals(prepared.cellId()))
+            throw new IllegalArgumentException("player break overlaps an unresolved farmer effect");
+        var pending = new ResourceFieldCycle.PendingPlayerBreak(prepared.playerId(), prepared.actionId(), prepared.before());
+        return state.withResourceSites(state.resourceSites().replace(lifecycle,
+                cycle.preparePlayerBreak(prepared.cellId(), pending)));
+    }
+
+    /** Reduces one adapter-declared postcondition without retiring an otherwise usable field. */
+    public static FrontierWorldState reduceCellObserved(FrontierWorldState state, SubjectId subject,
+                                                        ResourceFieldCellObserved observed) {
+        if (!subject.equals(observed.siteId()))
+            throw new IllegalArgumentException("field cell observation has a foreign event owner");
+        ResourceSiteLifecycle lifecycle = state.resourceSites().site(observed.siteId());
+        if (lifecycle.phase() == ResourceSitePhase.UNPREPARED || lifecycle.phase() == ResourceSitePhase.CONFLICT
+                || lifecycle.phase() == ResourceSitePhase.DESTROYED)
+            throw new IllegalArgumentException("field cell observation has no active owned field");
+        ResourceFieldCycle cycle = state.resourceSites().cycle(observed.siteId());
+        if (cycle.layout().revision() != observed.layoutRevision())
+            throw new IllegalArgumentException("field cell observation has a stale layout revision");
+        ResourceFieldCycle.CellState prior = cycle.cell(observed.cellId());
+        if (!ResourceFieldPhysicalSurface.Condition.of(prior).equals(observed.before()))
+            throw new IllegalArgumentException("field cell observation has a stale canonical predecessor");
+        ResourceSiteHarvestJob job = lifecycle.activeWork().filter(ResourceSiteHarvestJob.class::isInstance)
+                .map(ResourceSiteHarvestJob.class::cast).orElse(null);
+        if (job != null && job.progress().hasPendingCrop()
+                && cycle.layout().cells().get(job.progress().pendingCropSlotIndex()).id().equals(observed.cellId()))
+            throw new IllegalArgumentException("field cell observation overlaps an unresolved farmer effect");
+        ResourceFieldCycle ready = cycle;
+        if (observed.source() == ResourceFieldCellObserved.Source.PLAYER) {
+            var pending = cycle.pendingPlayerBreaks().get(observed.cellId());
+            if (pending == null || !pending.actionId().equals(observed.causationId())
+                    || !pending.before().equals(observed.before()))
+                throw new IllegalArgumentException("player field observation lacks its exact durable break permission");
+            ready = cycle.closePlayerBreak(observed.cellId(), observed.causationId());
+        } else if (cycle.pendingPlayerBreaks().containsKey(observed.cellId())) {
+            throw new IllegalArgumentException("world field observation overlaps an unresolved player action");
+        }
+        ResourceFieldCycle next = switch (observed.change()) {
+            case CROP_REMOVED -> ready.cropRemoved(observed.cellId());
+            case SOIL_BECAME_DIRT -> ready.soilBecameDirt(observed.cellId());
+            case UNCHANGED -> ready;
+        };
+        if (!ResourceFieldPhysicalSurface.Condition.of(next.cell(observed.cellId())).equals(observed.after()))
+            throw new IllegalArgumentException("field cell observation disagrees with its canonical successor");
+        return state.withResourceSites(state.resourceSites().replace(lifecycle, next));
     }
 
     public static FrontierWorldState reduceConflict(FrontierWorldState state, SubjectId subject, ResourceSiteConflictObserved conflict) {
@@ -153,6 +218,7 @@ public final class ResourceSiteProcess {
         Map<SceneLeaseId, SceneLease> leases = new LinkedHashMap<>(state.sceneLeases());
         leases.replaceAll((id, lease) -> {
             if (!FrontierSceneBehaviors.isResourceSiteHarvest(lease)
+                    || !FrontierSceneBehaviors.resourceSiteHarvest(lease).siteId().equals(job.siteId())
                     || !FrontierSceneBehaviors.resourceSiteHarvest(lease).jobId().equals(job.id())) return lease;
             return switch (lease.status()) {
                 case HOT, UNKNOWN_AFTER_RESTART -> lease.withStatus(SceneLeaseStatus.DRAINING);

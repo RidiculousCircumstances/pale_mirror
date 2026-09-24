@@ -53,7 +53,8 @@ class FrontierDomainRelationshipsTest {
                 new SubjectId("task:site-harvest-2"), new SubjectId("site:1-wheat-field"), new SubjectId("resident:1-2"),
                 new SubjectId("item:site-harvest-1-wheat-field-2"), new InventoryCustody.ContainerSlot(new SubjectId("container:settlement-1-depot"), 0),
                 new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId("intent:site-harvest-1-wheat-field-2"),
-                ResourceSiteHarvestProgress.notStarted(), TraversalTopology.corridor(new TraversalTopologyId("topology:relationship-test"), 0L,
+                ResourceSiteHarvestProgress.notStarted(ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS),
+                TraversalTopology.corridor(new TraversalTopologyId("topology:relationship-test"), 0L,
                         new SubjectId("site:1-wheat-field"), TraversalKind.PEDESTRIAN, java.util.Set.of(TraversalCapability.PEDESTRIAN),
                         java.util.stream.IntStream.range(0, ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS)
                                 .mapToObj(index -> SurfaceAnchor.at(index, 0, 0)).toList()), 0);

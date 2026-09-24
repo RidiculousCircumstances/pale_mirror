@@ -37,6 +37,15 @@ class ResourceSiteStateTest {
                 ResourceSiteHarvestTraversal.compile(baseline.bootstrap(), site, worker, jobId),
                 ResourceSiteHarvestTraversal.compile(baseline.bootstrap(), site, worker, jobId).linearCorridorSurfaces().size()
                         - ResourceSiteHarvestTraversal.workReturnStationCount() - 1);
+        ResourceFieldCycle unworked = ResourceFieldCycle.seeded(siteId, site.layout(), 1);
+        ResourceSiteLifecycle ready = growing;
+        assertThrows(IllegalArgumentException.class, () -> new ResourceSiteState(Map.of(siteId, ready),
+                Map.of(siteId, ResourceFieldCycle.seeded(new SubjectId("site:foreign"), site.layout(), 1))),
+                "the map key and matching geometry cannot adopt another site's cycle");
+        ResourceSiteLifecycle falselyComplete = growing.harvesting(harvest);
+        assertThrows(IllegalArgumentException.class,
+                () -> new ResourceSiteState(Map.of(siteId, falselyComplete), Map.of(siteId, unworked)),
+                "a complete farmer cursor cannot exist without its exact cell work outcomes");
         ResourceSiteLifecycle harvested = growing.harvesting(harvest).harvested();
         assertEquals(ResourceSitePhase.GROWING, harvested.phase());
         assertEquals(2L, harvested.growthEpoch()); assertEquals(0, harvested.growthStage());
@@ -65,7 +74,7 @@ class ResourceSiteStateTest {
     }
 
     private static ResourceSiteHarvestProgress completeProgress() {
-        ResourceSiteHarvestProgress progress = ResourceSiteHarvestProgress.notStarted();
+        ResourceSiteHarvestProgress progress = ResourceSiteHarvestProgress.notStarted(ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS);
         for (int index = 0; index < ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS; index++) {
             progress = progress.prepareNextCrop().confirmPreparedCrop();
         }
@@ -75,7 +84,7 @@ class ResourceSiteStateTest {
     @Test
     void registerRejectsMissingSitesAndIllegalLifecycleTransitions() {
         FrontierWorldState baseline = initial(); SubjectId siteId = new SubjectId("site:1-wheat-field");
-        assertThrows(IllegalArgumentException.class, () -> baseline.withResourceSites(new ResourceSiteState(Map.of())));
+        assertThrows(IllegalArgumentException.class, () -> baseline.withResourceSites(new ResourceSiteState(Map.of(), Map.of())));
         assertThrows(IllegalArgumentException.class, () -> new ResourceSiteLifecycle(siteId, ResourceSitePhase.READY, 0L,
                 ResourceSiteLifecycle.MATURE_STAGE, java.util.Optional.empty()));
         assertThrows(IllegalStateException.class, () -> baseline.resourceSites().site(siteId).advanceGrowth());

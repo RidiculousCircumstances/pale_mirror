@@ -30,7 +30,11 @@ public final class FrontierPersistenceCodec {
      * Fresh-world v3 envelope.  Bumping this rejects an entire old WAL tail before any payload
      * decoder runs, so a recreated world cannot accidentally replay a previous campaign.
      */
-    private static final int VERSION = 70;
+    // Version 73 changes the resource-harvest continuation's persisted subject
+    // from an ownerless job ID to its explicit site owner. Never replay v72
+    // actions under the new subject contract.
+    // Version 74 rejects job payloads without their explicit strategic task relationship.
+    private static final int VERSION = 74;
     private static final int MAX_STATE_BYTES = 16 * 1024 * 1024;
     private static final int MAX_ENTRIES = 65_535;
 

@@ -138,7 +138,7 @@ final class FrontierV3ResourceSiteHarvestExecutor {
         // receipt executor ahead of a later COLD-completed deferred receipt.
         return target != null && loaded(level, target.site()) && physicalDepotEligible(level, state, target)
                 && (target.deferredReceipt() || target.activeJob().filter(job -> job.progress().complete()
-                && !hasOpenHarvestScene(state, job.id())).isPresent());
+                && !hasOpenHarvestScene(state, job)).isPresent());
     }
 
     /**
@@ -182,7 +182,7 @@ final class FrontierV3ResourceSiteHarvestExecutor {
         // consumes the active job into GROWING.  A receipt one server turn earlier makes a
         // still-DRAINING lease point at a vanished job, so defer rather than relying on tick
         // registration order or weakening the scene invariant.
-        if (target.activeJob().map(job -> hasOpenHarvestScene(state, job.id())).orElse(false)) return;
+        if (target.activeJob().map(job -> hasOpenHarvestScene(state, job)).orElse(false)) return;
         if (!loaded(level, target.site()) || !physicalDepotEligible(level, state, target)) return;
         ContainerSurface surface = state.inventory().surfaces().get(outputSlot(target).containerId());
         if (surface == null || surface.status() == ContainerSurfaceStatus.CONFLICT) { unknown(runtime, intent.id(), "depot-conflict"); return; }
@@ -211,7 +211,7 @@ final class FrontierV3ResourceSiteHarvestExecutor {
      * The one exact completion boundary for an intent that was already RUNNING while its named
      * farmer advanced the 64-cell HOT cursor.  A complete owned field with an empty exact depot
      * slot is the normal first completion and may perform the one atomic receipt.  Deliberately
-     * leave the complete AIR cursor intact: regrowth belongs to the bounded site projector in
+     * leave the complete replanted cursor intact: regrowth belongs to the bounded site projector in
      * the succeeding lifecycle, rather than making this terminal receipt recreate 64 crops in
      * one server turn.  The same complete receipt after restart only acknowledges the existing
      * output.  Every other partial or altered world is conflict evidence, never a reason to
@@ -259,10 +259,12 @@ final class FrontierV3ResourceSiteHarvestExecutor {
                 && FrontierV3ResourceSiteExecutor.matchesHarvestProgress(level, site, ResourceSiteHarvestProgress.TOTAL_CROP_SLOTS);
     }
 
-    private static boolean hasOpenHarvestScene(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId jobId) {
+    private static boolean hasOpenHarvestScene(FrontierWorldState state,
+                                               io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestJob job) {
         return state.sceneLeases().values().stream().filter(FrontierSceneBehaviors::isResourceSiteHarvest)
                 .filter(lease -> lease.status() != io.farfrontier.palemirror.frontier.v3.model.SceneLeaseStatus.CLOSED)
-                .anyMatch(lease -> FrontierSceneBehaviors.resourceSiteHarvest(lease).jobId().equals(jobId));
+                .anyMatch(lease -> FrontierSceneBehaviors.resourceSiteHarvest(lease).siteId().equals(job.siteId())
+                        && FrontierSceneBehaviors.resourceSiteHarvest(lease).jobId().equals(job.id()));
     }
 
     static Precondition precondition(ServerLevel level, ResourceSite site, FrontierV3ResourceSiteLedger ledger, ChestBlockEntity chest, ExactItemStack output) {
@@ -313,7 +315,8 @@ final class FrontierV3ResourceSiteHarvestExecutor {
         if (!fullyHarvested(level, site, ledger)) {
             for (int index = 0; index < site.cropSlots().size(); index++) {
                 BlockPosition crop = site.cropSlots().get(index);
-                level.setBlock(new BlockPos(crop.x(), crop.y(), crop.z()), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+                level.setBlock(new BlockPos(crop.x(), crop.y(), crop.z()),
+                        net.minecraft.world.level.block.Blocks.WHEAT.defaultBlockState().setValue(net.minecraft.world.level.block.CropBlock.AGE, 0), 3);
                 ledger.harvestOne(site.id(), index + 1);
             }
         }

@@ -376,7 +376,13 @@ final class FrontierLogisticsProcessModule implements FrontierWorldProcessModule
         if (lease == null || lease.status() != SceneLeaseStatus.UNKNOWN_AFTER_RESTART || !FrontierSceneBehaviors.isRoutePatrol(lease)) {
             return FrontierWorldCommandPlanner.rejected("scene recovery revoke does not bind one unknown patrol lease");
         }
-        try { return new CommandPlan.Accepted(List.of(new ProposedEvent(FrontierSceneOwnerSupport.owner(state, lease), revoked))); }
+        try {
+            // Validate the actual immutable post-state before WAL publication. Another
+            // admitted owner may lawfully retain the same body; a sole revoked patrol may not
+            // leave a nominal HOT actor hand with no physical owner.
+            io.farfrontier.palemirror.frontier.v3.model.FrontierSceneLeaseStateSupport.revokeUnknownPatrolToCold(state, revoked);
+            return new CommandPlan.Accepted(List.of(new ProposedEvent(FrontierSceneOwnerSupport.owner(state, lease), revoked)));
+        }
         catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
     }
 

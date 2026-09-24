@@ -100,7 +100,7 @@ final class FrontierV3ReferenceContainerCustodyExecutor {
         if (!eligible.isEmpty()) reconcile(level, runtime, state, selectRoundRobin(eligible, level.getGameTime()));
     }
 
-    private static void reconcile(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
+    static void reconcile(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
                                   FrontierWorldState state, ContainerSurface surface) {
         SubjectId containerId = surface.containerId();
         PhysicalReplicaRecord replica = state.replicaCustody().replicas().get(containerId);
@@ -197,6 +197,11 @@ final class FrontierV3ReferenceContainerCustodyExecutor {
                 return;
             }
             drain(runtime, lease, "renew");
+        } else if (lease.status() == PhysicalCustodyLeaseStatus.CHECKPOINTED) {
+            // A loaded, unchanged chest does not cancel an already recorded drain.
+            // Finish it even when an older transaction removed its resource bindings
+            // before this scope was released. No physical write or inferred repair.
+            release(runtime, lease);
         }
     }
 

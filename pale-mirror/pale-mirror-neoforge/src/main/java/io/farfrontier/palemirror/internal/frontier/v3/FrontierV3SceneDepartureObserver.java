@@ -95,6 +95,13 @@ final class FrontierV3SceneDepartureObserver {
         } catch (IllegalArgumentException foreignDeclaration) { return false; }
     }
 
+    static boolean fenceDeparture(net.minecraft.server.level.ServerLevel level, FrontierWorldState state,
+                                  SceneLease lease, SceneMember member, FrontierV3AmbientCarrierLedger ledger) {
+        if (!fenceDeparture(state, lease, member, ledger)) return false;
+        ledger.persist(level, state.bootstrap().worldId());
+        return true;
+    }
+
     static boolean fenceDeparture(FrontierWorldState state, SceneLease lease, SceneMember member,
                                   FrontierV3AmbientCarrierLedger ledger) {
         return validDeparture(state, lease, member, ledger).map(receipt -> {
