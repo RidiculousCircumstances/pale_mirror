@@ -14,7 +14,7 @@ import java.util.WeakHashMap;
 /** Physical execution of the same actor goal that remains canonical through COLD/HOT. */
 final class FrontierV3ActorMovementNavigation {
     private record Route(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId actuation,
-                         long leaseRevision, long goalRevision, RouteTopology topology,
+                         long leaseRevision, MovementOrder order, RouteTopology topology,
                          Map<BlockPosition, PhysicalDelta> physicalDeltas, List<SurfaceAnchor> waypoints) { }
     private static final Map<Mob, Route> ROUTES = new WeakHashMap<>();
     private static final Map<Mob, String> BLOCKED = new WeakHashMap<>();
@@ -33,12 +33,18 @@ final class FrontierV3ActorMovementNavigation {
         provider.validate(state, movement);
         var actuation = FrontierV3AmbientActuation.capture(state, runtime, body, lease, movement.executionId()).orElse(null);
         if (actuation == null || !actuation.current(body)) return;
+        long tick = runtime.calendarInstant().orElseThrow();
+        if (!provider.mayAdvance(state, movement, FrontierV3SurfaceObservation.observedBody(body).supportingSurface(), tick,
+                FrontierV3ActorPositionView.observed(level, state, tick))) {
+            FrontierV3GoalNavigation.stop(body, actuation);
+            return;
+        }
         Route route = ROUTES.get(body);
         if (route == null || !route.actuation().equals(actuation.id()) || route.leaseRevision() != lease.revision()
-                || route.goalRevision() != movement.order().goalRevision()
+                || !route.order().equals(movement.order())
                 || route.topology() != state.routeTopology() || route.physicalDeltas() != state.physicalDeltas()) {
             try {
-                route = new Route(actuation.id(), lease.revision(), movement.order().goalRevision(), state.routeTopology(), state.physicalDeltas(),
+                route = new Route(actuation.id(), lease.revision(), movement.order(), state.routeTopology(), state.physicalDeltas(),
                         provider.route(state, movement,
                                 FrontierV3SurfaceObservation.observedBody(body).supportingSurface()));
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {

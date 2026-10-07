@@ -13,7 +13,7 @@ import java.util.Set;
 final class UnitGroupProcessModule implements FrontierWorldProcessModule {
     static final Set<String> TYPES = Set.of("frontier.unit_group_advanced");
     static final DeterministicProcessDescriptor DESCRIPTOR = new DeterministicProcessDescriptor("unit-groups", Set.of("frontier.unit_group_navigation_ready"),
-            Set.of(UnitGroupProcess.PROGRESS), TYPES, Set.of("frontier.unit_group_advanced", "frontier.actor_movement_started",
+            Set.of(UnitGroupProcess.PROGRESS), TYPES, Set.of("frontier.unit_group_advanced", "frontier.actor_movement_started", "frontier.actor_movement_interrupted",
                     "kernel.schedule_created", "kernel.schedule_rescheduled", "kernel.schedule_cancelled"),
             Set.of("frontier.unit_group_advanced", "frontier.unit_group_navigation_ready"));
     @Override public CommandPlan planCommand(FrontierWorldState state, FrontierCommand command) {

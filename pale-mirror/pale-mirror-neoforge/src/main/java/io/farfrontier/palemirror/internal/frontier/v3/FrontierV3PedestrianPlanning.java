@@ -6,6 +6,7 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePla
 import io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState;
 import io.farfrontier.palemirror.frontier.v3.model.group.UnitGroup;
 import io.farfrontier.palemirror.frontier.v3.model.group.UnitGroupNavigationReady;
+import io.farfrontier.palemirror.frontier.v3.model.group.UnitGroupMissionPorts;
 import io.farfrontier.palemirror.frontier.v3.process.UnitGroupProcess;
 
 /** Owns optional calculation lifetime and server-turn budget, never domain clocks, chunks or entities. */
@@ -33,7 +34,9 @@ final class FrontierV3PedestrianPlanning {
             var state = (FrontierWorldState) runtime.decodedState().orElseThrow();
             var notifications = state.unitGroups().groups().values().stream()
                     .filter(group -> group.phase() != UnitGroup.Phase.CLOSED)
-                    .filter(group -> recovering || UnitGroupProcess.navigationReadiness(state, group).reconsiderOnPlanningProgress())
+                    .filter(group -> recovering
+                            || UnitGroupMissionPorts.require(group).reconsiderPreparationOnPlanningProgress(state, group)
+                            || UnitGroupProcess.navigationReadiness(state, group).reconsiderOnPlanningProgress())
                     .map(group -> new UnitGroupNavigationReady(group.id(), group.revision())).toList();
             for (var notification : notifications) FrontierV3CommandSubmission.submit(runtime, "group-navigation-ready",
                     notification.groupId().value(), notification);

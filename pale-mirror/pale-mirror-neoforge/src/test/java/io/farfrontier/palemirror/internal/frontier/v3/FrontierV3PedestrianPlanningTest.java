@@ -22,21 +22,18 @@ class FrontierV3PedestrianPlanningTest {
             var state = engine.canonicalState().state();
             loaded = state.unitGroups().groups().values().stream().filter(group -> {
                 var mission = state.shipments().missions().get(group.mission().id());
-                return mission.stage() == TransportMission.Stage.LOADING && mission.shipmentIds().stream()
-                        .allMatch(id -> state.shipments().shipments().get(id).status() == Shipment.Status.CARRYING);
+                return mission.stage() == TransportMission.Stage.LOADING;
             }).findFirst().orElse(null);
             if (loaded != null) break;
             var next = engine.checkpoint().schedules().stream().filter(action -> !FrontierWorldRuntimeDefinition.scheduledHeld(state, action)).sorted().findFirst().orElseThrow();
             engine.advanceTo(new SimInstant(Math.max(engine.checkpoint().instant().ticks(), next.dueAt().ticks())), new WorkBudget(1, 1024));
         }
         assertNotNull(loaded); var groupId = loaded.id(); var missionId = loaded.mission().id();
+        assertFalse(engine.canonicalState().state().shipments().missions().get(missionId).supplies().orElseThrow().complete());
         try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
             engine.advanceTo(new SimInstant(engine.checkpoint().instant().ticks() + 2), new WorkBudget(128, 1024));
-            assertEquals(TransportMission.Stage.OUTBOUND, engine.canonicalState().state().shipments().missions().get(missionId).stage());
+            assertEquals(TransportMission.Stage.LOADING, engine.canonicalState().state().shipments().missions().get(missionId).stage());
             assertEquals(UnitGroup.Phase.READY, engine.canonicalState().state().unitGroups().groups().get(groupId).phase());
-            var waitJson = FrontierV3GroupDiagnosticJson.render(engine.checkpoint(), engine.canonicalState().state(),
-                    engine.canonicalState().state().unitGroups().groups().get(groupId));
-            assertTrue(waitJson.contains("\"navigationStatus\":\"PLANNING\""));
             assertTrue(planner.pendingCount() > 0);
             store.installSnapshot(new SnapshotRecord(engine.checkpoint(), store.recover(configuration.worldId()).walTail().size()));
         }
@@ -51,6 +48,9 @@ class FrontierV3PedestrianPlanningTest {
             var group = runtime.decodedState().orElseThrow().unitGroups().groups().get(groupId);
             assertEquals(UnitGroup.Phase.TRAVELLING, group.phase());
             assertTrue(group.journey().isPresent());
+            var mission = runtime.decodedState().orElseThrow().shipments().missions().get(missionId);
+            assertEquals(TransportMission.Stage.OUTBOUND, mission.stage());
+            assertTrue(mission.supplies().orElseThrow().complete(), "planning readiness must wake actual provisioning, not bypass it");
             assertTrue(runtime.canonicalState().orElseThrow().instant().ticks() - resumedAt < 6000,
                     "real server notification must not wait for terminal logistics review");
         } finally { FrontierV3PedestrianPlanning.forget(runtime); runtime.shutdown(); }
