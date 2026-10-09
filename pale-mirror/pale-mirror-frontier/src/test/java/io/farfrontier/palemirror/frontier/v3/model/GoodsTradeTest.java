@@ -7,8 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
-import static org.junit.jupiter.api.Assertions.*;
-/** Canonical commercial/ledger boundary, not native delivery or visual acceptance. */
+import static org.junit.jupiter.api.Assertions.*; // Canonical ledger boundary, not native/visual acceptance.
 class GoodsTradeTest {
     @Test void loadedCourierCanYieldSpatiallyWithoutChangingCargoOrItsRetainedExecution() {
         var state = reserved(); var shipment = shipment(state); var actor = shipment.execution().actorId();
@@ -34,8 +33,7 @@ class GoodsTradeTest {
         assertSame(state, checkpoint.basis());
         assertEquals(Map.of(LOT, 60), state.inventory().fungibleResources().accounts().get(shipment.carriedAccountId()).lotQuantities());
         assertEquals(shipment.execution(), state.actorExecutions().actors().get(actor).current().orElseThrow());
-        var restored = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state));
-        assertTrue(ActorSpatialCourtesy.assess(restored, shipment.execution()).ready());
+        var restored = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state)); assertTrue(ActorSpatialCourtesy.assess(restored, shipment.execution()).ready());
         assertEquals(movement, restored.actorMovements().get(actor), "courtesy admission cannot cancel or replace the route");
         assertTrue(service.demands(restored, shipment.sender().containerId()).isEmpty());
         var foreign = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(actor,
