@@ -77,6 +77,9 @@ class GoodsTradeTest {
                 + " nutrition=" + state.humanPopulation().nutrition(actor).accrueThrough(now, state.bootstrap().ruleset().residentLife(),
                     state.humanPopulation().resident(actor).characteristics().effectiveMetabolismPermille(now)));
         assertEquals(shipment.execution(), state.actorExecutions().actors().get(actor).suspended().orElseThrow());
+        assertTrue(new ShipmentServiceAccess().demands(state, shipment.receiver().containerId()).stream()
+                .noneMatch(demand -> demand.identity().ownerId().equals(shipment.id())),
+                "a suspended courier's resource claim cannot reserve a service turn during its meal");
         assertEquals(checkpoint, state.actorLocations().get(actor).body());
         assertTrue(state.humanPopulation().meals().containsKey(actor));
         assertFalse(state.actorMovements().containsKey(actor));
