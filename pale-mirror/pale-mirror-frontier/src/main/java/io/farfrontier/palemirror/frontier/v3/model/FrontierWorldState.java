@@ -163,6 +163,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId; import java.util.Has
         ProductionActivityCapability.validateReferences(productionJobs, actorExecutions);
         if (!actorLocations.keySet().containsAll(actorExecutions.actors().keySet())) throw new IllegalArgumentException("execution names unknown actor");
         if (!fullValidationDeferred()) {
+            ContainerPhysicalReservations.validate(inventory, resourceSites, productionJobs, shipments);
             ActorBodyAuthority.validate(actorLocations, fencedRecovery);
             validateFullState(bootstrap, actorLocations, structureConditions, infection, inventory, productionJobs,
                 serviceWorks, physicalIntents, physicalObservations, sceneLeases, hiveColony,

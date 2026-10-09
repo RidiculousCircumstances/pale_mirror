@@ -575,7 +575,7 @@ public final class FrontierV3ServerLifecycle {
         var state = runtime.decodedState().orElse(null);
         if (state == null) return null;
         return FrontierV3ResourceSiteLedger.get(physicalWorld).pendingFieldWorldChanges().stream()
-                .filter(change -> state.resourceSites().pendingWorldChange(change.siteId()) == null)
+                .filter(change -> state.resourceSites().pendingWorldChange(change.siteId(), change.cellId()) == null)
                 .findFirst().orElse(null);
     }
     private static FrontierV3ResourceFieldForeignChangeWitness unheldFieldForeignChange(
@@ -583,7 +583,7 @@ public final class FrontierV3ServerLifecycle {
         var state = runtime.decodedState().orElse(null);
         if (state == null) return null;
         return FrontierV3ResourceSiteLedger.get(physicalWorld).pendingFieldForeignChanges().stream()
-                .filter(change -> state.resourceSites().pendingForeignChange(change.siteId()) == null)
+                .filter(change -> state.resourceSites().pendingForeignChange(change.siteId(), change.cellId()) == null)
                 .findFirst().orElse(null);
     }
     static boolean fastForwardSliceTimeRemaining(long elapsedNanos) {
