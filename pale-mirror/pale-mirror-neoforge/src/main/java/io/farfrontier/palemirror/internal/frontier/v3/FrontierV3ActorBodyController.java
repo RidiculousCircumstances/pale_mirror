@@ -134,6 +134,10 @@ final class FrontierV3ActorBodyController {
         var ambient = state.ambientLeases().get(actor);
         if (ambient != null && ambient.status() != io.farfrontier.palemirror.frontier.v3.model.AmbientLeaseStatus.CLOSED
                 || state.sceneLeases().values().stream().anyMatch(scene -> scene.retainsMemberCustody(actor))) return;
+        // Attached stores and other inventory owners outlive a presentation/activity.
+        // Their registered fence must settle before fencing this saved body, not after
+        // an irreversible ledger write followed by a rejected domain transition.
+        if (io.farfrontier.palemirror.frontier.v3.model.ActorInventoryInteractionFences.pending(state, actor)) return;
         var declaration = receipt.identity();
         if (!ledger.fence(declaration, declaration.epoch(), 0L)) return;
         ledger.persist(level, state.bootstrap().worldId());
