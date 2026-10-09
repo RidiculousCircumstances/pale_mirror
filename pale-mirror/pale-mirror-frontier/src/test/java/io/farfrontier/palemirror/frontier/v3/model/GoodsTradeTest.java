@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
-
 /** Canonical commercial/ledger boundary, not native delivery or visual acceptance. */
 class GoodsTradeTest {
     @Test void loadedCourierCanYieldSpatiallyWithoutChangingCargoOrItsRetainedExecution() {
@@ -388,7 +387,9 @@ class GoodsTradeTest {
                     shipment.id(), new ShipmentHotPrepared(shipment.id(), step)));
             assertTrue(blocked.shipments().shipments().get(shipment.id()).pendingPhysicalStep().isEmpty());
             assertEquals(state.inventory(), blocked.inventory(), "waiting cannot move or lose cargo");
-            var port = ServiceAccessCoordinator.port(blocked, SOURCE);
+            var port = SettlementDepotServicePort.forDepot(FrontierWorldStateSupport.settlement(blocked.bootstrap(),
+                    shipment.sender().settlementId()).structures().stream()
+                    .filter(structure -> structure.kind() == StructureKind.DEPOT).findFirst().orElseThrow());
             var waitingCourier = atStation(blocked, actor, port.exteriorApproach());
             var movement = new io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovement(
                     shipment.movementOrder(), 1L,
@@ -908,8 +909,8 @@ class GoodsTradeTest {
                 state.actorExecutions().generation(actor) + 1);
         return new Shipment(shipment, new ResourceClaimDelegation(ResourceClaimDelegation.Kind.GOODS_CONTRACT_SHIPMENT,
                 CLAIM, CONTRACT, shipment, 0), execution,
-                new ShipmentEndpoint(ShipmentEndpoint.Kind.SETTLEMENT_DEPOT, SELLER, depotStructure(state, SELLER), SOURCE, station(state, SELLER)),
-                new ShipmentEndpoint(ShipmentEndpoint.Kind.SETTLEMENT_DEPOT, BUYER, depotStructure(state, BUYER), RECEIVER, station(state, BUYER)),
+                new ShipmentEndpoint.Depot(SELLER, depotStructure(state, SELLER), SOURCE, station(state, SELLER)),
+                new ShipmentEndpoint.Depot(BUYER, depotStructure(state, BUYER), RECEIVER, station(state, BUYER)),
                 SOURCE_ACCOUNT, id("custody:shipment-carried"), RECEIVER_ACCOUNT, "minecraft:wheat", Map.of(LOT, 60),
                 Shipment.Status.AWAITING_LOAD, 1);
     }
