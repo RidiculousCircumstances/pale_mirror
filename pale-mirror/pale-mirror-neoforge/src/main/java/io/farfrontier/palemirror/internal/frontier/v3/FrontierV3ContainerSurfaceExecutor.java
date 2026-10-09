@@ -356,9 +356,10 @@ final class FrontierV3ContainerSurfaceExecutor {
     /** Shared by the complete-image writer and its pure slot-selection regression. */
     static int nextProjectionSlot(FrontierWorldState state, SubjectId containerId, int capacity, int from,
                                   java.util.function.IntPredicate occupied) {
+        var reserved = state.reservedContainerSlots(containerId);
         for (int candidate = from; candidate < capacity; candidate++) {
             if (!occupied.test(candidate)
-                    && !state.harvestOutputReserves(new InventoryCustody.ContainerSlot(containerId, candidate))) return candidate;
+                    && !reserved.contains(candidate)) return candidate;
         }
         return capacity;
     }
