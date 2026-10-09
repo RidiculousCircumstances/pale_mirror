@@ -293,7 +293,7 @@ v2.
 
 ## Autonomous humans and hive
 
-Settlements own residents, households, capabilities, professions, assignments,
+Settlements own named residents, households, capabilities, work permissions, assignments,
 organizations, exact disease state, quarantine policy, facilities, inventories,
 production processes, needs, governance, security, companies, contracts,
 credit, investment, prices, trade, migration, diplomacy and operations. A
@@ -302,14 +302,16 @@ as an unowned global pool.
 
 The normative human capability and unit model is defined by
 `frontier-v3-human-capabilities.md`. A resident's profile/condition, learned
-skills, profession/employment, current assignment, equipment and organization
+skills, work authorization, current assignment, equipment and organization
 are separate canonical concerns. Tactical functions such as scout, sapper,
 rifle fighter or fixed-weapon crew are derived from those facts, never permanent
 human classes. Mobilizing an exact worker therefore suspends or terminates
 their conflicting civilian work explicitly and removes that labour from its
 settlement capacity; it cannot produce civilian output and military action at
 once. The existing six-value `ResidentRole` is provisional bootstrap affinity,
-not the final assignment model.
+not the final assignment model. Accepted2026-10-09: residents have no profession
+field or profession-based admission; displayed roles derive from current work
+or group membership, independently of the resident's current activity.
 
 The first concrete tactical organization is an assault-owned exact settlement
 defender unit: it retains one ordered member list and leader identity, derives

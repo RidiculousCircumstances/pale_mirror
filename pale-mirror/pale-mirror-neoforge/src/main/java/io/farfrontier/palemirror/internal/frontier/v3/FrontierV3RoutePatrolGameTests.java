@@ -217,7 +217,7 @@ public final class FrontierV3RoutePatrolGameTests {
         FrontierBootstrap bootstrap = translatedBootstrap(source.bootstrap(), localOrigin.getX() - sourceOrigin.x(),
                 localOrigin.getY() - sourceOrigin.y(), localOrigin.getZ() - sourceOrigin.z());
         FrontierWorldState initial = FrontierWorldState.initial(bootstrap); Settlement settlement = initial.bootstrap().settlements().getFirst();
-        List<ResidentProfile> guards = FrontierWorldStateSupport.availableRouteResidents(initial, settlement.id(), ResidentProfession.SECURITY_WORKER);
+        List<ResidentProfile> guards = FrontierWorldStateSupport.availableRouteResidents(initial, settlement.id(), HumanCapability.SECURITY);
         if (guards.size() < 2) throw new IllegalStateException("route-patrol fixture needs a two-person security roster");
         SubjectId leader = guards.getFirst().id(), scout = guards.get(1).id();
         SubjectId objectiveId = new SubjectId("objective:route-patrol-game-test-" + scenario), taskId = new SubjectId("task:route-patrol-game-test-" + scenario);
