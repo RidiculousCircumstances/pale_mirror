@@ -40,6 +40,11 @@ final class FrontierV3ExtractionDiagnosticJson {
                 + ",\"settlement\":" + string(site.settlementId().value()) + ",\"position\":" + FrontierV3DiagnosticJson.position(site.layout().storagePort().standingBody())
                 + ",\"firstSource\":" + FrontierV3DiagnosticJson.position(site.layout().cells().getFirst().source())
                 + ",\"result\":{\"total\":" + deposit.cells().size() + ",\"extracted\":" + extracted + ",\"external\":" + foreign
+                + ",\"developed\":" + deposit.development().openedCells().size() + ",\"developmentRevision\":" + deposit.development().revision()
+                + ",\"undeveloped\":" + (deposit.cells().size() - deposit.development().openedCells().size())
+                + ",\"developmentAdvanced\":" + (deposit.development().revision() > 1)
+                + ",\"minedOpenedFront\":" + (deposit.development().revision() > 1 && site.layout().cells().stream()
+                    .anyMatch(cell -> !cell.prerequisites().isEmpty() && deposit.cells().get(cell.id()).disposition() == ExtractionDeposit.Disposition.EXTRACTED))
                 + ",\"outputKind\":" + string(output) + ",\"siteQuantity\":" + stored + ",\"homeQuantity\":" + delivered
                 + ",\"hasExtraction\":" + (extracted > 0) + ",\"liveSourceRegions\":" + liveRegions + ",\"workersCold\":" + workersCold
                 + ",\"homeReserveSupplied\":" + (delivered >= state.bootstrap().ruleset().extraction().reserveItems())

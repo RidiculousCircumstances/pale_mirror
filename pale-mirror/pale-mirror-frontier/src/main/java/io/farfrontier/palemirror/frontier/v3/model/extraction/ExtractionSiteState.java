@@ -28,7 +28,8 @@ public record ExtractionSiteState(Map<SubjectId, ExtractionDeposit> deposits, Ma
                 throw new IllegalArgumentException("competing extraction worker, tool or source reservation");
             job.target().ifPresent(target -> {
                 var cell = deposit.cells().get(target.key().cell());
-                if (cell == null || cell.revision() != target.revision() || cell.disposition() != ExtractionDeposit.Disposition.PRESENT)
+                if (cell == null || cell.revision() != target.revision() || cell.disposition() != ExtractionDeposit.Disposition.PRESENT
+                        || !deposit.development().openedCells().contains(target.key().cell()))
                     throw new IllegalArgumentException("extraction work has a stale source generation");
                 if (job.pending().orElse(null) instanceof ExtractionPhysicalStep.BlockWork step
                         && (!step.extraction().target().equals(deposit.site().layout().require(target.key().cell()).source())
@@ -46,10 +47,9 @@ public record ExtractionSiteState(Map<SubjectId, ExtractionDeposit> deposits, Ma
             var site = deposit.site(); var container = inventory.containers().get(site.containerId());
             var surface = inventory.surfaces().get(site.containerId());
             if (!homes.contains(site.settlementId()) || container == null || !container.ownerId().equals(site.settlementId())
-                    || surface == null || !surface.fixed() || !surface.position().equals(site.layout().container())
-                    || site.layout().cells().stream().anyMatch(cell -> !bootstrap.bounds().contains(cell.source()))
-                    || site.layout().fixedBlocks().keySet().stream().anyMatch(position -> !bootstrap.bounds().contains(position)))
+                    || surface == null || !surface.fixed() || !surface.position().equals(site.layout().container()))
                 throw new IllegalArgumentException("extraction site lost declared land/storage ownership: " + site.id());
+            ExtractionLandValidation.require(site.layout(), bootstrap.bounds());
         }
         if (!bootstrap.ruleset().extraction().enabled() && !deposits.isEmpty())
             throw new IllegalArgumentException("extraction sites require declared content rules");
