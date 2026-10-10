@@ -14,15 +14,19 @@ final class FrontierV3PilotEntityInteraction {
             minecraft.gameMode.interact(minecraft.player, target, InteractionHand.MAIN_HAND);
             return;
         }
-        minecraft.player.setShiftKeyDown(true);
+        // LocalPlayer reads secondary use from Input, not Entity's shift flag.
+        // MultiPlayerGameMode stamps that value into the actual interaction packet.
+        boolean previous = minecraft.player.input.shiftKeyDown;
+        minecraft.player.input.shiftKeyDown = true;
         minecraft.getConnection().send(new ServerboundPlayerCommandPacket(minecraft.player,
                 ServerboundPlayerCommandPacket.Action.PRESS_SHIFT_KEY));
         try {
             minecraft.gameMode.interact(minecraft.player, target, InteractionHand.MAIN_HAND);
         } finally {
-            minecraft.player.setShiftKeyDown(false);
+            minecraft.player.input.shiftKeyDown = previous;
             minecraft.getConnection().send(new ServerboundPlayerCommandPacket(minecraft.player,
-                    ServerboundPlayerCommandPacket.Action.RELEASE_SHIFT_KEY));
+                    previous ? ServerboundPlayerCommandPacket.Action.PRESS_SHIFT_KEY
+                            : ServerboundPlayerCommandPacket.Action.RELEASE_SHIFT_KEY));
         }
     }
 }
