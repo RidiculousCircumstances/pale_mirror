@@ -92,7 +92,7 @@ class ExtractionExternalChangesTest {
         assertEquals(before.inventory(), changed.inventory(), "external change neither takes equipment nor creates output");
         assertEquals(changed, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(changed)));
     }
-    @Test void physicalGeometryChangeWithdrawsAnIssuedBlockedGoalAndKeepsMiningOtherReachableCells() {
+    @Test void physicalGeometryChangeWithdrawsAnIssuedBlockedGoalAndKeepsMiningOtherReachableCells() throws Exception {
         var admitted = admitted(); var state = admitted.state();
         var job = state.extractionSites().work().values().stream().min(Comparator.comparing(ExtractionWork::id)).orElseThrow();
         var site = ExtractionWorkAuthority.site(state, job);
@@ -123,6 +123,13 @@ class ExtractionExternalChangesTest {
         var events = ((CommandPlan.Accepted) planned).events();
         assertTrue(events.stream().anyMatch(value -> value.payload() instanceof ScheduleEffect.Cancelled));
         assertTrue(events.stream().anyMatch(value -> value.payload() instanceof ScheduleEffect.Rescheduled));
+        try (var ignored = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind(
+                (geometry, start, goal) -> new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult(
+                        io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING,
+                        List.of(), 0, 0, "runtime calculation has not completed"))) {
+            assertEquals(changed, event.apply(before, site.id()),
+                    "the same retained geometry event must reduce identically before async planning and during replay");
+        }
         var knowledge = KnownPedestrianRouteKnowledge.forFrontier(changed);
         knowledge.requireRoute(knowledge.plannedPath(changed.actorLocations().get(next.execution().actorId()).supportingSurface(), next.movementOrder(site)));
         assertEquals(changed, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(changed)));

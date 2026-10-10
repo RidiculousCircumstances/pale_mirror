@@ -29,7 +29,9 @@ public final class ExtractionWorkTargets {
                     || !state.actorExecutions().actors().get(original.execution().actorId()).current().equals(Optional.of(original.execution()))) continue;
             var start = state.actorLocations().get(original.execution().actorId()).supportingSurface();
             try {
-                KnownPedestrianRouteKnowledge.forFrontier(state).plannedPath(start,
+                // A retained geometry event must select the same successor on
+                // replay, independently of the runtime planner's readiness.
+                KnownPedestrianRouteKnowledge.forFrontier(state).path(start,
                         original.movementOrder(ExtractionWorkAuthority.site(state, original)));
                 continue;
             } catch (KnownPedestrianNavigation.RouteUnavailable blocked) {
@@ -60,7 +62,7 @@ public final class ExtractionWorkTargets {
             if (!available.contains(cell.id())) return false;
             var order = new MovementOrder(job.id(), job.execution().actorId(), job.phase().wireTag(), job.revision(),
                     List.of(cell.workstation()), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
-            try { knowledge.plannedPath(start, order); return true; }
+            try { knowledge.path(start, order); return true; }
             catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { return false; }
         });
         return selected.isEmpty() ? Optional.empty() : Optional.of(ExtractionWorkEffects.target(deposit, cells.get(selected.getAsInt())));
