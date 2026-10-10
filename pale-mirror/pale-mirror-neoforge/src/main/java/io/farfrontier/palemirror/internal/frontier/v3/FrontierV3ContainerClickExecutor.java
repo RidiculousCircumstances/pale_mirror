@@ -22,10 +22,10 @@ import java.util.Map;
 import java.util.LinkedHashMap;
 
 /** Intercepts a server-authoritative vanilla chest click before and after its physical effect. */
-final class FrontierV3DepotClickExecutor {
+final class FrontierV3ContainerClickExecutor {
     enum Admission { NOT_OWNED, ACCEPTED, REJECTED }
     private static final Map<UUID, String> REPORTED = new LinkedHashMap<>();
-    private FrontierV3DepotClickExecutor() { }
+    private FrontierV3ContainerClickExecutor() { }
 
     static Admission before(ServerPlayer player, AbstractContainerMenu menu, int slot, int button, ClickType kind,
                             FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
@@ -36,15 +36,14 @@ final class FrontierV3DepotClickExecutor {
         // an untracked edit to a potentially managed chest.
         if (state == null) return Admission.REJECTED;
         if (chestMenu.getContainer() instanceof CompoundContainer compound)
-            return containsManagedDepot(level, state, compound) ? Admission.REJECTED : Admission.NOT_OWNED;
+            return containsManagedContainer(level, state, compound) ? Admission.REJECTED : Admission.NOT_OWNED;
         if (!(chestMenu.getContainer() instanceof ChestBlockEntity chest)) return Admission.NOT_OWNED;
-        var owned = ownedDepot(state, chest.getBlockPos());
+        var owned = ownedContainer(state, chest.getBlockPos());
         if (owned == null) return Admission.NOT_OWNED;
         SubjectId containerId = owned.id();
         var witnessLedger = FrontierV3DepotClickLedger.get(level);
         if (witnessLedger.pending(containerId) != null || kind == ClickType.SWAP
-                || BakeryPhysicalAuthority.pendingForContainer(state, containerId)
-                || FrontierV3ResourceSiteLedger.get(level).hasPendingFieldDelivery(containerId)
+                || FrontierV3ContainerEffectFence.pending(level, state, containerId)
                 || !exactSlotsCurrent(state, containerId, chest)) return Admission.REJECTED;
         if (slot >= 0 && slot < chest.getContainerSize()
                 && state.inventory().itemAt(containerId, slot).isPresent()) return Admission.REJECTED;
@@ -91,27 +90,25 @@ final class FrontierV3DepotClickExecutor {
         return Admission.ACCEPTED;
     }
 
-    static boolean ownsDepot(ServerPlayer player, AbstractContainerMenu menu,
+    static boolean ownsContainer(ServerPlayer player, AbstractContainerMenu menu,
                              FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         if (!(menu instanceof ChestMenu chestMenu)) return false;
         return runtime.decodedState().map(state -> {
             if (chestMenu.getContainer() instanceof ChestBlockEntity chest)
-                return ownedDepot(state, chest.getBlockPos()) != null;
+                return ownedContainer(state, chest.getBlockPos()) != null;
             if (chestMenu.getContainer() instanceof CompoundContainer compound)
-                return containsManagedDepot(player.serverLevel(), state, compound);
+                return containsManagedContainer(player.serverLevel(), state, compound);
             return false;
         })
                 .orElse(true);
     }
 
-    private static boolean containsManagedDepot(ServerLevel level, FrontierWorldState state,
+    private static boolean containsManagedContainer(ServerLevel level, FrontierWorldState state,
                                                 CompoundContainer compound) {
         return state.inventory().surfaces().entrySet().stream()
                 .filter(entry -> entry.getValue().fixed())
                 .filter(entry -> entry.getValue().status() == ContainerSurfaceStatus.ACTIVE)
-                .filter(entry -> state.inventory().containers().get(entry.getKey()) instanceof ContainerRecord record
-                        && record.ownerId().value().startsWith("settlement:")
-                        && FrontierWorldState.depotId(record.ownerId()).equals(record.id()))
+                .filter(entry -> ReferenceContainerCustody.isReferenceContainer(state, entry.getKey()))
                 .map(entry -> entry.getValue().position())
                 .map(position -> new BlockPos(position.x(), position.y(), position.z()))
                 .filter(level::hasChunkAt)
@@ -125,7 +122,7 @@ final class FrontierV3DepotClickExecutor {
         ServerLevel level = player.serverLevel();
         FrontierWorldState state = runtime.decodedState().orElse(null);
         if (state == null) return;
-        ContainerRecord owned = ownedDepot(state, chest.getBlockPos());
+        ContainerRecord owned = ownedContainer(state, chest.getBlockPos());
         if (owned == null) return;
         FrontierV3DepotClickWitness witness = FrontierV3DepotClickLedger.get(level).pending(owned.id());
         if (witness == null || !witness.playerId().equals(player.getUUID())) return;
@@ -196,8 +193,9 @@ final class FrontierV3DepotClickExecutor {
             ledger.observe(witness, observed); ledger.persist(level);
         }
         try {
-            FrontierPayload payload = FungibleDepotPlayerEdit.classify(current, witness.accountId(), witness.containerId(),
-                    witness.ownerId(), witness.authorityEpoch(), witness.playerId(), witness.interactionId(), physical);
+            FrontierPayload payload = FungibleContainerPlayerEdit.classify(current, witness.accountId(), witness.containerId(),
+                    witness.ownerId(), witness.authorityEpoch(), witness.playerId(), witness.interactionId(), physical,
+                    PlayerStockClaimLoss.admissibleClaims(state, witness.accountId()));
             CommandResult result = FrontierV3CommandSubmission.submit(runtime, "depot-player-edit",
                     witness.interactionId().toString(), payload);
             if (result instanceof CommandResult.Accepted) {
@@ -239,15 +237,7 @@ final class FrontierV3DepotClickExecutor {
     }
 
     private static boolean hasUnretirableClaim(CustodyAccount account, FrontierWorldState state) {
-        // Only an unconsumed resident meal has an atomic source-loss disposition.
-        // Other owners remain protected before vanilla can mutate their claimed stock.
-        return account.claimQuantities().keySet().stream().anyMatch(id -> {
-            ClaimAllocation claim = state.inventory().fungibleResources().claims().get(id);
-            ResidentMeal meal = claim == null ? null : state.humanPopulation().meals().get(claim.claimantId());
-            return claim == null || claim.purpose() != ClaimPurpose.RESIDENT_MEAL || meal == null
-                    || !meal.claimId().equals(id) || meal.pendingPhysicalStep().isPresent()
-                    || meal.phase() != ResidentMeal.Phase.MOVE && meal.phase() != ResidentMeal.Phase.TAKE;
-        });
+        return !PlayerStockClaimLoss.admissibleClaims(state, account.id()).containsAll(account.claimQuantities().keySet());
     }
 
     static boolean exceedsUnclaimedPortion(PhysicalStackBinding matching, ClickType kind,
@@ -263,7 +253,7 @@ final class FrontierV3DepotClickExecutor {
         return possibleDeparture > free;
     }
 
-    private static ContainerRecord ownedDepot(FrontierWorldState state, BlockPos position) {
+    static ContainerRecord ownedContainer(FrontierWorldState state, BlockPos position) {
         return state.inventory().surfaces().entrySet().stream()
                 .filter(entry -> entry.getValue().fixed())
                 .filter(entry -> entry.getValue().status() == ContainerSurfaceStatus.ACTIVE)
@@ -271,8 +261,7 @@ final class FrontierV3DepotClickExecutor {
                         && entry.getValue().position().y() == position.getY()
                         && entry.getValue().position().z() == position.getZ())
                 .map(entry -> state.inventory().containers().get(entry.getKey()))
-                .filter(value -> value != null && value.ownerId().value().startsWith("settlement:")
-                        && FrontierWorldState.depotId(value.ownerId()).equals(value.id()))
+                .filter(value -> value != null && ReferenceContainerCustody.isReferenceContainer(state, value.id()))
                 .findFirst().orElse(null);
     }
 

@@ -48,7 +48,7 @@ final class FrontierV3FungibleResourceObservationExecutor {
         if (state == null) return;
         if (FrontierV3ActorDeathResourceComposition.reconcileOne(level, runtime, state)) return;
         if (FrontierV3UnitInventoryPhysicalCustody.bindOne(level, runtime, state)) return;
-        if (FrontierV3DepotClickExecutor.reconcileOne(level, runtime, state)) return;
+        if (FrontierV3ContainerClickExecutor.reconcileOne(level, runtime, state)) return;
         // This is deliberately before ordinary return/departure observation: only an exact
         // canonical-first fence without its later persisted player witness is reversible.
         if (FrontierV3PlayerCustodyRecovery.reconcileOne(level, runtime, state)) return;
