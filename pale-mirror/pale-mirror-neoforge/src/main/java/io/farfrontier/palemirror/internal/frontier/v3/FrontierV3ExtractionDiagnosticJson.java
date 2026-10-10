@@ -39,6 +39,7 @@ final class FrontierV3ExtractionDiagnosticJson {
         int stored = resources.accounts().values().stream().filter(account -> account.custody().equals(new ResourceCustody.Container(site.containerId())))
                 .flatMap(account -> account.lotQuantities().entrySet().stream())
                 .filter(entry -> resources.lots().get(entry.getKey()).itemKind().equals(output)).mapToInt(Map.Entry::getValue).sum();
+        var demand = ProductionStockDemand.read(state, site.settlementId(), output);
         return FrontierV3DiagnosticJson.base("process", site.id().value(), checkpoint)
                 + ",\"status\":\"ok\",\"family\":\"frontier.extraction.site\",\"container\":" + string(site.containerId().value())
                 + ",\"settlement\":" + string(site.settlementId().value()) + ",\"position\":" + FrontierV3DiagnosticJson.position(site.layout().storagePort().standingBody())
@@ -57,6 +58,9 @@ final class FrontierV3ExtractionDiagnosticJson {
                 + ",\"outputKind\":" + string(output) + ",\"siteQuantity\":" + stored + ",\"homeQuantity\":" + delivered
                 + ",\"hasExtraction\":" + (extracted > 0) + ",\"liveSourceRegions\":" + liveRegions + ",\"workersCold\":" + workersCold
                 + ",\"homeReserveSupplied\":" + (delivered >= state.bootstrap().ruleset().extraction().reserveItems())
+                + ",\"stockTarget\":" + demand.target() + ",\"stockHeld\":" + demand.held()
+                + ",\"stockIncoming\":" + demand.incoming() + ",\"stockOutgoingDemand\":" + demand.outgoing()
+                + ",\"productionRequested\":" + demand.requested()
                 + "},\"workers\":[" + workers + "],\"workerDetails\":[" + details + "]}";
     }
     static String work(FrontierScheduleView checkpoint, FrontierWorldState state, ExtractionWork job) {
