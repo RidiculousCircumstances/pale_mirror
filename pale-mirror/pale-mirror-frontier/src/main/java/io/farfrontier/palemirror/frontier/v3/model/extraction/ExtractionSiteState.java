@@ -47,7 +47,7 @@ public record ExtractionSiteState(Map<SubjectId, ExtractionDeposit> deposits, Ma
     public void validate(io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap bootstrap,
                          io.farfrontier.palemirror.frontier.v3.model.ExactInventory inventory) {
         for (var position : geologicalExclusions.positions())
-            if (bootstrap.ruleset().extraction().geology().flatMap(value -> value.at(bootstrap.bounds(), position)).isEmpty())
+            if (io.farfrontier.palemirror.frontier.v3.model.ExtractionTerrainFacts.at(bootstrap, position).isEmpty())
                 throw new IllegalArgumentException("geological exclusion has no declared baseline");
         var homes = bootstrap.settlements().stream().map(io.farfrontier.palemirror.frontier.v3.model.Settlement::id)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());
