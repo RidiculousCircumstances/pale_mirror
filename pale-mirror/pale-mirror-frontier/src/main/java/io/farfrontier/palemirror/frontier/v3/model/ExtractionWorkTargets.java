@@ -3,11 +3,24 @@ package io.farfrontier.palemirror.frontier.v3.model;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementContext;
 import java.util.*;
 
 /** Area selection owns neither route policy nor depletion. Only proved reachable alternatives qualify. */
 public final class ExtractionWorkTargets {
     private ExtractionWorkTargets() { }
+    /** A source revision invalidates its mining leg, not an independent service exit
+     * or the route of a current activity while this exact work is suspended. */
+    public static FrontierWorldState withdrawTargetRoute(FrontierWorldState state, ExtractionWork job) {
+        var movement = state.actorMovements().get(job.execution().actorId());
+        if (movement == null || !(movement.context() instanceof ActorMovementContext.ExtractionLeg leg)
+                || !leg.jobId().equals(job.id())) return state;
+        if (!movement.executionId().equals(job.execution())
+                || !movement.context().equals(new ActorMovementContext.ExtractionLeg(job.id(), job.revision()))
+                || !movement.order().equals(job.movementOrder(ExtractionWorkAuthority.site(state, job))))
+            throw new IllegalArgumentException("changed mining source has a stale or foreign dependent route");
+        return io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementWithdrawal.apply(state, job.execution());
+    }
     /** A changed site may invalidate an already-issued goal, not just its next admission. */
     public static FrontierWorldState reconcile(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId site) {
         for (var original : state.extractionSites().work().values().stream().filter(job -> job.siteId().equals(site))
@@ -22,7 +35,7 @@ public final class ExtractionWorkTargets {
             } catch (KnownPedestrianNavigation.RouteUnavailable blocked) {
                 var next = alternative(state, original);
                 if (next.isEmpty()) continue; // No invented route, arrival or destructive effect.
-                state = io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementWithdrawal.apply(state, original.execution());
+                state = withdrawTargetRoute(state, original);
                 state = state.withChanges(FrontierWorldStateUpdate.begin().extractionSites(state.extractionSites().replaceWork(
                         original, original.transition(ExtractionWork.Phase.EXTRACT, next))));
             }

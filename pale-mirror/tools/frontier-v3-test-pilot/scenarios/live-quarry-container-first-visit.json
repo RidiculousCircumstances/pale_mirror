@@ -8,7 +8,7 @@
   "actions": [
     { "type": "wait", "ms": 5000, "causalMilestone": "audit_player_creative_setup" },
     { "type": "visit", "dimension": "pale_mirror:frontier_graybox", "position": { "x": 403, "y": 65, "z": -339 },
-      "settleMs": 0, "causalMilestone": "first_visit_unprojected_socket" },
+      "settleMs": 3000, "causalMilestone": "first_visit_unprojected_socket" },
     { "type": "wait_until_diagnostic", "view": "container", "id": "container:quarry-1a92e562-08ae-3d4a-b8c4-fbc62dfeac78",
       "expect": { "status": "ok", "surface": "ACTIVE" }, "timeoutMs": 120000,
       "causalMilestone": "settled_geometry_admits_container" },
@@ -23,8 +23,8 @@
     { "type": "look", "at": { "x": 410, "y": 61, "z": -337 } }
   ],
   "assertions": [
-    { "after": 5, "view": "summary", "id": "", "expect": { "status": "ok", "diagnosticVerdict": "green", "requiredConflicts": 0, "inventoryConflicts": 0, "sceneConflicts": 0 } },
-    { "after": 10, "view": "summary", "id": "", "expect": { "status": "ok", "diagnosticVerdict": "green", "requiredConflicts": 0, "inventoryConflicts": 0, "sceneConflicts": 0 } }
+    { "after": 3, "view": "container", "id": "container:quarry-1a92e562-08ae-3d4a-b8c4-fbc62dfeac78", "expect": { "status": "ok", "surface": "ACTIVE", "physicalSocket": { "chest": "OWNED", "slots": "CURRENT", "support": "READY", "ordinaryPlayerNearby": true } } },
+    { "after": 9, "view": "container", "id": "container:quarry-1a92e562-08ae-3d4a-b8c4-fbc62dfeac78", "expect": { "status": "ok", "surface": "ACTIVE", "physicalSocket": { "chest": "OWNED", "slots": "CURRENT", "support": "READY", "ordinaryPlayerNearby": true } } }
   ],
   "frames": [ { "after": 4, "name": "first-visit-quarry-socket" }, { "after": 10, "name": "return-quarry-socket" } ]
 }

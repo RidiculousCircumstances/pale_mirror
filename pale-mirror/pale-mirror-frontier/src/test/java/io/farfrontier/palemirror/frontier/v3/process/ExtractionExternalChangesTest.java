@@ -27,6 +27,44 @@ class ExtractionExternalChangesTest {
         }
         return new Admission(engine.canonicalState().state(), engine.checkpoint().instant().ticks());
     }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void changedSourcePreservesIndependentClearanceForCurrentOrSuspendedMiner(boolean suspended) {
+        var admission = admitted(); var state = admission.state();
+        var job = state.extractionSites().work().values().stream().min(Comparator.comparing(ExtractionWork::id)).orElseThrow();
+        var actor = job.execution().actorId(); var site = ExtractionWorkAuthority.site(state, job);
+        state = state.withActorBody(actor, site.layout().storagePort().standingBody());
+        state = ExtractionColdWork.apply(state, job.id(), new ExtractionWorkProgressed(job.id(), job.revision(),
+                ExtractionWorkProgressed.Operation.TAKE_TOOL), admission.tick());
+        job = state.extractionSites().work().get(job.id());
+        // Both paths are valid: mining clears its tool counter, or a different
+        // current activity clears the home depot while this miner is suspended.
+        var successor = suspended ? state.actorExecutions().next(actor,
+                io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.PRESENCE, actor)
+                : job.execution();
+        if (suspended) state = ActorExecutionComposition.LIFECYCLE.prepareBegin(state, successor, admission.tick())
+                .commit(state, FrontierWorldStateUpdate.begin());
+        var depot = suspended ? FrontierWorldState.depotId(site.settlementId()) : site.containerId();
+        if (suspended) state = state.withActorBody(actor,
+                SettlementServiceAccessPoints.depotPort(state, site.settlementId()).serviceSurface().standingBody());
+        var clearance = ResourceAccessClearance.select(state, depot, successor, admission.tick()).orElseThrow();
+        state = ActorMovementProcess.reduceStarted(state, actor, new ActorMovementStarted(clearance));
+        var target = job.target().orElseThrow(); var source = site.layout().require(target.key().cell()).source();
+        var region = new ExtractionRegion(site.id(), Math.floorDiv(source.x(), 16), Math.floorDiv(source.z(), 16));
+        state = state.withChanges(FrontierWorldStateUpdate.begin().replicaCustody(ExtractionSourceCustody.apply(state,
+                region.objectId(), new ExtractionSourceBoundary(region, ExtractionSourceBoundary.Operation.PREPARE, 0, 0,
+                    ExtractionSourceCustody.fingerprint(state.extractionSites(), region)), 100000)));
+        var before = state;
+        var event = new ExtractionSourceChanged(target, new BlockExtraction.Block("minecraft:air", Map.of()), 1, 1, Optional.empty());
+        var changed = ExtractionExternalChanges.apply(before, site.id(), event, 100001);
+        assertEquals(clearance, changed.actorMovements().get(actor));
+        assertEquals(before.actorExecutions(), changed.actorExecutions());
+        assertEquals(suspended ? Optional.of(job.execution()) : Optional.empty(),
+                changed.actorExecutions().actors().get(actor).suspended());
+        assertNotEquals(job.target(), changed.extractionSites().work().get(job.id()).target());
+        assertEquals(before.actorLocations(), changed.actorLocations()); assertEquals(before.inventory(), changed.inventory());
+        assertEquals(changed, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(changed)));
+    }
     @Test void actualAdmissionAndMovementRetargetTogetherWhenPlayerRemovesItsSourceWithoutAnyMiningOutput() {
         var admitted = admitted(); var state = admitted.state();
         var job = state.extractionSites().work().values().stream().min(Comparator.comparing(ExtractionWork::id)).orElseThrow();
