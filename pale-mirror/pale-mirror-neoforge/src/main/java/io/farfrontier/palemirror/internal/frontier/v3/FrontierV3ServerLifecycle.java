@@ -189,8 +189,8 @@ public final class FrontierV3ServerLifecycle {
         RuntimeException startupFailure = null;
         try {
             RecoveryImage recovery = store.recover(configuration.worldId());
-            configuration = FrontierWorldRecoveryConfiguration.select(configuration,
-                    recovery.checkpoint().map(io.farfrontier.palemirror.frontier.v3.persistence.SnapshotRecord::checkpoint));
+            configuration = FrontierWorldRecoveryConfiguration.select(configuration, recovery.checkpoint().map(io.farfrontier.palemirror.frontier.v3.persistence.SnapshotRecord::checkpoint));
+            FrontierV3GeologicalBaseline.require(physicalWorld, configuration.initialState().bootstrap());
             if (recovery.checkpoint().isEmpty() && recovery.walTail().isEmpty()) {
                 var firstLedger = FrontierV3AmbientCarrierLedger.get(physicalWorld, configuration.worldId());
                 var firstWorld = configuration.worldId();

@@ -18,6 +18,10 @@ final class FrontierV3ExtractionDiagnosticJson {
                 && container.ownerId().equals(site.settlementId())).findFirst().orElseThrow();
         String output = site.layout().cells().getFirst().definition().coldOutput().getFirst().itemKind();
         var resources = state.inventory().fungibleResources();
+        int initialCells = state.bootstrap().ruleset().extraction().width() * state.bootstrap().ruleset().extraction().depth() * 2;
+        var adjacentCells = site.layout().cells().stream().skip(initialCells).toList();
+        long adjacentExtracted = adjacentCells.stream().filter(cell -> deposit.cells().get(cell.id()).disposition()
+                == ExtractionDeposit.Disposition.EXTRACTED).count();
         int delivered = resources.accounts().values().stream().filter(account -> account.custody().equals(new ResourceCustody.Container(home.id())))
                 .flatMap(account -> account.lotQuantities().entrySet().stream())
                 .filter(entry -> resources.lots().get(entry.getKey()).itemKind().equals(output)).mapToInt(Map.Entry::getValue).sum();
@@ -39,7 +43,17 @@ final class FrontierV3ExtractionDiagnosticJson {
                 + ",\"status\":\"ok\",\"family\":\"frontier.extraction.site\",\"container\":" + string(site.containerId().value())
                 + ",\"settlement\":" + string(site.settlementId().value()) + ",\"position\":" + FrontierV3DiagnosticJson.position(site.layout().storagePort().standingBody())
                 + ",\"firstSource\":" + FrontierV3DiagnosticJson.position(site.layout().cells().getFirst().source())
+                + ",\"firstAdjacentSource\":" + (adjacentCells.isEmpty() ? "null" : FrontierV3DiagnosticJson.position(adjacentCells.getFirst().source()))
                 + ",\"result\":{\"total\":" + deposit.cells().size() + ",\"extracted\":" + extracted + ",\"external\":" + foreign
+                + ",\"developed\":" + deposit.development().openedCells().size() + ",\"developmentRevision\":" + deposit.development().revision()
+                + ",\"undeveloped\":" + (deposit.cells().size() - deposit.development().openedCells().size())
+                + ",\"developmentAdvanced\":" + (deposit.development().revision() > 1)
+                + ",\"geologyKnown\":" + state.bootstrap().ruleset().extraction().geology().isPresent()
+                + ",\"declarationLimitReached\":" + (deposit.cells().size() >= ExtractionLayout.MAX_CELLS)
+                + ",\"adjacentAreaAdmitted\":" + !adjacentCells.isEmpty()
+                + ",\"adjacentExtracted\":" + adjacentExtracted + ",\"adjacentAreaMined\":" + (adjacentExtracted > 0)
+                + ",\"minedOpenedFront\":" + (deposit.development().revision() > 1 && site.layout().cells().stream()
+                    .anyMatch(cell -> !cell.prerequisites().isEmpty() && deposit.cells().get(cell.id()).disposition() == ExtractionDeposit.Disposition.EXTRACTED))
                 + ",\"outputKind\":" + string(output) + ",\"siteQuantity\":" + stored + ",\"homeQuantity\":" + delivered
                 + ",\"hasExtraction\":" + (extracted > 0) + ",\"liveSourceRegions\":" + liveRegions + ",\"workersCold\":" + workersCold
                 + ",\"homeReserveSupplied\":" + (delivered >= state.bootstrap().ruleset().extraction().reserveItems())
