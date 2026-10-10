@@ -235,6 +235,9 @@ final class FrontierV3DiagnosticJson {
         String verdict = retainedConflicts == 0 && sceneConflicts == 0 ? "green" : "blocked";
         return base("summary", "", checkpoint)
                 + ",\"status\":\"ok\",\"diagnosticVerdict\":\"" + verdict + "\",\"requiredConflicts\":" + retainedConflicts
+                + ",\"diagnosticScope\":\"RETAINED_CONFLICTS\",\"progressVerdict\":\"NOT_ASSESSED\""
+                + ",\"preparingReplicaScopes\":" + state.replicaCustody().custodyByScope().values().stream()
+                    .filter(lease -> lease.status() == io.farfrontier.palemirror.frontier.v3.model.PhysicalCustodyLeaseStatus.PREPARING).count()
                 + ",\"settlements\":" + state.bootstrap().settlements().size()
                 + ",\"residents\":" + state.humanPopulation().residents().size()
                 + ",\"bioforms\":" + state.actorLocations().keySet().stream().filter(value -> value.value().startsWith("bioform:")).count()
