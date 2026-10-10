@@ -628,7 +628,18 @@ public final class FrontierV3TestPilotClient {
         if (!entityInteractionAttempted) {
             interactedEntityCardTitle = target.getCustomName() == null ? null
                     : target.getCustomName().getString().split("\n", 2)[0];
+            boolean secondary = action.has("secondaryUse") && action.get("secondaryUse").getAsBoolean();
+            if (secondary) {
+                minecraft.player.setShiftKeyDown(true);
+                minecraft.getConnection().send(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(
+                        minecraft.player, net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.PRESS_SHIFT_KEY));
+            }
             minecraft.gameMode.interact(minecraft.player, target, InteractionHand.MAIN_HAND);
+            if (secondary) {
+                minecraft.player.setShiftKeyDown(false);
+                minecraft.getConnection().send(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(
+                        minecraft.player, net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.RELEASE_SHIFT_KEY));
+            }
             entityInteractionAttempted = true;
         }
         if (action.has("expectContextCard") && action.get("expectContextCard").getAsBoolean()) {
