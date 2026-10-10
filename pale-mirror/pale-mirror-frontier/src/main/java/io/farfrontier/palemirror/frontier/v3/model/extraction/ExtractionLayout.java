@@ -7,8 +7,19 @@ import java.util.*;
 /** A finite authored 3D deposit. Dependencies open safe fronts, not a per-actor route cursor. */
 public record ExtractionLayout(List<Cell> cells, Map<BlockPosition, BlockExtraction.Block> fixedBlocks,
                                List<SurfaceAnchor> accessSurfaces, SurfaceAnchor entrance,
-                               BlockPosition container, SurfaceAnchor storagePort) {
+                               BlockPosition container, SurfaceAnchor storagePort,
+                               Map<BlockPosition, Long> infrastructureIds) {
     public static final int MAX_CELLS = 8_192;
+    public ExtractionLayout(List<Cell> cells, Map<BlockPosition, BlockExtraction.Block> fixedBlocks,
+            List<SurfaceAnchor> accessSurfaces, SurfaceAnchor entrance, BlockPosition container, SurfaceAnchor storagePort) {
+        this(cells, fixedBlocks, accessSurfaces, entrance, container, storagePort, initialInfrastructureIds(fixedBlocks));
+    }
+    private static Map<BlockPosition, Long> initialInfrastructureIds(Map<BlockPosition, BlockExtraction.Block> blocks) {
+        var ids = new LinkedHashMap<BlockPosition, Long>();
+        for (var position : blocks.keySet().stream().sorted(Comparator.comparingInt(BlockPosition::x)
+                .thenComparingInt(BlockPosition::y).thenComparingInt(BlockPosition::z)).toList()) ids.put(position, ids.size() + 1L);
+        return Map.copyOf(ids);
+    }
     public record Cell(long id, BlockPosition source, SurfaceAnchor workstation,
                        BlockExtraction.Definition definition, Set<Long> prerequisites) {
         public Cell {
@@ -24,8 +35,13 @@ public record ExtractionLayout(List<Cell> cells, Map<BlockPosition, BlockExtract
     }
     public ExtractionLayout {
         cells = List.copyOf(cells); fixedBlocks = Map.copyOf(fixedBlocks);
+        infrastructureIds = Map.copyOf(infrastructureIds);
         accessSurfaces = List.copyOf(accessSurfaces);
         Objects.requireNonNull(entrance); Objects.requireNonNull(container); Objects.requireNonNull(storagePort);
+        if (!infrastructureIds.keySet().equals(fixedBlocks.keySet())
+                || infrastructureIds.values().stream().distinct().count() != infrastructureIds.size()
+                || infrastructureIds.values().stream().anyMatch(id -> id < 1))
+            throw new IllegalArgumentException("infrastructure requires exact stable unique declaration identities");
         if (cells.isEmpty() || cells.size() > MAX_CELLS || fixedBlocks.size() > MAX_CELLS * 4
                 || cells.stream().map(Cell::id).distinct().count() != cells.size()
                 || cells.stream().map(Cell::source).distinct().count() != cells.size()
@@ -62,5 +78,14 @@ public record ExtractionLayout(List<Cell> cells, Map<BlockPosition, BlockExtract
     public Cell require(long id) {
         return cells.stream().filter(cell -> cell.id() == id).findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("unknown extraction cell: " + id));
+    }
+    /** Append-only declaration admission: no old source, station, infrastructure or port may change. */
+    public void requireExtensionOf(ExtractionLayout prior) {
+        if (!entrance.equals(prior.entrance()) || !container.equals(prior.container()) || !storagePort.equals(prior.storagePort())
+                || cells.size() <= prior.cells().size() || !cells.subList(0, prior.cells().size()).equals(prior.cells())
+                || !accessSurfaces.containsAll(prior.accessSurfaces())
+                || !fixedBlocks.entrySet().containsAll(prior.fixedBlocks().entrySet())
+                || !infrastructureIds.entrySet().containsAll(prior.infrastructureIds().entrySet()))
+            throw new IllegalArgumentException("development changed an existing declaration");
     }
 }
