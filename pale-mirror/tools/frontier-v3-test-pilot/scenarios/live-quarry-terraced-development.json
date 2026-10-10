@@ -6,6 +6,7 @@
   "pilot": { "username": "PMQuarryAudit" },
   "setup": [
     { "type": "command", "command": "/gamemode creative @s" },
+    { "type": "visit", "dimension": "minecraft:overworld", "position": { "x": 24, "y": 64, "z": -132 }, "settleMs": 0 },
     { "type": "assert_fixture", "timeoutMs": 30000, "checks": [
       { "view": "process", "id": "extraction:quarry-ec4ecc0f-23a5-3244-b419-734f76281571",
         "expect": { "status": "ok", "result": { "geologyKnown": true, "terraceOpened": true, "workersCold": true, "liveSourceRegions": 0 } } }
