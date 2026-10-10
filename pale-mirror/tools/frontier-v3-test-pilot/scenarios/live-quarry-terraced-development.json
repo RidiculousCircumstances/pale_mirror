@@ -14,14 +14,14 @@
   "actions": [
     { "type": "visit", "dimension": "pale_mirror:frontier_graybox",
       "position": { "diagnostic": { "view": "process", "id": "extraction:quarry-ec4ecc0f-23a5-3244-b419-734f76281571", "field": "lowerLanding" } },
-      "offset": { "x": 4, "y": 5, "z": 4 }, "settleMs": 0, "causalMilestone": "ordinary_ingress_into_terraced_excavation" },
+      "offset": { "x": 0, "y": 1, "z": 0 }, "settleMs": 0, "causalMilestone": "ordinary_ingress_into_terraced_excavation" },
     { "type": "wait_until_block", "position": { "diagnostic": { "view": "process", "id": "extraction:quarry-ec4ecc0f-23a5-3244-b419-734f76281571", "field": "lowerLanding" } },
       "block": "minecraft:stone", "timeoutMs": 60000 },
     { "type": "look", "at": { "diagnostic": { "view": "process", "id": "extraction:quarry-ec4ecc0f-23a5-3244-b419-734f76281571", "field": "lowerLanding" } } },
     { "type": "assert_visible_block", "position": { "diagnostic": { "view": "process", "id": "extraction:quarry-ec4ecc0f-23a5-3244-b419-734f76281571", "field": "lowerLanding" } }, "timeoutMs": 30000 },
     { "type": "visit", "dimension": "pale_mirror:frontier_graybox",
       "position": { "diagnostic": { "view": "process", "id": "extraction:quarry-ec4ecc0f-23a5-3244-b419-734f76281571", "field": "position" } },
-      "offset": { "x": -6, "y": 5, "z": -6 }, "settleMs": 0 },
+      "offset": { "x": 2, "y": 0, "z": 2 }, "settleMs": 0 },
     { "type": "look", "at": { "diagnostic": { "view": "process", "id": "extraction:quarry-ec4ecc0f-23a5-3244-b419-734f76281571", "field": "lowerLanding" } } },
     { "type": "inspect", "view": "process", "id": "extraction:quarry-ec4ecc0f-23a5-3244-b419-734f76281571" },
     { "type": "visit", "dimension": "minecraft:overworld", "position": { "x": 24, "y": 64, "z": -132 }, "settleMs": 0 },
@@ -32,5 +32,5 @@
     { "after": 7, "view": "process", "id": "extraction:quarry-ec4ecc0f-23a5-3244-b419-734f76281571", "expect": { "status": "ok", "result": { "terraceOpened": true, "adjacentAreaMined": true } } },
     { "after": 9, "view": "process", "id": "extraction:quarry-ec4ecc0f-23a5-3244-b419-734f76281571", "expect": { "status": "ok", "result": { "terraceOpened": true, "workersCold": true, "liveSourceRegions": 0 } } }
   ],
-  "frames": [ { "after": 4, "name": "opened-lower-landing" }, { "after": 6, "name": "terraced-quarry-overview" } ]
+  "frames": [ { "after": 4, "name": "opened-lower-landing" }, { "after": 6, "name": "terraces-from-original-floor" } ]
 }
