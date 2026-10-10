@@ -14,7 +14,7 @@
   "actions": [
     { "type": "visit", "dimension": "pale_mirror:frontier_graybox",
       "position": { "diagnostic": { "view": "actor", "id": "actor:pack/settlement-1", "field": "position" } },
-      "offset": { "x": -2, "y": 0, "z": -2 }, "settleMs": 0, "timeoutMs": 30000 },
+      "offset": { "x": -2, "y": -1, "z": -2 }, "settleMs": 0, "timeoutMs": 30000 },
     { "type": "wait_until_diagnostic", "view": "container", "id": "container:pack/settlement-1",
       "expect": { "status": "ok", "surface": "ACTIVE", "custody": { "status": "ACQUIRED" } }, "timeoutMs": 60000 },
     { "type": "interact_nearest_entity", "entityType": "minecraft:donkey", "secondaryUse": true,
