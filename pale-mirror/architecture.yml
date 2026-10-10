@@ -408,6 +408,11 @@ invariants:
     statement: "Operator debug reads projections or invokes normal validated state transitions; navigation teleports only by explicit command to a persisted physical anchor; maintenance reset is two-phase, bounded to wholly unmaterialized PM state, rechecks every precondition at commit time, and fails closed without touching Minecraft blocks, entities, chunks or foreign state."
 
 critical_flows:
+  - id: "frontier-v3-adjacent-work-area-development"
+    lifecycle: "active-development"
+    path: "finite genesis source geometry -> explicit initial opened area -> family mandate/known clearance/shared path eligibility -> generic bounded face-adjacent selection -> exact registered frontier-opened event -> same worker/tool extraction and existing hauling"
+    owner: "WorkAreaDevelopment and AdjacentWorkArea own generic admission/spatial selection; ExtractionDevelopment supplies mining policy; ExtractionDeposit owns source/depletion; existing navigation/UAE/inventory/Shipment own execution"
+    verification: "Opening changes no block, resource, actor, tool or source geometry. Current-schema snapshot/WAL retain exact opened IDs and revision; stale/foreign/duplicate/unreachable opening fails before mutation. Finite exhausted or externally changed cells never regenerate. Reserved live fronts are not depletion; unavailable fronts do not block accessible neighbours. No complex overburden, multilevel mine or unknown-terrain stone inference."
   - id: "frontier-v3-execution-performance"
     lifecycle: "active-development"
     path: "exact fact -> explicit registered reconsideration request -> atomic owner-kind queue overlay -> versioned weighted due-order admission -> existing canonical owner transition -> incrementally validated ordered WAL -> unchanged physical durability fence -> fresh observational queue and host-turn measurements"

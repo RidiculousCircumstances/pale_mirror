@@ -9,7 +9,17 @@ import java.util.List;
 final class ExtractionPayloadCodecs {
     private ExtractionPayloadCodecs() { }
     static PayloadCodecs create() {
-        return new PayloadCodecs(List.of(codec("frontier.extraction_work_started", (out, payload) -> {
+        return new PayloadCodecs(List.of(codec("frontier.extraction_frontier_opened", (out, payload) -> {
+            var value = (ExtractionFrontierOpened) payload;
+            out.writeUTF(value.siteId().value()); out.writeLong(value.expectedRevision()); out.writeInt(value.cells().size());
+            for (long cell : value.cells().stream().sorted().toList()) out.writeLong(cell);
+        }, in -> {
+            var site = new SubjectId(in.readUTF()); long revision = in.readLong(); int count = in.readInt();
+            if (count < 1 || count > WorkAreaDevelopment.MAX_CELLS) throw new IllegalArgumentException("unbounded frontier opening");
+            var cells = new java.util.HashSet<Long>();
+            for (int index = 0; index < count; index++) if (!cells.add(in.readLong())) throw new IllegalArgumentException("duplicate developed cell");
+            return new ExtractionFrontierOpened(site, revision, cells);
+        }), codec("frontier.extraction_work_started", (out, payload) -> {
             var value = (ExtractionWorkStarted) payload;
             ExtractionWorkCodec.write(out, value.work()); out.writeLong(value.expectedOrdinal());
         }, in -> new ExtractionWorkStarted(ExtractionWorkCodec.read(in), in.readLong())),

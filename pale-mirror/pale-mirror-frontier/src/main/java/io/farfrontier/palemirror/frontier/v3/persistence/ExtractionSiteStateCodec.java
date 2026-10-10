@@ -40,6 +40,8 @@ final class ExtractionSiteStateCodec {
             for (var entry : deposit.geometry().entrySet().stream().sorted(Map.Entry.comparingByKey(positionOrder)).toList()) {
                 FrontierWorldStateCodec.writePosition(out, entry.getKey()); out.writeLong(entry.getValue().revision()); writeBlock(out, entry.getValue().block());
             }
+            out.writeLong(deposit.development().revision()); out.writeInt(deposit.development().openedCells().size());
+            for (long cell : deposit.development().openedCells().stream().sorted().toList()) out.writeLong(cell);
         }
         out.writeLong(state.nextWorkOrdinal()); out.writeInt(state.work().size());
         for (var job : state.work().values().stream().sorted(Comparator.comparing(ExtractionWork::id)).toList()) ExtractionWorkCodec.write(out, job);
@@ -80,7 +82,11 @@ final class ExtractionSiteStateCodec {
                 var observed = new ExtractionDeposit.GeometryState(in.readLong(), readBlock(in));
                 if (geometry.putIfAbsent(position, observed) != null) throw new IllegalArgumentException("duplicate worksite geometry observation");
             }
-            if (deposits.putIfAbsent(id, new ExtractionDeposit(site, states, geometry)) != null)
+            long developmentRevision = in.readLong(); var developed = new java.util.HashSet<Long>();
+            for (int c = 0, n = count(in, ExtractionLayout.MAX_CELLS); c < n; c++)
+                if (!developed.add(in.readLong())) throw new IllegalArgumentException("duplicate developed cell");
+            var development = new io.farfrontier.palemirror.frontier.v3.model.WorkAreaDevelopment(developmentRevision, developed);
+            if (deposits.putIfAbsent(id, new ExtractionDeposit(site, states, geometry, development)) != null)
                 throw new IllegalArgumentException("duplicate extraction site");
         }
         long ordinal = in.readLong(); var work = new LinkedHashMap<SubjectId, ExtractionWork>();
