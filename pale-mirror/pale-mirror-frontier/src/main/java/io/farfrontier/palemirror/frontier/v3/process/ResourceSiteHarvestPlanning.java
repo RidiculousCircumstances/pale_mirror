@@ -119,6 +119,7 @@ final class ResourceSiteHarvestPlanning {
 
     /** Family-owned executable opportunity; this probe creates no assignment, movement or reservation. */
     static boolean availableWork(FrontierWorldState state, ResidentProfile resident, long atTick) {
+        if (!ProductionStockDemand.read(state, resident.settlementId(), "minecraft:wheat").requested()) return false;
         if (state.firstFreeContainerSlot(FrontierWorldState.depotId(resident.settlementId())).isEmpty()) return false;
         for (var task : state.strategicPlans().tasks().values().stream()
                 .filter(task -> task.ownerId().equals(resident.settlementId())
@@ -138,6 +139,8 @@ final class ResourceSiteHarvestPlanning {
 
     private static java.util.Optional<ResourceSiteHarvestJob> offer(FrontierWorldState state, StrategicTask task,
             ResourceSite site, ResidentProfile farmer, long tick) {
+        if (!ProductionStockDemand.read(state, site.settlementId(), "minecraft:wheat").requested())
+            return java.util.Optional.empty();
         if (!ResidentActivityCoordinator.mayStartOrdinaryWork(state, farmer.id(), tick)
                 || !ActorExecutionCoordinator.ordinaryWorkAdmission(state, farmer.id()).permitted())
             return java.util.Optional.empty();

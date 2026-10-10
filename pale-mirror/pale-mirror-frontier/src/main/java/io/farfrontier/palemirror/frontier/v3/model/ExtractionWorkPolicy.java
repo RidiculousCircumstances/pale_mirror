@@ -9,7 +9,9 @@ public final class ExtractionWorkPolicy {
     private ExtractionWorkPolicy() { }
     public static boolean requested(FrontierWorldState state, ExtractionWork job) {
         return SettlementWorkPolicy.permissions(state, ExtractionWorkAuthority.site(state, job).settlementId())
-                .permits(ResidentWorkKind.EXTRACTION, job.execution().actorId());
+                .permits(ResidentWorkKind.EXTRACTION, job.execution().actorId())
+                && ProductionStockDemand.read(state, ExtractionWorkAuthority.site(state, job).settlementId(),
+                        job.outputKind(), Optional.of(job.id())).requested();
     }
     public static boolean remaining(ExtractionDeposit deposit) {
         return deposit.cells().values().stream().anyMatch(cell -> cell.disposition() == ExtractionDeposit.Disposition.PRESENT);

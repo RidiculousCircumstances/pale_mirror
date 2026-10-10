@@ -11,7 +11,8 @@ final class ExtractionWorkPlanning {
     static SettlementStaffingPort.Demand staffingDemand(FrontierWorldState state, SubjectId home, SettlementLabourRules.Entry rules) {
         boolean work = state.extractionSites().deposits().values().stream()
                 .filter(deposit -> deposit.site().settlementId().equals(home))
-                .anyMatch(deposit -> ExtractionWorkPolicy.remaining(deposit) || ExtractionAreaPlanning.hasKnownExtension(state, deposit.site().id()));
+                .anyMatch(deposit -> demanded(state, home) && (ExtractionWorkPolicy.remaining(deposit)
+                        || ExtractionAreaPlanning.hasKnownExtension(state, deposit.site().id())));
         return new SettlementStaffingPort.Demand(ResidentWorkKind.EXTRACTION, HumanCapability.EXTRACTION,
                 work ? rules.targetWorkers() : 0, work ? rules.minimumLocalStaff() : 0, rules.priority(),
                 state.extractionSites().work().values().stream().filter(job -> !job.terminal()
@@ -19,6 +20,7 @@ final class ExtractionWorkPlanning {
                     .map(job -> job.execution().actorId()).collect(java.util.stream.Collectors.toSet()));
     }
     static boolean availableWork(FrontierWorldState state, ResidentProfile resident, long atTick) {
+        if (!demanded(state, resident.settlementId())) return false;
         return state.extractionSites().deposits().values().stream()
                 .filter(deposit -> deposit.site().settlementId().equals(resident.settlementId()))
                 .anyMatch(deposit -> !deposit.available(state.extractionSites().reservedCells(deposit.site().id())).isEmpty()
@@ -30,5 +32,9 @@ final class ExtractionWorkPlanning {
                             && slot.containerId().equals(deposit.site().containerId()))
                         && state.bootstrap().ruleset().extraction().source().coldOutput().stream().allMatch(output ->
                             state.canReceiveFungible(deposit.site().containerId(), output.itemKind(), output.quantity())));
+    }
+    static boolean demanded(FrontierWorldState state, SubjectId home) {
+        return state.bootstrap().ruleset().extraction().enabled() && state.bootstrap().ruleset().extraction().source().coldOutput().stream()
+                .anyMatch(output -> ProductionStockDemand.read(state, home, output.itemKind()).requested());
     }
 }

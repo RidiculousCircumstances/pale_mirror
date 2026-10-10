@@ -12,14 +12,32 @@ public final class AdjacentExcavationPlanner {
                             KnownBlockGeometry.Sample<B> support,
                             KnownBlockGeometry.Sample<B> upper,
                             KnownBlockGeometry.Sample<B> lower) { }
+    /** Geometric strategy only. The caller declares ordering, not world edits or route authority. */
+    public interface FrontSelection {
+        List<SurfaceAnchor> order(Collection<SurfaceAnchor> stations);
+        List<Integer> floorOffsets(SurfaceAnchor station, int dx, int dz);
+    }
+    private static final FrontSelection ADJACENT = new FrontSelection() {
+        @Override public List<SurfaceAnchor> order(Collection<SurfaceAnchor> stations) {
+            return stations.stream().distinct().sorted(Comparator.comparingInt(SurfaceAnchor::x)
+                    .thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y)).toList();
+        }
+        @Override public List<Integer> floorOffsets(SurfaceAnchor station, int dx, int dz) { return List.of(0, -1); }
+    };
     private AdjacentExcavationPlanner() { }
     public static <B> List<Column<B>> propose(Collection<SurfaceAnchor> stations, KnownBlockGeometry<B> geometry,
             Predicate<SurfaceAnchor> reachable, Predicate<SurfaceAnchor> permittedFront,
             Predicate<B> supportsStanding, Predicate<B> mineable, int maxColumns) {
+        return propose(stations, geometry, reachable, permittedFront, supportsStanding, mineable, maxColumns, ADJACENT);
+    }
+    public static <B> List<Column<B>> propose(Collection<SurfaceAnchor> stations, KnownBlockGeometry<B> geometry,
+            Predicate<SurfaceAnchor> reachable, Predicate<SurfaceAnchor> permittedFront,
+            Predicate<B> supportsStanding, Predicate<B> mineable, int maxColumns, FrontSelection selection) {
         if (stations.size() > MAX_STATIONS || maxColumns < 1 || maxColumns > MAX_COLUMNS)
             throw new IllegalArgumentException("unbounded adjacent excavation query");
-        var ordered = stations.stream().distinct().sorted(Comparator.comparingInt(SurfaceAnchor::x)
-                .thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y)).toList();
+        var ordered = selection.order(stations);
+        if (ordered.size() != Set.copyOf(stations).size() || !Set.copyOf(ordered).equals(Set.copyOf(stations)))
+            throw new IllegalArgumentException("excavation strategy changed its retained station set");
         var result = new ArrayList<Column<B>>();
         // This plan extends a single-surface column graph. Digging below an existing
         // access column would create competing heights and undermine its retained access.
@@ -30,7 +48,8 @@ public final class AdjacentExcavationPlanner {
             for (int[] direction : List.of(new int[]{0, -1}, new int[]{-1, 0}, new int[]{1, 0}, new int[]{0, 1})) {
                 // A one-block descent is carved from known rock, never constructed or teleported.
                 // Upward excavation requires a higher work stance and is not implied by this reach.
-                for (int descent : List.of(0, -1)) {
+                for (int descent : selection.floorOffsets(station, direction[0], direction[1])) {
+                if (descent != 0 && descent != -1) throw new IllegalArgumentException("excavation strategy requires an unsafe drop");
                 var floor = station.support().offset(direction[0], descent, direction[1]);
                 var column = new TerrainColumn(floor.x(), floor.z());
                 if (seen.contains(column) || !permittedFront.test(new SurfaceAnchor(floor))) continue;

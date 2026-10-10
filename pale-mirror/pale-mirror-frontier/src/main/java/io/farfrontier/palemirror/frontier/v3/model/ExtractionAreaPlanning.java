@@ -32,9 +32,14 @@ public final class ExtractionAreaPlanning {
         };
         if (deposit.available(Set.of()).stream().anyMatch(cell -> reachable.test(cell.workstation()))) return Optional.empty();
         int count = Math.min(rules.developmentBatchCells() / 2, (ExtractionLayout.MAX_CELLS - layout.cells().size()) / 2);
-        var columns = AdjacentExcavationPlanner.propose(layout.accessSurfaces(), ExtractionGroundKnowledge.forState(state),
+        var ground = ExtractionGroundKnowledge.forState(state);
+        var columns = rules.terraces().map(terraces -> AdjacentExcavationPlanner.propose(layout.accessSurfaces(), ground,
                 reachable, floor -> !declarationHeld(state, siteId, floor.support()),
-                rules.source().before()::equals, rules.source().before()::equals, count);
+                rules.source().before()::equals, rules.source().before()::equals, count,
+                terraces.selection(layout.storagePort().y(), layout.accessSurfaces(),
+                        surface -> !knowledge.geometry().blocked(surface)))).orElseGet(() -> AdjacentExcavationPlanner.propose(
+                layout.accessSurfaces(), ground, reachable, floor -> !declarationHeld(state, siteId, floor.support()),
+                rules.source().before()::equals, rules.source().before()::equals, count));
         return columns.isEmpty() ? Optional.empty() : Optional.of(new ExtractionAreaExtended(siteId, deposit.development().revision(), columns));
     }
     private static boolean declarationHeld(FrontierWorldState state, SubjectId siteId, BlockPosition position) {
