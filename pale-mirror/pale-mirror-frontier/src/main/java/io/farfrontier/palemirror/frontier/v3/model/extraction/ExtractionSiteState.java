@@ -28,7 +28,8 @@ public record ExtractionSiteState(Map<SubjectId, ExtractionDeposit> deposits, Ma
                 throw new IllegalArgumentException("competing extraction worker, tool or source reservation");
             job.target().ifPresent(target -> {
                 var cell = deposit.cells().get(target.key().cell());
-                if (cell == null || cell.revision() != target.revision() || cell.disposition() != ExtractionDeposit.Disposition.PRESENT)
+                if (cell == null || cell.revision() != target.revision() || cell.disposition() != ExtractionDeposit.Disposition.PRESENT
+                        || !deposit.development().openedCells().contains(target.key().cell()))
                     throw new IllegalArgumentException("extraction work has a stale source generation");
                 if (job.pending().orElse(null) instanceof ExtractionPhysicalStep.BlockWork step
                         && (!step.extraction().target().equals(deposit.site().layout().require(target.key().cell()).source())
