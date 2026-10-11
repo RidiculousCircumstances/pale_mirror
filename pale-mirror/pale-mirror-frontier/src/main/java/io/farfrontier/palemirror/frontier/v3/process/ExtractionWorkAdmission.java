@@ -21,10 +21,14 @@ final class ExtractionWorkAdmission implements ResidentWorkProvider<ExtractionWo
                 && item.custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(deposit.site().containerId())
                 && state.extractionSites().work().values().stream().noneMatch(job -> !job.terminal() && job.toolId().equals(item.id())))
                 .min(Comparator.comparing(ExactItemStack::id));
-        var cell = deposit.available(state.extractionSites().reservedCells(siteId)).stream()
-                .min(Comparator.comparingLong((ExtractionLayout.Cell value) -> ExtractionWorkEffects.distance(
-                        deposit.site().layout().storagePort(), value.workstation())).thenComparingLong(ExtractionLayout.Cell::id));
-        if (tool.isEmpty() || cell.isEmpty()) return Optional.empty();
+        var cells = deposit.available(state.extractionSites().reservedCells(siteId)).stream()
+                .filter(value -> value.definition().coldOutput().stream().allMatch(output ->
+                        state.canReceiveFungible(deposit.site().containerId(), output.itemKind(), output.quantity())))
+                .toList();
+        var cell = ExtractionWorkTargets.spatialSelection(state, deposit, resident.id(), cells,
+                AreaWorkSelection.SpatialPolicy.SPREAD_STARTS);
+        if (tool.isEmpty() || cell.isEmpty()
+                || !tool.orElseThrow().itemKind().equals(cell.orElseThrow().definition().toolKind())) return Optional.empty();
         long ordinal = state.extractionSites().nextWorkOrdinal();
         var id = new SubjectId("work:extraction-" + ordinal);
         var job = new ExtractionWork(id, siteId, new ActorExecutionId(resident.id(), ActorActivityKind.EXTRACTION, id,

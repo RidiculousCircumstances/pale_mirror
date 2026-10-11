@@ -672,16 +672,14 @@ class GoodsTradeTest {
         }
     }
 
-    @Test void unfundedUndispatchedPromiseReleasesGoodsButDelegatedShipmentKeepsItsAuthority() {
+    @Test void lossOfOptionalSellerContingencyCashDoesNotWithdrawActualGoodsOrDelegatedShipment() {
         var state = reserved(); var funds = state.inventory().economics().availableToReserve(SELLER);
         state = state.withInventory(state.inventory().withEconomics(state.inventory().economics().transfer(SELLER, BUYER, funds)));
         var action = io.farfrontier.palemirror.frontier.v3.process.GoodsParticipantProcess.review(SELLER, 400);
         var events = FrontierWorldRuntimeDefinition.planScheduled(state, action, new SimInstant(400));
-        assertTrue(events.stream().anyMatch(event -> event.payload() instanceof GoodsTradeCancelled cancelled
-                && cancelled.disposition().reason() == GoodsTradeDisposition.Reason.DISPATCH_UNFUNDED));
-        var closed = applyEvents(state, events, 400, "goods-trade");
-        assertFalse(closed.inventory().fungibleResources().claims().containsKey(CLAIM));
-        assertFalse(closed.inventory().economics().reservations().containsKey(HOLD));
+        assertTrue(events.stream().noneMatch(event -> event.payload() instanceof GoodsTradeCancelled));
+        assertTrue(state.inventory().fungibleResources().claims().containsKey(CLAIM));
+        assertTrue(state.inventory().economics().reservations().containsKey(HOLD));
         state = shipmentFact(state, SELLER, new ShipmentDispatched(shipment(state)));
         var delegated = state;
         assertFalse(GoodsTradeStateSupport.canCancelBeforeLoading(state, state.companies().goodsTrade().contracts().get(CONTRACT), CLAIM));

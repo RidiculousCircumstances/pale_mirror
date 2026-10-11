@@ -26,6 +26,10 @@ public record BakeryBatchSelection(Optional<ExactItemStack> exactInput,
         return admissible(state, ProductionRights.publicService(settlementId));
     }
     public static Optional<BakeryBatchSelection> admissible(FrontierWorldState state, ProductionRights rights) {
+        // An accepted batch finishes normally; this policy gates only new public batches.
+        if (rights.mode() == ProductionRights.Mode.PUBLIC_PRODUCTION
+                && !ProductionStockDemand.read(state, rights.resourceOwner().id(), SettlementFoodPolicy.BREAD).requested())
+            return Optional.empty();
         return select(state, rights, quantity -> ProductionOutputCapacity.canAdmitBreadBatch(state, rights, quantity));
     }
 

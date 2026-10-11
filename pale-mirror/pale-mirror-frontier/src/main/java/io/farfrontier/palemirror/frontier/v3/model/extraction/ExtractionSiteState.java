@@ -36,6 +36,9 @@ public record ExtractionSiteState(Map<SubjectId, ExtractionDeposit> deposits, Ma
                 if (cell == null || cell.revision() != target.revision() || cell.disposition() != ExtractionDeposit.Disposition.PRESENT
                         || !deposit.development().openedCells().contains(target.key().cell()))
                     throw new IllegalArgumentException("extraction work has a stale source generation");
+                var outputs = deposit.site().layout().require(target.key().cell()).definition().coldOutput();
+                if (outputs.size() != 1 || !outputs.getFirst().itemKind().equals(job.outputKind()))
+                    throw new IllegalArgumentException("extraction target differs from its immutable output kind");
                 if (job.pending().orElse(null) instanceof ExtractionPhysicalStep.BlockWork step
                         && (!step.extraction().target().equals(deposit.site().layout().require(target.key().cell()).source())
                             || !step.extraction().definition().equals(deposit.site().layout().require(target.key().cell()).definition())))
@@ -47,7 +50,7 @@ public record ExtractionSiteState(Map<SubjectId, ExtractionDeposit> deposits, Ma
     public void validate(io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap bootstrap,
                          io.farfrontier.palemirror.frontier.v3.model.ExactInventory inventory) {
         for (var position : geologicalExclusions.positions())
-            if (bootstrap.ruleset().extraction().geology().flatMap(value -> value.at(bootstrap.bounds(), position)).isEmpty())
+            if (io.farfrontier.palemirror.frontier.v3.model.ExtractionTerrainFacts.at(bootstrap, position).isEmpty())
                 throw new IllegalArgumentException("geological exclusion has no declared baseline");
         var homes = bootstrap.settlements().stream().map(io.farfrontier.palemirror.frontier.v3.model.Settlement::id)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());

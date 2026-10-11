@@ -54,12 +54,14 @@ public final class ExtractionWorkEffects {
         var reserved = new HashSet<>(state.extractionSites().reservedCells(job.siteId()));
         reserved.remove(job.target().orElseThrow().key().cell());
         var next = carried < ActorCarriedResources.MAX_STACK_ITEMS && ExtractionWorkPolicy.requested(state, job)
-                ? nextDeposit.available(reserved).stream().min(Comparator.comparingLong((ExtractionLayout.Cell cell) -> distance(
-                    state.actorLocations().get(job.execution().actorId()).supportingSurface(), cell.workstation())).thenComparingLong(ExtractionLayout.Cell::id))
+                ? ExtractionWorkTargets.spatialSelection(state, nextDeposit, job.execution().actorId(),
+                    nextDeposit.available(reserved).stream().filter(cell -> ExtractionWorkPolicy.matchingOutput(cell, job)).toList(),
+                    AreaWorkSelection.SpatialPolicy.LOCAL_CONTINUATION)
                 : Optional.<ExtractionLayout.Cell>empty();
         return next.map(cell -> job.transition(ExtractionWork.Phase.EXTRACT, Optional.of(target(nextDeposit, cell))))
                 .orElseGet(() -> job.transition(carried < ActorCarriedResources.MAX_STACK_ITEMS
                         && ExtractionWorkPolicy.requested(state, job) && ExtractionWorkPolicy.remaining(nextDeposit)
+                        && nextDeposit.available(reserved).stream().noneMatch(cell -> !ExtractionWorkPolicy.matchingOutput(cell, job))
                         ? ExtractionWork.Phase.SELECT_SOURCE : ExtractionWork.Phase.STORE, Optional.empty()));
     }
     public static ExtractionTarget target(ExtractionDeposit deposit, ExtractionLayout.Cell cell) {
