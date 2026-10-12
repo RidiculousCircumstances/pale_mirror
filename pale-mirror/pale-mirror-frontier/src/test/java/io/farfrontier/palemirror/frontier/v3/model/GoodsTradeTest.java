@@ -414,6 +414,10 @@ class GoodsTradeTest {
             state = unprepared;
         }
         state = shipmentFact(state, shipment.id(), new ShipmentHotPrepared(shipment.id(), step));
+        assertFalse(SourceStockClaimLoss.admissibleClaims(state, SOURCE_ACCOUNT).contains(CLAIM),
+                "an already prepared physical pickup keeps its receipt fence, not an economic-only lock");
+        assertTrue(SourceStockClaimLoss.canDepart(state, SOURCE_ACCOUNT, shipment.itemKind(), 4));
+        assertFalse(SourceStockClaimLoss.canDepart(state, SOURCE_ACCOUNT, shipment.itemKind(), 64));
         assertFalse(ActorSpatialCourtesy.assess(state, shipment.execution()).ready(),
                 "courtesy cannot displace a carrier during an unresolved physical pickup");
         assertTrue(ContainerPhysicalAuthorityComposition.pending(state, SOURCE));
@@ -796,6 +800,60 @@ class GoodsTradeTest {
         assertEquals(SELLER, after.inventory().fungibleResources().lots().get(LOT).economicOwnerId());
         assertEquals(32, after.inventory().fungibleResources().accounts().get(id("custody:goods-player")).lotQuantities().get(LOT));
         assertEquals(after, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(after)));
+
+        // Real menu edits debit the witnessed container, not a guessed player inventory slot.
+        // Exercise that distinct production composition, including partial and whole-stack exits.
+        for (int departed : List.of(32, 64)) {
+            var menuState = resourcesStateForPlayerExit();
+            var before = menuState;
+            assertTrue(SourceStockClaimLoss.admissibleClaims(before, SOURCE_ACCOUNT).contains(CLAIM));
+            assertTrue(SourceStockClaimLoss.canDepart(before, SOURCE_ACCOUNT, "minecraft:wheat", departed));
+            assertFalse(SourceStockClaimLoss.canDepart(before, SOURCE_ACCOUNT, "minecraft:wheat", 65));
+            var otherLot = id("lot:other-held-resource"); var otherClaim = id("claim:other-held-resource");
+            var otherAccount = id("custody:other-held-resource");
+            var mixedBase = reserved();
+            var mixed = mixedBase.inventory().fungibleResources().issue(
+                    new ResourceLot(otherLot, SELLER, "minecraft:cobblestone", 1, "test:unrelated-reservation", List.of()),
+                    new CustodyAccount(otherAccount, new ResourceCustody.Container(SOURCE), Map.of(otherLot, 1), Map.of()))
+                    .transfer(otherAccount, SOURCE_ACCOUNT, Map.of(otherLot, 1), Map.of())
+                    .reserve(new ClaimAllocation(otherClaim, SELLER, SELLER, "minecraft:cobblestone", 1,
+                            Map.of(otherLot, 1), ClaimPurpose.EXTERNAL_RESERVATION), SOURCE_ACCOUNT);
+            var mixedState = mixedBase.withInventory(mixedBase.inventory().withFungibleResources(mixed));
+            assertFalse(SourceStockClaimLoss.admissibleClaims(mixedState, SOURCE_ACCOUNT).contains(otherClaim));
+            assertTrue(SourceStockClaimLoss.canDepart(mixedState, SOURCE_ACCOUNT, "minecraft:wheat", departed),
+                    "an unrelated unsupported reservation must not fence the clicked resource");
+            assertFalse(SourceStockClaimLoss.canDepart(mixedState, SOURCE_ACCOUNT, "minecraft:cobblestone", 1));
+            var remaining = departed == 64 ? List.<FungiblePhysicalObservation.Stack>of()
+                    : List.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(
+                        new InventoryCustody.ContainerSlot(SOURCE, 0)), "minecraft:wheat", 64 - departed));
+            var loss = assertInstanceOf(FungibleStockDepartureObserved.class, FungibleContainerPlayerEdit.classify(
+                    before.inventory().fungibleResources(), SOURCE_ACCOUNT, SOURCE, SELLER, 1, player,
+                    java.util.UUID.randomUUID(), remaining, SourceStockClaimLoss.admissibleClaims(before, SOURCE_ACCOUNT)));
+            var result = factForFamily(before, SELLER, loss, 300, "physical-observation");
+            assertEquals(64 - departed, result.inventory().fungibleResources().totalQuantity(SELLER, "minecraft:wheat"));
+            assertTrue(result.companies().goodsTrade().contracts().get(CONTRACT).terminal());
+            assertFalse(result.companies().goodsTrade().contracts().get(CONTRACT).fulfilled());
+            assertEquals(before.inventory().economics().accounts(), result.inventory().economics().accounts());
+            assertFalse(result.inventory().economics().reservations().containsKey(HOLD));
+            assertEquals(Shipment.Status.ALLOCATION_WITHDRAWN, result.shipments().shipments().get(shipment.id()).status());
+            assertTrue(result.actorExecutions().actors().get(shipment.execution().actorId()).current().isEmpty());
+            assertEquals(1, SourceStockClaimLoss.released(before, loss).size());
+            var recovered = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(result));
+            assertEquals(result, recovered);
+            assertThrows(IllegalArgumentException.class, () -> factForFamily(recovered, SELLER, loss, 301, "physical-observation"));
+        }
+    }
+
+    private static FrontierWorldState resourcesStateForPlayerExit() {
+        var state = reserved(); var shipment = shipment(state);
+        state = shipmentFact(state, SELLER, new ShipmentDispatched(shipment));
+        var resources = state.inventory().fungibleResources();
+        var stacks = List.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(
+                new InventoryCustody.ContainerSlot(SOURCE, 0)), "minecraft:wheat", 64));
+        resources = resources.rebind(SOURCE_ACCOUNT, 1, FungiblePhysicalObservation.bind(resources, SOURCE_ACCOUNT, 1, stacks));
+        state = state.withInventory(state.inventory().withFungibleResources(resources)
+                .withSurfaceStatus(SOURCE, ContainerSurfaceStatus.PREPARED).withSurfaceStatus(SOURCE, ContainerSurfaceStatus.ACTIVE));
+        return ReferenceContainerCustodyFixtures.observedAndHeld(state, SOURCE);
     }
 
     @Test void manySmallReceiptsHaveBoundedEvidenceWithoutForgettingCancelledQuantityOrAllowingReplay() {
