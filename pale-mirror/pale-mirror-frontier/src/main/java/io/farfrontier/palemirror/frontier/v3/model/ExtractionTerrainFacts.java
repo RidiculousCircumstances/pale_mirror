@@ -11,6 +11,9 @@ public final class ExtractionTerrainFacts {
     public static Optional<KnownBlockGeometry.Sample<BlockExtraction.Block>> at(FrontierBootstrap bootstrap, BlockPosition position) {
         if (!bootstrap.bounds().contains(position)) return Optional.empty();
         var rules = bootstrap.ruleset().extraction();
+        if (rules.surfaceCut().isPresent() && position.y() > rules.surfaceCut().orElseThrow().topY())
+            return Optional.of(new KnownBlockGeometry.Sample<>(new BlockExtraction.Block("minecraft:air", Map.of()),
+                    rules.surfaceCut().orElseThrow().revision(), KnownBlockGeometry.Sample.Permission.PUBLIC));
         var cover = rules.surfaceCut().filter(value -> value.topY() == position.y());
         if (cover.isPresent()) return Optional.of(new KnownBlockGeometry.Sample<>(cover.orElseThrow().cover().before(),
                 cover.orElseThrow().revision(), KnownBlockGeometry.Sample.Permission.PUBLIC));
