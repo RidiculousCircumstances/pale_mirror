@@ -122,13 +122,52 @@ class ExtractionTerracesTest {
         assertTrue(ExtractionTerraceView.read(state, deposit(state)).openDepth() >= 3);
         assertEquals(initial().inventory(), state.inventory(), "declaration and fixture geometry are never resource receipts");
     }
-    @Test void actualKernelMiningOpensALowerLandingAndAccountsRealStoneBeforeRecovery() {
+    @Test void actualKernelMiningOpensALowerLandingAndAccountsRealStoneBeforeRecovery() throws Exception {
         var initial = initial(); var site = deposit(initial).site();
         var engine = io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngines.createCanonicalStateAccess(
                 FrontierWorldRuntimeDefinition.configuration(initial.bootstrap()));
+        boolean changedResourcePart = false;
         for (int boundary = 0; boundary < 6000 && ExtractionTerraceView.read(engine.canonicalState().state(),
                 engine.canonicalState().state().extractionSites().deposits().get(site.id())).openDepth() == 0; boundary++) {
             var current = engine.canonicalState().state(); var view = engine.executionView();
+            var occupied = new HashSet<SurfaceAnchor>();
+            for (var active : current.extractionSites().work().values()) {
+                if (!active.siteId().equals(site.id()) || active.target().isEmpty()) continue;
+                var station = current.extractionSites().deposits().get(site.id()).site().layout()
+                        .require(active.target().orElseThrow().key().cell()).workstation();
+                assertTrue(occupied.add(station), "different source cells cannot admit two workers to one standing place");
+                assertThrows(IllegalArgumentException.class, () -> ExtractionWorkTargets.requireStationAvailable(current,
+                        current.extractionSites().deposits().get(site.id()), new SubjectId("resident:competing-source-selection"),
+                        current.extractionSites().deposits().get(site.id()).site().layout().require(active.target().orElseThrow().key().cell())));
+            }
+            if (!changedResourcePart) for (var job : current.extractionSites().work().values()) {
+                if (!job.siteId().equals(site.id()) || job.phase() != ExtractionWork.Phase.SELECT_SOURCE
+                        || ExtractionWorkAuthority.carried(current, job) != 0 || !ExtractionWorkPolicy.requested(current, job)) continue;
+                var selected = ExtractionWorkPolicy.nextTarget(current, job);
+                if (selected.isEmpty() || current.extractionSites().deposits().get(site.id()).site().layout()
+                        .require(selected.orElseThrow().target().key().cell()).definition().coldOutput().getFirst()
+                        .itemKind().equals(job.outputKind())) continue;
+                var event = new ExtractionWorkProgressed(job.id(), job.revision(), ExtractionWorkProgressed.Operation.SELECT_SOURCE,
+                        Optional.of(selected.orElseThrow()));
+                var payloads = FrontierWorldRuntimeDefinition.payloadCodecs();
+                assertEquals(event, payloads.decode(event.type(), payloads.encode(event)));
+                var codec = new FrontierWorldStateCodec();
+                try (var ignored = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind((geometry, start, target) -> {
+                    fail("a retained resource-part choice cannot discover its source during replay"); return null;
+                })) {
+                    var after = ExtractionColdWork.apply(codec.decode(codec.encode(current)), job.id(), event, view.instant().ticks());
+                    var continued = after.extractionSites().work().get(job.id());
+                    assertNotEquals(job.outputKind(), continued.outputKind());
+                    assertEquals(job.execution(), continued.execution());
+                    assertEquals(job.toolId(), continued.toolId());
+                    assertEquals(current.inventory(), after.inventory(), "switching a declared empty part neither moves the tool nor invents cargo");
+                    assertEquals(job.batch(), continued.batch());
+                    assertEquals(after, codec.decode(codec.encode(after)));
+                    assertThrows(IllegalArgumentException.class, () -> ExtractionColdWork.apply(after, job.id(), event, view.instant().ticks()));
+                }
+                changedResourcePart = true;
+                break;
+            }
             var next = view.schedules().stream().filter(action -> !FrontierWorldRuntimeDefinition.scheduledHeld(current, action)).sorted().findFirst().orElseThrow();
             var result = engine.advanceTo(new SimInstant(Math.max(next.dueAt().ticks(), view.instant().ticks())),
                     new io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget(128, 1024));
@@ -138,6 +177,7 @@ class ExtractionTerracesTest {
         var end = engine.canonicalState().state(); var mined = end.extractionSites().deposits().get(site.id());
         assertTrue(ExtractionTerraceView.read(end, mined).openDepth() > 0, () -> "no lower landing at " + engine.executionView().instant());
         assertTrue(mined.cells().values().stream().filter(c -> c.disposition() == ExtractionDeposit.Disposition.EXTRACTED).count() > 64);
+        assertTrue(changedResourcePart, "mixed column preparation must retain the same job, worker and tool across cargo kinds");
         assertTrue(ProductionStockDemand.read(end, site.settlementId(), "minecraft:cobblestone").held() > 64);
         assertTrue(end.inventory().fungibleResources().lots().values().stream().anyMatch(lot ->
                 lot.economicOwnerId().equals(site.settlementId()) && lot.itemKind().equals("minecraft:dirt") && lot.quantity() > 0),
