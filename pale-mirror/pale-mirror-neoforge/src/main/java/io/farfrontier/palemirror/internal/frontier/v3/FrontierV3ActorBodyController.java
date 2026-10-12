@@ -38,11 +38,12 @@ final class FrontierV3ActorBodyController {
                         FrontierV3ActorOwnerBinding binding, List<SurfaceAnchor> surfaces,
                         FrontierV3NavigationScope scope,
                         BiFunction<ServerLevel, BlockPos, BlockPos> standing,
+                        java.util.function.Predicate<SurfaceAnchor> placementPermission,
                         NewBodyProjection projection) {
         BirthRequest {
             FrontierV3ActorCarrierComposition.requireRole(requester, FrontierV3ActorCarrierComposition.Role.ADOPTER);
             Objects.requireNonNull(binding); Objects.requireNonNull(scope);
-            Objects.requireNonNull(standing); Objects.requireNonNull(projection);
+            Objects.requireNonNull(standing); Objects.requireNonNull(placementPermission); Objects.requireNonNull(projection);
             surfaces = List.copyOf(surfaces);
             if (surfaces.isEmpty()) throw new IllegalArgumentException("body birth requires an explicit placement zone");
             if (binding.declaration().representation() != FrontierV3ActorCarrierComposition.Representation.LIVE_BODY)
@@ -592,7 +593,8 @@ final class FrontierV3ActorBodyController {
         Mob body = FrontierV3ActorCarrierFactory.create(
                 FrontierV3ActorCarrierComposition.InventoryEntry.ACTOR_BODY, level, declaration,
                 state.actorLocations().get(declaration.actorId()).condition());
-        var placement = FrontierV3BodyPlacement.select(level, body, request.surfaces(), request.scope(), request.standing());
+        var placement = FrontierV3BodyPlacement.select(level, body, request.surfaces(), request.scope(),
+                request.standing(), request.placementPermission());
         if (placement.isEmpty()) return Result.DEFERRED;
         var point = FrontierV3SemanticMovement.point(level, placement.orElseThrow());
         body.setPos(point.x, point.y, point.z);
