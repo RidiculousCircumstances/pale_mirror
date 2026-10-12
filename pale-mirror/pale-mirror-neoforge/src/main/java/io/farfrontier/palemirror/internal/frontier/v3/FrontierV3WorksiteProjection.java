@@ -31,8 +31,18 @@ final class FrontierV3WorksiteProjection {
             var position = position(declared);
             if (!level.hasChunkAt(position)) continue;
             var current = owner.current(state, declared); var prior = ledger.worksite(position);
-            if (prior != null && !prior.declaration().key().equals(current.key()))
-                throw new IllegalStateException("worksite projection crosses a foreign physical owner");
+            if (prior != null && !prior.declaration().key().equals(current.key())) {
+                var transition = owner.reclassification(state, prior.declaration(), current).orElseThrow(
+                        () -> new IllegalStateException("worksite projection crosses an undeclared physical owner"));
+                if (!transition.predecessor().equals(prior.declaration()) || !transition.successor().equals(current))
+                    throw new IllegalStateException("worksite owner returned a foreign reclassification proof");
+                if (prior.phase() != FrontierV3WorksiteBlockWitness.Phase.SETTLED) continue;
+                // Preserve the witnessed preimage; the normal custody gate below still
+                // authorizes any later physical consequence before it is written.
+                prior = new FrontierV3WorksiteBlockWitness(new WorksiteBlock(current.key(), current.position(), current.revision(),
+                        transition.predecessor().block()), prior.before(), FrontierV3WorksiteBlockWitness.Phase.SETTLED);
+                ledger.worksite(prior);
+            }
             if (prior != null && prior.phase() == FrontierV3WorksiteBlockWitness.Phase.EFFECT_BLOCK_APPLIED) {
                 var committed = owner.committedEffect(state, prior);
                 if (committed.isEmpty()) continue;

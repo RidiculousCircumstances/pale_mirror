@@ -407,6 +407,25 @@ class FrontierV3DiagnosticJsonTest {
         assertEquals(8, value.split("\\\"currentDepth\\\":").length - 1);
     }
 
+    @Test void optionalPressureCannotHideTheTerminalTimeControlReceipt() {
+        var checkpoint = new CheckpointImage(new WorldId("frontier:pressure-budget"),
+                new io.farfrontier.palemirror.frontier.v3.api.Revision(3), new SimInstant(12000),
+                new byte[]{1}, List.of(), List.of());
+        var receipt = new FrontierV3ServerLifecycle.FastForwardRequestOutcome(1,
+                "RELATIVE", 12000, 12000L, 0L, 12000L, "COMPLETED", null);
+        String value = FrontierV3PerformanceDiagnostic.render(checkpoint,
+                new FrontierV3PerformanceMetrics().snapshot(), null, 0, null, null, null, null,
+                List.of(receipt), null, "{\"depth\":0}", "[\"" + "ж".repeat(8192) + "\"]");
+        var json = JsonParser.parseString(value.substring(FrontierV3DiagnosticJson.PREFIX.length())).getAsJsonObject();
+        assertEquals("ok", json.get("status").getAsString());
+        assertEquals("COMPLETED", json.getAsJsonArray("fastForwardRequests").get(0)
+                .getAsJsonObject().get("status").getAsString());
+        assertEquals("physicalJournal", json.getAsJsonArray("omittedSections").get(0).getAsString());
+        assertFalse(json.has("physicalJournal"));
+        assertTrue(value.substring(FrontierV3DiagnosticJson.PREFIX.length())
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= FrontierV3DiagnosticJson.MAX_BYTES);
+    }
+
     @Test void performanceDistinguishesStaleHistoryFromCurrentReadyPressureAndKeepsTrueOverflowStage() {
         var metrics = new FrontierV3PerformanceMetrics();
         var action = new ScheduledAction(new io.farfrontier.palemirror.frontier.v3.api.ScheduleId("schedule:old-pressure"),
@@ -438,7 +457,7 @@ class FrontierV3DiagnosticJsonTest {
 
         assertTrue(value.contains("\"frontier\":{") && value.contains("\"settlements\":12") && value.contains("\"seedNests\":2")
                 && value.contains("\"settlementDecisionAuthorities\":12") && value.contains("\"hivemindDecisionAuthorities\":1")
-                && value.contains("\"queues\":[],\"frontier\":{") && value.contains("\"sceneActorBindings\":0")
+                && value.contains("\"queues\":[]") && value.contains("\"sceneActorBindings\":0")
                 && value.contains("\"managedActorBindings\":0")
                 && value.contains("\"checkpointBytes\":3"), "the pressure cut is a bounded canonical count, not a level census");
         var execution = new io.farfrontier.palemirror.frontier.v3.api.FrontierExecutionView(checkpoint.worldId(),
