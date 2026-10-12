@@ -36,6 +36,8 @@ public final class ExtractionPhysicalStateSupport {
                         || block.carriedBefore() != ExtractionWorkAuthority.carried(state, job))
                     throw new IllegalArgumentException("physical extraction lacks completed labour or its stack preimage");
                 var site = ExtractionWorkAuthority.site(state, job); var cell = site.layout().require(job.target().orElseThrow().key().cell());
+                if (!ExtractionWorkSafety.available(state, state.extractionSites().deposits().get(site.id()), cell))
+                    throw new IllegalArgumentException("physical mining would remove an occupied support or retained exit");
                 var region = new ExtractionRegion(site.id(), Math.floorDiv(cell.source().x(), 16), Math.floorDiv(cell.source().z(), 16));
                 if (state.extractionSites().work().values().stream().anyMatch(other -> !other.id().equals(job.id())
                         && other.siteId().equals(site.id()) && other.pending().orElse(null) instanceof ExtractionPhysicalStep.BlockWork
