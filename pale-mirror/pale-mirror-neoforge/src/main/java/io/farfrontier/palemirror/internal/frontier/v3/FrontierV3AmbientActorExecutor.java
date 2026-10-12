@@ -347,11 +347,14 @@ final class FrontierV3AmbientActorExecutor {
                     "placement:" + unavailable.status() + ":" + unavailable.getMessage());
             return Result.DEFERRED;
         }
-        var result = FrontierV3ActorBodyController.materialize(level, state,
+        FrontierV3ActorBodyController.Result result;
+        try {
+            result = FrontierV3ActorBodyController.materialize(level, state,
                 new FrontierV3ActorBodyController.BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry.AMBIENT_BODY,
                         FrontierV3ActorOwnerBinding.body(declaration), candidates,
                         new FrontierV3NavigationScope.Restricted(LocalNavigationEnvelope.along(candidates, candidates)),
-                        standingPositionProvider::resolve, body -> {
+                        standingPositionProvider::resolve,
+                        surface -> placementPermitted(state, lease, canonicalBody, surface), body -> {
                             if (body instanceof Zombie zombie) configureBioform(zombie, bioformProfile(state, actorId));
                             hydrateExactHeldEquipment(body, state, actorId);
                             if (!FrontierV3BakeryHandProjection.prepareAmbientNew(state, actorId, body)
@@ -359,11 +362,29 @@ final class FrontierV3AmbientActorExecutor {
                             FrontierV3ScenePresentation.applyAmbientActorPresentation(body, state, actorId, bioform);
                             return resourceProjection.test(body);
                         }));
+        } catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) {
+            FrontierV3PhysicalWaitTrace.admission(level, actorId,
+                    "placement:" + unavailable.status() + ":" + unavailable.getMessage());
+            return Result.DEFERRED;
+        }
         return switch (result) {
             case APPLIED -> Result.APPLIED;
             case DEFERRED -> Result.DEFERRED;
             case CONFLICT -> Result.CONFLICT;
         };
+    }
+    private static boolean placementPermitted(FrontierWorldState state, AmbientActorLease lease,
+            BodyPosition canonicalBody, io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor surface) {
+        if (lease == null || lease.status() != AmbientLeaseStatus.PREPARED || !canonicalBody.equals(lease.handoffBody()))
+            return surface.equals(canonicalBody.supportingSurface());
+        try {
+            AmbientPlacementPolicy.selectedRoute(state, lease, surface);
+            return true;
+        } catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) {
+            if (unavailable.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH)
+                return false;
+            throw unavailable;
+        }
     }
     private static void hydrateExactHeldEquipment(Mob body, FrontierWorldState state, SubjectId actorId) {
         if (!body.getItemBySlot(EquipmentSlot.MAINHAND).isEmpty()) return;

@@ -168,6 +168,9 @@ final class ExtractionPayloadCodecs {
             case io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionWorkDecision.Finished finished -> {
                 out.writeByte(3); ActorExecutionStateCodec.writeId(out, finished.execution());
             }
+            case io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionWorkDecision.StorePart part -> {
+                out.writeByte(4); ActorExecutionStateCodec.writeId(out, part.execution());
+            }
         }
     }
     private static java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionWorkDecision> readDecision(DataInputStream in) throws IOException {
@@ -184,6 +187,7 @@ final class ExtractionPayloadCodecs {
                     ActorExecutionStateCodec.readId(in), new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),
                     ShipmentStateCodec.endpoint(in), PedestrianRouteReceiptCodec.read(in)));
             case 3 -> java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionWorkDecision.Finished(ActorExecutionStateCodec.readId(in)));
+            case 4 -> java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionWorkDecision.StorePart(ActorExecutionStateCodec.readId(in)));
             default -> throw new IllegalArgumentException("unknown extraction selected-decision wire tag");
         };
     }

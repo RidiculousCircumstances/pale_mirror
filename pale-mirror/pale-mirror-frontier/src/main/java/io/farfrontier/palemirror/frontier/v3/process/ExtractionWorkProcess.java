@@ -79,7 +79,8 @@ final class ExtractionWorkProcess {
             return advance(state, job, ExtractionWorkProgressed.Operation.END_WORK, action, now);
         if (job.phase() == ExtractionWork.Phase.SELECT_SOURCE) {
             ExtractionWorkDecision decision;
-            if (ExtractionWorkPolicy.finished(state, job)) decision = new ExtractionWorkDecision.Finished(job.execution());
+            if (ExtractionWorkAuthority.carried(state, job) > 0) decision = new ExtractionWorkDecision.StorePart(job.execution());
+            else if (ExtractionWorkPolicy.finished(state, job)) decision = new ExtractionWorkDecision.Finished(job.execution());
             else {
                 if (!ResidentActivityCoordinator.ordinaryWorkPermitted(state, job.execution().actorId(), now)) return retry(state, job, now);
                 Optional<ExtractionWorkDecision.Source> selected;
