@@ -300,7 +300,7 @@ final class FrontierV3SceneExecutor {
                     new FrontierV3ActorBodyController.BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry.SCENE_BODY,
                             FrontierV3ActorOwnerBinding.body(declaration),
                             surfaces, new FrontierV3NavigationScope.Restricted(LocalNavigationEnvelope.along(surfaces, surfaces)),
-                            standingPosition::resolve, body -> {
+                            standingPosition::resolve, surface -> surface.equals(canonical.supportingSurface()), body -> {
                                 if (body instanceof Zombie zombie) FrontierV3AmbientActorExecutor.configureBioform(zombie,
                                         FrontierV3AmbientActorExecutor.bioformProfile(state, member.actorId()));
                                 FrontierV3ScenePresentation.applyAmbientActorPresentation(body, state, member.actorId(), bioform);
