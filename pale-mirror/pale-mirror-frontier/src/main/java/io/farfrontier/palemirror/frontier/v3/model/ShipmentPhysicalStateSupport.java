@@ -131,8 +131,7 @@ public final class ShipmentPhysicalStateSupport {
         Shipment replacement = shipment.status() == Shipment.Status.AWAITING_LOAD ? shipment.withStatus(Shipment.Status.CARRYING)
                 : shipment.unloaded(ShipmentReception.unloaded(shipment, receipt.step().lotQuantities()));
         var changes = transfer.shipments(state.shipments().replace(shipment, replacement));
-        if (replacement.terminal()) changes.actorExecutions(ActorExecutionComposition.LIFECYCLE.retire(state,
-                shipment.execution().actorId(), shipment.execution().activityKind(), shipment.id()));
+        if (replacement.terminal()) changes.actorExecutions(TransportCargoExecution.afterParcelClosed(state, shipment));
         return state.withChanges(changes);
     }
     public static long destinationEpoch(FrontierWorldState state, Shipment shipment, long bodyEpoch) {

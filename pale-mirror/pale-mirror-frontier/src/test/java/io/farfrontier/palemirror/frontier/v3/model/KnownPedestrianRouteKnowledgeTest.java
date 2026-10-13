@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation;
@@ -419,7 +421,7 @@ class KnownPedestrianRouteKnowledgeTest {
         int index = 1;
         for (Resident resident : settlement.residents()) {
             if (resident.id().equals(actorId)) continue;
-            actors.put(resident.id(), ActorLocation.standingOn(baseline.get(index), ActorKind.RESIDENT));
+            actors.put(resident.id(), ActorLocation.standingOn(baseline.get(index), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER));
             index = index + 1 < baseline.size() - 1 ? index + 1 : 1;
         }
         FrontierWorldState crowded = atService.withChanges(FrontierWorldStateUpdate.begin().actorLocations(actors));

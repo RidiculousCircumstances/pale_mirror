@@ -74,7 +74,7 @@ public final class ResidentMealKnownNavigation {
 
         List<SurfaceAnchor> prefix = PedestrianLocalDeparture.exitToPublic(state, meal.residentId(), start);
         SurfaceAnchor outdoorStart = prefix.getLast();
-        KnownPedestrianRouteKnowledge routeKnowledge = ShipmentEndpointComposition.knowledge(state, List.of(port.endpoint()));
+        KnownPedestrianRouteKnowledge routeKnowledge = ShipmentEndpointComposition.knowledge(state, List.of(port.endpoint())).forActor(state, meal.residentId());
         // A distant applicant is not an occupant and does not own the service
         // turn. Route it to a side pocket first, then reconsider the short
         // entrance from there. A legitimate pocket can be farther than three
@@ -180,6 +180,6 @@ public final class ResidentMealKnownNavigation {
                 FrontierWireTags.tag(meal.phase()), 1L,
                 List.of(port.interactionStation(state)),
                 TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
-        return ShipmentEndpointComposition.knowledge(state, List.of(port.endpoint())).plannedPath(start, order);
+        return ShipmentEndpointComposition.knowledge(state, List.of(port.endpoint())).forActor(state, meal.residentId()).plannedPath(start, order);
     }
 }
