@@ -16,7 +16,8 @@ class SettlementSourcingMarketTest {
         for (var commodity : state.bootstrap().ruleset().goodsTrade().policies().get(GoodsPolicyKind.PUBLIC_SETTLEMENT))
             stocks.put(commodity.itemKind(), new SupplyPlanner.Stock(0, 0, 0, 0, 0, 0, 1,
                     state.bootstrap().ruleset().goodsTrade().supplyPlanning().require(commodity.itemKind())));
-        var processes = SupplyCapacityComposition.read(state, home, stocks);
+        var processes = SupplyCapacityComposition.read(state, home, stocks,
+                SupplyPlanningWindow.forSettlement(state, home, List.of()));
         assertTrue(processes.stream().anyMatch(p -> p.product().equals("minecraft:coal")));
         // The genesis field has not been prepared; potential workers must not invent crops.
         assertFalse(processes.stream().anyMatch(p -> p.product().equals("minecraft:wheat")));

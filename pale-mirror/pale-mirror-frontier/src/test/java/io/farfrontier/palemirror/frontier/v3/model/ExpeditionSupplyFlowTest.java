@@ -166,7 +166,8 @@ class ExpeditionSupplyFlowTest {
         io.farfrontier.palemirror.frontier.v3.model.navigation.ActorPositionView physicallyTogether = actor -> route.get(25).standingBody();
         assertTrue(io.farfrontier.palemirror.frontier.v3.model.group.GroupTravelCohesion.permits(lagging, formed, fast,
                 route.get(26), physicallyTogether), "current HOT neighbours must override stale durable checkpoints for cohesion");
-        io.farfrontier.palemirror.frontier.v3.model.navigation.ActorPositionView physicallyBehind = actor -> route.get(0).standingBody();
+        io.farfrontier.palemirror.frontier.v3.model.navigation.ActorPositionView physicallyBehind = actor ->
+                route.get(actor.equals(fast) ? 25 : 0).standingBody();
         var hold = io.farfrontier.palemirror.frontier.v3.model.group.GroupTravelCohesion.assess(formationState, formed, fast,
                 route.get(26), physicallyBehind);
         assertEquals(io.farfrontier.palemirror.frontier.v3.model.navigation.MovementPermission.Reason.GROUP_SPATIAL_STRETCH, hold.reason());
@@ -278,7 +279,7 @@ class ExpeditionSupplyFlowTest {
         var terminal = eater.canonicalState().state();
         assertTrue(terminal.transportFleet().require(asset.actorId()).missionId().isEmpty());
         assertEquals(ActorLifeStatus.ALIVE, terminal.actorLocations().get(asset.actorId()).condition().status());
-        assertFalse(terminal.inventory().economics().budgets().containsKey(mission.financialBudgetId().orElseThrow()));
+        assertTrue(terminal.inventory().economics().budgets().values().stream().noneMatch(b -> b.ownerId().equals(mission.id())));
     }
     private static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> completeNeedClocks(
             FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> base) {
@@ -435,8 +436,9 @@ class ExpeditionSupplyFlowTest {
                 new TransportMissionAdvanced(mission.id(), mission.revision(), TransportMission.Stage.RETURNING), engine.checkpoint().instant().ticks());
         assertEquals(beforeBread, bread(returning));
         assertTrue(returning.shipments().missions().get(mission.id()).supplies().isEmpty());
-        assertTrue(returning.inventory().economics().budgets().containsKey(mission.financialBudgetId().orElseThrow()),
-                "return still owns its finite budget; loading abort does not fabricate completed return");
+        assertTrue(mission.financialBudgetId().isEmpty(), "fully provisioned departure does not immobilize speculative cash");
+        assertEquals(TransportMission.Stage.RETURNING, returning.shipments().missions().get(mission.id()).stage(),
+                "loading abort does not fabricate completed return");
         assertEquals(returning, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(returning)));
     }
     @Test void actualLoadingConservesStockAndResumesItsRetainedObligationAfterCheckpoint() {
