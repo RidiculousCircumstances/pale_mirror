@@ -84,6 +84,24 @@ class EconomicPlannerTest {
         assertEquals(50, plan.exports().getFirst().conditionalRevenue());
         assertEquals(0, plan.purchaseBudgets().values().stream().mapToLong(Long::longValue).sum());
         assertTrue(plan.constraints().contains(EconomicPlan.Constraint.CONDITIONAL_EXPORT_INCOME));
+
+        long horizon = plan.horizonTicks();
+        var lateField = new SupplyPlanner.Process("field", "grain", 1, Map.of(), 0, Map.of(), 0,
+                horizon + 1, 1, 100, 1, Map.of("worker", 50L), 1,
+                List.of(new SupplyPlanner.OutputRelease(horizon + 1, 100)));
+        var late = new EconomicPlanner().plan(facts(100, 7, 0, 0, List.of(oven(), lateField),
+                input.exportInterest()), RULES).economy().orElseThrow();
+        assertEquals(7, late.exports().getFirst().existingStock(), "already stored goods remain saleable");
+        assertEquals(0, late.exports().getFirst().additionalProduction(), "next wave misses this plan's horizon");
+        assertEquals(7, late.exports().getFirst().conditionalRevenue(), "late output cannot inflate expected receipts");
+
+        var datedField = new SupplyPlanner.Process("field", "grain", 1, Map.of(), 0, Map.of(), 0,
+                horizon, 1, 100, 1, Map.of("worker", 50L), 1,
+                List.of(new SupplyPlanner.OutputRelease(horizon, 12), new SupplyPlanner.OutputRelease(horizon + 1, 100)));
+        var dated = new EconomicPlanner().plan(facts(100, 7, 0, 0, List.of(oven(), datedField),
+                input.exportInterest()), RULES).economy().orElseThrow();
+        assertEquals(12, dated.exports().getFirst().additionalProduction(), "include only released capacity, with inclusive horizon");
+        assertEquals(19, dated.exports().getFirst().conditionalRevenue());
     }
     @Test void competingExportProductsShareWorkerAndBuyerBudgets() {
         var field = new SupplyPlanner.Process("field", "grain", 1, Map.of(), 0, Map.of(), 0, 10, 1, 100, 1, Map.of("worker", 50L));

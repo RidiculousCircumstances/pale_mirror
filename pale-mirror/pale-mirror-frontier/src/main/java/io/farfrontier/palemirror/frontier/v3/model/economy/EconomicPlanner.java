@@ -44,7 +44,7 @@ public final class EconomicPlanner {
             long keep = funding.restartCashShortfall() ? reserves.get(item).protectedQuantity() : domestic.get(item);
             saleable.put(item, Math.max(0, entry.getValue().available() - keep));
         }
-        var exports = new EconomicExportPlanning().plan(facts, supply, domestic, saleable, policy);
+        var exports = new EconomicExportPlanning().plan(facts, supply, saleable, policy, horizon);
         var production = new TreeMap<String, Long>();
         facts.stocks().forEach((item, stock) -> {
             var demand = supply.require(item);

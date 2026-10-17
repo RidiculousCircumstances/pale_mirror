@@ -6,7 +6,7 @@ import java.util.*;
 /** Conditional export production consumes spare capacity, never a neighbour's money or an assumed sale. */
 final class EconomicExportPlanning {
     List<EconomicPlan.Export> plan(EconomicSnapshot facts, SupplyPlanner.Plan supply,
-                                  Map<String, Long> domestic, Map<String, Long> saleable, EconomicPlanningRules policy) {
+                                  Map<String, Long> saleable, EconomicPlanningRules policy, long horizonTicks) {
         var labour = new TreeMap<String, Long>(); var capacity = new HashMap<String, Long>();
         var heat = new HashMap<String, Long>();
         var inputs = new TreeMap<String, Long>();
@@ -19,7 +19,9 @@ final class EconomicExportPlanning {
             var demand = supply.require(process.product());
             long domesticBatches = demand.process().filter(process.id()::equals).isPresent()
                     ? Math.ceilDiv(Math.addExact(demand.production(), demand.recoveryProduction()), process.outputPerBatch()) : 0;
-            capacity.put(process.id(), Math.max(0, process.maximumBatches() - domesticBatches));
+            // A later crop wave is not spare export capacity inside this plan.
+            // Use the same owner-dated release boundary as domestic forecasts.
+            capacity.put(process.id(), Math.max(0, process.recipesAvailableBy(horizonTicks) - domesticBatches));
             heat.put(process.id(), Math.max(0, process.availableHeat() - Math.multiplyExact(domesticBatches, process.heatPerBatch())));
             consumeLabour(labour, process, domesticBatches);
         }
