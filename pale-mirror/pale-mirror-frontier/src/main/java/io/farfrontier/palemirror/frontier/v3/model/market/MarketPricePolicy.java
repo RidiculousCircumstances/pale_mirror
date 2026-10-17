@@ -17,10 +17,16 @@ public final class MarketPricePolicy {
         }
     }
     public record Context(FixedScalar materialFloor, Optional<FixedScalar> alternativeCeiling,
-                          int shortagePermille, boolean accessibleSurplus) {
+                          int shortagePermille, boolean accessibleSurplus, Optional<FixedScalar> highestFundedBid) {
+        public Context(FixedScalar materialFloor, Optional<FixedScalar> alternativeCeiling,
+                       int shortagePermille, boolean accessibleSurplus) {
+            this(materialFloor, alternativeCeiling, shortagePermille, accessibleSurplus, Optional.empty());
+        }
         public Context {
             Objects.requireNonNull(materialFloor); Objects.requireNonNull(alternativeCeiling);
+            highestFundedBid = Objects.requireNonNull(highestFundedBid);
             if (materialFloor.raw() < 0 || alternativeCeiling.filter(v -> v.raw() <= 0).isPresent()
+                    || highestFundedBid.filter(v -> v.raw() <= 0).isPresent()
                     || shortagePermille < 0 || shortagePermille > 1000) throw new IllegalArgumentException("invalid economic price constraints");
         }
     }
@@ -44,8 +50,13 @@ public final class MarketPricePolicy {
                 ? Math.min(rules.recencyTicks(), Math.addExact(before.unsoldAccessibleTicks(), now - before.reviewedAt())) : 0;
         // Time or route waiting alone is not a price signal. Stock accumulation,
         // accepted sales and published completed-price changes are explicit facts.
-        int direction = sold ? 1 : surplus > before.surplus() || unsold >= rules.recencyTicks() ? -1 : reference.compareTo(before.reference());
+        // A standing funded bid below our ask is an explicit price mismatch,
+        // independent of route readiness. Requiring an admitted trip here would
+        // require the very sale whose price prevents its admission.
+        boolean priceGap = surplus > 0 && context.highestFundedBid().filter(bid -> bid.compareTo(before.ask()) < 0).isPresent();
+        int direction = sold ? 1 : priceGap || surplus > before.surplus() || unsold >= rules.recencyTicks() ? -1 : reference.compareTo(before.reference());
         var ask = bounded(move(before.ask(), direction, rules.stepPermille()), seedAsk, rules);
+        if (!sold && priceGap) ask = new FixedScalar(Math.max(ask.raw(), context.highestFundedBid().orElseThrow().raw()));
         ask = new FixedScalar(Math.max(ask.raw(), context.materialFloor().raw()));
         var referenceBid = new FixedScalar(BigInteger.valueOf(reference.raw()).multiply(BigInteger.valueOf(seedBid.raw()))
                 .divide(BigInteger.valueOf(seedAsk.raw())).longValueExact());

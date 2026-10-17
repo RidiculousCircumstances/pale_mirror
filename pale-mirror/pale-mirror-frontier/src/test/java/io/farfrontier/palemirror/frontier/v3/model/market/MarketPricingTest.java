@@ -33,6 +33,26 @@ class MarketPricingTest {
                 sold.lastSale(), Optional.of(sold), 7200, rules);
         assertEquals(new FixedScalar(1_995_000), accumulated.ask());
     }
+    @Test void fundedPriceGapCanClearWithoutRequiringAPreexistingCaravan() {
+        var policy = new MarketPricePolicy(); var rules = MarketPricingRules.initial();
+        var quote = policy.review(FixedScalar.whole(20), FixedScalar.whole(30), FixedScalar.whole(20), 10,
+                Optional.empty(), Optional.empty(), 0, rules);
+        var gap = new MarketPricePolicy.Context(FixedScalar.ZERO, Optional.empty(), 0, false, Optional.of(FixedScalar.whole(6)));
+        var initial = quote;
+        for (long now = rules.reviewTicks(); now <= 30 * rules.reviewTicks(); now += rules.reviewTicks())
+            quote = policy.review(FixedScalar.whole(20), FixedScalar.whole(30), FixedScalar.whole(20), 10,
+                    Optional.empty(), Optional.of(quote), now, rules, gap);
+        assertEquals(FixedScalar.whole(6), quote.ask(), "constant surplus and no journey must not lock out a funded lower bid");
+        assertEquals(0, quote.unsoldAccessibleTicks(), "price feedback is not invented navigation evidence");
+        assertEquals(initial, policy.review(FixedScalar.whole(20), FixedScalar.whole(30), FixedScalar.whole(20), 10,
+                Optional.empty(), Optional.of(initial), 1, rules, gap));
+        var compatible = new MarketPricePolicy.Context(FixedScalar.ZERO, Optional.empty(), 0, false, Optional.of(FixedScalar.whole(21)));
+        assertEquals(initial.ask(), policy.review(FixedScalar.whole(20), FixedScalar.whole(30), FixedScalar.whole(20), 10,
+                Optional.empty(), Optional.of(initial), 2400, rules, compatible).ask());
+        var floor = new MarketPricePolicy.Context(FixedScalar.whole(19), Optional.empty(), 0, false, Optional.of(FixedScalar.ONE));
+        assertEquals(FixedScalar.whole(19), policy.review(FixedScalar.whole(20), FixedScalar.whole(30), FixedScalar.whole(20), 10,
+                Optional.empty(), Optional.of(initial), 2400, rules, floor).ask());
+    }
     private static MarketPriceHistory.Sale sale(int n, long tick, int count, long price) {
         return new MarketPriceHistory.Sale(new SubjectId("receipt:" + n), new SubjectId("settlement:1"),
                 new SubjectId("settlement:2"), tick, count, FixedScalar.whole(price));
