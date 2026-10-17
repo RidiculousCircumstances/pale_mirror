@@ -378,7 +378,7 @@ class ExpeditionSupplyFlowTest {
         assertEquals(initial.transportFleet().assets().size(), survivors.canonicalState().state().transportFleet().assets().size());
         assertTrue(survivors.canonicalState().state().transportFleet().require(actor).missionId().isEmpty());
     }
-    @Test void observedSourceRemovalWithdrawsPromisesAtomicallyWithoutFoodDuplicationOrPayment() {
+    @Test void observedSourceRemovalWithdrawsPromisesAtomicallyWithoutFoodDuplicationOrPayment() throws Exception {
         var config = FrontierV3FixtureCatalog.autonomousGoodsConfiguration(new WorldId("frontier:expedition-source-change"), 41,
                 FrontierRulesets.installed("frontier-v3-expedition-candidate-r1"));
         var engine = FrontierEngines.createCanonicalStateAccess(config);
@@ -392,6 +392,23 @@ class ExpeditionSupplyFlowTest {
         var mission = state.shipments().missions().values().iterator().next();
         var allocation = mission.supplies().orElseThrow().next().orElseThrow();
         var resources = state.inventory().fungibleResources();
+        // A stocked source can still have no food. That impossible provisioning
+        // proposal must be rejected before an expensive complete journey search.
+        var sourceAccount = resources.accounts().get(allocation.sourceAccountId());
+        var stone = new SubjectId("lot:expedition-preflight-stone");
+        var withoutFood = FungibleResourceLedger.empty().issue(new ResourceLot(stone,
+                mission.organization().sponsor().id(), "minecraft:stone", 1, "fixture:no-provisions", List.of()),
+                sourceAccount.withQuantities(Map.of(stone, 1), Map.of()));
+        var proposal = new TransportMission(mission.id(), mission.groupId(), mission.shipmentIds(),
+                mission.sender(), mission.receiver(), mission.organization(), mission.homeRendezvous(),
+                mission.destinationRendezvous(), mission.stage(), mission.revision(), mission.financialBudgetId(),
+                Optional.empty(), mission.transportAssetId());
+        try (var ignored = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind(
+                (geometry, from, to) -> { throw new AssertionError("materially impossible trip requested a route"); })) {
+            assertTrue(io.farfrontier.palemirror.frontier.v3.model.expedition.ExpeditionSupplyPlanning.walkingLoad(
+                    state, proposal, state.unitGroups().groups().get(mission.groupId()),
+                    engine.checkpoint().instant().ticks() + 96_000, 1, withoutFood).isEmpty());
+        }
         var quantities = new TreeMap<String, Integer>();
         resources.accounts().get(allocation.sourceAccountId()).lotQuantities().forEach((lot, q) -> quantities.merge(resources.lots().get(lot).itemKind(), q, Integer::sum));
         var layout = new ArrayList<FungiblePhysicalObservation.Stack>(); int slot = 0;
