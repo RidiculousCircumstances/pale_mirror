@@ -143,8 +143,7 @@ final class FrontierV3AmbientActorExecutor {
                 continue;
             }
             var lease = state.ambientLeases().get(actorId);
-            if (lease != null && (lease.status() == AmbientLeaseStatus.HOT || lease.status() == AmbientLeaseStatus.DRAINING
-                    || lease.status() == AmbientLeaseStatus.UNKNOWN_AFTER_RESTART)) {
+            if (lease != null && FrontierV3AmbientDeparture.acceptsSavedDeparture(lease.status())) {
                 var ledger = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
                 if (ledger.hasBodyDeparture(actorId)) {
                     Entity returned = level.getEntity(entityId(state, actorId));
