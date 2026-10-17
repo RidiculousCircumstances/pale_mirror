@@ -40,6 +40,7 @@ public final class GoodsParticipantPricing {
                 : ask(participant, commodity)));
         var floors = GoodsProductionPricing.floors(state.bootstrap().ruleset().production(), prices);
         var alternatives = GoodsProductionPricing.alternatives(state, view, prices);
+        var bids = GoodsMarketDemand.fundedBids(state, participant, now);
         for (var commodity : catalog) {
             var stock = view.stocks().get(commodity.itemKind());
             var reference = history.reference(commodity.itemKind(), rules.pricing().recencyTicks()).orElse(commodity.minimumSellPrice());
@@ -53,9 +54,10 @@ public final class GoodsParticipantPricing {
             var context = new MarketPricePolicy.Context(floors.getOrDefault(commodity.itemKind(), io.farfrontier.palemirror.frontier.v3.api.FixedScalar.ZERO),
                     Optional.ofNullable(alternatives.get(commodity.itemKind())), pressure,
                     GoodsParticipantStorage.containers(state, participant, commodity.itemKind()).stream()
-                            .anyMatch(container -> TransportMarketAccess.confirmed(state, container, commodity.itemKind())));
+                            .anyMatch(container -> TransportMarketAccess.confirmed(state, container, commodity.itemKind())),
+                    Optional.ofNullable(bids.get(commodity.itemKind())));
             next.put(commodity.itemKind(), policy.review(commodity.minimumSellPrice(), commodity.maximumBuyPrice(), reference,
-                    Math.max(0, stock.unclaimedInStorage() - target), sale, Optional.ofNullable(participant.prices().get(commodity.itemKind())), now, rules.pricing(), context));
+                    view.saleable(commodity), sale, Optional.ofNullable(participant.prices().get(commodity.itemKind())), now, rules.pricing(), context));
         }
         return Map.copyOf(next);
     }
