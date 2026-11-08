@@ -1,191 +1,140 @@
 # Active continuity — 2026-11-09
 
-USER REQUIREMENT2026-11-09: settlement economic specialization, cultivation,
-production and trade must arise from the existing economic need/planning model;
-no artificial supplier/buyer roles, fixed quotas/routes or forced trade commands
-to manufacture a first-slice success. World selection may choose natural geographic
-contrasts, never seed economic outcomes or override commitments. Terrain supplies
-actual suitable land/resources, costs and reachable capacity to existing owners.
-Internal worker jobs remain ordinary consequences of demand/reserves/cost/finance/
-labour/logistics constraints. Needs/safety/care obligations keep their owned priority.
-First-slice food exchange is an observed economic outcome, not an injected order.
-Negative checks should cover absent demand, unaffordable/unreachable supply and
-changed alternatives; committed exact orders retain continuity. If trade does not
-arise, explain the actual economics instead of forcing the expected demonstration.
-No implementation/runtime changes requested or made by this clarification.
+ACTIVE goal: natural-world first vertical, user authorized implementation and asked
+push first. Main alone implements; no subagents. Canonical AGENTS/protocol apply.
+Order: docs/work-orders/PM-NATURAL-WORLD-20261109.md. No token budget.
 
-Fast territory search research2026-11-09: World Preview (Unofficial Port),
-Modrinth world-preview-fork, is a ready candidate. Official API confirmed1.5.6,
-versionD2lL0Nws for MC1.21.1/NeoForge. NOT installed or runtime-verified here.
-Project describes seed search, biome-area/distance filters, height/slope/flat-area
-analysis, CSV/JSON reports and PNG terrain export; client/singleplayer-only.
-Run against the exact future worldgen stack/settings before claiming matching maps.
-Search up to4biomes is ANY-match, not simultaneous required-landscape proof.
-Datapack Map maintainer issue103 explicitly limits it to datapacks, not mod maps.
-Recommended coarse-to-fine selection plus actual generated shortlisted parcels;
-connected usable farmland, soil/water/route proof require PM/local checks, not
-aggregate biome percentages. Existing FieldDevelopmentLand is local bounded survey,
-not a multi-seed atlas. No measured search speed or world-wide pregen proposed.
+Initial push COMPLETE: IMPL feat/baker-carry-orders-20260926 through0375cad25
+(526commits), GOV main through550b2a0f8 (124commits), existing public GitHub remote
+RidiculousCircumstances/pale_mirror. Reviewed outgoing names/blobs; no uncommitted
+WIP pushed. PACK has no remote; user informed, no remote invented. Future push
+not automatically authorized. New branches: IMPL feat/natural-world-settlements-20261109;
+PACK feat/natural-world-20261109. Both retain previous commits; task WIP is present.
 
-Worldgen inventory verified2026-11-09 from current PACK manifests and actual LIVE
-mods: Terralith/Tectonic/Lithostitched/Structurify are ABSENT from active pack/server,
-explicitly listed in config/retired-v3-mod-prefixes.txt. Historical full-pack WORLD
-stack was Terralith+Tectonic+Structurify with Lithostitched dependency; root
-architecture/compatibility docs retain historical entries, not installed truth.
-Fast Noise1.0.13 is installed (accelerator); C2ME is optional/defaultfalse and absent
-from live mods. Quark is installed with world features. Northwatch datapack uses
-PM agricultural_flat with three authored agricultural biomes, not Terralith terrain.
-Upcoming natural-biome work must explicitly restore/select the worldgen stack and
-integrate PM terrain/land knowledge; adding JARs alone does not replace this generator.
+IMPL /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror, Git root parent,
+HEAD09e9b6903, committed bounded search/3D survey foundation. Unrelated .serena retained.
+PACK /home/rd/proj/minecraft HEAD07db6f4; unrelated .f0v-baseline retained.
+GOV /home/rd/proj/pm-governance main550b2a0f8 has extensive unrelated WIP.
+Own scope: this ledger, named order/archive, future precise natural-world changes.
+Never stage broad GOV directories or whole dirty architecture.yml.
 
-Current design direction (user2026-11-09): upcoming actual worldgen biomes must
-produce natural agricultural territories, settlement specialization and substantial
-fields sized to served population including exports. User likes the full Create
-bread chain, with manual versus automated operation eventually determined by
-settlement development; asks how to configure it NOW. No implementation requested
-in this question. Proposed baseline: manual milling/kneading, fuelled baking,
-approved3wheat->1bread and2bread/daily meal; one shared physical material chain
-across later technology providers. Field area from daily grain demand * growth
-period / yield, not decorative acreage. Illustrative30served:180grain/day,
-4daygrowth/yield1=>720productive cells (paths/irrigation/fallow extra);90served
-=>2160cells. These growth/yield/labour values are proposals, not approved or live.
-Current CultivationRules maximumCells1024 is a settlement total (CultivationPlanning
-subtracts existing area); exporting field scale will require explicit bounded
-capacity/performance work. Existing field/batch scheduling should be reused;
-no per-tick whole-field scans or permanent worker per plant. Prefer future
-mechanization benefits in labour/throughput while preserving agreed material
-policy; existing Create recipes still require explicit reconciliation.
+User requirement: economy owns specialization, production, land development,
+trade, labour and logistics. No assigned supplier/buyer roles, quotas, forced
+routes/trade commands or injected deficits to manufacture acceptance. Geography
+selection may choose natural contrasts. Needs/safety/care retain priority; exact
+committed orders retain continuity. No-demand, affordability, unreachable supply
+and changed-alternative negatives required. Explain absent trade from evidence.
+First cut: existing grain->bread chain; milling/automation are NEXT slice.
+Approved future balance direction3wheat->1bread, approximately2bread/daily meal,
+4x baking work is NOT implemented; nutrition200/work320 remain candidates.
 
-Previous research order: crafting/resource costs, especially bread productivity.
-RESEARCH COMPLETE; recipes, source and runtime unchanged. Main alone, no agents/push.
-Report `docs/research/resource-cost-balance-20261108.md` plus adjacent JSON; evidence
-IMPL/build/resource-cost-audit-20261108, frozen124384/t49000/r38.334alive,
-1711stored bread across12towns,13hungry0starving; Northwatch23alive/115bread.
-Actual NPC3wheat->1bread (64->21+1left),80work EACH loaf; no batch-roundup bug.
-Life72ticks/unit,1000capacity, eatBelow668, bread1000 but333useful at threshold;
-~1loaf/day/person. Nutrition500 makes no difference,200 gives2items/one meal/day.
-Initial128bread PER TOWN masks shortages4–6days. Idealized worker1.17x+ironhoe
-harvest1.5x gives20/40/80bread per farmer workday for yield1/2/4; excludes travel,
-growth constraints, maintenance/logistics. Combined direct field+bake FTE for30:
-1.67/0.92/0.54. Actual steady throughput NOT measured. Installed Create6.0.10
-milling wheat->1flour+25%2extra, then1dough->1bread:64guaranteed/96expected from64
-wheat versus NPC21. FD egg dough also more efficient. Need pack-wide tech parity
-before merely increasing NPC wheat cost. Clothes are not a recurring cloth sink;
-wood ratios vanilla; iron repairs restore HALF125durability, not full250.
-2026-11-09 user ACCEPTED the direction: keep3wheat->1bread, approximately2bread
-per daily meal,4x baking work, separately define Create mechanization advantage.
-Research numerical candidate nutrition200/work320 is not implemented. User also
-wants an intermediate milling/flour link and currently asks how Create does it.
-Verified installed6.0.10 recipes: wheat Millstone1flour+25%2extra (+25%seed),
-flour->dough via mixing with1000mBwater or fan washing,1dough->1bread via cooking.
-Millstone needs rotation; processing speed depends on RPM. Direct crushing/wheat
-recipe absent (do not infer crushing fallback). Proposed NPC chain3wheat->3flour
-->1dough->1bread preserves approved total; shared Create flour would expose its
-existing1flour->1bread path, so cross-provider recipe policy must be explicit.
-No source/runtime/economic changes this turn. Future implementation uses a new
-profile preserving r38; milling station/physical integration is not yet authored.
+Scope: actual compatible worldgen; bounded coarse-to-fine seed/site selection;
+two settlements and buildings/fields/routes on real terrain; real known land,
+resources and costs supplied to existing planners. No full-map pregen. Native
+normal/negative/restart and performance evidence, reviewed graphical story,
+scoped commits and verified clean deployment required before completion.
 
+Source audit: FrontierBootstrapper defaults TerrainSurfacePlan.uniform(63).
+TerrainSurfacePlan max4096 columns, absent column returns baseline: unsuitable
+as knowledge of natural terrain. FrontierV3ServerLifecycle.initialConfiguration
+currently calls flat bootstrap. AgriculturalFlatGenerator owns synthetic biomes
+and terrain; adding mods alone will not change PM dimension. Terrain RELIEF is
+an authored12town fixture, not natural placement. Existing Visuals genesis has
+bounded generator-only biome/height survey and deterministic workers; reuse
+where sound without reviving its legacy economic/director authority.
+CultivationRules maximumCells1024 is total per settlement, maximumFields4,
+newCells64/search64. FieldDevelopmentLand is existing bounded local survey,
+not multi-seed atlas. Preserve current shared movement/custody/process owners.
 
-Previous restaurant order: make the restaurant's remaining chairs/benches functional.
-TECHNICAL DELIVERY COMPLETE WITH LIMITS; verified, committed and deployed below.
-Main alone; SA audit paused, Terra stopped, no subagents or push. AGENTS and
-engineering-agent-protocol remain authoritative. No M3/HUMAN_CANDIDATE or universal
-latency claim; unrelated product orders are not promoted by this delivery.
+PACK and LIVE currently lack Terralith/Tectonic/Lithostitched/Structurify;
+retired-v3-mod-prefixes explicitly removes them. Chosen candidate exact MC1.21.1
+NeoForge pins verified through official ModrinthAPI: Terralith2.6.2/IY93YaEe,
+Tectonic3.0.26-neoforge-21.1/vNrkxC3z, dependency Lithostitched1.7.13-neoforge-21.1/qPASucBM. All three Packwiz manifests
+pinned by SHA512 and installer-verified on isolated server; PACK validate PASS. Structurify not required for this slice merely
+because historical pack had it. FastNoise1.0.13 active; C2ME optional/off.
+WorldPreview unofficial1.5.6/D2lL0Nws candidate only, not installed/tested.
+ANY-biome aggregate search does not prove connected usable farmland.
 
-IMPL `/home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror`, Git root parent,
-branch feat/baker-carry-orders-20260926, HEAD0375cad2594179b9489ce9d085ea11fc3a9ddb22.
-Tracked clean; unrelated .serena retained. PACK `/home/rd/proj/minecraft`
-HEAD909c26c, tracked clean; unrelated .f0v-baseline retained. GOV
-`/home/rd/proj/pm-governance` has extensive unrelated WIP: preserve all. Own scope
-is this ledger, ONE resident_furniture_boundary architecture line, and
-`docs/verification/northwatch-restaurant-furniture-20261108.json`. Never stage
-whole architecture.yml; stage own line against HEAD. No repository migration.
+Skills read/applied this turn: pm-worldgen-performance, pm-product-review plus
+review-frame; protocol and relevant performance docs. Serena manual read.
+pm-engine-source, release-verification and test-server-ops+operations-map also
+read/applied/announced. No client needed for
+source audit. Read corresponding runtime/release skills before operational use.
 
-## Functional restaurant
+NEW runtime discovery: LIVE is INACTIVE, not active. Journal proves2026-11-08
+22:16:26+05 prior Java1438456 quarantined: IllegalArgumentException meal source
+has no current physical custody <- scheduled resident.activity.review1-9.
+All dimensions saved; RCON stopped; no Java/listening game port. Not caused by
+current changes. World retained for diagnosis; do not restart blindly.
+Separate exploratory server /home/rd/pm-natural-world-probe-server installed
+through PACK installer, started pm-natural-world-probe.service (invocation
+c979d323310c4ddebfa717b9e5b257ec), loopback25585/RCON25586, seed139 fresh
+natural-probe-seed139,2–6G Java22, WIP JAR (NOT release). No client launched.
 
-New independent kitchen_furnished_5, style pale_mirror:medieval_spruce_furnished,
-ruleset frontier-v3-furnished-restaurant-r38. R37 assets/profile remain immutable;
-unit evidence proves other settlements unchanged. Actual original staircase
-retained. Replaced reviewed ground/upper-floor/terrace fake stair furniture and
-seven blank sign armrests (exact block and typed visual SNBT SHA256 preimages).
-28 seats:16DINING+12REST, physically22chairs+6bench cells;16table sections.
-Old kitchen had6DINING+2REST. No authored extra containers or fires introduced.
+WIP source: NaturalTerrainSearch; one cancellable off-thread native developer
+query; cloned generator/RandomState per seed, actual resource/mod/config SHA256,
+max64reports. Native four-row interpolation sampler reduces repeated mapAll;
+no actual generator settings/chunks changed. Fixed invalid empty resource prefix
+in first exploratory implementation. First fullpack seed139 search96s/3912columns;
+new sampler18s with identical aggregate result and3independent native parity checks.
+Seed14017.4s,2candidates: highlands3584,2304 (93%agri/90%gentle connected samples),
+savanna1024,2048 (43%agri/20%connected),2.6km apart. Shortlists only, not parcels.
+Reports debug/pale-mirror/terrain-search under isolated runtime. One45s owned
+JFR completed debug/terrain-search-first.jfr. Probe server STOPPED normally2026-11-08 23:41:34+05, all dimensions saved,
+Java/ports exited. Last probe ran schema352 WIP JAR;
+source now advances353, so use a new selected world for next-stage binary.
 
-SeatTable is explicitly Optional in BuildingSeat/SeatPlace. Markup6 requires
-both table=none/tableBlock=none for tableless REST; DINING requires a supported
-exact table. Shared SeatState, activity owners, navigation, native provider and
-non-replayable operation journal retain authority. No new executor or navigator.
-SeatStateCodec persists table presence; snapshot schema352 rejects351 before
-hydration; no heuristic conversion. New world was required and authorized.
-Generic native authoring now checks connected clear approach/egress for each
-seat. Initial terrace contacts and upper table neighbour states were corrected
-through authored content, without carving architecture or runtime patches.
+New source SurveyedTerrain: bounded RLE chunk columns, full native cell palette,
+explicit UNKNOWN runs, unknown outside tiles/heights; immutable defensive arrays,
+checksummed exact binary codec, snapshot schema353 rejects352. TerrainSurfacePlan
+optional surveyed provider no plane fallback. BuildingSiteSurvey uses actual3D
+cells; layout skips footprints with unknown support. Common registered surveyed
+geometry preserves multiple levels. Authored pristine geometry supersedes terrain
+but yields to actual retained observations; unknown physical deltas still fence.
+Read-only terrain capture exports one ALREADY LOADED chunk using existing sole
+native shape adapter; contextual/unsupported shapes remain UNKNOWN. Not yet
+native-tested. Capture draft binds seed/dimension and one JVM session.
 
-Evidence: IMPL/build/restaurant-furniture-20261108 and receipt above.
-Targeted JVM49/49 PASS: layout, explicit none/dining rejection, optional-seat wire,
-truncation, old schema rejection, ordinary/interrupted/recovered meals/leisure.
-Guardrails and verifyPackagedJar PASS (/tmp/pm-restaurant-gates.log).
-Native building-authoring11/11 PASS (/tmp/pm-restaurant-authoring5.log), actual
-registry certificate and all4furniture rotations. Deterministic pinned import
-PASS; forged sign payload rejected before any output. Initial concurrent Gradle
-compilation invalidated loaded test classes; serial rerun passed. No whole-suite
-claim: prior unrelated architecture/JVM/Node debt remains in previous receipt.
+Focused integration PASS48frontier tests +2adapter tests, package and guardrails
+(/tmp/pm-natural-survey-integration.log). First layout fixture failed because
+unordered foundation selection changed a paving cell while expecting validity;
+choose a deterministic non-paving foundation; paving rejection remains intact.
+Native no-chunk-request sampler parity GameTest PASS1/1,50point comparisons
+across2seeds/negative, nonaligned and revisited rows, plus cancellation;
+/tmp/pm-natural-terrain-native.log. Full targeted integration49frontier PASS,
+source/observation priority and full schema353 state recovery included;
+/tmp/pm-natural-foundation-final-checks.log. Exact JUnit results retained under
+IMPL/build/natural-world/evidence/foundation-junit. Command source/capture tree
+last narrow test PASS1, packagePASS /tmp/pm-terrain-capture-build.log. No natural profile/bootstrap/economy
+integration or release/deployment claim yet. Own GOV architecture keys:
+natural_terrain_search_boundary and surveyed_terrain_boundary; stage only
+own lines, not unrelated WIP. Source checkpoint09e9b6903 committed; receipt docs/verification/natural-world-foundation-20261109.json. No final release claim.
 
-Checked-in disposable-northwatch-furnished-restaurant scenario PASS,
-run931bd2fe-907a-4f48-84fd-ad75279599ef,27actions/5frames, graceful restart after5,
-same fullpack Java22 client. Resident1-12 tableless bench furnished_10 and1-17
-chair furnished_26 seat and leave through common owners; both ordinal1 CLOSED,
-seat NONE, no movement; conflicts0. All5frames personally viewed; ground seated
-legs persist through restart and exit coherently. Upper frame is close from
-behind, not full pose aesthetic proof. First attempt inherited a camera inside
-the staircase; corrected camera retry passed. Two representative native flows,
-not an NPC replay on every seat or a dining-task acceptance for every new chair.
+Next: complete native sampler/capture/unknown/restart evidence, then connect
+actual terrain and biomes to a retained natural genesis manifest and existing
+production/field/resource owners. Do not treat generated height samples as soil,
+routes, whole solid columns, fixed economic roles or proven suitable plots.
+Worldgen preparation may generate only selected bounded areas as owned genesis
+work; diagnostics/scenario fixtures must not force-load chunks. Full objective
+still requires two true natural settlements, autonomous economics and delivery.
 
-Fresh VibeCraft MCP before/after scans (12825blocks each) show all44furniture
-blocks exactly match authored IDs/properties, zero mismatches; real stairs
-retained. Before image and fresh central/window/upper/MCP after images personally
-viewed. Final live layout inspection runbcdd6828-284e-4aef-8d5d-e6c2751037a2 PASS.
-First MCP scan during receiving-level screen failed; one retry after compiled
-chunks passed. No canonical, world-file or live-block edits used for evidence.
-No owned native client/Xvfb/bridge/JFR remains active.
+Runtime last deployment (currently stopped): LIVE /home/rd/far-frontier-server, user unit
+far-frontier-v3-live.service. Last deploy clean DETACHED source
+/home/rd/proj/pm-restaurant-release-20261108/pale-mirror at0375cad25;
+world northwatch-restaurant-seed139-20261108, seed139/r38/schema352/network10.
+Receipt docs/verification/northwatch-restaurant-furniture-20261108.json;
+metadata /tmp/pm-restaurant-release.json. Rediscover current PID before operating.
+Java22 /home/rd/.local/share/far-frontier/java/temurin-22.0.2+9/bin/java,4–12G.
+Preserve HTTP8092/8094/observatory. No clients or bridges launched; bounded probe-server JFR above completed.
+Fresh disposable world authorized; normal stop, prove saved/exit/ports free,
+install required datapack BEFORE genesis, clean detached release only.
 
-## Current runtime
-
-LIVE `/home/rd/far-frontier-server`, far-frontier-v3-live.service ACTIVE.
-Clean DETACHED source `/home/rd/proj/pm-restaurant-release-20261108/pale-mirror`
-at0375cad25. Build/JAR package, preflight, publish/install, fresh postverify and
-final postverify PASS. Metadata `/tmp/pm-restaurant-release.json`; operation logs
-`/tmp/pm-restaurant-release-{build,preflight,publish,install,verify,final-verify}.log`.
-SHA512 edb9cea4df66620af86fc0607d1d109546dabff0d2782f8e030dbbb733b10f404a518ab3e474aca353774b52d37e7b87d0d23a5645c39fff1a13e889ceb5aa9c.
-Wrapper1438432/Java1438456; invocation3fe78a2407754eec8bf032d642156dac.
-NEW world northwatch-restaurant-seed139-20261108, seed139/r38/schema352/network10.
-Old northwatch-leisure-seed139-20261108 directory preserved; normal old Java1096584
-stop proved all dimensions saved, exact process exit and port free. Required
-managed graybox datapack installed before new genesis. Java22
-`/home/rd/.local/share/far-frontier/java/temurin-22.0.2+9/bin/java`,4–12G.
-Preserve HTTP8092/8094/observatory. NotBefore1794154053. Final snapshot t4016:
-319residents/12settlements, diagnostic green, required/scene/inventory conflicts0.
-WIP verified candidate and clean deployed JAR have identical entries/content
-except declared sourceTree provenance (clean7e3793cc40ae88fbff8e521f1c988994261937e0).
-
-## Previous completed resident audit
-
-Statistical resident combat/navigation/planning repair remains COMPLETE at
-6391187f5 (ancestor); detailed causal evidence, commit list, old required incidents,
-failed intermediates and baseline test debt are retained in
-`docs/verification/northwatch-resident-execution-audit-20261108.json`.
-Earlier combat receipt: `docs/verification/northwatch-combat-latency-20261108.json`.
-Prior evidence IMPL/build/resident-execution-audit-20261108. Release17 SAME oldworld
-final pair305103->308503(+3400ticks):347alive,341nourished6hungry0starving, zero old
-meals/unclockedCOLDmoves/expiredroutes/unheldoverdue/RESTING+movement overlaps.
-Historical required incident first14991,last1497409,occ5 remains in that preserved
-old world; no claim it was repaired by erasure. Current newworld green is separate.
-The prior fixes cover clinical contradiction, physical suffix starvation, melee
-admission, bounded local access/service clearance, exact body departure/retired
-passenger cleanup, deferred transition composition, fighting guard clearance and
-returning group guide contact geometry. No new extension waives their boundaries.
-
-Skills/manual already read: Serena; visual-audit, foundry-audit,
-release-verification, test-server-ops+operations-map, prior worldgen-performance
-and engine-source. Resume from retained facts; do not repeat whole historical
-reference dumps. Relevant execution semantics remain read and binding.
+Previous delivery/research and detailed runtime checksum/evidence retained in
+archive docs/archive/continuity-20261109-before-natural-world.md. Restaurant
+28seats/16DINING12REST, native restart passed; no universal M3 claim.
+Resident audit6391187 retained with historical incidents/baseline test debt.
+Resource-cost report docs/research/resource-cost-balance-20261108.md and JSON:
+NPC3wheat->1bread/80work each; current nutrition1000 wastes most at meal threshold,
+initial128bread/town masks shortages; Create flour pipeline has different yield.
+No resource balance implementation yet. Older numerical field sizes are proposals,
+not canonical economic rates or acceptance targets.

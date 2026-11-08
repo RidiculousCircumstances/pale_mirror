@@ -1,0 +1,102 @@
+{
+  "status": "CHECKPOINT_NOT_RELEASE",
+  "goalComplete": false,
+  "sourceCommit": "09e9b6903",
+  "sourceBranch": "feat/natural-world-settlements-20261109",
+  "packCommit": "07db6f4",
+  "packBranch": "feat/natural-world-20261109",
+  "implemented": [
+    "pinned Terralith2.6.2/Tectonic3.0.26/Lithostitched1.7.13 for NeoForge1.21.1",
+    "finite generator-only seed/site shortlist with one cancellable worker and bounded native row reuse",
+    "explicit bounded 3D surveyed terrain including unknown cells/coverage, multi-level supports and exact snapshot grammar353",
+    "common initial/authored/observed geometry precedence and unknown building-footprint refusal",
+    "read-only loaded-chunk terrain capture; positive native capture not yet verified"
+  ],
+  "checks": [
+    {
+      "command": "targeted frontier integration",
+      "result": "PASS",
+      "tests": 49,
+      "log": "/tmp/pm-natural-foundation-final-checks.log",
+      "junit": "IMPL/build/natural-world/evidence/foundation-junit"
+    },
+    {
+      "command": "runFrontierV3SceneGameTestServer -PfrontierV3GameTestSlice=natural-terrain",
+      "result": "PASS",
+      "requiredTests": 1,
+      "nativeColumnComparisons": 50,
+      "seeds": [
+        139,
+        140
+      ],
+      "log": "/tmp/pm-natural-terrain-native.log"
+    },
+    {
+      "command": "command tree tests, package JAR, guardrails",
+      "result": "PASS_WITH_SCOPED_LIMITS",
+      "logs": [
+        "/tmp/pm-natural-foundation-final-checks.log",
+        "/tmp/pm-terrain-capture-build.log",
+        "/tmp/pm-terrain-checkpoint-guardrails.log"
+      ],
+      "limits": "Final capture draft-limit guard is committed after the last adapter build; compile/native capture remain next-step checks. No full check or release aggregate claimed."
+    },
+    {
+      "command": "PACK scripts/validate.sh",
+      "result": "PASS",
+      "indexedFiles": 176
+    },
+    {
+      "command": "canonical governance architecture validator",
+      "result": "PASS"
+    }
+  ],
+  "exploration": {
+    "runtime": "/home/rd/pm-natural-world-probe-server",
+    "stoppedNormally": true,
+    "savedAllDimensions": "2026-11-08T23:41:34+05:00",
+    "seed139": {
+      "nativeIndividualColumnsMillis": 95882,
+      "batchedMillis": 17983,
+      "heightQueries": 3912,
+      "parityChecks": 3,
+      "sameAggregateShortlist": true
+    },
+    "seed140": {
+      "batchedMillis": 17445,
+      "heightQueries": 3912,
+      "parityChecks": 6,
+      "candidates": [
+        {
+          "x": 3584,
+          "z": 2304,
+          "biome": "terralith:highlands",
+          "sampledAgriculturalPercent": 93
+        },
+        {
+          "x": 1024,
+          "z": 2048,
+          "biome": "minecraft:savanna",
+          "sampledAgriculturalPercent": 43
+        }
+      ]
+    },
+    "limits": "Pre-feature density/biome samples only; no exact farmland, route, building or autonomous trade acceptance."
+  },
+  "remaining": [
+    "natural genesis/configuration/profile and native fabric integration",
+    "actual biome/soil/resource facts supplied to existing economy owners",
+    "two real settlements, economically developed fields and trade",
+    "required negative/restart/performance/graphical native acceptance",
+    "full verified clean detached deployment"
+  ],
+  "existingLiveIncident": {
+    "runtime": "/home/rd/far-frontier-server",
+    "state": "STOPPED_BEFORE_THIS_WORK",
+    "when": "2026-11-08T22:16:26+05:00",
+    "failure": "meal source has no current physical custody; resident.activity.review1-9",
+    "savedAllDimensions": true,
+    "worldPreserved": true,
+    "notRepaired": true
+  }
+}
