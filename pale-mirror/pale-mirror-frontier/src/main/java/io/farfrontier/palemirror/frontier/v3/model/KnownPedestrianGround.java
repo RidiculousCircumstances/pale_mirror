@@ -170,7 +170,7 @@ public final class KnownPedestrianGround {
             FrontierBootstrap bootstrap, ChunkSurfaceIndex roads) {
         return BOOTSTRAP_VIEWS.get(
                 java.util.List.of(bootstrap, roads),
-                () -> layered(bootstrap, roads, frontierLocal(bootstrap), EMPTY_SITES));
+                () -> SurveyedTerrainKnownGeometry.initial(bootstrap,layered(bootstrap, roads, frontierLocal(bootstrap), EMPTY_SITES)));
     }
 
     private static BoundedPedestrianApproach.SurveyedSurface layered(
@@ -209,6 +209,7 @@ public final class KnownPedestrianGround {
         return new BoundedPedestrianApproach.SurveyedSurface() {
             @Override
             public java.util.OptionalInt uniformSupport(WorldBounds area) {
+                if (bootstrap.terrain().surveyedTerrain().isPresent()) return java.util.OptionalInt.empty();
                 if (area.minX() < bootstrap.bounds().minX()
                         || area.minZ() < bootstrap.bounds().minZ()
                         || area.maxXExclusive() > bootstrap.bounds().maxXExclusive()
@@ -229,7 +230,8 @@ public final class KnownPedestrianGround {
 
             @Override
             public boolean blockKnown(BlockPosition position) {
-                return !sites.unknown().contains(position);
+                return !sites.unknown().contains(position) && (bootstrap.terrain().surveyedTerrain().isEmpty()
+                        || bootstrap.terrain().surveyedTerrain().orElseThrow().cellAt(position).isPresent());
             }
 
             @Override
@@ -240,18 +242,19 @@ public final class KnownPedestrianGround {
 
             @Override
             public java.util.List<SurfaceAnchor> surfacesAt(int x, int z) {
-                var natural = SurfaceAnchor.at(x, bootstrap.terrain().supportYAt(x, z), z);
+                var knownNatural=bootstrap.terrain().knownSupportYAt(x,z);
+                var natural=knownNatural.isPresent() ? SurfaceAnchor.at(x,knownNatural.getAsInt(),z) : null;
                 var road = roads.surfacesAt(x, z);
                 var floor = local.surfacesAt(x, z);
                 var site = siteIndex.getOrDefault(new TerrainColumn(x, z), java.util.List.of());
                 if (road.isEmpty() && floor.isEmpty() && site.isEmpty())
-                    return sites.withdrawnSupports().contains(natural.support())
+                    return natural==null || sites.withdrawnSupports().contains(natural.support())
                             ? java.util.List.of()
                             : java.util.List.of(natural);
                 var result =
                         new java.util.TreeSet<SurfaceAnchor>(
                                 java.util.Comparator.comparingInt(SurfaceAnchor::y));
-                result.add(natural);
+                if(natural!=null)result.add(natural);
                 result.addAll(road);
                 result.addAll(floor);
                 result.addAll(site);

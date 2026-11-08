@@ -221,13 +221,13 @@ final class AuthoredBuildingKnownGeometry implements KnownSpatialGeometry.Provid
             return KnownBlockSurfaceOverlay.apply(
                     base,
                     p ->
-                            image.declaration(p)
+                            (observations.cells().containsKey(p) ? Optional.<NavigationCell>empty() : image.declaration(p))
                                     .map(
                                             cell ->
                                                     new KnownBlockSurfaceOverlay.Cell(
                                                             cell,
                                                             KnownBlockSurfaceOverlay.Precedence
-                                                                    .OBSERVATION_FIRST)),
+                                                                    .DECLARATION_FIRST)),
                     image::column,
                     area -> NavigationRegionCoverage.intersects(image.owners().keySet(), area),
                     p -> {

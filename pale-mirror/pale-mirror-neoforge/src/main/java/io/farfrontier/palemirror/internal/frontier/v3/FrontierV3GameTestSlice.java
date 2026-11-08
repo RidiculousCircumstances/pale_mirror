@@ -21,6 +21,7 @@ public final class FrontierV3GameTestSlice {
         Objects.requireNonNull(batchName, "GameTest batch");
         if (configuredSlice.isBlank()) return true;
         return switch (configuredSlice) {
+            case "natural-terrain" -> batchName.equals("pm-natural-terrain-search");
             case SCENE -> batchName.startsWith("pm-frontier-v3-scene-") || batchName.startsWith("pm-frontier-v3-ambient-")
                     || batchName.startsWith("pm-frontier-v3-assembly-") || batchName.startsWith("pm-frontier-v3-scout-")
                     || batchName.equals("pm-frontier-v3-route-maintenance") || batchName.equals("pm-frontier-v3-route-patrol") || batchName.equals("pm-frontier-v3-graybox")

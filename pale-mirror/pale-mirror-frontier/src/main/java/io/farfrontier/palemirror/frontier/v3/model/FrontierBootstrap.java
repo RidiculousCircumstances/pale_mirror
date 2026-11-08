@@ -54,6 +54,13 @@ public record FrontierBootstrap(WorldId worldId, long seed, WorldBounds bounds, 
         hive.seedNests().forEach(nest -> { add(ids, nest.id()); require(bounds, nest.anchor()); });
         hive.organs().forEach(organ -> { add(ids, organ.id()); require(bounds, organ.anchor()); });
         hive.bioforms().forEach(bioform -> { add(ids, bioform.id()); require(bounds, bioform.position()); });
+        if(terrain.surveyedTerrain().isPresent() && ruleset.worldLayout().terrain()==FrontierWorldLayout.Terrain.RELIEF)
+            throw new IllegalArgumentException("surveyed natural terrain cannot inherit synthetic relief");
+        terrain.surveyedTerrain().ifPresent(survey -> survey.tiles().keySet().forEach(region -> {
+            require(bounds,new BlockPosition(Math.multiplyExact(region.x(),16),0,Math.multiplyExact(region.z(),16)));
+            require(bounds,new BlockPosition(Math.addExact(Math.multiplyExact(region.x(),16),15),0,
+                    Math.addExact(Math.multiplyExact(region.z(),16),15)));
+        }));
         TerrainSurfacePlan surfacePlan = terrain;
         surfacePlan.surveyedSupportY().keySet().forEach(column -> require(bounds,
                 new BlockPosition(column.x(), surfacePlan.baselineSupportY(), column.z())));

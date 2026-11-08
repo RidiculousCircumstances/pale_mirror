@@ -139,7 +139,9 @@ public final class SettlementLayoutPlanner {
                     int distance = projection + half + policy.plotGap() + 1;
                     int x = center.x() + point.x() - facing.x() * distance,
                             z = center.z() + point.z() - facing.z() * distance;
-                    var anchor = BuildingSitePlanner.anchor(terrain, def, x, z, facing);
+                    var knownAnchor = BuildingSitePlanner.knownAnchor(terrain, def, x, z, facing);
+                    if(knownAnchor.isEmpty())continue;
+                    var anchor=knownAnchor.orElseThrow();
                     var candidate =
                             new SettlementStructure(
                                     request.buildingId(),

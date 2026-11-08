@@ -12,7 +12,8 @@ public final class FrontierV3DeveloperCommands {
     public enum Key {
         COMBAT_TRACE,
         STORAGE,
-        BUILDING_AUTHORING
+        BUILDING_AUTHORING,
+        TERRAIN_SEARCH
     }
 
     public record Registration(
@@ -29,7 +30,8 @@ public final class FrontierV3DeveloperCommands {
                         new Registration(Key.COMBAT_TRACE, FrontierV3CombatTraceCommands::branch),
                         new Registration(Key.STORAGE, FrontierV3StorageCommands::branch),
                         new Registration(
-                                Key.BUILDING_AUTHORING, FrontierV3BuildingCommands::branch)));
+                                Key.BUILDING_AUTHORING, FrontierV3BuildingCommands::branch),
+                        new Registration(Key.TERRAIN_SEARCH, FrontierV3TerrainSearchCommands::branch)));
     }
 
     public static List<LiteralArgumentBuilder<CommandSourceStack>> validate(

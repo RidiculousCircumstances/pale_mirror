@@ -60,7 +60,7 @@ final class NavigationGeometryCodec {
             throw new IllegalArgumentException("duplicate navigation dependency property");
         return new NavigationBlockState(kind, properties);
     }
-    private static void writeCell(DataOutputStream out, Optional<NavigationCell> value) throws IOException {
+    static void writeCell(DataOutputStream out, Optional<NavigationCell> value) throws IOException {
             out.writeBoolean(value.isPresent());
             if (value.isEmpty()) return;
             out.writeBoolean(value.orElseThrow().dry()); var boxes = value.orElseThrow().shape().boxes();
@@ -95,7 +95,7 @@ final class NavigationGeometryCodec {
         }
         return Map.copyOf(cells);
     }
-    private static Optional<NavigationCell> readCell(DataInputStream in) throws IOException {
+    static Optional<NavigationCell> readCell(DataInputStream in) throws IOException {
             Optional<NavigationCell> cell = Optional.empty();
             if (in.readBoolean()) {
                 boolean dry = in.readBoolean(); Optional<NavigationBlockState> state = Optional.empty();

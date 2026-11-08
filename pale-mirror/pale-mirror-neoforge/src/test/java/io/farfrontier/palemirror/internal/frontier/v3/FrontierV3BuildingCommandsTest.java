@@ -31,6 +31,6 @@ class FrontierV3BuildingCommandsTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> FrontierV3DeveloperCommands.validate(List.of(declaration, declaration)));
-        assertEquals(3, FrontierV3DeveloperCommands.branches().size());
+        assertEquals(4, FrontierV3DeveloperCommands.branches().size());
     }
 }

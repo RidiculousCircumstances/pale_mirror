@@ -239,7 +239,8 @@ class SettlementLayoutTest {
                                         c.semanticPart() == GrayboxSemanticPart.FOUNDATION
                                                 && c.position().y() <= building.anchor().y())
                         .map(GrayboxCell::position)
-                        .filter(p -> !p.equals(building.anchor()))
+                        .filter(p -> !p.equals(building.anchor()) && !l.paving().contains(p))
+                        .sorted(Comparator.comparingInt(BlockPosition::x).thenComparingInt(BlockPosition::z).thenComparingInt(BlockPosition::y))
                         .findFirst()
                         .orElseThrow();
         for (int grade : new int[] {-1, 1}) {

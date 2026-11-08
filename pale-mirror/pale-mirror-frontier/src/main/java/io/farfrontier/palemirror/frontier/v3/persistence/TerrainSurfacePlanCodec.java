@@ -14,6 +14,8 @@ final class TerrainSurfacePlanCodec {
     private TerrainSurfacePlanCodec() { }
 
     static void write(DataOutputStream output, TerrainSurfacePlan plan) throws IOException {
+        output.writeBoolean(plan.surveyedTerrain().isPresent());
+        if(plan.surveyedTerrain().isPresent()) { SurveyedTerrainCodec.write(output,plan.surveyedTerrain().orElseThrow()); return; }
         output.writeInt(plan.baselineSupportY());
         output.writeShort(plan.surveyedSupportY().size());
         for (Map.Entry<TerrainColumn, Integer> entry : plan.surveyedSupportY().entrySet().stream()
@@ -24,6 +26,7 @@ final class TerrainSurfacePlanCodec {
     }
 
     static TerrainSurfacePlan read(DataInputStream input) throws IOException {
+        if(input.readBoolean())return TerrainSurfacePlan.surveyed(SurveyedTerrainCodec.read(input));
         int baseline = input.readInt(); int count = input.readUnsignedShort();
         if (count > TerrainSurfacePlan.MAX_SURVEYED_COLUMNS) throw new IllegalArgumentException("terrain survey column limit exceeded");
         Map<TerrainColumn, Integer> columns = new LinkedHashMap<>();

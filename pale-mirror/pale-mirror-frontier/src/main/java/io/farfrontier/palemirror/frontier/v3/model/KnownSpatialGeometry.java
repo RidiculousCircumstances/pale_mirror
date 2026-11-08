@@ -12,6 +12,7 @@ import java.util.*;
 final class KnownSpatialGeometry {
     enum Key {
         GRAYBOX_TERRAIN,
+        SURVEYED_TERRAIN,
         FOREST,
         AUTHORED_BUILDINGS
     }
@@ -39,6 +40,7 @@ final class KnownSpatialGeometry {
     private static final List<Provider> PROVIDERS =
             List.of(
                     new GrayboxTerrainKnownGeometry(),
+                    new SurveyedTerrainKnownGeometry(),
                     new ForestryKnownGeometry(),
                     new AuthoredBuildingKnownGeometry());
     private static final ImmutableResultView<String, Composite> VIEWS =

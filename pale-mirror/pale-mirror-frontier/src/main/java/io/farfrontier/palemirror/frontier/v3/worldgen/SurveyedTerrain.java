@@ -1,0 +1,143 @@
+package io.farfrontier.palemirror.frontier.v3.worldgen;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.*;
+import java.util.*;
+
+/** Immutable complete surveyed chunk columns. Missing tiles/heights are UNKNOWN, never a plane. */
+public final class SurveyedTerrain {
+    public static final int MAX_TILES = 4096, MAX_PALETTE = 4096, MAX_RUNS = 4_194_304;
+    public static final short NO_GROUND = Short.MIN_VALUE;
+    public static final short UNKNOWN_CELL = -1;
+    public static final int COLUMNS_PER_TILE = 256;
+    private final int minY, maxY;
+    private final List<NavigationCell> palette;
+    private final Map<Region, Tile> tiles;
+    private final String sha256;
+    private final Set<NavigationBlockState> states;
+
+    /** Exclusive run ends use absolute Y; each tile explicitly covers all256 columns. */
+    public static final class Tile {
+        private final int[] starts;
+        private final short[] ends, cells, ground;
+        private final int hash;
+        public Tile(int[] starts, short[] ends, short[] cells, short[] ground) {
+            if (starts.length != COLUMNS_PER_TILE+1 || ground.length != COLUMNS_PER_TILE
+                    || ends.length != cells.length || ends.length > 256*4096)
+                throw new IllegalArgumentException("invalid surveyed terrain tile arrays");
+            this.starts=starts.clone(); this.ends=ends.clone(); this.cells=cells.clone(); this.ground=ground.clone();
+            if (starts[0]!=0 || starts[256]!=ends.length) throw new IllegalArgumentException("incomplete surveyed terrain tile");
+            for (int c=0;c<256;c++) if(starts[c]<0 || starts[c]>=starts[c+1] || starts[c+1]>ends.length)
+                throw new IllegalArgumentException("invalid surveyed column bounds");
+            hash=Objects.hash(Arrays.hashCode(this.starts),Arrays.hashCode(this.ends),Arrays.hashCode(this.cells),Arrays.hashCode(this.ground));
+        }
+        public int[] starts() { return starts.clone(); }
+        public short[] ends() { return ends.clone(); }
+        public short[] cells() { return cells.clone(); }
+        public short[] ground() { return ground.clone(); }
+        public int runCount() { return ends.length; }
+        @Override public int hashCode() { return hash; }
+        @Override public boolean equals(Object value) {
+            return this==value || value instanceof Tile t && Arrays.equals(starts,t.starts) && Arrays.equals(ends,t.ends)
+                    && Arrays.equals(cells,t.cells) && Arrays.equals(ground,t.ground);
+        }
+    }
+    public SurveyedTerrain(int minY, int maxY, List<NavigationCell> palette, Map<Region,Tile> tiles) {
+        if(minY < -2048 || maxY > 2048 || minY>=maxY || maxY-minY>4096
+                || palette.isEmpty() || palette.size()>MAX_PALETTE || tiles.isEmpty() || tiles.size()>MAX_TILES)
+            throw new IllegalArgumentException("invalid bounded terrain survey");
+        this.minY=minY; this.maxY=maxY; this.palette=List.copyOf(palette); this.tiles=Map.copyOf(tiles);
+        if(new HashSet<>(palette).size()!=palette.size() || palette.stream().anyMatch(c->c.observedState().isEmpty()))
+            throw new IllegalArgumentException("terrain palette requires unique complete observed block declarations");
+        long runs=0;
+        for(var tile:this.tiles.values()) {
+            if((runs+=tile.runCount())>MAX_RUNS)throw new IllegalArgumentException("terrain survey run limit exceeded");
+            for(int c=0;c<256;c++) {
+                int previous=minY, previousCell=-1;
+                for(int i=tile.starts[c];i<tile.starts[c+1];i++) {
+                    int cell=Short.toUnsignedInt(tile.cells[i]);
+                    if(tile.ends[i]<=previous || tile.ends[i]>maxY || cell!=Short.toUnsignedInt(UNKNOWN_CELL) && cell>=palette.size() || cell==previousCell)
+                        throw new IllegalArgumentException("invalid or noncanonical surveyed terrain run");
+                    previous=tile.ends[i]; previousCell=cell;
+                }
+                if(previous!=maxY || tile.ground[c]!=NO_GROUND && (tile.ground[c]<minY || tile.ground[c]>=maxY))
+                    throw new IllegalArgumentException("incomplete surveyed terrain column or foreign ground");
+                if(tile.ground[c]!=NO_GROUND) {
+                    var support=cell(tile,c,tile.ground[c]);
+                    if(support==null || !support.dry() || support.shape().boxes().isEmpty())
+                        throw new IllegalArgumentException("survey ground has no dry collision support");
+                }
+            }
+        }
+        states=palette.stream().map(c->c.observedState().orElseThrow()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        sha256=digest();
+    }
+    public int minY() { return minY; }
+    public int maxY() { return maxY; }
+    public List<NavigationCell> palette() { return palette; }
+    public Map<Region,Tile> tiles() { return tiles; }
+    public Set<NavigationBlockState> states() { return states; }
+    public String sha256() { return sha256; }
+    public OptionalInt groundAt(int x,int z) {
+        var tile=tiles.get(new Region(x>>4,z>>4)); if(tile==null)return OptionalInt.empty();
+        int ground=tile.ground[column(x,z)]; return ground==NO_GROUND ? OptionalInt.empty() : OptionalInt.of(ground);
+    }
+    public Optional<NavigationCell> cellAt(BlockPosition position) {
+        if(position.y()<minY || position.y()>=maxY)return Optional.empty();
+        var tile=tiles.get(new Region(position.x()>>4,position.z()>>4));
+        return tile==null ? Optional.empty() : Optional.ofNullable(cell(tile,column(position.x(),position.z()),position.y()));
+    }
+    /** Candidate tops only; the common 3D body-clearance owner still proves standability. */
+    public List<BlockPosition> supportCandidates(int x,int z) {
+        var tile=tiles.get(new Region(x>>4,z>>4)); if(tile==null)return List.of();
+        int c=column(x,z), start=minY; var positions=new ArrayList<BlockPosition>();
+        for(int i=tile.starts[c];i<tile.starts[c+1];i++) {
+            int id=Short.toUnsignedInt(tile.cells[i]); int end=tile.ends[i];
+            if(id==Short.toUnsignedInt(UNKNOWN_CELL)) { start=end;continue; }
+            var fact=palette.get(id);
+            if(fact.dry() && !fact.shape().boxes().isEmpty()) {
+                if(fact.shape().equals(NavigationShape.FULL)) positions.add(new BlockPosition(x,end-1,z));
+                else for(int y=start;y<end;y++)positions.add(new BlockPosition(x,y,z));
+            }
+            start=end;
+        }
+        return List.copyOf(positions);
+    }
+    private NavigationCell cell(Tile tile,int column,int y) {
+        int low=tile.starts[column],high=tile.starts[column+1]-1;
+        while(low<high) { int middle=(low+high)>>>1; if(tile.ends[middle]<=y)low=middle+1;else high=middle; }
+        int id=Short.toUnsignedInt(tile.cells[low]);return id==Short.toUnsignedInt(UNKNOWN_CELL) ? null : palette.get(id);
+    }
+    private static int column(int x,int z) { return (x&15)*16+(z&15); }
+    private String digest() {
+        try {
+            var digest=MessageDigest.getInstance("SHA-256");
+            update(digest,"pm-surveyed-terrain-v1"); update(digest,minY+":"+maxY); update(digest,Integer.toString(palette.size()));
+            for(var cell:palette) {
+                var state=cell.observedState().orElseThrow();
+                update(digest,state.kind()); update(digest,Integer.toString(state.properties().size()));
+                new TreeMap<>(state.properties()).forEach((key,value)->{update(digest,key);update(digest,value);});
+                update(digest,cell.shape().toString()); update(digest,Boolean.toString(cell.dry()));
+                update(digest,cell.passageShape().toString());
+            }
+            update(digest,Integer.toString(tiles.size()));
+            tiles.entrySet().stream().sorted(Comparator.comparingInt((Map.Entry<Region,Tile> e)->e.getKey().x())
+                    .thenComparingInt(e->e.getKey().z())).forEach(e->{
+                update(digest,e.getKey().toString()); var tile=e.getValue();
+                var buffer=ByteBuffer.allocate(4*tile.starts.length+2*(tile.ends.length+tile.cells.length+tile.ground.length));
+                for(var v:tile.starts)buffer.putInt(v);for(var v:tile.ends)buffer.putShort(v);
+                for(var v:tile.cells)buffer.putShort(v);for(var v:tile.ground)buffer.putShort(v);digest.update(buffer.array());
+            });
+            return HexFormat.of().formatHex(digest.digest());
+        } catch(NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
+    }
+    private static void update(MessageDigest digest,String text) {
+        byte[] bytes=text.getBytes(StandardCharsets.UTF_8);digest.update(ByteBuffer.allocate(4).putInt(bytes.length).array());digest.update(bytes);
+    }
+    @Override public boolean equals(Object value) { return this==value || value instanceof SurveyedTerrain t && sha256.equals(t.sha256); }
+    @Override public int hashCode() { return sha256.hashCode(); }
+}

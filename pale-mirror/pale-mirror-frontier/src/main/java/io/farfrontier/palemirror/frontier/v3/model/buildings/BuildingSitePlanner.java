@@ -7,18 +7,23 @@ import java.util.*;
 public final class BuildingSitePlanner {
     private BuildingSitePlanner() { }
     public static BlockPosition anchor(TerrainSurfacePlan terrain, BuildingDefinition definition, int x, int z, FacilityFacing facing) {
+        return knownAnchor(terrain,definition,x,z,facing).orElseThrow(()->new IllegalArgumentException("building footprint has unknown terrain"));
+    }
+    public static Optional<BlockPosition> knownAnchor(TerrainSurfacePlan terrain, BuildingDefinition definition, int x, int z, FacilityFacing facing) {
         var provisional = definition.placement(new BlockPosition(x,0,z),facing);
         var footprint = provisional.volume(definition.fabric());
         long area = (long)(footprint.max().x()-footprint.min().x())*(footprint.max().z()-footprint.min().z());
         if (area > 4096) throw new IllegalArgumentException("site survey exceeds bounded footprint");
         var uniform = BuildingSiteSurvey.terrain(terrain).uniformClearSite(footprint);
-        if (uniform.isPresent()) return new BlockPosition(x, uniform.getAsInt() + definition.origin().y() - definition.site().groundY(), z);
+        if (uniform.isPresent()) return Optional.of(new BlockPosition(x, uniform.getAsInt() + definition.origin().y() - definition.site().groundY(), z));
         var levels = new ArrayList<Integer>();
         for (int px=footprint.min().x();px<footprint.max().x();px++)
-            for(int pz=footprint.min().z();pz<footprint.max().z();pz++) levels.add(terrain.supportYAt(px,pz));
+            for(int pz=footprint.min().z();pz<footprint.max().z();pz++) {
+                var support=terrain.knownSupportYAt(px,pz);if(support.isEmpty())return Optional.empty();levels.add(support.getAsInt());
+            }
         levels.sort(Integer::compareTo);
         // Median minimizes cut+fill volume. Individual plots may retain different terrace elevations.
         int ground = levels.get(levels.size()/2);
-        return new BlockPosition(x, ground + definition.origin().y() - definition.site().groundY(), z);
+        return Optional.of(new BlockPosition(x, ground + definition.origin().y() - definition.site().groundY(), z));
     }
 }
