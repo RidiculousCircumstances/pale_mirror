@@ -24,7 +24,7 @@ public final class FrontierV3OperationStorageGameTests {
         var ledger = FrontierV3OperationLedger.get(level);
         for (var phase : List.of(io.farfrontier.palemirror.frontier.v3.model.ResidentMeal.Phase.TAKE,
                 io.farfrontier.palemirror.frontier.v3.model.ResidentMeal.Phase.CONSUME)) {
-            var owner = new SubjectId("test:meal-departure-" + phase);
+            var owner = new SubjectId("test:meal-departure-" + phase.name().toLowerCase(Locale.ROOT));
             var execution = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(owner,
                     io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL, new SubjectId("claim:meal-departure"), 1);
             var step = new io.farfrontier.palemirror.frontier.v3.model.ResidentMealPhysicalStep(phase,
