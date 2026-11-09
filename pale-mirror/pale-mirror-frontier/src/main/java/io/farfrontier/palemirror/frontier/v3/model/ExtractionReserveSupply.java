@@ -22,7 +22,8 @@ final class ExtractionReserveSupply implements ReserveSupplyPort {
             for (var material : materials) {
                 long work = state.bootstrap().ruleset().workCatalog().require(material.before().kind(), WorkOperation.EXTRACT).workUnits();
                 long lead = Math.addExact(state.humanPopulation().schedule(home).dayTicks(), work);
-                for (var output : material.coldOutput()) timing.merge(output.itemKind(), new Timing(lead, TimingBasis.LOCAL_ESTIMATE),
+                // Clearing byproducts stay real inventory; market reserve advice only covers its declared goods.
+                for (var output : material.coldOutput()) if(state.bootstrap().ruleset().goodsTrade().supplyPlanning().commodities().containsKey(output.itemKind())) timing.merge(output.itemKind(), new Timing(lead, TimingBasis.LOCAL_ESTIMATE),
                         (a, b) -> a.leadTicks() <= b.leadTicks() ? a : b);
             }
         }

@@ -9,9 +9,15 @@ final class FieldLandAdmission {
     record Result(ResourceSiteState sites, io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState rights, List<SubjectId> declared, boolean deferred) {
         Result { declared = List.copyOf(declared); }
     }
-    static Result admit(FrontierWorldState state, ResourceSiteState sites, SubjectId home, List<ResourceSite> fields,
+    static Result admit(FrontierWorldState state,ResourceSiteState sites,SubjectId home,List<ResourceSite> fields,
+            FieldDevelopmentLand.Survey survey,CultivationRules rules) {
+        return admit(state,sites,home,state.bootstrap().ruleset().fields().cultivationCrop(),fields,survey,rules);
+    }
+    static Result admit(FrontierWorldState state, ResourceSiteState sites, SubjectId home,ResourceSiteKind crop, List<ResourceSite> fields,
             FieldDevelopmentLand.Survey survey, CultivationRules rules) {
         survey.require(state, home, fields);
+        if(survey.crop()!=crop || fields.stream().anyMatch(field->field.kind()!=crop))
+            throw new IllegalArgumentException("field admission lost its selected crop suitability");
         var additions = survey.cells();
         if (additions.size() > rules.maximumNewCells()) throw new IllegalArgumentException("cultivation exceeds its development turn");
         var inputSites = sites;
@@ -53,7 +59,7 @@ final class FieldLandAdmission {
             var cells = new LinkedHashMap<ResourceFieldLayout.CellId, ResourceFieldCycle.CellState>();
             soil.forEach((id, kind) -> cells.put(id, new ResourceFieldCycle.CellState(kind, ResourceFieldCycle.Crop.ABSENT, 0, false, false)));
             var cycle = ResourceFieldCycle.restore(siteId, layout, 1, cells);
-            sites = sites.declare(new ResourceSiteDeclaration(siteId, home, facility, state.bootstrap().ruleset().fields().cultivationCrop(),
+            sites = sites.declare(new ResourceSiteDeclaration(siteId, home, facility, crop,
                     new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED, soil)), cycle);
             declared.add(siteId);
         }

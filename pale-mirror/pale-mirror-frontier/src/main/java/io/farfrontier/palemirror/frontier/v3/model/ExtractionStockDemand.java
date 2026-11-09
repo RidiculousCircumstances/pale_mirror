@@ -47,6 +47,10 @@ public final class ExtractionStockDemand {
                 state.extractionSites().geologicalExclusions(), state.extractionSites().geology(), state.extractionSites().knowledge()), () -> {
                 var sources = deposit.site().layout().cellsByPosition().keySet();
                 var products = new HashSet<String>();
+                if (deposit.site().origin() instanceof ExtractionOrigin.Surveyed nativeSource)
+                    state.bootstrap().ruleset().extraction().nativeSources().orElseThrow().materials().stream()
+                            .filter(material -> material.id().equals(nativeSource.target().materialId()))
+                            .flatMap(material -> material.coldOutput().stream()).forEach(output -> products.add(output.itemKind()));
                 var geometry = new ExtractionWorkingSurfaces(state, deposit);
                 var definitions = state.bootstrap().ruleset().extraction().definitions();
                 for (var position : deposit.site().layout().terrainSupports().keySet()) {

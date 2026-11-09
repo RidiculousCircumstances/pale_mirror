@@ -80,9 +80,36 @@ public record ExtractionSiteState(Map<SubjectId, ExtractionDeposit> deposits, Ma
             if (!homes.contains(site.settlementId()))
                 throw new IllegalArgumentException("extraction site lost declared land ownership: " + site.id());
             ExtractionLandValidation.require(site.layout(), bootstrap.bounds());
+            switch(site.origin()) {
+                case ExtractionOrigin.Authored ignored -> {
+                    if (bootstrap.ruleset().extraction().nativeSources().isPresent())
+                        throw new IllegalArgumentException("native mineral profile cannot admit an authored source");
+                }
+                case ExtractionOrigin.Surveyed nativeSource -> {
+                    var policy = bootstrap.ruleset().extraction().nativeSources().orElseThrow();
+                    var survey = bootstrap.terrain().surveyedTerrain().orElseThrow();
+                    if (nativeSource.producer() != survey.producer() || !nativeSource.worldId().equals(bootstrap.worldId())
+                            || !nativeSource.terrainSha256().equals(survey.data().sha256())
+                            || !site.mineralDeposits().isEmpty() || site.layout().storageSocket().isPresent()
+                            || !site.layout().entrance().equals(nativeSource.target().entrance())
+                            || site.layout().cells().stream().noneMatch(cell -> cell.source().equals(nativeSource.target().source())
+                                && cell.definition().id().equals(nativeSource.target().materialId()))
+                            || survey.cellAt(nativeSource.target().source()).flatMap(cell->cell.observedState()).filter(block -> policy.materials().stream()
+                                .anyMatch(material -> material.id().equals(nativeSource.target().materialId())
+                                    && material.before().equals(new BlockExtraction.Block(block.kind(),block.properties())))).isEmpty()
+                            || policy.materials().stream().noneMatch(material -> material.id().equals(nativeSource.target().materialId())))
+                        throw new IllegalArgumentException("native mine lost its exact source declaration");
+                }
+            }
         }
         if (!bootstrap.ruleset().extraction().enabled() && !deposits.isEmpty())
             throw new IllegalArgumentException("extraction sites require declared content rules");
+    }
+    public ExtractionSiteState declare(ExtractionDeposit deposit) {
+        if (deposits.containsKey(deposit.site().id()) || !(deposit.site().origin() instanceof ExtractionOrigin.Surveyed))
+            throw new IllegalArgumentException("native declaration needs a new exact source identity");
+        var next = new LinkedHashMap<>(deposits); next.put(deposit.site().id(),deposit);
+        return new ExtractionSiteState(next,work,nextWorkOrdinal,geologicalExclusions,geology,knowledge);
     }
     public ExtractionSiteState replace(ExtractionDeposit deposit) {
         if (!deposits.containsKey(deposit.site().id()) || !deposits.get(deposit.site().id()).site().equals(deposit.site()))
@@ -96,6 +123,7 @@ public record ExtractionSiteState(Map<SubjectId, ExtractionDeposit> deposits, Ma
                 || !successor.site().id().equals(expected.site().id())
                 || !successor.site().settlementId().equals(expected.site().settlementId())
                 || !successor.site().mineralDeposits().equals(expected.site().mineralDeposits())
+                || !successor.site().origin().equals(expected.site().origin())
                 || !successor.cells().entrySet().containsAll(expected.cells().entrySet())
                 || !successor.geometry().equals(expected.geometry()))
             throw new IllegalArgumentException("stale or destructive declaration extension");

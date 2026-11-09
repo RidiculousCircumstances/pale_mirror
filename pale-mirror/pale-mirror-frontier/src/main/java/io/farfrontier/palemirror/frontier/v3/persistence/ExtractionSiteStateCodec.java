@@ -16,10 +16,12 @@ final class ExtractionSiteStateCodec {
         for (var deposit : state.deposits().values().stream().sorted(Comparator.comparing(value -> value.site().id())).toList()) {
             var site = deposit.site(); var layout = site.layout();
             out.writeUTF(site.id().value()); out.writeUTF(site.settlementId().value());
+            ExtractionOriginCodec.write(out,site.origin());
             out.writeInt(site.mineralDeposits().size());
             for (var mineral : site.mineralDeposits().stream().sorted().toList()) out.writeUTF(mineral.value());
             FrontierWorldStateCodec.writePosition(out, layout.entrance().support());
-            FrontierWorldStateCodec.writePosition(out, layout.container());
+            out.writeBoolean(layout.storageSocket().isPresent());
+            if (layout.storageSocket().isPresent()) FrontierWorldStateCodec.writePosition(out, layout.storageSocket().orElseThrow().position());
             FrontierWorldStateCodec.writePosition(out, layout.storagePort().support());
             out.writeInt(layout.accessSurfaces().size());
             for (var surface : layout.accessSurfaces()) FrontierWorldStateCodec.writePosition(out, surface.support());
@@ -63,11 +65,13 @@ final class ExtractionSiteStateCodec {
         var deposits = new LinkedHashMap<SubjectId, ExtractionDeposit>();
         for (int i = 0, count = count(in, io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_EXTRACTION_SITES); i < count; i++) {
             SubjectId id = new SubjectId(in.readUTF()), home = new SubjectId(in.readUTF());
+            var origin=ExtractionOriginCodec.read(in);
             var minerals = new HashSet<SubjectId>();
             for (int g = 0, n = count(in, io.farfrontier.palemirror.frontier.v3.model.geology.MineralGeology.MAX_DEPOSITS); g < n; g++)
                 if (!minerals.add(new SubjectId(in.readUTF()))) throw new IllegalArgumentException("duplicate worksite mineral relationship");
             var entrance = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));
-            BlockPosition container = FrontierWorldStateCodec.readPosition(in);
+            var socket = in.readBoolean() ? java.util.Optional.of(new ExtractionLayout.StorageSocket(FrontierWorldStateCodec.readPosition(in)))
+                    : java.util.Optional.<ExtractionLayout.StorageSocket>empty();
             var port = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in));
             var surfaces = new ArrayList<SurfaceAnchor>();
             for (int s = 0, n = count(in, ExtractionLayout.MAX_CELLS * 4); s < n; s++)
@@ -103,7 +107,7 @@ final class ExtractionSiteStateCodec {
                 var state = new ExtractionDeposit.CellState(cellRevision, disposition, block, operation);
                 if (states.putIfAbsent(cellId, state) != null) throw new IllegalArgumentException("duplicate extraction cell state");
             }
-            var site = new ExtractionSite(id, home, new ExtractionLayout(cells, fixed, surfaces, entrance, container, port, infrastructureIds, natural, terrainIds), minerals);
+            var site = new ExtractionSite(id, home, new ExtractionLayout(cells, fixed, surfaces, entrance, socket, port, infrastructureIds, natural, terrainIds), minerals, origin);
             var geometry = new LinkedHashMap<BlockPosition, ExtractionDeposit.GeometryState>();
             for (int g = 0, n = count(in, ExtractionLayout.MAX_CELLS * 4); g < n; g++) {
                 var position = FrontierWorldStateCodec.readPosition(in);

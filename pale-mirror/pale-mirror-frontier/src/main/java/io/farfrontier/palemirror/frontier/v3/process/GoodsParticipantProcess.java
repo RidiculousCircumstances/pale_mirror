@@ -86,7 +86,7 @@ public final class GoodsParticipantProcess {
             var publication = advice.publication().orElseThrow();
             events.add(new ProposedEvent(participant.party().id(), new SettlementEconomicPlanPublished(publication)));
             state = SettlementEconomicPublication.apply(state, participant.party().id(), publication, now);
-            if (publication.cultivation().isPresent()) events.add(new ProposedEvent(participant.party().id(),
+            if (!publication.cultivations().isEmpty()) events.add(new ProposedEvent(participant.party().id(),
                     new ScheduleEffect.ReconsiderationRequested(CultivationProcessModule.next(participant.party().id(), Math.addExact(now, 1)))));
         }
         // Retire only obligations already terminal in this transaction's pre-state.

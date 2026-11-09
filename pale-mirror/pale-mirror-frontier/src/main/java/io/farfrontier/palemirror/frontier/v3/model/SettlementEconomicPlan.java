@@ -10,12 +10,22 @@ import java.util.*;
 public record SettlementEconomicPlan(long revision, long inputRevision, long atTick, long reviewAtTick,
         SupplyPlanner.Plan domestic, SupplyPlanner.Plan complete, Map<String, Long> productionCeilings,
         Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, Long> peerVersions,
-        Map<String, Set<String>> affectedProducts, Optional<CultivationEconomicIntent> cultivation,
+        Map<String, Set<String>> affectedProducts, Map<ResourceSiteKind,CultivationEconomicIntent> cultivations,
         Map<String, io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Need> needs,
         List<ConditionalProductionQuote> conditionalQuotes) {
     public static final int MAX_CONDITIONAL_QUOTES = 4096;
+    /** Historical single-crop producer declares wheat explicitly; current producers use the keyed tuple. */
+    public SettlementEconomicPlan(long revision,long inputRevision,long atTick,long reviewAtTick,
+            SupplyPlanner.Plan domestic,SupplyPlanner.Plan complete,Map<String,Long> productionCeilings,
+            Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId,Long> peerVersions,Map<String,Set<String>> affectedProducts,
+            Optional<CultivationEconomicIntent> cultivation,
+            Map<String,io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Need> needs,List<ConditionalProductionQuote> conditionalQuotes) {
+        this(revision,inputRevision,atTick,reviewAtTick,domestic,complete,productionCeilings,peerVersions,affectedProducts,
+                cultivation.map(value -> Map.of(ResourceSiteKind.WHEAT_FIELD,value)).orElseGet(Map::of),needs,conditionalQuotes);
+    }
+    public Optional<CultivationEconomicIntent> cultivation() { return Optional.ofNullable(cultivations.get(ResourceSiteKind.WHEAT_FIELD)); }
     public SettlementEconomicPlan {
-        cultivation = Objects.requireNonNull(cultivation); needs = Map.copyOf(needs); conditionalQuotes = List.copyOf(conditionalQuotes);
+        cultivations = Map.copyOf(cultivations); needs = Map.copyOf(needs); conditionalQuotes = List.copyOf(conditionalQuotes);
         Objects.requireNonNull(domestic); Objects.requireNonNull(complete);
         productionCeilings = Map.copyOf(productionCeilings); peerVersions = Map.copyOf(peerVersions);
         affectedProducts = affectedProducts.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
@@ -30,6 +40,7 @@ public record SettlementEconomicPlan(long revision, long inputRevision, long atT
                 || productionCeilings.values().stream().anyMatch(value -> value < 0)
                 || peerVersions.size() > GoodsParticipantState.MAX_PARTICIPANTS
                 || peerVersions.values().stream().anyMatch(value -> value < 0)
+                || cultivations.size() > 32 || cultivations.keySet().stream().anyMatch(crop -> !complete.demands().containsKey(crop.resourceKind()))
                 || conditionalQuotes.size() > MAX_CONDITIONAL_QUOTES
                 || conditionalQuotes.stream().map(ConditionalProductionQuote::key).distinct().count() != conditionalQuotes.size()
                 || conditionalQuotes.stream().anyMatch(quote -> quote.sourcePlanRevision() != revision
@@ -47,7 +58,7 @@ public record SettlementEconomicPlan(long revision, long inputRevision, long atT
                 q.quantity(), q.goodsUnitPrice(), q.resourceFreight(), q.cashFreight(), q.fulfillment(), q.capacityWindowTicks(),
                 q.deliveryTicks(), next, q.sourcePlanRevision(), q.assessedAtTick(), q.expiresAtTick())).toList();
         return new SettlementEconomicPlan(revision, next, atTick, reviewAtTick, domestic, complete, productionCeilings,
-                peerVersions, affectedProducts, cultivation, needs, quotes);
+                peerVersions, affectedProducts, cultivations, needs, quotes);
     }
 
 }

@@ -46,9 +46,18 @@ public final class ExtractionWorkPolicy {
     }
     public static boolean finished(FrontierWorldState state, ExtractionWork job, long atTick) {
         var deposit = state.extractionSites().deposits().get(job.siteId());
-        return !requested(state, job, atTick) || !remaining(deposit)
-                || deposit.site().layout().cells().stream().noneMatch(cell ->
-                    deposit.cells().get(cell.id()).disposition() == ExtractionDeposit.Disposition.PRESENT && supportsTool(state, cell, job));
+        if(!requested(state,job,atTick) || !remaining(deposit) || deposit.site().layout().cells().stream().noneMatch(cell->
+                deposit.cells().get(cell.id()).disposition()==ExtractionDeposit.Disposition.PRESENT && supportsTool(state,cell,job)))return true;
+        // Future soil behind rock cannot retain every shovel worker and prevent a pick from entering the shared pool.
+        // Existing peer reservations remain temporary waits; only an unclaimed executable front calls for another tool.
+        return job.phase()==ExtractionWork.Phase.SELECT_SOURCE && ExtractionWorkAuthority.carried(state,job)==0
+                && blockedByDifferentTool(deposit,ExtractionStockDemand.requiredCells(state,deposit,Optional.of(job.id()),atTick),
+                    state.extractionSites().reservedCells(job.siteId()),cell->supportsTool(state,cell,job));
+    }
+    static boolean blockedByDifferentTool(ExtractionDeposit deposit,Set<Long> required,Set<Long> reserved,
+            java.util.function.Predicate<ExtractionLayout.Cell> supports) {
+        var front=deposit.available(reserved).stream().filter(cell->required.contains(cell.id())).toList();
+        return !front.isEmpty() && front.stream().noneMatch(supports);
     }
     public static boolean supportsTool(FrontierWorldState state, ExtractionLayout.Cell cell, ExtractionWork job) {
         return cell.definition().coldOutput().size() == 1

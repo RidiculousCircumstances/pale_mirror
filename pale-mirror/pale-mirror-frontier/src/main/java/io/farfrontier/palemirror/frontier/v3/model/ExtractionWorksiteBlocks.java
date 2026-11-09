@@ -41,7 +41,7 @@ public final class ExtractionWorksiteBlocks {
         var site = deposit.site(); var layout = site.layout();
         var fixed = layout.fixedBlocks().get(position);
         if (fixed != null) {
-            boolean socket = position.equals(layout.container());
+            boolean socket = layout.storageSocket().filter(value -> position.equals(value.position())).isPresent();
             return Optional.of(new WorksiteBlock(new WorksiteBlock.Key(CellMutationKey.OwnerFamily.EXTRACTIVE_SITE, site.id(),
                     socket ? WorksiteBlock.Role.CONTAINER_SOCKET : WorksiteBlock.Role.INFRASTRUCTURE,
                     layout.infrastructureIds().get(position)), position, 1,

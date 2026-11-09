@@ -9,7 +9,8 @@ import java.util.*;
 final class ExtractionWorkProcessModule implements FrontierWorldProcessModule {
     static final Set<String> COMMANDS = Set.of("frontier.extraction_geology_invalidated.v2", "frontier.extraction_geometry_changed", "frontier.extraction_source_changed", "frontier.extraction_source_boundary", "frontier.extraction_hot_prepared",
             "frontier.extraction_hot_observed", "frontier.extraction_hot_cancelled", "frontier.extraction_hand_custody_observed", "frontier.extraction_retired_effect_observed", "frontier.extraction_death_settled");
-    static final Set<String> TYPES = Set.of("frontier.extraction_geology_invalidated.v2", "frontier.extraction_area_extended.v3", "frontier.extraction_frontier_opened", "frontier.extraction_work_started", "frontier.extraction_work_progressed",
+    static final Set<String> TYPES = Set.of("frontier.native_extraction_site_opened.v1", "frontier.extraction_geology_invalidated.v2", "frontier.extraction_area_extended.v3", "frontier.extraction_frontier_opened",
+            "frontier.extraction_work_started", "frontier.extraction_work_progressed",
             "frontier.extraction_geometry_changed", "frontier.extraction_source_changed", "frontier.extraction_source_boundary", "frontier.extraction_hot_prepared",
             "frontier.extraction_hot_observed", "frontier.extraction_hot_cancelled", "frontier.extraction_hand_custody_observed", "frontier.extraction_retired_effect_observed", "frontier.extraction_death_settled");
     static final DeterministicProcessDescriptor DESCRIPTOR = new DeterministicProcessDescriptor("extraction",
@@ -18,12 +19,15 @@ final class ExtractionWorkProcessModule implements FrontierWorldProcessModule {
                     "frontier.ambient_lease_transition", "frontier.reference_mutation_closed", "kernel.reconsideration_requested", "kernel.schedule_rescheduled",
                     "kernel.schedule_cancelled").stream()).collect(java.util.stream.Collectors.toUnmodifiableSet()), TYPES);
     @Override public List<ScheduledAction> initialSchedules(FrontierBootstrap bootstrap) {
+        if (bootstrap.ruleset().extraction().nativeSources().isPresent()) return bootstrap.settlements().stream()
+                .map(Settlement::id).sorted().map(home -> ExtractionContinuation.review(home,bootstrap.ruleset().extraction().reviewTicks())).toList();
         return GrayboxQuarryPlan.initial(bootstrap).deposits().values().stream()
                 .map(deposit -> deposit.site().settlementId()).distinct().sorted()
                 .map(home -> ExtractionContinuation.review(home, bootstrap.ruleset().extraction().reviewTicks())).toList();
     }
     @Override public FrontierWorldState reduce(FrontierWorldState state, FrontierEvent event) {
         return switch (event.payload()) {
+            case NativeExtractionSiteOpened opened -> NativeExtractionAdmission.apply(state,event.subject(),opened,event.instant().ticks());
             case ExtractionGeologyInvalidated invalidated -> invalidated.apply(state, event.subject());
             case ExtractionAreaExtended extended -> ExtractionAreaPlanning.apply(state, event.subject(), extended, event.revision().value());
             case ExtractionFrontierOpened opened -> ExtractionDevelopment.apply(state, event.subject(), opened, event.instant().ticks());

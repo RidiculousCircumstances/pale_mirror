@@ -11,7 +11,10 @@ public final class ExtractionLayout {
     private final Map<BlockPosition, BlockExtraction.Block> fixedBlocks;
     private final List<SurfaceAnchor> accessSurfaces;
     private final SurfaceAnchor entrance;
-    private final BlockPosition container;
+    public record StorageSocket(BlockPosition position) {
+        public StorageSocket { Objects.requireNonNull(position); }
+    }
+    private final Optional<StorageSocket> storageSocket;
     private final SurfaceAnchor storagePort;
     private final Map<BlockPosition, Long> infrastructureIds;
     /** Natural substrate/volume declarations, not protected infrastructure or another depletion ledger. */
@@ -69,12 +72,25 @@ public final class ExtractionLayout {
                             Map<BlockPosition, Long> infrastructureIds,
                             Map<BlockPosition, BlockExtraction.Block> terrainSupports,
                             Map<BlockPosition, Long> terrainIds) {
+        this(cells, fixedBlocks, accessSurfaces, entrance, Optional.of(new StorageSocket(container)), storagePort,
+                infrastructureIds, terrainSupports, terrainIds);
+    }
+    /** A surveyed face uses independently selected storage and declares no fabricated site infrastructure. */
+    public static ExtractionLayout surveyed(List<Cell> cells, List<SurfaceAnchor> surfaces, SurfaceAnchor entrance,
+            Map<BlockPosition, BlockExtraction.Block> knownTerrain) {
+        return new ExtractionLayout(cells, Map.of(), surfaces, entrance, Optional.empty(), entrance,
+                Map.of(), knownTerrain, initialInfrastructureIds(knownTerrain));
+    }
+    public ExtractionLayout(List<Cell> cells, Map<BlockPosition, BlockExtraction.Block> fixedBlocks,
+            List<SurfaceAnchor> accessSurfaces, SurfaceAnchor entrance, Optional<StorageSocket> storageSocket,
+            SurfaceAnchor storagePort, Map<BlockPosition, Long> infrastructureIds,
+            Map<BlockPosition, BlockExtraction.Block> terrainSupports, Map<BlockPosition, Long> terrainIds) {
         cells = List.copyOf(cells); fixedBlocks = Map.copyOf(fixedBlocks);
         infrastructureIds = Map.copyOf(infrastructureIds);
         terrainSupports = terrainCopy(terrainSupports);
         terrainIds = terrainCopy(terrainIds);
         accessSurfaces = List.copyOf(accessSurfaces);
-        Objects.requireNonNull(entrance); Objects.requireNonNull(container); Objects.requireNonNull(storagePort);
+        Objects.requireNonNull(entrance); Objects.requireNonNull(storageSocket); Objects.requireNonNull(storagePort);
         if (!infrastructureIds.keySet().equals(fixedBlocks.keySet())
                 || infrastructureIds.values().stream().distinct().count() != infrastructureIds.size()
                 || infrastructureIds.values().stream().anyMatch(id -> id < 1))
@@ -100,7 +116,7 @@ public final class ExtractionLayout {
         var surfaces = Set.copyOf(accessSurfaces);
         if (cells.stream().anyMatch(cell -> !ids.containsAll(cell.prerequisites())
                     || protectedBlocks.containsKey(cell.source()))
-                || sources.contains(container) || !fixedBlocks.containsKey(container)
+                || storageSocket.filter(socket -> sources.contains(socket.position()) || !protectedBlocks.containsKey(socket.position())).isPresent()
                 || !surfaces.contains(entrance) || !surfaces.contains(storagePort)
                 || cells.stream().anyMatch(cell -> !surfaces.contains(cell.workstation()))
                 || accessSurfaces.stream().anyMatch(surface -> !protectedBlocks.containsKey(surface.support())
@@ -124,7 +140,7 @@ public final class ExtractionLayout {
             }
         }
         this.cells = cells; this.fixedBlocks = fixedBlocks; this.accessSurfaces = accessSurfaces;
-        this.entrance = entrance; this.container = container; this.storagePort = storagePort;
+        this.entrance = entrance; this.storageSocket = storageSocket; this.storagePort = storagePort;
         this.infrastructureIds = infrastructureIds;
         this.terrainSupports = terrainSupports;
         this.terrainIds = terrainIds;
@@ -161,7 +177,9 @@ public final class ExtractionLayout {
     public Map<BlockPosition, BlockExtraction.Block> fixedBlocks() { return fixedBlocks; }
     public List<SurfaceAnchor> accessSurfaces() { return accessSurfaces; }
     public SurfaceAnchor entrance() { return entrance; }
-    public BlockPosition container() { return container; }
+    public Optional<StorageSocket> storageSocket() { return storageSocket; }
+    /** Historical authored bootstrap only. Runtime storage selection is independent. */
+    public BlockPosition container() { return storageSocket.orElseThrow(() -> new IllegalStateException("site has no authored storage socket")).position(); }
     public SurfaceAnchor storagePort() { return storagePort; }
     public Map<BlockPosition, Long> infrastructureIds() { return infrastructureIds; }
     public Map<BlockPosition, BlockExtraction.Block> terrainSupports() { return terrainSupports; }
@@ -169,16 +187,16 @@ public final class ExtractionLayout {
     @Override public boolean equals(Object other) {
         return this == other || other instanceof ExtractionLayout layout && cells.equals(layout.cells)
                 && fixedBlocks.equals(layout.fixedBlocks) && accessSurfaces.equals(layout.accessSurfaces)
-                && entrance.equals(layout.entrance) && container.equals(layout.container)
+                && entrance.equals(layout.entrance) && storageSocket.equals(layout.storageSocket)
                 && storagePort.equals(layout.storagePort) && infrastructureIds.equals(layout.infrastructureIds)
                 && terrainSupports.equals(layout.terrainSupports) && terrainIds.equals(layout.terrainIds);
     }
     @Override public int hashCode() {
-        return Objects.hash(cells, fixedBlocks, accessSurfaces, entrance, container, storagePort, infrastructureIds, terrainSupports, terrainIds);
+        return Objects.hash(cells, fixedBlocks, accessSurfaces, entrance, storageSocket, storagePort, infrastructureIds, terrainSupports, terrainIds);
     }
     /** Append-only declaration admission: no old source, station, infrastructure or port may change. */
     public void requireExtensionOf(ExtractionLayout prior) {
-        if (!entrance.equals(prior.entrance()) || !container.equals(prior.container()) || !storagePort.equals(prior.storagePort())
+        if (!entrance.equals(prior.entrance()) || !storageSocket.equals(prior.storageSocket()) || !storagePort.equals(prior.storagePort())
                 || cells.size() <= prior.cells().size() || !cells.subList(0, prior.cells().size()).equals(prior.cells())
                 || !accessSurfaces.containsAll(prior.accessSurfaces())
                 || !retains(fixedBlocks, prior.fixedBlocks())

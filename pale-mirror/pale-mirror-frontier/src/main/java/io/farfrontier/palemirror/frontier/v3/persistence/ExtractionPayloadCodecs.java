@@ -9,7 +9,20 @@ import java.util.List;
 final class ExtractionPayloadCodecs {
     private ExtractionPayloadCodecs() { }
     static PayloadCodecs create() {
-        return new PayloadCodecs(List.of(codec("frontier.extraction_geology_invalidated.v2", (out, payload) -> {
+        return new PayloadCodecs(List.of(codec("frontier.native_extraction_site_opened.v1", (out,payload) -> {
+            var value=(NativeExtractionSiteOpened)payload;
+            out.writeByte(value.operation().wireTag());out.writeLong(value.expectedSiteRevision());out.writeUTF(value.siteId().value());out.writeUTF(value.home().value());ExtractionOriginCodec.write(out,value.origin());
+            out.writeLong(value.landRevision());out.writeUTF(value.planSha256());out.writeInt(value.areas().size());
+            for(var area:value.areas().stream().sorted().toList())out.writeUTF(area.value());
+            out.writeUTF(value.departureFacility().value());FrontierWorldStateCodec.writePosition(out,value.departure().support());PedestrianAccessReceiptCodec.write(out,value.access());
+        },in -> {
+            var operation=NativeExtractionSiteOpened.Operation.require(in.readUnsignedByte());long predecessor=in.readLong();
+            var site=new SubjectId(in.readUTF());var home=new SubjectId(in.readUTF());var origin=ExtractionOriginCodec.read(in);
+            if(!(origin instanceof io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionOrigin.Surveyed surveyed))throw new IllegalArgumentException("native event requires surveyed origin");
+            long revision=in.readLong();String planSha=in.readUTF();int count=in.readInt();if(count<1 || count>16)throw new IllegalArgumentException("unbounded native mine land selection");
+            var areas=new java.util.HashSet<SubjectId>();for(int i=0;i<count;i++)if(!areas.add(new SubjectId(in.readUTF())))throw new IllegalArgumentException("duplicate native mine area");
+            return new NativeExtractionSiteOpened(operation,predecessor,site,home,surveyed,revision,planSha,areas,new SubjectId(in.readUTF()),new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),PedestrianAccessReceiptCodec.read(in));
+        }),codec("frontier.extraction_geology_invalidated.v2", (out, payload) -> {
             var value = (ExtractionGeologyInvalidated) payload;
             out.writeInt(value.observations().size());
             for (var observation : value.observations()) {

@@ -35,7 +35,10 @@ final class FrontierStateSchema {
     // Complete bounded surveyed 3D genesis terrain; missing columns remain unknown.
     // Exact native surface climate is tied to retained surveyed ground.
     // Initial terrain carries an explicit, hashed vegetation site-preparation permission.
-    static final int VERSION = 355;
+    // Extraction fronts may have no authored storage socket; native sources use existing independent endpoints.
+    // Native source provenance, selected cut proof and optional mining storage are explicit.
+    // Accepted crop intentions are keyed; the last bounded review retains its exact crop.
+    static final int VERSION = 356;
     private static final int MAGIC = 0x4656334D;
     private FrontierStateSchema() { }
     static void write(DataOutputStream output) throws IOException {

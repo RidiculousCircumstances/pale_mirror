@@ -26,6 +26,14 @@ final class ExtractionWorkProcess {
             try { projected = ExtractionDevelopmentContinuation.append(projected, deposit.site().id(), events, now); }
             catch (KnownPedestrianNavigation.RouteUnavailable pending) { developing.add(deposit.site().id()); }
         }
+        try {
+            var opening = NativeExtractionAdmission.proposal(projected, home, now);
+            if (opening.isPresent()) {
+                var admitted=opening.orElseThrow();
+                projected=NativeExtractionAdmission.apply(projected,admitted.siteId(),admitted,now);
+                events.add(new ProposedEvent(admitted.siteId(),admitted));
+            }
+        } catch (KnownPedestrianNavigation.RouteUnavailable pending) { /* Existing route owner retains this bounded admission. */ }
         var provider = new SettlementExtractionAdmission(developing);
         for (var resident : ResidentWorkComposition.SELECTION.eligible(projected, home, ResidentWorkKind.EXTRACTION, HumanCapability.EXTRACTION, now)) {
             Optional<ResidentWorkOffer<ExtractionWorkStarted>> offer;

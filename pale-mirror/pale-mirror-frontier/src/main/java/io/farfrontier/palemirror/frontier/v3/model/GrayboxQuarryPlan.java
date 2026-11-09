@@ -81,7 +81,7 @@ public final class GrayboxQuarryPlan {
                             .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
                     SubjectId id = new SubjectId("extraction:quarry-" + identity);
                     var mineral = mineral(anchor, facing, siteRules, producerIndex, new SubjectId("deposit:mineral-" + identity));
-                    selected = new ExtractionSite(id, home.id(), layout, mineral.map(value -> Set.of(value.id())).orElse(Set.of()));
+                    selected = new ExtractionSite(id, home.id(), layout, mineral.map(value -> Set.of(value.id())).orElse(Set.of()), new ExtractionOrigin.Authored());
                     mineral.ifPresent(value -> {
                         minerals.put(value.id(), value);
                         surveys.computeIfAbsent(home.id(), ignored -> new LinkedHashMap<>()).put(value.id(), value.revision());

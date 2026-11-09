@@ -34,8 +34,9 @@ public final class ExtractionWorksiteView {
                 changedRegions(prior.infrastructureIds(), layout.infrastructureIds(), changed);
                 changedRegions(prior.terrainIds(), layout.terrainIds(), changed);
                 changedRegions(prior.cellsByPosition(), layout.cellsByPosition(), changed);
-                if (!prior.container().equals(layout.container())) {
-                    changed.add(Region.at(prior.container())); changed.add(Region.at(layout.container()));
+                if (!prior.storageSocket().equals(layout.storageSocket())) {
+                    prior.storageSocket().ifPresent(socket -> changed.add(Region.at(socket.position())));
+                    layout.storageSocket().ifPresent(socket -> changed.add(Region.at(socket.position())));
                 }
             }
             if (old.cells() != deposit.cells()) {

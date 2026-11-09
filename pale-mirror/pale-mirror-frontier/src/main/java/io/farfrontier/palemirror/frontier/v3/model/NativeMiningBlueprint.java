@@ -1,0 +1,144 @@
+package io.farfrontier.palemirror.frontier.v3.model;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import java.util.*;
+
+/** A finite surveyed ramp and work face. Planned removals are dependencies, never observed effects or stock. */
+public final class NativeMiningBlueprint {
+    public record Plan(ExtractionLayout layout, Set<SubjectId> areas) {
+        public Plan { Objects.requireNonNull(layout); areas = Set.copyOf(areas); }
+    }
+    private NativeMiningBlueprint() { }
+    public static Optional<Plan> compile(FrontierWorldState state, SubjectId home, NativeMineralTarget target) {
+        var policy = state.bootstrap().ruleset().extraction().nativeSources().orElseThrow();
+        var survey = state.bootstrap().terrain().surveyedTerrain().orElseThrow();
+        var material = policy.materials().stream().filter(value -> value.id().equals(target.materialId())).findFirst().orElseThrow();
+        var area = state.siteUses().areas().get(target.areaId());
+        if (area == null || area.kind() != SiteUseState.Kind.EXTRACTION || !area.extent().contains(target.source())
+                || !state.siteUses().available(area.id(), area.kind(), home)) return Optional.empty();
+        var origin = state.bootstrap().settlements().stream().filter(value -> value.id().equals(home)).findFirst().orElseThrow();
+        if (Math.abs((long)target.source().x()-origin.anchor().x()) > policy.prospectRadius()
+                || Math.abs((long)target.source().z()-origin.anchor().z()) > policy.prospectRadius()) return Optional.empty();
+        long dx = (long)target.entrance().x()-target.source().x(), dz = (long)target.entrance().z()-target.source().z();
+        long distance = dx*target.outward().x()+dz*target.outward().z();
+        if (distance < 1 || distance > policy.cellsPerAdmission() || dx != distance*target.outward().x()
+                || dz != distance*target.outward().z()) return Optional.empty();
+        // Every new walking column descends by one block from the retained actual entrance.
+        if (target.entrance().y()-(distance-1) != target.source().y()-1) return Optional.empty();
+        var ground = new DevelopmentGroundKnowledge(state);
+        var declared = new LinkedHashMap<BlockPosition,BlockExtraction.Block>();
+        var after = new HashMap<BlockPosition,NavigationBlockState>();
+        var areas = new HashSet<SubjectId>();
+        var cells = new ArrayList<ExtractionLayout.Cell>(); var access = new ArrayList<SurfaceAnchor>();
+        var sourceFacts = new HashSet<BlockPosition>();
+        java.util.function.Function<BlockPosition,Optional<NavigationBlockState>> current = point -> {
+            if (after.containsKey(point)) return Optional.of(after.get(point));
+            return ground.at(point).filter(value -> value.permission() == KnownBlockGeometry.Sample.Permission.PUBLIC)
+                    .map(KnownBlockGeometry.Sample::block);
+        };
+        if (!contact(state, current, target.entrance())) return Optional.empty();
+        if (!admitArea(state, home, target.entrance().support(), areas)) return Optional.empty();
+        access.add(target.entrance());
+        if (!retain(ground, target.entrance().support(), declared)) return Optional.empty();
+        SurfaceAnchor previous = target.entrance(); Set<Long> dependencies = Set.of();
+        for (int step = (int)distance-1; step >= 1; step--) {
+            var floor = new SurfaceAnchor(new BlockPosition(target.source().x()+target.outward().x()*step,
+                    target.source().y()+step-2, target.source().z()+target.outward().z()*step));
+            if (!admitArea(state, home, floor.support(), areas) || !retain(ground, floor.support(), declared)) return Optional.empty();
+            var row = new HashSet<Long>(dependencies);var cleared=new HashSet<Long>();
+            for (int height : List.of(2,1)) {
+                var point = floor.support().offset(0,height,0); var known = current.apply(point);
+                if (known.isEmpty()) return Optional.empty();
+                if (known.orElseThrow().kind().equals("minecraft:air") || known.orElseThrow().kind().equals("minecraft:cave_air")) continue;
+                var definition = state.bootstrap().ruleset().extraction().definitionFor(
+                        new BlockExtraction.Block(known.orElseThrow().kind(), known.orElseThrow().properties()));
+                if (definition.isEmpty() || !admitArea(state, home, point, areas) || !sourceFacts.add(point)) return Optional.empty();
+                long id = cells.size()+1L;
+                cells.add(new ExtractionLayout.Cell(id, point, previous, definition.orElseThrow(), row));
+                after.put(point,new NavigationBlockState(definition.orElseThrow().after().kind(),definition.orElseThrow().after().properties()));
+                row.add(id);cleared.add(id);
+            }
+            if (!contact(state,current,floor)) return Optional.empty();
+            access.add(floor); previous = floor; dependencies = cleared.isEmpty()?dependencies:Set.copyOf(cleared);
+        }
+        var observed = ground.at(target.source()).filter(value -> value.permission() == KnownBlockGeometry.Sample.Permission.PUBLIC)
+                .map(KnownBlockGeometry.Sample::block);
+        if (observed.isEmpty() || !material.before().equals(new BlockExtraction.Block(observed.orElseThrow().kind(),observed.orElseThrow().properties()))
+                || sourceFacts.contains(target.source())) return Optional.empty();
+        if (!admitArea(state,home,target.source(),areas)) return Optional.empty();
+        var head=target.source().offset(0,1,0);var headBlock=current.apply(head);
+        if(headBlock.isEmpty())return Optional.empty();
+        if(!headBlock.orElseThrow().kind().equals("minecraft:air") && !headBlock.orElseThrow().kind().equals("minecraft:cave_air")) {
+            var header=state.bootstrap().ruleset().extraction().definitionFor(new BlockExtraction.Block(headBlock.orElseThrow().kind(),headBlock.orElseThrow().properties()));
+            if(header.isEmpty() || !admitArea(state,home,head,areas) || !sourceFacts.add(head))return Optional.empty();
+            long id=cells.size()+1L;cells.add(new ExtractionLayout.Cell(id,head,previous,header.orElseThrow(),dependencies));
+            var needed=new HashSet<>(dependencies);needed.add(id);dependencies=Set.copyOf(needed);
+            after.put(head,new NavigationBlockState(header.orElseThrow().after().kind(),header.orElseThrow().after().properties()));
+        }
+        cells.add(new ExtractionLayout.Cell(cells.size()+1L,target.source(),previous,material,dependencies));
+        after.put(target.source(),new NavigationBlockState(material.after().kind(),material.after().properties()));
+        var faceFloor=new SurfaceAnchor(target.source().offset(0,-1,0));
+        if(!admitArea(state,home,faceFloor.support(),areas) || !retain(ground,faceFloor.support(),declared) || !contact(state,current,faceFloor))return Optional.empty();
+        access.add(faceFloor);
+        if (cells.size() > policy.cellsPerAdmission()) return Optional.empty();
+        // Clearance comes from the exact survey and retained removal graph. No AIR substrate is fabricated or projected.
+        declared.keySet().removeAll(sourceFacts); declared.remove(target.source());
+        return Optional.of(new Plan(ExtractionLayout.surveyed(cells,access,target.entrance(),declared),areas));
+    }
+    /** Stable selection proof. The reducer rejects changed clearing/substrate facts instead of accepting another cut. */
+    public static String signature(Plan plan) {
+        try {
+            var bytes=new java.io.ByteArrayOutputStream();var out=new java.io.DataOutputStream(bytes);
+            out.writeUTF("native-cut-v1");out.writeInt(plan.layout().cells().size());
+            for(var cell:plan.layout().cells()) {
+                out.writeLong(cell.id());position(out,cell.source());position(out,cell.workstation().support());out.writeUTF(cell.definition().id());
+                out.writeInt(cell.prerequisites().size());for(long id:cell.prerequisites().stream().sorted().toList())out.writeLong(id);
+            }
+            out.writeInt(plan.layout().terrainSupports().size());
+            for(var entry:plan.layout().terrainSupports().entrySet().stream().sorted(Comparator.comparingLong(value->plan.layout().terrainIds().get(value.getKey()))).toList()) {
+                out.writeLong(plan.layout().terrainIds().get(entry.getKey()));position(out,entry.getKey());out.writeUTF(entry.getValue().kind());
+                out.writeInt(entry.getValue().properties().size());for(var property:new TreeMap<>(entry.getValue().properties()).entrySet()) {out.writeUTF(property.getKey());out.writeUTF(property.getValue());}
+            }
+            out.writeInt(plan.layout().accessSurfaces().size());for(var surface:plan.layout().accessSurfaces())position(out,surface.support());
+            position(out,plan.layout().entrance().support());out.writeInt(plan.areas().size());for(var area:plan.areas().stream().sorted().toList())out.writeUTF(area.value());
+            out.flush();return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes.toByteArray()));
+        } catch(java.io.IOException|java.security.NoSuchAlgorithmException impossible) {throw new IllegalStateException(impossible);}
+    }
+    private static void position(java.io.DataOutputStream out,BlockPosition point)throws java.io.IOException {out.writeInt(point.x());out.writeInt(point.y());out.writeInt(point.z());}
+    /** Append another selected surveyed face, retaining every old source identity and depletion record. */
+    public static ExtractionLayout append(ExtractionLayout prior,ExtractionLayout addition) {
+        if(!prior.fixedBlocks().isEmpty() || !addition.fixedBlocks().isEmpty() || prior.storageSocket().isPresent() || addition.storageSocket().isPresent())
+            throw new IllegalArgumentException("native face append cannot change authored infrastructure");
+        long offset=prior.cells().stream().mapToLong(ExtractionLayout.Cell::id).max().orElse(0);
+        var cells=new ArrayList<>(prior.cells());
+        for(var cell:addition.cells())cells.add(new ExtractionLayout.Cell(Math.addExact(offset,cell.id()),cell.source(),cell.workstation(),cell.definition(),
+                cell.prerequisites().stream().map(id->Math.addExact(offset,id)).collect(java.util.stream.Collectors.toSet())));
+        var terrain=new LinkedHashMap<>(prior.terrainSupports());var ids=new LinkedHashMap<>(prior.terrainIds());
+        long terrainId=ids.values().stream().mapToLong(Long::longValue).max().orElse(0);
+        for(var entry:addition.terrainSupports().entrySet().stream().sorted(Comparator.comparingLong(value->addition.terrainIds().get(value.getKey()))).toList()) {
+            var old=terrain.putIfAbsent(entry.getKey(),entry.getValue());
+            if(old!=null && !old.equals(entry.getValue()))throw new IllegalArgumentException("native face contradicts retained terrain");
+            if(old==null)ids.put(entry.getKey(),++terrainId);
+        }
+        var surfaces=new LinkedHashSet<>(prior.accessSurfaces());surfaces.addAll(addition.accessSurfaces());
+        return new ExtractionLayout(cells,prior.fixedBlocks(),List.copyOf(surfaces),prior.entrance(),prior.storageSocket(),prior.storagePort(),
+                prior.infrastructureIds(),terrain,ids);
+    }
+    private static boolean contact(FrontierWorldState state,
+            java.util.function.Function<BlockPosition,Optional<NavigationBlockState>> blocks, SurfaceAnchor surface) {
+        return KnownBlockCollision.referenceContact(state.navigationGeometry(),blocks,surface,UnitNavigationProfile.VILLAGER);
+    }
+    private static boolean retain(DevelopmentGroundKnowledge ground,BlockPosition position,Map<BlockPosition,BlockExtraction.Block> result) {
+        var sample = ground.at(position).filter(value -> value.permission() == KnownBlockGeometry.Sample.Permission.PUBLIC);
+        if (sample.isEmpty()) return false;
+        var block = sample.orElseThrow().block();result.put(position,new BlockExtraction.Block(block.kind(),block.properties()));return true;
+    }
+    private static boolean admitArea(FrontierWorldState state,SubjectId home,BlockPosition position,Set<SubjectId> areas) {
+        var area=state.siteUses().candidate(home,SiteUseState.Kind.EXTRACTION,position);
+        if(area.isEmpty())return false;areas.add(area.orElseThrow().id());return true;
+    }
+}

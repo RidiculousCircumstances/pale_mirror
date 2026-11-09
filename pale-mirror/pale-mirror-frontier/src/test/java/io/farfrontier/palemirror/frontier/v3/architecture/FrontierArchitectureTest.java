@@ -43,7 +43,7 @@ final class FrontierArchitectureTest {
             .should().callMethodWhere(new com.tngtech.archunit.base.DescribedPredicate<com.tngtech.archunit.core.domain.JavaMethodCall>(
                     "request economic or cultivation evaluation") {
                 @Override public boolean test(com.tngtech.archunit.core.domain.JavaMethodCall call) {
-                    return java.util.Set.of("SettlementEconomicEvaluation", "CultivationEconomicEvaluation")
+                    return !call.getOriginOwner().equals(call.getTargetOwner()) && java.util.Set.of("SettlementEconomicEvaluation", "CultivationEconomicEvaluation")
                             .contains(call.getTargetOwner().getSimpleName());
                 }
             }).because("the participant process is the sole accepted-plan lifecycle owner");

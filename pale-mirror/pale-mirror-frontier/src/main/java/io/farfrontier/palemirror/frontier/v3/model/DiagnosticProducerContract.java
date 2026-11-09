@@ -85,7 +85,7 @@ public final class DiagnosticProducerContract {
         "frontier.goods_order_withdrawn", "frontier.goods_participant_prices_reviewed", "frontier.goods_trade_collected",
         "frontier.goods_trade_claim_partitioned",
         "frontier.goods_trade_retired",
-        "frontier.extraction_geology_invalidated.v2", "frontier.extraction_area_extended.v3", "frontier.extraction_frontier_opened",
+        "frontier.native_extraction_site_opened.v1", "frontier.extraction_geology_invalidated.v2", "frontier.extraction_area_extended.v3", "frontier.extraction_frontier_opened",
         "frontier.extraction_geometry_changed", "frontier.extraction_source_changed", "frontier.extraction_work_started",
         "frontier.extraction_work_progressed", "frontier.extraction_source_boundary",
         "frontier.extraction_hot_prepared", "frontier.extraction_hot_cancelled", "frontier.extraction_hot_observed", "frontier.extraction_hand_custody_observed",

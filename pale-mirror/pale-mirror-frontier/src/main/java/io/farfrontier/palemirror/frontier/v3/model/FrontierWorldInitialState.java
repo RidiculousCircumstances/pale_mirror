@@ -157,6 +157,28 @@ final class FrontierWorldInitialState {
                         new InventoryCustody.ContainerSlot(depot, slot), definition.pristine()));
             }
         }
+        // Finite pioneer equipment, as in authored mining genesis. No source, stock or worker is granted here.
+        bootstrap.ruleset().extraction().nativeSources().ifPresent(policy -> {
+            for (var home : bootstrap.settlements()) {
+                var depot = containers.get(FrontierWorldState.depotId(home.id()));
+                int ordinal = 0;
+                for (var grant : policy.starterTools()) {
+                    var definition = bootstrap.ruleset().tools().require(grant.itemKind());
+                    for (int count = 0; count < grant.quantity(); count++) {
+                        int slot = 0;
+                        while (slot < depot.slotCount()) {
+                            var address = new InventoryCustody.ContainerSlot(depot.id(), slot);
+                            if (items.values().stream().noneMatch(item -> item.custody().equals(address))) break;
+                            slot++;
+                        }
+                        if (slot == depot.slotCount()) throw new IllegalArgumentException("initial mineral equipment exceeds depot capacity");
+                        var id = new SubjectId("item:bootstrap-native-mineral-" + home.id().value().replace(':', '-') + "-" + ordinal++);
+                        items.put(id, new ExactItemStack(id, home.id(), definition.itemKind(), 1,
+                                new InventoryCustody.ContainerSlot(depot.id(), slot), definition.pristine()));
+                    }
+                }
+            }
+        });
         int stockIndex = 0;
         for (var stock : bootstrap.ruleset().initialSettlementStocks().stream()
                 .sorted(java.util.Comparator.comparing(InitialSettlementStock::canonicalText)).toList()) {

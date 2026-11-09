@@ -101,6 +101,15 @@ final class FrontierV3ExtractionWorksiteOwner implements FrontierV3WorksiteProje
         return ExtractionWorksiteBlocks.current(state.extractionSites().deposits().get(declaration.key().owner()), declaration);
     }
     @Override public Optional<WorksiteBlock> initialSource(ServerLevel level, FrontierWorldState state, WorksiteBlock current) {
+        var site=state.extractionSites().deposits().get(current.key().owner()).site();
+        if(site.origin() instanceof io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionOrigin.Surveyed source) {
+            var survey=state.bootstrap().terrain().surveyedTerrain().orElseThrow();
+            if(level.getSeed()!=state.bootstrap().seed() || source.producer()!=survey.producer()
+                    || !source.worldId().equals(state.bootstrap().worldId()) || !source.terrainSha256().equals(survey.data().sha256()))
+                throw new IllegalArgumentException("native worksite source lost its exact generated world");
+            return survey.cellAt(current.position()).flatMap(cell->cell.observedState()).flatMap(block->
+                    initialGeology(state,current,new BlockExtraction.Block(block.kind(),block.properties())));
+        }
         var position = FrontierV3WorksiteProjection.position(current);
         var baseline = io.farfrontier.palemirror.internal.world.GeneratedGeology.loaded(level, position).orElse(null);
         if (baseline == null || !baseline.blocks().containsKey(position)) return Optional.empty();

@@ -27,7 +27,7 @@ public final class ExtractionAreaPlanning {
     private static Optional<ExtractionAreaExtended> proposal(FrontierWorldState state, SubjectId siteId, boolean requireStaff, long atTick) {
         var deposit = Objects.requireNonNull(state.extractionSites().deposits().get(siteId), "declared excavation site");
         var rules = state.bootstrap().ruleset().extraction(); var layout = deposit.site().layout();
-        if (rules.geology().isEmpty() || rules.developmentBatchCells() < 2 || layout.cells().size() > ExtractionLayout.MAX_CELLS - 2
+        if (rules.geology().isEmpty() && rules.nativeSources().isEmpty() || rules.developmentBatchCells() < 2 || layout.cells().size() > ExtractionLayout.MAX_CELLS - 2
                 || requireStaff && SettlementWorkPolicy.permissions(state, deposit.site().settlementId()).workers(ResidentWorkKind.EXTRACTION).isEmpty()
                 || ExtractionDevelopment.proposal(state, siteId, atTick).isPresent()) return Optional.empty();
         var knowledge = KnownPedestrianRouteKnowledge.forFrontier(state);
@@ -54,7 +54,7 @@ public final class ExtractionAreaPlanning {
             // The generic geometry planner knows neither products nor urgency. The
             // extraction adapter admits the best executable demand band before quota.
             proposed = AdjacentExcavationPlanner.propose(front.stations(), ground,
-                    access::reachable, floor -> !declarationHeld(state, siteId, floor.support()),
+                    access::reachable, floor -> landPermits(state, deposit, floor.support()) && !declarationHeld(state, siteId, floor.support()),
                     block -> rules.definitionFor(block).isPresent(),
                     block -> block.kind().equals("minecraft:air") || rules.definitionFor(block).isPresent(), count,
                     front.selection(), column -> front.executable(column) && column.clearance().stream()
@@ -73,6 +73,13 @@ public final class ExtractionAreaPlanning {
         if (columns.isEmpty()) { access.awaitUnresolved(); return Optional.empty(); }
         return Optional.of(new ExtractionAreaExtended(siteId, deposit.development().revision(), columns,
                 access.receipt(columns.stream().map(AdjacentExcavationPlanner.Column::station).collect(java.util.stream.Collectors.toSet()))));
+    }
+    private static boolean landPermits(FrontierWorldState state, ExtractionDeposit deposit, BlockPosition position) {
+        return switch (deposit.site().origin()) {
+            case ExtractionOrigin.Authored ignored -> true;
+            case ExtractionOrigin.Surveyed ignored -> state.siteUses().permits(new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Operation(
+                    io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.EXTRACTION,deposit.site().id()),deposit.site().settlementId(),position);
+        };
     }
     private static int columnLimit(ExtractionRules rules, ExtractionLayout layout) {
         return Math.min(AdjacentExcavationPlanner.MAX_COLUMNS,
@@ -95,7 +102,7 @@ public final class ExtractionAreaPlanning {
         var prior = state.extractionSites().deposits().get(subject);
         var rules = state.bootstrap().ruleset().extraction();
         if (!subject.equals(event.siteId()) || prior == null || prior.development().revision() != event.expectedRevision()
-                || rules.geology().isEmpty() || rules.developmentBatchCells() < 2
+                || (rules.geology().isEmpty() && rules.nativeSources().isEmpty()) || rules.developmentBatchCells() < 2
                 || SettlementWorkPolicy.permissions(state, prior.site().settlementId()).workers(ResidentWorkKind.EXTRACTION).isEmpty())
             throw new IllegalArgumentException("stale, foreign, protected or unavailable excavation plan");
         var layout = prior.site().layout(); var knowledge = KnownPedestrianRouteKnowledge.forFrontier(state);
@@ -104,7 +111,7 @@ public final class ExtractionAreaPlanning {
             throw new IllegalArgumentException("selected excavation exceeds its actual source-cell budget");
         var front = new ExtractionAvailableFront(state, prior);
         AdjacentExcavationPlanner.requireSelection(front.stations(), event.columns(), ExtractionGroundKnowledge.forSite(state, prior),
-                floor -> !declarationHeld(state, subject, floor.support()), block -> rules.definitionFor(block).isPresent(),
+                floor -> landPermits(state, prior, floor.support()) && !declarationHeld(state, subject, floor.support()), block -> rules.definitionFor(block).isPresent(),
                 block -> block.kind().equals("minecraft:air") || rules.definitionFor(block).isPresent(), columnLimit(rules, layout), front.selection());
         if (event.columns().stream().anyMatch(column -> !front.executable(column)))
             throw new IllegalArgumentException("selected excavation loses work reach, occupied support or retained access");
@@ -172,6 +179,6 @@ public final class ExtractionAreaPlanning {
             }
             if (!surfaces.contains(column.floor())) surfaces.add(column.floor());
         }
-        return new ExtractionLayout(cells, fixed, surfaces, prior.entrance(), prior.container(), prior.storagePort(), ids, natural, terrainIds);
+        return new ExtractionLayout(cells, fixed, surfaces, prior.entrance(), prior.storageSocket(), prior.storagePort(), ids, natural, terrainIds);
     }
 }

@@ -57,6 +57,7 @@ final class FieldSupplyCapacity implements SupplyCapacityPort {
         }
         return List.copyOf(result);
     }
+    static List<Cell> installedCells(FrontierWorldState state,SubjectId home) { return cells(state,home); }
     private static List<Cell> cells(FrontierWorldState state, SubjectId home) {
         var sites = state.resourceSites(); var local = sites.siteIdsIn(home);
         var inputs = new ArrayList<Object>(); inputs.add(local);

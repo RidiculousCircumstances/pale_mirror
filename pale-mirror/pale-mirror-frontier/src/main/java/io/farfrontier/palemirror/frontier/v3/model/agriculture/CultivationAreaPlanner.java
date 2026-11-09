@@ -15,10 +15,14 @@ public final class CultivationAreaPlanner {
         }
     }
     public record Request(long desiredOutput, long safetyOutput, long horizonTicks, boolean domesticRisk, boolean safeToStop,
-                          CultivationRules rules, List<Cell> cells) {
+                          CultivationRules rules, List<Cell> cells,int maximumNewSelections) {
+        public Request(long desiredOutput,long safetyOutput,long horizonTicks,boolean domesticRisk,boolean safeToStop,CultivationRules rules,List<Cell> cells) {
+            this(desiredOutput,safetyOutput,horizonTicks,domesticRisk,safeToStop,rules,cells,rules.maximumNewCells());
+        }
         public Request {
             Objects.requireNonNull(rules); cells = List.copyOf(cells);
             if (desiredOutput < 0 || safetyOutput < 0 || !safeToStop && safetyOutput == 0
+                    || maximumNewSelections < 0 || maximumNewSelections > rules.maximumNewCells()
                     || horizonTicks < 1 || cells.size() > rules.maximumCells()
                     || cells.stream().map(Cell::position).distinct().count() != cells.size())
                 throw new IllegalArgumentException("invalid bounded cultivation request");
@@ -41,7 +45,7 @@ public final class CultivationAreaPlanner {
         for (var cell : ordered) {
             if (output >= target) break;
             if (cell.harvestAfterTicks() > request.horizonTicks()) continue;
-            if (!cell.selected() && added + pending >= request.rules().maximumNewCells()) { limited = true; continue; }
+            if (!cell.selected() && added + pending >= request.maximumNewSelections()) { limited = true; continue; }
             chosen.add(cell.position()); output = Math.addExact(output, cell.yield());
             first = Math.min(first, cell.harvestAfterTicks());
             if (!cell.selected()) added++;

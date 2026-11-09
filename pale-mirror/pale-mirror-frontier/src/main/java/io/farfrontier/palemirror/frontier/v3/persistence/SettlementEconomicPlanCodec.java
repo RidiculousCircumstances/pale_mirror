@@ -19,10 +19,10 @@ final class SettlementEconomicPlanCodec {
             out.writeUTF(entry.getKey()); out.writeUTF(entry.getValue().consumption().numerator().toString());
             out.writeUTF(entry.getValue().consumption().denominator().toString()); out.writeLong(entry.getValue().immediate());
         }
-        out.writeBoolean(plan.cultivation().isPresent());
-        if (plan.cultivation().isPresent()) {
-            var value = plan.cultivation().orElseThrow(); out.writeLong(value.desiredOutput()); out.writeLong(value.safetyOutput());
-            out.writeLong(value.horizonTicks()); out.writeBoolean(value.safe());
+        out.writeInt(plan.cultivations().size());
+        for(var entry:plan.cultivations().entrySet().stream().sorted(Comparator.comparingInt(value -> value.getKey().wireTag())).toList()) {
+            out.writeInt(entry.getKey().wireTag());var value=entry.getValue();
+            out.writeLong(value.desiredOutput());out.writeLong(value.safetyOutput());out.writeLong(value.horizonTicks());out.writeBoolean(value.safe());
         }
         ConditionalProductionQuoteCodec.write(out, plan.conditionalQuotes());
     }
@@ -43,8 +43,12 @@ final class SettlementEconomicPlanCodec {
             if (needs.put(item, new io.farfrontier.palemirror.frontier.v3.model.supply.SupplyReservePlanner.Need(rate, in.readLong())) != null)
                 throw new IllegalArgumentException("duplicate accepted need");
         }
-        var cultivation = in.readBoolean() ? Optional.of(new CultivationEconomicIntent(in.readLong(), in.readLong(), in.readLong(), in.readBoolean()))
-                : Optional.<CultivationEconomicIntent>empty();
+        var cultivation=new EnumMap<ResourceSiteKind,CultivationEconomicIntent>(ResourceSiteKind.class);
+        for(int count=EconomicPlanCodec.count(in,32);count>0;count--) {
+            var crop=ResourceSiteKind.fromWireTag(in.readInt());
+            if(cultivation.put(crop,new CultivationEconomicIntent(in.readLong(),in.readLong(),in.readLong(),in.readBoolean()))!=null)
+                throw new IllegalArgumentException("duplicate cultivation intent");
+        }
         return new SettlementEconomicPlan(revision, input, at, review, domestic, complete, ceilings, buyers, affected, cultivation, needs, ConditionalProductionQuoteCodec.read(in));
     }
     static void writeStates(DataOutputStream out, Map<SubjectId, SettlementEconomicPlanningState> states) throws IOException {

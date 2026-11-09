@@ -37,8 +37,7 @@ public record FieldBalance(List<CropPolicy> crops, Optional<TerritoryAgriculture
         if(!valid)throw new IllegalArgumentException("missing or mismatched agronomy owner/policy tuple");
         crops = List.copyOf(crops);
         Objects.requireNonNull(agriculture); Objects.requireNonNull(cultivation);
-        if (crops.isEmpty() || crops.size() > 32 || crops.stream().map(CropPolicy::kind).distinct().count() != crops.size()
-                || crops.stream().filter(CropPolicy::marketArea).count() > 1)
+        if (crops.isEmpty() || crops.size() > 32 || crops.stream().map(CropPolicy::kind).distinct().count() != crops.size())
             throw new IllegalArgumentException("field crops must have distinct explicit policies");
     }
     /** Explicit wheat-only content composition, not a runtime crop fallback. */
@@ -58,7 +57,10 @@ public record FieldBalance(List<CropPolicy> crops, Optional<TerritoryAgriculture
         var next = new ArrayList<>(crops.stream().filter(value -> value.kind() != crop.kind()).toList());
         next.add(crop); return new FieldBalance(next, agriculture, cultivation, agronomySource, rainfed);
     }
-    /** The current economic area allocator explicitly manages one declared crop. Other crops keep their admitted area. */
+    public List<ResourceSiteKind> cultivationCrops() {
+        return crops.stream().filter(CropPolicy::marketArea).map(CropPolicy::kind).toList();
+    }
+    /** Primary presentation crop for historical single-crop reports. Execution uses the declared crop set. */
     public ResourceSiteKind cultivationCrop() {
         return crops.stream().filter(CropPolicy::marketArea).map(CropPolicy::kind).findFirst().orElseThrow(
                 () -> new IllegalArgumentException("no crop admitted for economic area planning"));

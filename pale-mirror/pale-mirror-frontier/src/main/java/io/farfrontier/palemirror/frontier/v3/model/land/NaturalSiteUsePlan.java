@@ -22,7 +22,7 @@ final class NaturalSiteUsePlan {
                 if(ground.isEmpty())continue;var support=new BlockPosition(wx,ground.getAsInt(),wz);
                 var soil=survey.cellAt(support).flatMap(cell->cell.observedState());
                 if(soil.isPresent() && ResourceFieldCycle.Soil.fromBlock(soil.orElseThrow().kind())!=null
-                        && FieldAgronomy.yield(bootstrap,bootstrap.ruleset().fields().cultivationCrop(),support.offset(0,1,0))>0) {
+                        && bootstrap.ruleset().fields().cultivationCrops().stream().anyMatch(crop->FieldAgronomy.yield(bootstrap,crop,support.offset(0,1,0))>0)) {
                     suitable=true;break;
                 }
             }
@@ -54,6 +54,35 @@ final class NaturalSiteUsePlan {
                 areas.put(id,new SiteUseState.Area(id,SiteUseState.Kind.FORESTRY,extent,local));
             }
         }
+        bootstrap.ruleset().extraction().nativeSources().ifPresent(policy -> {
+            var materials = policy.materials().stream().map(value ->
+                    new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState(value.before().kind(), value.before().properties()))
+                    .collect(java.util.stream.Collectors.toSet());
+            var materialIds = new HashSet<Integer>();
+            for (int index = 0; index < survey.data().palette().size(); index++)
+                if (materials.contains(survey.data().palette().get(index).observedState().orElseThrow())) materialIds.add(index);
+            var mineralGroups = new TreeSet<Region>(Comparator.comparingInt(Region::x).thenComparingInt(Region::z));
+            survey.tiles().forEach((tile, data) -> {
+                for (short cell : data.cells()) if (cell != io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain.UNKNOWN_CELL
+                        && materialIds.contains(Short.toUnsignedInt(cell))) {
+                    mineralGroups.add(new Region(Math.floorDiv(tile.x(), parcelChunks), Math.floorDiv(tile.z(), parcelChunks))); break;
+                }
+            });
+            for (var group : mineralGroups) {
+                var extent = new BlockVolume(new BlockPosition(group.x()*side,survey.data().minY(),group.z()*side),
+                        new BlockPosition(group.x()*side+side-1,survey.data().maxY()-1,group.z()*side+side-1));
+                var local = bootstrap.settlements().stream().filter(home -> {
+                    int x = Math.max(extent.min().x(), Math.min(extent.max().x(), home.anchor().x()));
+                    int z = Math.max(extent.min().z(), Math.min(extent.max().z(), home.anchor().z()));
+                    return Math.abs((long)x-home.anchor().x()) <= policy.prospectRadius()
+                            && Math.abs((long)z-home.anchor().z()) <= policy.prospectRadius();
+                }).map(Settlement::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
+                if (!local.isEmpty()) {
+                    var id = new SubjectId("natural:surveyed-mineralland-" + group.x() + "-" + group.z());
+                    areas.put(id,new SiteUseState.Area(id,SiteUseState.Kind.EXTRACTION,extent,local));
+                }
+            }
+        });
         return new SiteUseState(0,areas,Map.of());
     }
     private NaturalSiteUsePlan() { }

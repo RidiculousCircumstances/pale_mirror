@@ -14,7 +14,19 @@ public record ExtractionRules(boolean enabled, int producerStride, int width, in
                               java.util.Optional<ExtractionSurfaceCut> surfaceCut,
                               java.util.Optional<ExtractionRockRise> rockRise,
                               java.util.Optional<ExtractionPocketProfile> pocket,
-                              List<ExtractionPocketProfile> additionalPockets) {
+                              List<ExtractionPocketProfile> additionalPockets,
+                              java.util.Optional<NativeMineralRules> nativeSources) {
+    public ExtractionRules(boolean enabled, int producerStride, int width, int depth, int reserveItems,
+            int minersPerSite, int haulBatch, long reviewTicks, int exteriorClearance, int pitDepth,
+            int projectionWritesPerTurn, BlockExtraction.Definition source, int developmentBatchCells,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.KnownBlockStratum> geology,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.ExcavationTerraces> terraces,
+            java.util.Optional<ExtractionSurfaceCut> surfaceCut, java.util.Optional<ExtractionRockRise> rockRise,
+            java.util.Optional<ExtractionPocketProfile> pocket, List<ExtractionPocketProfile> additionalPockets) {
+        this(enabled, producerStride, width, depth, reserveItems, minersPerSite, haulBatch, reviewTicks,
+                exteriorClearance, pitDepth, projectionWritesPerTurn, source, developmentBatchCells,
+                geology, terraces, surfaceCut, rockRise, pocket, additionalPockets, java.util.Optional.empty());
+    }
     public ExtractionRules(boolean enabled, int producerStride, int width, int depth, int reserveItems,
             int minersPerSite, int haulBatch, long reviewTicks, int exteriorClearance, int pitDepth,
             int projectionWritesPerTurn, BlockExtraction.Definition source, int developmentBatchCells,
@@ -73,6 +85,11 @@ public record ExtractionRules(boolean enabled, int producerStride, int width, in
                 exteriorClearance, pitDepth, projectionWritesPerTurn, source, 0);
     }
     public ExtractionRules {
+        Objects.requireNonNull(nativeSources);
+        if (nativeSources.isPresent() && (!enabled || geology.isPresent() || terraces.isPresent()
+                || surfaceCut.isPresent() || rockRise.isPresent() || pocket.isPresent() || !additionalPockets.isEmpty()
+                || !nativeSources.orElseThrow().materials().contains(source)))
+            throw new IllegalArgumentException("native survey source cannot inherit invented geological geometry");
         Objects.requireNonNull(source); Objects.requireNonNull(geology); Objects.requireNonNull(terraces); Objects.requireNonNull(surfaceCut);
         Objects.requireNonNull(rockRise); Objects.requireNonNull(pocket);
         additionalPockets = List.copyOf(additionalPockets);
@@ -147,20 +164,26 @@ public record ExtractionRules(boolean enabled, int producerStride, int width, in
     public ExtractionRules withReserveItems(int quantity) {
         return new ExtractionRules(enabled, producerStride, width, depth, quantity, minersPerSite, haulBatch,
                 reviewTicks, exteriorClearance, pitDepth, projectionWritesPerTurn, source, developmentBatchCells,
-                geology, terraces, surfaceCut, rockRise, pocket, additionalPockets);
+                geology, terraces, surfaceCut, rockRise, pocket, additionalPockets, nativeSources);
     }
     public ExtractionRules withPocket(ExtractionPocketProfile value) {
         return new ExtractionRules(enabled, producerStride, width, depth, reserveItems, minersPerSite, haulBatch,
                 reviewTicks, exteriorClearance, pitDepth, projectionWritesPerTurn, source, developmentBatchCells,
-                geology, terraces, surfaceCut, rockRise, java.util.Optional.of(value), additionalPockets);
+                geology, terraces, surfaceCut, rockRise, java.util.Optional.of(value), additionalPockets, nativeSources);
     }
     public ExtractionRules withAdditionalPockets(List<ExtractionPocketProfile> values) {
         return new ExtractionRules(enabled, producerStride, width, depth, reserveItems, minersPerSite, haulBatch,
                 reviewTicks, exteriorClearance, pitDepth, projectionWritesPerTurn, source, developmentBatchCells,
-                geology, terraces, surfaceCut, rockRise, pocket, values);
+                geology, terraces, surfaceCut, rockRise, pocket, values, nativeSources);
+    }
+    public ExtractionRules withNativeSources(NativeMineralRules policy) {
+        return new ExtractionRules(enabled, producerStride, width, depth, reserveItems, minersPerSite, haulBatch,
+                reviewTicks, exteriorClearance, pitDepth, projectionWritesPerTurn, source, developmentBatchCells,
+                geology, terraces, surfaceCut, rockRise, pocket, additionalPockets, java.util.Optional.of(policy));
     }
     /** Fresh-world content placement only; runtime work consumes persisted site and geology declarations. */
     public ExtractionRules installation(int index) {
+        if (nativeSources.isPresent()) throw new IllegalArgumentException("native sources have no authored quarry installation");
         if (index < 0 || index > additionalPockets.size()) throw new IllegalArgumentException("unknown mining installation profile");
         return new ExtractionRules(enabled, producerStride, width, depth, reserveItems, minersPerSite, haulBatch,
                 reviewTicks, exteriorClearance, pitDepth, projectionWritesPerTurn, source, developmentBatchCells,
@@ -181,7 +204,8 @@ public record ExtractionRules(boolean enabled, int producerStride, int width, in
                 + rockRise.map(value -> "|rock-rise=" + value.canonicalText()).orElse("")
                 + pocket.map(value -> "|pocket=" + value.canonicalText()).orElse("")
                 + (additionalPockets.isEmpty() ? "" : "|additional-pockets=" + additionalPockets.stream()
-                        .map(ExtractionPocketProfile::canonicalText).collect(java.util.stream.Collectors.joining(";")));
+                        .map(ExtractionPocketProfile::canonicalText).collect(java.util.stream.Collectors.joining(";")))
+                + nativeSources.map(value -> "|native-survey=" + value.canonicalText()).orElse("");
     }
     public java.util.Optional<BlockExtraction.Definition> definitionFor(BlockExtraction.Block block) {
         return definitions().stream().filter(definition -> definition.before().equals(block)).findFirst();
@@ -191,6 +215,7 @@ public record ExtractionRules(boolean enabled, int producerStride, int width, in
         var declarations = new java.util.ArrayList<BlockExtraction.Definition>(); declarations.add(source);
         surfaceCut.ifPresent(value -> declarations.add(value.cover())); pocket.ifPresent(value -> declarations.add(value.material()));
         additionalPockets.forEach(value -> declarations.add(value.material()));
+        nativeSources.ifPresent(value -> declarations.addAll(value.materials()));
         var ids = new java.util.HashMap<String, BlockExtraction.Definition>();
         for (var definition : declarations) {
             var prior = values.putIfAbsent(definition.before(), definition); var named = ids.putIfAbsent(definition.id(), definition);

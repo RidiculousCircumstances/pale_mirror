@@ -18,7 +18,7 @@ public final class CultivationPresentation {
     }
     public static String decision(FrontierWorldState state, ResourceSite site) {
         var review = state.resourceSites().cultivation().get(site.settlementId());
-        if (review == null) return "";
+        if (review == null || review.crop()!=site.kind()) return "";
         return "\nTOWN PLAN · SOW " + review.selectedCells() + " · PLANTED " + review.plantedCells() + " · RESERVE " + review.reserveCells()
                 + "\nYIELD " + review.expectedOutput() + " / TARGET " + review.targetOutput()
                 + " · FIRST " + (review.firstHarvestAfterTicks() == Long.MAX_VALUE ? "—" : "~" + review.firstHarvestAfterTicks() + "t")

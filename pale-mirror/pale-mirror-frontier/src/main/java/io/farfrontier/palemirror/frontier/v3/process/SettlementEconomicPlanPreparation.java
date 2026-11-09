@@ -106,7 +106,7 @@ final class SettlementEconomicPlanPreparation {
                 input.inputRevision(), now, next, domestic.view().supplyPlan().orElseThrow(), complete, ceilings, buyers, affected,
                 // This option is freshly collected from the current snapshot, unlike the
                 // retained domestic draft. Its date must not precede current nutrition.
-                CultivationEconomicEvaluation.evaluate(state, participant.party().id(), marketAt), domestic.facts().orElseThrow().basis().needs(), completion.quotes());
+                CultivationEconomicEvaluation.evaluateAll(state, participant.party().id(), marketAt), domestic.facts().orElseThrow().basis().needs(), completion.quotes());
     }
     private SettlementEconomicPlanPreparation() { }
 }
