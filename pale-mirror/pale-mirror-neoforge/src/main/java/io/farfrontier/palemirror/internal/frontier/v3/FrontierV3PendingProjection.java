@@ -51,12 +51,12 @@ final class FrontierV3PendingProjection {
         if (slice == null) return 0;
         slice.refresh(); return slice.pending.size();
     }
-    /** A whole chunk gets a bounded contiguous slice; alternating preferred/fair turns prevent starvation. */
-    List<WorksiteBlock> batch(LongFunction<Object> availability, LongUnaryOperator priority, int limit) {
+    /** A bounded offer; only consuming a probe advances cell/chunk fairness. */
+    Iterator<WorksiteBlock> batch(LongFunction<Object> availability, LongUnaryOperator priority, int limit) {
         return batch(availability, priority, limit, java.util.Set.of());
     }
     /** In-flight preparation owns its cells until completion; it does not hide chunk availability. */
-    List<WorksiteBlock> batch(LongFunction<Object> availability, LongUnaryOperator priority, int limit,
+    Iterator<WorksiteBlock> batch(LongFunction<Object> availability, LongUnaryOperator priority, int limit,
             java.util.Set<BlockPosition> preparing) {
         if (limit < 1) throw new IllegalArgumentException("positive projection budget required");
         for (var entry : slices.entrySet()) {
@@ -67,7 +67,7 @@ final class FrontierV3PendingProjection {
                 if (token != null) for (var block : slice.version) slice.pending.put(block.position(), block);
             }
         }
-        priorityTurn = !priorityTurn;
+        boolean preferred = !priorityTurn;
         var keys = new ArrayList<>(slices.keySet());
         if (focus != null && (!slices.containsKey(focus) || slices.get(focus).pending.isEmpty()
                 || slices.get(focus).availability == null || priority.applyAsLong(focus) == Long.MAX_VALUE)) focus = null;
@@ -75,20 +75,41 @@ final class FrontierV3PendingProjection {
                 && slices.get(key).availability != null && !slices.get(key).pending.isEmpty())
                 .min(Comparator.comparingLong(priority::applyAsLong)).orElse(null);
         if (focus == null || nearest != null && priority.applyAsLong(nearest) < priority.applyAsLong(focus)) focus = nearest;
-        if (priorityTurn) keys.sort(Comparator.<Long>comparingInt(key -> key.equals(focus) ? 0 : 1)
+        if (preferred) keys.sort(Comparator.<Long>comparingInt(key -> key.equals(focus) ? 0 : 1)
                 .thenComparingLong(priority::applyAsLong));
-        var result = new ArrayList<WorksiteBlock>();
+        record Probe(long chunk, WorksiteBlock block) { }
+        var result = new ArrayList<Probe>();
         for (long key : keys) {
             var slice = slices.get(key);
             if (slice.availability == null || slice.pending.isEmpty()) continue;
             var chosen = slice.pending.values().stream().filter(block -> !preparing.contains(block.position()))
                     .limit(limit - result.size()).toList();
-            result.addAll(chosen);
-            // Unresolved facts retry behind their peers, not sixty-four times in the same turn.
-            for (var block : chosen) { slice.pending.remove(block.position()); slice.pending.put(block.position(), block); }
-            slices.remove(key); slices.put(key, slice);
+            for (var block : chosen) result.add(new Probe(key, block));
             if (result.size() == limit) break;
         }
-        return result;
+        return new Iterator<>() {
+            private int next;
+            private boolean started;
+            @Override public boolean hasNext() {
+                while (next < result.size()) {
+                    var probe = result.get(next); var slice = slices.get(probe.chunk());
+                    if (slice != null && slice.availability != null
+                            && probe.block().equals(slice.pending.get(probe.block().position()))) return true;
+                    next++; // A completion/removal/revision since the offer is never revived.
+                }
+                return false;
+            }
+            @Override public WorksiteBlock next() {
+                if (!hasNext()) throw new NoSuchElementException();
+                var probe = result.get(next++); var slice = slices.get(probe.chunk());
+                if (!started) { priorityTurn = preferred; started = true; }
+                // The consumer checks its time/write allowance BEFORE next(). An
+                // offered but unconsumed suffix retains its place across that yield.
+                slice.pending.remove(probe.block().position());
+                slice.pending.put(probe.block().position(), probe.block());
+                slices.remove(probe.chunk()); slices.put(probe.chunk(), slice);
+                return probe.block();
+            }
+        };
     }
 }

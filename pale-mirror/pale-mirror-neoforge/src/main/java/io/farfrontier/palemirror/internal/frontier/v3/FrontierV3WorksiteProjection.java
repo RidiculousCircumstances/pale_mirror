@@ -78,11 +78,11 @@ final class FrontierV3WorksiteProjection {
             // prioritizes both first entry and loaded/ticking re-entry.
             return viewers.stream().mapToLong(viewer -> Math.abs((long) viewer.x - chunk.x) + Math.abs((long) viewer.z - chunk.z))
                     .min().orElse(Long.MAX_VALUE);
-        }, readBudget, preparing) : List.<WorksiteBlock>of();
+        }, readBudget, preparing) : Collections.<WorksiteBlock>emptyIterator();
         var preparation = new FrontierV3FirstVisibilityBudget(readBudget, budget,
                 (long) (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D),
                 System::nanoTime);
-        var iterator = probes.iterator();
+        var iterator = probes;
         while (iterator.hasNext() && writes.size() < Math.min(budget, FrontierV3ManagedBlockWrites.MAX_PLANNED_WRITES)
                 && preparation.takeRead()) {
             progress.probes++;

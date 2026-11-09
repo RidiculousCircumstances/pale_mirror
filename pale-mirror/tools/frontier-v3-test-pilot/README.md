@@ -95,6 +95,14 @@ surface state, exact owned chest presence, mature-block match and output-slot
 emptiness. It reads the naturally loaded world only; it does not load chunks,
 write blocks, change WAL or repair a mismatch.
 
+`inspect_client_chunks` captures client-local evidence at the current camera pose:
+`{"type":"inspect_client_chunks","id":"fixed-view","radius":7}`. Radius0..7
+bounds the square to225 chunks. The receipt includes received chunk membership,
+nonempty section build flags, surface samples and pose/fog/radius. It never turns
+the camera, requests terrain or schedules mesh work. Correlate it with native
+`first_visibility` and actual frames: a built-section flag alone does not prove
+that terrain was drawn, and outer chunks can legitimately be outside view.
+
 ## Evidence and gates
 
 Resident inspection uses an empty-hand ordinary entity interaction; Town Hall

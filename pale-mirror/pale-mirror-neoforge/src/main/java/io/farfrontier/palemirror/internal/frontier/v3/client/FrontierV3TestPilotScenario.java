@@ -13,7 +13,7 @@ final class FrontierV3TestPilotScenario {
     private static final Set<String> ACTION_TYPES = Set.of(
             "wait", "wait_until_block", "wait_until_player_health", "wait_until_diagnostic", "wait_until_harvest_result", "observe_harvest_semantics",
             "assert_complete_resource_site", "fast_forward", "fast_forward_to_instant",
-            "release_fast_forward_hold", "command", "inspect", "look", "look_nearest_entity",
+            "release_fast_forward_hold", "command", "inspect", "inspect_client_chunks", "look", "look_nearest_entity",
             "visit_nearest_entity", "walk", "break", "place", "use_item_on", "assert_fixture", "visit", "assert_visible_block", "assert_visible_board",
             "observe_entity_motion", "observe_settlement_population", "open_container", "quick_move_from_inventory",
             "quick_move_from_container", "split_move_from_container", "move_within_container", "click_menu_button", "close_container",
@@ -64,6 +64,10 @@ final class FrontierV3TestPilotScenario {
                     (type.equals("visit") && !validVisit(action)) ||
                     (type.equals("visit_nearest_entity") && !validLookNearestEntity(action)) ||
                     (type.equals("inspect") && !validDiagnosticIdentity(action)) ||
+                    (type.equals("inspect_client_chunks") && (!wholeWithin(action, "radius", 0, 7)
+                            || !action.has("id") || !action.get("id").isJsonPrimitive()
+                            || !action.get("id").getAsJsonPrimitive().isString()
+                            || !action.get("id").getAsString().matches("[a-zA-Z0-9_-]{1,64}"))) ||
                     (type.equals("wait_until_diagnostic") && (!validDiagnosticIdentity(action) || !action.has("expect")
                             || !action.get("expect").isJsonObject() || !boundedDiagnosticWait(action) || !validOptionalIncreasePath(action)
                             || !validOptionalDiagnosticPollInterval(action))) ||

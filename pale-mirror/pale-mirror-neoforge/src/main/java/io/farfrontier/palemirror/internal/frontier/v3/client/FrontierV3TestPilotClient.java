@@ -301,6 +301,12 @@ public final class FrontierV3TestPilotClient {
                 case "release_fast_forward_hold" -> releaseAbsoluteFastForwardHold(minecraft);
                 case "command" -> { minecraft.player.connection.sendCommand(withoutSlash(action.get("command").getAsString())); advance(type); }
                 case "inspect" -> inspect(minecraft, action);
+                case "inspect_client_chunks" -> {
+                    JsonObject value = FrontierV3PilotClientChunks.snapshot(minecraft, action);
+                    FrontierV3PilotSessionControl.stampDiagnostic(value, index + 1, currentCausalMilestone);
+                    PaleMirrorMod.LOGGER.info("PMV3_PILOT_DIAGNOSTIC {}", value);
+                    advance(type);
+                }
                 case "look" -> lookAtPosition(minecraft, action);
                 case "look_nearest_entity" -> lookNearestEntity(minecraft, action);
                 case "observe_entity_motion" -> { if (FrontierV3PilotMotionObserver.observe(minecraft, action, actionStartedTick, index + 1, currentCausalMilestone)) advance(type); }
