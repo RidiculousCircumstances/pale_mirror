@@ -368,7 +368,7 @@ public final class ResidentMealProcess {
                                                         ResidentMealHotEffectCancelled cancelled, long tick) {
         var body = cancelled.body();
         var step = cancelled.step();
-        ResidentMeal meal = hotMeal(state, subject, body.actorId(), step.ambientRevision());
+        ResidentMeal meal = preparedMeal(state, subject, body.actorId(), step.ambientRevision());
         if (!meal.executionId().equals(step.executionId()) || !meal.pendingPhysicalStep().equals(Optional.of(step))
                 || state.actorLocations().get(subject).condition().status() != ActorLifeStatus.ALIVE)
             throw new IllegalArgumentException("meal cancellation lacks its exact living preparation");
@@ -379,7 +379,7 @@ public final class ResidentMealProcess {
 
     public static FrontierWorldState reduceHotObserved(FrontierWorldState state, SubjectId subject,
                                                        ResidentMealHotEffectObserved observed, long atTick) {
-        ResidentMeal meal = hotMeal(state, subject, observed.residentId(), observed.ambientRevision());
+        ResidentMeal meal = preparedMeal(state, subject, observed.residentId(), observed.ambientRevision());
         if (!meal.executionId().equals(observed.executionId())) throw new IllegalArgumentException("physical receipt belongs to a different meal execution");
         ResidentMealPhysicalStep step = meal.pendingPhysicalStep().orElseThrow(
                 () -> new IllegalArgumentException("HOT meal effect lacks its durable pre-effect fence"));
@@ -436,6 +436,27 @@ public final class ResidentMealProcess {
                         progress(meal, Math.addExact(meal.startedAtTick(), 1L)).id())),
                 ResidentActivityProcess.wakeAfterActivity(observed.residentId(), atTick)));
         return List.copyOf(events);
+    }
+
+    /** An already admitted effect outlives HOT presentation demand.
+     * Confirmation/cancellation settles that exact fence; it never grants a new HOT action. */
+    private static ResidentMeal preparedMeal(FrontierWorldState state, SubjectId subject,
+                                            SubjectId residentId, long ambientRevision) {
+        var meal = state.humanPopulation().meals().get(residentId);
+        var actor = state.actorLocations().get(subject);
+        var step = meal == null ? null : meal.pendingPhysicalStep().orElse(null);
+        var lease = state.ambientLeases().get(residentId);
+        if (!subject.equals(residentId) || meal == null || step == null
+                || step.ambientRevision() != ambientRevision || step.phase() != meal.phase()
+                || !step.executionId().equals(meal.executionId())
+                || lease == null || lease.goal() != AmbientGoalKind.MEAL || lease.revision() != ambientRevision
+                || lease.status() != AmbientLeaseStatus.HOT && lease.status() != AmbientLeaseStatus.DRAINING
+                    && lease.status() != AmbientLeaseStatus.UNKNOWN_AFTER_RESTART
+                || !lease.goalBody().equals(goalSurface(state, meal).standingBody())
+                || actor == null || actor.condition().status() != ActorLifeStatus.ALIVE)
+            throw new IllegalArgumentException("meal outcome lacks its exact retained living preparation");
+        state.actorExecutions().requireCurrent(meal.executionId());
+        return meal;
     }
 
     private static ResidentMeal hotMeal(FrontierWorldState state, SubjectId subject,

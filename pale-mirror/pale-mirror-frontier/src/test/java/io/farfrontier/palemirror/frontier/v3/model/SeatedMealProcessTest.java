@@ -359,6 +359,75 @@ class SeatedMealProcessTest {
         assertEquals(Optional.of(SeatUse.Action.EXIT), ActorExecutionComposition.CAPABILITIES.require(use.execution().activityKind())
                 .seatAction(state, use.execution(), state.humanPopulation().seats().uses().get(actor), now + 2));
     }
+    private record PreparedHotMeal(FrontierWorldState state, SubjectId actor, ResidentMealPhysicalStep step,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId body, long tick) { }
+    private static PreparedHotMeal preparedHotMeal() {
+        var state = prepared(); var actor = state.bootstrap().settlements().getFirst().residents().getFirst().id();
+        state = state.withHumanPopulation(state.humanPopulation().accrueHunger(actor, START));
+        var started = ResidentMealProcess.selectSourceAtYield(state, actor, START).orElseThrow();
+        state = ResidentMealProcess.reduceStarted(state, actor, started);
+        var driver = new ModelEventDriver(); var due = ResidentMealProcess.progress(started.meal(), START + 1); long now = START;
+        for (int i = 0; state.humanPopulation().meals().get(actor).phase() != ResidentMeal.Phase.CONSUME && i < 100; i++) {
+            now = due.dueAt().ticks(); var events = ResidentMealProcess.planProgress(state, due, now);
+            state = driver.apply(state, events, now);
+            for (var event : events) if (event.payload() instanceof ScheduleEffect.Rescheduled next) due = next.replacement();
+        }
+        var meal = state.humanPopulation().meals().get(actor); assertEquals(ResidentMeal.Phase.CONSUME, meal.phase());
+        var lease = AmbientActorProcess.nextLease(state, actor, new SimInstant(now));
+        state = AmbientLeaseStateProcess.transition(ModeledActorBodyFacts.present(AmbientLeaseStateProcess.prepare(state, lease), actor), actor, AmbientLeaseStatus.HOT);
+        state = ResidentMealProcess.reduceHotHandMaterialized(state, actor, new ResidentMealHotHandMaterialized(actor, lease.revision(),
+                new FungiblePhysicalObservation.Stack(ResidentMealProcess.inventoryAddress(state, meal), meal.portion().itemKind(), meal.portion().quantity()), meal.executionId()));
+        var use = state.humanPopulation().seats().uses().get(actor);
+        var body = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId(ActorBodyAuthority.current(state, actor), meal.executionId());
+        state = SeatContacts.apply(state, actor, new SeatEvent.Prepared(actor, use.revision(), body, SeatUse.Action.ENTER, SeatUse.ExecutionMode.LOCAL), now);
+        state = ModeledActorBodyFacts.inspected(state, actor, use.place().contact().standingBody());
+        state = SeatContacts.apply(state, actor, new SeatEvent.Checkpointed(actor, use.revision(), body, SeatUse.Action.ENTER, SeatUse.ExecutionMode.LOCAL, use.place().contact().standingBody()), now);
+        state = SeatContacts.apply(state, actor, new SeatEvent.Changed(actor, use.revision(), Optional.of(body), SeatUse.Action.ENTER, SeatUse.ExecutionMode.LOCAL, true, use.place().contact().standingBody()), now);
+        now += ResidentMealSeating.EATING_TICKS;
+        var step = new ResidentMealPhysicalStep(ResidentMeal.Phase.CONSUME, -1, meal.portion().quantity(), lease.revision(), 0, lease.revision(), meal.executionId());
+        state = ResidentMealProcess.reduceHotPrepared(state, actor, new ResidentMealHotEffectPrepared(actor, step, Optional.of(body)), now);
+        return new PreparedHotMeal(state, actor, step, body, now);
+    }
+    private static FrontierWorldState depart(FrontierWorldState state, SubjectId actor) {
+        // Its pending food fence deliberately keeps the ambient owner draining
+        // until the exact native outcome is settled. Native absence is separate
+        // evidence; it cannot retire the canonical owner ahead of that outcome.
+        return AmbientLeaseStateProcess.transition(state, actor, AmbientLeaseStatus.DRAINING);
+    }
+    @Test void confirmedConsumptionOutlivesHotDemandAndClosesOnceAfterRecovery() {
+        var fixture = preparedHotMeal(); var state = fixture.state(); var actor = fixture.actor();
+        var meal = state.humanPopulation().meals().get(actor); var use = state.humanPopulation().seats().uses().get(actor);
+        var exit = use.place().egress().standingBody();
+        state = ModeledActorBodyFacts.inspected(state, actor, exit);
+        state = SeatContacts.apply(state, actor, new SeatEvent.ApplicationCheckpointed(actor, use.revision(), fixture.body(), SeatUse.Action.EXIT,
+                SeatUse.ExecutionMode.COMPOSED_ACTIVITY_EFFECT, UUID.fromString("a9a40587-1ed7-44b1-9ccd-38120231b4b7"), exit), fixture.tick());
+        state = depart(state, actor);
+        state = AmbientLeaseStateProcess.transition(state, actor, AmbientLeaseStatus.UNKNOWN_AFTER_RESTART);
+        var codec = new FrontierWorldStateCodec(); state = codec.decode(codec.encode(state));
+        var before = state; var cancelled = new ResidentMealHotEffectCancelled(fixture.body().body(), fixture.step());
+        assertThrows(IllegalArgumentException.class, () -> ResidentMealProcess.reduceHotCancelled(before, actor, cancelled, fixture.tick()), "a witnessed exit cannot become an unused action");
+        var receipt = new ResidentMealHotEffectObserved(actor, ResidentMeal.Phase.CONSUME, fixture.step().ambientRevision(), exit, List.of(), List.of(), meal.executionId());
+        var foreign = new ResidentMealHotEffectObserved(actor, receipt.phase(), receipt.ambientRevision() + 1, exit, List.of(), List.of(), meal.executionId());
+        assertThrows(IllegalArgumentException.class, () -> ResidentMealProcess.reduceHotObserved(before, actor, foreign, fixture.tick()));
+        int bread = state.inventory().fungibleResources().totalQuantity(meal.settlementId(), "minecraft:bread");
+        state = ResidentMealProcess.reduceHotObserved(state, actor, receipt, fixture.tick());
+        assertFalse(state.humanPopulation().meals().containsKey(actor)); assertFalse(state.humanPopulation().seats().uses().containsKey(actor));
+        assertFalse(state.inventory().fungibleResources().claims().containsKey(meal.claimId()));
+        assertEquals(bread - meal.portion().quantity(), state.inventory().fungibleResources().totalQuantity(meal.settlementId(), "minecraft:bread"));
+        assertEquals(exit, state.actorLocations().get(actor).body(), "late confirmation cannot reinstall a native pose");
+        var terminal = state;
+        assertThrows(IllegalArgumentException.class, () -> ResidentMealProcess.reduceHotObserved(terminal, actor, receipt, fixture.tick() + 1));
+    }
+    @Test void unusedConsumptionCancelsAfterDepartureWithoutSpendingFoodOrGrantingANewHotAction() {
+        var fixture = preparedHotMeal(); var actor = fixture.actor(); var state = depart(fixture.state(), actor);
+        var codec = new FrontierWorldStateCodec(); state = codec.decode(codec.encode(state)); var inventory = state.inventory();
+        state = ResidentMealProcess.reduceHotCancelled(state, actor, new ResidentMealHotEffectCancelled(fixture.body().body(), fixture.step()), fixture.tick());
+        assertEquals(inventory, state.inventory()); assertTrue(state.humanPopulation().meals().get(actor).pendingPhysicalStep().isEmpty());
+        assertTrue(state.humanPopulation().seats().uses().get(actor).pendingBody().isEmpty());
+        var cancelled = state;
+        assertThrows(IllegalArgumentException.class, () -> ResidentMealProcess.reduceHotPrepared(cancelled, actor,
+                new ResidentMealHotEffectPrepared(actor, fixture.step(), Optional.of(fixture.body())), fixture.tick() + 1));
+    }
     @Test void queuedResidentsReserveDistinctPlacesSitForTheIntervalConsumeOnceAndFreeTheirSeatsAcrossRecovery() {
         var state = prepared(); var home = state.bootstrap().settlements().getFirst();
         var residents = home.residents().stream().limit(4).map(Resident::id).toList();
