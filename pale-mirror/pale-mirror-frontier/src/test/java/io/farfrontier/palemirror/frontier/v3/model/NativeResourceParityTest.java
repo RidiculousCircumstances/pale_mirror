@@ -12,6 +12,30 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Source parity, real land geometry and registration/recovery boundary; these are unit sources, not native-world evidence. */
 class NativeResourceParityTest {
+    @Test void nativeSoilBeneathLocalStreetsCannotBecomeDevelopmentLandAfterRecovery() {
+        var initial = world();
+        for (var state : List.of(initial, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(initial)))) {
+            var knowledge = new DevelopmentGroundKnowledge(state);
+            var fabric = FrontierGrayboxPlan.compileInitialSettlementFabric(state.bootstrap());
+            for (var settlement : state.bootstrap().settlements()) {
+                var supports = SettlementPedestrianGround.localSupports(state.bootstrap(), settlement.id());
+                assertFalse(supports.isEmpty());
+                for (var surface : supports.values()) {
+                    assertEquals(KnownBlockGeometry.Sample.Permission.PROTECTED,
+                            knowledge.at(surface.support()).orElseThrow().permission(),
+                            "the pristine native soil beneath a public floor is not available land");
+                    assertEquals(KnownBlockGeometry.Sample.Permission.PROTECTED,
+                            knowledge.at(surface.support().offset(0, 1, 0)).orElseThrow().permission());
+                }
+                var land = FieldDevelopmentLand.survey(state, settlement.id(), ResourceSiteKind.WHEAT_FIELD, List.of(), 64);
+                assertFalse(land.cells().isEmpty(), "protection must leave ordinary fertile land available");
+                assertTrue(land.cells().stream().noneMatch(cell -> {
+                    var floor = fabric.cells().get(cell.support().support());
+                    return floor != null && !floor.material().emptySpace();
+                }), "admitted field cells cannot overlap the actual initial settlement fabric");
+            }
+        }
+    }
     @Test void sourceCatalogPreservesEveryFlatRecipeAndMineralWithoutIssuingItsProducts() {
         var flat=FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38");
         var state=world();var rules=state.bootstrap().ruleset();

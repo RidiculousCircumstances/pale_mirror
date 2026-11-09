@@ -52,6 +52,8 @@ final class FrontierV3GenerationArtifactBaseline {
         // Current source collision only: bootstrap ground never calls this observation overlay.
         if (name.equals("io/farfrontier/palemirror/frontier/v3/model/RetainedNavigationGeometry.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/model/RetainedNavigationGeometry$1.class")) return true;
+        // Shared post-genesis development permission only. Native genesis does not call this owner.
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/model/LandUseExclusions.class")) return true;
         if (!name.startsWith(PREFIX) || !name.endsWith(".class")) return false;
         String relative = name.substring(PREFIX.length());
         // These are observer tooling or post-genesis work scheduling. Generator,

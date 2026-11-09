@@ -17,6 +17,10 @@ public final class LandUseExclusions {
             var positions = new HashSet<BlockPosition>();
             for (var settlement : state.bootstrap().settlements()) {
                 positions.addAll(FrontierSettlementActorSlots.intactStructureOccupancy(state.bootstrap().terrain(), settlement.structures()));
+                // The native survey predates settlement paving. Its buried soil
+                // cannot authorize development through a retained public floor.
+                SettlementPedestrianGround.localSupports(state.bootstrap(), settlement.id()).values()
+                        .forEach(surface -> positions.add(surface.support()));
                 settlement.residents().forEach(resident -> positions.add(resident.home()));
             }
             positions.addAll(FrontierGrayboxPlan.intactOrganOccupancy(state.bootstrap().hive().organs()));
