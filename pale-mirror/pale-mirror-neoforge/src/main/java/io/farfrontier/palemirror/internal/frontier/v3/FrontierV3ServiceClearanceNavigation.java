@@ -63,7 +63,7 @@ final class FrontierV3ServiceClearanceNavigation {
             SubjectId settlementId, SubjectId depotId, SubjectId ownerId, SubjectId actorId,
             long ordinal, long generation, FrontierV3ActorActuation actuation) {
         var knownStations = KnownServiceExitNavigation.supportedExitStations(state, settlementId, depotId,
-                FrontierV3SurfaceObservation.observedBody(body).supportingSurface());
+                actorId, FrontierV3SurfaceObservation.observedBody(body).supportingSurface());
         var stations = knownStations.stream().filter(station ->
                 FrontierV3LoadedWorld.ready(level, new net.minecraft.core.BlockPos(station.x(), station.y(), station.z()))
                         && FrontierV3SemanticMovement.targetGeometryIsNavigable(level, body, station)).toList();

@@ -43,6 +43,13 @@ final class FrontierV3GenerationArtifactBaseline {
                 .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Runtime source admission/effect safety only; genesis does not cut blocks.
         if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ExtractionWorkSafety.class")) return true;
+        // Post-genesis service egress now binds candidate geometry to its declared actor.
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/model/KnownServiceExitNavigation.class")
+                || name.equals("io/farfrontier/palemirror/frontier/v3/model/ResourceAccessClearance.class")
+                || name.equals(PREFIX + "FrontierV3ServiceClearanceNavigation.class")) return true;
+        // Native fixtures reserve their actual arenas instead of a one-cell template.
+        if (List.of("FrontierV3LocalNavigationGameTests.class", "FrontierV3NavigationShapeGameTests.class",
+                "FrontierV3BodyObservationGameTests.class").stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Reviewed current-contact departure only. Genesis connectivity still calls
         // the unchanged knowledge/forJourney/passages methods; forField and the
         // new departure capability are post-genesis work/interruption consumers.

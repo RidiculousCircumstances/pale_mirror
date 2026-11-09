@@ -165,7 +165,7 @@ class ExtractionSiteTest {
             assertEquals("container.extractive-storage", ReferenceContainerCustody.semanticKind(state, endpoint.containerId()));
             var point = ServiceBoundaryComposition.declaration(state, endpoint.containerId()).identity();
             assertEquals(ServicePointId.Kind.EXTRACTIVE_STORAGE, point.kind());
-            assertFalse(KnownServiceExitNavigation.supportedExitStations(state, site.site().settlementId(), endpoint.containerId(), layout.storagePort()).isEmpty());
+            assertFalse(KnownServiceExitNavigation.supportedExitStations(state, site.site().settlementId(), endpoint.containerId(), order.actorId(), layout.storagePort()).isEmpty());
             assertThrows(IllegalArgumentException.class, () -> ServiceBoundaryComposition.require(state,
                     new ServicePointId(ServicePointId.Kind.SETTLEMENT_DEPOT, point.settlementId(), point.containerId())));
             assertThrows(IllegalArgumentException.class, () -> ShipmentEndpointComposition.validate(state,

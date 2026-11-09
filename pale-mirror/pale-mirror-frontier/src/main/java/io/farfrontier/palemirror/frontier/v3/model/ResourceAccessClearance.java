@@ -20,7 +20,7 @@ public final class ResourceAccessClearance {
         // A confirmed resource effect needs an owned clearance goal, not a new search
         // at the confirmation boundary. The movement producer/nav owner selects the reachable
         // leg later; blocked/unfinished planning cannot undo the resource receipt.
-        var supported = KnownServiceExitNavigation.supportedExitStations(state, point.settlementId(), pointId, body.supportingSurface());
+        var supported = KnownServiceExitNavigation.supportedExitStations(state, point.settlementId(), pointId, execution.actorId(), body.supportingSurface());
         if (supported.isEmpty()) throw new IllegalStateException("declared service point has no supported clearance region: " + pointId);
         var order = new MovementOrder(execution.activityOwnerId(), execution.actorId(), 0, tick + 1,
                 supported.subList(0, Math.min(supported.size(), MovementOrder.MAX_LEGAL_STATIONS)),

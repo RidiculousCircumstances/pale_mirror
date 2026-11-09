@@ -24,7 +24,7 @@ import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinit
 public final class FrontierV3NavigationShapeGameTests {
     private FrontierV3NavigationShapeGameTests() { }
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 60)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 60)
     public static void neighbourWriteFencesOnlyItsDependentsAndObservationPublishesTorchAsKnownEmpty(GameTestHelper helper) {
         var level = helper.getLevel(); var pos = helper.absolutePos(new BlockPos(3, 2, 3));
         var neighbourPos = pos.north();
@@ -77,7 +77,7 @@ public final class FrontierV3NavigationShapeGameTests {
         helper.succeed();
     }
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 60)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 60)
     public static void realObservationProducerRegistersColdDefinitionsWithoutMaterializingAWorld(GameTestHelper helper) {
         var config = FrontierWorldRuntimeDefinition.configuration(new WorldId("frontier:shape-native-producer"),
                 20260918065L, FrontierRulesets.installed("frontier-v3-quarry-graybox-r13"));
@@ -107,7 +107,7 @@ public final class FrontierV3NavigationShapeGameTests {
         helper.succeed();
     }
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 60)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 60)
     public static void unknownWriteFenceSurvivesWalRecoveryAndObservedShapeSurvivesCheckpoint(GameTestHelper helper) throws java.io.IOException {
         var directory = java.nio.file.Files.createTempDirectory(java.nio.file.Path.of("."), "navigation-recovery-");
         var nativePos = helper.absolutePos(new BlockPos(3, 2, 3));
@@ -148,7 +148,7 @@ public final class FrontierV3NavigationShapeGameTests {
         helper.succeed();
     }
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 40)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 40)
     public static void retainedShapesMatchMinecraftAndResolveDeclaredColdStates(GameTestHelper helper) {
         var level = helper.getLevel(); var pos = helper.absolutePos(new BlockPos(3, 2, 3));
         var support = new BlockPosition(pos.getX(), pos.getY(), pos.getZ());
@@ -174,7 +174,7 @@ public final class FrontierV3NavigationShapeGameTests {
         helper.succeed();
     }
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 40)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 40)
     public static void entityDependentShapesAndHazardsCannotMasqueradeAsDryAir(GameTestHelper helper) {
         var level = helper.getLevel(); var pos = helper.absolutePos(new BlockPos(3, 2, 3));
         var point = new BlockPosition(pos.getX(), pos.getY(), pos.getZ());
@@ -189,7 +189,7 @@ public final class FrontierV3NavigationShapeGameTests {
         helper.succeed();
     }
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 40)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 40)
     public static void quarantinedOwnerRefusesMutationBeforeItsPhysicalEffects(GameTestHelper helper) {
         var level = helper.getLevel(); var pos = helper.absolutePos(new BlockPos(3, 2, 3));
         var point = new BlockPosition(pos.getX(), pos.getY(), pos.getZ());

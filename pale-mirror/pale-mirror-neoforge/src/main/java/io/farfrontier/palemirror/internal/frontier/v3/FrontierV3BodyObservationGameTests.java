@@ -19,7 +19,7 @@ public final class FrontierV3BodyObservationGameTests {
     private FrontierV3BodyObservationGameTests() { }
 
     /** Adoption needs physical support, not arrival at the centre of a future work station. */
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/mobs/empty")
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/treasure/big_air_full")
     public static void productionHandoffRequiresCurrentObservedSupport(GameTestHelper helper) {
         BlockPos support = helper.absolutePos(new BlockPos(4, 0, 4));
         helper.getLevel().setBlock(support, Blocks.STONE.defaultBlockState(), 3);

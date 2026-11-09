@@ -12,7 +12,7 @@ public final class KnownServiceExitNavigation {
 
     public static List<SurfaceAnchor> exitStations(FrontierWorldState state, SubjectId settlementId,
             SubjectId depotId, SubjectId actorId, SurfaceAnchor start) {
-        return exitStations(state, settlementId, depotId, start,
+        return exitStations(state, settlementId, depotId, actorId, start,
                 ServiceDestinationClaims.forImmediateExit(state, actorId, depotId));
     }
 
@@ -22,15 +22,18 @@ public final class KnownServiceExitNavigation {
      * COLD still uses exitStations and excludes occupied or committed destinations.
      */
     public static List<SurfaceAnchor> supportedExitStations(FrontierWorldState state, SubjectId settlementId,
-            SubjectId depotId, SurfaceAnchor start) {
-        return exitStations(state, settlementId, depotId, start, java.util.Set.of());
+            SubjectId depotId, SubjectId actorId, SurfaceAnchor start) {
+        return exitStations(state, settlementId, depotId, actorId, start, java.util.Set.of());
     }
 
     private static List<SurfaceAnchor> exitStations(FrontierWorldState state, SubjectId settlementId,
-            SubjectId depotId, SurfaceAnchor start, java.util.Set<SurfaceAnchor> excluded) {
+            SubjectId depotId, SubjectId actorId, SurfaceAnchor start, java.util.Set<SurfaceAnchor> excluded) {
         var point = ServiceBoundaryComposition.declaration(state, depotId);
         if (!point.settlementId().equals(settlementId)) throw new IllegalArgumentException("exit has a foreign service identity");
-        var knowledge = ServiceBoundaryComposition.knowledge(state, point.identity());
+        // Candidate selection needs the same actual body envelope as execution.
+        // Unbound terrain checks centred contacts and can discard fitting
+        // off-centre exits while retaining an unreachable upper floor.
+        var knowledge = ServiceBoundaryComposition.knowledge(state, point.identity()).forActor(state, actorId);
         return ServiceClearanceTargets.exits(point.boundary(),
                 start, knowledge, excluded);
     }

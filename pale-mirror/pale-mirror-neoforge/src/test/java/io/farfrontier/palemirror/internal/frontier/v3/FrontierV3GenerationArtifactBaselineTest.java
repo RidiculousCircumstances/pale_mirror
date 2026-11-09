@@ -8,6 +8,18 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void permitsExactProfiledEgressOwnersButRejectsUnknownCompanions() throws Exception {
+        for (String entry : List.of("io/farfrontier/palemirror/frontier/v3/model/KnownServiceExitNavigation.class",
+                "io/farfrontier/palemirror/frontier/v3/model/ResourceAccessClearance.class",
+                ROOT + "FrontierV3ServiceClearanceNavigation.class", ROOT + "FrontierV3LocalNavigationGameTests.class",
+                ROOT + "FrontierV3NavigationShapeGameTests.class", ROOT + "FrontierV3BodyObservationGameTests.class")) {
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("egress-after.jar", Map.of(entry, "fixed")), jar("egress-before.jar", Map.of(entry, "old")).toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("egress-foreign.jar", Map.of(entry.replace(".class", "$Generator.class"), "foreign")),
+                    jar("egress-empty.jar", Map.of()).toString()));
+        }
+    }
     @Test void permitsReviewedDepartureMethodsButRejectsNewNestedProducers() throws Exception {
         String root = "io/farfrontier/palemirror/frontier/v3/model/";
         for (var owner : List.of("ExtractionWorkSafety.class", "KnownPedestrianRouteKnowledge.class", "KnownPedestrianRouteKnowledge$FieldScope.class",

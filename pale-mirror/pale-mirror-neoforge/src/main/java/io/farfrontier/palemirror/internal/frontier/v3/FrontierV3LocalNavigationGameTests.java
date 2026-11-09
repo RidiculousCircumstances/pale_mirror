@@ -259,7 +259,7 @@ public final class FrontierV3LocalNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty")
+            template = "bastion/treasure/big_air_full")
     public static void retainedPathProofRejectsNativeEditsAndReobservesTheImmediateFluid(GameTestHelper helper) {
         var level = helper.getLevel(); var supports = new LinkedHashSet<BlockPosition>();
         var nodes = new ArrayList<net.minecraft.world.level.pathfinder.Node>();
@@ -366,7 +366,7 @@ public final class FrontierV3LocalNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 65)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 65)
     public static void minecraftGoalNavigatorReportsAnUnreachableGoalWithinFinitePhysicalTurns(GameTestHelper helper) {
         var level = helper.getLevel();
         BlockPos start = helper.absolutePos(new BlockPos(3, 0, 3));
@@ -403,7 +403,7 @@ public final class FrontierV3LocalNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 110)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 110)
     public static void minecraftGoalNavigatorDetoursWithoutVanillaTaskAi(GameTestHelper helper) {
         var level = helper.getLevel();
         BlockPos start = helper.absolutePos(new BlockPos(2, 0, 2));
@@ -456,7 +456,7 @@ public final class FrontierV3LocalNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 110)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 110)
     public static void observedGoalCanDetourBeyondTheOldKnownPathStripe(GameTestHelper helper) {
         var level = helper.getLevel();
         BlockPos start = helper.absolutePos(new BlockPos(2, 0, 2));
@@ -504,7 +504,7 @@ public final class FrontierV3LocalNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 90)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 90)
     public static void minecraftGoalNavigatorUsesReachableStationInDeclaredServiceRegion(GameTestHelper helper) {
         var level = helper.getLevel();
         BlockPos start = helper.absolutePos(new BlockPos(2, 0, 2));
@@ -547,7 +547,7 @@ public final class FrontierV3LocalNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 80)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 80)
     public static void minecraftGoalNavigatorReachesHydratedCropSupportWithoutTrampling(GameTestHelper helper) {
         var level = helper.getLevel();
         BlockPos start = helper.absolutePos(new BlockPos(2, 0, 2));
@@ -708,7 +708,7 @@ public final class FrontierV3LocalNavigationGameTests {
      * physical actuator cannot strand the exact worker at cursor zero merely because the next
      * named support is one block higher.
      */
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 100)
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/treasure/big_air_full", timeoutTicks = 100)
     public static void retainedGradeOneEdgeLeavesTheObservedHandoffSurface(GameTestHelper helper) {
         BlockPos origin = helper.absolutePos(new BlockPos(4, 0, 4));
         // Keep this complete two-column edge in the template interior.  The first support is
@@ -756,7 +756,7 @@ public final class FrontierV3LocalNavigationGameTests {
         });
     }
 
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/mobs/empty")
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/treasure/big_air_full")
     public static void retainedProductionEdgeRequiresItsNamedPhysicalSupport(GameTestHelper helper) {
         BlockPos origin = helper.absolutePos(new BlockPos(4, 0, 4));
         helper.getLevel().setBlock(origin, Blocks.STONE.defaultBlockState(), 3);
@@ -779,7 +779,7 @@ public final class FrontierV3LocalNavigationGameTests {
      * near-enough point.  Thin legitimate supports remain admissible; water and a foreign body
      * cell are explicit local blocks for an ordinary pedestrian edge.
      */
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/mobs/empty")
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/treasure/big_air_full")
     public static void semanticTraversalDistinguishesThinSupportFromUndeclaredMediumAndForeignObstruction(GameTestHelper helper) {
         BlockPos support = helper.absolutePos(new BlockPos(4, 0, 4));
         Zombie worker = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(3.5D, 1.0D, 4.5D));
@@ -810,7 +810,7 @@ public final class FrontierV3LocalNavigationGameTests {
      * admission.  The exact worker may use only the fixed current/next neighborhood to pass
      * it; no alternate route or cursor is supplied to the physical actuator.
      */
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 160)
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/treasure/big_air_full", timeoutTicks = 160)
     public static void productionTraversalYieldsAroundLiveBodyWithoutChangingRetainedCheckpoint(GameTestHelper helper) {
         BlockPos currentSupport = helper.absolutePos(new BlockPos(3, 0, 3));
         BlockPos nextSupport = currentSupport.east();
@@ -860,7 +860,7 @@ public final class FrontierV3LocalNavigationGameTests {
      * hand-off edge.  A no-AI body must physically walk off that lip and settle on the named
      * lower support; retaining an envelope must not leave it hovering at the old datum.
      */
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 120)
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/treasure/big_air_full", timeoutTicks = 120)
     public static void productionTraversalSettlesADescendingDiagonalRetainedEdge(GameTestHelper helper) {
         BlockPos currentSupport = helper.absolutePos(new BlockPos(4, 0, 4));
         BlockPos nextSupport = currentSupport.south().below();
@@ -888,7 +888,7 @@ public final class FrontierV3LocalNavigationGameTests {
     }
 
     /** A settled accepted hand-off retires only historical fall evidence from the exact body. */
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/mobs/empty")
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/treasure/big_air_full")
     public static void acceptedProductionHandoffClearsOnlyGroundedHistoricalFallDistance(GameTestHelper helper) {
         BlockPos support = helper.absolutePos(new BlockPos(4, 0, 4));
         helper.getLevel().setBlock(support, Blocks.STONE.defaultBlockState(), 3);
@@ -912,7 +912,7 @@ public final class FrontierV3LocalNavigationGameTests {
     }
 
     /** A retained scene body on its named support must not manufacture fall velocity between hand-off turns. */
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/treasure/big_air_full", timeoutTicks = 40)
     public static void groundedHandoffBodyDoesNotAccumulateSyntheticFallVelocity(GameTestHelper helper) {
         BlockPos support = helper.absolutePos(new BlockPos(4, 0, 4));
         helper.getLevel().setBlock(support, Blocks.STONE.defaultBlockState(), 3);
@@ -937,7 +937,7 @@ public final class FrontierV3LocalNavigationGameTests {
         });
     }
 
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 60)
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/treasure/big_air_full", timeoutTicks = 60)
     public static void harvestTargetWithForeignLivingBodyIsAnExactClearanceBlocker(GameTestHelper helper) {
         BlockPos origin = helper.absolutePos(new BlockPos(2, 0, 2));
         helper.getLevel().setBlock(origin, Blocks.FARMLAND.defaultBlockState(), 3);

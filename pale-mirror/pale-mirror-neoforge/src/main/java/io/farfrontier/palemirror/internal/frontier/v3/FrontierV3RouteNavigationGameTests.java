@@ -30,13 +30,13 @@ public final class FrontierV3RouteNavigationGameTests {
     private FrontierV3RouteNavigationGameTests() { }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 500)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 500)
     public static void crowdedPassagePropagatesAnAcyclicYieldUntilTheOriginalBodyActuallyPasses(GameTestHelper helper) {
         cooperativePassage(helper, false);
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 500)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 500)
     public static void retiringTheOriginalCommandRevokesEveryDependentYield(GameTestHelper helper) {
         cooperativePassage(helper, true);
     }
@@ -120,7 +120,9 @@ public final class FrontierV3RouteNavigationGameTests {
             }
             for (int i = 0; i < workers.size(); i++) for (int j = i + 1; j < workers.size(); j++)
                 helper.assertTrue(!workers.get(i).getBoundingBox().deflate(.01).intersects(workers.get(j).getBoundingBox()),
-                        "yield dependencies cannot authorize body overlap");
+                        "yield dependencies cannot authorize body overlap: pair=" + i + "," + j
+                                + " at=" + level.getGameTime() + " first=" + workers.get(i).position()
+                                + " second=" + workers.get(j).position());
             if (retire && chained.get()) {
                 FrontierV3GoalNavigation.stop(workers.getFirst(), permissions.getFirst());
                 FrontierV3PedestrianCourtesy.tick(level, runtime);
@@ -215,7 +217,7 @@ public final class FrontierV3RouteNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 110)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 110)
     public static void supportedMinorDescentCentersWithoutSweepingThroughItsOldFloor(GameTestHelper helper) {
         floor(helper); var level = helper.getLevel(); var target = anchor(helper, 4, 4);
         level.setBlock(helper.absolutePos(new BlockPos(4, 0, 4)), Blocks.DIRT_PATH.defaultBlockState(), 3);
@@ -283,7 +285,7 @@ public final class FrontierV3RouteNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 110)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 110)
     public static void wideBodyCentersFromAdjacentNativeEndpointWithoutFictionalArrival(GameTestHelper helper) {
         floor(helper); var level = helper.getLevel(); var target = anchor(helper, 4, 4);
         var animal = helper.spawnWithNoFreeWill(EntityType.DONKEY,
@@ -302,7 +304,7 @@ public final class FrontierV3RouteNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 40)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 40)
     public static void widePedestrianObservesBlockerAtActualNativeNodeOffset(GameTestHelper helper) {
         floor(helper);
         var level = helper.getLevel();
@@ -323,7 +325,7 @@ public final class FrontierV3RouteNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 110)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 110)
     public static void wideBodyCentersFromOverhangingRaisedApron(GameTestHelper helper) {
         floor(helper); var level = helper.getLevel();
         for (int x = 1; x <= 6; x++) for (int z = 1; z <= 6; z++)
@@ -358,7 +360,7 @@ public final class FrontierV3RouteNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 110)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 110)
     public static void chestAnimalFollowsRaisedAdvisoryApronWithoutChangingItsGoal(GameTestHelper helper) {
         floor(helper);
         var level = helper.getLevel();
@@ -388,7 +390,7 @@ public final class FrontierV3RouteNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 40)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 40)
     public static void enclosedPedestrianReportsLivingBlockersAndReachabilityUsesTheSameTrafficPolicy(GameTestHelper helper) {
         floor(helper);
         var level = helper.getLevel();
@@ -419,7 +421,7 @@ public final class FrontierV3RouteNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 110)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 110)
     public static void pedestrianDetoursAroundResidentWithoutChangingItsGoal(GameTestHelper helper) {
         var level = helper.getLevel();
         BlockPos start = helper.absolutePos(new BlockPos(2, 0, 3));
@@ -453,7 +455,7 @@ public final class FrontierV3RouteNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 100)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 100)
     public static void sharedGoalBypassesBlockedHintBeyondOldStripeWithoutFalseIntermediateArrival(GameTestHelper helper) {
         floor(helper);
         var level = helper.getLevel();
@@ -494,7 +496,7 @@ public final class FrontierV3RouteNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 100)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 100)
     public static void unchangedGoalResumesAfterPhysicalObstructionClearsWithoutReconnect(GameTestHelper helper) {
         floor(helper);
         var level = helper.getLevel();
@@ -525,7 +527,7 @@ public final class FrontierV3RouteNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 110)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 110)
     public static void wideTransitPassesHintBeforeCenteringButStillProvesFinalArrival(GameTestHelper helper) {
         floor(helper); var level = helper.getLevel();
         // Wide native nodes use a width-dependent offset. Leave their full
@@ -610,7 +612,7 @@ public final class FrontierV3RouteNavigationGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 100)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 100)
     public static void repeatedRoutedGoalRefreshPreservesPathAndCompletesOneBlockAscent(GameTestHelper helper) {
         floor(helper);
         var level = helper.getLevel();

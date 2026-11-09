@@ -318,7 +318,7 @@ class ResidentMealKnownNavigationTest {
         }
         assertTrue(!KnownServiceExitNavigation.exitStations(blocked, settlement.id(), depot, actor, port.station()).isEmpty());
         assertEquals(actualExits, KnownServiceExitNavigation.supportedExitStations(blocked,
-                settlement.id(), depot, port.station()),
+                settlement.id(), depot, actor, port.station()),
                 "HOT exposes supported goals to traffic/courtesy; incoming COLD transit cannot reserve the incumbent's exit");
         var damaged = blocked;
         for (var exit : actualExits) {
@@ -326,7 +326,7 @@ class ResidentMealKnownNavigationTest {
                     Optional.empty(), Optional.empty(), "test:damaged-service-exit"));
         }
         assertTrue(KnownServiceExitNavigation.supportedExitStations(damaged,
-                settlement.id(), depot, port.station()).isEmpty(),
+                settlement.id(), depot, actor, port.station()).isEmpty(),
                 "courtesy must not turn a damaged physical exit into a traversable goal");
     }
 

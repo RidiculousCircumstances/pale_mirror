@@ -21,7 +21,7 @@ public final class FrontierV3BodyPlacementGameTests {
     private FrontierV3BodyPlacementGameTests() { }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 30)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 30)
     public static void cropsProvideSafeStandingSupportWithoutActivityHandoff(GameTestHelper helper) {
         var level = helper.getLevel();
         BlockPos target = helper.absolutePos(new BlockPos(4, 0, 2));
@@ -57,7 +57,7 @@ public final class FrontierV3BodyPlacementGameTests {
     }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 30)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 30)
     public static void admissionUsesConnectedFreePlacementWithoutPublishingOrOverlappingBodies(GameTestHelper helper) {
         var level = helper.getLevel();
         for (int x = 1; x <= 5; x++) for (int z = 1; z <= 5; z++) {
