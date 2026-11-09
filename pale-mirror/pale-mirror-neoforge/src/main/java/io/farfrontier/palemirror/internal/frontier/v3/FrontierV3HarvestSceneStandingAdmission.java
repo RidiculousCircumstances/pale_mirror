@@ -21,6 +21,23 @@ import java.util.UUID;
 /** Field-owned pre-effect admission boundary; body absence proof belongs to common custody. */
 final class FrontierV3HarvestSceneStandingAdmission {
     private FrontierV3HarvestSceneStandingAdmission() { }
+    static boolean abortYieldedPreparation(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
+            FrontierWorldState state, SceneLease lease) {
+        if (!io.farfrontier.palemirror.frontier.v3.model.FrontierResourceSiteHarvestSceneSupport.yieldedPreparation(state, lease)) return false;
+        var member = lease.members().getFirst();
+        var binding = state.fencedRecovery().current().get(ActorBodyId.recoveryBindingId(member.actorId()));
+        if (binding == null || binding.phase() != FencedRecoveryPhase.RUNNING) return false;
+        var cause = FrontierSceneBehaviors.resourceSiteHarvest(lease); var field = FrontierV3ResourceSiteLedger.get(level);
+        // Native preparations also belong to this family. A canonical checkpoint
+        // alone cannot discard an unsettled hand projection or delivery.
+        if (field.fieldDelivery(cause.siteId()) != null || field.fieldHandProjection(cause.siteId()) != null) return false;
+        var result = FrontierV3CommandSubmission.submit(runtime, "resource-site-harvest-yielded-preparation-aborted", lease.id().value(),
+                new ResourceSiteHarvestScenePreparationAborted(lease.id(), cause.siteId(), cause.jobId(),
+                        new ActorBodyId(member.actorId(), binding.authorityEpoch())));
+        FrontierV3DiagnosticTrace.recordScene(level.getServer(), "resource_site_harvest_yielded_preparation_aborted", lease, result);
+        runtime.afterCommand(result, () -> FrontierV3ActorProbeSchedule.wake(runtime, runtime.decodedState().orElseThrow(), member.actorId(), level.getGameTime()));
+        return true; // A queued cancellation must not race another materialization attempt.
+    }
 
     static boolean abortUnavailableUnstartedPreparation(ServerLevel level,
             FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, FrontierWorldState state, SceneLease lease) {

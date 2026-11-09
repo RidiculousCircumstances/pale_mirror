@@ -83,6 +83,21 @@ class FrontierV3GenerationArtifactBaselineTest {
             assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(foreign, old.toString()));
         }
     }
+    @Test void permitsExactYieldedFieldRecoveryOwnersWithoutWideningGenerationAdmission() throws Exception {
+        for (String entry : List.of(
+                "io/farfrontier/palemirror/frontier/v3/model/FrontierResourceSiteHarvestSceneSupport.class",
+                "io/farfrontier/palemirror/frontier/v3/model/FrontierResourceSiteHarvestSceneSupport$Candidate.class",
+                "io/farfrontier/palemirror/frontier/v3/model/ResourceSiteHarvestScenePreparationAborted.class",
+                "io/farfrontier/palemirror/frontier/v3/process/FrontierResourceSiteProcessModule.class",
+                ROOT + "FrontierV3HarvestSceneStandingAdmission.class",
+                ROOT + "FrontierV3ResourceSiteHarvestSceneExecutor.class")) {
+            var old = jar("field-before.jar", Map.of(entry, "old"));
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("field-after.jar", Map.of(entry, "fixed")), old.toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("field-forged.jar", Map.of(entry.replace(".class", "Generator.class"), "foreign")), old.toString()));
+        }
+    }
     @Test void missingBaselineFailsClosedInsteadOfChangingTheWorldSource() {
         assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(directory.resolve("runtime.jar"), directory.resolve("missing.jar").toString()));
     }

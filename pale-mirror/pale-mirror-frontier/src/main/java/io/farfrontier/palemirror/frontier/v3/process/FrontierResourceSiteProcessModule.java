@@ -673,8 +673,10 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
         }
         if (!lease.members().getFirst().actorId().equals(aborted.body().actorId()))
             throw new IllegalArgumentException("field preparation abort has a foreign body");
-        if (ActorBodyAuthority.require(state, aborted.body()).phase() != FencedRecoveryPhase.PREPARED)
-            throw new IllegalArgumentException("body-free field abort cannot claim an attempted incarnation");
+        var phase = ActorBodyAuthority.require(state, aborted.body()).phase();
+        if (phase != FencedRecoveryPhase.PREPARED && !(phase == FencedRecoveryPhase.RUNNING
+                && FrontierResourceSiteHarvestSceneSupport.yieldedPreparation(state, lease)))
+            throw new IllegalArgumentException("field abort lacks an unstarted body or an exact yielded pre-effect scope");
         return FrontierSceneLeaseStateSupport.abortPrepared(state, aborted.leaseId());
     }
 }

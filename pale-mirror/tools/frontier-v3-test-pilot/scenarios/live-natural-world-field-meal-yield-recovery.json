@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25585,
+    "viewDistance": 8
+  },
+  "pilot": {
+    "username": "pmnaturalaudit"
+  },
+  "id": "live_natural_world_field_meal_yield_recovery",
+  "setup": [
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 30000,
+      "checks": [
+        {
+          "view": "summary",
+          "id": "",
+          "expect": {
+            "status": "ok",
+            "settlements": 2,
+            "requiredConflicts": 0
+          }
+        },
+        {
+          "view": "actor",
+          "id": "resident:1-31",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE"
+          }
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 300 0 true"
+    }
+  ],
+  "actions": [
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.KITCHEN.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.KITCHEN.entrance"
+        }
+      }
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "resident_life",
+      "id": "resident:1-31",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      },
+      "timeoutMs": 180000,
+      "pollIntervalMs": 1000,
+      "causalMilestone": "retained_field_worker_meal_completed"
+    },
+    {
+      "type": "inspect",
+      "view": "process",
+      "id": "job:site-harvest-cultivation-settlement-1-1-8"
+    },
+    {
+      "type": "visit",
+      "dimension": "minecraft:overworld",
+      "position": {
+        "x": 9,
+        "y": -59,
+        "z": 1
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait",
+      "ms": 15000
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "process",
+      "id": "job:site-harvest-cultivation-settlement-1-1-8",
+      "expect": {
+        "status": "ok"
+      },
+      "requireIncreaseAt": "conservation.harvestedYield",
+      "timeoutMs": 300000,
+      "pollIntervalMs": 1000,
+      "causalMilestone": "same_retained_field_job_resumed_after_meal"
+    },
+    {
+      "type": "inspect",
+      "view": "resident_life",
+      "id": "resident:1-31"
+    },
+    {
+      "type": "inspect",
+      "view": "summary",
+      "id": ""
+    }
+  ],
+  "frames": [
+    {
+      "after": 3,
+      "name": "field-worker-meal-completed"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 8,
+      "view": "resident_life",
+      "id": "resident:1-31",
+      "expect": {
+        "status": "ok",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
+      }
+    },
+    {
+      "after": 9,
+      "view": "summary",
+      "id": "",
+      "expect": {
+        "status": "ok",
+        "requiredConflicts": 0,
+        "sceneConflicts": 0,
+        "inventoryConflicts": 0
+      }
+    }
+  ]
+}

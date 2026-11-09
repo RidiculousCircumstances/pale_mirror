@@ -172,6 +172,8 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
         FrontierV3SceneExecutor.requireRegisteredSceneTurn(state, lease);
         if (lease.status() != SceneLeaseStatus.CLOSED
                 && FrontierV3HarvestHandOperation.recoverDeparture(level, runtime, state, lease)) return;
+        if (lease.status() == SceneLeaseStatus.PREPARED
+                && FrontierV3HarvestSceneStandingAdmission.abortYieldedPreparation(level, runtime, state, lease)) return;
         if ((lease.status() == SceneLeaseStatus.PREPARED || lease.status() == SceneLeaseStatus.HOT)
                 && state.resourceSites().site(FrontierSceneBehaviors.resourceSiteHarvest(lease).siteId())
                         .harvestJob(FrontierSceneBehaviors.resourceSiteHarvest(lease).jobId())

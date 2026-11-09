@@ -16,6 +16,20 @@ public final class FrontierResourceSiteHarvestSceneSupport {
                 && (!job.deliveryDue() || ResourceSiteHarvestCargo.deliveryCapacityAvailable(state, job));
     }
     private FrontierResourceSiteHarvestSceneSupport() { }
+    /** Cancels only unstarted work admission after its exact execution yielded.
+     * The independent body may already be running under a previous scope. */
+    public static boolean yieldedPreparation(FrontierWorldState state, SceneLease lease) {
+        if (lease.status() != SceneLeaseStatus.PREPARED || !FrontierSceneBehaviors.isResourceSiteHarvest(lease)
+                || lease.members().size() != 1 || !lease.ambientHandoffActorIds().isEmpty()
+                || lease.recoveryEvidence().isPresent() || FrontierSceneLeaseStateSupport.hasBoundSceneHand(state, lease)) return false;
+        var cause = FrontierSceneBehaviors.resourceSiteHarvest(lease);
+        var site = state.resourceSites().sites().get(cause.siteId());
+        var job = site == null ? null : site.harvestJob(cause.jobId()).orElse(null);
+        return job != null && lease.members().getFirst().actorId().equals(job.workerId())
+                && !job.hasPendingPhysicalWork() && !state.resourceSites().harvestMutationPending(job)
+                && state.actorExecutions().retainsSuspended(job.workerId(),
+                    io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FIELD_HARVEST, job.id());
+    }
     static Set<SubjectId> resumeWakeKeys(FrontierWorldState state, HumanAssignment assignment) {
         ResourceSiteHarvestJob job = assignmentJob(state, assignment);
         var keys = new java.util.HashSet<SubjectId>();
