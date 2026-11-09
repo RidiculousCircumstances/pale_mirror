@@ -72,7 +72,6 @@ final class FrontierV3WorksiteProjection {
             queue.invalidate(net.minecraft.world.level.ChunkPos.asLong(position.getX() >> 4, position.getZ() >> 4),
                     new BlockPosition(position.getX(), position.getY(), position.getZ()));
         }
-        var viewers = level.players().stream().map(net.minecraft.server.level.ServerPlayer::chunkPosition).toList();
         var preparing = new HashSet<BlockPosition>();
         windows.forEach(window -> window.writes().forEach(write -> {
             if (!preparing.add(write.declaration().position()))
@@ -85,10 +84,13 @@ final class FrontierV3WorksiteProjection {
                     new BlockPos(chunk.x * 16, level.getMinBuildHeight(), chunk.z * 16)));
         }, key -> {
             var chunk = new net.minecraft.world.level.ChunkPos(key);
-            // An already-presented chunk can still need a renewed HOT custody proof.
-            // Current viewer proximity, not historical first-presentation status,
-            // prioritizes both first entry and loaded/ticking re-entry.
-            return viewers.stream().mapToLong(viewer -> Math.abs((long) viewer.x - chunk.x) + Math.abs((long) viewer.z - chunk.z))
+            // Packet-blocking geometry gets the preferred turns. Already-presented
+            // HOT sources still receive fair turns, including renewed custody work;
+            // proximity alone must not keep a farther withheld chunk behind them.
+            if (FrontierV3GrayboxExecutor.presentationReady(runtime, chunk)) return Long.MAX_VALUE;
+            return level.players().stream().filter(player -> player.getChunkTrackingView().contains(chunk.x, chunk.z))
+                    .map(net.minecraft.server.level.ServerPlayer::chunkPosition)
+                    .mapToLong(viewer -> Math.abs((long) viewer.x - chunk.x) + Math.abs((long) viewer.z - chunk.z))
                     .min().orElse(Long.MAX_VALUE);
         }, readBudget, preparing) : Collections.<WorksiteBlock>emptyIterator();
         var preparation = new FrontierV3FirstVisibilityBudget(readBudget, budget,

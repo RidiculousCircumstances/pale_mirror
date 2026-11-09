@@ -9,6 +9,22 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3PendingProjectionTest {
+    @Test void withholdingDemandPreemptsLargeHotBacklogWithoutStarvingBackground() {
+        var queue = new FrontierV3PendingProjection(); var token = new Object();
+        var chunks = new LinkedHashMap<Long, List<WorksiteBlock>>();
+        for (long key = 0; key < 300; key++) chunks.put(key, List.of(cell(Math.toIntExact(key * 16), 1)));
+        queue.update(chunks); var urgent = chunks.get(299L).getFirst();
+        var background = new HashSet<WorksiteBlock>();
+        // Presented HOT cells remain pending while their owner waits. The distant
+        // packet-blocking cell is preferred; fair turns must still visit all others.
+        for (int turn = 0; turn < 600; turn++) {
+            var probe = queue.batch(key -> token, key -> key == 299 ? 7 : Long.MAX_VALUE, 256).next();
+            if (turn % 2 == 0) assertEquals(urgent, probe);
+            else background.add(probe);
+        }
+        assertEquals(299, background.size());
+        assertEquals(1, queue.pending(299), "scheduling priority never supplies a physical receipt");
+    }
     @Test void partiallyConsumedBatchCannotStarveOtherChunks() {
         var queue = new FrontierV3PendingProjection(); var token = new Object();
         var chunks = new LinkedHashMap<Long, List<WorksiteBlock>>();
