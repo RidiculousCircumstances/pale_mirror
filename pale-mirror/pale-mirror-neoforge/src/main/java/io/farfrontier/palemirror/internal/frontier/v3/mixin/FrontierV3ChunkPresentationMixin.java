@@ -21,11 +21,18 @@ import java.util.List;
 
 /** Keeps unready chunks in vanilla's pending queue; batch counts/acks include only actually sent chunks. */
 @Mixin(PlayerChunkSender.class)
-abstract class FrontierV3ChunkPresentationMixin {
+abstract class FrontierV3ChunkPresentationMixin implements FrontierV3ChunkSendQueue.Source {
     @Shadow @Final private LongSet pendingChunks;
     @Shadow private float batchQuota;
+    @Shadow private float desiredChunksPerTick;
+    @Shadow private int unacknowledgedBatches;
+    @Shadow private int maxUnacknowledgedBatches;
     @Unique private final FrontierV3ChunkSendQueue paleMirror$sendQueue = new FrontierV3ChunkSendQueue();
     @Unique private ServerLevel paleMirror$presentationLevel;
+    @Override public FrontierV3ChunkSendQueue.Snapshot frontierV3$inspect(long chunk) {
+        return new FrontierV3ChunkSendQueue.Snapshot(pendingChunks.contains(chunk), paleMirror$sendQueue.contains(chunk),
+                batchQuota, desiredChunksPerTick, unacknowledgedBatches, maxUnacknowledgedBatches);
+    }
     @Inject(method = "markChunkPendingToSend", at = @At("TAIL"))
     private void paleMirror$queued(LevelChunk chunk, CallbackInfo ci) {
         paleMirror$sendQueue.add(chunk.getPos().toLong());
