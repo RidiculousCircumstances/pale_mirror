@@ -37,7 +37,7 @@ final class FrontierV3HotHandoffDiagnostic {
                 + ",\"chunkLoaded\":" + (level.getChunkSource().getChunkNow(visibility.chunk().x, visibility.chunk().z) != null)
                 + ",\"generatedStructureCells\":" + (structures == null ? 0 : structures.cells().size())
                 + ",\"worksitePendingCells\":" + FrontierV3WorksiteProjection.pending(level, runtime.decodedState().orElseThrow(), visibility.chunk())
-                + ",\"worksiteProjectionProgress\":" + FrontierV3WorksiteProjection.progressDiagnostic(level)
+                + ",\"worksiteProjectionProgress\":" + FrontierV3WorksiteProjection.progressDiagnostic(level, visibility.chunk())
                 + ",\"generatedGeology\":" + (geology == null ? "null" : "{\"provider\":\"" + quote(geology.provider())
                     + "\",\"cells\":" + geology.blocks().size() + ",\"configuration\":\"" + quote(geology.configuration()) + "\"}")
                 + ",\"presentationReady\":" + FrontierV3GrayboxExecutor.presentationReady(runtime, visibility.chunk())

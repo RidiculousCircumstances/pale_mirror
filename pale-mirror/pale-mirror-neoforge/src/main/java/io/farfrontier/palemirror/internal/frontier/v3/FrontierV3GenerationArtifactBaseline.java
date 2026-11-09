@@ -41,7 +41,7 @@ final class FrontierV3GenerationArtifactBaseline {
         // world-load owners, mixins, bootstrap, dependencies and resources remain exact.
         if (relative.startsWith("client/")) return true;
         for (String owner : List.of("FrontierV3PendingProjection", "FrontierV3WorksiteProjection",
-                "FrontierV3TerrainSearchCommands", "FrontierV3GenerationArtifactBaseline")) {
+                "FrontierV3TerrainSearchCommands", "FrontierV3GenerationArtifactBaseline", "FrontierV3HotHandoffDiagnostic")) {
             if (relative.equals(owner + ".class") || relative.startsWith(owner + "$")) return true;
         }
         return false;

@@ -15,14 +15,26 @@ final class FrontierV3WorksiteProjection {
     private static final Map<ServerLevel, Progress> PROGRESS = new WeakHashMap<>();
     private static final class Progress {
         long turns, admissionWaits, durabilityWaits, probes, prepared, applied, settled;
+        private final LinkedHashMap<Long, ProbeProgress> chunks = new LinkedHashMap<>();
+        void probe(WorksiteBlock cell, String outcome) {
+            long key = chunk(cell); var prior = chunks.remove(key);
+            chunks.put(key, new ProbeProgress((prior == null ? 0 : prior.probes()) + (outcome.equals("consumed") ? 1 : 0), cell, outcome));
+            if (chunks.size() > 256) chunks.remove(chunks.keySet().iterator().next());
+        }
         String json() {
             return "{\"turns\":" + turns + ",\"admissionWaits\":" + admissionWaits
                     + ",\"durabilityWaits\":" + durabilityWaits + ",\"probes\":" + probes
                     + ",\"prepared\":" + prepared + ",\"applied\":" + applied + ",\"settled\":" + settled + "}";
         }
     }
-    static String progressDiagnostic(ServerLevel level) {
-        var progress = PROGRESS.get(level); return progress == null ? "null" : progress.json();
+    private record ProbeProgress(long probes, WorksiteBlock cell, String outcome) { }
+    static String progressDiagnostic(ServerLevel level, net.minecraft.world.level.ChunkPos chunk) {
+        var progress = PROGRESS.get(level);
+        if (progress == null) return "null";
+        var sample = progress.chunks.get(chunk.toLong());
+        return progress.json().replace("}", ",\"chunkProbe\":" + (sample == null ? "null" :
+                "{\"probes\":" + sample.probes() + ",\"position\":\"" + sample.cell().position()
+                        + "\",\"revision\":" + sample.cell().revision() + ",\"outcome\":\"" + sample.outcome() + "\"}") + "}");
     }
     private record Availability(net.minecraft.world.level.chunk.LevelChunk chunk, boolean ticking) { }
     private FrontierV3WorksiteProjection() { }
@@ -89,6 +101,7 @@ final class FrontierV3WorksiteProjection {
             var declared = iterator.next();
             var owner = FrontierV3WorksiteRegistry.owner(declared.key().family());
             if (declared.key().family() != owner.family()) throw new IllegalStateException("worksite owner returned foreign declaration");
+            progress.probe(declared, "consumed");
             var position = position(declared);
             if (!FrontierV3LoadedWorld.ready(level, position)) continue;
             var current = owner.current(state, declared); var prior = alignDeclaration(ledger, state, current);
@@ -118,6 +131,7 @@ final class FrontierV3WorksiteProjection {
                 queue.complete(chunk(current), current); continue;
             }
             if (!owner.beforeProjection(level, runtime, state, current)) {
+                progress.probe(current, "owner_wait");
                 state = runtime.decodedState().orElseThrow(); continue;
             }
             if (prior != null && prior.phase() == FrontierV3WorksiteBlockWitness.Phase.SETTLED && prior.declaration().equals(current)) {
@@ -152,7 +166,7 @@ final class FrontierV3WorksiteProjection {
                 ledger.worksite(new FrontierV3WorksiteBlockWitness(current, actual, FrontierV3WorksiteBlockWitness.Phase.EXTERNAL)); continue;
             }
             var prepared = new FrontierV3WorksiteBlockWitness(current, preimage, FrontierV3WorksiteBlockWitness.Phase.PREPARED);
-            ledger.worksite(prepared); writes.add(prepared);
+            ledger.worksite(prepared); writes.add(prepared); progress.probe(current, "prepared");
         }
         // Wait for THIS immutable window, not for all other owners to stop writing.
         // The fence is only durability evidence; current authority/preimages are
