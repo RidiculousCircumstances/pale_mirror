@@ -42,9 +42,11 @@ final class FrontierV3GoalNavigation {
         private final Optional<MovementOrder> retainedOrder;
         private final Optional<MovementOrder> activityOrder;
         private final Optional<FrontierV3LocalGoalCorrection.Correction> correction;
+        private final Optional<FrontierV3ServiceApproachNavigation.WaitingDirective> waiting;
         private final io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile;
         private CapturedPermission(Mob actor, FrontierV3ActorActuation actuation, Optional<TravelPace> pace, double followingSpacing,
-                Optional<MovementOrder> retainedOrder, Optional<MovementOrder> activityOrder, Optional<FrontierV3LocalGoalCorrection.Correction> correction) {
+                Optional<MovementOrder> retainedOrder, Optional<MovementOrder> activityOrder, Optional<FrontierV3LocalGoalCorrection.Correction> correction,
+                Optional<FrontierV3ServiceApproachNavigation.WaitingDirective> waiting) {
             this.actor = new java.lang.ref.WeakReference<>(Objects.requireNonNull(actor)); this.actuation = Objects.requireNonNull(actuation);
             this.traversal = io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianPreferences.of(actuation.currentState().get().orElseThrow().bootstrap());
             this.pace = Objects.requireNonNull(pace);
@@ -53,6 +55,7 @@ final class FrontierV3GoalNavigation {
             this.retainedOrder = Objects.requireNonNull(retainedOrder);
             this.activityOrder = Objects.requireNonNull(activityOrder);
             this.correction = Objects.requireNonNull(correction);
+            this.waiting = Objects.requireNonNull(waiting);
             if (retainedOrder.isPresent() && activityOrder.isPresent())
                 throw new IllegalArgumentException("native continuation has competing order authorities");
             this.profile = actuation.navigationProfile().orElseThrow(() -> new IllegalArgumentException("navigation lost its declared profile"));
@@ -61,6 +64,10 @@ final class FrontierV3GoalNavigation {
             return candidate == actor.get() && actuation.current(candidate) && actuation.navigationProfile().equals(Optional.of(profile))
                     && retainedOrder.map(actuation::currentMovement).orElse(true)
                     && activityOrder.map(actuation::currentActivityGoal).orElse(true)
+                    && waiting.map(directive -> {
+                        try { directive.require(actuation.currentState().get().orElseThrow(), actuation.id()); return true; }
+                        catch (IllegalArgumentException stale) { return false; }
+                    }).orElse(true)
                     && correction.map(claim->FrontierV3LocalGoalCorrection.current(candidate,actuation,claim.parent())
                         .filter(value->value.token()==claim.token() && value.station().equals(claim.station()) && value.expiresAt()==claim.expiresAt()).isPresent()).orElse(true);
         }
@@ -73,6 +80,9 @@ final class FrontierV3GoalNavigation {
             var body = actor.get();
             if (body == null || goal.order().isEmpty() || correction.isPresent() || !current(body)) return Optional.empty();
             var state = actuation.currentState().get().orElseThrow();
+            if (waiting.filter(directive -> directive.goal().equals(goal)).isPresent())
+                return Optional.of(waiting.orElseThrow().knowledge(state,
+                        FrontierV3SurfaceObservation.observedBody(body).supportingSurface()).forProfile(profile));
             if (retainedOrder.filter(goal.order().orElseThrow()::equals).isPresent()) {
                 var movement = state.actorMovements().get(actuation.id().body().actorId());
                 return Optional.of(io.farfrontier.palemirror.frontier.v3.process.ActorMovementProviders.require(movement)
@@ -238,6 +248,16 @@ final class FrontierV3GoalNavigation {
         return pursueCaptured(level, actor, goal, actuation, Optional.empty(), 0, Optional.empty());
     }
 
+    static Result pursueWaiting(ServerLevel level, Mob actor,
+            FrontierV3ServiceApproachNavigation.WaitingDirective waiting, FrontierV3ActorActuation actuation) {
+        if (!actuation.current(actor)) return new Result(Status.AMBIGUOUS, "stale-waiting-authority", Optional.empty(), Optional.empty());
+        waiting.require(actuation.currentState().get().orElseThrow(), actuation.id());
+        if (FrontierV3PedestrianCourtesy.active(actor))
+            return new Result(Status.IN_PROGRESS, "owner-authorized-spatial-yield", Optional.empty(), Optional.empty());
+        return pursueCaptured(level, actor, waiting.goal(), actuation, Optional.empty(), 0, Optional.empty(),
+                Optional.empty(), Optional.empty(), Optional.of(waiting));
+    }
+
     private static Result pursueCaptured(ServerLevel level, Mob actor, Goal goal, FrontierV3ActorActuation actuation,
                                           Optional<TravelPace> pace, double followingSpacing, Optional<MovementOrder> retainedOrder) {
         return pursueCaptured(level,actor,goal,actuation,pace,followingSpacing,retainedOrder,Optional.empty(),Optional.empty());
@@ -245,6 +265,13 @@ final class FrontierV3GoalNavigation {
     private static Result pursueCaptured(ServerLevel level, Mob actor, Goal goal, FrontierV3ActorActuation actuation,
                                           Optional<TravelPace> pace, double followingSpacing, Optional<MovementOrder> retainedOrder,
                                           Optional<MovementOrder> localActivityOrder, Optional<FrontierV3LocalGoalCorrection.Correction> correction) {
+        return pursueCaptured(level, actor, goal, actuation, pace, followingSpacing, retainedOrder,
+                localActivityOrder, correction, Optional.empty());
+    }
+    private static Result pursueCaptured(ServerLevel level, Mob actor, Goal goal, FrontierV3ActorActuation actuation,
+                                          Optional<TravelPace> pace, double followingSpacing, Optional<MovementOrder> retainedOrder,
+                                          Optional<MovementOrder> localActivityOrder, Optional<FrontierV3LocalGoalCorrection.Correction> correction,
+                                          Optional<FrontierV3ServiceApproachNavigation.WaitingDirective> waiting) {
         Objects.requireNonNull(actuation, "navigation actuation");
         if (!actuation.current(actor))
             return new Result(Status.AMBIGUOUS, "stale-body-or-execution-authority", Optional.empty(), Optional.empty());
@@ -261,10 +288,10 @@ final class FrontierV3GoalNavigation {
         if(FrontierV3WorkPresentation.active(actor) && goal.legalStations().stream().noneMatch(station->FrontierV3SemanticMovement.arrived(level,actor,station)))
             FrontierV3WorkPresentation.clear(actor);
         ACTUATIONS.put(actor, actuation);
-        var activityOrder = localActivityOrder.isPresent() ? localActivityOrder
+        var activityOrder = waiting.isPresent() ? Optional.<MovementOrder>empty() : localActivityOrder.isPresent() ? localActivityOrder
                 : retainedOrder.isEmpty() ? goal.order().filter(actuation::currentActivityGoal) : Optional.<MovementOrder>empty();
         return pursueProvider(level, actor, goal, new CapturedPermission(actor, actuation, pace, followingSpacing,
-                retainedOrder, activityOrder, correction));
+                retainedOrder, activityOrder, correction, waiting));
     }
 
     private static Result pursueProvider(ServerLevel level, Mob actor, Goal goal, ProviderPermission permission) {

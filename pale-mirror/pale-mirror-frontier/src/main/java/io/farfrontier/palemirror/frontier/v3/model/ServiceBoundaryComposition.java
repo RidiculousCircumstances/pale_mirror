@@ -104,6 +104,13 @@ public final class ServiceBoundaryComposition {
         }
         return Optional.empty();
     }
+    /** Causal wake addresses may over-approximate occupancy, but must never build
+     * waiting/egress geometry while the scheduler indexes a held activity. */
+    public static Set<SubjectId> turnoverWakePoints(FrontierWorldState state, SurfaceAnchor actual) {
+        return nearbyDeclarations(state, new TerrainColumn(actual.x(), actual.z())).stream()
+                .map(ServiceBoundaryProvider.Declaration::pointId)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
     static List<ServiceBoundaryProvider.Declaration> nearbyDeclarations(FrontierWorldState state, TerrainColumn column) {
         return nearbyDeclarationIndex(state).getOrDefault(column, List.of());
     }

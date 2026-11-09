@@ -53,7 +53,8 @@ public final class ServiceClearanceTargets {
         for (SurfaceAnchor occupied : boundary.occupiedSurfaces()) {
             for (int[] step : List.of(new int[]{1, 0}, new int[]{-1, 0}, new int[]{0, 1}, new int[]{0, -1})) {
                 for (SurfaceAnchor candidate : knowledge.surfacesAt(occupied.x() + step[0], occupied.z() + step[1])) {
-                    if (knowledge.geometry().canTraverse(occupied, candidate) && boundary.cleared(candidate.standingBody()) && knowledge.traversable(List.of(candidate)))
+                    if (!candidates.contains(candidate) && boundary.cleared(candidate.standingBody())
+                            && knowledge.geometry().canTraverse(occupied, candidate) && knowledge.traversable(List.of(candidate)))
                         candidates.add(candidate);
                 }
             }

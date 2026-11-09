@@ -121,11 +121,30 @@ class FrontierV3GenerationArtifactBaselineTest {
                     jar("route-after.jar", Map.of(entry, "fixed")), before.toString()).changedEntries());
         }
         for (String name : List.of("FrontierV3RouteNavigationGenerator", "FrontierV3RouteNavigation$Generator",
-                "FrontierV3GoalNavigation", "FrontierV3PedestrianTraffic")) {
+                "FrontierV3GoalNavigationGenerator", "FrontierV3PedestrianTraffic")) {
             assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
                     jar("route-forged.jar", Map.of(ROOT + name + ".class", "foreign")),
                     jar("route-empty.jar", Map.of()).toString()));
         }
+    }
+    @Test void permitsOnlyReviewedPostGenesisWaitingAndWakeOwners() throws Exception {
+        for (String entry : List.of(ROOT + "FrontierV3GoalNavigation.class", ROOT + "FrontierV3GoalNavigation$CapturedPermission.class",
+                ROOT + "FrontierV3ServiceApproachNavigation.class", ROOT + "FrontierV3ServiceApproachNavigation$WaitingDirective.class",
+                ROOT + "FrontierV3RouteNavigationGameTests.class",
+                "io/farfrontier/palemirror/frontier/v3/model/ServiceBoundaryComposition.class",
+                "io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceTargets.class",
+                "io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcess.class")) {
+            var before = jar("waiting-before.jar", Map.of(entry, "old"));
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("waiting-after.jar", Map.of(entry, "fixed")), before.toString()).changedEntries());
+        }
+        for (String entry : List.of(ROOT + "FrontierV3GoalNavigation$Generator.class",
+                ROOT + "FrontierV3ServiceApproachNavigation$Generator.class",
+                "io/farfrontier/palemirror/frontier/v3/model/ServiceBoundaryComposition$Generator.class",
+                "io/farfrontier/palemirror/frontier/v3/model/KnownPedestrianRouteKnowledge.class",
+                "io/farfrontier/palemirror/frontier/v3/worldgen/NativeSettlementBootstrap.class"))
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("waiting-forged.jar", Map.of(entry, "foreign")), jar("waiting-empty.jar", Map.of()).toString()));
     }
     @Test void permitsCurrentResourceGeometryOwnersWithoutChangingBootstrapGround() throws Exception {
         for (String owner : List.of(

@@ -21,6 +21,30 @@ final class FrontierV3ServiceApproachNavigation {
     private static final Map<Mob, Search> SEARCHES = new WeakHashMap<>();
     private FrontierV3ServiceApproachNavigation() { }
 
+    /** A shared spatial directive, not the activity's semantic arrival or a service permit. */
+    record WaitingDirective(ServicePointId point, FrontierV3GoalNavigation.Goal goal) {
+        WaitingDirective { java.util.Objects.requireNonNull(point); java.util.Objects.requireNonNull(goal); }
+        void require(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId authority) {
+            var order = goal.order().orElseThrow(() -> new IllegalArgumentException("waiting directive requires its exact order"));
+            requireWaitingAuthority(state, order.actorId(), authority);
+            if (!order.ownerId().equals(authority.execution().activityOwnerId()))
+                throw new IllegalArgumentException("waiting directive has a foreign execution owner");
+            var access = ServiceBoundaryComposition.geometry(state, point);
+            if (!(goal.scope() instanceof FrontierV3NavigationScope.OutsideService outside)
+                    || !outside.boundary().equals(access.boundary())
+                    || !outside.parent().equals(new FrontierV3NavigationScope.ObservedWorld(state.bootstrap().bounds()))
+                    || goal.capability() != TraversalCapability.PEDESTRIAN
+                    || goal.legalStations().stream().anyMatch(station -> !access.waitingSurfaces().contains(station)
+                        || access.egressSurfaces().contains(station) || !access.boundary().cleared(station.standingBody())))
+                throw new IllegalArgumentException("waiting directive lost its declared outside-service destinations");
+        }
+        KnownPedestrianRouteKnowledge knowledge(FrontierWorldState state, SurfaceAnchor origin) {
+            var access = ServiceBoundaryComposition.geometry(state, point);
+            return PedestrianLocalDeparture.departure(state, origin)
+                    .withTaskExclusions(access.boundary().occupiedSurfaces());
+        }
+    }
+
     static void forget(Mob body) { WAITING.remove(body); SEARCHES.remove(body); }
 
     /** Travel does not acquire service: reserve a local waiting target, never the shared egress. */
@@ -80,7 +104,8 @@ final class FrontierV3ServiceApproachNavigation {
         var goal = waitingGoal(point, batch, state.bootstrap().bounds(), order);
         var demand = new FrontierV3MinecraftGoalNavigation.Demand(batch, goal.scope(), goal.order());
         var selected = FrontierV3MinecraftGoalNavigation.selectedTarget(body, demand);
-        var result = FrontierV3GoalNavigation.pursue(level, body, goal, actuation);
+        var result = FrontierV3GoalNavigation.pursueWaiting(level, body,
+                new WaitingDirective(declared.identity(), goal), actuation);
         if (FrontierV3GoalAlternatives.reconsider(result)) {
             var failed = result.blockReason().filter(reason -> reason == FrontierV3GoalNavigation.BlockReason.PATH_STALLED)
                     .isPresent() && selected.isPresent() ? List.of(selected.orElseThrow()) : batch;

@@ -59,6 +59,19 @@ final class FrontierV3GenerationArtifactBaseline {
         if (List.of("FrontierV3RouteNavigation.class", "FrontierV3RouteNavigation$Leg.class",
                 "FrontierV3RouteNavigation$Retry.class", "FrontierV3RouteNavigation$Planned.class")
                 .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
+        // Scheduler wake addresses and derived egress only; no genesis caller.
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ServiceBoundaryComposition.class")
+                || name.equals("io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceTargets.class")
+                || name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcess.class")) return true;
+        // Exact live navigation owners and javac line/switch companions. Do not
+        // admit a wildcard: a new nested producer needs its own equivalence review.
+        if (List.of("FrontierV3GoalNavigation.class", "FrontierV3GoalNavigation$1.class",
+                "FrontierV3GoalNavigation$BlockReason.class", "FrontierV3GoalNavigation$CapturedPermission.class",
+                "FrontierV3GoalNavigation$Goal.class", "FrontierV3GoalNavigation$Result.class",
+                "FrontierV3GoalNavigation$Status.class", "FrontierV3GoalNavigation$UnmodeledPermission.class",
+                "FrontierV3ServiceApproachNavigation.class", "FrontierV3ServiceApproachNavigation$WaitingDirective.class",
+                "FrontierV3RouteNavigationGameTests.class")
+                .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         if (!name.startsWith(PREFIX) || !name.endsWith(".class")) return false;
         String relative = name.substring(PREFIX.length());
         // These are observer tooling or post-genesis work scheduling. Generator,

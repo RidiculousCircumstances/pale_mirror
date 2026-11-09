@@ -241,7 +241,8 @@ public final class ResidentActivityProcess {
         keys.addAll(ResourceStorageSelection.declaredContainers(state.inventory(), resident.settlementId(),
                 Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)));
         keys.add(resident.settlementId());
-        ServiceAccessCoordinator.turnoverPoint(state, residentId).ifPresent(point -> keys.add(point.pointId()));
+        var actor = state.actorLocations().get(residentId);
+        if (actor != null) keys.addAll(ServiceBoundaryComposition.turnoverWakePoints(state, actor.supportingSurface()));
         var assignment = HumanAssignmentProjection.compile(state).assignment(residentId);
         assignment.ownerId().ifPresent(keys::add);
         keys.addAll(ActivityExecutionCapabilities.resumeWakeKeys(state, assignment));

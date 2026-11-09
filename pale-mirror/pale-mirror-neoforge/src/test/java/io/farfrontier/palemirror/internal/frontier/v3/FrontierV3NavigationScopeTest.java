@@ -28,7 +28,36 @@ class FrontierV3NavigationScopeTest {
         var authority = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId(body, execution);
         assertNotEquals(parcel, execution.activityOwnerId(), "service order and execution owners are separate relations");
         FrontierV3ServiceApproachNavigation.requireWaitingAuthority(state, actor, authority);
+        var pointId = ServiceBoundaryComposition.declaration(state,
+                CommunalDiningPlan.initialFoodStorage(state.bootstrap(), seller)).identity();
+        var point = ServiceBoundaryComposition.geometry(state, pointId);
+        var target = point.waitingSurfaces().getFirst();
+        var waitingOrder = new MovementOrder(execution.activityOwnerId(), actor, 1, execution.generation(),
+                List.of(target), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.ANY_DECLARED_STATION);
+        var waitingGoal = FrontierV3ServiceApproachNavigation.waitingGoal(point, List.of(target), state.bootstrap().bounds(), waitingOrder);
+        var directive = new FrontierV3ServiceApproachNavigation.WaitingDirective(pointId, waitingGoal);
+        directive.require(state, authority);
+        var waitingKnowledge = directive.knowledge(state, state.actorLocations().get(actor).supportingSurface());
+        assertFalse(waitingKnowledge.clearStation(point.station()), "planning a buffer cannot grant the occupied service station");
         final var exact = state;
+        for (var forgedPoint : List.of(
+                new ServicePointId(ServicePointId.Kind.PRODUCTION_STATION, pointId.settlementId(), pointId.containerId()),
+                new ServicePointId(pointId.kind(), buyer, pointId.containerId()),
+                new ServicePointId(pointId.kind(), pointId.settlementId(), new SubjectId("container:missing-waiting-point"))))
+            assertThrows(IllegalArgumentException.class,
+                    () -> new FrontierV3ServiceApproachNavigation.WaitingDirective(forgedPoint, waitingGoal).require(exact, authority),
+                    "each complete point declaration dimension must match its producer");
+        assertThrows(IllegalArgumentException.class, () -> new FrontierV3ServiceApproachNavigation.WaitingDirective(pointId,
+                FrontierV3GoalNavigation.Goal.station(target, waitingGoal.scope())).require(exact, authority),
+                "a directive without its exact order cannot acquire route knowledge");
+        var wrongOwner = new MovementOrder(parcel, actor, 1, execution.generation(), List.of(target),
+                TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.ANY_DECLARED_STATION);
+        assertThrows(IllegalArgumentException.class, () -> new FrontierV3ServiceApproachNavigation.WaitingDirective(pointId,
+                FrontierV3ServiceApproachNavigation.waitingGoal(point, List.of(target), exact.bootstrap().bounds(), wrongOwner))
+                .require(exact, authority), "a waiting route cannot borrow the parcel's unrelated owner");
+        assertThrows(IllegalArgumentException.class, () -> new FrontierV3ServiceApproachNavigation.WaitingDirective(pointId,
+                FrontierV3GoalNavigation.Goal.routed(waitingOrder, List.of(), exact.bootstrap().bounds())).require(exact, authority),
+                "removing the outside-service scope must reject route permission");
         assertThrows(IllegalArgumentException.class, () -> FrontierV3ServiceApproachNavigation.requireWaitingAuthority(
                 exact, new SubjectId("resident:foreign"), authority));
         var forged = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId(body,

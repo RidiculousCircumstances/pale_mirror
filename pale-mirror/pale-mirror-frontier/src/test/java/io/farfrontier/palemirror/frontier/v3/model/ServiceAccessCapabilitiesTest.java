@@ -119,6 +119,10 @@ class ServiceAccessCapabilitiesTest {
                         .filter(value -> value.idleClearanceAt(surface) || ServiceAreaDestinations.temporary(
                                 geometryById.get(value.pointId()), surface)).findFirst();
                 assertEquals(expected, ServiceBoundaryComposition.turnoverPoint(initial, surface));
+                var wakePoints = ServiceBoundaryComposition.turnoverWakePoints(initial, surface);
+                expected.ifPresent(declaration -> assertTrue(wakePoints.contains(declaration.pointId()),
+                        "declaration-only scheduler dependencies must retain every actual turnover cause"));
+                assertTrue(wakePoints.size() < points.size(), "wake indexing must stay local to the resident");
                 assertTrue(expected.isEmpty() || nearby.contains(expected.orElseThrow()),
                         "declaration-only broad phase cannot omit a valid waiting/egress surface");
             }

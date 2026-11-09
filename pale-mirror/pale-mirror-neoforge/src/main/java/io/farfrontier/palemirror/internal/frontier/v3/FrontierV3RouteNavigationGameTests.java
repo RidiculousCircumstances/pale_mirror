@@ -19,12 +19,72 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
 import java.util.stream.IntStream;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import java.util.Optional;
 
 /** Real Minecraft candidates discriminate a route hint from a hard task restriction. */
 @GameTestHolder(PaleMirrorMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class FrontierV3RouteNavigationGameTests {
     private FrontierV3RouteNavigationGameTests() { }
+
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "pale_mirror_visuals",
+            template = "test/navigation_frontier", timeoutTicks = 900)
+    public static void ownedDistantWaitingDirectiveRefinesWithoutEnteringTheServiceBoundary(GameTestHelper helper) {
+        var level = helper.getLevel(); var zero = helper.absolutePos(BlockPos.ZERO);
+        for (int x = 0; x < 80; x++) for (int z = 0; z < 8; z++) {
+            helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+            for (int y = 1; y <= 3; y++) helper.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        }
+        var original = FrontierBootstrapper.create(new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:distant-native-wait"), 41L);
+        var nominal = SurfaceAnchor.at(original.bounds().minX() + 16, original.terrain().baselineSupportY(), original.bounds().minZ() + 16);
+        var state = FrontierWorldState.initial(FrontierV3AmbientPhysicsGameTests.translatedBootstrap(original,
+                zero.getX() - nominal.x(), zero.getY() - nominal.y(), zero.getZ() - nominal.z()));
+        var home = state.bootstrap().settlements().getFirst().id();
+        var store = new SubjectId("container:distant-native-wait");
+        var stationPos = helper.absolutePos(new BlockPos(74, 0, 4));
+        var station = SurfaceAnchor.at(stationPos.getX(), stationPos.getY(), stationPos.getZ());
+        var endpoint = new ShipmentEndpoint.Storage(home, store, station, Optional.empty(), station.offset(-3, 0, 0));
+        var policy = new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE);
+        state = new ResourceStorageDeclared(ContainerRecord.storage(store, home, 27, StorageBlockKind.CHEST, policy),
+                station.support().offset(0, 1, 1)).apply(state, home);
+        var pointId = ServiceBoundaryComposition.declaration(state, store).identity();
+        var point = ServiceBoundaryComposition.geometry(state, pointId);
+        var target = point.waitingSurfaces().stream().filter(s -> s.y() == zero.getY()
+                && s.x() - zero.getX() > 56 && s.x() - zero.getX() < 79 && s.z() - zero.getZ() == 3).findFirst().orElseThrow();
+        var actor = state.humanPopulation().residents().keySet().stream().sorted().findFirst().orElseThrow();
+        var execution = state.actorExecutions().next(actor, ActorActivityKind.PRESENCE, actor);
+        state = ActorExecutionComposition.LIFECYCLE.prepareVacant(state, execution).commit(state, FrontierWorldStateUpdate.begin());
+        var origin = SurfaceAnchor.at(zero.getX() + 1, zero.getY(), zero.getZ() + 3);
+        state = state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(ImmutableLookupMap.withEntry(
+                state.actorLocations(), actor, state.actorLocations().get(actor).withBody(origin.standingBody()))));
+        state = ActorBodyAuthority.demand(state, actor);
+        var body = ActorBodyAuthority.current(state, actor); state = ActorBodyAuthority.running(state, body);
+        var worker = EntityType.VILLAGER.create(level); if (worker == null) throw new IllegalStateException("missing fixture worker");
+        worker.setUUID(ActorBodyId.entityId(state.bootstrap().worldId(), actor));
+        FrontierV3ActorCarrierComposition.stamp(worker, FrontierV3ActorCarrierComposition.fromCanonical(state, actor,
+                ActorKind.RESIDENT, FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, worker.getUUID(),
+                FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0L, body.physicalEpoch()));
+        worker.setPos(origin.x() + .5, origin.y() + 1, origin.z() + .5); worker.setNoAi(true);
+        helper.assertTrue(level.addFreshEntity(worker), "fixture admits its exact retained body");
+        var current = new java.util.concurrent.atomic.AtomicReference<>(Optional.of(state));
+        var actuation = FrontierV3ActorActuation.capture(state, worker, execution, current::get);
+        var order = new MovementOrder(execution.activityOwnerId(), actor, 1, execution.generation(), List.of(target),
+                TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.ANY_DECLARED_STATION);
+        var goal = FrontierV3ServiceApproachNavigation.waitingGoal(point, List.of(target), state.bootstrap().bounds(), order);
+        var directive = new FrontierV3ServiceApproachNavigation.WaitingDirective(pointId, goal);
+        helper.onEachTick(() -> {
+            var result = FrontierV3GoalNavigation.pursueWaiting(level, worker, directive, actuation);
+            helper.assertTrue(!result.reason().equals("route-knowledge-unavailable"), "distant staging retains explicit shared knowledge");
+            FrontierV3GoalNavigation.advanceAtEntityBoundary(worker); worker.aiStep();
+            helper.assertTrue(point.boundary().cleared(FrontierV3SurfaceObservation.observedBody(worker)), "staging cannot grant service entry");
+            if (FrontierV3SemanticMovement.arrived(level, worker, target)) {
+                helper.assertTrue(!FrontierV3SemanticMovement.arrived(level, worker, point.station()), "buffer arrival is not service arrival");
+                FrontierV3GoalNavigation.stop(worker, actuation); worker.discard(); helper.succeed();
+            }
+        });
+    }
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
             template = "bastion/mobs/empty", timeoutTicks = 110)
