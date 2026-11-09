@@ -19,15 +19,27 @@ public final class ExtractionWorkSafety {
             new ImmutableKeyedInputView<>(ExtractionSiteState.MAX_WORK);
     private ExtractionWorkSafety() { }
     public static boolean available(FrontierWorldState state, ExtractionDeposit deposit, ExtractionLayout.Cell cell) {
+        var geometry = KnownPedestrianRouteKnowledge.forFrontier(state)
+                .forProfile(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER).geometry();
         return VIEWS.get(state.bootstrap(), deposit.site().id(), List.of(state.bootstrap(), state.actorLocations(), deposit.site().layout(), deposit.cells(),
-                deposit.geometry(), state.extractionSites().geologicalExclusions()), () -> read(state, deposit)).available(cell);
+                deposit.geometry(), geometry), () -> read(state, deposit, geometry)).available(cell);
     }
-    private static View read(FrontierWorldState state, ExtractionDeposit deposit) {
+    private static View read(FrontierWorldState state, ExtractionDeposit deposit,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry geometry) {
         var held = new HashSet<BlockPosition>();
         state.actorLocations().values().forEach(actor -> held.add(actor.supportingSurface().support()));
         deposit.site().layout().cells().stream().filter(source -> deposit.cells().get(source.id()).disposition()
                 == ExtractionDeposit.Disposition.PRESENT).forEach(source -> held.add(source.workstation().support()));
-        var current = new ExtractionWorkingSurfaces(state, deposit).current();
-        return new View(Set.copyOf(held), current, Set.copyOf(deposit.site().layout().accessSurfaces()));
+        // A geological exclusion withdraws mining authority, not another owner's
+        // current walking facts. The local block reader cannot classify a field
+        // or building in the contact's collision halo; omitting that contact here
+        // would silently remove its existing exit from the preservation check.
+        var current = new LinkedHashMap<TerrainColumn, SurfaceAnchor>();
+        for (var surface : deposit.site().layout().accessSurfaces()) {
+            if (!geometry.clearStation(surface)) continue;
+            current.merge(new TerrainColumn(surface.x(), surface.z()), surface,
+                    (left, right) -> left.y() >= right.y() ? left : right);
+        }
+        return new View(Set.copyOf(held), Map.copyOf(current), Set.copyOf(deposit.site().layout().accessSurfaces()));
     }
 }

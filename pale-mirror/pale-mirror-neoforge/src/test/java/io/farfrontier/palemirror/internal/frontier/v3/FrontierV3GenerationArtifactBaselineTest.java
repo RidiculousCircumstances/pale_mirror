@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class FrontierV3GenerationArtifactBaselineTest {
     @Test void permitsReviewedDepartureMethodsButRejectsNewNestedProducers() throws Exception {
         String root = "io/farfrontier/palemirror/frontier/v3/model/";
-        for (var owner : List.of("KnownPedestrianRouteKnowledge.class", "KnownPedestrianRouteKnowledge$FieldScope.class",
+        for (var owner : List.of("ExtractionWorkSafety.class", "KnownPedestrianRouteKnowledge.class", "KnownPedestrianRouteKnowledge$FieldScope.class",
                 "KnownPedestrianRouteKnowledge$FieldView.class", "PedestrianLocalDeparture.class",
                 "ResourceSiteHarvestKnownNavigation.class", "ResourceStorageNavigation.class",
                 "ShipmentEndpointComposition.class", "ShipmentEndpointPort.class", "StorageShipmentEndpointPort.class")) {

@@ -9,6 +9,57 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ExtractionTerracesTest {
+    @Test void aForeignKnownCollisionHaloCannotHideTheExitBeforeAnAccessSupportIsMined() {
+        var initial = initial();
+        var stone = new BlockExtraction.Block("minecraft:stone", Map.of());
+        var air = new BlockExtraction.Block("minecraft:air", Map.of());
+        var bridge = SurfaceAnchor.at(0, 63, 0);
+        var lower = SurfaceAnchor.at(0, 62, 0);
+        var uphill = SurfaceAnchor.at(-1, 64, 0);
+        var worker = SurfaceAnchor.at(1, 63, 0);
+        var foreign = new BlockPosition(-2, 67, 0);
+        var fixed = new LinkedHashMap<BlockPosition, BlockExtraction.Block>();
+        for (int x = -3; x <= 3; x++) for (int z = -2; z <= 2; z++) for (int y = 61; y <= 68; y++)
+            fixed.put(new BlockPosition(x, y, z), air);
+        fixed.remove(bridge.support()); fixed.remove(foreign);
+        for (var support : List.of(lower, uphill, worker)) fixed.put(support.support(), stone);
+        var definition = initial.bootstrap().ruleset().extraction().definitions().stream()
+                .filter(value -> value.before().equals(stone)).findFirst().orElseThrow();
+        var cell = new ExtractionLayout.Cell(1, bridge.support(), worker, definition, Set.of());
+        var ids = new LinkedHashMap<BlockPosition, Long>();
+        fixed.keySet().forEach(position -> ids.put(position, (long) ids.size() + 1));
+        var layout = new ExtractionLayout(List.of(cell), fixed, List.of(bridge, lower, uphill, worker), uphill,
+                Optional.empty(), uphill, ids, Map.of(), Map.of());
+        var site = new ExtractionSite(new SubjectId("site:access-support-halo"),
+                initial.bootstrap().settlements().getFirst().id(), layout);
+        var deposit = ExtractionDeposit.initial(site, Set.of(1L));
+        var deposits = new LinkedHashMap<>(initial.extractionSites().deposits()); deposits.put(site.id(), deposit);
+        var sources = initial.extractionSites();
+        var extraction = new ExtractionSiteState(
+                deposits, sources.work(), sources.nextWorkOrdinal(), sources.geologicalExclusions(), sources.geology(), sources.knowledge())
+                .invalidateGeology(foreign);
+        var state = initial.withChanges(FrontierWorldStateUpdate.begin().extractionSites(extraction)
+                .siteUses(io.farfrontier.palemirror.frontier.v3.model.land.InitialSiteUsePlan.initial(
+                        initial.bootstrap(), initial.resourceSites(), extraction)));
+        var airState = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState(air.kind(), air.properties());
+        var airFact = io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.known(
+                new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell(
+                        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape.EMPTY, true, Optional.of(airState)));
+        state = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved(0,
+                Map.of(foreign, airFact), Map.of(airState, airFact)).apply(state,
+                io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved.OWNER);
+        var codec = new FrontierWorldStateCodec();
+        for (var current : List.of(state, codec.decode(codec.encode(state)))) {
+            var local = new ExtractionWorkingSurfaces(current, deposit);
+            assertFalse(local.standable(uphill), "the geology-only reader lacks the neighbouring owner's fact");
+            var geometry = KnownPedestrianRouteKnowledge.forFrontier(current).forProfile(
+                    io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER).geometry();
+            assertTrue(geometry.canTraverse(bridge, uphill), "the shared current facts prove the existing exit");
+            assertFalse(ExtractionWorkSafety.available(current, deposit, cell),
+                    "removing this bridge would make that known exit a two-block rise");
+        }
+    }
+
     @Test void exposedResourceTopIsPublicGroundWithoutAWorkstationAndDisappearsOnDepletion() {
         var initial = initial(); var original = deposit(initial); var layout = original.site().layout();
         var cell = layout.cells().stream().filter(value -> value.source().y() == value.workstation().y() + 1)
