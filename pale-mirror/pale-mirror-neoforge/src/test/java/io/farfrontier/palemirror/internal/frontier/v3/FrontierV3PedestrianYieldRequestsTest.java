@@ -8,6 +8,15 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3PedestrianYieldRequestsTest {
+    @Test void dependencyLineageRejectsCyclesDuplicatesAndExcessDepth() {
+        var a = new UUID(0, 1); var b = new UUID(0, 2); var c = new UUID(0, 3);
+        assertTrue(FrontierV3PedestrianYieldRequests.canAppend(java.util.List.of(a, b), c));
+        assertFalse(FrontierV3PedestrianYieldRequests.canAppend(java.util.List.of(a, b), a));
+        assertFalse(FrontierV3PedestrianYieldRequests.canAppend(java.util.List.of(a, a), c));
+        var full = java.util.stream.IntStream.range(0, FrontierV3PedestrianYieldRequests.MAX_CHAIN)
+                .mapToObj(i -> new UUID(0, i)).toList();
+        assertFalse(FrontierV3PedestrianYieldRequests.canAppend(full, new UUID(0, 100)));
+    }
     @Test void reciprocalRequestsElectExactlyOneYielderWithoutRejectingAnUnopposedRequest() {
         UUID first = new UUID(0, 1), second = new UUID(0, 2);
         assertTrue(FrontierV3PedestrianYieldRequests.winsReciprocal(first, second, true));

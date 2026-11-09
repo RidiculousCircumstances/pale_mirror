@@ -49,9 +49,16 @@ public final class ResidentMealKnownNavigation {
 
     public static List<SurfaceAnchor> diningStations(FrontierWorldState state, ResidentMeal meal,
             KnownPedestrianRouteKnowledge knowledge) {
+        var excluded = ServiceDestinationClaims.excludedFor(state, meal.residentId());
+        return diningGoals(state, meal, knowledge).stream().filter(station -> !excluded.contains(station)).toList();
+    }
+
+    /** HOT traffic must see an occupied approach to request courtesy. This grants no arrival or seat entry. */
+    public static List<SurfaceAnchor> diningGoals(FrontierWorldState state, ResidentMeal meal,
+            KnownPedestrianRouteKnowledge knowledge) {
         return ResidentDiningPlaces.stations(state, meal.settlementId(), meal.destination(), knowledge).stream()
                 .filter(station -> meal.portable() || ResourceStorageAccess.at(state, meal.depotId()).accessBoundary().cleared(station.standingBody()))
-                .filter(station -> !ServiceDestinationClaims.excludedFor(state, meal.residentId()).contains(station)).toList();
+                .toList();
     }
 
     public static List<SurfaceAnchor> clearancePathFrom(FrontierWorldState state, ResidentMeal meal, SurfaceAnchor start) {

@@ -121,7 +121,7 @@ class FrontierV3GenerationArtifactBaselineTest {
                     jar("route-after.jar", Map.of(entry, "fixed")), before.toString()).changedEntries());
         }
         for (String name : List.of("FrontierV3RouteNavigationGenerator", "FrontierV3RouteNavigation$Generator",
-                "FrontierV3GoalNavigationGenerator", "FrontierV3PedestrianTraffic")) {
+                "FrontierV3GoalNavigationGenerator", "FrontierV3PedestrianTraffic$Generator")) {
             assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
                     jar("route-forged.jar", Map.of(ROOT + name + ".class", "foreign")),
                     jar("route-empty.jar", Map.of()).toString()));
@@ -147,6 +147,20 @@ class FrontierV3GenerationArtifactBaselineTest {
                 "io/farfrontier/palemirror/frontier/v3/worldgen/NativeSettlementBootstrap.class"))
             assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
                     jar("waiting-forged.jar", Map.of(entry, "foreign")), jar("waiting-empty.jar", Map.of()).toString()));
+    }
+    @Test void permitsOnlyReviewedNativeCourtesyDependenciesAndDiningPolicy() throws Exception {
+        for (String entry : List.of(ROOT + "FrontierV3CourtesyPassage.class", ROOT + "FrontierV3CourtesyPassage$Claim.class",
+                ROOT + "FrontierV3PedestrianTraffic.class", ROOT + "FrontierV3PedestrianTraffic$1.class",
+                ROOT + "FrontierV3PedestrianYieldRequests.class", ROOT + "FrontierV3PedestrianYieldRequests$Blocker.class",
+                ROOT + "FrontierV3PedestrianYieldRequests$Link.class", ROOT + "FrontierV3PedestrianYieldRequests$Request.class",
+                ROOT + "FrontierV3ResidentMealNavigation.class", ROOT + "FrontierV3RouteNavigationGameTests$CourtesyFixtureStore.class",
+                "io/farfrontier/palemirror/frontier/v3/model/ResidentMealKnownNavigation.class")) {
+            var before = jar("courtesy-before.jar", Map.of(entry, "old"));
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("courtesy-after.jar", Map.of(entry, "fixed")), before.toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("courtesy-forged.jar", Map.of(entry.replace(".class", "$Generator.class"), "foreign")), before.toString()));
+        }
     }
     @Test void permitsCurrentResourceGeometryOwnersWithoutChangingBootstrapGround() throws Exception {
         for (String owner : List.of(

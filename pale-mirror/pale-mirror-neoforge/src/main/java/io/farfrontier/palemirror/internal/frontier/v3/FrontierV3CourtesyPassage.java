@@ -23,11 +23,13 @@ final class FrontierV3CourtesyPassage {
         Observation observe(ServerLevel level, Hold hold) {
             var requester = request.source().get();
             boolean current = requester != null && requester.level() == level && requester.isAlive() && !requester.isRemoved()
-                    && request.permission().current(requester);
+                    && request.permission().current(requester) && request.lineageCurrent(level);
             boolean sameCommand = current && FrontierV3MinecraftGoalNavigation.hasDemand(requester, request.demand());
-            return assess(hold, current, sameCommand, level.getGameTime(),
-                    sameCommand ? FrontierV3PedestrianTraffic.needsPassage(requester,
-                            FrontierV3MinecraftGoalNavigation.acceptedPath(requester, request.demand()), obstruction.observedBounds()) : Optional.empty());
+            var needed = sameCommand ? FrontierV3PedestrianTraffic.needsPassage(requester,
+                    FrontierV3MinecraftGoalNavigation.acceptedPath(requester, request.demand()), obstruction.observedBounds()) : Optional.<Boolean>empty();
+            if (sameCommand && needed.isEmpty()) needed = FrontierV3PedestrianYieldRequests.currentPassage(level, request)
+                    .map(fresh -> FrontierV3PedestrianTraffic.needsCapturedPassage(requester, fresh.passage(), obstruction.observedBounds()));
+            return assess(hold, current, sameCommand, level.getGameTime(), needed);
         }
     }
 

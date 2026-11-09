@@ -28,6 +28,14 @@ class TransientPassageClearanceTest {
         assertTrue(ServiceAreaDestinations.selectTransientClearance(clearance, actor, origin, Set.of(goal), goal::equals, surface -> true).isEmpty(), "actual occupied/committed destinations stay exclusive");
         assertTrue(ServiceAreaDestinations.selectTransientClearance(clearance, actor, origin, excluded, surface -> false, surface -> true).isEmpty(), "the exact requested passage cannot be used for yielding");
         assertTrue(ServiceAreaDestinations.selectTransientClearance(clearance, actor, origin, excluded, goal::equals, surface -> false).isEmpty(), "no native route proof means no sidestep");
+        var crowded = new HashSet<>(excluded);
+        var immediate = clearance.knowledge().localMovementRoutes(origin).keySet();
+        crowded.addAll(immediate);
+        var farther = ServiceAreaDestinations.selectTransientClearance(clearance, actor, origin, crowded,
+                surface -> !clearance.publicDestination(surface), surface -> true);
+        assertTrue(farther.isPresent(), "a crowded immediate pocket may yield to a farther declared interior floor");
+        assertFalse(immediate.contains(farther.orElseThrow()), "the shared bounded search must leave the occupied immediate pocket");
+        assertTrue(clearance.transientDestination(farther.orElseThrow()), "extended yielding retains the same declared floor policy");
         for (var declaration : building.definition().seats().values()) {
             var seat = SeatPlace.authored(home.id(), building, declaration);
             assertFalse(clearance.transientDestination(new SurfaceAnchor(seat.chair())));

@@ -103,6 +103,13 @@ final class FrontierV3PedestrianTraffic {
                 acceptedPath, formerObstruction);
     }
 
+    /** A current traffic refusal still carries its validated native terrain path; no search or arrival here. */
+    static boolean needsCapturedPassage(Mob requester,
+            List<io.farfrontier.palemirror.frontier.v3.model.BlockPosition> passage, AABB formerObstruction) {
+        return requester.getBoundingBox().intersects(formerObstruction) || passage.stream().anyMatch(support ->
+                nativeNodeBodyAt(requester, new BlockPos(support.x(), support.y() + 1, support.z())).intersects(formerObstruction));
+    }
+
     static java.util.Optional<Boolean> needsPassage(AABB body, net.minecraft.world.phys.Vec3 position, float width,
                                                    Path path, AABB formerObstruction) {
         if (body.intersects(formerObstruction)) return java.util.Optional.of(true);
@@ -125,6 +132,16 @@ final class FrontierV3PedestrianTraffic {
     static Path placementPath(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope) {
         return search(level, actor, target, scope, List.of(), java.util.Optional.empty(), PedestrianTraversalPolicy.ORDINARY,
                 new FrontierV3PathClearance.Query(level, actor, actor.getNavigation().getNodeEvaluator().canOpenDoors()));
+    }
+
+    /** Terrain proof for a bounded courtesy dependency; ancestor bodies remain hard obstacles.
+     * Other pedestrians are still checked by ordinary traffic before any actual movement. */
+    static Path clearancePath(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile, List<AABB> ancestors) {
+        actor.getNavigation().getNodeEvaluator().setCanOpenDoors(profile.operatesPassages());
+        actor.getNavigation().getNodeEvaluator().setCanPassDoors(true);
+        return search(level, actor, target, scope, ancestors, java.util.Optional.of(profile), PedestrianTraversalPolicy.ORDINARY,
+                new FrontierV3PathClearance.Query(level, actor, profile.operatesPassages()));
     }
 
     static Query query(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope) {

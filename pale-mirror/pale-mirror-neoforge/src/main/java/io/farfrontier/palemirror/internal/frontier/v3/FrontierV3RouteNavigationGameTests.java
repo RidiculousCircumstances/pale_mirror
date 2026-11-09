@@ -29,6 +29,134 @@ import java.util.Optional;
 public final class FrontierV3RouteNavigationGameTests {
     private FrontierV3RouteNavigationGameTests() { }
 
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+            template = "bastion/mobs/empty", timeoutTicks = 500)
+    public static void crowdedPassagePropagatesAnAcyclicYieldUntilTheOriginalBodyActuallyPasses(GameTestHelper helper) {
+        cooperativePassage(helper, false);
+    }
+
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+            template = "bastion/mobs/empty", timeoutTicks = 500)
+    public static void retiringTheOriginalCommandRevokesEveryDependentYield(GameTestHelper helper) {
+        cooperativePassage(helper, true);
+    }
+
+    private static void cooperativePassage(GameTestHelper helper, boolean retire) {
+        var level = helper.getLevel(); var zero = helper.absolutePos(BlockPos.ZERO);
+        var open = java.util.Set.of(new BlockPos(2, 0, 3), new BlockPos(3, 0, 3), new BlockPos(4, 0, 3),
+                new BlockPos(3, 0, 2), new BlockPos(3, 0, 1), new BlockPos(4, 0, 1));
+        for (int x = 1; x <= 7; x++) for (int z = 1; z <= 7; z++) {
+            helper.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+            for (int y = 1; y <= 3; y++) helper.setBlock(new BlockPos(x, y, z),
+                    open.contains(new BlockPos(x, 0, z)) ? Blocks.AIR : Blocks.STONE);
+        }
+        var original = FrontierBootstrapper.create(new io.farfrontier.palemirror.frontier.v3.api.WorldId(
+                retire ? "frontier:native-yield-retired" : "frontier:native-yield-complete"), 41L);
+        var nominal = SurfaceAnchor.at(original.bounds().minX() + 16, original.terrain().baselineSupportY(), original.bounds().minZ() + 16);
+        var state = FrontierWorldState.initial(FrontierV3AmbientPhysicsGameTests.translatedBootstrap(original,
+                zero.getX() - nominal.x(), zero.getY() - nominal.y(), zero.getZ() - nominal.z()));
+        var facts = new java.util.LinkedHashMap<io.farfrontier.palemirror.frontier.v3.model.BlockPosition,
+                io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation>();
+        for (int x = 1; x <= 7; x++) for (int z = 1; z <= 7; z++) for (int y = 0; y <= 4; y++) {
+            var p = helper.absolutePos(new BlockPos(x, y, z));
+            var at = new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(p.getX(), p.getY(), p.getZ());
+            facts.put(at, FrontierV3NavigationShapes.capture(level, at));
+        }
+        state = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved(0, facts)
+                .apply(state, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved.OWNER);
+        var actors = state.bootstrap().settlements().getFirst().residents().stream().limit(3).map(Resident::id).toList();
+        var starts = List.of(new BlockPos(2, 0, 3), new BlockPos(3, 0, 3), new BlockPos(3, 0, 2));
+        for (int i = 0; i < actors.size(); i++) {
+            var id = actors.get(i); var p = helper.absolutePos(starts.get(i));
+            state = state.withActorBody(id, SurfaceAnchor.at(p.getX(), p.getY(), p.getZ()).standingBody());
+            var execution = state.actorExecutions().next(id, ActorActivityKind.PRESENCE, id);
+            state = ActorExecutionComposition.LIFECYCLE.prepareVacant(state, execution).commit(state, FrontierWorldStateUpdate.begin());
+            state = ActorBodyAuthority.demand(state, id);
+            state = ActorBodyAuthority.running(state, ActorBodyAuthority.current(state, id));
+        }
+        var base = io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(
+                state.bootstrap().worldId(), state.bootstrap().seed());
+        var configuration = new io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<>(
+                base.worldId(), state, base.initialInstant(), base.commandPlanner(), base.scheduledPlanner(), base.reducer(),
+                new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec(state.bootstrap()), base.projectionMapper(),
+                base.limits(), List.of(), base.transactionCommitter(), base.stateValidator(), base.executionMetrics());
+        var runtime = FrontierV3ServerRuntime.start(configuration, new CourtesyFixtureStore(), 10_000);
+        var workers = new java.util.ArrayList<Villager>();
+        var permissions = new java.util.ArrayList<FrontierV3ActorActuation>();
+        for (var id : actors) {
+            var body = ActorBodyAuthority.current(state, id); var location = state.actorLocations().get(id);
+            var worker = EntityType.VILLAGER.create(level); if (worker == null) throw new IllegalStateException("missing fixture body");
+            worker.setUUID(ActorBodyId.entityId(state.bootstrap().worldId(), id));
+            FrontierV3ActorCarrierComposition.stamp(worker, FrontierV3ActorCarrierComposition.fromCanonical(state, id,
+                    ActorKind.RESIDENT, FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, worker.getUUID(),
+                    FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0L, body.physicalEpoch()));
+            var point = FrontierV3SemanticMovement.point(level, location.supportingSurface());
+            worker.setPos(point.x, point.y, point.z); worker.setNoAi(true);
+            helper.assertTrue(level.addFreshEntity(worker), "fixture admits the exact canonical body");
+            workers.add(worker); permissions.add(FrontierV3ActorActuation.capture(state, worker,
+                    state.actorExecutions().actors().get(id).current().orElseThrow(), runtime::decodedState));
+        }
+        var goal = anchor(helper, 4, 3);
+        var demand = FrontierV3GoalNavigation.Goal.station(goal, new FrontierV3NavigationScope.ObservedWorld(state.bootstrap().bounds()));
+        var chained = new java.util.concurrent.atomic.AtomicBoolean();
+        var freshPassage = new java.util.concurrent.atomic.AtomicBoolean();
+        helper.onEachTick(() -> {
+            FrontierV3GoalNavigation.pursue(level, workers.getFirst(), demand, permissions.getFirst());
+            FrontierV3PedestrianCourtesy.tick(level, runtime);
+            for (var worker : workers) { FrontierV3GoalNavigation.advanceAtEntityBoundary(worker); worker.aiStep(); }
+            if (FrontierV3PedestrianCourtesy.requestFor(workers.get(2)).filter(r -> !r.ancestors().isEmpty()).isPresent()) chained.set(true);
+            if (chained.get() && !freshPassage.get()) {
+                var parent = FrontierV3PedestrianCourtesy.requestFor(workers.get(1)).orElseThrow();
+                helper.assertTrue(FrontierV3MinecraftGoalNavigation.acceptedPath(workers.getFirst(), parent.demand()) == null,
+                        "the root still waits for physical passage, rather than an accepted path");
+                var obstruction = parent.blockers().stream().filter(b -> b.entity().equals(workers.get(1).getUUID())).findFirst().orElseThrow();
+                var claim = new FrontierV3CourtesyPassage.Claim(parent, obstruction);
+                var observation = claim.observe(level, new FrontierV3CourtesyPassage.Hold(java.util.OptionalLong.of(
+                        level.getGameTime() - FrontierV3CourtesyPassage.MAX_UNOBSERVED_TICKS - 1)));
+                helper.assertTrue(observation.status() == FrontierV3CourtesyPassage.Status.WAITING
+                        && observation.hold().unobservedSince().isEmpty(),
+                        "fresh native obstruction proof clears missing-evidence age without moving a body");
+                freshPassage.set(true);
+            }
+            for (int i = 0; i < workers.size(); i++) for (int j = i + 1; j < workers.size(); j++)
+                helper.assertTrue(!workers.get(i).getBoundingBox().deflate(.01).intersects(workers.get(j).getBoundingBox()),
+                        "yield dependencies cannot authorize body overlap");
+            if (retire && chained.get()) {
+                FrontierV3GoalNavigation.stop(workers.getFirst(), permissions.getFirst());
+                FrontierV3PedestrianCourtesy.tick(level, runtime);
+                helper.assertTrue(!FrontierV3PedestrianCourtesy.active(workers.get(1))
+                        && !FrontierV3PedestrianCourtesy.active(workers.get(2)), "retired root revokes all child permission");
+            } else if (!FrontierV3SemanticMovement.arrived(level, workers.getFirst(), goal)) return;
+            helper.assertTrue(chained.get(), "the trapped first blocker must ask the second body to free the side passage");
+            helper.assertTrue(freshPassage.get(), "an unresolved root keeps current native passage evidence");
+            for (int i = 0; i < workers.size(); i++) {
+                FrontierV3GoalNavigation.stop(workers.get(i), permissions.get(i)); workers.get(i).discard();
+            }
+            runtime.shutdown(); helper.succeed();
+        });
+    }
+
+    private static final class CourtesyFixtureStore implements io.farfrontier.palemirror.frontier.v3.persistence.FrontierStore {
+        private io.farfrontier.palemirror.frontier.v3.persistence.SnapshotRecord snapshot;
+        public io.farfrontier.palemirror.frontier.v3.persistence.RecoveryImage recover(io.farfrontier.palemirror.frontier.v3.api.WorldId world) {
+            return new io.farfrontier.palemirror.frontier.v3.persistence.RecoveryImage(world, Optional.ofNullable(snapshot), List.of());
+        }
+        public io.farfrontier.palemirror.frontier.v3.persistence.AppendReceipt append(
+                io.farfrontier.palemirror.frontier.v3.kernel.TransactionRecord transaction,
+                io.farfrontier.palemirror.frontier.v3.persistence.Durability durability) {
+            return new io.farfrontier.palemirror.frontier.v3.persistence.AppendReceipt(transaction.id(), transaction.revision(), durability, transaction.revision().value());
+        }
+        public io.farfrontier.palemirror.frontier.v3.persistence.SnapshotReceipt installSnapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.SnapshotRecord value) {
+            snapshot = value;
+            return new io.farfrontier.palemirror.frontier.v3.persistence.SnapshotReceipt(value.checkpoint().revision(), value.coveredWalSequence());
+        }
+        public io.farfrontier.palemirror.frontier.v3.persistence.CompactionReceipt compact(
+                io.farfrontier.palemirror.frontier.v3.api.WorldId world, io.farfrontier.palemirror.frontier.v3.api.Revision revision) {
+            throw new UnsupportedOperationException("native courtesy fixture does not compact");
+        }
+    }
+
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "pale_mirror_visuals",
             template = "test/navigation_frontier", timeoutTicks = 900)
     public static void ownedDistantWaitingDirectiveRefinesWithoutEnteringTheServiceBoundary(GameTestHelper helper) {

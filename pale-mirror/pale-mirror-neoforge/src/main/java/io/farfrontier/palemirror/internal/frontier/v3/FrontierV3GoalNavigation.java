@@ -329,6 +329,25 @@ final class FrontierV3GoalNavigation {
                 && FrontierV3MinecraftGoalNavigation.canReach(level, actor, goal.legalStations(), goal.scope(),
                     actuation.navigationProfile());
     }
+    /** Planning a yield may wait for another eligible pedestrian, never cross an ancestor or a solid. */
+    static boolean canReachForCourtesy(ServerLevel level, Mob actor, Goal goal, FrontierV3ActorActuation actuation,
+            FrontierV3PedestrianYieldRequests.Request request) {
+        if (!actuation.current(actor) || !request.current(level)
+                || goal.capability() != TraversalCapability.PEDESTRIAN
+                || !io.farfrontier.palemirror.frontier.v3.model.ActorSpatialCourtesy.assess(
+                        actuation.currentState().get().orElseThrow(), actuation.id().execution()).ready()) return false;
+        var ancestors = request.continuation().stream().map(link -> link.source().get().getBoundingBox()).toList();
+        var profile = actuation.navigationProfile().orElseThrow();
+        for (var station : goal.legalStations()) {
+            var feet = new net.minecraft.core.BlockPos(station.x(), station.y() + 1, station.z());
+            if (!goal.scope().permits(station.support()) || !FrontierV3LoadedWorld.ready(level, feet)) continue;
+            var path = FrontierV3PedestrianTraffic.clearancePath(level, actor, feet, goal.scope(), profile, ancestors);
+            if (FrontierV3PhysicalPathPolicy.reject(level, path, goal.scope()).isEmpty()
+                    && FrontierV3PathClearance.path(level, actor, path)
+                    && FrontierV3PedestrianTraffic.permitsProfile(path, Optional.of(profile))) return true;
+        }
+        return false;
+    }
     static boolean controls(Mob actor) {
         return validateRetainedActuation(actor) && FrontierV3MinecraftGoalNavigation.controls(actor);
     }

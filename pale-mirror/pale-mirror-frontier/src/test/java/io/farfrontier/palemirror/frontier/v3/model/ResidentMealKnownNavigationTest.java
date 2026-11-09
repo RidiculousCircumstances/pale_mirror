@@ -16,6 +16,35 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ResidentMealKnownNavigationTest {
+    @Test void anOccupiedReservedApproachRemainsAHotGoalButCannotBecomeAColdArrival() {
+        var initial = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:occupied-dining-goal"),
+                139L, FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38")));
+        var home = initial.bootstrap().settlements().getFirst(); var actor = home.residents().getFirst().id();
+        var other = home.residents().get(1).id(); var depot = CommunalDiningPlan.initialFoodStorage(initial.bootstrap(), home.id());
+        var area = ResidentDiningPlaces.in(initial, home.id()).getFirst();
+        var destination = (MealDestination.Seat) ResidentDiningPlaces.available(initial, actor, home.id(), area).orElseThrow();
+        var place = io.farfrontier.palemirror.frontier.v3.model.seating.SeatContacts.place(initial, home.id(), destination.id());
+        var template = testMeal(initial, home, actor, depot, place.egress());
+        var meal = new ResidentMeal(actor, home.id(), depot, template.clearingSurface(), destination,
+                template.sourceAccountId(), template.actorAccountId(), template.portion(), template.claimId(),
+                Optional.empty(), ResidentMeal.Phase.MOVE_TO_DINING, template.startedAtTick(), Optional.empty(), template.executionId());
+        var state = withMeal(initial.withActorBody(other, place.approach().standingBody()), meal);
+        state = state.withHumanPopulation(ResidentMealSeating.reserve(state, state.humanPopulation(), meal));
+        var knowledge = ResidentMealKnownNavigation.departureKnowledge(state, meal, state.actorLocations().get(actor).supportingSurface());
+        assertEquals(List.of(), ResidentMealKnownNavigation.diningStations(state, meal, knowledge), "COLD final destinations stay exclusive");
+        assertEquals(List.of(place.approach()), ResidentMealKnownNavigation.diningGoals(state, meal, knowledge),
+                "native traffic must receive the exact owned approach so it can ask its occupant to yield");
+        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(meal.claimId(), actor,
+                FrontierWireTags.tag(meal.phase()), ResidentMealSeating.goalRevision(state, meal), List.of(place.approach()),
+                TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.ANY_DECLARED_STATION);
+        assertTrue(ActorExecutionComposition.CAPABILITIES.require(meal.executionId().activityKind())
+                .permitsNavigationOrder(state, meal.executionId(), order));
+        var damaged = state.recordPhysicalDelta(new PhysicalDelta(place.approach().support(), PhysicalDeltaKind.UNKNOWN_SCAR,
+                Optional.empty(), Optional.empty(), "test:occupied-approach-support-lost"));
+        var unknown = ResidentMealKnownNavigation.departureKnowledge(damaged, meal, damaged.actorLocations().get(actor).supportingSurface());
+        assertTrue(ResidentMealKnownNavigation.diningGoals(damaged, meal, unknown).isEmpty(), "a soft pedestrian never overrides missing terrain");
+    }
+
     @Test void interruptedWorkerCanLeaveASecondaryPrivateEntranceForFoodAndStorage() throws Exception {
         var initial = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:secondary-exit"),
                 139L, FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));

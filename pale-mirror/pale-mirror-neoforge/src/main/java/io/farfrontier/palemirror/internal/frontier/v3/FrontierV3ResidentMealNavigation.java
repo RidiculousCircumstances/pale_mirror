@@ -56,7 +56,7 @@ final class FrontierV3ResidentMealNavigation {
                 return;
             }
             var knowledge = ResidentMealKnownNavigation.departureKnowledge(state, meal, start);
-            var stations = ResidentMealKnownNavigation.diningStations(state, meal, knowledge);
+            var stations = ResidentMealKnownNavigation.diningGoals(state, meal, knowledge);
             if (stations.isEmpty()) { blocked(body, meal, "no_available_dining_station"); return; }
             var order = new MovementOrder(meal.claimId(), meal.residentId(), FrontierWireTags.tag(meal.phase()),
                     ResidentMealSeating.goalRevision(state, meal), stations, TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.ANY_DECLARED_STATION);

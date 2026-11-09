@@ -38,7 +38,15 @@ public final class ServiceAreaDestinations {
             if (!excluded.contains(candidate) && clearance.transientDestination(candidate)
                     && available.test(candidate) && clearance.allowsLocal(local.get(candidate))
                     && reachable.test(candidate)) return Optional.of(candidate);
-        return select(clearance, actorId, start, excluded, available, reachable);
+        // A crowded room can require more than the immediate two-cell sidestep.
+        // Keep the same finite positive search and transient floor/route policy;
+        // switching to permanent public parking here can reject every interior vacancy.
+        return io.farfrontier.palemirror.frontier.v3.model.navigation.KnownLocalAccess.opportunity(
+                clearance.knowledge().geometry(), start, MAX_SEARCH_RADIUS,
+                candidate -> !candidate.equals(start) && !excluded.contains(candidate)
+                        && clearance.transientDestination(candidate) && available.test(candidate),
+                route -> clearance.allowsLocal(route) && reachable.test(route.getLast()))
+                .map(receipt -> receipt.route().getLast());
     }
 
     public static boolean temporary(ServiceAccessPoint point, SurfaceAnchor surface) {

@@ -85,6 +85,13 @@ final class FrontierV3PedestrianCourtesy {
         return target != null && target.authority().current(body);
     }
 
+    /** A child waits only for the exact still-current physical request that made this body yield. */
+    static java.util.Optional<FrontierV3PedestrianYieldRequests.Request> requestFor(Mob body) {
+        var target = TARGETS.get(body);
+        return target != null && target.authority().current(body)
+                ? java.util.Optional.of(target.passage().request()) : java.util.Optional.empty();
+    }
+
     static boolean active(FrontierWorldState state, SubjectId actor) {
         return TARGETS.entrySet().stream().anyMatch(entry -> entry.getValue().authority().id().execution().actorId().equals(actor)
                 && entry.getValue().authority().current(entry.getKey())
@@ -168,8 +175,8 @@ final class FrontierV3PedestrianCourtesy {
             try { destination = ServiceAreaDestinations.selectTransientClearance(clearance, actor, start, excluded,
                     station -> !search.rejected(station) && !passage.contains(station.support())
                             && FrontierV3SemanticMovement.targetIsNavigable(level, body, station),
-                    station -> search.test(station, () -> FrontierV3GoalNavigation.canReach(level, body,
-                            FrontierV3GoalNavigation.Goal.station(station, scope), actuation))); }
+                    station -> search.test(station, () -> FrontierV3GoalNavigation.canReachForCourtesy(level, body,
+                            FrontierV3GoalNavigation.Goal.station(station, scope), actuation, request.orElseThrow()))); }
             catch (FrontierV3ClearanceProbe.Pending pending) {
                 FrontierV3PhysicalWaitTrace.actor(body, state, actor, "courtesy:SEARCH_PENDING:" + pending.getMessage());
                 return target != null;
@@ -184,7 +191,7 @@ final class FrontierV3PedestrianCourtesy {
                         + clearance.evaluatedPointCount() + ";nativeProbes=" + search.probes()
                         + ";rejectedNativeDestinations=" + search.rejectedCount());
                 SEARCHES.remove(body); // A completed pass can reconsider occupants that have since moved.
-                return false; // No invented route and no recursive displacement chain.
+                return false; // No invented route; dependency discovery resumes through ordinary bounded ticks.
             }
             SEARCHES.remove(body);
             var accepted = request.orElseThrow();
@@ -193,7 +200,7 @@ final class FrontierV3PedestrianCourtesy {
             target = new Target(actuation, destination.orElseThrow(), new FrontierV3CourtesyPassage.Claim(accepted, obstruction),
                     java.util.OptionalLong.empty(), FrontierV3CourtesyPassage.Hold.empty());
             TARGETS.put(body, target);
-            FrontierV3PedestrianYieldRequests.clear(body); // A yielding body cannot start a displacement chain.
+            FrontierV3PedestrianYieldRequests.clear(body); // Retire the old command; a blocked courtesy leg may declare its own child.
             io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info(
                     "PMV3_TRAFFIC_YIELD actor={} activity={} generation={} bodyEpoch={} requester={} target={}",
                     actor.value(), actuation.id().execution().activityKind(), actuation.id().execution().generation(),
@@ -209,7 +216,8 @@ final class FrontierV3PedestrianCourtesy {
             FrontierV3GoalNavigation.stopCourtesy(body, target.authority());
             io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_PARKED actor={} target={}",
                     actor.value(), target.station());
-        } else if (result.status() == FrontierV3GoalNavigation.Status.BLOCKED
+        } else if ((result.status() == FrontierV3GoalNavigation.Status.BLOCKED
+                    && result.blockReason().filter(reason -> reason == FrontierV3GoalNavigation.BlockReason.TRAFFIC_BLOCKED).isEmpty())
                 || result.status() == FrontierV3GoalNavigation.Status.AMBIGUOUS) {
             io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info(
                     "PMV3_TRAFFIC_YIELD_FAILED actor={} target={} status={} reason={}",

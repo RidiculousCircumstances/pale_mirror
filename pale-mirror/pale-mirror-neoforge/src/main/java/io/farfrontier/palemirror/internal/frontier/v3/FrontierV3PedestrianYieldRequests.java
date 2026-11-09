@@ -14,16 +14,41 @@ import java.util.WeakHashMap;
 /** Bounded HOT courtesy requests, never a body actuator, service permit or canonical activity. */
 final class FrontierV3PedestrianYieldRequests {
     private static final int MAX_REQUESTS = 256;
+    static final int MAX_CHAIN = 32; // Same bound as simultaneous native courtesy bodies.
     private static final int MAX_RETAINED_TICKS = 100; // Stale-evidence safety bound, not a retry cadence.
     record Blocker(ActorBodyId body, java.util.UUID entity, AABB observedBounds) { }
+    record Link(java.util.UUID requester, WeakReference<Mob> source,
+                FrontierV3GoalNavigation.ProviderPermission permission, FrontierV3MinecraftGoalNavigation.Demand demand) {
+        Link {
+            java.util.Objects.requireNonNull(requester); java.util.Objects.requireNonNull(source);
+            java.util.Objects.requireNonNull(permission); java.util.Objects.requireNonNull(demand);
+        }
+        boolean current(ServerLevel level) {
+            Mob body = source.get();
+            return body != null && body.getUUID().equals(requester) && body.level() == level
+                    && body.isAlive() && !body.isRemoved() && permission.current(body)
+                    && FrontierV3MinecraftGoalNavigation.hasDemand(body, demand);
+        }
+    }
     record Request(java.util.UUID requester, WeakReference<Mob> source,
                    FrontierV3GoalNavigation.ProviderPermission permission, FrontierV3MinecraftGoalNavigation.Demand demand, List<Blocker> blockers,
-                   List<BlockPosition> passage, long refreshedAt) {
-        Request { blockers = List.copyOf(blockers); passage = List.copyOf(passage); }
+                   List<BlockPosition> passage, long refreshedAt, List<Link> ancestors) {
+        Request {
+            java.util.Objects.requireNonNull(requester); java.util.Objects.requireNonNull(source);
+            java.util.Objects.requireNonNull(permission); java.util.Objects.requireNonNull(demand);
+            blockers = List.copyOf(blockers); passage = List.copyOf(passage); ancestors = List.copyOf(ancestors);
+            if (blockers.isEmpty() || passage.isEmpty() || passage.size() > FrontierV3PhysicalPathPolicy.MAX_PATH_NODES)
+                throw new IllegalArgumentException("courtesy request lacks bounded native obstruction evidence");
+            if (!canAppend(ancestors.stream().map(Link::requester).toList(), requester))
+                throw new IllegalArgumentException("cyclic or oversized native courtesy chain");
+        }
+        Link link() { return new Link(requester, source, permission, demand); }
+        boolean lineageCurrent(ServerLevel level) { return ancestors.stream().allMatch(link -> link.current(level)); }
+        List<Link> continuation() {
+            return java.util.stream.Stream.concat(ancestors.stream(), java.util.stream.Stream.of(link())).toList();
+        }
         boolean current(ServerLevel level) {
-            Mob actor = source.get();
-            return actor != null && actor.level() == level && actor.isAlive() && !actor.isRemoved() && permission.current(actor)
-                    && FrontierV3MinecraftGoalNavigation.hasDemand(actor, demand)
+            return link().current(level) && lineageCurrent(level)
                     && level.getGameTime() - refreshedAt <= MAX_RETAINED_TICKS;
         }
     }
@@ -32,9 +57,15 @@ final class FrontierV3PedestrianYieldRequests {
 
     static void request(ServerLevel level, Mob requester, FrontierV3GoalNavigation.ProviderPermission permission,
                         FrontierV3PedestrianTraffic.Query evidence, FrontierV3MinecraftGoalNavigation.Demand demand) {
-        if (!permission.current(requester) || FrontierV3PedestrianCourtesy.active(requester)) return;
+        if (!permission.current(requester)) return;
         prune();
+        var parent = FrontierV3PedestrianCourtesy.requestFor(requester);
+        var ancestors = parent.map(Request::continuation).orElse(List.of());
+        if (!canAppend(ancestors.stream().map(Link::requester).toList(), requester.getUUID())) {
+            REQUESTS.remove(requester); return;
+        }
         List<Blocker> blockers = evidence.blockers().stream().map(observed -> {
+            if (ancestors.stream().anyMatch(link -> link.requester().equals(observed.id()))) return Optional.<Blocker>empty();
             var entity = level.getEntity(observed.id());
             if (!(entity instanceof Mob mob) || !mob.isAlive()) return Optional.<Blocker>empty();
             return FrontierV3ActorCarrierComposition.declaredBy(mob).map(declaration -> new Blocker(
@@ -43,7 +74,12 @@ final class FrontierV3PedestrianYieldRequests {
         if (blockers.isEmpty()) { REQUESTS.remove(requester); return; }
         if (!REQUESTS.containsKey(requester) && REQUESTS.size() >= MAX_REQUESTS) return;
         REQUESTS.put(requester, new Request(requester.getUUID(), new WeakReference<>(requester), permission,
-                demand, blockers, evidence.passage(), level.getGameTime()));
+                demand, blockers, evidence.passage(), level.getGameTime(), ancestors));
+    }
+
+    static boolean canAppend(List<java.util.UUID> ancestors, java.util.UUID requester) {
+        return ancestors.size() < MAX_CHAIN && !ancestors.contains(requester)
+                && new java.util.HashSet<>(ancestors).size() == ancestors.size();
     }
 
     /** The participant's own activity decides whether it can yield under its own exact permission. */
@@ -51,6 +87,7 @@ final class FrontierV3PedestrianYieldRequests {
                                      java.util.function.Predicate<Mob> canYield) {
         prune();
         return REQUESTS.values().stream().filter(request -> request.current(level))
+                .filter(request -> request.ancestors().stream().noneMatch(link -> link.requester().equals(body.getUUID())))
                 .filter(request -> request.blockers().stream().anyMatch(blocker ->
                         matches(blocker, body.getUUID(), identity, body.getBoundingBox())))
                 .filter(request -> winsReciprocal(request.requester(), body.getUUID(),
@@ -86,6 +123,15 @@ final class FrontierV3PedestrianYieldRequests {
         var request = REQUESTS.get(requester);
         return request != null && requester.level() instanceof ServerLevel level && request.current(level)
                 ? request.blockers().stream().map(Blocker::body).toList() : List.of();
+    }
+
+    /** Fresh native obstruction evidence for the same exact command, after a yielding body moved aside. */
+    static Optional<Request> currentPassage(ServerLevel level, Request held) {
+        var body = held.source().get();
+        var current = body == null ? null : REQUESTS.get(body);
+        return current != null && held.permission().current(body) && current.current(level)
+                && current.requester().equals(held.requester()) && current.demand().equals(held.demand())
+                ? Optional.of(current) : Optional.empty();
     }
 
     static String explanation(ServerLevel level, FrontierV3PedestrianTraffic.Query evidence) {

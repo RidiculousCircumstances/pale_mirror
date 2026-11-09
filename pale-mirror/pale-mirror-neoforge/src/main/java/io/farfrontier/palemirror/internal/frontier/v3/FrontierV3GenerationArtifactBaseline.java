@@ -62,7 +62,16 @@ final class FrontierV3GenerationArtifactBaseline {
         // Scheduler wake addresses and derived egress only; no genesis caller.
         if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ServiceBoundaryComposition.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceTargets.class")
+                || name.equals("io/farfrontier/palemirror/frontier/v3/model/ResidentMealKnownNavigation.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcess.class")) return true;
+        // Post-genesis pedestrian clearance and its exact current-command dependencies.
+        // These owners do not generate or survey terrain; unknown nested producers stay fenced.
+        if (List.of("FrontierV3CourtesyPassage.class", "FrontierV3CourtesyPassage$Claim.class",
+                "FrontierV3PedestrianTraffic.class", "FrontierV3PedestrianTraffic$1.class",
+                "FrontierV3PedestrianYieldRequests.class", "FrontierV3PedestrianYieldRequests$Blocker.class",
+                "FrontierV3PedestrianYieldRequests$Link.class", "FrontierV3PedestrianYieldRequests$Request.class",
+                "FrontierV3ResidentMealNavigation.class", "FrontierV3RouteNavigationGameTests$CourtesyFixtureStore.class")
+                .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Exact live navigation owners and javac line/switch companions. Do not
         // admit a wildcard: a new nested producer needs its own equivalence review.
         if (List.of("FrontierV3GoalNavigation.class", "FrontierV3GoalNavigation$1.class",
