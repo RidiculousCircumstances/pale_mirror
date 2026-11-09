@@ -23,12 +23,16 @@ class FrontierV3GenerationArtifactBaselineTest {
         }
     }
     @Test void permitsOnlyTheReviewedBodyDemandOwner() throws Exception {
-        String entry = ROOT + "FrontierV3AmbientActorExecutor.class";
-        assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
-                jar("body-demand-after.jar", Map.of(entry, "fixed")), jar("body-demand-before.jar", Map.of(entry, "old")).toString()).changedEntries());
-        assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
-                jar("body-demand-foreign.jar", Map.of(entry.replace(".class", "$Generator.class"), "foreign")),
-                jar("body-demand-empty.jar", Map.of()).toString()));
+        for (String owner : List.of("FrontierV3AmbientActorExecutor.class", "FrontierV3AmbientActorExecutor$JoinDisposition.class",
+                "FrontierV3AmbientActorExecutor$ObservedPosition.class", "FrontierV3AmbientActorExecutor$Result.class",
+                "FrontierV3AmbientActorExecutor$SceneCarrierFenceResult.class")) {
+            String entry = ROOT + owner;
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("body-demand-after.jar", Map.of(entry, "fixed")), jar("body-demand-before.jar", Map.of(entry, "old")).toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("body-demand-foreign.jar", Map.of(entry.replace(".class", "$Generator.class"), "foreign")),
+                    jar("body-demand-empty.jar", Map.of()).toString()));
+        }
     }
     @TempDir Path directory;
     private static final String ROOT = "io/farfrontier/palemirror/internal/frontier/v3/";

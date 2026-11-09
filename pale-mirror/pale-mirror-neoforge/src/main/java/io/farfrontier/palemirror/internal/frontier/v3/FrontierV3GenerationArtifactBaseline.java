@@ -36,7 +36,11 @@ final class FrontierV3GenerationArtifactBaseline {
     private static boolean neutral(String name) {
         if (name.equals("META-INF/pale-mirror-runtime-identity.properties")) return true;
         // Post-genesis body presentation demand; no generation or terrain writer.
-        if (name.equals(PREFIX + "FrontierV3AmbientActorExecutor.class")) return true;
+        // Exact companions have identical javap -p -c output; only source metadata moved.
+        if (List.of("FrontierV3AmbientActorExecutor.class", "FrontierV3AmbientActorExecutor$JoinDisposition.class",
+                "FrontierV3AmbientActorExecutor$ObservedPosition.class", "FrontierV3AmbientActorExecutor$Result.class",
+                "FrontierV3AmbientActorExecutor$SceneCarrierFenceResult.class")
+                .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Runtime source admission/effect safety only; genesis does not cut blocks.
         if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ExtractionWorkSafety.class")) return true;
         // Reviewed current-contact departure only. Genesis connectivity still calls
