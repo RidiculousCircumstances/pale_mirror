@@ -34,9 +34,19 @@ public final class SeatAccessClearance {
         var building = FrontierWorldStateSupport.settlement(state.bootstrap(), place.home()).structures().stream()
                 .filter(b -> b.id().equals(place.id().buildingId())).findFirst().orElseThrow();
         var plan = io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(building);
-        return plan.blocks().containsKey(surface.support())
-                ? plan.authoredFloors().contains(surface) && !plan.workstations().contains(surface) && !plan.circulation().contains(surface)
-                : PedestrianLocalDeparture.publicPosition(state, surface);
+        if (!plan.blocks().containsKey(surface.support())) return PedestrianLocalDeparture.publicPosition(state, surface);
+        boolean floor = plan.authoredFloors().contains(surface);
+        if (!floor) {
+            var feet = building.placement().local(surface.support()).offset(0, 1, 0);
+            // Imported upper-storey floors retain their structural fabric part.
+            // The explicit room's bottom plane supplies floor semantics, while
+            // common collision/support still decides whether this cell is usable.
+            for (var zone : building.definition().zones().values())
+                if ((zone.use() == io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.ZoneUse.DINING
+                        || zone.use() == io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.ZoneUse.REST)
+                        && feet.y() == zone.volume().min().y() && zone.volume().contains(feet)) { floor = true; break; }
+        }
+        return floor && !plan.workstations().contains(surface) && !plan.circulation().contains(surface);
     }
     private static Set<SurfaceAnchor> contacts(SeatUse use) {
         return use.phase() == SeatUse.Phase.RESERVED && use.pendingBody().isEmpty()

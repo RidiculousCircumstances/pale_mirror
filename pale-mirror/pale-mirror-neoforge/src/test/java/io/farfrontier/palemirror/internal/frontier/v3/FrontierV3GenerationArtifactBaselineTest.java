@@ -63,6 +63,11 @@ class FrontierV3GenerationArtifactBaselineTest {
         }
     }
     @Test void permitsExactPostGenesisMealRecoveryOwnersButNotTheirLookalikes() throws Exception {
+        String seat = "io/farfrontier/palemirror/frontier/v3/model/SeatAccessClearance.class";
+        assertEquals(List.of(seat), FrontierV3GenerationArtifactBaseline.resolve(
+                jar("seat-after.jar", Map.of(seat, "fixed")), jar("seat-before.jar", Map.of(seat, "old")).toString()).changedEntries());
+        assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                jar("seat-foreign.jar", Map.of(seat.replace(".class", "Generator.class"), "foreign")), jar("seat-empty.jar", Map.of()).toString()));
         String meal = "io/farfrontier/palemirror/frontier/v3/process/ResidentMealProcess.class";
         assertEquals(List.of(meal), FrontierV3GenerationArtifactBaseline.resolve(
                 jar("meal-after.jar", Map.of(meal, "fixed")), jar("meal-before.jar", Map.of(meal, "old")).toString()).changedEntries());

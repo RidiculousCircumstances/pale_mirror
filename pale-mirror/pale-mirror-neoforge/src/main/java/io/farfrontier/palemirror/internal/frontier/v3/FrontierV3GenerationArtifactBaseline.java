@@ -39,6 +39,7 @@ final class FrontierV3GenerationArtifactBaseline {
         // neither generates terrain nor changes bootstrap/ruleset/codec inputs.
         if (name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentServiceTurnover.class")) return true;
         if (name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentMealProcess.class")) return true;
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/model/SeatAccessClearance.class")) return true;
         if (!name.startsWith(PREFIX) || !name.endsWith(".class")) return false;
         String relative = name.substring(PREFIX.length());
         // These are observer tooling or post-genesis work scheduling. Generator,

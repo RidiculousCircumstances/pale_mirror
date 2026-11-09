@@ -69,11 +69,21 @@ public final class ResidentMealProcess {
 
     static boolean mealSeatMayPlan(FrontierWorldState state, ResidentMeal meal) {
         return (meal.phase() == ResidentMeal.Phase.MOVE || meal.carriesWhileMoving()) && meal.coldTravel().isEmpty()
+                && !atOwnReservedApproach(state, meal)
                 && !state.combat().evasions().containsKey(meal.residentId()) && meal.pendingPhysicalStep().isEmpty() && !state.actorMovements().containsKey(meal.residentId())
                 && ActorExecutionCoordinator.coldAvailable(state, meal.residentId())
                 && state.inventory().fungibleResources().bindingsAtAccount(meal.actorAccountId()).isEmpty()
                 && SeatAccessClearance.requestedAt(state, meal.residentId()).isPresent()
                 && ActorSpatialCourtesy.assess(state, meal.executionId()).ready();
+    }
+    private static boolean atOwnReservedApproach(FrontierWorldState state, ResidentMeal meal) {
+        // Shared approaches are transient access, not exclusive chair ownership.
+        // Entering the already reserved chair frees that approach; yielding first
+        // would endlessly divert this meal for the neighbouring chair's request.
+        return meal.phase() == ResidentMeal.Phase.MOVE_TO_DINING && ResidentMealSeating.use(state, meal)
+                .filter(use -> use.phase() == io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse.Phase.RESERVED
+                        && use.pendingBody().isEmpty()
+                        && use.place().approach().equals(state.actorLocations().get(meal.residentId()).supportingSurface())).isPresent();
     }
     static Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovement> selectMealSeat(FrontierWorldState state, ResidentMeal meal, long tick) {
         if (!mealSeatMayPlan(state, meal)) return Optional.empty();
