@@ -154,7 +154,8 @@ public final class FrontierV3TerrainSearchCommands {
     private static String generationFingerprint(MinecraftServer server, net.minecraft.server.packs.resources.ResourceManager resources,
             JsonElement generatorJson,Runnable check) throws java.io.IOException, java.security.NoSuchAlgorithmException {
                 var digest = MessageDigest.getInstance("SHA-256"); long bytes = 0;
-                update(digest,"pm-native-generation-inputs-v2"); update(digest,generatorJson.toString());
+                update(digest,"pm-native-generation-inputs-v3"); update(digest,generatorJson.toString());
+                update(digest,"native-structures="+server.getWorldData().worldGenOptions().generateStructures());
                 // All effective resource stacks include merged biome tags and overridden generation data.
                 var stacks = new TreeMap<ResourceLocation, List<net.minecraft.server.packs.resources.Resource>>();
                 stacks.putAll(resources.listResourceStacks("worldgen", id -> id.getPath().endsWith(".json")));

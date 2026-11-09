@@ -29,7 +29,18 @@ public final class SourceGrayboxEntityAdmission {
     /** The exact lifecycle/firewall composition used by the ordinary EntityJoinLevelEvent. */
     public static boolean rejects(ServerLevel level, Entity entity, FrontierV3ServerLifecycle.JoinFirewallProof proof) {
         Objects.requireNonNull(level, "level"); Objects.requireNonNull(entity, "entity"); Objects.requireNonNull(proof, "join proof");
-        return rejects(level.dimension().equals(SourceGrayboxWorldBoundary.DIMENSION), entity, proof);
+        return rejects(FrontierV3ServerLifecycle.ownsPhysicalWorld(level.getServer()),
+                level.dimension().equals(SourceGrayboxWorldBoundary.DIMENSION), entity instanceof Mob,
+                SourceGrayboxMaterializer.recognizesManagedEntity(entity), proof);
+    }
+
+    /** A selected V3 world is sterile in every dimension; legacy tags grant no V3 authority. */
+    static boolean rejects(boolean controlledServer, boolean sourceDimension, boolean mob, boolean sourceManaged,
+                           FrontierV3ServerLifecycle.JoinFirewallProof proof) {
+        Objects.requireNonNull(proof,"join proof");
+        if(controlledServer)return mob && (!proof.verifiedV3Carrier()
+                || proof.lifecycleAdmission()==FrontierV3ServerLifecycle.EntityJoinAdmission.DUPLICATE_UNINDEXED);
+        return rejects(sourceDimension,mob,sourceManaged,proof);
     }
 
     /** Shared proof-aware custody decision consumed by the ordinary EntityJoinLevelEvent. */

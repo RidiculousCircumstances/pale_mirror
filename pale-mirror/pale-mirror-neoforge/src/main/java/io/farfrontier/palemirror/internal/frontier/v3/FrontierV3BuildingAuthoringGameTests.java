@@ -41,6 +41,29 @@ public final class FrontierV3BuildingAuthoringGameTests {
                             FrontierV3BlockStates.describe(state),"minecraft:spruce_door",java.util.Optional.empty()),
                     io.farfrontier.palemirror.frontier.v3.model.GrayboxSemanticPart.WALL));
         }
+        // Collisionless tall grass must be explicit AIR work: a KNOWN_SHAPE floor
+        // intentionally does not trigger neighbour survival or clear either half.
+        var grassSite=base.east(6);
+        level.setBlock(grassSite,net.minecraft.world.level.block.Blocks.GRASS_BLOCK.defaultBlockState(),18);
+        var grass=net.minecraft.world.level.block.Blocks.TALL_GRASS.defaultBlockState();
+        level.setBlock(grassSite.above(),grass,18);
+        level.setBlock(grassSite.above(2),grass.setValue(net.minecraft.world.level.block.DoublePlantBlock.HALF,
+                net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER),18);
+        for(int rise=0;rise<=2;rise++) {
+            var at=grassSite.above(rise);
+            var block=rise==0?net.minecraft.world.level.block.Blocks.STONE_BRICKS:net.minecraft.world.level.block.Blocks.AIR;
+            var cell=new io.farfrontier.palemirror.frontier.v3.model.GrayboxCell(
+                    new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(at.getX(),at.getY(),at.getZ()),owner,
+                    new io.farfrontier.palemirror.frontier.v3.model.StructureMaterial.Authored(
+                            FrontierV3BlockStates.describe(block.defaultBlockState()),rise==0?"minecraft:stone_bricks":"minecraft:air"),
+                    io.farfrontier.palemirror.frontier.v3.model.GrayboxSemanticPart.FOUNDATION);
+            cells.add(cell);
+            if(rise==0) {
+                FrontierV3NaturalGenesis.applyFabricCell(level,cell);
+                helper.assertTrue(level.getBlockState(grassSite.above()).is(net.minecraft.world.level.block.Blocks.TALL_GRASS),
+                        "the native engine reproduces unsupported grass over the new stone floor");
+            }
+        }
         // An interrupted initial write can resume exact pre/postimages without removing
         // either half; completed worlds never call this initial-application boundary.
         FrontierV3NaturalGenesis.applyFabricCell(level,cells.getFirst());

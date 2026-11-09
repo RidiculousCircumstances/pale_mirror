@@ -9,6 +9,12 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3NaturalGenesisTest {
+    @Test void sterileGenesisRejectsSavedNativeStructuresBeforePreparingAnyGeometry() {
+        assertDoesNotThrow(()->FrontierV3NaturalGenesis.requireSterileGeneration(false));
+        var error=assertThrows(IllegalStateException.class,()->FrontierV3NaturalGenesis.requireSterileGeneration(true));
+        assertTrue(error.getMessage().contains("saved generate-structures=false"));
+    }
+
     @Test void emptyOptionalAttachmentIsNoReceiptAndPresentForeignProvenanceStillRefuses() {
         var expected=new FrontierV3GeneratedStructures("pale_mirror:natural_structures_v1","owned",140,Map.of());
         assertDoesNotThrow(()->FrontierV3NaturalGenesis.requireReceipt(Optional.empty(),expected));

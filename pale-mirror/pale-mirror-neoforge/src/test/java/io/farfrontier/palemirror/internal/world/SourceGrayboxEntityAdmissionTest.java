@@ -8,6 +8,17 @@ import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.
 import org.junit.jupiter.api.Test;
 
 class SourceGrayboxEntityAdmissionTest {
+    @Test void selectedV3ServerRejectsUnownedMobsInEveryDimensionWithoutTrustingLegacyTags() {
+        for(boolean source: new boolean[]{false,true}) {
+            assertTrue(SourceGrayboxEntityAdmission.rejects(true,source,true,false,NOT_MANAGED));
+            assertTrue(SourceGrayboxEntityAdmission.rejects(true,source,true,true,NOT_MANAGED),"legacy NBT is not a V3 custody grant");
+            assertTrue(SourceGrayboxEntityAdmission.rejects(true,source,true,true,DUPLICATE));
+            assertFalse(SourceGrayboxEntityAdmission.rejects(true,source,true,false,VERIFIED));
+            assertFalse(SourceGrayboxEntityAdmission.rejects(true,source,false,false,NOT_MANAGED));
+        }
+        assertFalse(SourceGrayboxEntityAdmission.rejects(false,false,true,false,NOT_MANAGED),"ordinary unselected dimensions retain vanilla admission");
+    }
+
     private static final JoinFirewallProof NOT_MANAGED = new JoinFirewallProof(EntityJoinAdmission.NOT_MANAGED, false);
     private static final JoinFirewallProof DUPLICATE = new JoinFirewallProof(EntityJoinAdmission.DUPLICATE_UNINDEXED, false);
     private static final JoinFirewallProof VERIFIED = new JoinFirewallProof(EntityJoinAdmission.RETAINED, true);

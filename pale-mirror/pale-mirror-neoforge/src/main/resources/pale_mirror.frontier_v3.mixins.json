@@ -5,6 +5,7 @@
   "client": ["FrontierV3PredictionStateAccessor", "FrontierV3ClientPredictionAccessor"],
   "mixins": [
     "FrontierV3NbtOutputMixin",
+    "FrontierV3NativeMobGenerationMixin",
     "FrontierV3BlockCollisionAccessor",
     "FrontierV3ServerTickTimingMixin",
     "FrontierV3EnvironmentalSampleMixin",

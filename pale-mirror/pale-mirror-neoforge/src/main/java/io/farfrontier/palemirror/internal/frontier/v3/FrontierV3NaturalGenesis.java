@@ -34,6 +34,8 @@ final class FrontierV3NaturalGenesis {
     static FrontierV3WorldGenesis.Prepared prepare(ServerLevel level,FrontierRuleset rules) {
         if(rules.genesis().provider()!=WorldGenesisSpec.Provider.NATURAL_NOISE)
             throw new IllegalArgumentException("natural genesis requires its declared provider");
+        requireSterileGeneration(level.getServer().getWorldData().worldGenOptions().generateStructures());
+        level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false,level.getServer());
         var policy=rules.genesis().natural().orElseThrow();
         if(policy.seed()!=level.getSeed() || !(level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator))
             throw new IllegalArgumentException("natural genesis seed/generator mismatch");
@@ -110,6 +112,10 @@ final class FrontierV3NaturalGenesis {
             PaleMirrorMod.LOGGER.info("PMV3_NATURAL_GENESIS applied manifest={}",digest);
             return manifest.prepared();
         } catch(IOException error) { throw new IllegalStateException("natural genesis persistence failed",error); }
+    }
+    /** Saved native options, not server.properties, govern both old and new chunks. */
+    static void requireSterileGeneration(boolean generateStructures) {
+        if(generateStructures)throw new IllegalStateException("sterile natural world requires saved generate-structures=false; select a fresh world");
     }
     private static void generate(ServerLevel level,List<Region> regions,Set<Region> generated,int total) {
         for(var region:regions)if(generated.add(region)) {

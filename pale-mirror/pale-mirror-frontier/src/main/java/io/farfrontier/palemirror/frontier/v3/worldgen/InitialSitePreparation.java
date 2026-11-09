@@ -11,7 +11,16 @@ public enum InitialSitePreparation {
     VANILLA_VEGETATION_V1(3,Set.of("minecraft:oak_leaves","minecraft:spruce_leaves","minecraft:birch_leaves",
             "minecraft:acacia_leaves","minecraft:dark_oak_leaves","minecraft:cherry_leaves","minecraft:jungle_leaves",
             "minecraft:oak_log","minecraft:spruce_log","minecraft:birch_log","minecraft:acacia_log",
-            "minecraft:dark_oak_log","minecraft:cherry_log","minecraft:jungle_log"));
+            "minecraft:dark_oak_log","minecraft:cherry_log","minecraft:jungle_log")),
+    VANILLA_VEGETATION_V2(4,Set.of("minecraft:oak_leaves","minecraft:spruce_leaves","minecraft:birch_leaves",
+            "minecraft:acacia_leaves","minecraft:dark_oak_leaves","minecraft:cherry_leaves","minecraft:jungle_leaves",
+            "minecraft:oak_log","minecraft:spruce_log","minecraft:birch_log","minecraft:acacia_log",
+            "minecraft:dark_oak_log","minecraft:cherry_log","minecraft:jungle_log",
+            "minecraft:short_grass","minecraft:tall_grass","minecraft:fern","minecraft:large_fern","minecraft:dead_bush",
+            "minecraft:dandelion","minecraft:poppy","minecraft:blue_orchid","minecraft:allium","minecraft:azure_bluet",
+            "minecraft:red_tulip","minecraft:orange_tulip","minecraft:white_tulip","minecraft:pink_tulip",
+            "minecraft:oxeye_daisy","minecraft:cornflower","minecraft:lily_of_the_valley",
+            "minecraft:sunflower","minecraft:lilac","minecraft:rose_bush","minecraft:peony"));
     private final int tag;
     private final Set<String> materials;
     InitialSitePreparation(int tag,Set<String> materials) {this.tag=tag;this.materials=materials;}
@@ -19,7 +28,7 @@ public enum InitialSitePreparation {
         return observed.dry() && observed.observedState().filter(state -> materials.contains(state.kind())).isPresent();
     }
     public int wireTag() {return tag;}
-    public boolean removesWholeTrees() {return this==VANILLA_VEGETATION_V1;}
+    public boolean removesWholeTrees() {return this==VANILLA_VEGETATION_V1 || this==VANILLA_VEGETATION_V2;}
     public boolean naturalLog(NavigationCell observed) {
         return removesWholeTrees() && mayRemove(observed)
                 && observed.observedState().orElseThrow().kind().endsWith("_log");

@@ -5,6 +5,17 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class NaturalWorldProfileTest {
+    @Test void sterileProfileVersionsPlantPreparationWithoutChangingEarlierProfiles() {
+        var old=FrontierRulesets.installed("frontier-v3-natural-world-r39");
+        var fixed=FrontierRulesets.installed("frontier-v3-natural-world-r40");
+        assertEquals(InitialSitePreparation.VANILLA_VEGETATION_V1,old.genesis().sitePreparation());
+        assertEquals(InitialSitePreparation.VANILLA_VEGETATION_V2,fixed.genesis().sitePreparation());
+        assertEquals(old.worldLayout(),fixed.worldLayout());
+        assertEquals(old.production(),fixed.production());assertEquals(old.initialSettlementStocks(),fixed.initialSettlementStocks());
+        assertNotEquals(old.contentSha256(),fixed.contentSha256());
+        assertEquals(InitialSitePreparation.VANILLA_VEGETATION_V2,InitialSitePreparation.require(4));
+    }
+
     @Test void initialNaturalWorldHasNoInventedReadyFieldsQuarriesOrAuthoredTrees() {
         var rules=FrontierRulesets.installed("frontier-v3-natural-world-r39");
         var areas=NaturalPreparationAreas.compile(rules.worldLayout().bounds(),rules.worldLayout().settlements(),

@@ -38,7 +38,8 @@ public record BuildingSitePlan(BuildingPlacement placement, int groundY, Map<Blo
                 var position = new BlockPosition(x,y,z);
                 var actual = survey.cellAt(position).orElseThrow(() -> new GeometryPending("site volume is not observed at "+position));
                 if (!actual.dry()) throw new IllegalArgumentException("site preparation enters an unsafe medium");
-                if (y > Math.max(grade,natural) && !actual.shape().equals(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape.EMPTY)) {
+                if (y > Math.max(grade,natural) && (!actual.shape().equals(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape.EMPTY)
+                        || preparation.mayRemove(actual))) {
                     if(!preparation.mayRemove(actual))throw new IllegalArgumentException("site volume has an undeclared overhead obstruction");
                     cells.put(position,new GrayboxCell(position,target,AIR,GrayboxSemanticPart.FOUNDATION));cut++;
                 }
