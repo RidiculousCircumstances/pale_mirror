@@ -362,12 +362,21 @@ class ResourceSiteHarvestProcessTest {
         return coldHarvestAfterSteps(seed, coldSteps, small, true);
     }
     static ColdHarvest awaitingEquipment(long seed) { return coldHarvestAfterSteps(seed, 0, true, false); }
+    static ColdHarvest coldHarvestAfterSteps(long seed, int coldSteps,
+            java.util.function.UnaryOperator<FrontierWorldState> initialStorage) {
+        return coldHarvestAfterSteps(seed, coldSteps, true, true, initialStorage);
+    }
     private static ColdHarvest coldHarvestAfterSteps(long seed, int coldSteps, boolean small, boolean equipped) {
+        return coldHarvestAfterSteps(seed, coldSteps, small, equipped, java.util.function.UnaryOperator.identity());
+    }
+    private static ColdHarvest coldHarvestAfterSteps(long seed, int coldSteps, boolean small, boolean equipped,
+            java.util.function.UnaryOperator<FrontierWorldState> initialStorage) {
         // Single-batch helpers keep an explicit 64-cell fixture; live bootstrap size is independent.
         WorldId world = new WorldId("frontier:resource-site-harvest-" + seed);
         FrontierWorldState state = ready(FrontierWorldState.initial(small
                 ? FrontierResourceSiteHarvestFixture.smallFieldBootstrap(world, seed)
                 : FrontierBootstrapper.create(world, seed)));
+        state = initialStorage.apply(state);
         SubjectId site = new SubjectId("site:1-wheat-field");
         // These older harvest fixtures exercise the 22k work instant. Keep that
         // instant within a declared WORK window instead of bypassing activity policy.

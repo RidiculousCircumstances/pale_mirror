@@ -16,7 +16,6 @@ public final class CultivationEconomicEvaluation {
                 .filter(field -> { var phase = sites.site(field.id()).phase(); return phase == ResourceSitePhase.GROWING
                         || phase == ResourceSitePhase.READY || phase == ResourceSitePhase.HARVESTING; })
                 .sorted(Comparator.comparing(ResourceSite::id)).toList();
-        if (fields.isEmpty()) return Optional.empty();
         int area = state.resourceSiteDescriptors().values().stream().filter(field -> field.settlementId().equals(home) && field.kind() == state.bootstrap().ruleset().fields().cultivationCrop())
                 .mapToInt(field -> field.layout().cells().size()).sum();
         var land = FieldDevelopmentLand.read(state, home, fields, Math.max(0, rules.maximumCells() - area));

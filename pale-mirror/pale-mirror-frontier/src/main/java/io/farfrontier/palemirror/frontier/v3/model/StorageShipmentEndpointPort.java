@@ -2,10 +2,15 @@ package io.farfrontier.palemirror.frontier.v3.model;
 
 import java.util.List;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision;
 
 /** Registered ordinary storage geometry; the logistics coordinator does not interpret buildings. */
 final class StorageShipmentEndpointPort implements ShipmentEndpointPort {
-    private static final ImmutableKeyedInputView<ShipmentEndpoint, SurfaceAnchor> CONTACTS = new ImmutableKeyedInputView<>(512);
+    private static final int CONTACT_SEARCH_RADIUS=16;
+    private record ContactQuery(ShipmentEndpoint.Storage endpoint,BlockPosition position) { }
+    private record Contact(KnownPedestrianRouteKnowledge knowledge,SurfaceAnchor station,
+                           java.util.Set<PedestrianGeometryRevision.Region> dependencies) { }
+    private static final ImmutableResultView<ContactQuery,java.util.concurrent.atomic.AtomicReference<Contact>> CONTACTS = new ImmutableResultView<>(512);
     @Override public ShipmentEndpoint.Kind kind() { return ShipmentEndpoint.Kind.DECLARED_STORAGE; }
     @Override public ShipmentReceiverReplacement replacementPolicy() { return StorageShipmentReceiverReplacement.INSTANCE; }
     @Override public java.util.Optional<SettlementStructure> supportingFacility(FrontierWorldState state, ShipmentEndpoint endpoint) {
@@ -65,19 +70,49 @@ final class StorageShipmentEndpointPort implements ShipmentEndpointPort {
         validate(state, endpoint);
         var knowledge = ShipmentEndpointComposition.knowledge(state, List.of(endpoint))
                 .forProfile(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
-        if (knowledge.clearStation(endpoint.station())) return endpoint.station();
+        var storage=(ShipmentEndpoint.Storage)endpoint;
+        var position=state.inventory().surfaces().get(endpoint.containerId()).position();
+        var retained=CONTACTS.get(List.of(state.bootstrap()),new ContactQuery(storage,position),
+                java.util.concurrent.atomic.AtomicReference::new);
+        var before=retained.get();
+        if(before!=null && compatible(before,knowledge))return before.station();
+        SurfaceAnchor selected;
+        if (knowledge.clearStation(endpoint.station())) selected=endpoint.station();
         // Old authored records can prefer the top of a lower barrel. Resolve an
         // actual connected contact for every consumer, including meals, without
         // changing that container's identity, contents or retained physical effects.
-        return CONTACTS.getPublished(state.bootstrap(), endpoint, List.of(knowledge.geometry().version()), () -> {
+        else {
             var candidates = approachStations(state, endpoint, knowledge);
-            var exterior = ((ShipmentEndpoint.Storage) endpoint).exteriorApproach();
+            var exterior = storage.exteriorApproach();
             var targets = java.util.Set.copyOf(candidates);
-            return io.farfrontier.palemirror.frontier.v3.model.geometry.ReachableSurfaceArea.select(
-                knowledge.geometry(), List.of(exterior), exterior, 16, 1, 4096, targets::contains).selected().stream().findFirst()
+            selected=targets.isEmpty()?endpoint.station():io.farfrontier.palemirror.frontier.v3.model.geometry.ReachableSurfaceArea.select(
+                knowledge.geometry(), List.of(exterior), exterior, CONTACT_SEARCH_RADIUS, 1, 4096, targets::contains).selected().stream().findFirst()
                 // No positive geometry proof: keep an unresolved hint. Navigation
                 // still rejects it; this does not declare the old contact usable.
                 .orElse(endpoint.station());
-        });
+        }
+        // A remote field edit does not change this local contact. Retain only
+        // walking facts under the complete profile/scope and exact regional versions.
+        retained.compareAndSet(before,new Contact(knowledge,selected,dependencies(storage,position)));
+        return selected;
+    }
+    private static boolean compatible(Contact before,KnownPedestrianRouteKnowledge knowledge) {
+        if(before.knowledge()==knowledge)return true;
+        var previous=before.knowledge().geometry().regionalRevision();var current=knowledge.geometry().regionalRevision();
+        return previous.isPresent() && current.isPresent()
+                && current.orElseThrow().matches(previous.orElseThrow(),before.dependencies());
+    }
+    private static java.util.Set<PedestrianGeometryRevision.Region> dependencies(ShipmentEndpoint.Storage endpoint,BlockPosition position) {
+        var regions=new java.util.HashSet<PedestrianGeometryRevision.Region>();
+        // Search reads one neighbour beyond its radius; exact body collision has
+        // another one-cell halo. Candidate contacts separately read the target's reach envelope.
+        include(regions,endpoint.exteriorApproach().support(),CONTACT_SEARCH_RADIUS+2);
+        include(regions,position,Math.ceilDiv(BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN.radiusMilli(),1000)+1);
+        return java.util.Set.copyOf(regions);
+    }
+    private static void include(java.util.Set<PedestrianGeometryRevision.Region> regions,BlockPosition center,int radius) {
+        for(int x=(int)(((long)center.x()-radius)>>4);x<=(int)(((long)center.x()+radius)>>4);x++)
+            for(int z=(int)(((long)center.z()-radius)>>4);z<=(int)(((long)center.z()+radius)>>4);z++)
+                regions.add(new PedestrianGeometryRevision.Region(x,z));
     }
 }

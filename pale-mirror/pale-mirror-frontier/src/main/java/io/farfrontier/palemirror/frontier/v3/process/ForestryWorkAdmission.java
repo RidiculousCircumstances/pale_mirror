@@ -24,7 +24,7 @@ final class ForestryWorkAdmission implements ResidentWorkProvider<ForestryWorkSt
                 .collect(java.util.stream.Collectors.toSet());
         var plan = GrayboxForestPlan.compile(state.bootstrap());
         var headers = ForestKnowledge.knownBy(state, resident.settlementId()).stream().filter(header -> !reserved.contains(header.tree()))
-                .filter(header -> state.siteUses().permits(header.operation(),resident.settlementId(),header.origin()))
+                .filter(header -> ForestryLandAdmission.available(state,resident.settlementId(),header))
                 .filter(header -> state.forest().find(header.tree()).map(tree -> tree.remaining() > 0).orElse(true))
                 .sorted(Comparator.comparingLong((GrayboxForestPlan.Header header) -> distance(origin.support(), header.origin()))
                         .thenComparing(header -> header.tree().id())).limit(MAX_SOURCE_TRIALS).toList();
@@ -54,7 +54,7 @@ final class ForestryWorkAdmission implements ResidentWorkProvider<ForestryWorkSt
                 }
                 for (var store : stores) try {
                     var target = new ForestryWork.Target(tree.reference(), tree.revision(), station, tree.remaining(), header.operation(),
-            state.siteUses().operations().get(header.operation()).stream().filter(grant->state.siteUses().areas().get(grant.area()).extent().contains(header.origin())).findFirst().orElseThrow());
+            ForestryLandAdmission.grant(ForestryLandAdmission.prospective(state,resident.settlementId(),header).orElseThrow(),resident.settlementId(),header));
                     var event = declaration(state, resident, selected, tree.declaration(), target, output, store, sourceRoute,
                             receipt(ResourceStorageNavigation.plannedPath(state, station, state.actorLocations().get(resident.id()).navigationProfile(), store)));
                     return Optional.of(new ResidentWorkOffer<>(kind(), resident.id(), event,
@@ -92,8 +92,8 @@ final class ForestryWorkAdmission implements ResidentWorkProvider<ForestryWorkSt
                 || job.revision() != 1 || job.cargoPart() != 0 || job.pending().isPresent() || job.labour().isPresent() || job.felling().isPresent())
             throw new IllegalArgumentException("forestry admission lost its current permission, demand or generation");
         var target = job.target().orElseThrow(); var source = ForestKnowledge.require(state, target.tree());
-        if (!job.home().equals(target.use().holder()) || !state.siteUses().operations().getOrDefault(target.operation(),Set.of()).contains(target.use())
-                || !source.declaration().equals(start.declaration()) || source.revision() != target.sourceRevision() || source.remaining() != target.expectedLogs()
+        var rights=ForestryLandAdmission.require(state,job.home(),target);
+        if (!source.declaration().equals(start.declaration()) || source.revision() != target.sourceRevision() || source.remaining() != target.expectedLogs()
                 || source.remaining() > state.bootstrap().ruleset().forestry().cargoItems()
                 || state.forest().work().values().stream().flatMap(work -> work.target().stream()).anyMatch(value ->
                     value.tree().equals(target.tree()) || value.station().equals(target.station())))
@@ -117,7 +117,7 @@ final class ForestryWorkAdmission implements ResidentWorkProvider<ForestryWorkSt
         knowledge.requireRoute(route); ResourceStorageNavigation.requireAcceptedDestination(state, target.station(), state.actorLocations().get(resident.id()).navigationProfile(), job.storageTarget(), start.storageRoute());
         var forest = state.forest().find(target.tree()).isEmpty() ? state.forest().admit(source.declaration()) : state.forest();
         return ActorExecutionComposition.LIFECYCLE.prepareVacant(state, job.execution()).commit(state,
-                FrontierWorldStateUpdate.begin().forest(forest.admitWork(job, start.expectedOrdinal())));
+                FrontierWorldStateUpdate.begin().siteUses(rights).forest(forest.admitWork(job, start.expectedOrdinal())));
     }
     static BlockPosition lowest(ForestTree tree) {
         return ForestryWorkSelection.contact(tree);

@@ -59,8 +59,8 @@ final class FrontierEngineeringFixtures {
 
     /**
      * Test-only postcondition fixture for the physical work boundary. It retains the ordinary
-     * project/team identities, moves only their already-issued exact tools and creates the same
-     * one-unit cargo split used by the production receipt path. Minecraft remains untouched
+     * project/team identities, moves only their already-issued exact tools and declares
+     * one exact work-cargo input. This does not establish extraction or hauling evidence. Minecraft remains untouched
      * until an ordinary player visit admits the HOT work-site scene.
      */
     static RouteConstructionFixture engineeringWorksiteFixture(WorldId worldId, long seed) {
@@ -75,13 +75,13 @@ final class FrontierEngineeringFixtures {
                     .findFirst().orElseThrow(() -> new IllegalStateException("engineering worksite fixture needs one exact depot tool per member"));
             inventory = inventory.moveObservedItem(tool.id(), tool.custody(), new InventoryCustody.Actor(member));
         }
-        SubjectId maintenance = FrontierRouteNetwork.MAINTENANCE_CONTAINER;
-        SubjectId source = new SubjectId("item:fixture-engineering-worksite-concrete");
-        inventory = inventory.withSurfaceStatus(maintenance, ContainerSurfaceStatus.PREPARED).withSurfaceStatus(maintenance, ContainerSurfaceStatus.ACTIVE)
-                .store(new ExactItemStack(source, FrontierRouteNetwork.OWNER, GrayboxMaterial.ROUTE.repairItemKind(), 1,
-                        new InventoryCustody.ContainerSlot(maintenance, inventory.firstFreeSlot(maintenance).orElseThrow())));
         CargoBatch cargo = new CargoBatch(project.plannedCargoId(), FrontierRouteNetwork.OWNER, List.of(project.plannedCargoItemId()));
-        inventory = inventory.extractOneToCargo(source, cargo, project.plannedCargoItemId());
+        var inputs = new LinkedHashMap<>(inventory.items());
+        inputs.put(project.plannedCargoItemId(),new ExactItemStack(project.plannedCargoItemId(),FrontierRouteNetwork.OWNER,
+                GrayboxMaterial.ROUTE.repairItemKind(),1,new InventoryCustody.Cargo(cargo.id())));
+        var batches = new LinkedHashMap<>(inventory.cargo());batches.put(cargo.id(),cargo);
+        inventory = new ExactInventory(inventory.containers(),inputs,batches,inventory.playerItems(),inventory.worldCarrierItems(),
+                inventory.conflicts(),inventory.surfaces(),inventory.economics(),inventory.fungibleResources());
         EngineeringWorkAssembly compiled = EngineeringWorksite.compile(state, project);
         java.util.Map<SubjectId, EngineeringWorkAssembly.Member> completed = new java.util.LinkedHashMap<>();
         java.util.Map<SubjectId, ActorLocation> locations = new java.util.LinkedHashMap<>(state.actorLocations());

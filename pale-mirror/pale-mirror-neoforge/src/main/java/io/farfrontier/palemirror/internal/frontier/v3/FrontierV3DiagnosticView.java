@@ -31,6 +31,7 @@ public enum FrontierV3DiagnosticView {
     /** Read-only physical field-claim phase and retained observation fence for one site. */
     FIELD_PHYSICAL("field_physical", true),
     SETTLEMENT("settlement", true),
+    SETTLEMENT_LAYOUT("settlement_layout", true),
     SETTLEMENT_SECURITY("settlement_security", true),
     FOREST("forest", true),
     SETTLEMENT_MANAGEMENT("settlement_management", true),

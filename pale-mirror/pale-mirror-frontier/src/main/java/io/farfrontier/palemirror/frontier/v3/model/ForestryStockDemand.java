@@ -7,6 +7,8 @@ import java.util.Optional;
 public final class ForestryStockDemand {
     private ForestryStockDemand() { }
     public static boolean enabled(FrontierWorldState state, SubjectId home) {
+        if(state.bootstrap().ruleset().forestry().source()==io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Source.NATIVE_TREES)
+            return state.bootstrap().settlements().stream().anyMatch(settlement->settlement.id().equals(home));
         return state.bootstrap().ruleset().forestry().patches().stream().anyMatch(patch -> patch.knownBy().equals(home));
     }
     public static long held(FrontierWorldState state, SubjectId home, String kind) {

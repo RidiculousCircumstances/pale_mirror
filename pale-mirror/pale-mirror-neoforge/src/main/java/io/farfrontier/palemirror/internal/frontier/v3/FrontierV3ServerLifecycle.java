@@ -270,7 +270,7 @@ public final class FrontierV3ServerLifecycle {
     }
     private static io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection>
     initialConfiguration(ServerLevel physicalWorld) {
-        return initialConfiguration(FrontierV3PhysicalWorld.WORLD_ID, physicalWorld.getSeed());
+        return FrontierV3WorldGenesis.configuration(physicalWorld,FrontierV3WorldgenSettings.ruleset());
     }
     static io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection>
     initialConfiguration(io.farfrontier.palemirror.frontier.v3.api.WorldId worldId, long seed) {

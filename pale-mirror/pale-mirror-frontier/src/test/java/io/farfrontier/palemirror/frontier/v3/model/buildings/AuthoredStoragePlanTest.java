@@ -10,7 +10,11 @@ class AuthoredStoragePlanTest {
     @Test void inventoryFillChangesPresentationButNotStructureOrComposition() {
         var original = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState("minecolonies:blockminecoloniesrack",java.util.Map.of("variant","blockrackemptysingle","facing","west"));
         assertTrue(StructuralMaterialIdentity.matches(original,new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState(original.kind(),java.util.Map.of("variant","blockrackfullsingle","facing","west"))));
-        assertFalse(StructuralMaterialIdentity.matches(original,new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState(original.kind(),java.util.Map.of("variant","blockrackfull","facing","west"))));
+        for(var variant:java.util.List.of("blockrackemptysingle","blockrackfullsingle","blockrackempty","blockrackfull","blockrackair"))
+            for(var facing:java.util.List.of("north","south","east","west"))
+                assertTrue(StructuralMaterialIdentity.matches(original,new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState(original.kind(),java.util.Map.of("variant",variant,"facing",facing))));
+        assertFalse(StructuralMaterialIdentity.matches(original,new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState(original.kind(),java.util.Map.of("variant","foreign","facing","west"))));
+        assertFalse(StructuralMaterialIdentity.matches(original,new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState("minecraft:barrel",original.properties())));
     }
     @Test void gateSwingIsOperatingStateButAxisRotationAndOtherBlockFacingAreStructural() {
         var north = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState("minecraft:spruce_fence_gate", java.util.Map.of("facing","north","open","false"));

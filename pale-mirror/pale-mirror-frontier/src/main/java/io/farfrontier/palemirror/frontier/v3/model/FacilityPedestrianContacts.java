@@ -8,18 +8,17 @@ import java.util.*;
 public final class FacilityPedestrianContacts {
     public record View(RegionalBlockSet workstations, RegionalBlockSet noParking) {}
 
-    private static final class Cached {
-        FrontierBootstrap bootstrap;
-        View view;
-    }
-
-    private static final ThreadLocal<Cached> CURRENT = ThreadLocal.withInitial(Cached::new);
+    // One completed immutable product for the same bootstrap on every lane.
+    // Per-thread copies made identity-based service caches rebuild on each handoff.
+    private static final ImmutableResultView<String, View> VIEWS = new ImmutableResultView<>(4);
 
     private FacilityPedestrianContacts() {}
 
     public static View of(FrontierBootstrap bootstrap) {
-        var cached = CURRENT.get();
-        if (cached.bootstrap == bootstrap) return cached.view;
+        return VIEWS.get(List.of(bootstrap), "facility-contacts", () -> compile(bootstrap));
+    }
+
+    private static View compile(FrontierBootstrap bootstrap) {
         var stations = new HashSet<BlockPosition>();
         var noParking = new HashSet<BlockPosition>();
         for (var settlement : bootstrap.settlements())
@@ -74,9 +73,6 @@ public final class FacilityPedestrianContacts {
                                             .forEach(surface -> noParking.add(surface.support()));
                                 });
         noParking.addAll(stations);
-        cached.bootstrap = bootstrap;
-        cached.view =
-                new View(RegionalBlockSet.copyOf(stations), RegionalBlockSet.copyOf(noParking));
-        return cached.view;
+        return new View(RegionalBlockSet.copyOf(stations), RegionalBlockSet.copyOf(noParking));
     }
 }

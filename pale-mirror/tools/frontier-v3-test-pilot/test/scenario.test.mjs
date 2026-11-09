@@ -16,6 +16,12 @@ const scenario = {
   frames: [{ after: 2, name: 'after-break' }]
 };
 
+test('natural town carrier admits published overview anchors before launching a client', async () => {
+  const declaration = await readFile(new URL('../scenarios/live-natural-world-layout.json', import.meta.url), 'utf8');
+  assert.doesNotThrow(() => validateScenario(JSON.parse(declaration)));
+  assert.throws(() => validateScenario(JSON.parse(declaration.replaceAll('layout.overviewView', 'layout.unpublishedView'))), /visit needs/);
+});
+
 test('scenario separates setup from evidence-bearing actions', () => {
   assert.doesNotThrow(() => validateScenario(scenario));
   assert.throws(() => validateScenario({ ...scenario, actions: [{ type: 'command', command: '/kill @s' }] }), /unsupported actions action/);

@@ -24,7 +24,7 @@ final class FieldSupplyCapacity implements SupplyCapacityPort {
         return assess(state, home, stocks, window, cells(state, home));
     }
     @Override public List<ProductionCost> valuation(FrontierWorldState state, SubjectId home, Map<String, SupplyPlanner.Stock> stocks) {
-        if (state.bootstrap().ruleset().fields().agriculture().isEmpty()
+        if (!FieldAgronomy.supportsEconomicPlanning(state.bootstrap())
                 || SupplyPlanningWindow.dailyWork(state.humanPopulation().schedule(home)) == 0) return List.of();
         if (state.bootstrap().ruleset().tools().definitions().values().stream().noneMatch(tool ->
                 FieldEquipment.requirements(state).alternatives().stream().anyMatch(group -> group.stream().allMatch(requirement -> requirement.supports(tool))))) return List.of();
@@ -94,7 +94,7 @@ final class FieldSupplyCapacity implements SupplyCapacityPort {
         var workers = FieldWorkForecast.workers(state, home, kind);
         if (cells.size() > ResourceFieldLayout.MAX_CELLS || cells.stream().map(Cell::crop).distinct().count() != cells.size())
             throw new IllegalArgumentException("field capacity option has duplicate or unbounded land");
-        if (state.bootstrap().ruleset().fields().agriculture().isEmpty()) return List.of();
+        if (!FieldAgronomy.supportsEconomicPlanning(state.bootstrap())) return List.of();
         if (workers.isEmpty()) return List.of();
         var schedule = state.humanPopulation().schedule(home);
         long workWindow = SupplyPlanningWindow.dailyWork(schedule);

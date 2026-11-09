@@ -266,8 +266,7 @@ public final class ResidentMealProcess {
                 meal.settlementId(), meal.portion().itemKind(), meal.portion().quantity(),
                 meal.portion().lotQuantities(), ClaimPurpose.RESIDENT_MEAL);
         FungibleResourceLedger ledger = state.inventory().fungibleResources();
-        var bindings = ledger.bindings().values().stream()
-                .filter(binding -> binding.accountId().equals(meal.sourceAccountId())).toList();
+        var bindings = ledger.bindingsAtAccount(meal.sourceAccountId());
         if (bindings.isEmpty()) ledger = ledger.reserve(claim, meal.sourceAccountId());
         else {
             long epoch = bindings.getFirst().authorityEpoch();

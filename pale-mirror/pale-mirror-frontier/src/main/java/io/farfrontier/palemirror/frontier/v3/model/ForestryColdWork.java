@@ -21,7 +21,8 @@ public final class ForestryColdWork {
                 var selected = (ForestryWorkAdvanced.TreeSelection) event.selection().orElseThrow();
                 ForestryWorkSelection.require(state, job, selected);
                 var forest = state.forest().find(selected.target().tree()).isPresent() ? state.forest() : state.forest().admit(selected.declaration());
-                return state.withChanges(update.forest(forest.replaceWork(job, job.selected(selected.target(), selected.storage()))));
+                return state.withChanges(update.siteUses(ForestryLandAdmission.require(state,job.home(),selected.target()))
+                        .forest(forest.replaceWork(job, job.selected(selected.target(), selected.storage()))));
             }
             case SELECT_STORAGE -> {
                 var selected = (ForestryWorkAdvanced.StorageSelection) event.selection().orElseThrow();

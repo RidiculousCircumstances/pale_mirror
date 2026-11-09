@@ -42,13 +42,30 @@ public final class ForestKnowledge {
     /** Discovery under explicitly declared forest-knowledge patches, separate from economic title.
      * Current losses do not invalidate the origin directory or trigger a whole-forest rebuild. */
     public static List<GrayboxForestPlan.Header> knownBy(FrontierWorldState state, SubjectId home) {
-        return KNOWN.getPublished(state.bootstrap(), home, List.of(state.forest().treeDirectory()), () -> {
+        return KNOWN.getPublished(state.bootstrap(), home, List.of(state.forest().treeDirectory(),state.siteUses().areas()), () -> {
             var result = new TreeMap<TreeId, GrayboxForestPlan.Header>();
             GrayboxForestPlan.compile(state.bootstrap()).knownBy(home).forEach(header -> result.put(header.tree().id(), header));
             var settlement = state.bootstrap().settlements().stream().filter(value -> value.id().equals(home)).findFirst().orElseThrow();
             var patches = state.bootstrap().ruleset().forestry().patches().stream().filter(patch -> patch.knownBy().equals(home)).toList();
             for (var entry : state.forest().treeDirectory().entrySet()) {
                 var declaration = state.forest().regions().get(entry.getValue()).get(entry.getKey()).declaration();
+                if(state.bootstrap().ruleset().forestry().source()==ForestryRules.Source.NATIVE_TREES) {
+                    // Technical capture covers both towns and their corridor. Initial settlement
+                    // knowledge is its declared local survey, not ownership or global omniscience.
+                    int radius=state.bootstrap().ruleset().genesis().natural().orElseThrow().settlementSurveyRadius();
+                    int minX=(settlement.anchor().x()-radius)>>4,maxX=(settlement.anchor().x()+radius)>>4;
+                    int minZ=(settlement.anchor().z()-radius)>>4,maxZ=(settlement.anchor().z()+radius)>>4;
+                    if(declaration.footprint().stream().anyMatch(region->region.x()<minX || region.x()>maxX || region.z()<minZ || region.z()>maxZ))continue;
+                    // Knowledge survives changes of title. Admission separately arbitrates the free parcel.
+                    state.siteUses().areas().values().stream().filter(area->area.kind()==io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.FORESTRY
+                            && area.knownBy().contains(home) && area.extent().contains(declaration.origin()))
+                            .sorted(Comparator.comparing(io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Area::id)).findFirst()
+                            .ifPresent(area->result.putIfAbsent(declaration.id(),new GrayboxForestPlan.Header(TreeReference.declaredBy(declaration),
+                                    declaration.origin(),declaration.logs().size(),declaration.species(),
+                                    new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Operation(
+                                            io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.FORESTRY,area.id()))));
+                    continue;
+                }
                 long dx = (long)declaration.origin().x()-settlement.anchor().x(), dz = (long)declaration.origin().z()-settlement.anchor().z();
                 long distance = dx*dx+dz*dz;
                 var patch=patches.stream().filter(rule->distance>=(long)rule.innerRadius()*rule.innerRadius()
@@ -73,7 +90,7 @@ public final class ForestKnowledge {
     }
     /** Declared local forest amounts, updated only by knowledge or intersecting source regions. */
     public static Map<String, Long> remainingBySpecies(FrontierWorldState state, SubjectId home) {
-        var homes = KNOWN_HOMES.getPublished(List.of(state.bootstrap(), state.forest().treeDirectory()), () -> {
+        var homes = KNOWN_HOMES.getPublished(List.of(state.bootstrap(), state.forest().treeDirectory(),state.siteUses().areas()), () -> {
             var result = new HashMap<SubjectId, List<GrayboxForestPlan.Header>>();
             state.bootstrap().settlements().forEach(settlement -> result.put(settlement.id(), knownBy(state, settlement.id())));
             return ImmutableLookupMap.copyOf(result);

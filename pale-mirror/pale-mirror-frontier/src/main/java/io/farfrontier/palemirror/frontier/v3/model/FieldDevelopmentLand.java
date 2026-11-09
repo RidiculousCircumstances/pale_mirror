@@ -9,8 +9,11 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeo
 
 /** Agriculture's suitability predicate over shared geometry and reachable-area discovery. No mutation or forced chunks. */
 final class FieldDevelopmentLand {
+    private record Origin(SubjectId facilityId,List<SurfaceAnchor> starts) {
+        private Origin { Objects.requireNonNull(facilityId);starts=List.copyOf(starts);if(starts.isEmpty())throw new IllegalArgumentException("field origin lacks a declared approach"); }
+    }
     private record Query(SubjectId home, int limit) { }
-    private record Facts(FrontierBootstrap bootstrap, List<ResourceSite> fields,
+    private record Facts(FrontierBootstrap bootstrap, List<ResourceSite> fields, Origin origin,
             Object geometryVersion,
             Optional<PedestrianGeometryRevision> regional,
             Set<Region> regions,
@@ -21,15 +24,16 @@ final class FieldDevelopmentLand {
     /** Opaque reachability/suitability result tied to one exact immutable world input. */
     static final class Survey {
         private final FrontierWorldState state; private final SubjectId home;
-        private final List<ResourceSite> fields; private final List<FieldDevelopmentCell> cells;
-        private Survey(FrontierWorldState state, SubjectId home, List<ResourceSite> fields, List<FieldDevelopmentCell> cells) {
-            this.state = state; this.home = home; this.fields = List.copyOf(fields); this.cells = List.copyOf(cells);
+        private final List<ResourceSite> fields; private final List<FieldDevelopmentCell> cells;private final Optional<Origin> origin;
+        private Survey(FrontierWorldState state, SubjectId home, List<ResourceSite> fields, List<FieldDevelopmentCell> cells, Optional<Origin> origin) {
+            this.state = state; this.home = home; this.fields = List.copyOf(fields); this.cells = List.copyOf(cells);this.origin=origin;
         }
         List<FieldDevelopmentCell> cells() { return cells; }
+        SubjectId facilityId() { return origin.orElseThrow(()->new IllegalArgumentException("land survey lacks a facility origin")).facilityId(); }
         Survey select(List<FieldDevelopmentCell> selected) {
             if (!new HashSet<>(cells).containsAll(selected) || new HashSet<>(selected).size() != selected.size())
                 throw new IllegalArgumentException("land selection contains unsurveyed or duplicate cells");
-            return new Survey(state, home, fields, selected);
+            return new Survey(state, home, fields, selected,origin);
         }
         void require(FrontierWorldState current, SubjectId owner, List<ResourceSite> sourceFields) {
             if (state != current || !home.equals(owner) || !fields.equals(sourceFields))
@@ -41,9 +45,19 @@ final class FieldDevelopmentLand {
                 || fields.stream().anyMatch(field -> !field.settlementId().equals(home)
                     || !field.equals(state.resourceSiteDescriptors().get(field.id()))))
             throw new IllegalArgumentException("field survey has stale or foreign declared sources");
-        if (limit <= 0 || fields.isEmpty()) return new Survey(state, home, fields, List.of());
+        if (limit <= 0) return new Survey(state, home, fields, List.of(),Optional.empty());
         var knowledge = new DevelopmentGroundKnowledge(state);
         var geometry = KnownPedestrianRouteKnowledge.forSettlement(state, home, List.of()).geometry();
+        var origin=origin(state,home,fields,geometry);
+        if(origin.isEmpty())return new Survey(state,home,fields,List.of(),Optional.empty());
+        var selectedOrigin=origin.orElseThrow();
+        var start=selectedOrigin.starts().getFirst();int radius=state.bootstrap().ruleset().fields().cultivation().orElseThrow().searchRadius();
+        var use=io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION;
+        boolean localArea=state.siteUses().areas().values().stream().anyMatch(area->area.kind()==use
+                && state.siteUses().available(area.id(),use,home)
+                && area.extent().min().x()<=start.x()+radius && area.extent().max().x()>=start.x()-radius
+                && area.extent().min().z()<=start.z()+radius && area.extent().max().z()>=start.z()-radius);
+        if(!localArea)return new Survey(state,home,fields,List.of(),origin);
         var query = new Query(home, limit);
         Facts retained;
         synchronized (LAND) { retained = LAND.get(query); }
@@ -53,21 +67,21 @@ final class FieldDevelopmentLand {
                 ? currentRegional.orElseThrow().matches(retained.regional().orElseThrow(), retained.regions())
                 : Objects.equals(geometry.version(), retained.geometryVersion()));
         if (retained != null && retained.bootstrap() == state.bootstrap()
-                && retained.fields().equals(fields) && sameGeometry && retained.blocks().matches(knowledge)) {
+                && retained.fields().equals(fields) && retained.origin().equals(selectedOrigin) && sameGeometry && retained.blocks().matches(knowledge)) {
             // Only selection facts are reused. Refresh each admitted sample's
             // revision from this exact state; old observation metadata cannot
             // become permission for new development.
             cells = retained.cells().stream().map(cell -> {
-                var fresh = candidate(knowledge, cell.support()).orElseThrow();
+                var fresh = candidate(state.bootstrap(),knowledge, cell.support()).orElseThrow();
                 return fresh.equals(cell) ? cell : fresh;
             }).toList();
         } else {
             var reads = new KnownBlockReadWitness.Recorder<NavigationBlockState>(knowledge, MAX_QUERY_READS);
-            cells = discover(state, fields, limit, reads, geometry);
+            cells = discover(state, selectedOrigin, limit, reads, geometry);
             var complete = reads.completed();
             if (complete.isPresent()) {
-                var footprint = regions(state, fields);
-                var facts = new Facts(state.bootstrap(), List.copyOf(fields), currentRegional.isPresent() ? null : geometry.version(),
+                var footprint = regions(state, selectedOrigin);
+                var facts = new Facts(state.bootstrap(), List.copyOf(fields), selectedOrigin, currentRegional.isPresent() ? null : geometry.version(),
                         currentRegional.map(revision -> revision.restrictedTo(footprint)), footprint, complete.orElseThrow(), cells);
                 synchronized (LAND) {
                     var old = LAND.put(query, facts);
@@ -82,16 +96,15 @@ final class FieldDevelopmentLand {
         // Reuse only immutable facts. The admission proof is freshly tied to this
         // exact world state; cached land never grants stale development authority.
         return new Survey(state, home, fields, cells.stream().filter(cell -> state.siteUses().candidate(home,
-                io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION, cell.crop()).isPresent()).toList());
+                io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION, cell.crop()).isPresent()).toList(),origin);
     }
     static List<FieldDevelopmentCell> read(FrontierWorldState state, SubjectId home, List<ResourceSite> fields, int limit) {
         return survey(state, home, fields, limit).cells();
     }
-    private static List<FieldDevelopmentCell> discover(FrontierWorldState state, List<ResourceSite> fields, int limit,
+    private static List<FieldDevelopmentCell> discover(FrontierWorldState state, Origin source, int limit,
             KnownBlockGeometry<NavigationBlockState> knowledge, PedestrianRouteGeometry geometry) {
         var rules = state.bootstrap().ruleset().fields().cultivation().orElseThrow();
-        var starts = fields.stream().flatMap(field -> field.layout().cells().stream())
-                .map(ResourceFieldLayout.Cell::workstation).toList();
+        var starts=source.starts();
         // Suitability is cheaper than a body-clearance flood. An entirely rocky
         // search area needs no reachability calculation. This is only a negative
         // filter: every admitted candidate still passes the shared walking graph.
@@ -101,7 +114,7 @@ final class FieldDevelopmentLand {
         for (var start : starts) {
             for (int[] offset : new int[][]{{-1, 0}, {0, -1}, {0, 1}, {1, 0}})
                 for (var surface : geometry.surfacesAt(start.x() + offset[0], start.z() + offset[1]))
-                    if (candidate(knowledge, surface).isPresent()) { nearby = true; break; }
+                    if (candidate(state.bootstrap(),knowledge, surface).isPresent()) { nearby = true; break; }
             if (nearby) break;
         }
         // Preserve the cheap early exit for fertile fields; a complete suitability
@@ -114,7 +127,7 @@ final class FieldDevelopmentLand {
                     if (++samples > 65536) { nearby = true; break survey; }
                     for (var surface : geometry.surfacesAt(x, z)) {
                         if (++samples > 65536) { nearby = true; break survey; }
-                        candidate(knowledge, surface).ifPresent(cell -> accepted.put(surface, cell));
+                        candidate(state.bootstrap(),knowledge, surface).ifPresent(cell -> accepted.put(surface, cell));
                     }
                 }
             // Exhaustion is unknown, not proof of unsuitable land.
@@ -123,13 +136,14 @@ final class FieldDevelopmentLand {
         int selectedLimit = nearby ? limit : Math.min(limit, accepted.size());
         var result = ReachableSurfaceArea.select(geometry, starts, origin, rules.searchRadius(), selectedLimit,
                 Math.min(65536, Math.multiplyExact(rules.maximumCells(), 4)), surface -> {
-                    var cell = candidate(knowledge, surface);
+                    var cell = candidate(state.bootstrap(),knowledge, surface);
                     if (cell.isEmpty() || !geometry.clearStation(surface)) return false;
                     accepted.put(surface, cell.orElseThrow()); return true;
                 });
         return result.selected().stream().map(accepted::get).toList();
     }
-    private static Optional<FieldDevelopmentCell> candidate(KnownBlockGeometry<NavigationBlockState> knowledge, SurfaceAnchor surface) {
+    private static Optional<FieldDevelopmentCell> candidate(FrontierBootstrap bootstrap,KnownBlockGeometry<NavigationBlockState> knowledge, SurfaceAnchor surface) {
+        if(FieldAgronomy.yield(bootstrap,bootstrap.ruleset().fields().cultivationCrop(),surface.support().offset(0,1,0))<=0)return Optional.empty();
         var soil = knowledge.at(surface.support()); var crop = knowledge.at(surface.support().offset(0, 1, 0));
         if (soil.isPresent() && crop.isPresent() && FieldDevelopmentCell.suitable(soil.orElseThrow(), crop.orElseThrow())) {
             return Optional.of(new FieldDevelopmentCell(surface, soil.orElseThrow(), crop.orElseThrow()));
@@ -140,9 +154,8 @@ final class FieldDevelopmentLand {
      * every initial station and the adjacent support/body-clearance columns.
      * Regional tokens already include the geometry provider's shape dependencies. */
     private static Set<Region>
-            regions(FrontierWorldState state, List<ResourceSite> fields) {
-        var starts = fields.stream().flatMap(field -> field.layout().cells().stream())
-                .map(ResourceFieldLayout.Cell::workstation).toList();
+            regions(FrontierWorldState state, Origin source) {
+        var starts=source.starts();
         var origin = starts.getFirst();
         int radius = state.bootstrap().ruleset().fields().cultivation().orElseThrow().searchRadius() + 1;
         var regions = new HashSet<Region>();
@@ -152,6 +165,22 @@ final class FieldDevelopmentLand {
         for (var start : starts) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
             regions.add(new Region(Math.floorDiv(start.x() + dx, 16), Math.floorDiv(start.z() + dz, 16)));
         return Set.copyOf(regions);
+    }
+    private static Optional<Origin> origin(FrontierWorldState state,SubjectId home,List<ResourceSite> fields,PedestrianRouteGeometry geometry) {
+        if(!fields.isEmpty()) {
+            var facility=fields.getFirst().facilityId();
+            var starts=fields.stream().filter(field->field.facilityId().equals(facility)).flatMap(field->field.layout().cells().stream())
+                    .map(ResourceFieldLayout.Cell::workstation).distinct().toList();
+            return Optional.of(new Origin(facility,starts));
+        }
+        // Admission discovers an eligible real farm. Continuation retains its exact relationship in the declaration.
+        return FrontierWorldStateSupport.settlement(state.bootstrap(),home).structures().stream()
+                .filter(farm->farm.kind()==StructureKind.FARM && FacilityFunctionAvailability.mayUse(state,farm.id()))
+                .sorted(Comparator.comparing(SettlementStructure::id)).map(farm->{
+                    var starts=FrontierTraversalPlan.facilityPorts(farm).stream().flatMap(port->port.exteriorApproach().stream())
+                            .distinct().filter(geometry::clearStation).toList();
+                    return starts.isEmpty()?Optional.<Origin>empty():Optional.of(new Origin(farm.id(),starts));
+                }).flatMap(Optional::stream).findFirst();
     }
     private FieldDevelopmentLand() { }
 }

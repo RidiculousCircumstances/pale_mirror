@@ -210,9 +210,12 @@ class GuardDutyTest {
         for (int transition = 0; transition < 32 && state.humanPopulation().meals().containsKey(actor); transition++) {
             var remaining = state.humanPopulation().meals().get(actor);
             mealTick = Math.max(mealTick, remaining.coldTravel().map(TimedKnownRoute::arrivalTick).orElse(mealTick));
-            var step = ResidentMealProcess.planColdStep(state, actor, mealTick);
-            if (step.isPresent()) state = ResidentMealProcess.reduceColdStep(state, actor, step.orElseThrow());
-            mealTick++;
+            var events = ResidentMealProcess.planProgress(state, ResidentMealProcess.progress(remaining, mealTick));
+            state = apply(state, events, mealTick);
+            mealTick = events.stream().map(ProposedEvent::payload).filter(ScheduleEffect.Rescheduled.class::isInstance)
+                    .map(ScheduleEffect.Rescheduled.class::cast).map(ScheduleEffect.Rescheduled::replacement)
+                    .filter(next -> next.kind().equals(ResidentMealProcess.PROGRESS)).mapToLong(next -> next.dueAt().ticks())
+                    .min().orElse(mealTick + 1);
         }
         assertFalse(state.humanPopulation().meals().containsKey(actor));
         long resumeTick = Math.max(28000, mealTick);

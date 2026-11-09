@@ -6,7 +6,16 @@ import java.util.*;
 
 /** Authored crop policies; ongoing field work consumes arbitrary explicit cell sets. */
 public record FieldBalance(List<CropPolicy> crops, Optional<TerritoryAgriculture> agriculture,
-                           Optional<CultivationRules> cultivation) {
+                           Optional<CultivationRules> cultivation, AgronomySource agronomySource,
+                           Optional<io.farfrontier.palemirror.frontier.v3.worldgen.RainfedAgronomyRules> rainfed) {
+    public enum AgronomySource {
+        LEGACY_TERRITORY(1), SURVEYED_RAINFED(2);
+        private final int tag;AgronomySource(int tag){this.tag=tag;}public int wireTag(){return tag;}
+    }
+    /** Historical producer declares its original territory/uniform policy, never a native classifier. */
+    public FieldBalance(List<CropPolicy> crops,Optional<TerritoryAgriculture> agriculture,Optional<CultivationRules> cultivation) {
+        this(crops,agriculture,cultivation,AgronomySource.LEGACY_TERRITORY,Optional.empty());
+    }
     public record CropPolicy(ResourceSiteKind kind, int ordinarySide, int extractiveSide, int minimumStock, boolean marketArea) {
         public CropPolicy(ResourceSiteKind kind, int ordinarySide, int extractiveSide, int minimumStock) {
             this(kind, ordinarySide, extractiveSide, minimumStock, false);
@@ -19,6 +28,13 @@ public record FieldBalance(List<CropPolicy> crops, Optional<TerritoryAgriculture
         }
     }
     public FieldBalance {
+        Objects.requireNonNull(agronomySource);Objects.requireNonNull(rainfed);
+        boolean valid=switch(agronomySource) {
+            case LEGACY_TERRITORY -> rainfed.isEmpty();
+            case SURVEYED_RAINFED -> agriculture.isEmpty() && rainfed.isPresent()
+                    && rainfed.orElseThrow().yields().keySet().equals(crops.stream().map(CropPolicy::kind).collect(java.util.stream.Collectors.toSet()));
+        };
+        if(!valid)throw new IllegalArgumentException("missing or mismatched agronomy owner/policy tuple");
         crops = List.copyOf(crops);
         Objects.requireNonNull(agriculture); Objects.requireNonNull(cultivation);
         if (crops.isEmpty() || crops.size() > 32 || crops.stream().map(CropPolicy::kind).distinct().count() != crops.size()
@@ -40,7 +56,7 @@ public record FieldBalance(List<CropPolicy> crops, Optional<TerritoryAgriculture
     }
     public FieldBalance withCrop(CropPolicy crop) {
         var next = new ArrayList<>(crops.stream().filter(value -> value.kind() != crop.kind()).toList());
-        next.add(crop); return new FieldBalance(next, agriculture, cultivation);
+        next.add(crop); return new FieldBalance(next, agriculture, cultivation, agronomySource, rainfed);
     }
     /** The current economic area allocator explicitly manages one declared crop. Other crops keep their admitted area. */
     public ResourceSiteKind cultivationCrop() {
@@ -57,6 +73,7 @@ public record FieldBalance(List<CropPolicy> crops, Optional<TerritoryAgriculture
                 .collect(java.util.stream.Collectors.joining(";"))
                 + agriculture.map(value -> "|agriculture=" + value.canonicalText()).orElse("")
                 + cultivation.map(value -> "|cultivation=" + value.canonicalText()).orElse("")
+                + (agronomySource==AgronomySource.LEGACY_TERRITORY ? "" : "|agronomy="+agronomySource.wireTag()+":"+rainfed.orElseThrow().canonicalText())
                 + "|soilPreparation=" + ResourceFieldCycle.Soil.catalog().canonicalText();
     }
 }

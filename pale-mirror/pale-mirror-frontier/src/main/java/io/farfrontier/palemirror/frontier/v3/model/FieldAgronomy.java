@@ -2,26 +2,48 @@ package io.farfrontier.palemirror.frontier.v3.model;
 
 /** Crop adapter to territorial conditions; no inventory, scheduling or physical mutation authority. */
 public final class FieldAgronomy {
+    private interface Policy {
+        int yield(FrontierBootstrap bootstrap,ResourceSiteKind crop,BlockPosition position);
+        int growthPeriods(FrontierBootstrap bootstrap,BlockPosition position);
+        int maximumYield(FrontierBootstrap bootstrap,ResourceSiteKind crop);
+        boolean economicEnvironmentKnown(FrontierBootstrap bootstrap);
+    }
+    private static final java.util.Map<FieldBalance.AgronomySource,Policy> POLICIES=java.util.Map.of(
+            FieldBalance.AgronomySource.LEGACY_TERRITORY,new Policy() {
+                public int yield(FrontierBootstrap b,ResourceSiteKind crop,BlockPosition p) {return b.ruleset().fields().agriculture().map(r->r.yield(crop.resourceKind(),p.x(),p.z())).orElse(1);}
+                public int growthPeriods(FrontierBootstrap b,BlockPosition p) {return b.ruleset().fields().agriculture().map(r->r.environmentAt(p.x(),p.z()).growthPeriods()).orElse(1);}
+                public int maximumYield(FrontierBootstrap b,ResourceSiteKind crop) {
+                    return b.ruleset().fields().agriculture().map(r->r.biomes().keySet().stream()
+                            .mapToInt(biome->r.yieldInBiome(crop.resourceKind(),biome)).max().orElseThrow()).orElse(1);
+                }
+                public boolean economicEnvironmentKnown(FrontierBootstrap b) {return b.ruleset().fields().agriculture().isPresent();}
+            },
+            FieldBalance.AgronomySource.SURVEYED_RAINFED,new Policy() {
+                private java.util.Optional<io.farfrontier.palemirror.frontier.v3.worldgen.SurfaceClimate> climate(FrontierBootstrap b,BlockPosition crop) {
+                    return b.terrain().surveyedTerrain().orElseThrow(()->new IllegalArgumentException("rain-fed agronomy requires an owned native survey"))
+                            .climateAt(new SurfaceAnchor(crop.offset(0,-1,0)));
+                }
+                public int yield(FrontierBootstrap b,ResourceSiteKind crop,BlockPosition p) {
+                    var rules=b.ruleset().fields().rainfed().orElseThrow();int yield=rules.yield(crop);
+                    return climate(b,p).filter(rules::suitable).map(ignored->yield).orElse(0);
+                }
+                public int growthPeriods(FrontierBootstrap b,BlockPosition p) {
+                    return b.ruleset().fields().rainfed().orElseThrow().growthPeriods(climate(b,p).orElseThrow(()->new IllegalArgumentException("crop climate is unknown")));
+                }
+                public int maximumYield(FrontierBootstrap b,ResourceSiteKind crop) {return b.ruleset().fields().rainfed().orElseThrow().yield(crop);}
+                public boolean economicEnvironmentKnown(FrontierBootstrap b) {return b.terrain().surveyedTerrain().isPresent();}
+            });
+    static {
+        if(!POLICIES.keySet().equals(java.util.EnumSet.allOf(FieldBalance.AgronomySource.class)))throw new ExceptionInInitializerError("incomplete agronomy owners");
+    }
     private FieldAgronomy() { }
-    public static int yield(FrontierBootstrap bootstrap, BlockPosition crop) {
-        return FieldAgronomy.yield(bootstrap, ResourceSiteKind.WHEAT_FIELD, crop);
-    }
-    public static int yield(FrontierBootstrap bootstrap, ResourceSiteKind kind, BlockPosition crop) {
-        return bootstrap.ruleset().fields().agriculture()
-                .map(rules -> rules.yield(kind.resourceKind(), crop.x(), crop.z())).orElse(1);
-    }
-    public static int growthPeriods(FrontierBootstrap bootstrap, BlockPosition crop) {
-        return bootstrap.ruleset().fields().agriculture()
-                .map(rules -> rules.environmentAt(crop.x(), crop.z()).growthPeriods()).orElse(1);
-    }
-    /** A later route retarget may choose another biome, so leave room for any declared cell yield. */
-    public static int maximumYield(FrontierBootstrap bootstrap) {
-        return maximumYield(bootstrap, ResourceSiteKind.WHEAT_FIELD);
-    }
-    public static int maximumYield(FrontierBootstrap bootstrap, ResourceSiteKind kind) {
-        return bootstrap.ruleset().fields().agriculture().map(rules -> rules.biomes().keySet().stream()
-                .mapToInt(biome -> rules.yieldInBiome(kind.resourceKind(), biome)).max().orElseThrow()).orElse(1);
-    }
+    private static Policy policy(FrontierBootstrap bootstrap) {return POLICIES.get(bootstrap.ruleset().fields().agronomySource());}
+    public static boolean supportsEconomicPlanning(FrontierBootstrap bootstrap) {return policy(bootstrap).economicEnvironmentKnown(bootstrap);}
+    public static int yield(FrontierBootstrap bootstrap, BlockPosition crop) {return FieldAgronomy.yield(bootstrap,ResourceSiteKind.WHEAT_FIELD,crop);}
+    public static int yield(FrontierBootstrap bootstrap,ResourceSiteKind kind,BlockPosition crop) {return policy(bootstrap).yield(bootstrap,kind,crop);}
+    public static int growthPeriods(FrontierBootstrap bootstrap,BlockPosition crop) {return policy(bootstrap).growthPeriods(bootstrap,crop);}
+    public static int maximumYield(FrontierBootstrap bootstrap) {return maximumYield(bootstrap,ResourceSiteKind.WHEAT_FIELD);}
+    public static int maximumYield(FrontierBootstrap bootstrap,ResourceSiteKind kind) {return policy(bootstrap).maximumYield(bootstrap,kind);}
     public static ResourceFieldCycle grow(FrontierWorldState state, ResourceFieldCycle cycle, long atTick) {
         long interval = state.bootstrap().ruleset().cadence().resourceGrowthStageInterval();
         return cycle.advanceGrowthStage(state.resourceSites().growthProtectedCells(cycle.siteId()),

@@ -20,6 +20,16 @@ class AutomaticStationProductionTest {
                 .filter(spec -> spec.capability() == ProductionStationSpec.Capability.SMELTING).isPresent())
                 .sorted(Comparator.comparing(ContainerRecord::id)).findFirst().orElseThrow();
     }
+    private static ContainerRecord metalStorage(FrontierWorldState state,SettlementStructure facility) {
+        // Imported buildings retain their actual inventory ports rather than the retired
+        // synthetic metal-storage ID/offset. Keep filter and navigation obligations intact.
+        return state.inventory().containers().values().stream()
+                .filter(record -> record.ownerId().equals(facility.settlementId()))
+                .filter(record -> record.storage().filter(storage -> storage.endpoint() instanceof ShipmentEndpoint.Storage endpoint
+                        && endpoint.facilityId().filter(facility.id()::equals).isPresent()
+                        && storage.filter().accepts("minecraft:raw_iron") && storage.filter().accepts("minecraft:iron_ingot")).isPresent())
+                .sorted(Comparator.comparing(ContainerRecord::id)).findFirst().orElseThrow();
+    }
     static FrontierWorldState supply(FrontierWorldState state, ContainerRecord record, String kind, int count, String suffix) {
         return supply(state, record, ContainerSectionId.STOCK, kind, count, suffix);
     }
@@ -37,12 +47,13 @@ class AutomaticStationProductionTest {
         assertFalse(state.inventory().fungibleResources().lots().values().stream().anyMatch(lot -> lot.itemKind().equals("minecraft:iron_ingot")));
         for (var home : state.bootstrap().settlements()) {
             var facility = home.structures().stream().filter(value -> value.kind() == StructureKind.SMELTERY).findFirst().orElseThrow();
-            var storage = state.inventory().containers().get(ProductionFacilityLayout.metalStorageId(facility));
+            var storage = metalStorage(state,facility);
             assertTrue(storage.storage().orElseThrow().filter().accepts("minecraft:raw_iron"));
             assertTrue(storage.storage().orElseThrow().filter().accepts("minecraft:iron_ingot"));
             assertFalse(storage.storage().orElseThrow().filter().accepts("minecraft:bread"));
-            var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,home.id(),List.of());
-            var access=ProductionFacilityLayout.metalStorageStation(facility);
+            var knowledge=ShipmentEndpointComposition.knowledge(state,List.of(storage.storage().orElseThrow().endpoint()))
+                    .forProfile(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
+            var access=storage.storage().orElseThrow().endpoint().station();
             assertDoesNotThrow(()->knowledge.path(SettlementWorkshopServicePort.forWorkshop(facility).exteriorApproach(),
                     new MovementOrder(home.id(),home.id(),0,1,List.of(access),TraversalCapability.PEDESTRIAN,MovementOrder.ArrivalPolicy.EXACT_STATION)),
                     "storage needs a real shared-navigation approach; it need not be a public street cell");
@@ -109,7 +120,7 @@ class AutomaticStationProductionTest {
         state = supply(state, record, ContainerSectionId.FUEL, "minecraft:coal", 1, "reserve-fuel");
         var home = FrontierWorldStateSupport.settlement(state.bootstrap(), record.ownerId());
         var facility = home.structures().stream().filter(value -> value.id().equals(spec.facilityId())).findFirst().orElseThrow();
-        var storage = state.inventory().containers().get(ProductionFacilityLayout.metalStorageId(facility));
+        var storage = metalStorage(state,facility);
         state = supply(state, storage, "minecraft:iron_ingot", 64, "reserve-full");
         assertEquals(0, ProductionStockDemand.read(state, home.id(), "minecraft:iron_ingot", 1).missing());
         assertTrue(AutomaticStationProduction.offer(state, spec.id(), 1).isEmpty());

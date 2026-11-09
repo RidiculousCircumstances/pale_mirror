@@ -135,6 +135,7 @@ public final class ResidentMealOpportunity {
             if (lot == null || !lot.economicOwnerId().equals(resident.settlementId()) || !lot.itemKind().equals(meal.portion().itemKind()))
                 throw new IllegalArgumentException("meal portion has foreign or missing resource lots");
         }
+        if(!sourceCustodyAvailable(state,meal.source()))throw new IllegalArgumentException("meal source has no current physical custody");
         switch (meal.source()) {
             case ResidentFoodSource.Personal personal -> {
                 var presentation = UnitInventoryPresentation.inventory(state, meal.residentId()).get(account.id());
@@ -157,6 +158,16 @@ public final class ResidentMealOpportunity {
         }
     }
 
+    private static boolean sourceCustodyAvailable(FrontierWorldState state,ResidentFoodSource source) {
+        var bindings=state.inventory().fungibleResources().bindingsAtAccount(source.accountId());
+        if(bindings.isEmpty())return true; // Unbound COLD stock has no outstanding physical fence.
+        long epoch=bindings.getFirst().authorityEpoch();
+        if(bindings.stream().anyMatch(binding->binding.authorityEpoch()!=epoch))return false;
+        return switch(source) {
+            case ResidentFoodSource.Personal personal -> ActorBodyAuthority.retainsPhysicalCustody(state,personal.actorId());
+            case ResidentFoodSource.Storage storage -> ReferenceContainerCustody.hasOperationalCustody(state,storage.containerId());
+        };
+    }
     public static Optional<Candidate> candidate(FrontierWorldState state, SubjectId residentId, long atTick) {
         return candidateAdmission(state, residentId, atTick).candidate();
     }
@@ -210,9 +221,13 @@ public final class ResidentMealOpportunity {
         var resources = state.inventory().fungibleResources();
         var inventoryView = UnitInventoryPresentation.view(state, residentId);
         var presentation = inventoryView.inventory();
+        boolean blockedStock=false;
         for (var account : UnitInventory.personalAccounts(state, residentId)) {
             if (!account.claimQuantities().isEmpty()) continue;
             var carry = presentation.get(account.id());
+            if(!sourceCustodyAvailable(state,new ResidentFoodSource.Personal(residentId,account.id(),carry.slot()))) {
+                blockedStock=true;continue;
+            }
             for (var food : new java.util.TreeMap<>(rules.foods().foods()).values()) {
                 int quantity = food.portionFor(wanted, resources.unclaimedQuantity(carry.accountId(), resident.settlementId(), food.itemKind()));
                 if (quantity == 0) continue;
@@ -229,7 +244,6 @@ public final class ResidentMealOpportunity {
         if (portionSlot.isEmpty()) return Search.waiting(Wait.INVENTORY_CAPACITY);
         var alternatives = new java.util.ArrayList<Candidate>();
         boolean serviceUnavailable = false;
-        boolean blockedStock = false;
         // Stable item-kind ordering is selection policy, never implicit resource identity.
         for (var food : new java.util.TreeMap<>(rules.foods().foods()).values()) {
           for (var endpoint : ResourceStorageSelection.declaredCandidates(state, resident.settlementId(), food.itemKind(),
@@ -242,7 +256,8 @@ public final class ResidentMealOpportunity {
                     resident.settlementId(), food.itemKind());
             int quantity = food.portionFor(wanted, available);
             if (quantity == 0) continue;
-            if (ReferenceContainerCustody.blocksCanonicalUse(state, depot)) { blockedStock = true; continue; }
+            var source=new ResidentFoodSource.Storage(resident.settlementId(),depot,account.id(),portionSlot.orElseThrow());
+            if (ReferenceContainerCustody.blocksCanonicalUse(state, depot) || !sourceCustodyAvailable(state,source)) { blockedStock = true; continue; }
             if (!ResidentMealServiceAccess.mayStart(state, depot, residentId, assessedBody)) { serviceUnavailable = true; continue; }
             var selection = FungibleResourceCustodySupport.selectAtContainer(state, depot,
                     resident.settlementId(), food.itemKind(), quantity).orElseThrow();

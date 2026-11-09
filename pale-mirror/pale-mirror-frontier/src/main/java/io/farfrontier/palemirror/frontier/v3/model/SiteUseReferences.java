@@ -23,8 +23,16 @@ final class SiteUseReferences {
                     case CULTIVATION -> Optional.ofNullable(fields.declarations().get(entry.getKey().id()))
                             .map(ResourceSiteDeclaration::settlementId).orElseThrow(()->new IllegalArgumentException("land use lost its cultivation operation"));
                     case EXTRACTION -> Optional.ofNullable(operators.get(entry.getKey().id())).orElseThrow(()->new IllegalArgumentException("land use lost its mining operation"));
-                    case FORESTRY -> bootstrap.ruleset().forestry().patches().stream().filter(patch->new SubjectId(patch.id()).equals(entry.getKey().id()))
-                            .map(ForestryRules.Patch::knownBy).findFirst().orElseThrow(()->new IllegalArgumentException("land use lost its forest operation"));
+                    case FORESTRY -> {
+                        if(bootstrap.ruleset().forestry().source()==ForestryRules.Source.NATIVE_TREES) {
+                            var area=rights.areas().get(entry.getKey().id());
+                            if(area==null || area.kind()!=SiteUseState.Kind.FORESTRY || !area.id().equals(grant.area()))
+                                throw new IllegalArgumentException("native forest operation lost its exact surveyed parcel");
+                            yield grant.holder();
+                        }
+                        yield bootstrap.ruleset().forestry().patches().stream().filter(patch->new SubjectId(patch.id()).equals(entry.getKey().id()))
+                                .map(ForestryRules.Patch::knownBy).findFirst().orElseThrow(()->new IllegalArgumentException("land use lost its forest operation"));
+                    }
                 };
                 if(!home.equals(grant.holder()))throw new IllegalArgumentException("operation has a foreign site-use holder");
             }

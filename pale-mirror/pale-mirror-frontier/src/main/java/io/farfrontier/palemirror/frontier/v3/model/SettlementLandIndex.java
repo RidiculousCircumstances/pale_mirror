@@ -1,7 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingVolume;
-import io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockSet;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 
 import java.util.*;
@@ -9,13 +8,14 @@ import java.util.*;
 /** Immutable spatial reservation view. Exact plot/street records retain land authority. */
 final class SettlementLandIndex {
     private record Index(
-            Set<BlockPosition> publicSurfaces, Map<Region, List<BuildingVolume>> plots) {}
+            Set<TerrainColumn> publicColumns, Map<Region, List<BuildingVolume>> plots) {}
 
     private static final ImmutableResultView<String, Index> VIEWS = new ImmutableResultView<>(2);
 
-    static boolean ownsFinish(FrontierBootstrap bootstrap, BlockPosition point) {
+    /** Widening a route cannot introduce another deck through an already finished street column. */
+    static boolean reservesColumn(FrontierBootstrap bootstrap, BlockPosition point) {
         var index = VIEWS.get(List.of(bootstrap), "land", () -> compile(bootstrap));
-        if (index.publicSurfaces().contains(point)) return true;
+        if (index.publicColumns().contains(new TerrainColumn(point.x(),point.z()))) return true;
         for (var plot :
                 index.plots()
                         .getOrDefault(
@@ -43,10 +43,10 @@ final class SettlementLandIndex {
     }
 
     private static Index compile(FrontierBootstrap bootstrap) {
-        var paving = new HashSet<BlockPosition>();
+        var paving = new HashSet<TerrainColumn>();
         var plots = new HashMap<Region, List<BuildingVolume>>();
         for (var home : bootstrap.settlements()) {
-            paving.addAll(home.layout().paving());
+            home.layout().paving().forEach(p->paving.add(new TerrainColumn(p.x(),p.z())));
             for (var plot : home.layout().plots().values()) {
                 var box = plot.bounds();
                 for (int x = Math.floorDiv(box.min().x(), 16);
@@ -61,7 +61,7 @@ final class SettlementLandIndex {
         }
         var frozen = new HashMap<Region, List<BuildingVolume>>();
         plots.forEach((key, value) -> frozen.put(key, List.copyOf(value)));
-        return new Index(RegionalBlockSet.copyOf(paving), Map.copyOf(frozen));
+        return new Index(Set.copyOf(paving), Map.copyOf(frozen));
     }
 
     private SettlementLandIndex() {}

@@ -82,8 +82,7 @@ final class FrontierV3GoodsParticipantDiagnosticJson {
                 + ",\"status\":\"ok\",\"family\":\"frontier.goods-participant\""
                 + ",\"identity\":{\"participant\":" + string(participant.party().id().value()) + ",\"ownerKind\":" + string(participant.party().kind().name())
                 + ",\"policy\":" + string(participant.policy().name()) + ",\"settlement\":" + string(participant.settlementId().value()) + "}"
-                + ",\"declaredStorages\":[" + GoodsParticipantStorage.declared(state, participant).stream().sorted()
-                    .map(id -> string(id.value())).collect(Collectors.joining(",")) + "]"
+                + ",\"declaredStorageCount\":" + GoodsParticipantStorage.declared(state, participant).size()
                 + ",\"operatingRecoveryCashRaw\":" + view.operatingRecoveryCash()
                 + ",\"saleReceivableExposureRaw\":" + view.receivableExposure().raw()
                 + ",\"reviewRevision\":" + participant.reviewRevision() + ",\"reviewedAtTick\":" + participant.reviewedAtTick()
@@ -119,7 +118,10 @@ final class FrontierV3GoodsParticipantDiagnosticJson {
                 new FrontierV3DiagnosticDetailBudget.Section("expeditions", FrontierV3ExpeditionDiagnosticJson.render(checkpoint, state, participant)),
                 new FrontierV3DiagnosticDetailBudget.Section("knownCounterparties", "[" + known + "]"),
                 new FrontierV3DiagnosticDetailBudget.Section("orders", "[" + orders + "]"),
-                new FrontierV3DiagnosticDetailBudget.Section("contracts", "[" + contracts + "]")));
+                new FrontierV3DiagnosticDetailBudget.Section("contracts", "[" + contracts + "]"),
+                new FrontierV3DiagnosticDetailBudget.Section("declaredStorages", "[" + GoodsParticipantStorage.declared(state, participant).stream().sorted()
+                    .map(id -> string(id.value())).collect(Collectors.joining(",")) + "]")));
+
     }
     private static String counterquotes(java.util.List<ConditionalProductionQuote> quotes, long now) {
         return "{\"total\":" + quotes.size() + ",\"shown\":" + Math.min(16, quotes.size()) + ",\"quotes\":[" + quotes.stream()

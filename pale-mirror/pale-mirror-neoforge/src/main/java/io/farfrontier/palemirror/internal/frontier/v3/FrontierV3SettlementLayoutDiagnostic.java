@@ -4,6 +4,13 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 
 /** Read-only bounded layout summary; neither a placement nor a bed assignment authority. */
 final class FrontierV3SettlementLayoutDiagnostic {
+    static String render(String id, io.farfrontier.palemirror.frontier.v3.api.FrontierScheduleView checkpoint, FrontierWorldState state) {
+        var subject=new io.farfrontier.palemirror.frontier.v3.api.SubjectId(id);
+        var home=state.bootstrap().settlements().stream().filter(value->value.id().equals(subject)).findFirst();
+        return home.map(value->FrontierV3DiagnosticJson.base("settlement_layout",id,checkpoint)+",\"status\":\"ok\",\"layout\":"
+                +FrontierV3SettlementLayoutDiagnostic.read(state,value)+"}")
+                .orElseGet(()->FrontierV3DiagnosticJson.unavailable("settlement_layout",id,checkpoint,"not_found"));
+    }
     static String read(FrontierWorldState state, Settlement home) {
         var layout = home.layout();
         var houses =
@@ -11,6 +18,7 @@ final class FrontierV3SettlementLayoutDiagnostic {
         var house = houses.getFirst().anchor();
         return "{\"revision\":"
                 + layout.revision()
+                + ",\"anchor\":" + point(home.anchor()) + ",\"overviewView\":" + point(home.anchor().offset(0,110,0))
                 + ",\"scheme\":\""
                 + layout.scheme()
                 + "\",\"plots\":"
@@ -47,6 +55,10 @@ final class FrontierV3SettlementLayoutDiagnostic {
             var front = port.exteriorApproach().getFirst().support();
             var direction = building.facing();
             var view = front.offset(direction.x() * 12, 3, direction.z() * 12);
+            // This observer point can be beyond the building's prepared terrace.
+            // Retain the actual exterior terrain height instead of viewing from inside a hill.
+            var ground=state.bootstrap().terrain().knownSupportYAt(view.x(),view.z());
+            var facade=ground.isEmpty()?"null":point(new BlockPosition(view.x(),Math.max(view.y(),ground.getAsInt()+2),view.z()));
             return "\"" + entry.getKey().name() + "\":{\"id\":\"" + building.id().value()
                     + "\",\"anchor\":" + point(building.anchor()) + ",\"entrance\":" + point(port.thresholdSurface().support().offset(0, 1, 0))
                     + ",\"exterior\":" + point(front.offset(0,1,0))
@@ -55,7 +67,7 @@ final class FrontierV3SettlementLayoutDiagnostic {
                     + ",\"floor\":" + point(port.interiorConnector().support())
                     + ",\"integrity\":\"" + state.structureConditions().get(building.id()) + "\",\"damagedCells\":"
                     + state.structureDamage().getOrDefault(building.id(), StructureDamage.empty(building.id())).cells().size()
-                    + ",\"facadeView\":" + point(view) + "}";
+                    + ",\"facadeView\":" + facade + "}";
         }).collect(java.util.stream.Collectors.joining(",", "{", "}"));
     }
     private static String point(BlockPosition p) { return "{\"x\":" + p.x() + ",\"y\":" + p.y() + ",\"z\":" + p.z() + "}"; }

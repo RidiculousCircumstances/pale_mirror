@@ -129,8 +129,10 @@ class ResourceStorageAdoptionTest {
                 FrontierRulesets.installed("frontier-v3-quarry-graybox-r6")));
     }
     private ResourceStorageAdopted event(FrontierWorldState state, boolean filled) {
-        var home = state.bootstrap().settlements().getFirst(); var anchor = home.anchor();
-        var station = KnownPedestrianGround.forFrontier(state).at(anchor.x() + 22, anchor.z() + 22);
+        var home = state.bootstrap().settlements().getFirst();
+        // An outdoor adopted store needs an actual public approach, not a
+        // historical offset that can now fall inside an imported building.
+        var station = DeclaredRouteFixtures.openStreet(state, home);
         var id = new SubjectId("container:adoption-test");
         var endpoint = new ShipmentEndpoint.Storage(home.id(), id, station, Optional.empty(), station);
         var record = ContainerRecord.storage(id, home.id(), 27, io.farfrontier.palemirror.frontier.v3.model.StorageBlockKind.CHEST, new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));

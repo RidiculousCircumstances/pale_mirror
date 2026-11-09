@@ -38,6 +38,56 @@ public final class FrontierV3ResourceFieldObservationGameTests {
     private FrontierV3ResourceFieldObservationGameTests() { }
 
     @GameTest(batch = "pm-frontier-v3-field-turns", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 30)
+    public static void firstSurveyedIngressRetainsExactSoilAndRejectsForeignPreimages(GameTestHelper helper) {
+        var level = helper.getLevel();
+        for (boolean changed : List.of(false, true)) {
+            var soil = helper.absolutePos(new BlockPos(changed ? 6 : 4, 8, 4));
+            level.setBlock(soil.below(), Blocks.AIR.defaultBlockState(), 3);
+            level.setBlock(soil, changed ? Blocks.STONE.defaultBlockState() : Blocks.DIRT.defaultBlockState(), 3);
+            level.setBlock(soil.above(), Blocks.AIR.defaultBlockState(), 3);
+            var id = new SubjectId("site:surveyed-ingress-" + changed);
+            var layout = new ResourceFieldLayout(1, 2, List.of(cell(1, soil)), List.of());
+            var declaration = new io.farfrontier.palemirror.frontier.v3.model.ResourceSiteDeclaration(id,
+                    new SubjectId("settlement:surveyed-ingress"), new SubjectId("structure:surveyed-ingress"),
+                    ResourceSiteKind.WHEAT_FIELD, new io.farfrontier.palemirror.frontier.v3.model.FieldLandOrigin(
+                            io.farfrontier.palemirror.frontier.v3.model.FieldLandOrigin.Kind.SURVEYED,
+                            Map.of(cell(1, soil).id(), ResourceFieldCycle.Soil.DIRT)));
+            var site = declaration.describe(layout);
+            var target = ResourceFieldCycle.restore(id, layout, 3, Map.of(cell(1, soil).id(),
+                    new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.FARMLAND,
+                            ResourceFieldCycle.Crop.MATURE, 7, false, false)));
+            helper.assertTrue(!FrontierV3ResourceSiteExecutor.baseline(level, site)
+                            && FrontierV3ResourceSiteRestartDispatcher.awaitingCellInitialization(level, site, declaration, null)
+                            && !FrontierV3ResourceSiteRestartDispatcher.awaitingCellInitialization(level, site,
+                                    io.farfrontier.palemirror.frontier.v3.model.ResourceSiteDeclaration.of(site), null),
+                    "surveyed ownership reaches its exact cell owner, while ambiguous legacy ground stays refused");
+            var ledger = FrontierV3ResourceSiteLedger.get(level);
+            ledger.adoptSurveyedField(declaration, target,
+                    new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId("intent:surveyed-ingress-" + changed));
+            ledger.persist(level);
+            var accepted = new FrontierCanonicalState<>(new WorldId("frontier:surveyed-ingress"),
+                    new Revision(3), new SimInstant(30), target);
+            var result = FrontierV3ResourceFieldGrowthProjector.projectAccepted(level, site, accepted, cell(1, soil).id());
+            if (changed) {
+                helper.assertTrue(result == FrontierV3ResourceFieldGrowthProjector.Result.PHYSICAL_CONFLICT
+                                && level.getBlockState(soil).is(Blocks.STONE) && level.getBlockState(soil.above()).isAir(),
+                        "surveyed handoff never authorizes replacement of a foreign block");
+            } else {
+                for (int step = 0; step < 3 && !level.getBlockState(soil.above()).is(Blocks.WHEAT); step++)
+                    result = FrontierV3ResourceFieldGrowthProjector.projectAccepted(level, site, accepted, cell(1, soil).id());
+                helper.assertTrue(result == FrontierV3ResourceFieldGrowthProjector.Result.ADVANCED
+                                && level.getBlockState(soil).is(Blocks.FARMLAND)
+                                && level.getBlockState(soil.above()).getValue(CropBlock.AGE) == 7
+                                && ((FrontierV3ResourceSiteLedger.FieldOwnership) persistedField(level, id))
+                                        .witness().cell(cell(1, soil).id()).pending().isEmpty(),
+                        "the retained COLD target projects from real soil over a cave through durable per-cell operations");
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(batch = "pm-frontier-v3-field-turns", templateNamespace = "minecraft",
             template = "bastion/treasure/big_air_full", timeoutTicks = 100)
     public static void firstProjectionWritesMatureAndAbsentColdCellsWithoutHistoricalGrowth(GameTestHelper helper) {
         var level = helper.getLevel();

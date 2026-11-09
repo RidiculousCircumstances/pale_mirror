@@ -603,10 +603,7 @@ class BakeryHotVerticalTest {
         assertFalse(ResidentMealServiceAccess.available(checkpointedDepot, depot,
                 checkpointedDepot.bootstrap().settlements().getFirst().residents().getFirst().id()),
                 "delivered bread does not release the shared entrance until the baker leaves it");
-        ServiceAccessBoundary access = SettlementDepotServicePort.forDepot(
-                checkpointedDepot.bootstrap().settlements().getFirst().structures().stream()
-                        .filter(structure -> structure.kind() == StructureKind.DEPOT).findFirst().orElseThrow())
-                .accessBoundary();
+        ServiceAccessBoundary access = ResourceStorageAccess.at(checkpointedDepot, depot).accessBoundary();
         SurfaceAnchor exit = StationWorkNavigation.pathFrom(checkpointedDepot,
                         checkpointedDepot.productionJobs().get(job.id()),
                         checkpointedDepot.sceneLeases().get(leaseId).memberBody(checkpointedDepot.actorLocations(), job.workerId()).supportingSurface())

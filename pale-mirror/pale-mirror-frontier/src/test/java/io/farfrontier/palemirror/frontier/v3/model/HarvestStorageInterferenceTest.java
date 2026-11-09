@@ -12,12 +12,23 @@ class HarvestStorageInterferenceTest {
         var fixture = ResourceSiteHarvestProcessTest.coldHarvestAfterSteps(125L, 0); var state = fixture.state(); var job = fixture.job();
         var depot = job.outputSlot().containerId(); var account = job.depotAccountId();
         var owner = state.resourceSite(job.siteId()).settlementId();
+        // This fixture exercises replacement of a slot in the same receiver.
+        // Give that receiver explicit precedence over the other imported stores.
+        var receiver = state.inventory().containers().get(depot);
+        var policy = receiver.storage().orElseThrow();
+        var inventory = state.inventory();
+        state = state.withInventory(new ExactInventory(ImmutableLookupMap.withEntry(inventory.containers(), depot,
+                receiver.withStorage(new ResourceStoragePolicy(policy.endpoint(), policy.filter(), 1000, policy.role()))),
+                inventory.items(), inventory.cargo(), inventory.playerItems(), inventory.worldCarrierItems(),
+                inventory.conflicts(), inventory.surfaces(), inventory.economics(), inventory.fungibleResources()));
         var stacks = new java.util.ArrayList<FungiblePhysicalObservation.Stack>();
         ReferenceContainerCustody.expectedFungibleSlots(state, depot).forEach((slot, item) -> stacks.add(
                 new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ContainerSlot(
                         new InventoryCustody.ContainerSlot(depot, slot)), item.itemKind(), item.quantity())));
         var ledger = state.inventory().fungibleResources();
-        ledger = ledger.rebind(account, 1L, FungiblePhysicalObservation.bind(ledger, account, 1L, stacks));
+        // The selected harvest receiver may be empty in the current building.
+        // Empty custody needs no stack binding; the later gift supplies its own exact evidence.
+        if (!stacks.isEmpty()) ledger = ledger.rebind(account, 1L, FungiblePhysicalObservation.bind(ledger, account, 1L, stacks));
         state = ReferenceContainerCustodyFixtures.observedAndHeld(state.withInventory(
                 state.inventory().withFungibleResources(ledger).withSurfaceStatus(depot, ContainerSurfaceStatus.PREPARED)
                         .withSurfaceStatus(depot, ContainerSurfaceStatus.ACTIVE)), depot);

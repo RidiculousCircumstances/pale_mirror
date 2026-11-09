@@ -15,7 +15,7 @@ export class SemanticProgressMonitor {
         || !Number.isSafeInteger(o.generation) || o.generation < 1
         || !Number.isSafeInteger(o.revision) || o.revision < 1 || !Number.isSafeInteger(value.instant) || value.instant < 0
         || !Number.isSafeInteger(o.budgetTicks) || o.budgetTicks < 1 || o.budgetTicks > 1_000_000
-        || !['ELIGIBLE', 'HIGHER_PRIORITY_ACTIVITY', 'RECEIVER_CAPACITY', 'SERVICE_ACCESS', 'COURIER_CASUALTY', 'RECOVERY_UNKNOWN', 'TERMINAL'].includes(o.disposition))
+        || !['ELIGIBLE', 'HIGHER_PRIORITY_ACTIVITY', 'RECEIVER_CAPACITY', 'SERVICE_ACCESS', 'COURIER_CASUALTY', 'RECOVERY_UNKNOWN', 'MANIFEST_COORDINATION', 'TERMINAL'].includes(o.disposition))
       throw new Error('invalid versioned semantic progress obligation');
     const key = JSON.stringify([o.subject, o.rule]);
     const old = this.#subjects.get(key);

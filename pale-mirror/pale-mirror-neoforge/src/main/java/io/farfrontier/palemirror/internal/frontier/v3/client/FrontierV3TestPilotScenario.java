@@ -490,9 +490,9 @@ final class FrontierV3TestPilotScenario {
                 || (view.equals("container") && requiredId(reference, "id", "container:") && diagnosticField.equals("position"))
                 || (view.equals("actor") && (requiredId(reference, "id", "actor:") || requiredId(reference, "id", "resident:"))
                     && diagnosticField.equals("position"))
-                || ((view.equals("settlement") || view.equals("settlement_security")) && requiredId(reference, "id", "settlement:")
+                || ((view.equals("settlement") || view.equals("settlement_security") || view.equals("settlement_layout")) && requiredId(reference, "id", "settlement:")
                 && (diagnosticField.equals("farmAnchor") || diagnosticField.equals("routeSurface") || diagnosticField.equals("firstGuardPosition") || diagnosticField.equals("crossbowPosition") ||
-                        diagnosticField.equals("layout.firstHousingAnchor")
+                        Set.of("layout.firstHousingAnchor","layout.anchor","layout.overviewView").contains(diagnosticField)
                     || diagnosticField.matches("layout\\.facilities\\.(HALL|HOUSING|FARM|WORKSHOP|DEPOT|INFIRMARY|SMELTERY|FORGE|WOODSHOP|KITCHEN|TEXTILE_WORKSHOP)\\.(anchor|entrance|secondaryEntrance|exterior|interior|floor|facadeView)")))
                 || (view.equals("process") && requiredId(reference, "id", "job:")
                 && (diagnosticField.equals("cursor.retainedBody") || diagnosticField.equals("goal.station")))

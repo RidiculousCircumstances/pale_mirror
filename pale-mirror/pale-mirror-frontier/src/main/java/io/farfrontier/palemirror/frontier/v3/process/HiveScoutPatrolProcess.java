@@ -169,7 +169,7 @@ public final class HiveScoutPatrolProcess {
         for (int z = -radius + step; z < 0; z += step) positions.add(nest.anchor().offset(radius, 0, z));
         positions.forEach(position -> FrontierWorldStateSupport.requirePosition(state.bootstrap().bounds(), position));
         var ground = KnownPedestrianGround.forFrontier(state);
-        return positions.stream().map(position -> ground.at(position.x(), position.z()).support()).toList();
+        return positions.stream().map(position -> knownSupport(ground,position.x(),position.z())).toList();
     }
 
     private static int circuitRadius(WorldBounds bounds, HiveNest nest, FrontierRuleset ruleset) {
@@ -184,7 +184,13 @@ public final class HiveScoutPatrolProcess {
 
     private static BlockPosition stepToward(FrontierWorldState state, BlockPosition current, BlockPosition target) {
         int x = step(state, current.x(), target.x()), z = current.x() == target.x() ? step(state, current.z(), target.z()) : current.z();
-        return KnownPedestrianGround.forFrontier(state).at(x, z).support();
+        return knownSupport(KnownPedestrianGround.forFrontier(state),x,z);
+    }
+
+    private static BlockPosition knownSupport(BoundedPedestrianApproach.SurveyedSurface ground,int x,int z) {
+        var surface=ground.at(x,z);
+        if(surface==null)throw new HiveGroundNavigation.RouteUnavailable("scout patrol support is not surveyed at "+x+","+z);
+        return surface.support();
     }
 
     private static int step(FrontierWorldState state, int current, int target) {

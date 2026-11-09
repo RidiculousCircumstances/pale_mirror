@@ -272,6 +272,16 @@ class BakeryColdVerticalTest {
         ProductionStarted started = ProductionProcess.planStart(state, ProductionProcess.start(task, 200L)).stream()
                 .map(ProposedEvent::payload).filter(ProductionStarted.class::isInstance)
                 .map(ProductionStarted.class::cast).findFirst().orElseThrow();
+        // This fixture tests backpressure with no alternative receiver. Other
+        // imported warehouses would correctly trigger an output retarget instead.
+        var receiver = StationWorkStorage.destination(started.job());
+        for (var record : state.inventory().containers().values().stream().toList()) {
+            if (!record.ownerId().equals(task.ownerId()) || record.id().equals(receiver) || record.storage().isEmpty()) continue;
+            var policy = record.storage().orElseThrow();
+            state = new ResourceStoragePolicyChanged(record.id(), policy,
+                    new ResourceStoragePolicy(policy.endpoint(), policy.filter().excluding(java.util.Set.of("minecraft:bread")),
+                            policy.priority(), policy.role())).apply(state, task.ownerId());
+        }
         state = StrategicObjectiveProcess.reduceTaskTransition(state, task.ownerId(),
                 new StrategicTaskTransition(task.id(), StrategicTaskStatus.ACTIVE));
         state = ProductionProcess.reduceStarted(state, task.ownerId(), started);
@@ -368,28 +378,16 @@ class BakeryColdVerticalTest {
                 waitingResident, 27_000L).orElseThrow();
         assertEquals(java.util.Map.of(job.outputItemId(), 1), meal.meal().portion().lotQuantities());
         completed = ResidentMealProcess.reduceStarted(completed, waitingResident, meal);
-        long mealTick = 27_001L;
-        for (int mealStep = 0; mealStep < 24
-                && completed.humanPopulation().meals().containsKey(waitingResident); mealStep++) {
-            var currentMeal = completed.humanPopulation().meals().get(waitingResident);
-            if (currentMeal.coldTravel().isPresent())
-                mealTick = Math.max(mealTick, currentMeal.coldTravel().orElseThrow().arrivalTick());
-            Optional<ResidentMealColdStep> planned = ResidentMealProcess.planColdStep(completed,
-                    waitingResident, mealTick);
-            assertTrue(planned.isPresent(), "meal cannot advance in "
-                    + completed.humanPopulation().meals().get(waitingResident).phase()
-                    + " at step " + mealStep);
-            ResidentMealColdStep progress = planned.orElseThrow();
-            completed = ResidentMealProcess.reduceColdStep(completed, waitingResident, progress);
-            mealTick++;
-        }
+        // Nutrition completion is owned by the real need/activity schedule;
+        // direct cold-step calls do not consume a meal in the CONSUME phase.
+        completed = ConcurrentMealAccessTest.finishMeals(completed, List.of(waitingResident));
         assertFalse(completed.humanPopulation().meals().containsKey(waitingResident));
         // Consumption completes the activity even if its eating position already clears the port.
         assertEquals(63, completed.inventory().fungibleResources()
                 .totalQuantity(job.settlementId(), "minecraft:bread"));
         assertEquals(StationWorkState.Phase.DELIVERED,
                 completed.productionJobs().get(job.id()).stationWork().orElseThrow().phase());
-        var finalize = ProductionProcess.planCompletion(completed, ProductionProcess.complete(job, 28_000L)).stream()
+        var finalize = ProductionProcess.planCompletion(completed, ProductionProcess.complete(job, 33_000L)).stream()
                 .map(ProposedEvent::payload).filter(BakeryColdStep.class::isInstance).map(BakeryColdStep.class::cast).findFirst().orElseThrow();
         assertEquals(BakeryColdStep.Action.FINALIZE, finalize.action());
         completed = ProductionProcess.reduceBakeryColdStep(completed, task.ownerId(), finalize);

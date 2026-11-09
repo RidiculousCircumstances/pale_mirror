@@ -7,6 +7,55 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ServicePointGeometryCacheTest {
+    @Test void preparationAndOwnerLanesShareTheSameImmutableFacilityContactsAndServicePoint() throws Exception {
+        var state=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:service-lanes"),139));
+        var home=state.bootstrap().settlements().getFirst();
+        var pantry=CommunalDiningPlan.initialFoodStorage(state.bootstrap(),home.id());
+        var identity=ServiceBoundaryComposition.declaration(state,pantry).identity();
+        var contacts=FacilityPedestrianContacts.of(state.bootstrap());
+        var point=ServiceBoundaryComposition.geometry(state,identity);
+        try(var worker=java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            assertSame(contacts,worker.submit(()->FacilityPedestrianContacts.of(state.bootstrap()))
+                    .get(30,java.util.concurrent.TimeUnit.SECONDS));
+            assertSame(point,worker.submit(()->ServiceBoundaryComposition.geometry(state,identity))
+                    .get(30,java.util.concurrent.TimeUnit.SECONDS),
+                    "an unchanged preparation-to-owner handoff must not rebuild local service geometry");
+            assertSame(point,ServiceBoundaryComposition.geometry(state,identity));
+        }
+        var other=FrontierBootstrapper.create(state.bootstrap().worldId(),139);
+        assertNotSame(contacts,FacilityPedestrianContacts.of(other),
+                "a world identifier cannot substitute for the exact immutable bootstrap input");
+        assertSame(contacts,FacilityPedestrianContacts.of(state.bootstrap()));
+    }
+
+    @Test void fallbackStorageContactSurvivesRemoteChangesButNotALocalNewWall() {
+        var initial=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:storage-contact-regions"),41));
+        var home=initial.bootstrap().settlements().getFirst().id();var bounds=initial.bootstrap().bounds();
+        int x=bounds.minX()+16,z=bounds.minZ()+16;
+        int y=initial.bootstrap().terrain().supportYAt(x,z);
+        var hint=SurfaceAnchor.at(x+1,y,z);var exterior=hint.offset(0,0,-2);var position=new BlockPosition(x,y+1,z);
+        var id=new io.farfrontier.palemirror.frontier.v3.api.SubjectId("container:contact-region-fixture");
+        var endpoint=new ShipmentEndpoint.Storage(home,id,hint,Optional.empty(),exterior);
+        var policy=new ResourceStoragePolicy(endpoint,ResourceStorageFilter.all(),0,ResourceStorageRole.WAREHOUSE);
+        var declared=new ResourceStorageDeclared(ContainerRecord.storage(id,home,27,StorageBlockKind.CHEST,policy),position).apply(initial,home);
+        var state=new NavigationGeometryObserved(declared.navigationGeometry().revision(),
+                Map.of(hint.support().offset(0,1,0),NavigationObservation.known(NavigationCell.SOLID)))
+                .apply(declared,NavigationGeometryObserved.OWNER);
+        var contact=ShipmentEndpointComposition.interactionStation(state,endpoint);
+        assertNotEquals(hint,contact,"the fixture needs an actual connected fallback, not the original blocked hint");
+        var remote=new NavigationGeometryObserved(state.navigationGeometry().revision(),
+                Map.of(position.offset(160,0,160),NavigationObservation.known(NavigationCell.SOLID)))
+                .apply(state,NavigationGeometryObserved.OWNER);
+        assertSame(contact,ShipmentEndpointComposition.interactionStation(remote,endpoint),
+                "an unrelated field edit must not rediscover the container's local walking contact");
+        var blocked=new NavigationGeometryObserved(remote.navigationGeometry().revision(),
+                Map.of(contact.support().offset(0,1,0),NavigationObservation.known(NavigationCell.SOLID)))
+                .apply(remote,NavigationGeometryObserved.OWNER);
+        assertNotEquals(contact,ShipmentEndpointComposition.interactionStation(blocked,endpoint),
+                "local obstruction invalidates the retained contact before any interaction can use it");
+        assertTrue(ShipmentEndpointComposition.knowledge(state,List.of(endpoint)).clearStation(contact),
+                "later geometry cannot poison the immutable predecessor");
+    }
     @Test void egressBroadPhaseRetainsEveryActualExitWithoutTreatingWaitingApronsAsImmediateExits() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:egress-broad-phase"), 41));
         var home = state.bootstrap().settlements().getFirst();

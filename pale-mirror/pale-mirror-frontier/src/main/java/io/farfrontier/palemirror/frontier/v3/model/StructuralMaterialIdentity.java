@@ -24,12 +24,19 @@ public final class StructuralMaterialIdentity {
                 case "east", "west" -> "x";
                 default -> value;
             };
-        if (kind.equals("minecolonies:blockminecoloniesrack") && property.equals("variant") && value != null)
-            return switch (value) {
-                case "blockrackemptysingle", "blockrackfullsingle" -> "single";
-                case "blockrackempty", "blockrackfull" -> "double";
+        // Pinned MineColonies racks join neighbours by changing both facing and variant.
+        // Every part keeps its full-block collision and independent 27-slot leaf inventory;
+        // the combined native menu is not the inventory address retained by our custody owner.
+        if (kind.equals("minecolonies:blockminecoloniesrack") && value != null) {
+            if (property.equals("variant")) return switch (value) {
+                case "blockrackemptysingle", "blockrackfullsingle", "blockrackempty", "blockrackfull", "blockrackair" -> "rack-body";
                 default -> value;
             };
+            if (property.equals("facing")) return switch (value) {
+                case "north", "south", "east", "west" -> "rack-facing";
+                default -> value;
+            };
+        }
         return value;
     }
 }

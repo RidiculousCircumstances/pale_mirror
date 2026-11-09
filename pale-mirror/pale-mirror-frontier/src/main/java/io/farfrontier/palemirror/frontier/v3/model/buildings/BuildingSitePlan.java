@@ -16,9 +16,13 @@ public record BuildingSitePlan(BuildingPlacement placement, int groundY, Map<Blo
     private static final StructureMaterial DIRT = new StructureMaterial.Authored(new NavigationBlockState("minecraft:dirt", Map.of()), "minecraft:dirt");
     private static final StructureMaterial AIR = new StructureMaterial.Authored(new NavigationBlockState("minecraft:air", Map.of()), "minecraft:air");
     public static BuildingSitePlan compile(TerrainSurfacePlan terrain, SettlementStructure structure) {
-        return CACHE.get(List.of(terrain), structure, () -> compile(BuildingSiteSurvey.terrain(terrain), structure));
+        return CACHE.get(List.of(terrain), structure, () -> compile(BuildingSiteSurvey.terrain(terrain), structure,terrain.preparation()));
     }
     public static BuildingSitePlan compile(BuildingSiteSurvey survey, SettlementStructure structure) {
+        return compile(survey,structure,io.farfrontier.palemirror.frontier.v3.worldgen.InitialSitePreparation.NONE);
+    }
+    private static BuildingSitePlan compile(BuildingSiteSurvey survey,SettlementStructure structure,
+            io.farfrontier.palemirror.frontier.v3.worldgen.InitialSitePreparation preparation) {
         var definition = structure.definition(); var placement = structure.placement();
         var box = placement.volume(definition.fabric());
         long columns = (long) (box.max().x() - box.min().x()) * (box.max().z() - box.min().z());
@@ -31,10 +35,13 @@ public record BuildingSitePlan(BuildingPlacement placement, int groundY, Map<Blo
           for (int x = box.min().x(); x < box.max().x(); x++) for (int z = box.min().z(); z < box.max().z(); z++) {
             int natural = survey.groundAt(x,z).orElseThrow(() -> new GeometryPending("site ground is not observed")).y();
             for (int y = Math.min(natural,grade); y < Math.max(box.max().y(), natural+1); y++) {
-                var actual = survey.cellAt(new BlockPosition(x,y,z)).orElseThrow(() -> new GeometryPending("site volume is not observed"));
+                var position = new BlockPosition(x,y,z);
+                var actual = survey.cellAt(position).orElseThrow(() -> new GeometryPending("site volume is not observed at "+position));
                 if (!actual.dry()) throw new IllegalArgumentException("site preparation enters an unsafe medium");
-                if (y > Math.max(grade,natural) && !actual.shape().equals(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape.EMPTY))
-                    throw new IllegalArgumentException("site volume has an undeclared overhead obstruction");
+                if (y > Math.max(grade,natural) && !actual.shape().equals(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape.EMPTY)) {
+                    if(!preparation.mayRemove(actual))throw new IllegalArgumentException("site volume has an undeclared overhead obstruction");
+                    cells.put(position,new GrayboxCell(position,target,AIR,GrayboxSemanticPart.FOUNDATION));cut++;
+                }
             }
             if (Math.abs(natural - grade) > MAX_RELIEF) throw new IllegalArgumentException("building site requires excessive earthwork");
             for (int y = natural + 1; y <= grade; y++) {

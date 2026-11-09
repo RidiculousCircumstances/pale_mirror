@@ -23,13 +23,27 @@ class SurveyedTerrainTest {
             ends[c*4]=1;ends[c*4+1]=4;ends[c*4+2]=7;ends[c*4+3]=12;
             cells[c*4]=0;cells[c*4+1]=1;cells[c*4+2]=0;cells[c*4+3]=1;ground[c]=6;
         }
-        starts[256]=ends.length;return new SurveyedTerrain.Tile(starts,ends,cells,ground);
+        starts[256]=ends.length;return new SurveyedTerrain.Tile(-4,12,starts,ends,cells,ground);
     }
     private static SurveyedTerrain terrain() { return new SurveyedTerrain(-4,12,PALETTE,Map.of(new Region(-1,0),tile())); }
+    @Test void assemblyRemapsPalettesWithoutLosingCavesUnknownsOrClimateAndRejectsOverlap() {
+        var source=terrain();var original=tile();var reverse=List.of(PALETTE.get(1),PALETTE.get(0),PALETTE.get(2));
+        var remapped=original.cells();for(int n=0;n<remapped.length;n++)remapped[n]=(short)(1-remapped[n]);
+        var other=new SurveyedTerrain(-4,12,reverse,Map.of(new Region(0,0),new SurveyedTerrain.Tile(-4,12,
+                original.starts(),original.ends(),remapped,original.ground())));
+        var builder=new SurveyedTerrain.Builder(-4,12);builder.add(source);builder.add(other);
+        var merged=builder.build();assertEquals(2,merged.tiles().size());
+        for(int y=-4;y<12;y++)assertEquals(source.cellAt(new BlockPosition(-1,y,0)),merged.cellAt(new BlockPosition(0,y,0)));
+        assertEquals(merged,SurveyedTerrainCodec.decode(SurveyedTerrainCodec.encode(merged)));
+        assertThrows(IllegalArgumentException.class,()->builder.add(other));
+        assertEquals(merged,builder.build());
+        assertThrows(IllegalArgumentException.class,()->new SurveyedTerrain.Builder(0,12).add(source));
+    }
     @Test void preservesOverhangAndCaveWithoutFillingUnknownColumnsOrHeights() {
-        var source=terrain();
-        assertThrows(IllegalArgumentException.class,()->new TerrainSurfacePlan(63,Map.of(),Optional.of(source)));
-        var plan=TerrainSurfacePlan.surveyed(source);var site=BuildingSiteSurvey.terrain(plan);
+        var source=terrain();var owned=new WorldTerrainSurvey(WorldTerrainSurvey.Producer.NATIVE_GENERATOR,
+                new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:terrain-test"),140L,"a".repeat(64),source);
+        assertThrows(IllegalArgumentException.class,()->new TerrainSurfacePlan(63,Map.of(),Optional.of(owned)));
+        var plan=TerrainSurfacePlan.surveyed(owned);var site=BuildingSiteSurvey.terrain(plan);
         assertEquals(6,plan.supportYAt(-1,0));assertEquals(2,source.supportCandidates(-1,0).size());
         assertEquals(NavigationShape.EMPTY,site.cellAt(new BlockPosition(-1,2,0)).orElseThrow().shape());
         assertEquals(NavigationShape.FULL,site.cellAt(new BlockPosition(-1,5,0)).orElseThrow().shape());
@@ -39,14 +53,23 @@ class SurveyedTerrainTest {
         assertTrue(site.uniformClearSite(new io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingVolume(
                 new BlockPosition(-16,0,0),new BlockPosition(0,10,16))).isEmpty());
     }
+    @Test void unobservedDepthBelowTheNativeSurfaceBandNeverBecomesSolidTerrain() {
+        var original=tile();
+        var source=new SurveyedTerrain(-4,12,PALETTE,Map.of(new Region(0,0),
+                new SurveyedTerrain.Tile(0,12,original.starts(),original.ends(),original.cells(),original.ground())));
+        assertTrue(source.cellAt(new BlockPosition(0,-1,0)).isEmpty());
+        assertEquals(NavigationShape.FULL,source.cellAt(new BlockPosition(0,0,0)).orElseThrow().shape());
+        var recovered=SurveyedTerrainCodec.decode(SurveyedTerrainCodec.encode(source));
+        assertEquals(source,recovered);assertTrue(recovered.cellAt(new BlockPosition(0,-1,0)).isEmpty());
+    }
     @Test void explicitUnknownRunsDoNotBecomeAirOrAStandableGround() {
         var original=tile();var cells=original.cells();for(int c=0;c<256;c++)cells[c*4+1]=SurveyedTerrain.UNKNOWN_CELL;
-        var source=new SurveyedTerrain(-4,12,PALETTE,Map.of(new Region(0,0),new SurveyedTerrain.Tile(original.starts(),original.ends(),cells,original.ground())));
+        var source=new SurveyedTerrain(-4,12,PALETTE,Map.of(new Region(0,0),new SurveyedTerrain.Tile(-4,12,original.starts(),original.ends(),cells,original.ground())));
         assertTrue(source.cellAt(new BlockPosition(0,2,0)).isEmpty());
         assertEquals(source,SurveyedTerrainCodec.decode(SurveyedTerrainCodec.encode(source)));
         short[] grounds=original.ground();grounds[0]=2;
         assertThrows(IllegalArgumentException.class,()->new SurveyedTerrain(-4,12,PALETTE,Map.of(new Region(0,0),
-                new SurveyedTerrain.Tile(original.starts(),original.ends(),cells,grounds))));
+                new SurveyedTerrain.Tile(-4,12,original.starts(),original.ends(),cells,grounds))));
     }
     @Test void defensiveCopiesAndStableExactRecoveryRejectCorruptionTruncationAndOldGrammar() {
         var source=terrain();var bytes=SurveyedTerrainCodec.encode(source);
@@ -58,13 +81,32 @@ class SurveyedTerrainTest {
         assertThrows(IllegalArgumentException.class,()->SurveyedTerrainCodec.decode(Arrays.copyOf(bytes,bytes.length-1)));
         assertThrows(IllegalArgumentException.class,()->SurveyedTerrainCodec.decode(Arrays.copyOf(bytes,bytes.length+1)));
     }
+    @Test void climateBelongsToExactSurveyedGroundAndSurvivesRecoveryWithoutBiomeNameInference() {
+        var original=tile();short[] ids=new short[256];ids[1]=SurveyedTerrain.UNKNOWN_CELL;
+        var climate=new SurfaceClimate("external:arbitrary_name",700,500,true,false);
+        var source=new SurveyedTerrain(-4,12,PALETTE,List.of(climate),Map.of(new Region(0,0),
+                new SurveyedTerrain.Tile(-4,12,original.starts(),original.ends(),original.cells(),original.ground(),ids)));
+        assertEquals(climate,source.climateAt(SurfaceAnchor.at(0,6,0)).orElseThrow());
+        assertTrue(source.climateAt(SurfaceAnchor.at(0,5,0)).isEmpty());
+        assertTrue(source.climateAt(SurfaceAnchor.at(0,6,1)).isEmpty());
+        assertTrue(source.climateAt(SurfaceAnchor.at(16,6,0)).isEmpty());
+        assertEquals(source,SurveyedTerrainCodec.decode(SurveyedTerrainCodec.encode(source)));
+        var arid=new SurfaceClimate("terralith:steppe",400,-500,true,false);
+        var signed=new SurveyedTerrain(source.minY(),source.maxY(),source.palette(),List.of(arid),source.tiles());
+        assertEquals(arid,SurveyedTerrainCodec.decode(SurveyedTerrainCodec.encode(signed)).climateAt(SurfaceAnchor.at(0,6,0)).orElseThrow());
+        var old=SurveyedTerrainCodec.encode(source);old[4]=1;
+        assertThrows(IllegalArgumentException.class,()->SurveyedTerrainCodec.decode(old));
+        ids[2]=2;
+        assertThrows(IllegalArgumentException.class,()->new SurveyedTerrain(-4,12,PALETTE,List.of(climate),Map.of(new Region(0,0),
+                new SurveyedTerrain.Tile(-4,12,original.starts(),original.ends(),original.cells(),original.ground(),ids))));
+    }
     @Test void incompleteOrAmbiguousColumnsAndForeignPaletteEntriesFailClosed() {
         var original=tile();var ends=original.ends();ends[3]=11;
         assertThrows(IllegalArgumentException.class,()->new SurveyedTerrain(-4,12,PALETTE,Map.of(new Region(0,0),
-                new SurveyedTerrain.Tile(original.starts(),ends,original.cells(),original.ground()))));
+                new SurveyedTerrain.Tile(-4,12,original.starts(),ends,original.cells(),original.ground()))));
         var cells=original.cells();cells[0]=55;
         assertThrows(IllegalArgumentException.class,()->new SurveyedTerrain(-4,12,PALETTE,Map.of(new Region(0,0),
-                new SurveyedTerrain.Tile(original.starts(),original.ends(),cells,original.ground()))));
+                new SurveyedTerrain.Tile(-4,12,original.starts(),original.ends(),cells,original.ground()))));
         assertThrows(IllegalArgumentException.class,()->new SurveyedTerrain(-4,12,List.of(NavigationCell.SOLID),Map.of(new Region(0,0),original)));
     }
 }

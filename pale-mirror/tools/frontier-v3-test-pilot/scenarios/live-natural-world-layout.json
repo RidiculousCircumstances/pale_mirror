@@ -1,0 +1,529 @@
+{
+  "schema": 1,
+  "id": "live_natural_world_layout",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25585,
+    "viewDistance": 8
+  },
+  "pilot": {
+    "username": "pmnaturalaudit"
+  },
+  "setup": [
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 30000,
+      "checks": [
+        {
+          "view": "summary",
+          "id": "",
+          "expect": {
+            "status": "ok",
+            "settlements": 2,
+            "requiredConflicts": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "command": "/gamemode spectator"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 300 0 true"
+    }
+  ],
+  "actions": [
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.HALL.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.HALL.entrance"
+        }
+      }
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.HALL.entrance"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.KITCHEN.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.KITCHEN.entrance"
+        }
+      }
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.KITCHEN.entrance"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.FARM.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.FARM.entrance"
+        }
+      }
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.FARM.entrance"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.DEPOT.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.DEPOT.entrance"
+        }
+      }
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.DEPOT.entrance"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.HOUSING.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.HOUSING.entrance"
+        }
+      }
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.facilities.HOUSING.entrance"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.overviewView"
+        }
+      },
+      "settleMs": 2500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:1",
+          "field": "layout.anchor"
+        }
+      }
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.HALL.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.HALL.entrance"
+        }
+      }
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.HALL.entrance"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.KITCHEN.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.KITCHEN.entrance"
+        }
+      }
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.KITCHEN.entrance"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.FARM.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.FARM.entrance"
+        }
+      }
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.FARM.entrance"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.DEPOT.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.DEPOT.entrance"
+        }
+      }
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.DEPOT.entrance"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.HOUSING.facadeView"
+        }
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.HOUSING.entrance"
+        }
+      }
+    },
+    {
+      "type": "assert_visible_block",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.facilities.HOUSING.entrance"
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.overviewView"
+        }
+      },
+      "settleMs": 2500
+    },
+    {
+      "type": "look",
+      "at": {
+        "diagnostic": {
+          "view": "settlement_layout",
+          "id": "settlement:2",
+          "field": "layout.anchor"
+        }
+      }
+    },
+    {
+      "type": "wait",
+      "ms": 1000
+    },
+    {
+      "type": "inspect",
+      "view": "summary",
+      "id": ""
+    }
+  ],
+  "assertions": [
+    {
+      "after": 47,
+      "view": "summary",
+      "id": "",
+      "expect": {
+        "status": "ok",
+        "inventoryConflicts": 0,
+        "sceneConflicts": 0,
+        "requiredConflicts": 0
+      }
+    }
+  ],
+  "frames": [
+    {
+      "after": 4,
+      "name": "natural-town-1-hall-eye"
+    },
+    {
+      "after": 8,
+      "name": "natural-town-1-kitchen-eye"
+    },
+    {
+      "after": 12,
+      "name": "natural-town-1-farm-eye"
+    },
+    {
+      "after": 16,
+      "name": "natural-town-1-depot-eye"
+    },
+    {
+      "after": 20,
+      "name": "natural-town-1-housing-eye"
+    },
+    {
+      "after": 23,
+      "name": "natural-town-1-overview"
+    },
+    {
+      "after": 27,
+      "name": "natural-town-2-hall-eye"
+    },
+    {
+      "after": 31,
+      "name": "natural-town-2-kitchen-eye"
+    },
+    {
+      "after": 35,
+      "name": "natural-town-2-farm-eye"
+    },
+    {
+      "after": 39,
+      "name": "natural-town-2-depot-eye"
+    },
+    {
+      "after": 43,
+      "name": "natural-town-2-housing-eye"
+    },
+    {
+      "after": 46,
+      "name": "natural-town-2-overview"
+    }
+  ]
+}

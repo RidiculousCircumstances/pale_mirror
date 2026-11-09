@@ -39,9 +39,11 @@ public record PhysicalReplicaCustodyState(Map<SubjectId, PhysicalReplicaRecord> 
                 throw new IllegalArgumentException("live custody must exactly fence current replica evidence");
             }
         }
-        for (PhysicalCustodyLease left : custodyByScope.values()) for (PhysicalCustodyLease right : custodyByScope.values()) {
-            if (left == right || !left.live() || !right.live()) continue;
-            if (left.scopeId().equals(right.scopeId()) || left.objectId().equals(right.objectId())) {
+        // Exact scope keys were validated above. Only live object exclusivity remains;
+        // comparing every historical/released pair made each ordinary custody change quadratic.
+        var liveObjects = new java.util.HashSet<SubjectId>();
+        for (PhysicalCustodyLease lease : custodyByScope.values()) {
+            if (lease.live() && !liveObjects.add(lease.objectId())) {
                 throw new IllegalArgumentException("live custody scopes overlap");
             }
         }

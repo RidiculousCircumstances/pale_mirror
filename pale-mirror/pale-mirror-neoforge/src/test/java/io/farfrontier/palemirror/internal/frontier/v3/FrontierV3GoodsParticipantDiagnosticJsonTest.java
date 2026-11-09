@@ -9,6 +9,35 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GoodsParticipantDiagnosticJsonTest {
+    @Test void numerousDeclaredStoresCannotHideCurrentEconomyOrCompletedSaleScope() {
+        var state=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:large-storage-diagnostic"),41));
+        var home=state.bootstrap().settlements().getFirst().id();
+        var bounds=state.bootstrap().bounds();
+        for(int index=0;index<120;index++) {
+            var id=new SubjectId("container:diagnostic-budget-"+index+"-"+"x".repeat(80));
+            var station=SurfaceAnchor.at(bounds.minX()+16+index*2,63,bounds.minZ()+32);
+            var endpoint=new ShipmentEndpoint.Storage(home,id,station,java.util.Optional.empty(),station);
+            var record=ContainerRecord.storage(id,home,27,StorageBlockKind.CHEST,
+                    new ResourceStoragePolicy(endpoint,ResourceStorageFilter.all(),0,ResourceStorageRole.WAREHOUSE));
+            state=new ResourceStorageDeclared(record,station.support().offset(1,1,0)).apply(state,home);
+        }
+        var participant=state.companies().goodsTrade().participants().participants().get(home);
+        var checkpoint=new CheckpointImage(state.bootstrap().worldId(),new Revision(0),SimInstant.ZERO,new byte[]{1},List.of(),List.of());
+        var before=state;
+        var rendered=FrontierV3GoodsParticipantDiagnosticJson.render(checkpoint,state,participant);
+        var parsed=JsonParser.parseString(rendered).getAsJsonObject();
+        assertEquals("ok",parsed.get("status").getAsString());
+        assertTrue(parsed.get("declaredStorageCount").getAsInt()>=120);
+        assertTrue(parsed.has("stocks")&&parsed.has("availableMoneyRaw")&&parsed.has("economicPublication"));
+        assertEquals("RETAINED_PRICE_HISTORY_NOT_LIFETIME",parsed.get("completedSalesScope").getAsString());
+        assertTrue(parsed.has("completedCommodities"));
+        assertFalse(parsed.has("declaredStorages"));
+        assertTrue(parsed.getAsJsonArray("omittedSections").asList().stream()
+                .anyMatch(value->value.getAsString().equals("declaredStorages")));
+        assertTrue(rendered.getBytes(StandardCharsets.UTF_8).length<=FrontierV3DiagnosticJson.MAX_BYTES);
+        assertEquals(before,state,"formatting cannot adopt or materialize any store");
+    }
+
     @Test void reserveReportSurvivesLargeOptionalTradeDetailWithoutClaimingItIsEmpty() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:reserve-diagnostic"),
                 20260918065L, FrontierRulesets.marketQuarryGraybox()));

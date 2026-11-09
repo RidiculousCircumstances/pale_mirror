@@ -78,7 +78,8 @@ public final class EngineeringDepotService {
     private static EngineeringWorkAssembly selectRoute(FrontierWorldState state, EngineeringWorkOrder owner,
             EngineeringJourneyPurpose purpose, EngineeringEquipmentVisit visit, List<SurfaceAnchor> targets) {
         var origin = state.actorLocations().get(visit.actorId()).supportingSurface();
-        var knowledge = knowledge(state, visit.access()).withTaskExclusions(otherPositions(state, owner, visit.actorId()));
+        var knowledge = knowledge(state, visit.access()).forActor(state, visit.actorId())
+                .withTaskExclusions(otherPositions(state, owner, visit.actorId()));
         var execution = EngineeringExecutionAuthority.assemblyCurrent(state, owner).requireMember(visit.actorId());
         List<SurfaceAnchor> path = null;
         for (var target:targets) {
@@ -143,7 +144,8 @@ public final class EngineeringDepotService {
                     throw new IllegalArgumentException("selected equipment visit lacks its exact available resource");
             }
             var route = selected.members().get(visit.actorId()).corridor().stream().map(SurfaceAnchor::new).toList();
-            knowledge(state, visit.access()).withTaskExclusions(otherPositions(state, owner, visit.actorId())).requireRoute(route);
+            knowledge(state, visit.access()).forActor(state, visit.actorId())
+                    .withTaskExclusions(otherPositions(state, owner, visit.actorId())).requireRoute(route);
             if (visit.clearing() && !visit.access().accessBoundary().allowsWaitingRoute(route))
                 throw new IllegalArgumentException("selected equipment clearance re-enters access");
             if (visit.clearing()) requireClearanceTarget(state, owner, visit, route.getFirst(), route.getLast());

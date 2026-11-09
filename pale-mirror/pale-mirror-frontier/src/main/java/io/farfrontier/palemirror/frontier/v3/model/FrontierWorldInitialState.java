@@ -16,6 +16,17 @@ import java.util.Map;
 final class FrontierWorldInitialState {
     private FrontierWorldInitialState() { }
 
+    static FrontierWorldState create(FrontierBootstrap bootstrap,io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState sources) {
+        java.util.Objects.requireNonNull(sources);
+        if(sources.treeDirectory().isEmpty() && sources.work().isEmpty() && sources.nextWorkOrdinal()==1) return create(bootstrap);
+        if(bootstrap.ruleset().forestry().source()!=io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Source.NATIVE_TREES
+                || !sources.work().isEmpty() || sources.nextWorkOrdinal()!=1)
+            throw new IllegalArgumentException("initial native forest cannot contain work or an authored source");
+        for(var region:sources.regions().values())for(var tree:region.values())
+            if(!tree.equals(io.farfrontier.palemirror.frontier.v3.model.forestry.ForestTree.initial(tree.declaration())))
+                throw new IllegalArgumentException("initial native forest contains source aftermath");
+        return create(bootstrap).withChanges(FrontierWorldStateUpdate.begin().forest(sources));
+    }
     static FrontierWorldState create(FrontierBootstrap bootstrap) {
         Map<SubjectId, ActorLocation> actors = new LinkedHashMap<>(); HumanPopulation population = HumanPopulation.bootstrap(bootstrap);
         bootstrap.settlements().forEach(settlement -> settlement.residents().forEach(resident -> actors.put(resident.id(), ActorLocation.standingOn(new SurfaceAnchor(resident.home()), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER))));
@@ -95,21 +106,25 @@ final class FrontierWorldInitialState {
                 slot++;
             }
         }
-        SubjectId wheat = new SubjectId("lot:bootstrap-1-wheat");
-        FungibleResourceLedger resources = FungibleResourceLedger.empty().issue(new ResourceLot(wheat, bootstrap.settlements().getFirst().id(), "minecraft:wheat", 64,
-                "bootstrap", List.of()), new CustodyAccount(new SubjectId("custody:container-1-depot"), new ResourceCustody.Container(firstDepot), Map.of(wheat, 64), Map.of()));
-        // Settlement one demonstrates the wheat-to-bread production vertical. Every other
-        // graybox settlement needs an explicit, finite starter food lot: its first field
-        // matures during FREE, and at the next WORK boundary the new personal hunger rule
-        // would otherwise block the very first harvest with no local bread source.
-        for (Settlement settlement : bootstrap.settlements().subList(1, bootstrap.settlements().size())) {
-            String suffix = settlement.id().value().substring("settlement:".length());
-            SubjectId bread = new SubjectId("lot:bootstrap-" + suffix + "-bread");
-            SubjectId depot = FrontierWorldState.depotId(settlement.id());
-            resources = resources.issue(new ResourceLot(bread, settlement.id(), "minecraft:bread", 64,
-                    "bootstrap-starter-food", List.of()), new CustodyAccount(
-                    ReferenceContainerCustody.scopeId(CommunalDiningPlan.initialFoodStorage(bootstrap, settlement.id())),
-                    new ResourceCustody.Container(CommunalDiningPlan.initialFoodStorage(bootstrap, settlement.id())), Map.of(bread, 64), Map.of()));
+        FungibleResourceLedger resources = FungibleResourceLedger.empty();
+        if (bootstrap.ruleset().genesis().worksites()
+                == io.farfrontier.palemirror.frontier.v3.worldgen.WorldGenesisSpec.Worksites.AUTHORED_GRAYBOX) {
+            SubjectId wheat = new SubjectId("lot:bootstrap-1-wheat");
+            resources = resources.issue(new ResourceLot(wheat, bootstrap.settlements().getFirst().id(), "minecraft:wheat", 64,
+                    "bootstrap", List.of()), new CustodyAccount(new SubjectId("custody:container-1-depot"), new ResourceCustody.Container(firstDepot), Map.of(wheat, 64), Map.of()));
+            // Settlement one demonstrates the wheat-to-bread production vertical. Every other
+            // graybox settlement needs an explicit, finite starter food lot: its first field
+            // matures during FREE, and at the next WORK boundary the new personal hunger rule
+            // would otherwise block the very first harvest with no local bread source.
+            for (Settlement settlement : bootstrap.settlements().subList(1, bootstrap.settlements().size())) {
+                String suffix = settlement.id().value().substring("settlement:".length());
+                SubjectId bread = new SubjectId("lot:bootstrap-" + suffix + "-bread");
+                SubjectId depot = FrontierWorldState.depotId(settlement.id());
+                resources = resources.issue(new ResourceLot(bread, settlement.id(), "minecraft:bread", 64,
+                        "bootstrap-starter-food", List.of()), new CustodyAccount(
+                        ReferenceContainerCustody.scopeId(CommunalDiningPlan.initialFoodStorage(bootstrap, settlement.id())),
+                        new ResourceCustody.Container(CommunalDiningPlan.initialFoodStorage(bootstrap, settlement.id())), Map.of(bread, 64), Map.of()));
+            }
         }
         bootstrap.settlements().forEach(settlement -> {
             SubjectId depot = FrontierWorldState.depotId(settlement.id());
@@ -125,7 +140,8 @@ final class FrontierWorldInitialState {
         });
         // Explicit minimal bootstrap for the accepted wood/handle cycle. Other equipment uses its existing genesis declaration.
         if (bootstrap.ruleset().forestry().starterEquipment().isPresent()) for (var home : bootstrap.settlements()) {
-            if (bootstrap.ruleset().forestry().patches().stream().noneMatch(patch -> patch.knownBy().equals(home.id()))) continue;
+            if (bootstrap.ruleset().forestry().source()!=io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Source.NATIVE_TREES
+                    && bootstrap.ruleset().forestry().patches().stream().noneMatch(patch -> patch.knownBy().equals(home.id()))) continue;
             var grant = bootstrap.ruleset().forestry().starterEquipment().orElseThrow();
             var definition = bootstrap.ruleset().tools().require(grant.itemKind());
             var depot = FrontierWorldState.depotId(home.id());

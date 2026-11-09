@@ -19,7 +19,7 @@ public record GoodsTradeRules(long reviewInterval, long orderLifetime, int maxim
         this(reviewInterval, orderLifetime, maximumBatch, maximumPairReviews, policies,
                 io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanningRules.disabled());
     }
-    public static final int MAX_COMMODITIES = 32;
+    public static final int MAX_COMMODITIES = 64;
 
     public record Commodity(String itemKind, int targetPerResident, int targetFixed,
                             FixedScalar minimumSellPrice, FixedScalar maximumBuyPrice, GoodsStockSpecification stock) {

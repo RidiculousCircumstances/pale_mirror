@@ -11,13 +11,15 @@ public final class EngineeringJourneyKnowledge {
     private EngineeringJourneyKnowledge() { }
     static KnownPedestrianRouteKnowledge view(FrontierWorldState state, EngineeringWorkOrder owner) {
         var visit = owner.assembly().flatMap(EngineeringWorkAssembly::equipmentVisit).orElse(null);
-        if (visit != null) return EngineeringDepotService.knowledge(state, visit.access());
+        var crew = owner.engineeringTeam().orElseThrow().memberIds();
+        if (visit != null) return EngineeringDepotService.knowledge(state, visit.access()).forActors(state, crew);
         Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), owner.settlementId());
         SettlementStructure depot = settlement.structures().stream().filter(value -> value.kind() == StructureKind.DEPOT)
                 .reduce((left, right) -> { throw new IllegalArgumentException("engineering has duplicate depot facilities"); })
                 .orElseThrow(() -> new IllegalArgumentException("engineering journey has no declared depot"));
         return KnownPedestrianRouteKnowledge.forSettlement(state, owner.settlementId(),
-                List.of(new KnownPedestrianRouteKnowledge.Passage(depot, KnownPedestrianRouteKnowledge.Passage.Reach.PUBLIC_ACCESS)));
+                List.of(new KnownPedestrianRouteKnowledge.Passage(depot, KnownPedestrianRouteKnowledge.Passage.Reach.PUBLIC_ACCESS)))
+                .forActors(state, crew);
     }
     public static java.util.Optional<EngineeringApproachSelection> selectApproach(FrontierWorldState state, EngineeringWorkOrder owner) {
         var assembly = owner.assembly().orElseThrow();
@@ -56,7 +58,7 @@ public final class EngineeringJourneyKnowledge {
     private static KnownPedestrianRouteKnowledge approachView(FrontierWorldState state, EngineeringWorkOrder owner, SubjectId actor) {
         var reserved = new HashSet<SurfaceAnchor>();
         owner.assembly().orElseThrow().members().forEach((id, other) -> { if (!id.equals(actor)) reserved.add(other.currentSurface()); });
-        return view(state, owner).withTaskExclusions(reserved);
+        return view(state, owner).forActor(state, actor).withTaskExclusions(reserved);
     }
     private static boolean maySelect(FrontierWorldState state, SubjectId actor) {
         var lease = state.ambientLeases().get(actor);

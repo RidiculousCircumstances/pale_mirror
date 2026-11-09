@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 import io.farfrontier.palemirror.frontier.v3.worldgen.SurveyedTerrain;
+import io.farfrontier.palemirror.frontier.v3.worldgen.WorldTerrainSurvey;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -14,13 +15,18 @@ class SurveyedTerrainGeometryTest {
         int[] starts=new int[257];short[] ends=new short[512],cells=new short[512],ground=new short[256];
         for(int i=0;i<256;i++) { starts[i]=i*2;ends[i*2]=64;ends[i*2+1]=320;cells[i*2+1]=1;ground[i]=63; }
         starts[256]=512;
-        var tile=new SurveyedTerrain.Tile(starts,ends,cells,ground);
+        var tile=new SurveyedTerrain.Tile(-64,320,starts,ends,cells,ground);
         var rules=FrontierRulesets.production();var bounds=rules.worldLayout().bounds();var tiles=new HashMap<Region,SurveyedTerrain.Tile>();
         for(int x=bounds.minX()>>4;x<bounds.maxXExclusive()>>4;x++)for(int z=bounds.minZ()>>4;z<bounds.maxZExclusive()>>4;z++)tiles.put(new Region(x,z),tile);
         var palette=List.of(new NavigationCell(NavigationShape.FULL,true,Optional.of(new NavigationBlockState("minecraft:stone",Map.of()))),
                 new NavigationCell(NavigationShape.EMPTY,true,Optional.of(new NavigationBlockState("minecraft:air",Map.of()))));
         var source=new SurveyedTerrain(-64,320,palette,tiles);
-        return FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:surveyed-geometry"),140L,rules,TerrainSurfacePlan.surveyed(source)));
+        var worldId=new WorldId("frontier:surveyed-geometry");
+        var owned=new WorldTerrainSurvey(WorldTerrainSurvey.Producer.NATIVE_GENERATOR,worldId,140L,"a".repeat(64),source);
+        assertThrows(IllegalArgumentException.class,()->FrontierBootstrapper.create(worldId,141L,rules,TerrainSurfacePlan.surveyed(owned)));
+        assertThrows(IllegalArgumentException.class,()->FrontierBootstrapper.create(new WorldId("frontier:foreign-survey"),140L,rules,TerrainSurfacePlan.surveyed(owned)));
+        assertThrows(IllegalArgumentException.class,()->WorldTerrainSurvey.Producer.requireWireTag(0));
+        return FrontierWorldState.initial(FrontierBootstrapper.create(worldId,140L,rules,TerrainSurfacePlan.surveyed(owned)));
     }
     @Test void authoredWallsSupersedePristineSurveyButCurrentObservationAndUnknownStillWinAfterRestart() {
         var state=world();var building=state.bootstrap().settlements().getFirst().structures().getFirst();
@@ -28,6 +34,10 @@ class SurveyedTerrainGeometryTest {
                 .filter(c->c.material() instanceof StructureMaterial.Authored a && !a.emptySpace() && c.position().y()>64)
                 .sorted(Comparator.comparingInt(c->c.position().y())).findFirst().orElseThrow().position();
         var current=KnownPedestrianGround.forFrontier(state);
+        assertEquals("minecraft:stone",ExtractionTerrainFacts.at(state.bootstrap(),new BlockPosition(0,63,0)).orElseThrow().block().kind());
+        assertTrue(ExtractionTerrainFacts.contains(state.bootstrap(),new BlockPosition(0,63,0)));
+        assertTrue(ExtractionTerrainFacts.at(state.bootstrap(),new BlockPosition(0,-65,0)).isEmpty(),"unknown depth cannot inherit synthetic geology");
+        assertFalse(ExtractionTerrainFacts.contains(state.bootstrap(),new BlockPosition(0,-65,0)));
         assertFalse(current.collisionAt(wall).orElseThrow().shape().boxes().isEmpty(),"authored wall replaces surveyed sky");
         var observed=new NavigationGeometryObserved(state.navigationGeometry().revision(),Map.of(wall,NavigationObservation.known(NavigationCell.AIR)))
                 .apply(state,NavigationGeometryObserved.OWNER);

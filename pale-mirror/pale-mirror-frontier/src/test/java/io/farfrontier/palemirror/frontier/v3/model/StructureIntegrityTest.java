@@ -62,7 +62,9 @@ class StructureIntegrityTest {
         var spec = INITIAL.inventory().containers().values().stream().flatMap(c -> c.productionStation().stream()).findFirst().orElseThrow();
         var building = FrontierWorldStateSupport.structureById(INITIAL.bootstrap(),spec.facilityId());
         var decoration = BuildingSpatialPlan.of(building).blocks().values().stream()
-                .filter(c -> c.semanticPart()==GrayboxSemanticPart.ROOF && !c.material().emptySpace()).findFirst().orElseThrow();
+                .filter(c -> !c.material().emptySpace()
+                        && c.position().y()>spec.workerStation().support().y()+2)
+                .max(Comparator.comparingInt(c -> c.position().y())).orElseThrow();
         var air=observed(new NavigationBlockState("minecraft:air",Map.of()),NavigationShape.EMPTY);
         var damaged=StructureIntegrity.observe(INITIAL,new StructureCellObserved(building.id(),decoration.position(),decoration.semanticPart(),air,false,"player:roof"));
         assertTrue(ProductionFacilityAvailability.mayUseStation(damaged,spec));

@@ -23,7 +23,7 @@ public final class SettlementLayoutPlanner {
             BlockPosition center,
             TerrainSurfacePlan terrain,
             WorldBounds bounds,
-            List<Request> requests) {
+            List<Request> requests,int streetExtent) {
         private Input {
             requests = List.copyOf(requests);
         }
@@ -39,9 +39,13 @@ public final class SettlementLayoutPlanner {
             TerrainSurfacePlan terrain,
             WorldBounds world,
             List<Request> requests) {
-        return PLANS.get(
-                new Input(seed, settlementId, style, center, terrain, world, requests),
-                () -> compile(seed, settlementId, style, center, terrain, world, requests));
+        return plan(seed,settlementId,style,center,terrain,world,requests,SettlementLayoutRules.standard().streetExtent());
+    }
+    public static Result plan(long seed,SubjectId settlementId,BuildingStyleId style,BlockPosition center,
+            TerrainSurfacePlan terrain,WorldBounds world,List<Request> requests,int streetExtent) {
+        if(streetExtent<32 || streetExtent>160)throw new IllegalArgumentException("invalid declared street extent");
+        return PLANS.get(new Input(seed,settlementId,style,center,terrain,world,requests,streetExtent),
+                ()->compile(seed,settlementId,style,center,terrain,world,requests,streetExtent));
     }
 
     private static Result compile(
@@ -51,11 +55,11 @@ public final class SettlementLayoutPlanner {
             BlockPosition center,
             TerrainSurfacePlan terrain,
             WorldBounds world,
-            List<Request> requests) {
+            List<Request> requests,int streetExtent) {
         var policy = SettlementLayoutRules.standard();
         int variation = Math.floorMod(Objects.hash(seed, settlementId), 3);
         String scheme = List.of("crossroads", "spine", "courtyards").get(variation);
-        int extent = policy.streetExtent(), half = policy.streetHalfWidth();
+        int extent = streetExtent, half = policy.streetHalfWidth();
         var lines = new LinkedHashSet<TerrainColumn>();
         if (variation == 0) {
             line(lines, -extent, 0, extent, 0);
@@ -103,7 +107,17 @@ public final class SettlementLayoutPlanner {
                         z = center.z() + point.z() + dz * policy.departureLength();
                 fronts.add(SurfaceAnchor.at(x, terrain.supportYAt(x, z), z));
             }
+        // Keep the physically connected proposal before assigning any plot to it.
+        // Stranded decorative edge cells are not streets and acquire no frontage/extension authority.
+        var connected=new SettlementPavingGeometry(terrain,world,List.of(),road).component(
+                new BlockPosition(center.x(),terrain.supportYAt(center.x(),center.z()),center.z()));
+        if(connected.isEmpty())throw new IllegalArgumentException("settlement centre has no known public ground access");
+        road.retainAll(connected);
+        fronts.removeIf(front->!road.contains(front.support()));
+        if(fronts.isEmpty())throw new IllegalArgumentException("settlement has no connected departure front");
         var ordered = new ArrayList<>(lines);
+        ordered.removeIf(point->!road.contains(new BlockPosition(center.x()+point.x(),
+                terrain.supportYAt(center.x()+point.x(),center.z()+point.z()),center.z()+point.z())));
         ordered.sort(
                 Comparator.comparingInt((TerrainColumn p) -> Math.abs(p.x()) + Math.abs(p.z()))
                         .thenComparingInt(TerrainColumn::x)
@@ -163,7 +177,10 @@ public final class SettlementLayoutPlanner {
                                                     && p.x() < bounds.max().x()
                                                     && p.z() >= bounds.min().z()
                                                     && p.z() < bounds.max().z())) continue;
-                    if (!levelFootprint(terrain, candidate)) continue;
+                    // Discovery may reject this candidate without granting unknown geometry.
+                    // A pending parcel is not a fatal failure of every other candidate.
+                    try { if (!levelFootprint(terrain, candidate)) continue; }
+                    catch (BuildingSitePlan.GeometryPending unknownParcel) { continue; }
                     var street =
                             SurfaceAnchor.at(
                                     center.x() + point.x(),
@@ -177,6 +194,13 @@ public final class SettlementLayoutPlanner {
                                             plots.values().stream()
                                                     .anyMatch(plot -> plot.bounds().contains(p))))
                         continue;
+                    var candidateBuildings=new ArrayList<>(buildings);candidateBuildings.add(candidate);
+                    try {
+                        var checked=new LinkedHashSet<BlockPosition>();
+                        for(var pointOnFrontage:frontage)addConnector(checked,candidateBuildings,candidate,pointOnFrontage,terrain);
+                        var proposal=new LinkedHashSet<>(road);proposal.addAll(frontage);
+                        if(!new SettlementPavingGeometry(terrain,world,candidateBuildings,proposal).joins(frontage,road))continue;
+                    } catch(IllegalArgumentException obstructedFrontage) { continue; }
                     chosen = candidate;
                     parcel = bounds;
                     access = street;

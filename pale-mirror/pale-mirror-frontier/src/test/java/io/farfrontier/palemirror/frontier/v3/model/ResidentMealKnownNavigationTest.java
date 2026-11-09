@@ -108,7 +108,7 @@ class ResidentMealKnownNavigationTest {
                 captured).apply(state,
                 io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved.OWNER);
         var start = new SurfaceAnchor(block);
-        var meal = testMeal(state, home, actor, FrontierWorldState.depotId(home.id()), ground);
+        var meal = testMeal(state, home, actor, CommunalDiningPlan.initialFoodStorage(state.bootstrap(), home.id()), ground);
         state = withMeal(state.withActorBody(actor, start.standingBody()), meal);
         var step = io.farfrontier.palemirror.frontier.v3.process.ResidentMealProcess.planColdStep(state, actor, 24_001L).orElseThrow();
         assertTrue(step.plannedRoute().isPresent());
@@ -128,7 +128,7 @@ class ResidentMealKnownNavigationTest {
         var settlement = initial.bootstrap().settlements().get(6);
         var actor = new SubjectId("resident:7-12");
         var start = SettlementServiceAccessPoints.depotPort(initial, settlement.id()).thresholdSurface();
-        var meal = testMeal(initial, settlement, actor, FrontierWorldState.depotId(settlement.id()), start);
+        var meal = testMeal(initial, settlement, actor, CommunalDiningPlan.initialFoodStorage(initial.bootstrap(), settlement.id()), start);
         var state = withMeal(initial.withActorBody(actor, start.standingBody()), meal);
         var step = io.farfrontier.palemirror.frontier.v3.process.ResidentMealProcess
                 .planColdStep(state, actor, 90_596L).orElseThrow();
@@ -147,9 +147,9 @@ class ResidentMealKnownNavigationTest {
                 .reduceColdStep(damaged, actor, decoded));
         // An incumbent makes this an exit followed by a waiting approach, not a direct entrance.
         var other = new SubjectId("resident:7-6");
-        var port = SettlementServiceAccessPoints.depotPort(state, settlement.id());
-        var incumbent = testMeal(state, settlement, other, meal.depotId(), port.exteriorApproach());
-        var waiting = withMeal(state.withActorBody(other, port.serviceSurface().standingBody()), incumbent);
+        var port = mealPoint(state, settlement);
+        var incumbent = testMeal(state, settlement, other, meal.depotId(), port.waitingSurfaces().getFirst());
+        var waiting = withMeal(state.withActorBody(other, port.station().standingBody()), incumbent);
         assertTrue(!ResidentMealServiceAccess.available(waiting, meal.depotId(), actor));
         var waitingStep = io.farfrontier.palemirror.frontier.v3.process.ResidentMealProcess
                 .planColdStep(waiting, actor, 90_596L).orElseThrow();
@@ -157,10 +157,10 @@ class ResidentMealKnownNavigationTest {
                 .reduceColdStep(waiting, actor, waitingStep);
         assertTrue(accepted.humanPopulation().meals().get(actor).coldTravel().isPresent());
         var route = waitingStep.plannedRoute().orElseThrow().route();
-        assertTrue(port.accessBoundary().cleared(route.getLast().standingBody()));
-        assertTrue(port.accessBoundary().allowsWaitingRoute(PedestrianLocalDeparture.publicContinuation(waiting, route).orElseThrow()));
+        assertTrue(port.boundary().cleared(route.getLast().standingBody()));
+        assertTrue(port.boundary().allowsWaitingRoute(PedestrianLocalDeparture.publicContinuation(waiting, route).orElseThrow()));
         var reentry = new java.util.ArrayList<>(route);
-        reentry.add(port.serviceSurface());
+        reentry.add(port.station());
         reentry.add(route.getLast());
         assertThrows(IllegalArgumentException.class,
                 () -> ResidentMealKnownNavigation.requireMovementRoute(waiting, meal, reentry));
@@ -174,7 +174,7 @@ class ResidentMealKnownNavigationTest {
         var workshop = settlement.structures().stream().filter(value -> value.kind() == StructureKind.WORKSHOP)
                 .findFirst().orElseThrow();
         var port = SettlementWorkshopServicePort.forWorkshop(workshop);
-        var meal = testMeal(initial, settlement, actor, FrontierWorldState.depotId(settlement.id()), port.workStation());
+        var meal = testMeal(initial, settlement, actor, CommunalDiningPlan.initialFoodStorage(initial.bootstrap(), settlement.id()), port.workStation());
         var state = withMeal(initial.withActorBody(actor, port.workStation().standingBody()), meal);
         var step = io.farfrontier.palemirror.frontier.v3.process.ResidentMealProcess
                 .planColdStep(state, actor, 45_136L).orElseThrow();
@@ -200,8 +200,8 @@ class ResidentMealKnownNavigationTest {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:distant-meal"), 20260918065L));
         var settlement = state.bootstrap().settlements().get(6);
         var actor = new SubjectId("resident:7-12");
-        var depot = FrontierWorldState.depotId(settlement.id());
-        var destination = SettlementServiceAccessPoints.depotPort(state, settlement.id()).exteriorApproach();
+        var depot = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), settlement.id());
+        var destination = mealPoint(state, settlement).waitingSurfaces().getFirst();
         var remote = state.bootstrap().settlements().getFirst();
         var origin = DeclaredRouteFixtures.networkSurface(state.bootstrap(), state.routeTopology(), remote.id());
         var meal = testMeal(state, settlement, actor, depot, destination);
@@ -251,14 +251,14 @@ class ResidentMealKnownNavigationTest {
         var initial = FrontierWorldState.initial(FrontierBootstrapper.create(
                 new WorldId("frontier:concurrent-meal-exit"), 20260918065L));
         var settlement = initial.bootstrap().settlements().get(6);
-        var depot = FrontierWorldState.depotId(settlement.id());
-        var port = SettlementServiceAccessPoints.depotPort(initial, settlement.id());
+        var depot = CommunalDiningPlan.initialFoodStorage(initial.bootstrap(), settlement.id());
+        var port = mealPoint(initial, settlement);
         var actor = new SubjectId("resident:7-13");
-        var state = initial.withActorBody(actor, port.serviceSurface().standingBody());
+        var state = initial.withActorBody(actor, port.station().standingBody());
         var clearing = testMeal(state, settlement, actor, depot, SurfaceAnchor.at(135, 63, 11))
                 .advance(ResidentMeal.Phase.TAKE).advance(ResidentMeal.Phase.CLEAR_ACCESS);
         state = withMeal(state, clearing);
-        var actualExits = KnownServiceExitNavigation.exitStations(state, settlement.id(), depot, actor, port.serviceSurface());
+        var actualExits = KnownServiceExitNavigation.exitStations(state, settlement.id(), depot, actor, port.station());
         assertTrue(!actualExits.isEmpty());
         int index = 0;
         for (var exit : actualExits) {
@@ -267,11 +267,11 @@ class ResidentMealKnownNavigationTest {
             var meal = testMeal(state, settlement, waiter, depot, exit);
             state = withMeal(state, meal);
         }
-        assertTrue(!KnownServiceExitNavigation.exitStations(state, settlement.id(), depot, actor, port.serviceSurface()).isEmpty(),
+        assertTrue(!KnownServiceExitNavigation.exitStations(state, settlement.id(), depot, actor, port.station()).isEmpty(),
                 "future eating targets are not committed passage permits");
         var route = ResidentMealKnownNavigation.returnPath(state, clearing);
-        assertTrue(port.accessBoundary().cleared(route.getLast().standingBody()));
-        var point = ServiceBoundaryComposition.geometry(state, ServiceBoundaryComposition.declaration(state, FrontierWorldState.depotId(settlement.id())).identity());
+        assertTrue(port.boundary().cleared(route.getLast().standingBody()));
+        var point = ServiceBoundaryComposition.geometry(state, ServiceBoundaryComposition.declaration(state, CommunalDiningPlan.initialFoodStorage(initial.bootstrap(), settlement.id())).identity());
         assertTrue(point.egressSurfaces().contains(route.getLast()));
         assertTrue(ServiceAreaDestinations.temporary(point, route.getLast()),
                 "a resident must clear the escape perimeter after eating");
@@ -282,14 +282,14 @@ class ResidentMealKnownNavigationTest {
                 "a witnessed exit, not home arrival, releases the turn");
         // COLD applicants waiting for this incumbent are transit, not physical
         // occupants or final parking claims. Otherwise this is a circular wait.
-        var blocked = state.withActorBody(actor, port.serviceSurface().standingBody());
+        var blocked = state.withActorBody(actor, port.station().standingBody());
         for (int i = 0; i < actualExits.size(); i++) {
             var waiter = settlement.residents().stream().map(Resident::id).filter(id -> !id.equals(actor)).toList().get(i);
             blocked = blocked.withActorBody(waiter, actualExits.get(i).standingBody());
         }
-        assertTrue(!KnownServiceExitNavigation.exitStations(blocked, settlement.id(), depot, actor, port.serviceSurface()).isEmpty());
+        assertTrue(!KnownServiceExitNavigation.exitStations(blocked, settlement.id(), depot, actor, port.station()).isEmpty());
         assertEquals(actualExits, KnownServiceExitNavigation.supportedExitStations(blocked,
-                settlement.id(), depot, port.serviceSurface()),
+                settlement.id(), depot, port.station()),
                 "HOT exposes supported goals to traffic/courtesy; incoming COLD transit cannot reserve the incumbent's exit");
         var damaged = blocked;
         for (var exit : actualExits) {
@@ -297,39 +297,67 @@ class ResidentMealKnownNavigationTest {
                     Optional.empty(), Optional.empty(), "test:damaged-service-exit"));
         }
         assertTrue(KnownServiceExitNavigation.supportedExitStations(damaged,
-                settlement.id(), depot, port.serviceSurface()).isEmpty(),
+                settlement.id(), depot, port.station()).isEmpty(),
                 "courtesy must not turn a damaged physical exit into a traversable goal");
     }
 
-    @Test void authoredThresholdAndProtectedExitReplaceStaleWaitingPocketInBothModes() {
+    @Test void authoredThresholdAndEscapeSupportsRemainTraversableBeneathTheRoof() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(
                 new WorldId("frontier:meal-egress-geometry"), 20260918065L));
         var settlement = state.bootstrap().settlements().get(6);
-        var depot = settlement.structures().stream().filter(value -> value.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
-        var port = SettlementDepotServicePort.forDepot(depot);
+        var pantry = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), settlement.id());
+        var access = ResourceStorageAccess.at(state, pantry);
+        var facility = ShipmentEndpointComposition.supportingFacility(state, access.endpoint()).orElseThrow();
+        var port = mealPoint(state, settlement);
+        var entrance = io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(facility).primaryEntrance();
         var knowledge = KnownPedestrianRouteKnowledge.forSettlement(state, settlement.id(), List.of(
-                new KnownPedestrianRouteKnowledge.Passage(depot, KnownPedestrianRouteKnowledge.Passage.Reach.PUBLIC_ACCESS)));
-        assertTrue(knowledge.traversable(List.of(port.thresholdSurface())), "the declared threshold remains traversable beneath an authored roof");
-        var exits = ServiceClearanceTargets.egressRegion(port.accessBoundary(), knowledge);
+                new KnownPedestrianRouteKnowledge.Passage(facility, KnownPedestrianRouteKnowledge.Passage.Reach.STATIONS)));
+        assertTrue(knowledge.traversable(List.of(entrance.thresholdSurface())), "the declared threshold remains traversable beneath an authored roof");
+        var exits = ServiceClearanceTargets.egressRegion(port.boundary(), knowledge);
         assertTrue(exits.stream().allMatch(surface -> knowledge.traversable(List.of(surface))));
-        assertTrue(exits.stream().noneMatch(surface -> surface.equals(port.socketSurface())),
+        var socket = new SurfaceAnchor(state.inventory().surfaces().get(pantry).position());
+        assertTrue(exits.stream().noneMatch(surface -> surface.equals(socket)),
                 "an interior chest socket cannot be an exit station");
+    }
+
+    @Test void protectedExitReplacesAStalePublicWaitingPocketInBothModes() {
+        var initial = FrontierWorldState.initial(FrontierBootstrapper.create(
+                new WorldId("frontier:meal-stale-public-pocket"), 20260918065L));
+        var settlement = initial.bootstrap().settlements().get(6);
+        // No unrelated incumbent is part of this isolated access-turn fixture.
+        var ground = settlement.layout().paving().stream().map(SurfaceAnchor::new)
+                .filter(surface -> PedestrianLocalDeparture.publicPosition(initial, surface))
+                .filter(surface -> initial.actorLocations().values().stream()
+                        .noneMatch(body -> body.supportingSurface().manhattanDistance(surface) < 14))
+                .filter(surface -> initial.inventory().surfaces().values().stream()
+                        .noneMatch(store -> store.fixed() && store.position().equals(surface.support().offset(1, 1, 0))))
+                .sorted(java.util.Comparator.comparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z))
+                .findFirst().orElseThrow();
+        var pantry = new SubjectId("container:stale-public-meal-pocket");
+        var endpoint = new ShipmentEndpoint.Storage(settlement.id(), pantry, ground, Optional.empty(), ground);
+        var record = ContainerRecord.storage(pantry, settlement.id(), 27, StorageBlockKind.CHEST,
+                new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var state = new ResourceStorageDeclared(record, ground.support().offset(1, 1, 0)).apply(initial, settlement.id());
+        var declaration = ServiceBoundaryComposition.declaration(state, pantry);
+        var port = ServiceBoundaryComposition.geometry(state, declaration.identity());
+        var exits = port.egressSurfaces();
         var actor = new SubjectId("resident:7-1");
-        var stalePocket = exits.stream().sorted(java.util.Comparator.comparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z)).findFirst().orElseThrow();
+        var stalePocket = KnownServiceExitNavigation.plannedClearancePathFrom(state, settlement.id(), pantry,
+                actor, actor, 0, 1L, port.station()).getLast();
         assertTrue(exits.contains(stalePocket));
         state = state.withActorBody(actor, stalePocket.standingBody());
-        var meal = testMeal(state, settlement, actor, FrontierWorldState.depotId(settlement.id()), stalePocket);
+        var meal = testMeal(state, settlement, actor, pantry, stalePocket);
         assertTrue(!ResidentMealKnownNavigation.atWaitingPocket(state, meal), "COLD must not hold an obsolete escape-blocking pocket");
-        assertTrue(ResidentMealKnownNavigation.waitingStationAvailable(state, meal, port.stations().getFirst()),
+        assertTrue(ResidentMealKnownNavigation.waitingStationAvailable(state, meal, port.station()),
                 "an authorized entrance may use intermediate boundary stations without parking there");
         var occupant = new SubjectId("resident:7-13");
         var first = testMeal(state, settlement, occupant, meal.depotId(), stalePocket);
-        state = withMeal(state.withActorBody(occupant, port.serviceSurface().standingBody()), first);
+        state = withMeal(state.withActorBody(occupant, port.station().standingBody()), first);
         assertTrue(!ResidentMealKnownNavigation.waitingStationAvailable(state, meal, stalePocket), "HOT must invalidate its cached pocket without an entrance turn");
         var route = ResidentMealKnownNavigation.path(state, meal);
         assertTrue(!route.getLast().equals(stalePocket));
         assertTrue(!exits.contains(route.getLast()));
-        var point = ServiceBoundaryComposition.geometry(state, ServiceBoundaryComposition.declaration(state, FrontierWorldState.depotId(settlement.id())).identity());
+        var point = ServiceBoundaryComposition.geometry(state, ServiceBoundaryComposition.declaration(state, pantry).identity());
         var rest = ServiceAreaDestinations.select(ServiceClearanceRoutes.fromService(state,actor,stalePocket,
                 ServiceBoundaryComposition.declaration(state,meal.depotId()).identity()),actor,stalePocket,java.util.Set.of(),candidate -> true,candidate -> true).orElseThrow();
         assertTrue(!ServiceAreaDestinations.temporary(point, rest));
@@ -341,16 +369,16 @@ class ResidentMealKnownNavigationTest {
         var settlement = initial.bootstrap().settlements().get(6);
         var actor = settlement.residents().getFirst().id();
         var other = settlement.residents().get(1).id();
-        var depot = FrontierWorldState.depotId(settlement.id());
-        var port = SettlementServiceAccessPoints.depotPort(initial, settlement.id());
-        var state = initial.withActorBody(actor, port.serviceSurface().standingBody());
-        var exits = KnownServiceExitNavigation.exitStations(state, settlement.id(), depot, actor, port.serviceSurface());
+        var depot = CommunalDiningPlan.initialFoodStorage(initial.bootstrap(), settlement.id());
+        var port = mealPoint(initial, settlement);
+        var state = initial.withActorBody(actor, port.station().standingBody());
+        var exits = KnownServiceExitNavigation.exitStations(state, settlement.id(), depot, actor, port.station());
         assertTrue(exits.size() > 1, "the service is an exit region, not one exact parking cell");
         var blocked = state.withActorBody(other, exits.getFirst().standingBody());
-        var alternatives = KnownServiceExitNavigation.exitStations(blocked, settlement.id(), depot, actor, port.serviceSurface());
+        var alternatives = KnownServiceExitNavigation.exitStations(blocked, settlement.id(), depot, actor, port.station());
         assertTrue(!alternatives.contains(exits.getFirst()));
         assertTrue(!alternatives.isEmpty());
-        assertTrue(alternatives.stream().allMatch(surface -> port.accessBoundary().cleared(surface.standingBody())));
+        assertTrue(alternatives.stream().allMatch(surface -> port.boundary().cleared(surface.standingBody())));
         var arbitraryParking = SurfaceAnchor.at(130, 63, 30);
         var moving = testMeal(blocked, settlement, actor, depot, arbitraryParking);
         var clearing = new ResidentMeal(actor,
@@ -361,8 +389,8 @@ class ResidentMealKnownNavigationTest {
                  "dining"), moving.sourceAccountId(), moving.actorAccountId(), moving.portion(), moving.claimId(), moving.retainedWorkOwner(),
                  ResidentMeal.Phase.CLEAR_ACCESS, moving.startedAtTick(), Optional.empty(), new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(actor,
                  io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL, moving.claimId(), 1L));
-        var path = ResidentMealKnownNavigation.clearancePathFrom(blocked, clearing, port.serviceSurface());
-        assertTrue(port.accessBoundary().cleared(path.getLast().standingBody()));
+        var path = ResidentMealKnownNavigation.clearancePathFrom(blocked, clearing, port.station());
+        assertTrue(port.boundary().cleared(path.getLast().standingBody()));
         assertTrue(!path.getLast().equals(arbitraryParking));
         // A legitimate detour may cross an occupied outside cell. It is transit space,
         // not an admissible stop: truncating there used to make the producer's own receipt fail.
@@ -386,7 +414,7 @@ class ResidentMealKnownNavigationTest {
                             prefix.regions() + tail.regions(), "supported detour through occupied transit space");
                 })) {
             var detour = KnownServiceExitNavigation.plannedClearancePathFrom(blocked, settlement.id(), depot,
-                    clearing.claimId(), actor, 0, 1, port.serviceSurface());
+                    clearing.claimId(), actor, 0, 1, port.station());
             assertTrue(crossed.get());
             assertTrue(detour.contains(occupiedExit), "exercise the occupied first outside cell, not merely another goal");
             assertFalse(ServiceDestinationClaims.forImmediateExit(blocked, actor).contains(detour.getLast()));
@@ -400,7 +428,7 @@ class ResidentMealKnownNavigationTest {
         Settlement settlement = state.bootstrap().settlements().get(6);
         SubjectId resident = settlement.residents().getFirst().id();
         SubjectId other = settlement.residents().get(1).id();
-        SubjectId depot = FrontierWorldState.depotId(settlement.id());
+        SubjectId depot = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), settlement.id());
         ResidentMeal meal = testMeal(state, settlement, resident, depot,
                 state.actorLocations().get(resident).supportingSurface());
         SurfaceAnchor originalPocket = ResidentMealKnownNavigation.path(state, meal).getLast();
@@ -453,6 +481,11 @@ class ResidentMealKnownNavigationTest {
                 "replanning preserves the portion claim, it does not cancel or duplicate a meal");
     }
 
+    private static ServiceAccessPoint mealPoint(FrontierWorldState state, Settlement settlement) {
+        var pantry = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), settlement.id());
+        return ServiceBoundaryComposition.geometry(state, ServiceBoundaryComposition.declaration(state, pantry).identity());
+    }
+
     private static ResidentMeal testMeal(FrontierWorldState state, Settlement settlement,
                                          SubjectId resident, SubjectId depot, SurfaceAnchor clearing) {
         return new ResidentMeal(resident,
@@ -479,26 +512,30 @@ class ResidentMealKnownNavigationTest {
                 new WorldId("frontier:resident-meal-changed-service"), 421L));
         Settlement settlement = initial.bootstrap().settlements().getFirst();
         SubjectId resident = settlement.residents().getFirst().id();
-        SubjectId depot = FrontierWorldState.depotId(settlement.id());
-        SettlementDepotServicePort port = SettlementDepotServicePort.forDepot(settlement.structures().stream()
-                .filter(structure -> structure.kind() == StructureKind.DEPOT).findFirst().orElseThrow());
-        FrontierWorldState atEntrance = initial.withActorBody(resident, port.exteriorApproach().standingBody());
+        SubjectId depot = CommunalDiningPlan.initialFoodStorage(initial.bootstrap(), settlement.id());
+        var port = mealPoint(initial, settlement);
+        var access = ResourceStorageAccess.at(initial, depot);
+        var facility = ShipmentEndpointComposition.supportingFacility(initial, access.endpoint()).orElseThrow();
+        var inside = io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(facility).primaryEntrance().interiorConnector();
+        FrontierWorldState atEntrance = initial.withActorBody(resident, inside.standingBody());
         ResidentMeal meal = new ResidentMeal(resident,
                  settlement.id(),
                  depot,
-                 port.exteriorApproach(),
+                 inside,
                  new io.farfrontier.palemirror.frontier.v3.model.MealDestination.DiningArea(new SubjectId("structure:" + settlement.id().value().substring("settlement:".length()) + "-kitchen"),
                  "dining"), ReferenceContainerCustody.scopeId(depot), new SubjectId("custody:resident-meal-changed-service"),
                  new FoodPortion(FoodCatalog.BREAD, 1_000, java.util.Map.of(new SubjectId("lot:meal-changed-service"), 1)),
                  new SubjectId("claim:meal-changed-service"), Optional.empty(), ResidentMeal.Phase.MOVE, 24_000L, Optional.empty(),
                  new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(resident, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL,
                  new SubjectId("claim:meal-changed-service"), 1L));
-        assertEquals(port.serviceSurface(), ResidentMealKnownNavigation.path(atEntrance, meal).getLast());
+        var route = ResidentMealKnownNavigation.path(atEntrance, meal);
+        assertEquals(port.station(), route.getLast());
+        ResidentMealKnownNavigation.requireMovementRoute(atEntrance, meal, route);
         FrontierWorldState blocked = atEntrance.recordPhysicalDelta(new PhysicalDelta(
-                port.serviceSurface().support(), PhysicalDeltaKind.UNKNOWN_SCAR,
+                port.station().support(), PhysicalDeltaKind.UNKNOWN_SCAR,
                 Optional.empty(), Optional.empty(), "test:changed-depot-service"));
-        assertThrows(io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable.class,
-                () -> ResidentMealKnownNavigation.path(blocked, meal));
+        assertThrows(IllegalArgumentException.class,
+                () -> ResidentMealKnownNavigation.requireMovementRoute(blocked, meal, route));
     }
 
     @Test void residentReleasedAtDepotSideStationCanCompleteColdMealApproach() {
@@ -506,7 +543,7 @@ class ResidentMealKnownNavigationTest {
                 new WorldId("frontier:resident-meal-side-station"), 20260918065L));
         Settlement settlement = initial.bootstrap().settlements().get(6);
         SubjectId resident = new SubjectId("resident:7-21");
-        SubjectId depot = FrontierWorldState.depotId(settlement.id());
+        SubjectId depot = CommunalDiningPlan.initialFoodStorage(initial.bootstrap(), settlement.id());
         SettlementDepotServicePort port = SettlementDepotServicePort.forDepot(settlement.structures().stream()
                 .filter(value -> value.kind() == StructureKind.DEPOT).findFirst().orElseThrow());
         SurfaceAnchor side = port.stations().get(3);
@@ -528,16 +565,21 @@ class ResidentMealKnownNavigationTest {
         List<SurfaceAnchor> route = ResidentMealKnownNavigation.path(state, meal);
 
         assertEquals(side, route.getFirst());
-        assertEquals(port.serviceSurface(), route.getLast());
+        var point = mealPoint(state, settlement);
+        assertTrue(route.getLast().equals(point.station()) || point.waitingSurfaces().contains(route.getLast()));
+        var near = state.withActorBody(resident, route.getLast().standingBody());
+        var entry = ResidentMealKnownNavigation.path(near, meal);
+        assertEquals(point.station(), entry.getLast());
+        ResidentMealKnownNavigation.requireMovementRoute(near, meal, entry);
         assertTrue(route.size() > 1);
     }
 
-    @Test void sixthSettlementResidentHasKnownRouteToItsDepot() {
+    @Test void sixthSettlementResidentHasKnownRouteToItsFoodStorage() {
         FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(
                 new WorldId("frontier:resident-meal-route-six"), 41L));
         Settlement settlement = state.bootstrap().settlements().get(5);
         SubjectId resident = settlement.residents().getFirst().id();
-        SubjectId depot = FrontierWorldState.depotId(settlement.id());
+        SubjectId depot = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), settlement.id());
         ResidentMeal meal = new ResidentMeal(resident, settlement.id(), depot, state.actorLocations().get(resident).supportingSurface(),
                  new io.farfrontier.palemirror.frontier.v3.model.MealDestination.DiningArea(new SubjectId("structure:" + settlement.id().value().substring("settlement:".length()) + "-kitchen"),
                  "dining"), ReferenceContainerCustody.scopeId(depot), new SubjectId("custody:resident-meal-six"), new FoodPortion(FoodCatalog.BREAD,
@@ -547,14 +589,13 @@ class ResidentMealKnownNavigationTest {
                  1L));
         List<SurfaceAnchor> route = ResidentMealKnownNavigation.path(state, meal);
         assertEquals(state.actorLocations().get(resident).supportingSurface(), route.getFirst());
-        SettlementDepotServicePort port = SettlementDepotServicePort.forDepot(settlement.structures().stream()
-                .filter(value -> value.kind() == StructureKind.DEPOT).findFirst().orElseThrow());
-        assertTrue(port.accessBoundary().cleared(route.getLast().standingBody()));
+        var port = mealPoint(state, settlement);
+        assertTrue(port.boundary().cleared(route.getLast().standingBody()));
         var waitingActors = new java.util.LinkedHashMap<>(state.actorLocations());
         waitingActors.put(resident, ActorLocation.standingOn(route.getLast(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER));
         List<SurfaceAnchor> shortEntry = ResidentMealKnownNavigation.path(
                 state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(waitingActors)), meal);
-        assertEquals(port.serviceSurface(), shortEntry.getLast());
+        assertEquals(port.station(), shortEntry.getLast());
         var arrived = state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(waitingActors));
         var calculation = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.prepare(
                 io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.readView(),
@@ -563,12 +604,12 @@ class ResidentMealKnownNavigationTest {
         assertTrue(route.size() > 1);
     }
 
-    @Test void idleResidentAndWorkshopWorkerUseSameKnownDepotGoal() {
+    @Test void idleResidentAndWorkshopWorkerUseSameKnownFoodGoal() {
         FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(
                 new WorldId("frontier:resident-meal-route"), 422L));
         Settlement settlement = state.bootstrap().settlements().getFirst();
         SubjectId resident = settlement.residents().getFirst().id();
-        SubjectId depot = FrontierWorldState.depotId(settlement.id());
+        SubjectId depot = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), settlement.id());
         ResidentMeal meal = new ResidentMeal(resident, settlement.id(), depot, state.actorLocations().get(resident).supportingSurface(),
                  new io.farfrontier.palemirror.frontier.v3.model.MealDestination.DiningArea(new SubjectId("structure:" + settlement.id().value().substring("settlement:".length()) + "-kitchen"),
                  "dining"), ReferenceContainerCustody.scopeId(depot), new SubjectId("custody:resident-meal-route"), new FoodPortion(FoodCatalog.BREAD,
@@ -576,12 +617,11 @@ class ResidentMealKnownNavigationTest {
                  Optional.empty(), ResidentMeal.Phase.MOVE, 24_000L, Optional.empty(), new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(resident,
                  io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL, new SubjectId("claim:resident-meal-route"),
                  1L));
-        SettlementStructure depotStructure = settlement.structures().stream()
-                .filter(value -> value.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
-        SurfaceAnchor service = SettlementDepotServicePort.forDepot(depotStructure).serviceSurface();
+        var point = mealPoint(state, settlement);
+        SurfaceAnchor service = point.station();
         List<SurfaceAnchor> fromIdle = ResidentMealKnownNavigation.path(state, meal);
         assertEquals(state.actorLocations().get(resident).supportingSurface(), fromIdle.getFirst());
-        assertTrue(SettlementDepotServicePort.forDepot(depotStructure).accessBoundary()
+        assertTrue(point.boundary()
                 .cleared(fromIdle.getLast().standingBody()));
         assertTrue(fromIdle.size() > 1);
         ResidentMeal returning = new ResidentMeal(resident, settlement.id(), depot, state.actorLocations().get(resident).supportingSurface(),
@@ -594,14 +634,14 @@ class ResidentMealKnownNavigationTest {
         List<SurfaceAnchor> exit = ResidentMealKnownNavigation.returnPath(
                 state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(serviceActors)), returning);
         assertEquals(service, exit.getFirst());
-        assertTrue(SettlementDepotServicePort.forDepot(depotStructure).accessBoundary().cleared(exit.getLast().standingBody()),
+        assertTrue(point.boundary().cleared(exit.getLast().standingBody()),
                 "clearance ends at a safe exit, not at the resident's former parking point");
         SettlementStructure workshop = settlement.structures().stream()
                 .filter(value -> value.kind() == StructureKind.WORKSHOP).findFirst().orElseThrow();
         SurfaceAnchor work = SettlementWorkshopServicePort.forWorkshop(workshop).workStation();
         List<SurfaceAnchor> fromWorkshop = ResidentMealKnownNavigation.pathFrom(state, meal, work);
         assertEquals(work, fromWorkshop.getFirst());
-        assertTrue(SettlementDepotServicePort.forDepot(depotStructure).accessBoundary()
+        assertTrue(point.boundary()
                 .cleared(fromWorkshop.getLast().standingBody()));
         assertTrue(fromWorkshop.size() > 1);
     }

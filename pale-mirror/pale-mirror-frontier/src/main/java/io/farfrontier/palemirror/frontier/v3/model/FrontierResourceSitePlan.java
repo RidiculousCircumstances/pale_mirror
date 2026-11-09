@@ -46,7 +46,21 @@ public final class FrontierResourceSitePlan {
         }
     }
 
+    private static final Map<io.farfrontier.palemirror.frontier.v3.worldgen.WorldGenesisSpec.Worksites,
+            java.util.function.Function<FrontierBootstrap,Map<SubjectId,ResourceSite>>> INITIAL_SITES = Map.of(
+            io.farfrontier.palemirror.frontier.v3.worldgen.WorldGenesisSpec.Worksites.AUTHORED_GRAYBOX, FrontierResourceSitePlan::compileAuthored,
+            io.farfrontier.palemirror.frontier.v3.worldgen.WorldGenesisSpec.Worksites.ECONOMIC_DEVELOPMENT, bootstrap -> {
+                if(!bootstrap.initialFieldLayouts().isEmpty())throw new IllegalArgumentException("economic field genesis cannot admit authored starter fields");
+                return Map.of();
+            });
+    static {
+        if(!INITIAL_SITES.keySet().equals(java.util.EnumSet.allOf(io.farfrontier.palemirror.frontier.v3.worldgen.WorldGenesisSpec.Worksites.class)))
+            throw new ExceptionInInitializerError("incomplete initial field owner registry");
+    }
     private static Map<SubjectId, ResourceSite> compileFresh(FrontierBootstrap bootstrap) {
+        return INITIAL_SITES.get(bootstrap.ruleset().genesis().worksites()).apply(bootstrap);
+    }
+    private static Map<SubjectId, ResourceSite> compileAuthored(FrontierBootstrap bootstrap) {
         Map<SubjectId, ResourceSite> sites = new LinkedHashMap<>();
         Set<BlockPosition> occupied = immutableReservations(bootstrap);
         var extractiveHomes = java.util.Set.copyOf(GrayboxQuarryPlan.producerSettlements(bootstrap));

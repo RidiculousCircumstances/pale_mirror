@@ -253,6 +253,16 @@ class SettlementLayoutTest {
             assertTrue(preparation.removedBlocks() + preparation.placedBlocks() > 0,
                     "a sloped pad must retain exact cut/fill work rather than silently burying its footprint");
             SettlementLayoutValidation.validate(original, slope, BOOTSTRAP.bounds());
+            var occupancy=FrontierGrayboxPlan.intactStructureOccupancy(slope,List.of(building));
+            assertTrue(occupancy.containsAll(preparation.preparation().keySet()));
+            for(var footing:SettlementStructureFootprint.foundationFill(slope,building)) {
+                var source=BuildingSpatialPlan.of(building).blocks().get(footing);
+                var expected=source==null?SettlementStructureFootprint.foundationMaterial():source.material();
+                assertEquals(expected,FrontierGrayboxPlan.intactStructureCell(slope,building,footing).material());
+            }
+            var overlapping=new SettlementStructure(new SubjectId("structure:competing"),building.settlementId(),
+                    building.kind(),building.anchor(),building.facing(),building.building());
+            assertThrows(IllegalArgumentException.class,()->FrontierGrayboxPlan.intactStructureOccupancy(slope,List.of(building,overlapping)));
         }
         var forged =
                 new SettlementLayout(

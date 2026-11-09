@@ -172,6 +172,12 @@ public final class FrontierRouteNetwork {
         return SEGMENTS.get(List.of(bootstrap, topology.replacementRoutes()), "declared-road-segments", () -> {
             var segments = new ArrayList<RoadSegment>();
             for (var settlement : bootstrap.settlements()) {
+                // Native genesis retains the town's physically admitted paving.
+                // Its patrol waypoints do not authorize a second three-wide deck
+                // beyond that street. Explicit replacement construction still does.
+                if(bootstrap.ruleset().genesis().provider()==io.farfrontier.palemirror.frontier.v3.worldgen.WorldGenesisSpec.Provider.NATURAL_NOISE
+                        && bootstrap.ruleset().worldLayout().roads()==FrontierWorldLayout.Roads.LOCAL_ACCESS
+                        && !topology.replacementRoutes().containsKey(settlement.id()))continue;
                 var route = topology.settlementWaypoints(bootstrap, settlement.id());
                 for (int i = 1; i < route.size(); i++) segments.add(new RoadSegment(route.get(i - 1), route.get(i)));
             }
@@ -199,7 +205,7 @@ public final class FrontierRouteNetwork {
             addCarriagewaySegment(cells, segment.from(), segment.to());
         // Long parallel roads cluster coordinate hashes in a flat Set.copyOf table.
         // Keep the immutable footprint in the shared spatial representation instead.
-        cells.removeIf(p->SettlementLandIndex.ownsFinish(bootstrap,p));
+        cells.removeIf(p->SettlementLandIndex.reservesColumn(bootstrap,p));
         return RegionalBlockSet.copyOf(cells);
     }
 
@@ -223,7 +229,7 @@ public final class FrontierRouteNetwork {
     /** True when a canonical floor cell is occupied by the one-block visible route surface. */
     public static boolean isSurfaceCell(FrontierBootstrap bootstrap, RouteTopology topology, BlockPosition position) {
         Objects.requireNonNull(bootstrap, "bootstrap"); Objects.requireNonNull(topology, "route topology"); Objects.requireNonNull(position, "route position");
-        if(SettlementLandIndex.ownsFinish(bootstrap,position))return false;
+        if(SettlementLandIndex.reservesColumn(bootstrap,position))return false;
         for (var segment : roadSegments(bootstrap, topology).near(position.x(), position.z()))
             if (onCarriagewaySegment(position, segment.from(), segment.to())) return true;
         return false;
@@ -239,6 +245,7 @@ public final class FrontierRouteNetwork {
      */
     public static java.util.Optional<BlockPosition> surfaceAt(FrontierBootstrap bootstrap, RouteTopology topology, int x, int z) {
         Objects.requireNonNull(bootstrap, "route bootstrap"); Objects.requireNonNull(topology, "route topology");
+        if(SettlementLandIndex.reservesColumn(bootstrap,new BlockPosition(x,0,z)))return java.util.Optional.empty();
         int highest = Integer.MIN_VALUE;
         for (var segment : roadSegments(bootstrap, topology).near(x, z))
             highest = Math.max(highest, surfaceYAtCarriagewayColumn(x, z, segment.from(), segment.to()));
@@ -254,6 +261,7 @@ public final class FrontierRouteNetwork {
      */
     public static boolean isFoundationCell(FrontierBootstrap bootstrap, RouteTopology topology, BlockPosition position) {
         Objects.requireNonNull(bootstrap, "bootstrap"); Objects.requireNonNull(topology, "route topology"); Objects.requireNonNull(position, "route position");
+        if(SettlementLandIndex.reservesColumn(bootstrap,position))return false;
         int terrain=bootstrap.terrain().supportYAt(position.x(),position.z());
         if(position.y()<=terrain)return false;
         for(var segment:roadSegments(bootstrap,topology).near(position.x(),position.z()))
@@ -278,7 +286,8 @@ public final class FrontierRouteNetwork {
         // that it was supposed to start.  The LinkedHashSet keeps the declared route's
         // deterministic egress-to-destination order, letting the crew extend a real usable
         // work front from its settlement without inventing a path or teleporting.
-        for (BlockPosition cell : replacementCells) if (!isSurfaceCell(bootstrap, active, cell)) required.add(cell);
+        for (BlockPosition cell : replacementCells)
+            if (!SettlementLandIndex.reservesColumn(bootstrap,cell) && !isSurfaceCell(bootstrap, active, cell)) required.add(cell);
         return List.copyOf(required);
     }
 

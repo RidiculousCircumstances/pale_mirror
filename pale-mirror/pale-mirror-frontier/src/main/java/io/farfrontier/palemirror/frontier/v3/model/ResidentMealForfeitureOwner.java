@@ -13,6 +13,7 @@ final class ResidentMealForfeitureOwner implements FungibleClaimForfeitureOwner 
                 || meal.pendingPhysicalStep().isPresent()
                 || meal.phase() != ResidentMeal.Phase.MOVE && meal.phase() != ResidentMeal.Phase.TAKE)
             throw new IllegalArgumentException("meal source loss cannot retire a foreign or physically pending portion");
+        state.humanPopulation().abandonMealSource(meal); // Pure permission assessment, including the exact unused seat.
     }
     @Override public FungibleForfeitureSettlement settle(FrontierWorldState state, List<ClaimAllocation> claims,
                                                         FungibleForfeitureSettlement transaction) {

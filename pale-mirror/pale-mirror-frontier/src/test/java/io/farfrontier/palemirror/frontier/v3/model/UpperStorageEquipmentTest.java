@@ -8,7 +8,7 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The actual Northwatch stacked pantry: stock admission succeeds but its old preferred contact is a barrel top. */
+/** A real upper pantry port with a retained invalid container-top preferred contact. */
 class UpperStorageEquipmentTest {
     private static FrontierWorldState donated() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:upper-pantry"), 139,
@@ -22,10 +22,9 @@ class UpperStorageEquipmentTest {
                     new InventoryCustody.ContainerSlot(container, slot), new ItemCondition(250, 0));
             items.put(item.id(), item);
         }
-        // Recover the exact historical endpoint stored by the affected live world.
-        // Fresh authored declarations now exclude container tops as preferred contacts.
-        var kitchen = home.structures().stream().filter(building -> building.kind() == StructureKind.KITCHEN).findFirst().orElseThrow();
-        var historical = new SurfaceAnchor(kitchen.placement().world(new BlockPosition(14, 2, 18)));
+        // Retain the old failure mode on the current building's actual upper store.
+        // Its container top is not a legal standing contact, even when within reach.
+        var historical = new SurfaceAnchor(inventory.surfaces().get(container).position());
         var record = inventory.containers().get(container); var policy = record.storage().orElseThrow();
         var records = ImmutableLookupMap.withEntry(inventory.containers(), container, record.withStorage(new ResourceStoragePolicy(
                 policy.endpoint().withStation(historical), policy.filter(), policy.priority(), policy.role())));
@@ -35,9 +34,17 @@ class UpperStorageEquipmentTest {
     private static SubjectId upper(FrontierWorldState state) {
         var kitchen = state.bootstrap().settlements().getFirst().structures().stream()
                 .filter(building -> building.kind() == StructureKind.KITCHEN).findFirst().orElseThrow();
-        var position = kitchen.placement().world(new BlockPosition(15, 3, 18));
-        return state.inventory().surfaces().values().stream().filter(surface -> surface.fixed() && surface.position().equals(position))
-                .map(ContainerSurface::containerId).findFirst().orElseThrow();
+        var food = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), kitchen.settlementId());
+        return state.inventory().containers().values().stream()
+                .filter(record -> !record.id().equals(food))
+                .filter(record -> record.storage().filter(policy -> policy.endpoint() instanceof ShipmentEndpoint.Storage endpoint
+                        && endpoint.facilityId().filter(kitchen.id()::equals).isPresent()).isPresent())
+                .filter(record -> {
+                    var surface = state.inventory().surfaces().get(record.id());
+                    return surface != null && surface.fixed() && surface.position().y() >= kitchen.anchor().y() + 2;
+                })
+                .sorted(Comparator.comparing(ContainerRecord::id))
+                .map(ContainerRecord::id).findFirst().orElseThrow();
     }
     @Test void upperPantryWeaponsAppointGuardsUsingReachableFloorContactsAndKeepThoseContactsAcrossRecovery() {
         var state = donated(); var home = state.bootstrap().settlements().getFirst().id(); var container = upper(state);

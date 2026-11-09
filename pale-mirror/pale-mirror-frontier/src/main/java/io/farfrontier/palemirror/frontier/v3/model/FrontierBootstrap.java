@@ -32,6 +32,7 @@ public record FrontierBootstrap(WorldId worldId, long seed, WorldBounds bounds, 
         Objects.requireNonNull(hive, "hive");
         ruleset = Objects.requireNonNull(ruleset, "ruleset");
         terrain = Objects.requireNonNull(terrain, "terrain surface plan");
+        if(terrain.preparation()!=ruleset.genesis().sitePreparation())throw new IllegalArgumentException("bootstrap terrain has foreign site preparation permission");
         initialFieldLayouts = Map.copyOf(Objects.requireNonNull(initialFieldLayouts, "initial field layouts"));
         if (initialFieldLayouts.size() > Math.multiplyExact(settlements.size(), ruleset.fields().crops().size()))
             throw new IllegalArgumentException("initial field layout manifest exceeds settlement count");
@@ -56,6 +57,10 @@ public record FrontierBootstrap(WorldId worldId, long seed, WorldBounds bounds, 
         hive.bioforms().forEach(bioform -> { add(ids, bioform.id()); require(bounds, bioform.position()); });
         if(terrain.surveyedTerrain().isPresent() && ruleset.worldLayout().terrain()==FrontierWorldLayout.Terrain.RELIEF)
             throw new IllegalArgumentException("surveyed natural terrain cannot inherit synthetic relief");
+        terrain.surveyedTerrain().ifPresent(survey -> survey.requireWorld(worldId,seed));
+        var naturalPreparation=ruleset.genesis().natural();
+        if(naturalPreparation.isPresent() && (naturalPreparation.orElseThrow().seed()!=seed || terrain.surveyedTerrain().isEmpty()))
+            throw new IllegalArgumentException("natural bootstrap requires its exact seed and owned survey");
         terrain.surveyedTerrain().ifPresent(survey -> survey.tiles().keySet().forEach(region -> {
             require(bounds,new BlockPosition(Math.multiplyExact(region.x(),16),0,Math.multiplyExact(region.z(),16)));
             require(bounds,new BlockPosition(Math.addExact(Math.multiplyExact(region.x(),16),15),0,

@@ -33,7 +33,9 @@ final class FrontierStateSchema {
     // Shared seat reservations retain declared furniture, exact activity and pending body interaction.
     // Rest seating declares an explicit optional table contact; old seat wire records reject.
     // Complete bounded surveyed 3D genesis terrain; missing columns remain unknown.
-    static final int VERSION = 353;
+    // Exact native surface climate is tied to retained surveyed ground.
+    // Initial terrain carries an explicit, hashed vegetation site-preparation permission.
+    static final int VERSION = 355;
     private static final int MAGIC = 0x4656334D;
     private FrontierStateSchema() { }
     static void write(DataOutputStream output) throws IOException {

@@ -94,39 +94,7 @@ public final class FrontierV3TerrainSearchCommands {
                 // A fresh generator and RandomState per seed prevent seed-dependent caches crossing queries.
                 var copy = (NoiseBasedChunkGenerator) ChunkGenerator.CODEC.parse(ops,generatorJson).getOrThrow();
                 var random = RandomState.create(copy.generatorSettings().value(),registry.lookupOrThrow(Registries.NOISE),seed);
-                var digest = MessageDigest.getInstance("SHA-256"); long bytes = 0;
-                update(digest,"pm-natural-terrain-search-v1"); update(digest,generatorJson.toString());
-                // All effective resource stacks include merged biome tags and overridden generation data.
-                var stacks = new TreeMap<ResourceLocation, List<net.minecraft.server.packs.resources.Resource>>();
-                stacks.putAll(resources.listResourceStacks("worldgen", id -> id.getPath().endsWith(".json")));
-                stacks.putAll(resources.listResourceStacks("tags/worldgen/biome", id -> id.getPath().endsWith(".json")));
-                if (stacks.size() > 65_536) throw new IllegalStateException("generation resource fingerprint limit exceeded");
-                for (var entry : new TreeMap<>(stacks).entrySet()) for (var resource : entry.getValue()) {
-                    check(job); update(digest,entry.getKey().toString()); update(digest,resource.sourcePackId());
-                    try (var input = resource.open()) {
-                        byte[] content = input.readNBytes(8 * 1024 * 1024 + 1);
-                        if (content.length > 8 * 1024 * 1024 || (bytes += content.length) > MAX_FINGERPRINT_BYTES)
-                            throw new IllegalStateException("generation resource bytes limit exceeded");
-                        digest.update(content);
-                    }
-                }
-                // Version strings alone do not bind runtime mixins: hash actual mod artifacts as well.
-                int files = 0;
-                for (var mod : ModList.get().getModFiles().stream().sorted(Comparator.comparing(m -> m.getFile().getFileName())).toList()) {
-                    check(job); var path = mod.getFile().getFilePath(); update(digest,mod.getFile().getFileName());
-                    List<Path> paths;
-                    if (Files.isDirectory(path)) try (var walk = Files.walk(path)) {
-                        paths = walk.filter(Files::isRegularFile).limit(16_385).sorted().toList();
-                    } else paths = List.of(path);
-                    if ((files += paths.size()) > 16_384) throw new IllegalStateException("generation mod file limit exceeded");
-                    for (var file : paths) {
-                        check(job); update(digest,Files.isDirectory(path) ? path.relativize(file).toString() : file.getFileName().toString());
-                        try (var input = Files.newInputStream(file)) {
-                            byte[] buffer = new byte[65_536]; int read;
-                            while ((read = input.read(buffer)) >= 0) { check(job); if ((bytes += read) > MAX_FINGERPRINT_BYTES) throw new IllegalStateException("generation fingerprint bytes limit exceeded"); digest.update(buffer,0,read); }
-                        }
-                    }
-                }
+                String generationSha256=generationFingerprint(server,resources,generatorJson,()->check(job));
                 var sampler = new FrontierV3NoiseColumnSampler(copy,random,height,
                         () -> job.cancelled || Thread.currentThread().isInterrupted());
                 var terrain = new NaturalTerrainSearch.Source() {
@@ -138,31 +106,14 @@ public final class FrontierV3TerrainSearchCommands {
                     public int firstAir(int bx, int bz) { return sampler.firstAir(bx,bz); }
                     public int seaLevel() { return copy.getSeaLevel(); }
                 };
-                for (var directory : List.of(server.getServerDirectory().resolve("config"), server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("serverconfig"))) {
-                    if (!Files.exists(directory)) continue;
-                    List<Path> paths;
-                    try (var walk = Files.walk(directory)) { paths = walk.filter(Files::isRegularFile).limit(16_385).sorted().toList(); }
-                    if ((files += paths.size()) > 16_384) throw new IllegalStateException("generation config file limit exceeded");
-                    update(digest,directory.getFileName().toString());
-                    for (var file : paths) {
-                        check(job); update(digest,directory.relativize(file).toString());
-                        try (var input = Files.newInputStream(file)) {
-                            byte[] content = input.readNBytes(8 * 1024 * 1024 + 1);
-                            if (content.length > 8 * 1024 * 1024 || (bytes += content.length) > MAX_FINGERPRINT_BYTES)
-                                throw new IllegalStateException("generation config bytes limit exceeded");
-                            digest.update(content);
-                        }
-                    }
-                }
                 job.status = "SAMPLING";
                 var result = NaturalTerrainSearch.search(origin,policy,terrain,()->job.cancelled || Thread.currentThread().isInterrupted());
-                // Independent native-column agreement catches an unsupported generator/mixin.
-                // A mismatch is a visible failure, never a silent approximate-height fallback.
+                // Repeated native queries check stable context ownership and prevent cached approximation drift.
                 int parityChecks = 0;
                 for(var offset:List.of(new NaturalTerrainSearch.Point(0,0),new NaturalTerrainSearch.Point(-1003,977),new NaturalTerrainSearch.Point(701,-701))) {
                     check(job);int bx=origin.x()+offset.x(),bz=origin.z()+offset.z();
                     if(sampler.firstAir(bx,bz)!=copy.getBaseHeight(bx,bz,Heightmap.Types.OCEAN_FLOOR_WG,height,random))
-                        throw new IllegalStateException("batched density column differs from native height at "+bx+","+bz);
+                        throw new IllegalStateException("generator column is not repeatable at native height at "+bx+","+bz);
                     parityChecks++;
                 }
                 for (var candidate : result.candidates()) {
@@ -170,14 +121,15 @@ public final class FrontierV3TerrainSearchCommands {
                             new NaturalTerrainSearch.Point(-17,13))) {
                         check(job); int bx=candidate.center().x()+offset.x(), bz=candidate.center().z()+offset.z();
                         int nativeY=copy.getBaseHeight(bx,bz,Heightmap.Types.OCEAN_FLOOR_WG,height,random);
-                        if (sampler.firstAir(bx,bz)!=nativeY) throw new IllegalStateException("batched density column differs from native height at "+bx+","+bz);
+                        if (sampler.firstAir(bx,bz)!=nativeY) throw new IllegalStateException("generator column is not repeatable at native height at "+bx+","+bz);
                         parityChecks++;
                     }
                 }
                 check(job); var report = new JsonObject();
-                report.addProperty("nativeColumnParityChecks",parityChecks); report.addProperty("interpolationRowsBuilt",sampler.rowsBuilt());
+                report.addProperty("nativeColumnParityChecks",parityChecks); report.addProperty("nativeColumnSamples",sampler.columnsSampled());
+                report.addProperty("samplingMethod","NATIVE_OCEAN_FLOOR_WG");
                 report.addProperty("format","pm-natural-terrain-search-v1"); report.addProperty("searchId",job.id.toString());
-                report.addProperty("generationSha256",HexFormat.of().formatHex(digest.digest())); report.addProperty("seed",seed);
+                report.addProperty("generationSha256",generationSha256); report.addProperty("seed",seed);
                 report.addProperty("dimension",dimension); report.addProperty("evidence","GENERATOR_SAMPLES_BEFORE_FEATURES");
                 report.addProperty("placementAuthority",false); report.addProperty("elapsedMillis",(System.nanoTime()-started)/1_000_000);
                 report.add("generator",generatorJson); report.add("origin",JSON.toJsonTree(origin)); report.add("policy",JSON.toJsonTree(policy)); report.add("result",JSON.toJsonTree(result));
@@ -192,6 +144,65 @@ public final class FrontierV3TerrainSearchCommands {
         }, "PM-Natural-Terrain-Search");
         job.worker.setDaemon(true); job.worker.setPriority(Thread.NORM_PRIORITY); job.worker.start();
         return "Terrain search started: "+job.id+" seed="+seed+" dimension="+dimension+"; generator samples only";
+    }
+    static String generationFingerprint(ServerLevel level) {
+        var ops=RegistryOps.create(JsonOps.INSTANCE,level.registryAccess());
+        var generatorJson=ChunkGenerator.CODEC.encodeStart(ops,level.getChunkSource().getGenerator()).getOrThrow();
+        try { return generationFingerprint(level.getServer(),level.getServer().getResourceManager(),generatorJson,()->{}); }
+        catch(java.io.IOException | java.security.NoSuchAlgorithmException error) { throw new IllegalStateException("cannot bind natural generation provenance",error); }
+    }
+    private static String generationFingerprint(MinecraftServer server, net.minecraft.server.packs.resources.ResourceManager resources,
+            JsonElement generatorJson,Runnable check) throws java.io.IOException, java.security.NoSuchAlgorithmException {
+                var digest = MessageDigest.getInstance("SHA-256"); long bytes = 0;
+                update(digest,"pm-native-generation-inputs-v2"); update(digest,generatorJson.toString());
+                // All effective resource stacks include merged biome tags and overridden generation data.
+                var stacks = new TreeMap<ResourceLocation, List<net.minecraft.server.packs.resources.Resource>>();
+                stacks.putAll(resources.listResourceStacks("worldgen", id -> id.getPath().endsWith(".json")));
+                stacks.putAll(resources.listResourceStacks("tags/worldgen/biome", id -> id.getPath().endsWith(".json")));
+                if (stacks.size() > 65_536) throw new IllegalStateException("generation resource fingerprint limit exceeded");
+                for (var entry : new TreeMap<>(stacks).entrySet()) for (var resource : entry.getValue()) {
+                    check.run(); update(digest,entry.getKey().toString()); update(digest,resource.sourcePackId());
+                    try (var input = resource.open()) {
+                        byte[] content = input.readNBytes(8 * 1024 * 1024 + 1);
+                        if (content.length > 8 * 1024 * 1024 || (bytes += content.length) > MAX_FINGERPRINT_BYTES)
+                            throw new IllegalStateException("generation resource bytes limit exceeded");
+                        digest.update(content);
+                    }
+                }
+                // Version strings alone do not bind runtime mixins: hash actual mod artifacts as well.
+                int files = 0;
+                for (var mod : ModList.get().getModFiles().stream().sorted(Comparator.comparing(m -> m.getFile().getFileName())).toList()) {
+                    check.run(); var path = mod.getFile().getFilePath(); update(digest,mod.getFile().getFileName());
+                    List<Path> paths;
+                    if (Files.isDirectory(path)) try (var walk = Files.walk(path)) {
+                        paths = walk.filter(Files::isRegularFile).limit(16_385).sorted().toList();
+                    } else paths = List.of(path);
+                    if ((files += paths.size()) > 16_384) throw new IllegalStateException("generation mod file limit exceeded");
+                    for (var file : paths) {
+                        check.run(); update(digest,Files.isDirectory(path) ? path.relativize(file).toString() : file.getFileName().toString());
+                        try (var input = Files.newInputStream(file)) {
+                            byte[] buffer = new byte[65_536]; int read;
+                            while ((read = input.read(buffer)) >= 0) { check.run(); if ((bytes += read) > MAX_FINGERPRINT_BYTES) throw new IllegalStateException("generation fingerprint bytes limit exceeded"); digest.update(buffer,0,read); }
+                        }
+                    }
+                }
+                for (var directory : List.of(server.getServerDirectory().resolve("config"), server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve("serverconfig"))) {
+                    if (!Files.exists(directory)) continue;
+                    List<Path> paths;
+                    try (var walk = Files.walk(directory)) { paths = walk.filter(Files::isRegularFile).limit(16_385).sorted().toList(); }
+                    if ((files += paths.size()) > 16_384) throw new IllegalStateException("generation config file limit exceeded");
+                    update(digest,directory.getFileName().toString());
+                    for (var file : paths) {
+                        check.run(); update(digest,directory.relativize(file).toString());
+                        try (var input = Files.newInputStream(file)) {
+                            byte[] content = input.readNBytes(8 * 1024 * 1024 + 1);
+                            if (content.length > 8 * 1024 * 1024 || (bytes += content.length) > MAX_FINGERPRINT_BYTES)
+                                throw new IllegalStateException("generation config bytes limit exceeded");
+                            digest.update(FrontierV3GenerationConfigBytes.canonical(file,content));
+                        }
+                    }
+                }
+        return HexFormat.of().formatHex(digest.digest());
     }
     private static void check(Job job) { if (job.cancelled || Thread.currentThread().isInterrupted()) throw new CancellationException(); }
     private static void update(MessageDigest digest, String text) { byte[] bytes=text.getBytes(StandardCharsets.UTF_8); digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array()); digest.update(bytes); }

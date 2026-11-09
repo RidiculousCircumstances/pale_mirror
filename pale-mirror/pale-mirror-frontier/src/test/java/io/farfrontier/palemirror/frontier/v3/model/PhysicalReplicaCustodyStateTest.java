@@ -214,6 +214,15 @@ class PhysicalReplicaCustodyStateTest {
         byte[] invalidReference = codec.encode(baseline.withChanges(FrontierWorldStateUpdate.begin().replicaCustody(leased)));
         replaceOccurrence(invalidReference, OBJECT_A.value(), "container:replica-z", 2);
         assertThrows(IllegalArgumentException.class, () -> codec.decode(invalidReference));
+
+        var observed=leased.replicas();var first=leased.custodyByScope().get(SCOPE_A);
+        var otherScope=new SubjectId("scope:hydrated-overlap");
+        var second=lease(otherScope,OBJECT_A,2L,10L,2L);
+        assertThrows(IllegalArgumentException.class,()->new PhysicalReplicaCustodyState(observed,Map.of(SCOPE_A,first,otherScope,second)),
+                "hydration must reject two current scopes for one observed object too");
+        var released=first.release(10L,2L);
+        assertEquals(2,new PhysicalReplicaCustodyState(observed,Map.of(SCOPE_A,released,otherScope,second)).custodyByScope().size(),
+                "historical released scopes do not overlap the successor's live authority");
     }
 
     @Test

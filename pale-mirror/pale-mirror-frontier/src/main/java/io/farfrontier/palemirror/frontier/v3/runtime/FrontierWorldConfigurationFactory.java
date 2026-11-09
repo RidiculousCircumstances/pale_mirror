@@ -32,7 +32,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /** Composes the kernel's initial state, scheduler and failure reporter. */
-final class FrontierWorldConfigurationFactory {
+public final class FrontierWorldConfigurationFactory {
     private FrontierWorldConfigurationFactory() { }
 
     static DeterministicProcessRegistry processRegistry(PayloadCodecs codecs) {
@@ -55,7 +55,11 @@ final class FrontierWorldConfigurationFactory {
         });
     }
     static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> create(FrontierBootstrap bootstrap) {
-        FrontierWorldState initial = FrontierWorldState.initial(bootstrap);
+        return create(bootstrap,io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState.empty());
+    }
+    public static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> create(FrontierBootstrap bootstrap,
+            io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState sources) {
+        FrontierWorldState initial = FrontierWorldState.initial(bootstrap,sources);
         var registry = FrontierWorldRuntimeDefinition.processRegistry();
         ScheduledActionPlanner<FrontierWorldState> scheduler = new ScheduledActionPlanner<>() {
             @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {

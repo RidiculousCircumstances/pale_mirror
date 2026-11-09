@@ -18,9 +18,15 @@ public final class NaturalTerrainSearch {
     public record Policy(int radius, int coarseStep, int patchRadius, int patchStep,
                          int heightCandidates, int refinedCandidates, int maximumStepRise,
                          int minimumDryPercent, int minimumAgriculturalPercent,
-                         int biomeBudget, int heightBudget, int results, int separation) {
+                         int biomeBudget, int heightBudget, int results, int separation, int minimumConnectedPercent) {
+        public Policy(int radius,int coarseStep,int patchRadius,int patchStep,int heightCandidates,int refinedCandidates,
+                int maximumStepRise,int minimumDryPercent,int minimumAgriculturalPercent,int biomeBudget,int heightBudget,
+                int results,int separation) {
+            this(radius,coarseStep,patchRadius,patchStep,heightCandidates,refinedCandidates,maximumStepRise,minimumDryPercent,
+                    minimumAgriculturalPercent,biomeBudget,heightBudget,results,separation,0);
+        }
         public Policy {
-            if (radius < 1 || radius > 16_384 || coarseStep < 16 || coarseStep > radius
+            if (minimumConnectedPercent<0 || minimumConnectedPercent>100 || radius < 1 || radius > 16_384 || coarseStep < 16 || coarseStep > radius
                     || patchRadius < 16 || patchRadius > 512 || patchStep < 1 || patchStep > patchRadius
                     || patchRadius % patchStep != 0 || heightCandidates < 1 || heightCandidates > 128
                     || refinedCandidates < 1 || refinedCandidates > heightCandidates
@@ -33,7 +39,9 @@ public final class NaturalTerrainSearch {
             if (side * side > biomeBudget) throw new IllegalArgumentException("coarse grid exceeds biome budget");
         }
         public static Policy initialSlice() {
-            return new Policy(4096, 256, 192, 16, 24, 6, 2, 95, 30, 16_384, 8192, 6, 512);
+            // A real approved river-side town occupies part of its wider agricultural patch.
+            // These are shortlist floors; exact fabric, ingress and land admission remain mandatory.
+            return new Policy(4096, 256, 192, 16, 64, 12, 2, 80, 30, 16_384, 8192, 6, 512,60);
         }
     }
     public record Candidate(Point center, String biome, int minimumY, int maximumY,
@@ -45,9 +53,13 @@ public final class NaturalTerrainSearch {
         public int relief() { return maximumY - minimumY; }
     }
     public enum Completion { COMPLETE, BUDGET_EXHAUSTED }
+    public enum Rejection { INSUFFICIENT_DRY_LAND, INSUFFICIENT_AGRICULTURAL_LAND, FRAGMENTED_GENTLE_LAND }
+    public record Assessment(Candidate candidate,List<Rejection> rejections) {
+        public Assessment {Objects.requireNonNull(candidate);rejections=List.copyOf(rejections);}
+    }
     public record Result(Completion completion, List<Candidate> candidates, int biomeProbes, int heightProbes,
-                         int coarseCandidates, int refinedCandidates) {
-        public Result { candidates = List.copyOf(candidates); }
+                         int coarseCandidates, int refinedCandidates,List<Assessment> assessments) {
+        public Result { candidates = List.copyOf(candidates);assessments=List.copyOf(assessments); }
     }
     private record Coarse(Point point, Biome biome, int relief) { }
     private static final Comparator<Candidate> ORDER = Comparator
@@ -61,6 +73,7 @@ public final class NaturalTerrainSearch {
         Objects.requireNonNull(origin); Objects.requireNonNull(policy); Objects.requireNonNull(source);
         var probes = new Probes(policy, source, cancelled);
         var coarse = new ArrayList<Coarse>(); var refined = new ArrayList<Candidate>();
+        var assessments=new ArrayList<Assessment>();
         int examined = 0, refinedCount = 0;
         try {
             var points = new ArrayList<Point>(); int count = policy.radius() / policy.coarseStep();
@@ -99,22 +112,26 @@ public final class NaturalTerrainSearch {
                 if (refinedCenters.stream().anyMatch(other -> distanceSquared(c.point(), other) < (long) policy.separation() * policy.separation())) continue;
                 refinedCenters.add(c.point()); refinedCount++;
                 var candidate = refine(c, policy, probes);
-                if (candidate.dryPercent() >= policy.minimumDryPercent()
-                        && candidate.agriculturalPercent() >= policy.minimumAgriculturalPercent()) refined.add(candidate);
+                var reasons=new ArrayList<Rejection>();
+                if(candidate.dryPercent()<policy.minimumDryPercent())reasons.add(Rejection.INSUFFICIENT_DRY_LAND);
+                if(candidate.agriculturalPercent()<policy.minimumAgriculturalPercent())reasons.add(Rejection.INSUFFICIENT_AGRICULTURAL_LAND);
+                if(candidate.connectedPercent()<policy.minimumConnectedPercent())reasons.add(Rejection.FRAGMENTED_GENTLE_LAND);
+                assessments.add(new Assessment(candidate,reasons));
+                if(reasons.isEmpty())refined.add(candidate);
             }
-            return result(Completion.COMPLETE, refined, probes, Math.min(examined, policy.heightCandidates()), refinedCount);
+            return result(Completion.COMPLETE, refined, probes, Math.min(examined, policy.heightCandidates()), refinedCount,assessments);
         } catch (BudgetExceeded exhausted) {
-            return result(Completion.BUDGET_EXHAUSTED, refined, probes, Math.min(examined, policy.heightCandidates()), refinedCount);
+            return result(Completion.BUDGET_EXHAUSTED, refined, probes, Math.min(examined, policy.heightCandidates()), refinedCount,assessments);
         }
     }
-    private static Result result(Completion completion, List<Candidate> candidates, Probes probes, int coarse, int refined) {
+    private static Result result(Completion completion, List<Candidate> candidates, Probes probes, int coarse, int refined,List<Assessment> assessments) {
         candidates.sort(ORDER); var selected = new ArrayList<Candidate>();
         for (var c : candidates) {
             if (selected.size() == probes.policy.results()) break;
             if (selected.stream().allMatch(other -> distanceSquared(c.center(), other.center()) >= (long) probes.policy.separation() * probes.policy.separation()))
                 selected.add(c);
         }
-        return new Result(completion, selected, probes.biomes.size(), probes.heights.size(), coarse, refined);
+        return new Result(completion, selected, probes.biomes.size(), probes.heights.size(), coarse, refined,assessments);
     }
     private static Candidate refine(Coarse coarse, Policy p, Probes probes) {
         int side = 2 * (p.patchRadius() / p.patchStep()) + 1, size = side * side;
@@ -127,7 +144,8 @@ public final class NaturalTerrainSearch {
             boolean isDry = !biome.water() && y >= probes.source.seaLevel();
             if (isDry) dry++; else water = Math.min(water, (int) Math.ceil(Math.sqrt((long) dx * dx + (long) dz * dz)));
             boolean farm = isDry && biome.agriculturalCandidate(); if (farm) agriculture++;
-            suitable[x * side + z] = farm; min = Math.min(min, y); max = Math.max(max, y);
+            // A biome boundary changes the crop hint, not the continuity of dry terrain.
+            suitable[x * side + z] = isDry; min = Math.min(min, y); max = Math.max(max, y);
         }
         int largest = 0; boolean[] visited = new boolean[size]; int[] queue = new int[size];
         for (int cell = 0; cell < size; cell++) if (suitable[cell] && !visited[cell]) {

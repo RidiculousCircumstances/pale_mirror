@@ -9,7 +9,7 @@ public final class ProtectionObligations {
     private static final ImmutableKeyedInputView<SubjectId,List<ProtectedTarget>> VIEW=new ImmutableKeyedInputView<>(SimulationCapacity.MAX_SETTLEMENTS);
     private static final List<Port> PORTS = List.of(new Town(), new Fields(), new Mines(), new Forests());
     public static List<ProtectedTarget> read(FrontierWorldState state, SubjectId home) {
-        var inputs=new ArrayList<Object>(List.of(state.siteUses(),state.structureConditions(),state.resourceSiteDescriptors()));
+        var inputs=new ArrayList<Object>(List.of(state.siteUses(),state.structureConditions(),state.resourceSiteDescriptors(),state.forest().treeDirectory()));
         state.extractionSites().depositsIn(home).forEach(deposit->inputs.add(deposit.site()));
         return VIEW.getPublished(state.bootstrap(),home,inputs,()->PORTS.stream().flatMap(port -> port.read(state, home).stream())
                 .sorted(Comparator.comparingInt(ProtectedTarget::importance).reversed()
@@ -51,12 +51,28 @@ public final class ProtectionObligations {
     private static final class Forests implements Port {
         public List<ProtectedTarget> read(FrontierWorldState state, SubjectId home) {
             return state.siteUses().held(home).stream().filter(area -> area.kind() == SiteUseState.Kind.FORESTRY)
-                    .map(area -> { var min=area.extent().min(); var max=area.extent().max(); int x=min.x()+(max.x()-min.x())/2;
-                        int z=min.z()+(max.z()-min.z())/2;
-                        // A forest is an annulus around its origin; the watch point belongs inside the patch, not in town.
-                        x += (max.x()-min.x())/3;
-                        return new ProtectedTarget(ProtectedTarget.Kind.FOREST_AREA, area.id(), home,
-                                new SurfaceAnchor(new BlockPosition(x, state.bootstrap().terrain().supportYAt(x,z), z)), 1); }).toList();
+                    .flatMap(area -> watchPoint(state,home,area).stream().map(point ->
+                            new ProtectedTarget(ProtectedTarget.Kind.FOREST_AREA,area.id(),home,point,1))).toList();
+        }
+        private static Optional<SurfaceAnchor> watchPoint(FrontierWorldState state,SubjectId home,SiteUseState.Area area) {
+            var min=area.extent().min();var max=area.extent().max();
+            int centreX=min.x()+(max.x()-min.x())/2,centreZ=min.z()+(max.z()-min.z())/2;
+            if(state.bootstrap().ruleset().forestry().source()
+                    ==io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Source.NATIVE_TREES) {
+                // A surveyed parcel may straddle unknown columns. Its title does not
+                // supply terrain there; protect a declared source with known support.
+                return io.farfrontier.palemirror.frontier.v3.model.forestry.ForestKnowledge.knownBy(state,home).stream()
+                        .filter(header -> area.extent().contains(header.origin())
+                                && state.siteUses().permits(header.operation(),home,header.origin()))
+                        .flatMap(header -> state.bootstrap().terrain().knownSupportYAt(header.origin().x(),header.origin().z()).stream()
+                                .mapToObj(y -> SurfaceAnchor.at(header.origin().x(),y,header.origin().z())))
+                        .min(Comparator.comparingLong((SurfaceAnchor point) -> Math.abs((long)point.x()-centreX)+Math.abs((long)point.z()-centreZ))
+                                .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z));
+            }
+            int x=centreX,z=centreZ;
+            // The authored forest is an annulus; keep its historical watch point inside that patch.
+            x += (max.x()-min.x())/3;
+            return Optional.of(SurfaceAnchor.at(x,state.bootstrap().terrain().supportYAt(x,z),z));
         }
     }
     private ProtectionObligations() { }

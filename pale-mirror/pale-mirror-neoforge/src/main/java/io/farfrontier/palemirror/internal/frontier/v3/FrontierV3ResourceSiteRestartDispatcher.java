@@ -62,14 +62,18 @@ final class FrontierV3ResourceSiteRestartDispatcher {
                 if (pending.isEmpty()) { RECOVERY_SITES.remove(runtime); RECOVERY_TURNS.remove(runtime); }
                 return;
             }
-            if (siteClaim == null && baseline(level, site)) {
+            var declaration=state.resourceSites().declarations().get(siteId);
+            if (awaitingCellInitialization(level, site, declaration, siteClaim)) {
                 // A fresh canonical field may already be mature (or have an active COLD
                 // harvest) before its first physical visit.  The restart classifier ran
                 // before the ordinary projector and used to mint a legacy stage/prefix
                 // claim for this exact neutral surface.  That claim can no longer carry
                 // paired HOT crop/hand work.  Leave the untouched surface to the same
                 // durable cell-initialization owner used by ordinary first ingress.
-                // A non-neutral or ambiguous surface still takes the restart path below.
+                // Surveyed acquisitions retain their exact original soils. The ordinary
+                // per-cell owner adopts that predecessor and checks native preimages;
+                // the legacy flat-plane baseline must not reject it first (e.g. over a cave).
+                // Other non-neutral or ambiguous surfaces still take the path below.
                 pending.remove(siteId);
                 if (pending.isEmpty()) { RECOVERY_SITES.remove(runtime); RECOVERY_TURNS.remove(runtime); }
                 return;
@@ -86,6 +90,12 @@ final class FrontierV3ResourceSiteRestartDispatcher {
             if (pending.isEmpty()) { RECOVERY_SITES.remove(runtime); RECOVERY_TURNS.remove(runtime); }
             return;
         }
+    }
+    static boolean awaitingCellInitialization(ServerLevel level, ResourceSite site,
+            io.farfrontier.palemirror.frontier.v3.model.ResourceSiteDeclaration declaration,
+            FrontierV3ResourceSiteLedger.SiteClaim claim) {
+        return claim == null && (declaration.land().kind()
+                == io.farfrontier.palemirror.frontier.v3.model.FieldLandOrigin.Kind.SURVEYED || baseline(level, site));
     }
     /** A deferred reconciliation retains its record, not exclusive ownership of every turn. */
     static Optional<SubjectId> nextRecoverySite(Set<SubjectId> pending, FrontierV3FairTurn<SubjectId> turns,

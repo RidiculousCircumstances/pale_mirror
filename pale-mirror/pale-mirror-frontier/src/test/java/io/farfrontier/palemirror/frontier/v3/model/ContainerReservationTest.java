@@ -170,11 +170,13 @@ class ContainerReservationTest {
 
     @Test
     void bakeryStockUsesAnotherSlotWithoutStealingActiveHarvestOutput() {
-        FrontierWorldState state = ResourceSiteHarvestProcessTest.coldHarvestAfterSteps(125L, 0).state();
+        // Establish the grain warehouse before the ordinary harvest reserves its output slot.
+        FrontierWorldState state = ResourceSiteHarvestProcessTest.coldHarvestAfterSteps(125L, 0, initial ->
+                mixedWarehouse(initial, FrontierWorldState.depotId(initial.bootstrap().settlements().getFirst().id()))).state();
         ResourceSiteHarvestJob harvest = (ResourceSiteHarvestJob) state.resourceSites()
                 .site(new SubjectId("site:1-wheat-field")).harvestJobs().values().stream().reduce(HarvestFixtureOwners::rejectMultiple).orElseThrow();
         SubjectId depot = harvest.outputSlot().containerId();
-        state = mixedWarehouse(state, depot);
+        assertEquals(FrontierWorldState.depotId(state.bootstrap().settlements().getFirst().id()), depot);
         SubjectId accountId = ReferenceContainerCustody.scopeId(depot);
         SubjectId wheat = new SubjectId("lot:bootstrap-1-wheat");
         SubjectId firstBread = new SubjectId("lot:reservation-first-bread");

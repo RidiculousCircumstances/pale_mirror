@@ -53,6 +53,43 @@ public final class FrontierV3ItemHandlerStorageGameTests {
         helper.succeed();
     }
     @GameTest(batch="pm-frontier-v3-container-socket",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=30)
+    public static void joinedRacksKeepTheirExactLeafOwnersAndMaterial(GameTestHelper helper) {
+        var at=helper.absolutePos(new BlockPos(1,1,1));var other=at.east();var level=helper.getLevel();
+        var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.parse("minecolonies:blockminecoloniesrack"));
+        helper.assertTrue(block!=Blocks.AIR,"the pinned rack implementation is required");
+        var original=block.defaultBlockState();
+        level.setBlock(at.below(),Blocks.STONE.defaultBlockState(),3);
+        level.setBlock(other.below(),Blocks.STONE.defaultBlockState(),3);
+        level.setBlock(at,original,3);
+        var firstEntity=level.getBlockEntity(at);
+        var first=FrontierV3FixedContainerProviders.candidate(firstEntity).orElseThrow().inventory();
+        first.setItem(0,new ItemStack(Items.COAL,13));
+        level.setBlock(other,original,3);
+        var secondEntity=level.getBlockEntity(other);
+        var second=FrontierV3FixedContainerProviders.candidate(secondEntity).orElseThrow().inventory();
+        second.setItem(0,new ItemStack(Items.WHEAT,7));
+        var firstState=level.getBlockState(at);var secondState=level.getBlockState(other);
+        helper.assertTrue(!firstState.equals(original) && !secondState.equals(original),"native placement and fill actually change the paired rack state");
+        for(var state:java.util.List.of(firstState,secondState))
+            helper.assertTrue(io.farfrontier.palemirror.frontier.v3.model.StructuralMaterialIdentity.matches(
+                    FrontierV3BlockStates.describe(original),FrontierV3BlockStates.describe(state)),"native joining and filling preserve installed material");
+        helper.assertTrue(first.getContainerSize()==27 && second.getContainerSize()==27
+                && first.getItem(0).is(Items.COAL) && first.getItem(0).getCount()==13
+                && second.getItem(0).is(Items.WHEAT) && second.getItem(0).getCount()==7,"joining preserves two independent stock addresses");
+        var player=helper.makeMockServerPlayerInLevel();
+        var menu=((net.minecraft.world.MenuProvider)firstEntity).createMenu(1,player.getInventory(),player);
+        var owners=new java.util.HashSet<Object>();
+        for(int index=0;index<54;index++) {
+            var slot=(SlotItemHandler)menu.getSlot(index);
+            var leaf=FrontierV3ItemHandlerStorage.leaf(slot.getItemHandler(),slot.getSlotIndex());
+            owners.add(FrontierV3ItemHandlerStorage.owner(leaf.handler()));
+        }
+        helper.assertTrue(owners.equals(java.util.Set.of(firstEntity,secondEntity)),"combined native menu maps every storage slot to the two exact leaf owners");
+        first.removeItem(0,3);
+        helper.assertTrue(first.getItem(0).getCount()==10 && second.getItem(0).getCount()==7,"one withdrawal cannot consume the neighbouring leaf");
+        helper.succeed();
+    }
+    @GameTest(batch="pm-frontier-v3-container-socket",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=30)
     public static void removedRackCannotRewriteItsBlockWhenItsOldInventoryChanges(GameTestHelper helper) {
         var at=helper.absolutePos(new BlockPos(1,1,1));var level=helper.getLevel();
         var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.parse("minecolonies:blockminecoloniesrack"));

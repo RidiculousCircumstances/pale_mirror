@@ -100,6 +100,11 @@ neoForge {
             sourceSet project(':pale-mirror-domain').sourceSets.main
             sourceSet project(':pale-mirror-frontier').sourceSets.main
         }
+        // This test run also selects the navigation test whose template namespace
+        // is pale_mirror_visuals. Reuse its explicit test-only resource owner.
+        pale_mirror_scene_test {
+            sourceSet project(':pale-mirror-neoforge').sourceSets.frontierV3SceneTemplate
+        }
     }
 }
 

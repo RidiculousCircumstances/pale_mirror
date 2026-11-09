@@ -19,7 +19,10 @@ final class ForestryProcessModule implements FrontierWorldProcessModule {
             java.util.stream.Stream.concat(TYPES.stream(), Set.of("frontier.actor_movement_started", "frontier.reference_mutation_closed", "kernel.schedule_created",
                     "kernel.schedule_rescheduled", "kernel.schedule_cancelled").stream()).collect(java.util.stream.Collectors.toUnmodifiableSet()), TYPES);
     @Override public List<ScheduledAction> initialSchedules(FrontierBootstrap bootstrap) {
-        return bootstrap.ruleset().forestry().patches().stream().map(patch -> patch.knownBy()).distinct().sorted()
+        var homes=bootstrap.ruleset().forestry().source()==io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules.Source.NATIVE_TREES
+                ? bootstrap.settlements().stream().map(Settlement::id)
+                : bootstrap.ruleset().forestry().patches().stream().map(patch -> patch.knownBy());
+        return homes.distinct().sorted()
                 .map(home -> ForestryContinuation.review(home, bootstrap.ruleset().forestry().reviewTicks())).toList();
     }
     @Override public CommandPlan planCommand(FrontierWorldState state, FrontierCommand command) {

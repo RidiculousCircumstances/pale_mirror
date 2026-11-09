@@ -626,7 +626,10 @@ final class FrontierDevelopmentScenarios {
      */
     static HiveMobilizationFixture hiveMobilizationFixture(WorldId worldId, long seed) {
         FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(worldId, seed));
-        Settlement settlement = state.bootstrap().settlements().getFirst();
+        return hiveMobilizationFixture(state, state.bootstrap().settlements().getFirst());
+    }
+
+    private static HiveMobilizationFixture hiveMobilizationFixture(FrontierWorldState state, Settlement settlement) {
         FrontierWorldState initial = state;
         Bioform scout = initial.bootstrap().hive().bioforms().stream().filter(Bioform::isScout)
                 .filter(value -> initial.hiveColony().bioformLifecycles().get(value.id()).phase().permitsAmbientBody())
@@ -659,7 +662,18 @@ final class FrontierDevelopmentScenarios {
      * fabricated.  The ordinary player must still load and observe the retained next edge.
      */
     static HiveMobilizationFixture hiveReturnFixture(WorldId worldId, long seed) {
-        HiveMobilizationFixture base = hiveMobilizationFixture(worldId, seed);
+        FrontierWorldState initial = FrontierWorldState.initial(FrontierBootstrapper.create(worldId, seed));
+        // The return carrier needs an admissible bounded march, not the first town
+        // in catalog order (which can lie beyond the retained ground search).
+        Settlement nearest = initial.bootstrap().settlements().stream().min(java.util.Comparator
+                .comparingLong((Settlement town) -> initial.bootstrap().hive().seedNests().stream()
+                        .mapToLong(nest -> {
+                            long dx = (long) town.anchor().x() - nest.anchor().x();
+                            long dz = (long) town.anchor().z() - nest.anchor().z();
+                            return dx * dx + dz * dz;
+                        }).min().orElseThrow())
+                .thenComparing(Settlement::id)).orElseThrow();
+        HiveMobilizationFixture base = hiveMobilizationFixture(initial, nearest);
         FrontierWorldState state = base.state(); SubjectId hive = state.bootstrap().hive().id();
         for (SubjectId member : base.memberIds()) {
             HiveMobilization current = state.hiveColony().mobilizations().get(base.mobilizationId());

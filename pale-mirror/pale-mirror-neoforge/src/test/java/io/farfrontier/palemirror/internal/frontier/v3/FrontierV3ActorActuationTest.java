@@ -174,7 +174,7 @@ class FrontierV3ActorActuationTest {
         var owner = state.humanPopulation().residents().get(actor).settlementId();
         var container = state.inventory().containers().values().stream()
                 .filter(value -> value.ownerId().equals(owner) && value.storage().isPresent()).findFirst().orElseThrow();
-        var point = new ServicePointId(ServicePointId.Kind.SETTLEMENT_DEPOT, owner, container.id());
+        var point = ServiceBoundaryComposition.declaration(state, container.id()).identity();
         var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(actor, actor, 0, 1,
                 java.util.List.of(state.actorLocations().get(actor).supportingSurface()), TraversalCapability.PEDESTRIAN,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);

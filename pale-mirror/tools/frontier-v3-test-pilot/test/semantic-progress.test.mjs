@@ -33,3 +33,12 @@ test('independent owner obligations on one resident cannot hide each others stal
   const duplicate = sample(21); duplicate.progressObligations[0].rule = duplicate.progressObligation.rule;
   assert.throws(() => recovery.observe(duplicate), /duplicate/);
 });
+test('manifest coordination remains pending under the shipment owners declared hold', () => {
+  const monitor = new SemanticProgressMonitor();
+  monitor.observe(value(10, { disposition: 'MANIFEST_COORDINATION' }));
+  monitor.observe(value(500, { disposition: 'MANIFEST_COORDINATION' }));
+  assert.equal(monitor.receipts()[0].verdict, 'PENDING');
+  monitor.observe(value(501, { disposition: 'ELIGIBLE' }));
+  assert.throws(() => monitor.observe(value(602)), /deadline violated/);
+  assert.throws(() => new SemanticProgressMonitor().observe(value(1, { disposition: 'UNKNOWN_HOLD' })), /invalid/);
+});

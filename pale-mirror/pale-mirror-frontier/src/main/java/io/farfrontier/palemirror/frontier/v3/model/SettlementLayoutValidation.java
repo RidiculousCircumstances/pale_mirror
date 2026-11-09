@@ -33,14 +33,10 @@ public final class SettlementLayoutValidation {
                 throw new IllegalArgumentException(
                         "building pad disagrees with declared terrain/world: " + building.id());
         }
-        var entranceSupports = plan.buildings().stream().flatMap(building ->
-                BuildingSpatialPlan.of(building).publicEntrances().stream()).flatMap(port -> port.ingressSurfaces().stream())
-                .map(SurfaceAnchor::support).collect(java.util.stream.Collectors.toSet());
-        for (var p : plan.layout().paving())
-            if (!world.contains(p) || p.y() != terrain.supportYAt(p.x(), p.z()) && !entranceSupports.contains(p))
-                throw new IllegalArgumentException(
-                        "paving must replace a surveyed ground surface: " + p);
         validate(plan);
+        var streets=plan.layout().paving();
+        var connected=new SettlementPavingGeometry(terrain,world,plan.buildings(),streets).component(streets.iterator().next());
+        if(connected.size()!=streets.size())throw new IllegalArgumentException("paving lacks bidirectional known physical connectivity");
     }
 
     public static void validate(SettlementLayoutPlanner.Result plan) {

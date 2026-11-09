@@ -97,7 +97,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId; import java.util.Has
         this(bootstrap, actorLocations, structureConditions, infection, inventory, productionJobs, serviceWorks, physicalIntents, physicalObservations, sceneLeases, hiveColony, structureDamage, physicalDeltas,
             ambientLeases, routeConstructions, routeMaintenances, routeTopology, strategicPlans, humanPopulation, companies, resourceSites, replicaCustody, deferredAftermath, fencedRecovery, diagnosticIncidents,
             actorMovements, actorExecutions, shipments, unitGroups, transportFleet, extractionSites, productionStations, navigationGeometry, forest,
-            io.farfrontier.palemirror.frontier.v3.model.land.GrayboxSiteUsePlan.initial(bootstrap, resourceSites, extractionSites));
+            io.farfrontier.palemirror.frontier.v3.model.land.InitialSiteUsePlan.initial(bootstrap, resourceSites, extractionSites));
     }
 
     /** Fresh/bootstrap construction without mutable forest history; hydration supplies it explicitly. */
@@ -612,6 +612,10 @@ public FrontierWorldState(FrontierBootstrap bootstrap, Map<SubjectId, ActorLocat
                 routeMaintenances, strategicPlans, resourceSites, productionJobs, sceneLeases, serviceWorks, activelyAmbientLeased);
         }
     public static FrontierWorldState initial(FrontierBootstrap bootstrap) { return FrontierWorldInitialState.create(bootstrap); }
+    /** Exact initial biological knowledge, without work or stock. */
+    public static FrontierWorldState initial(FrontierBootstrap bootstrap,io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState sources) {
+        return FrontierWorldInitialState.create(bootstrap,sources);
+    }
     /**
      * Planning and reduction may build unpublished immutable candidates. Their local
      * declarations are still checked at construction; the complete cross-world audit

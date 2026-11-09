@@ -255,6 +255,10 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
             if (Math.abs((long) from.x() - to.x()) + Math.abs((long) from.z() - to.z()) != 1
                     || !terrain.supportAvailable(from) || !terrain.supportAvailable(to)) return false;
             var view = transitCollisions.orElseThrow();
+            // Native columns can expose ground, branches and canopy at once. Reject
+            // impossible contact heights before surveying their full body volumes.
+            // Every actual centre/edge contact uses one of these same box tops.
+            if (!contactHeightsMayJoin(view,from,to)) return false;
             for (var origin : contacts(from)) for (var target : contacts(to))
                 if (NavigationBodyGeometry.traversable(view, profile, origin, target)) return true;
             for (var origin : contacts(from)) for (var target : contacts(to)) {
@@ -289,6 +293,15 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
                 if (targets[index] == 0) targets[index] = (byte) (clearVolume(targetX, targetZ, to.y() + 1) ? 2 : 1);
                 if (targets[index] == 2 && clearSweep(originX, originZ, targetX, targetZ, feet)) return true;
             }
+        }
+        return false;
+    }
+    private boolean contactHeightsMayJoin(NavigationCollisionView view,SurfaceAnchor from,SurfaceAnchor to) {
+        var origin=view.cell(from.support());var target=view.cell(to.support());
+        if(origin.isEmpty() || target.isEmpty() || !origin.orElseThrow().dry() || !target.orElseThrow().dry())return false;
+        for(var first:origin.orElseThrow().shape().boxes())for(var second:target.orElseThrow().shape().boxes()) {
+            double rise=(to.y()+second.maxY())-(from.y()+first.maxY());
+            if(rise<=profile.stepUpBlocks()+1e-7 && -rise<=profile.dropBlocks()+1e-7)return true;
         }
         return false;
     }

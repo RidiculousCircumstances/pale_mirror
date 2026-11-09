@@ -68,6 +68,8 @@ final class FrontierV3RestPlaceExecutor {
         var operation=FrontierV3MinecraftOperation.applyDeferred(level,FrontierV3MinecraftOperation.declaration(FrontierV3OperationReceipt.Protocol.REST_PLACE,actorId,before,participants),participants,
                 ()->permitted(level,runtime,use,actor),new FrontierV3NativeEffect(()->FrontierV3NativeEffect.Admission.READY,()->{
                     if(!permitted(level,runtime,use,actor))return FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT;
+                    if(!FrontierV3GoalNavigation.stop(actor,new FrontierV3ActorActuation(actuation,runtime::decodedState)))
+                        return FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT;
                     return changePose(level,actor,head,foot,action,actuation,use.revision());
                 }),()->witness(actor,actuation,use.revision()));
         if(operation.pending())return;
@@ -87,7 +89,7 @@ final class FrontierV3RestPlaceExecutor {
             var bed=level.getBlockState(head);
             if(action==RestUse.Action.ENTER&&bed.hasProperty(BedBlock.OCCUPIED)&&bed.getValue(BedBlock.OCCUPIED)&&!actor.getSleepingPos().equals(Optional.of(head)))return FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT;
         }
-        actor.getNavigation().stop();if(action==RestUse.Action.EXIT){if(actor.isSleeping())actor.stopSleeping();}else actor.startSleeping(head);
+        if(action==RestUse.Action.EXIT){if(actor.isSleeping())actor.stopSleeping();}else actor.startSleeping(head);
         var marker=new CompoundTag();marker.putLong("revision",revision);marker.putString("owner",actuation.execution().activityOwnerId().value());marker.putLong("generation",actuation.execution().generation());
             marker.putLong("physicalEpoch",actuation.body().physicalEpoch());actor.getPersistentData().put(MARKER,marker);
         return FrontierV3NativeEffect.Outcome.APPLIED;

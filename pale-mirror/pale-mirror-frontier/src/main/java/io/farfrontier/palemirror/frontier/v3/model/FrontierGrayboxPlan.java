@@ -564,6 +564,14 @@ public final class FrontierGrayboxPlan {
             if (SettlementLocalCirculation.surfaceCells(settlement).contains(position)) {
                 return new GrayboxCell(position, target(PhysicalDeltaSemanticTargetKind.SETTLEMENT_INFRASTRUCTURE, owner), GrayboxMaterial.ROUTE, GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE);
             }
+            if (InitialPavingPreparation.clearance(bootstrap.terrain(),settlement).contains(position)) {
+                // Fabric replaces source vegetation before infrastructure AIR is composed.
+                // A semantic query must preserve the same exact owner as that composition.
+                for(var home:bootstrap.settlements())for(var building:home.structures())
+                    if(intactStructureCell(bootstrap.terrain(),building,position)!=null)return null;
+                return new GrayboxCell(position,target(PhysicalDeltaSemanticTargetKind.SETTLEMENT_INFRASTRUCTURE,owner),
+                        InitialPavingPreparation.AIR,GrayboxSemanticPart.FOUNDATION);
+            }
         }
         if (FrontierRouteNetwork.OWNER.equals(owner)) {
             if (FrontierRouteNetwork.isSurfaceCell(bootstrap, topology, position)) {
@@ -608,15 +616,20 @@ public final class FrontierGrayboxPlan {
 
     private static void addStructure(Map<BlockPosition, GrayboxCell> cells, TerrainSurfacePlan terrain, SettlementStructure structure, StructureCondition condition) {
         if (structure.definition().representation() == io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.Representation.AUTHORED) {
-            cells.putAll(io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSitePlan.compile(terrain, structure).preparation());
+            var owned = new LinkedHashMap<>(io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSitePlan.compile(terrain, structure).preparation());
             for (var footing : SettlementStructureFootprint.foundationFill(terrain, structure))
-                add(cells, footing, PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE, structure.id(), SettlementStructureFootprint.foundationMaterial(), GrayboxSemanticPart.FOUNDATION);
+                owned.put(footing, new GrayboxCell(footing, target(PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE, structure.id()),
+                        SettlementStructureFootprint.foundationMaterial(), GrayboxSemanticPart.FOUNDATION));
             io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(structure).blocks().forEach((position, cell) -> {
-                var prior = cells.get(position);
+                var prior = owned.get(position);
                 if (prior != null && !prior.equals(cell) && (!prior.semanticTarget().equals(cell.semanticTarget()) || prior.semanticPart() != GrayboxSemanticPart.FOUNDATION))
                     throw new IllegalArgumentException("authored structure overlaps another owner at " + position);
-                cells.put(position, cell);
+                owned.put(position, cell);
             });
+            // Compose this owner's earthwork/footings/fabric before testing inter-owner overlap.
+            // Bulk preparation must never overwrite a previously admitted neighbouring structure.
+            for (var cell : owned.values()) add(cells, cell.position(), PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE,
+                    structure.id(), cell.material(), cell.semanticPart());
             return;
         }
         visitStructureCells(terrain, structure, condition, (position, part) -> {
@@ -813,6 +826,16 @@ public final class FrontierGrayboxPlan {
                 if (existing != null && !existing.material().emptySpace()) continue;
                 if (existing != null) cells.remove(position);
                 add(cells, position, PhysicalDeltaSemanticTargetKind.SETTLEMENT_INFRASTRUCTURE, settlement.id(), GrayboxMaterial.ROUTE, GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE);
+            }
+            for(var position:InitialPavingPreparation.clearance(bootstrap.terrain(),settlement)) {
+                var existing=cells.get(position);
+                // An entrance's explicit air retains its building owner, just like its sill.
+                if(existing!=null) {
+                    // Authored fabric already replaces this source cell; keep its exact owner.
+                    continue;
+                }
+                add(cells,position,PhysicalDeltaSemanticTargetKind.SETTLEMENT_INFRASTRUCTURE,settlement.id(),
+                        InitialPavingPreparation.AIR,GrayboxSemanticPart.FOUNDATION);
             }
         }
     }

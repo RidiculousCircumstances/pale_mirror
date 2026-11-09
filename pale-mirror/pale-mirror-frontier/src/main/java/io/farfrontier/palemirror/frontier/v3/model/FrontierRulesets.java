@@ -70,6 +70,7 @@ public final class FrontierRulesets {
     private static final FrontierRuleset LIVING_RESIDENTS = livingResidents(CLINICAL_CARE, false);
     private static final FrontierRuleset LEISURE_SEATS = livingResidents(CLINICAL_CARE, true);
     private static final FrontierRuleset FURNISHED_RESTAURANT = furnishedRestaurant(LEISURE_SEATS);
+    private static final FrontierRuleset NATURAL_WORLD = io.farfrontier.palemirror.frontier.v3.worldgen.NaturalWorldProfile.create(FURNISHED_RESTAURANT);
     private static final FrontierRuleset SIMULATION_SCALE = GrayboxSimulationProfiles.scale(DEMAND_DRIVEN_WOOD_GRAYBOX);
     private static final FrontierRuleset SIMULATION_SCALE_FIFTY = GrayboxSimulationProfiles.scaleFifty(DEMAND_DRIVEN_WOOD_GRAYBOX);
     /** New-world startup references match current recipes; historical profiles stay immutable. */
@@ -123,6 +124,7 @@ public final class FrontierRulesets {
      */
     private static final FrontierRuleset LEGACY_PRE_RULESET_R79 = ruleset("frontier-v3-legacy-pre-ruleset-r79", 3, 200L, 100L, 200L);
     private static final Map<String, FrontierRuleset> INSTALLED = Map.ofEntries(
+            Map.entry(NATURAL_WORLD.id(), NATURAL_WORLD),
             Map.entry(TEXTILES_TERRAIN.id(), TEXTILES_TERRAIN),
             Map.entry(RANGED_GUARDS.id(), RANGED_GUARDS),
             Map.entry(CLINICAL_CARE.id(), CLINICAL_CARE),

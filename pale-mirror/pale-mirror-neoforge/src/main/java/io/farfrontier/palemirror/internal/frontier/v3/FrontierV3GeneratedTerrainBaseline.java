@@ -14,7 +14,8 @@ final class FrontierV3GeneratedTerrainBaseline {
         if (declared.isPresent() && !declared.equals(generated))
             throw new IllegalStateException("declared agricultural terrain disagrees with the native generator; install the matching companion-pack graybox datapack before world creation");
     }
-    static void require(ServerLevel level, FrontierBootstrap bootstrap) {
+    static void require(ServerLevel level, FrontierBootstrap bootstrap) { FrontierV3WorldGenesis.validate(level,bootstrap); }
+    static void requireAuthored(ServerLevel level, FrontierBootstrap bootstrap) {
         var generator = level.getChunkSource().getGenerator();
         requireAgriculture(bootstrap.ruleset().fields().agriculture(),
                 generator instanceof AgriculturalFlatGenerator agricultural ? java.util.Optional.of(agricultural.agriculture()) : java.util.Optional.empty());

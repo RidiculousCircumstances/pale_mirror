@@ -30,6 +30,7 @@ public final class FrontierBootstrapper {
 
     public static FrontierBootstrap restoreLayouts(WorldId worldId,long seed,FrontierRuleset ruleset,TerrainSurfacePlan terrain,
             java.util.Map<SubjectId,SettlementLayoutPlanner.Result> layouts) {
+        if(terrain.preparation()!=ruleset.genesis().sitePreparation())throw new IllegalArgumentException("retained terrain lost its site preparation declaration");
         if(layouts.size()!=ruleset.worldLayout().settlements().size())throw new IllegalArgumentException("incomplete retained settlement layout manifest");
         return create(worldId,seed,ruleset,terrain,java.util.Optional.of(java.util.Map.copyOf(layouts)));
     }
@@ -37,15 +38,21 @@ public final class FrontierBootstrapper {
             java.util.Optional<java.util.Map<SubjectId,SettlementLayoutPlanner.Result>> layouts) {
         java.util.Objects.requireNonNull(ruleset, "ruleset");
         java.util.Objects.requireNonNull(terrain, "terrain surface plan");
+        terrain.surveyedTerrain().ifPresent(survey->survey.requireWorld(worldId,seed));
+        ruleset.genesis().natural().ifPresent(preparation->{
+            if(preparation.seed()!=seed || terrain.surveyedTerrain().isEmpty())
+                throw new IllegalArgumentException("natural genesis requires its exact seed and owned three-dimensional survey");
+        });
+        var admittedTerrain=terrain.withPreparation(ruleset.genesis().sitePreparation());
         List<Settlement> settlements = new ArrayList<>(ruleset.worldLayout().settlements().size());
         for (int index = 0; index < ruleset.worldLayout().settlements().size(); index++) {
             var id=new SubjectId("settlement:"+(index+1));
-            settlements.add(settlement(seed,index,ruleset,terrain,layouts.map(values->java.util.Objects.requireNonNull(values.get(id),"missing retained settlement layout"))));
+            settlements.add(settlement(seed,index,ruleset,admittedTerrain,layouts.map(values->java.util.Objects.requireNonNull(values.get(id),"missing retained settlement layout"))));
         }
         SubjectId hiveId = new SubjectId("hive:frontier");
         List<HiveNest> provisionalNests = List.of(
-                new HiveNest(new SubjectId("nest:seed-west"), hiveId, new BlockPosition(-420, 0, 420)),
-                new HiveNest(new SubjectId("nest:seed-east"), hiveId, new BlockPosition(420, 0, 420)));
+                new HiveNest(new SubjectId("nest:seed-west"), hiveId, ruleset.genesis().hiveAnchors().get(0)),
+                new HiveNest(new SubjectId("nest:seed-east"), hiveId, ruleset.genesis().hiveAnchors().get(1)));
         List<HiveOrgan> provisionalOrgans = new ArrayList<>();
         for (HiveNest nest : provisionalNests) {
             String suffix = nest.id().value().substring("nest:seed-".length());
@@ -68,7 +75,7 @@ public final class FrontierBootstrapper {
         List<HiveOrgan> organs = new ArrayList<>(provisionalOrgans.size());
         for (HiveNest provisional : provisionalNests) {
             List<HiveOrgan> nestOrgans = provisionalOrgans.stream().filter(organ -> organ.nestId().equals(provisional.id())).toList();
-            int deckY = HiveOrganSupportPlan.nestDeckY(terrain, nestOrgans);
+            int deckY = HiveOrganSupportPlan.nestDeckY(admittedTerrain, nestOrgans);
             nests.add(new HiveNest(provisional.id(), hiveId, provisional.anchor().offset(0, deckY, 0)));
             nestOrgans.forEach(organ -> organs.add(new HiveOrgan(organ.id(), organ.hiveId(), organ.nestId(), organ.kind(),
                     organ.anchor().offset(0, deckY, 0), organ.containerId())));
@@ -76,13 +83,13 @@ public final class FrontierBootstrapper {
         List<Bioform> bioforms = new ArrayList<>();
         for (int nestIndex = 0; nestIndex < nests.size(); nestIndex++) {
             HiveNest nest = nests.get(nestIndex);
-            List<BlockPosition> placements = FrontierHiveActorSlots.slots(ruleset.worldLayout().bounds(), terrain, nest, organs, 24);
+            List<BlockPosition> placements = FrontierHiveActorSlots.slots(ruleset.worldLayout().bounds(), admittedTerrain, nest, organs, 24);
             for (int ordinal = 0; ordinal < 24; ordinal++) {
                 bioforms.add(new Bioform(new SubjectId("bioform:" + (nestIndex == 0 ? "west-" : "east-") + ordinal), hiveId,
                         nest.id(), chassis(ordinal), mutations(ordinal), assignment(ordinal), placements.get(ordinal)));
             }
         }
-        return new FrontierBootstrap(worldId, seed, ruleset.worldLayout().bounds(), settlements, new Hive(hiveId, nests, organs, bioforms), ruleset, terrain);
+        return new FrontierBootstrap(worldId, seed, ruleset.worldLayout().bounds(), settlements, new Hive(hiveId, nests, organs, bioforms), ruleset, admittedTerrain);
     }
 
     private static BioformChassis chassis(int ordinal) {
@@ -111,14 +118,19 @@ public final class FrontierBootstrapper {
         };
     }
 
-    private static Settlement settlement(long seed, int index, FrontierRuleset ruleset, TerrainSurfacePlan terrain, java.util.Optional<SettlementLayoutPlanner.Result> retained) {
-        SubjectId settlementId = new SubjectId("settlement:" + (index + 1));
-        BlockPosition horizontalAnchor = ruleset.worldLayout().settlements().get(index);
-        int residents = 20 + KeyedRandom.nextInt(new DecisionKey(seed, "bootstrap", settlementId, "resident-count", 0L), 21);
+    /** Production content program shared by native site preflight and actual fresh-world admission. */
+    public record SettlementProgram(SubjectId settlementId,int residents,List<SettlementLayoutPlanner.Request> requests) {
+        public SettlementProgram {
+            Objects.requireNonNull(settlementId);requests=List.copyOf(requests);
+            if(residents<1 || requests.isEmpty())throw new IllegalArgumentException("incomplete settlement content program");
+        }
+    }
+    public static SettlementProgram settlementProgram(long seed,int index,FrontierRuleset ruleset,
+            io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingStyleId style) {
+        if(index<0 || index>=ruleset.worldLayout().settlements().size())throw new IllegalArgumentException("absent settlement declaration");
+        SubjectId settlementId=new SubjectId("settlement:"+(index+1));
+        int residents=20+KeyedRandom.nextInt(new DecisionKey(seed,"bootstrap",settlementId,"resident-count",0L),21);
         var content=io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingCatalog.standard();
-        var style=retained.map(value -> value.layout().style())
-                .orElseGet(() -> ruleset.worldLayout().settlementStyles().getOrDefault(
-                        settlementId, SettlementLayoutRules.standard().styleFor(settlementId)));
         var requests=new ArrayList<SettlementLayoutPlanner.Request>();
         for(var kind:StructureKind.values()) {
             if(kind==StructureKind.HOUSING)continue;
@@ -138,11 +150,27 @@ public final class FrontierBootstrapper {
             if(beds==0)throw new IllegalArgumentException("housing template has no declared beds");
             requests.add(new SettlementLayoutPlanner.Request(new SubjectId("structure:"+(index+1)+"-housing-"+(++house)),StructureKind.HOUSING,selected));capacity+=beds;
         }
+        return new SettlementProgram(settlementId,residents,requests);
+    }
+
+    /** Same layout and resident-ingress admission as fresh bootstrap, without committing a world. */
+    public static Settlement settlement(long seed,int index,FrontierRuleset ruleset,TerrainSurfacePlan terrain) {
+        return settlement(seed,index,ruleset,terrain.withPreparation(ruleset.genesis().sitePreparation()),java.util.Optional.empty());
+    }
+
+    private static Settlement settlement(long seed, int index, FrontierRuleset ruleset, TerrainSurfacePlan terrain, java.util.Optional<SettlementLayoutPlanner.Result> retained) {
+        SubjectId settlementId = new SubjectId("settlement:" + (index + 1));
+        BlockPosition horizontalAnchor = ruleset.worldLayout().settlements().get(index);
+        int residents = 20 + KeyedRandom.nextInt(new DecisionKey(seed, "bootstrap", settlementId, "resident-count", 0L), 21);
+        var style=retained.map(value -> value.layout().style())
+                .orElseGet(() -> ruleset.worldLayout().settlementStyles().getOrDefault(
+                        settlementId, SettlementLayoutRules.standard().styleFor(settlementId)));
+        var requests=settlementProgram(seed,index,ruleset,style).requests();
         var anchor=new BlockPosition(horizontalAnchor.x(),terrain.supportYAt(horizontalAnchor.x(),horizontalAnchor.z()),horizontalAnchor.z());
-        var planned=retained.orElseGet(()->SettlementLayoutPlanner.plan(seed,settlementId,style,anchor,terrain,ruleset.worldLayout().bounds(),requests));
+        var planned=retained.orElseGet(()->SettlementLayoutPlanner.plan(seed,settlementId,style,anchor,terrain,ruleset.worldLayout().bounds(),requests,ruleset.genesis().streetExtent()));
         SettlementLayoutValidation.validate(planned,terrain,ruleset.worldLayout().bounds());
         if(!planned.layout().settlementId().equals(settlementId))throw new IllegalArgumentException("retained layout belongs to another settlement");
-        capacity=planned.buildings().stream().filter(b->b.kind()==StructureKind.HOUSING).mapToInt(b->b.definition().beds().size()).sum();
+        int capacity=planned.buildings().stream().filter(b->b.kind()==StructureKind.HOUSING).mapToInt(b->b.definition().beds().size()).sum();
         if(capacity<residents)throw new IllegalArgumentException("retained layout lacks resident bed capacity");
         var structures=planned.buildings();
         var placements=SettlementResidentIngressPlan.compile(ruleset.worldLayout().bounds(),terrain,settlementId,anchor,structures,

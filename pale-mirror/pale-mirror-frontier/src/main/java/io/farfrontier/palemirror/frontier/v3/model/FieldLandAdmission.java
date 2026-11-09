@@ -23,6 +23,7 @@ final class FieldLandAdmission {
         int count = (int) sites.declarations().values().stream().filter(d -> d.settlementId().equals(home)).count();
         ResourceSite attach = null;
         for (var field : fields) {
+            if(!field.facilityId().equals(survey.facilityId()))continue;
             var lifecycle = sites.site(field.id());
             if (!lifecycle.harvestJobs().isEmpty() || lifecycle.preparationWork().isPresent() || sites.hasPendingWorldChange(field.id())
                     || !sites.cycle(field.id()).pendingPlayerBreaks().isEmpty()
@@ -44,7 +45,7 @@ final class FieldLandAdmission {
         if (attach != null) {
             siteId = attach.id(); sites = sites.extend(siteId, old.extend(addedCells, nextId, soil), soil);
         } else {
-            var facility = fields.getFirst().facilityId();
+            var facility = survey.facilityId();
             int sequence = 1;
             do { siteId = new SubjectId("site:cultivation-" + home.value().replace(':', '-') + "-" + sequence++); }
             while (sites.declarations().containsKey(siteId));

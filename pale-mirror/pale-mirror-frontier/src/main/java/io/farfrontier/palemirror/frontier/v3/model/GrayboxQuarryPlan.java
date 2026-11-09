@@ -30,6 +30,8 @@ public final class GrayboxQuarryPlan {
     public static Installation compile(FrontierBootstrap bootstrap) {
         ExtractionRules rules = bootstrap.ruleset().extraction();
         if (!rules.enabled()) return new Installation(ExtractionSiteState.empty(), Map.of());
+        var producers=producerSettlements(bootstrap);
+        if(producers.isEmpty())return new Installation(ExtractionSiteState.empty(),Map.of());
         Set<BlockPosition> occupied = new HashSet<>();
         for (var settlement : bootstrap.settlements()) {
             occupied.addAll(FrontierSettlementActorSlots.intactStructureOccupancy(bootstrap.terrain(), settlement.structures()));
@@ -48,7 +50,7 @@ public final class GrayboxQuarryPlan {
         Map<SubjectId, MineralDeposit> minerals = new LinkedHashMap<>();
         Map<SubjectId, Map<SubjectId, Long>> surveys = new LinkedHashMap<>();
         int producerIndex = 0;
-        for (Settlement home : producerSettlements(bootstrap)) {
+        for (Settlement home : producers) {
             var local = new HashSet<BlockPosition>(FrontierSettlementActorSlots.intactStructureOccupancy(bootstrap.terrain(), home.structures()));
             home.residents().forEach(resident -> local.add(resident.home()));
             FrontierResourceSitePlan.compile(bootstrap).values().stream().filter(site -> site.settlementId().equals(home.id()))

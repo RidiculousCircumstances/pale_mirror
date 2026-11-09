@@ -438,19 +438,24 @@ class ConsolidatedGoodsTradeTest {
         return state;
     }
     private static FrontierWorldState replaceWarehouse(FrontierWorldState state, SubjectId home) {
-        // This history declares one mixed loading site. Close the independent
-        // kitchen offer so bread and stone address that same replacement receiver.
-        var pantry = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), home);
-        var pantryPolicy = state.inventory().containers().get(pantry).storage().orElseThrow();
-        state = new ResourceStoragePolicyChanged(pantry, pantryPolicy, new ResourceStoragePolicy(
-                pantryPolicy.endpoint(), pantryPolicy.filter().excluding(state.bootstrap().ruleset().residentLife().foods().foods().keySet()),
-                pantryPolicy.priority(), pantryPolicy.role())).apply(state, home);
+        // This history declares one mixed loading site. Every independent
+        // kitchen receiver must be closed to food, including the empty authored
+        // cabinets; closing only the initial pantry leaves another preferred offer.
         var old = FrontierWorldState.depotId(home);
+        var alternatives = ResourceStorageSelection.declaredContainers(state.inventory(), home,
+                Set.of(ResourceStorageRole.WAREHOUSE));
+        for (var container : alternatives) {
+            if (container.equals(old)) continue;
+            var policy = state.inventory().containers().get(container).storage().orElseThrow();
+            state = new ResourceStoragePolicyChanged(container, policy, new ResourceStoragePolicy(
+                    policy.endpoint(), policy.filter().excluding(state.bootstrap().ruleset().residentLife().foods().foods().keySet()),
+                    policy.priority(), policy.role())).apply(state, home);
+        }
         var original = GoodsParticipantStorage.endpoint(state, old);
         var id = new SubjectId("container:trade-replacement-" + home.value().replace(':', '-'));
         var station = original.station();
         var endpoint = new ShipmentEndpoint.Storage(home, id, station,
-                java.util.Optional.of(((ShipmentEndpoint.Depot) original).facilityId()),
+                ShipmentEndpointComposition.supportingFacility(state, original).map(SettlementStructure::id),
                 ShipmentEndpointComposition.exteriorApproach(state, original));
         var record = ContainerRecord.storage(id, home, 27, io.farfrontier.palemirror.frontier.v3.model.StorageBlockKind.CHEST, new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
         var socket = state.inventory().surfaces().get(old).position();

@@ -9,6 +9,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FrontierV3TestPilotScenarioTest {
+    @Test void naturalTownCarrierAdmitsPublishedOverviewAnchorsAndRejectsUnknownFields() throws java.io.IOException {
+        var source=java.nio.file.Files.readString(java.nio.file.Path.of("..","tools","frontier-v3-test-pilot",
+                "scenarios","live-natural-world-layout.json"));
+        assertEquals(47,FrontierV3TestPilotScenario.parse(source).actionCount());
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(source.replace("layout.overviewView","layout.unpublishedView")));
+    }
     @Test void crossbowCarriersAgreeWithTheNativeReadOnlyDiagnosticSelectorSchema() throws java.io.IOException {
         for(var name:java.util.List.of("live-crossbow-equipment-supply","live-crossbow-support-fire")){
             var declaration=java.nio.file.Files.readString(java.nio.file.Path.of("..","tools","frontier-v3-test-pilot","scenarios",name+".json"));

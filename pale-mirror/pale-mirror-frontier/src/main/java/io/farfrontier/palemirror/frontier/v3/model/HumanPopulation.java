@@ -233,9 +233,16 @@ provisions, nutrition, medicalOperations, schedules, meals, mealResourceObligati
                 || expected.phase() != ResidentMeal.Phase.MOVE && expected.phase() != ResidentMeal.Phase.TAKE
                 || expected.pendingPhysicalStep().isPresent())
             throw new IllegalArgumentException("meal source loss cannot discard an in-flight or consumed hand");
+        var remainingSeats=seats;
+        if(expected.destination() instanceof MealDestination.Seat destination) {
+            var use=seats.uses().get(expected.residentId());
+            if(use==null || !use.execution().equals(expected.executionId()) || !use.place().id().equals(destination.id()))
+                throw new IllegalArgumentException("meal source loss has no exact seat reservation");
+            remainingSeats=seats.without(expected.residentId()); // Shared owner refuses an occupied or unsettled body.
+        }
         Map<SubjectId, ResidentMeal> next = ImmutableLookupMap.withoutEntry(meals, expected.residentId());
         return new HumanPopulation(households, residents, birthJobs, health, quarantines, migrations,
-                provisions, nutrition, medicalOperations, schedules, next, mealResourceObligations, clinical, restPlaces, seats);
+                provisions, nutrition, medicalOperations, schedules, next, mealResourceObligations, clinical, restPlaces, remainingSeats);
     }
     /** Fatality retires activity, but never its possibly applied effect or carried portion. */
     public HumanPopulation retainMealResources(ResidentMeal expected, ResidentMealResourceObligation obligation) {

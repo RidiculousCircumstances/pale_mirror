@@ -17,6 +17,29 @@ class NaturalTerrainSearchTest {
     }
     private static final Biome LAND = new Biome("test:plain", false, true);
     private static Policy policy(int heightBudget) { return new Policy(512,128,32,16,12,4,2,60,20,4096,heightBudget,4,128); }
+    @Test void broaderDefaultCoverageStillFitsTheSameFiniteProbeBudgets() {
+        var policy=Policy.initialSlice();
+        long side=2L*(policy.patchRadius()/policy.patchStep())+1;
+        assertTrue(policy.heightCandidates()*9L+policy.refinedCandidates()*side*side<=policy.heightBudget());
+        assertTrue(policy.heightCandidates()<=128);assertEquals(60,policy.minimumConnectedPercent());
+    }
+    @Test void dryAgriculturalButFragmentedTerrainIsNotASuitableTownCandidate() {
+        var source=new Source() {
+            public Biome biome(int x,int z){return new Biome("test:plain",false,true);}
+            public int firstAir(int x,int z){return 64+8*Math.floorMod(Math.floorDiv(x,16)+Math.floorDiv(z,16),2);}
+            public int seaLevel(){return 63;}
+        };
+        var loose=policy(4096);
+        var strict=new Policy(loose.radius(),loose.coarseStep(),loose.patchRadius(),loose.patchStep(),loose.heightCandidates(),
+                loose.refinedCandidates(),loose.maximumStepRise(),loose.minimumDryPercent(),loose.minimumAgriculturalPercent(),
+                loose.biomeBudget(),loose.heightBudget(),loose.results(),loose.separation(),90);
+        assertFalse(NaturalTerrainSearch.search(new Point(0,0),loose,source,()->false).candidates().isEmpty());
+        var result=NaturalTerrainSearch.search(new Point(0,0),strict,source,()->false);
+        assertEquals(Completion.COMPLETE,result.completion());assertTrue(result.candidates().isEmpty());
+        assertFalse(result.assessments().isEmpty());
+        assertTrue(result.assessments().stream().allMatch(a->a.rejections().contains(Rejection.FRAGMENTED_GENTLE_LAND)));
+        assertTrue(result.heightProbes()<=strict.heightBudget());
+    }
     @Test void repeatableBoundedSearchCoversTheWindowWithoutChunkAccess() {
         var count = new AtomicInteger();
         var terrain = source((x,z) -> LAND, (x,z) -> { count.incrementAndGet(); return 64; });
@@ -32,6 +55,16 @@ class NaturalTerrainSearchTest {
         var water = source((x,z)->new Biome("test:ocean",true,false),(x,z)->{throw new AssertionError("must not probe");});
         var r=search(new Point(0,0),policy(1000),water,()->false);
         assertTrue(r.candidates().isEmpty()); assertEquals(0,r.heightProbes()); assertEquals(81,r.biomeProbes());
+    }
+    @Test void adjoiningDryForestDoesNotFragmentOtherwiseConnectedAgriculturalTerrain() {
+        var mixed=source((x,z)->Math.floorMod(Math.floorDiv(x,16),2)==0?LAND:new Biome("test:forest",false,false),(x,z)->64);
+        var loose=policy(1000);
+        var strict=new Policy(loose.radius(),loose.coarseStep(),loose.patchRadius(),loose.patchStep(),loose.heightCandidates(),
+                loose.refinedCandidates(),loose.maximumStepRise(),loose.minimumDryPercent(),loose.minimumAgriculturalPercent(),
+                loose.biomeBudget(),loose.heightBudget(),loose.results(),loose.separation(),90);
+        var result=search(new Point(0,0),strict,mixed,()->false);
+        assertEquals(Completion.COMPLETE,result.completion());assertFalse(result.candidates().isEmpty());
+        assertTrue(result.candidates().stream().allMatch(c->c.connectedPercent()==100 && c.agriculturalPercent()==60));
     }
     @Test void exhaustingBudgetIsExplicitAndDoesNotPublishAnIncompletePatch() {
         var calls=new AtomicInteger(); var terrain=source((x,z)->LAND,(x,z)->{calls.incrementAndGet();return 64;});

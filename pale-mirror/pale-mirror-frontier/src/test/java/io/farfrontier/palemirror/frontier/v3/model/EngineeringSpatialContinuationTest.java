@@ -235,6 +235,24 @@ class EngineeringSpatialContinuationTest {
         }
     }
 
+    @Test void aChangedCrewEnvelopeCannotReuseTheDepotsSmallerBodyClearance() {
+        var state = journey(false, EngineeringJourneyPurpose.MUSTER_DEPOT);
+        var owner = owner(state, false);
+        var member = owner.assembly().orElseThrow().members().entrySet().iterator().next();
+        var destination = new SurfaceAnchor(member.getValue().corridor().getLast());
+        assertTrue(EngineeringJourneyKnowledge.view(state, owner).clearStation(destination));
+        var actor = state.actorLocations().get(member.getKey());
+        var before = actor.navigationProfile();
+        var taller = new UnitNavigationProfile(before.widthMicros(), 8_000_000,
+                before.stepUpBlocks(), before.dropBlocks(), before.capabilities(), before.operatesPassages());
+        var actors = new LinkedHashMap<>(state.actorLocations());
+        actors.put(member.getKey(), new ActorLocation(actor.body(), actor.condition(), actor.kind(), taller));
+        var changed = state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(actors));
+
+        assertFalse(EngineeringJourneyKnowledge.view(changed, owner).clearStation(destination),
+                "the actual crew envelope must still fit below the depot ceiling");
+    }
+
     @Test void pendingUnknownSafetyAndNoPathNeverAwardTheWaitingMemberProgress() throws Exception {
         for (boolean repair : List.of(false, true)) {
             var state = waiting(repair); var owner = owner(state, repair);

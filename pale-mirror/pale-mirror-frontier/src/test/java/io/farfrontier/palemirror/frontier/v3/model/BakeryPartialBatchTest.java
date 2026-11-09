@@ -15,21 +15,12 @@ class BakeryPartialBatchTest {
     void independentFilteredWarehousesCompleteTheSameStationJobWithoutTheOriginalDepot(boolean replaceOutput) {
         var state = fixture(24); var home = state.bootstrap().settlements().getFirst();
         var depot = FrontierWorldState.depotId(home.id()); var original = state.inventory().containers().get(depot).storage().orElseThrow();
-        var station = original.endpoint().station(); var source = new SubjectId("container:bakery-grain-store");
-        var depotPort = SettlementServiceAccessPoints.depotPort(state, home.id());
-        var destination = new SubjectId("container:bakery-bread-store");
-        for (var id : List.of(source, destination)) {
-            var horizontal = id.equals(source) ? station : depotPort.facing().step(station, 6);
-            var point = id.equals(source) ? station : home.layout().paving().stream()
-                    .map(SurfaceAnchor::new).filter(candidate -> Math.abs(candidate.x() - station.x())
-                            + Math.abs(candidate.z() - station.z()) >= 6)
-                    .min(Comparator.comparingInt(candidate -> Math.abs(candidate.x() - horizontal.x())
-                            + Math.abs(candidate.z() - horizontal.z()))).orElseThrow();
-            var endpoint = new ShipmentEndpoint.Storage(home.id(), id, point, Optional.empty(), point);
-            var policy = new ResourceStoragePolicy(endpoint, new ResourceStorageFilter(false,
-                    Set.of(id.equals(source) ? "minecraft:wheat" : "minecraft:bread"), Map.of()), 101, ResourceStorageRole.WAREHOUSE);
-            state = new ResourceStorageDeclared(ContainerRecord.storage(id, home.id(), 27, io.farfrontier.palemirror.frontier.v3.model.StorageBlockKind.CHEST, policy), point.support().offset(1, 1, 0)).apply(state, home.id());
-        }
+        // Reconfigure distinct real inventory ports; the depot's old offset is
+        // already occupied by imported fabric and cannot host another chest.
+        var source = emptyStore(state, home.id(), Set.of(depot));
+        state = filteredStore(state, source, "minecraft:wheat", 101);
+        var destination = emptyStore(state, home.id(), Set.of(depot, source));
+        state = filteredStore(state, destination, "minecraft:bread", 101);
         var resources = state.inventory().fungibleResources(); var accounts = new LinkedHashMap<>(resources.accounts());
         var old = accounts.remove(ReferenceContainerCustody.scopeId(depot)); var sourceAccount = ReferenceContainerCustody.scopeId(source);
         accounts.put(sourceAccount, new CustodyAccount(sourceAccount, new ResourceCustody.Container(source), old.lotQuantities(), Map.of()));
@@ -48,13 +39,8 @@ class BakeryPartialBatchTest {
             due = BakeryTestClock.due(state, job, due);
             var current = state.productionJobs().get(job.id());
             if (replaceOutput && !replaced && current.stationWork().orElseThrow().phase() == StationWorkState.Phase.DEPOT_DELIVERY) {
-                var horizontal = depotPort.facing().step(station, 10);
-                var point = KnownPedestrianGround.forFrontier(state).at(horizontal.x(), horizontal.z());
-                var alternate = new SubjectId("container:bakery-output-replacement");
-                var endpoint = new ShipmentEndpoint.Storage(home.id(), alternate, point, Optional.empty(), point);
-                var policy = new ResourceStoragePolicy(endpoint, new ResourceStorageFilter(false, Set.of("minecraft:bread"), Map.of()),
-                        200, ResourceStorageRole.WAREHOUSE);
-                state = new ResourceStorageDeclared(ContainerRecord.storage(alternate, home.id(), 27, io.farfrontier.palemirror.frontier.v3.model.StorageBlockKind.CHEST, policy), point.support().offset(1, 1, 0)).apply(state, home.id());
+                var alternate = emptyStore(state, home.id(), Set.of(depot, source, destination));
+                state = filteredStore(state, alternate, "minecraft:bread", 200);
                 var record = PhysicalReplicaRecord.expected(destination, ReferenceContainerCustody.semanticKind(state, destination), 1,
                         ReferenceContainerCustody.canonicalFingerprint(state, destination), ReferenceContainerCustody.provenance(destination));
                 var custody = state.replicaCustody().declare(record).observe(destination, 1, 1, record.fingerprint(), record.provenance(), 1);
@@ -204,10 +190,44 @@ class BakeryPartialBatchTest {
                     "minecraft:stone", 1, new InventoryCustody.ContainerSlot(pantry, slot)));
         }
         state = state.withInventory(inventory);
+        // Capacity is tested for one eligible receiver. Other current imported
+        // stores must not silently provide additional output room in this fixture.
+        for (var record : state.inventory().containers().values().stream().toList()) {
+            if (!record.ownerId().equals(owner) || record.id().equals(pantry) || record.storage().isEmpty()) continue;
+            var policy = record.storage().orElseThrow();
+            if (!policy.filter().accepts("minecraft:bread")) continue;
+            state = new ResourceStoragePolicyChanged(record.id(), policy,
+                    new ResourceStoragePolicy(policy.endpoint(), policy.filter().excluding(Set.of("minecraft:bread")),
+                            policy.priority(), policy.role())).apply(state, owner);
+        }
         assertEquals(60, BakeryBatchSelection.available(state, owner).orElseThrow().quantity());
         assertEquals(4, BakeryBatchSelection.admissible(state, owner, 0L).orElseThrow().quantity(),
                 "only four bread fit; the other owner's wheat cannot free the input slot");
         assertEquals(resources.claims(), state.inventory().fungibleResources().claims(), "selection is read-only");
+    }
+
+    private static SubjectId emptyStore(FrontierWorldState state, SubjectId owner, Set<SubjectId> excluded) {
+        var kitchen = FrontierWorldStateSupport.settlement(state.bootstrap(), owner).structures().stream()
+                .filter(building -> building.kind() == StructureKind.KITCHEN).findFirst().orElseThrow();
+        return state.inventory().containers().values().stream()
+                .filter(record -> record.ownerId().equals(owner) && !excluded.contains(record.id()))
+                .filter(record -> record.storage().map(ResourceStoragePolicy::endpoint)
+                        .filter(endpoint -> endpoint instanceof ShipmentEndpoint.Storage storage
+                                && storage.facilityId().filter(kitchen.id()::equals).isPresent()).isPresent())
+                .filter(record -> record.storage().isPresent() && record.productionStation().isEmpty())
+                .filter(record -> state.inventory().items().values().stream().noneMatch(item ->
+                        item.custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(record.id())))
+                .filter(record -> FungibleResourceCustodySupport.accountAtContainer(state, record.id())
+                        .map(account -> account.lotQuantities().isEmpty() && account.claimQuantities().isEmpty()).orElse(true))
+                .sorted(Comparator.comparing(ContainerRecord::id)).map(ContainerRecord::id).findFirst().orElseThrow();
+    }
+
+    private static FrontierWorldState filteredStore(FrontierWorldState state, SubjectId id, String item, int priority) {
+        var record = state.inventory().containers().get(id);
+        var policy = record.storage().orElseThrow();
+        return new ResourceStoragePolicyChanged(id, policy, new ResourceStoragePolicy(policy.endpoint(),
+                new ResourceStorageFilter(false, Set.of(item), Map.of()), priority, ResourceStorageRole.WAREHOUSE))
+                .apply(state, record.ownerId());
     }
 
     private static ProductionStarted start(FrontierWorldState state, StrategicTask task) {

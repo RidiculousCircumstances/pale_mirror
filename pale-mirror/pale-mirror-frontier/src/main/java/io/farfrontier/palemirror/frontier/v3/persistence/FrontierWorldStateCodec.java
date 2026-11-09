@@ -124,7 +124,7 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
                 throw new IllegalArgumentException("Frontier v3 state has an incompatible physical lifecycle capability composition");
             }
             WorldId worldId = new WorldId(readString(input)); long seed = input.readLong();
-            FrontierRuleset ruleset = readRuleset(input); TerrainSurfacePlan terrain = TerrainSurfacePlanCodec.read(input);
+            FrontierRuleset ruleset = readRuleset(input); TerrainSurfacePlan terrain = TerrainSurfacePlanCodec.read(input,ruleset.genesis().sitePreparation());
             var layouts=SettlementLayoutManifestCodec.read(input);
             Map<SubjectId, ResourceFieldLayout> initialFieldLayouts = InitialFieldLayoutManifestCodec.read(input);
             FrontierBootstrap bootstrap = bootstrapFor(worldId, seed, ruleset, terrain, initialFieldLayouts,layouts);

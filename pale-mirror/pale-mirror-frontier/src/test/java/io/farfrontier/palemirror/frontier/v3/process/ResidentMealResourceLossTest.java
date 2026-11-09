@@ -58,6 +58,8 @@ class ResidentMealResourceLossTest {
                         List.of(), SourceStockClaimLoss.admissibleClaims(state, account)));
                 result = SourceStockClaimLoss.settle(state, loss);
             }
+            assertTrue(before.humanPopulation().seats().uses().containsKey(resident));
+            assertFalse(result.humanPopulation().seats().uses().containsKey(resident),"source loss releases the unused seat before its execution retires");
             assertFalse(result.humanPopulation().meals().containsKey(resident));
             assertFalse(result.inventory().fungibleResources().claims().containsKey(start.meal().claimId()));
             assertTrue(result.actorExecutions().actors().get(resident).current().isEmpty());

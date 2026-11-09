@@ -25,6 +25,9 @@ public final class ExtractionTerrainFacts {
     /** Coverage alone must not construct a nominal block/sample for every invalidated voxel. */
     public static boolean contains(FrontierBootstrap bootstrap, BlockPosition position) {
         if (!bootstrap.bounds().contains(position)) return false;
+        if(bootstrap.terrain().surveyedTerrain().isPresent())
+            return bootstrap.terrain().surveyedTerrain().orElseThrow().cellAt(position)
+                    .flatMap(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell::observedState).isPresent();
         var rules = bootstrap.ruleset().extraction();
         if (rules.surfaceCut().isPresent() && position.y() >= rules.surfaceCut().orElseThrow().topY()) return true;
         return rules.geology().filter(stratum -> position.y() >= stratum.minY() && position.y() <= stratum.maxY()).isPresent();
@@ -44,6 +47,11 @@ public final class ExtractionTerrainFacts {
     }
     public static Optional<KnownBlockGeometry.Sample<BlockExtraction.Block>> at(FrontierBootstrap bootstrap, BlockPosition position) {
         if (!bootstrap.bounds().contains(position)) return Optional.empty();
+        if(bootstrap.terrain().surveyedTerrain().isPresent())
+            return bootstrap.terrain().surveyedTerrain().orElseThrow().cellAt(position)
+                    .flatMap(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell::observedState)
+                    .map(block->new KnownBlockGeometry.Sample<>(new BlockExtraction.Block(block.kind(),block.properties()),
+                            1L,KnownBlockGeometry.Sample.Permission.PUBLIC));
         var declared = GrayboxTerrainPlan.forLayout(bootstrap.ruleset().worldLayout(), bootstrap.terrain().baselineSupportY()).at(position);
         if (declared.isPresent()) {
             var block = declared.orElseThrow();

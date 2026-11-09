@@ -23,7 +23,6 @@ public final class CultivationPlanning {
                 .filter(field -> { var phase = sites.site(field.id()).phase(); return phase == ResourceSitePhase.GROWING
                         || phase == ResourceSitePhase.READY || phase == ResourceSitePhase.HARVESTING; })
                 .sorted(Comparator.comparing(ResourceSite::id)).toList();
-        if (fields.isEmpty()) return new Plan(sites, state.siteUses(), List.of());
         int area = state.resourceSiteDescriptors().values().stream().filter(field -> field.settlementId().equals(home) && field.kind() == crop)
                 .mapToInt(field -> field.layout().cells().size()).sum();
         var survey = FieldDevelopmentLand.survey(state, home, fields, Math.max(0, rules.maximumCells() - area));

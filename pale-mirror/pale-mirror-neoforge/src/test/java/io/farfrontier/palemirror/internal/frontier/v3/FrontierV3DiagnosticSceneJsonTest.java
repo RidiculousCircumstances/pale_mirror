@@ -313,7 +313,8 @@ class FrontierV3DiagnosticSceneJsonTest {
 
         String topology = FrontierV3DiagnosticJson.render("route_topology", "settlement:1", checkpoint, state, Optional.empty());
 
-        assertTrue(topology.contains("\"status\":\"ok\"") && topology.contains("\"gradedEdges\":4")
+        // Four authored rises plus the actual hall entrance threshold.
+        assertTrue(topology.contains("\"status\":\"ok\"") && topology.contains("\"gradedEdges\":5")
                         && topology.contains("\"maximumGrade\":1"),
                 "one bounded read-only diagnostic exposes the declared topology grade rather than a Minecraft height-map guess");
         var graph = state.routeTopology().settlementTraversalTopology(state.bootstrap(), new SubjectId("settlement:1"));
