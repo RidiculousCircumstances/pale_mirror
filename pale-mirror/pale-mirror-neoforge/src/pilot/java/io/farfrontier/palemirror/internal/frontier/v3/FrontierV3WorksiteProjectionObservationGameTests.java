@@ -16,7 +16,7 @@ import java.util.*;
 @GameTestHolder(PaleMirrorMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class FrontierV3WorksiteProjectionObservationGameTests {
-    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=100)
+    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="pale_mirror",template="gametest/forestry_view_only",timeoutTicks=100)
     public static void matchingSettledTreeNeedsNoCustodyTransactionOrPhysicalWrite(GameTestHelper helper) {
         run(helper, false, false);
     }
@@ -28,11 +28,11 @@ public final class FrontierV3WorksiteProjectionObservationGameTests {
     public static void canonicalPredecessorMustNotConsumeUnattemptedProjectionWork(GameTestHelper helper) {
         run(helper, true, true);
     }
-    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=100)
+    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="pale_mirror",template="gametest/forestry_view_only",timeoutTicks=100)
     public static void viewedColdPreparationSurvivesUntilViewLeavesThenWithdraws(GameTestHelper helper) {
         run(helper, false, false, true, true);
     }
-    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=100)
+    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="pale_mirror",template="gametest/forestry_view_only",timeoutTicks=100)
     public static void unrequestedColdTreeDoesNotStartProjectionOrCustody(GameTestHelper helper) {
         run(helper, false, false, true, false);
     }
@@ -40,19 +40,67 @@ public final class FrontierV3WorksiteProjectionObservationGameTests {
         run(helper, ticking, pending, false, !ticking);
     }
     private static void run(GameTestHelper helper, boolean ticking, boolean pending, boolean extracted, boolean requested) {
-        var level = helper.getLevel(); var origin = helper.absolutePos(new BlockPos(1, 1, 1));
-        BlockPos at = origin;
         if (!ticking) {
-            at = null;
-            search: for (int dx=-8; dx<=8; dx++) for (int dz=-8; dz<=8; dz++) {
-                var candidate = new BlockPos(((origin.getX()>>4)+dx)*16+8, origin.getY(), ((origin.getZ()>>4)+dz)*16+8);
-                if (level.getChunkSource().getChunkNow(candidate.getX()>>4, candidate.getZ()>>4) != null
-                        && !level.shouldTickBlocksAt(candidate) && level.getBlockState(candidate).isAir()) {
-                    at = candidate; break search;
-                }
-            }
-            helper.assertTrue(at != null, "fixture requires an already-loaded non-ticking border; never loads a source chunk");
+            withViewOnlySource(helper, at -> runAt(helper, false, pending, extracted, requested, at));
+            return;
         }
+        runAt(helper, true, pending, extracted, requested, helper.absolutePos(new BlockPos(1, 1, 1)));
+    }
+
+    /** Only this template's already-loaded, framework-owned chunk tickets are released.
+     * No borrowed border block, foreign player view or adjacent test cell supplies the fixture. */
+    private static void withViewOnlySource(GameTestHelper helper, java.util.function.Consumer<BlockPos> test) {
+        var level = helper.getLevel();
+        var bounds = helper.getBounds();
+        BlockPos selected = null;
+        search: for (int x = 32; x <= 96; x += 16) for (int z = 32; z <= 96; z += 16) {
+            var candidate = helper.absolutePos(new BlockPos(x, 1, z));
+            var chunk = new net.minecraft.world.level.ChunkPos(candidate);
+            if (level.getChunkSource().getChunkNow(chunk.x, chunk.z) != null
+                    && !FrontierV3WorksiteProjection.requested(level, chunk.x, chunk.z)
+                    && level.getBlockState(candidate).isAir()) {
+                selected = candidate; break search;
+            }
+        }
+        helper.assertTrue(selected != null, "view-only fixture requires an unrequested source inside its own template");
+        final BlockPos at = selected;
+        var sourceChunk = new net.minecraft.world.level.ChunkPos(at);
+        var tickets = new ArrayList<net.minecraft.world.level.ChunkPos>();
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+            var chunk = new net.minecraft.world.level.ChunkPos(sourceChunk.x + dx, sourceChunk.z + dz);
+            helper.assertTrue(bounds.contains(net.minecraft.world.phys.Vec3.atLowerCornerOf(
+                            new BlockPos(chunk.getMinBlockX(), at.getY(), chunk.getMinBlockZ())))
+                            && bounds.contains(net.minecraft.world.phys.Vec3.atLowerCornerOf(
+                            new BlockPos(chunk.getMaxBlockX(), at.getY(), chunk.getMaxBlockZ()))),
+                    "view-only ticket must belong wholly to this fixture");
+            helper.assertTrue(level.getForcedChunks().contains(chunk.toLong()), "fixture owns the original forced ticket");
+            tickets.add(chunk);
+        }
+        tickets.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
+        Runnable restore = () -> tickets.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, true));
+        boolean[] completed = {false};
+        long deadline = helper.getTick() + 80;
+        helper.onEachTick(() -> {
+            if (completed[0]) return;
+            if (level.getChunkSource().getChunkNow(sourceChunk.x, sourceChunk.z) == null || level.shouldTickBlocksAt(at)) {
+                if (helper.getTick() >= deadline) {
+                    completed[0] = true; restore.run();
+                    helper.fail("fixture never reached loaded non-ticking readiness after releasing its own tickets");
+                }
+                return;
+            }
+            completed[0] = true;
+            try {
+                helper.assertTrue(!FrontierV3WorksiteProjection.requested(level, sourceChunk.x, sourceChunk.z),
+                        "no unrelated tracking view may supply the fixture's observation demand");
+                test.accept(at);
+            } finally { restore.run(); }
+        });
+    }
+
+    private static void runAt(GameTestHelper helper, boolean ticking, boolean pending, boolean extracted,
+                              boolean requested, BlockPos at) {
+        var level = helper.getLevel();
         helper.assertTrue(level.shouldTickBlocksAt(at) == ticking, "fixture distinguishes view-only and HOT sources");
         var original = FrontierBootstrapper.create(new WorldId("frontier:matching-source-observation-"+ticking), 140,
                 FrontierRulesets.installed("frontier-v3-forestry-graybox-r28"));
@@ -100,6 +148,8 @@ public final class FrontierV3WorksiteProjectionObservationGameTests {
                                     && runtime.canonicalState().orElseThrow().revision().equals(preparedRevision),
                             "a viewed non-ticking changed source keeps its exact preparation instead of withdrawing it");
                     level.players().remove(viewer);
+                    helper.assertTrue(!FrontierV3WorksiteProjection.requested(level, at.getX() >> 4, at.getZ() >> 4),
+                            "leaving the fixture view must remove all observation demand before withdrawal");
                     owner.beforeTurn(level, runtime);
                     helper.assertTrue(runtime.decodedState().orElseThrow().replicaCustody().custodyByScope()
                                     .get(ForestrySourceCustody.scope(tree.reference())).status() == PhysicalCustodyLeaseStatus.RELEASED,
