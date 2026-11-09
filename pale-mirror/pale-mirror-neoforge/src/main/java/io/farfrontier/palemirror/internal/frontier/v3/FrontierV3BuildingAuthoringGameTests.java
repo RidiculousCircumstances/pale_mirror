@@ -13,6 +13,50 @@ import java.nio.file.*;
 @GameTestHolder(PaleMirrorMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class FrontierV3BuildingAuthoringGameTests {
+    @GameTest(batch="pm-frontier-v3-building-authoring",templateNamespace="minecraft",template="bastion/treasure/big_air_full",timeoutTicks=30)
+    public static void naturalFabricKeepsBothDoorHalvesWhenReplacingSoilAndItsPlant(GameTestHelper helper) {
+        var level=helper.getLevel();var base=helper.absolutePos(new net.minecraft.core.BlockPos(5,31,5));
+        var door=net.minecraft.world.level.block.Blocks.SPRUCE_DOOR.defaultBlockState();
+        var top=door.setValue(net.minecraft.world.level.block.DoorBlock.HALF,
+                net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER);
+        // Actual failing preimages: soil under short grass. Ordinary neighbour updates
+        // remove the plant, which removes an as-yet unpaired lower door in return.
+        for(var at:java.util.List.of(base,base.east(3))) {
+            level.setBlock(at.below(),net.minecraft.world.level.block.Blocks.STONE_BRICKS.defaultBlockState(),18);
+            level.setBlock(at,net.minecraft.world.level.block.Blocks.GRASS_BLOCK.defaultBlockState(),18);
+            level.setBlock(at.above(),net.minecraft.world.level.block.Blocks.SHORT_GRASS.defaultBlockState(),18);
+        }
+        level.setBlock(base,door,2);level.setBlock(base.above(),top,2);
+        helper.assertTrue(level.getBlockState(base).isAir(),"the native neighbour cascade reproduces the original half-door loss");
+        var target=base.east(3);
+        var owner=new io.farfrontier.palemirror.frontier.v3.model.PhysicalDeltaSemanticTarget(
+                io.farfrontier.palemirror.frontier.v3.model.PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE,
+                new io.farfrontier.palemirror.frontier.v3.api.SubjectId("structure:native-genesis-door"));
+        var cells=new java.util.ArrayList<io.farfrontier.palemirror.frontier.v3.model.GrayboxCell>();
+        for(var at:java.util.List.of(target,target.above())) {
+            var state=at.equals(target)?door:top;
+            cells.add(new io.farfrontier.palemirror.frontier.v3.model.GrayboxCell(
+                    new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(at.getX(),at.getY(),at.getZ()),owner,
+                    new io.farfrontier.palemirror.frontier.v3.model.StructureMaterial.Authored(
+                            FrontierV3BlockStates.describe(state),"minecraft:spruce_door",java.util.Optional.empty()),
+                    io.farfrontier.palemirror.frontier.v3.model.GrayboxSemanticPart.WALL));
+        }
+        // An interrupted initial write can resume exact pre/postimages without removing
+        // either half; completed worlds never call this initial-application boundary.
+        FrontierV3NaturalGenesis.applyFabricCell(level,cells.getFirst());
+        for(var cell:cells)FrontierV3NaturalGenesis.applyFabricCell(level,cell);
+        FrontierV3NaturalGenesis.requireFabricPostimages(level,cells);
+        helper.runAfterDelay(2,()->{
+            FrontierV3NaturalGenesis.requireFabricPostimages(level,cells);
+            level.setBlock(target,net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(),18);
+            boolean rejected=false;
+            try { FrontierV3NaturalGenesis.requireFabricPostimages(level,cells); }
+            catch(IllegalStateException mismatch) { rejected=true; }
+            helper.assertTrue(rejected,"changed postimages must refuse a successful genesis receipt");
+            helper.assertTrue(level.getBlockState(target).isAir(),"postimage inspection must not repair physical drift");
+            helper.succeed();
+        });
+    }
     @GameTest(batch="pm-frontier-v3-building-authoring",templateNamespace="minecraft",template="bastion/treasure/big_air_full",timeoutTicks=100)
     public static void furnishedRestaurantFurnitureSettlesInAllRotations(GameTestHelper helper) {
         var definition=BuildingCatalog.standard().require(new BuildingTemplateId("pale_mirror:medieval_spruce/kitchen_furnished_5"));

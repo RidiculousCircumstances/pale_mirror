@@ -9,6 +9,7 @@ import io.farfrontier.palemirror.frontier.v3.worldgen.*;
 import io.farfrontier.palemirror.internal.world.GeologyRegistration;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.storage.LevelResource;
 import java.io.*;
@@ -168,14 +169,32 @@ final class FrontierV3NaturalGenesis {
                 var expected=new FrontierV3GeneratedStructures(PROVIDER,bootstrap.ruleset().contentSha256(),bootstrap.seed(),entry.getValue());
                 requireReceipt(actual,expected);
             }
-            for(var cell:entry.getValue().values()) {
-                var pos=position(cell.position());var expected=FrontierV3GrayboxExecutor.material(cell.material());
-                if(!level.getBlockState(pos).equals(expected) && !level.setBlock(pos,expected,2) && !level.getBlockState(pos).equals(expected))
-                    throw new IllegalStateException("natural fabric write failed at "+pos);
-                FrontierV3AuthoredBlockData.apply(level,pos,cell.material());
-            }
+        }
+        // The manifest is one initial structure, not a succession of player placements.
+        // Updating a native plant above a newly placed lower door can destroy that door
+        // before its upper half is written. Keep declared shapes throughout the intent.
+        for(var entry:byChunk.values()) for(var cell:entry.values()) applyFabricCell(level,cell);
+        requireFabricPostimages(level,cells.values());
+        for(var entry:byChunk.entrySet()) {
+            var chunk=level.getChunk(entry.getKey().x(),entry.getKey().z());
             chunk.setData(GeologyRegistration.STRUCTURES,Optional.of(new FrontierV3GeneratedStructures(
                     PROVIDER,bootstrap.ruleset().contentSha256(),bootstrap.seed(),entry.getValue())));
+        }
+    }
+    static void applyFabricCell(ServerLevel level,GrayboxCell cell) {
+        var pos=position(cell.position());var expected=FrontierV3GrayboxExecutor.material(cell.material());
+        if(!level.getBlockState(pos).equals(expected))
+            level.setBlock(pos,expected,Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        if(!level.getBlockState(pos).equals(expected))throw new IllegalStateException("natural fabric write failed at "+pos);
+        FrontierV3AuthoredBlockData.apply(level,pos,cell.material());
+    }
+    /** No receipt is issued for an intent whose native postimages did not survive application. */
+    static void requireFabricPostimages(ServerLevel level,Collection<GrayboxCell> cells) {
+        for(var cell:cells) {
+            var pos=position(cell.position());
+            if(!level.getBlockState(pos).equals(FrontierV3GrayboxExecutor.material(cell.material()))
+                    || !FrontierV3GrayboxPalette.matches(level,pos,cell.material()))
+                throw new IllegalStateException("natural fabric postimage changed at "+pos);
         }
     }
     /** Exact whole-intent preflight, also used for a resumed incomplete initial application. */
