@@ -35,6 +35,9 @@ final class FrontierV3GenerationArtifactBaseline {
 
     private static boolean neutral(String name) {
         if (name.equals("META-INF/pale-mirror-runtime-identity.properties")) return true;
+        // This owner runs only after genesis. Its courtesy destination choice
+        // neither generates terrain nor changes bootstrap/ruleset/codec inputs.
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentServiceTurnover.class")) return true;
         if (!name.startsWith(PREFIX) || !name.endsWith(".class")) return false;
         String relative = name.substring(PREFIX.length());
         // These are observer tooling or post-genesis work scheduling. Generator,

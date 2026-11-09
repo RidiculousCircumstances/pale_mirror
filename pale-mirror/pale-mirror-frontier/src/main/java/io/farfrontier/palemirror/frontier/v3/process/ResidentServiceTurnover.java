@@ -92,13 +92,16 @@ final class ResidentServiceTurnover {
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId execution, ActorMovementContext context) {
         var start = state.actorLocations().get(actorId).supportingSurface();
         var clearance = ServiceClearanceRoutes.from(state, actorId, start);
-        var excluded = ServiceDestinationClaims.excludedFor(state, actorId);
         var available = ServiceAccessCoordinator.transientDestinations(state, actorId);
+        // Courtesy is an exact, unoccupied sidestep inside an already admitted
+        // room. Requiring the optional 3x3 idle-parking apron here can cover the
+        // entire room in a crowd and prevent anyone from freeing a reserved seat.
+        // The common destination predicate still rejects bodies, committed goals
+        // and service throats; geometry and the provider validate the whole route.
         return KnownLocalAccess.opportunity(clearance.knowledge().geometry(), start, 32,
                 surface -> !surface.equals(place.approach()) && !surface.equals(place.egress())
                         && available.test(surface) && !SeatAccessClearance.furnitureContact(state, surface)
-                        && SeatAccessClearance.parkingFloor(state, place, surface)
-                        && ServiceAreaDestinations.hasStandingClearance(surface, excluded), clearance::allowsLocal)
+                        && SeatAccessClearance.parkingFloor(state, place, surface), clearance::allowsLocal)
                 .map(receipt -> receipt.route().getLast())
                 .map(destination -> new ActorMovement(new MovementOrder(execution.activityOwnerId(), actorId, 0L, Math.addExact(tick, 1L), List.of(destination),
                         TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION), tick, context, execution));

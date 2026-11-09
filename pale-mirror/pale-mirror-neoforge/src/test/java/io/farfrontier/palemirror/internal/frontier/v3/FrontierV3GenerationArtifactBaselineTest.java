@@ -42,6 +42,19 @@ class FrontierV3GenerationArtifactBaselineTest {
             assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(current, old.toString()), entry);
         }
     }
+    @Test void permitsOnlyTheReviewedPostGenesisCourtesyOwnerInTheDomain() throws Exception {
+        String owner="io/farfrontier/palemirror/frontier/v3/process/ResidentServiceTurnover.class";
+        Path old=jar("before.jar",Map.of(owner,"old")), current=jar("after.jar",Map.of(owner,"fixed"));
+        assertEquals(List.of(owner),FrontierV3GenerationArtifactBaseline.resolve(current,old.toString()).changedEntries());
+        for(String entry:List.of(owner.replace(".class","Generator.class"),
+                "io/farfrontier/palemirror/frontier/v3/model/FrontierBootstrapper.class",
+                "io/farfrontier/palemirror/frontier/v3/model/FrontierRulesets.class",
+                "io/farfrontier/palemirror/frontier/v3/process/ResidentMealProcess.class",
+                "io/farfrontier/palemirror/frontier/v3/persistence/FrontierWorldStateCodec.class")) {
+            Path changed=jar("foreign.jar",Map.of(owner,"fixed",entry,"foreign"));
+            assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(changed,old.toString()),entry);
+        }
+    }
     @Test void rejectsAddedOrRemovedGenerationInputsAndLookalikeClassNames() throws Exception {
         for (var entry : List.of(ROOT + "FrontierV3PendingProjectionGenerator.class", "data/new/worldgen/biome/new.json")) {
             Path empty = jar("empty.jar", Map.of()), added = jar("added.jar", Map.of(entry, "new"));

@@ -57,7 +57,12 @@ class SeatedMealProcessTest {
     }
     @Test void reservedMealWakesItsIdleObstructionAndOrdinaryMovementVacatesAccessWithoutInventingFood() { verifySeatCourtesy(false); }
     @Test void reservedMealCanPassAnotherMealsStandingBodyWithoutRetiringEitherPortionOrClaim() { verifySeatCourtesy(true); }
+    @Test void crowdedRoomAllowsAnUnoccupiedSidestepBesideAnotherResident() { verifySeatCourtesy(false, true); }
+    @Test void crowdedCourtesyRetainsAnIncumbentMealsPortionAndClaim() { verifySeatCourtesy(true, true); }
     private static void verifySeatCourtesy(boolean incumbentEating) {
+        verifySeatCourtesy(incumbentEating, false);
+    }
+    private static void verifySeatCourtesy(boolean incumbentEating, boolean crowded) {
         var state = prepared(); var home = state.bootstrap().settlements().getFirst();
         var eater = home.residents().getFirst().id(); var blocker = home.residents().get(1).id();
         state = state.withHumanPopulation(state.humanPopulation().accrueHunger(eater, START));
@@ -78,6 +83,25 @@ class SeatedMealProcessTest {
             state = ResidentMealProcess.reduceStarted(state, blocker, nextMeal);
         } else state = state.withHumanPopulation(state.humanPopulation().consumeResidentFood(blocker, tick, 1000, state.bootstrap().ruleset().residentLife()));
         state = state.withActorBody(blocker, use.place().approach().standingBody());
+        if (crowded) {
+            var origin = use.place().approach();
+            var geometry = ResidentMealKnownNavigation.departureKnowledge(state, meal, origin);
+            var neighbours = home.residents().stream().map(Resident::id)
+                    .filter(id -> !id.equals(eater) && !id.equals(blocker)).iterator();
+            int nearbyBodies = 0;
+            for (int dx = -2; dx <= 2; dx += 2) for (int dz = -2; dz <= 2; dz += 2) {
+                if (dx == 0 && dz == 0) continue;
+                var at = SurfaceAnchor.at(origin.x() + dx, origin.y(), origin.z() + dz);
+                if (geometry.clearStation(at)) {
+                    state = state.withActorBody(neighbours.next(), at.standingBody());
+                    nearbyBodies++;
+                }
+            }
+            assertTrue(nearbyBodies > 0, "the fixture must contain actual neighbouring bodies");
+            // The same crowd survives serialization; no transient cache may be
+            // the authority that lets the incumbent or the retained meal proceed.
+            var codec = new FrontierWorldStateCodec(); state = codec.decode(codec.encode(state));
+        }
         assertEquals(incumbentEating ? ResidentActivityChoice.Kind.EAT : ResidentActivityChoice.Kind.IDLE, ResidentActivityCoordinator.assess(state, blocker, tick).kind());
         var incumbentMeal = state.humanPopulation().meals().get(blocker);
         var executions = state.actorExecutions();
@@ -89,6 +113,14 @@ class SeatedMealProcessTest {
         var clearing = FrontierWorldRuntimeDefinition.planScheduled(state, review, new SimInstant(tick));
         state = driver.apply(state, clearing, tick);
         var movement = state.actorMovements().get(blocker); assertNotNull(movement);
+        if (crowded) {
+            var start = use.place().approach(); var goal = movement.order().legalStations().getFirst();
+            assertTrue(Math.abs(goal.x() - start.x()) + Math.abs(goal.z() - start.z()) <= 2,
+                    "a free adjacent floor remains usable when another person occupies its optional parking apron");
+            assertFalse(ServiceDestinationClaims.excludedFor(state, blocker).contains(goal));
+            assertFalse(ServiceAreaDestinations.hasStandingClearance(goal, ServiceDestinationClaims.excludedFor(state, blocker)),
+                    "this occupied parking apron is the crowded-room regression, not an empty-room fixture");
+        }
         if (incumbentEating) {
             assertInstanceOf(io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementContext.MealSeatClearance.class, movement.context());
             assertEquals(incumbentMeal, state.humanPopulation().meals().get(blocker));
@@ -100,6 +132,10 @@ class SeatedMealProcessTest {
         var codec = new FrontierWorldStateCodec(); state = codec.decode(codec.encode(state));
         var provider = io.farfrontier.palemirror.frontier.v3.process.ActorMovementProviders.require(movement);
         var route = provider.route(state, movement, state.actorLocations().get(blocker).supportingSurface());
+        var occupiedGoal = state.withActorBody(home.residents().getLast().id(), route.getLast().standingBody());
+        assertThrows(io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable.class,
+                () -> provider.route(occupiedGoal, movement, occupiedGoal.actorLocations().get(blocker).supportingSurface()),
+                "removing the optional apron never permits an actually occupied destination");
         var damaged = state.recordPhysicalDelta(new PhysicalDelta(route.getLast().support().offset(0, 1, 0), PhysicalDeltaKind.UNKNOWN_SCAR,
                 Optional.empty(), Optional.empty(), "test:blocked-seat-clearance"));
         assertThrows(RuntimeException.class, () -> provider.requireRoute(damaged, movement, route));
