@@ -223,7 +223,8 @@ class NavigationShapeIntegrationTest {
         var samples = NavigationGeometryState.empty().observe(0, Map.of(p, NavigationObservation.known(new NavigationCell(NavigationShape.FULL, true, Optional.of(stone)))));
         var base = (BoundedPedestrianApproach.SurveyedSurface) (x, z) -> SurfaceAnchor.at(x, 63, z);
         var overlay = RetainedNavigationGeometry.overlay(base, samples, Map.of(p, air));
-        assertTrue(overlay.collisionAt(p).isEmpty());
+        assertEquals(Optional.of(air), overlay.collisionAt(p).orElseThrow().observedState());
+        assertEquals(NavigationShape.EMPTY, overlay.collisionAt(p).orElseThrow().shape());
         assertFalse(overlay.surfacesAt(20, 20).contains(new SurfaceAnchor(p)));
     }
 }
