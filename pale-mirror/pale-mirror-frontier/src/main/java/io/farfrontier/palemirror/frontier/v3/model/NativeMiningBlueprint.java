@@ -50,7 +50,9 @@ public final class NativeMiningBlueprint {
                     target.source().y()+step-2, target.source().z()+target.outward().z()*step));
             if (!admitArea(state, home, floor.support(), areas) || !retain(ground, floor.support(), declared)) return Optional.empty();
             var row = new HashSet<Long>(dependencies);var cleared=new HashSet<Long>();
-            for (int height : List.of(2,1)) {
+            // A descending edge sweeps the body at the upper contact before
+            // dropping. Two clear blocks prove a station, not that transition.
+            for (int height : List.of(3,2,1)) {
                 var point = floor.support().offset(0,height,0); var known = current.apply(point);
                 if (known.isEmpty()) return Optional.empty();
                 if (known.orElseThrow().kind().equals("minecraft:air") || known.orElseThrow().kind().equals("minecraft:cave_air")) continue;
@@ -62,7 +64,7 @@ public final class NativeMiningBlueprint {
                 after.put(point,new NavigationBlockState(definition.orElseThrow().after().kind(),definition.orElseThrow().after().properties()));
                 row.add(id);cleared.add(id);
             }
-            if (!contact(state,current,floor)) return Optional.empty();
+            if (!contact(state,current,floor) || !traversable(state,current,previous,floor)) return Optional.empty();
             access.add(floor); previous = floor; dependencies = cleared.isEmpty()?dependencies:Set.copyOf(cleared);
         }
         var observed = ground.at(target.source()).filter(value -> value.permission() == KnownBlockGeometry.Sample.Permission.PUBLIC)
@@ -82,7 +84,8 @@ public final class NativeMiningBlueprint {
         cells.add(new ExtractionLayout.Cell(cells.size()+1L,target.source(),previous,material,dependencies));
         after.put(target.source(),new NavigationBlockState(material.after().kind(),material.after().properties()));
         var faceFloor=new SurfaceAnchor(target.source().offset(0,-1,0));
-        if(!admitArea(state,home,faceFloor.support(),areas) || !retain(ground,faceFloor.support(),declared) || !contact(state,current,faceFloor))return Optional.empty();
+        if(!admitArea(state,home,faceFloor.support(),areas) || !retain(ground,faceFloor.support(),declared) || !contact(state,current,faceFloor)
+                || !traversable(state,current,previous,faceFloor))return Optional.empty();
         access.add(faceFloor);
         if (cells.size() > policy.cellsPerAdmission()) return Optional.empty();
         // Clearance comes from the exact survey and retained removal graph. No AIR substrate is fabricated or projected.
@@ -131,6 +134,14 @@ public final class NativeMiningBlueprint {
     private static boolean contact(FrontierWorldState state,
             java.util.function.Function<BlockPosition,Optional<NavigationBlockState>> blocks, SurfaceAnchor surface) {
         return KnownBlockCollision.referenceContact(state.navigationGeometry(),blocks,surface,UnitNavigationProfile.VILLAGER);
+    }
+    private static boolean traversable(FrontierWorldState state,
+            java.util.function.Function<BlockPosition,Optional<NavigationBlockState>> blocks, SurfaceAnchor from, SurfaceAnchor to) {
+        NavigationCollisionView collisions = point -> blocks.apply(point).flatMap(block -> KnownBlockCollision.resolve(state.navigationGeometry(),block));
+        for (var origin : NavigationBodyGeometry.contacts(collisions,from,UnitNavigationProfile.VILLAGER,.5,.5))
+            for (var target : NavigationBodyGeometry.contacts(collisions,to,UnitNavigationProfile.VILLAGER,.5,.5))
+                if (NavigationBodyGeometry.traversable(collisions,UnitNavigationProfile.VILLAGER,origin,target)) return true;
+        return false;
     }
     private static boolean retain(DevelopmentGroundKnowledge ground,BlockPosition position,Map<BlockPosition,BlockExtraction.Block> result) {
         var sample = ground.at(position).filter(value -> value.permission() == KnownBlockGeometry.Sample.Permission.PUBLIC);

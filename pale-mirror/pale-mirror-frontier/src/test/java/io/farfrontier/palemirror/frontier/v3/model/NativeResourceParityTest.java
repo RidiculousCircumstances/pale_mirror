@@ -12,6 +12,58 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Source parity, real land geometry and registration/recovery boundary; these are unit sources, not native-world evidence. */
 class NativeResourceParityTest {
+    @Test void deepSurveyedRampClearsTheSweptHeadroomAndRetainsTraversableEdgesAfterRecovery() {
+        var state=world();var home=state.bootstrap().settlements().getFirst().id();
+        NativeMiningBlueprint.Plan plan=null;NativeMineralTarget target=null;
+        search:for(var prospect:NativeMineralProspects.read(state,home)) {
+            if(!prospect.material().before().kind().equals("minecraft:stone"))continue;
+            for(var outward:FacilityFacing.values()) {
+                // The catalog indexes the top of each stone run. Select a deeper
+                // exact stone fact from that same surveyed column for this cut.
+                var source=new BlockPosition(prospect.source().x(),59,prospect.source().z());int distance=6;
+                var candidate=new NativeMineralTarget(prospect.area(),prospect.material().id(),source,outward,
+                        SurfaceAnchor.at(source.x()+outward.x()*distance,63,source.z()+outward.z()*distance));
+                var compiled=NativeMiningBlueprint.compile(state,home,candidate);
+                if(compiled.isPresent()){plan=compiled.orElseThrow();target=candidate;break search;}
+            }
+        }
+        assertNotNull(plan,"a deep finite ramp must be possible in surveyed stone beneath ordinary soil");
+        var lower=plan.layout().accessSurfaces().get(3);
+        var ceiling=lower.support().offset(0,3,0);
+        assertTrue(plan.layout().cells().stream().anyMatch(cell->cell.source().equals(ceiling)),
+                "the intact ceiling above a lower station must be an ordinary extraction dependency");
+        var unknown=state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(new NavigationGeometryState(1,
+                Map.of(ceiling,NavigationObservation.unavailable(NavigationObservation.Kind.NOT_OBSERVED)))));
+        assertTrue(NativeMiningBlueprint.compile(unknown,home,target).isEmpty(),"unknown headroom cannot become a promised ramp");
+        var survey=state.bootstrap().terrain().surveyedTerrain().orElseThrow();
+        var site=new ExtractionSite(new SubjectId("test:deep-native-ramp"),home,plan.layout(),Set.of(),
+                new ExtractionOrigin.Surveyed(survey.producer(),state.bootstrap().worldId(),survey.data().sha256(),target));
+        // Explicit unit removal history. No native production or live runtime is advanced.
+        var deposit=ExtractionDeposit.initial(site,plan.layout().cells().stream().map(ExtractionLayout.Cell::id)
+                .collect(java.util.stream.Collectors.toSet()));
+        var rights=state.siteUses();
+        var operation=new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Operation(
+                io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.EXTRACTION,site.id());
+        for(var area:plan.areas().stream().sorted().toList())rights=rights.admit(operation,area,home);
+        var removed=state.withChanges(FrontierWorldStateUpdate.begin().siteUses(rights)
+                .extractionSites(state.extractionSites().declare(deposit)));
+        for(var cell:plan.layout().cells()) {
+            var path=site.layout().accessSurfaces();int end=path.indexOf(cell.workstation());
+            assertTrue(end>=0);
+            KnownPedestrianRouteKnowledge.forFrontier(removed).requireRoute(path.subList(0,end+1));
+            deposit=deposit.extracted(cell.id(),1,"fixture:deep-ramp/"+cell.id());
+            removed=removed.withChanges(FrontierWorldStateUpdate.begin()
+                    .extractionSites(removed.extractionSites().replace(deposit)));
+        }
+        for(var current:List.of(removed,new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(removed)))) {
+            var geometry=KnownPedestrianRouteKnowledge.forFrontier(current).geometry();
+            var path=site.layout().accessSurfaces();
+            for(int i=1;i<path.size();i++) {
+                assertTrue(geometry.canTraverse(path.get(i-1),path.get(i)),"the ramp must permit descent at "+path.get(i));
+                assertTrue(geometry.canTraverse(path.get(i),path.get(i-1)),"a miner must also be able to leave the ramp");
+            }
+        }
+    }
     @Test void nativeSoilBeneathLocalStreetsCannotBecomeDevelopmentLandAfterRecovery() {
         var initial = world();
         for (var state : List.of(initial, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(initial)))) {
