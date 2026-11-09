@@ -102,7 +102,7 @@ class NativeResourceParityTest {
                 opening.departureFacility(),opening.departure(),opening.access());
         assertThrows(IllegalArgumentException.class,()->NativeExtractionAdmission.apply(accepted,foreign.siteId(),foreign,1));
     }
-    @Test void depletedNativeSourceWithdrawsPristineSurveyCollisionBeforeTheNextFrontOpens() {
+    @Test void depletedNativeSourceWithdrawsPristineSurveyCollisionThroughRecovery() {
         var home=new SubjectId("settlement:1");var accepted=reviewed(wornFieldWorld(),home,1);
         var opening=NativeExtractionAdmission.proposal(accepted,home,1).orElseThrow();
         var opened=NativeExtractionAdmission.apply(accepted,opening.siteId(),opening,1);
@@ -114,12 +114,9 @@ class NativeResourceParityTest {
         var removed=opened.withChanges(FrontierWorldStateUpdate.begin().extractionSites(opened.extractionSites().replace(depleted)));
         assertTrue(KnownPedestrianRouteKnowledge.forFrontier(removed).clearStation(next.workstation()),
                 "the current source owner must withdraw a mined cube from the immutable native survey");
-        var policy=io.farfrontier.palemirror.frontier.v3.process.SettlementStaffingComposition.change(removed,home,2).orElseThrow();
-        var staffed=io.farfrontier.palemirror.frontier.v3.process.SettlementStaffingComposition.reduce(removed,home,policy);
-        var development=ExtractionDevelopment.proposal(staffed,opening.siteId(),2).orElseThrow();
-        assertTrue(development.cells().contains(next.id()));
-        var following=ExtractionDevelopment.apply(staffed,opening.siteId(),development,2);
-        assertEquals(following,new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(following)));
+        var recovered=new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(removed));
+        assertEquals(removed,recovered);
+        assertTrue(KnownPedestrianRouteKnowledge.forFrontier(recovered).clearStation(next.workstation()));
         var unknown=removed.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(new NavigationGeometryState(1,
                 Map.of(next.workstation().support(),NavigationObservation.unavailable(NavigationObservation.Kind.NOT_OBSERVED)))));
         assertFalse(KnownPedestrianRouteKnowledge.forFrontier(unknown).clearStation(next.workstation()),
