@@ -18,13 +18,17 @@ import java.util.*;
 public final class FrontierV3WorksiteProjectionObservationGameTests {
     @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=100)
     public static void matchingSettledTreeNeedsNoCustodyTransactionOrPhysicalWrite(GameTestHelper helper) {
-        run(helper, false);
+        run(helper, false, false);
     }
     @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=100)
     public static void matchingTickingSourceStillAcquiresCustodyForHotWork(GameTestHelper helper) {
-        run(helper, true);
+        run(helper, true, false);
     }
-    private static void run(GameTestHelper helper, boolean ticking) {
+    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=100)
+    public static void canonicalPredecessorMustNotConsumeUnattemptedProjectionWork(GameTestHelper helper) {
+        run(helper, true, true);
+    }
+    private static void run(GameTestHelper helper, boolean ticking, boolean pending) {
         var level = helper.getLevel(); var origin = helper.absolutePos(new BlockPos(1, 1, 1));
         BlockPos at = origin;
         if (!ticking) {
@@ -57,12 +61,26 @@ public final class FrontierV3WorksiteProjectionObservationGameTests {
                 base.worldId(), initial, base.initialInstant(), base.commandPlanner(), base.scheduledPlanner(), base.reducer(),
                 base.stateCodec(), base.projectionMapper(), base.limits(), base.initialSchedules(), base.transactionCommitter(),
                 base.stateValidator(), base.executionMetrics(), base.kernelQuarantineReporter());
-        var runtime = FrontierV3ServerRuntime.start(configuration, new EphemeralStore(), 20_000);
+        var store = new EphemeralStore();
+        var runtime = FrontierV3ServerRuntime.start(configuration, store, 20_000);
         var ledger = FrontierV3GrayboxLedger.get(level); var cell = ForestryWorksiteBlocks.cell(tree, 0);
         ledger.worksite(new FrontierV3WorksiteBlockWitness(cell, cell.block(), FrontierV3WorksiteBlockWitness.Phase.SETTLED));
         var before = runtime.canonicalState().orElseThrow().revision();
         PaleMirrorMod.LOGGER.info("PMV3_OBSERVATION_FIXTURE ticking={} at={}", level.shouldTickBlocksAt(at), at);
         try {
+            if (pending) {
+                store.blocked = true;
+                FrontierV3ForestryWorksiteOwner.prepare(runtime, runtime.decodedState().orElseThrow(), tree);
+                helper.assertTrue(runtime.awaitingCanonicalPredecessor(), "fixture retains an actual unacknowledged canonical append");
+                FrontierV3WorksiteProjection.tick(level, runtime);
+                helper.assertTrue(FrontierV3WorksiteProjection.progressDiagnostic(level, new net.minecraft.world.level.ChunkPos(at))
+                                .contains("\"probes\":0,"),
+                        "predecessor refusal must preserve unattempted queue work instead of consuming its turn");
+                helper.assertTrue(FrontierV3WorksiteProjection.pending(level, runtime.decodedState().orElseThrow(),
+                        new net.minecraft.world.level.ChunkPos(at)) == 1 && level.getBlockState(at).is(Blocks.OAK_LOG),
+                        "deferred source stays pending without physical mutation");
+                helper.succeed(); return;
+            }
             FrontierV3WorksiteProjection.tick(level, runtime);
             var after = runtime.decodedState().orElseThrow();
             var custody = after.replicaCustody().custodyByScope().get(ForestrySourceCustody.scope(tree.reference()));
@@ -79,9 +97,14 @@ public final class FrontierV3WorksiteProjectionObservationGameTests {
             helper.assertTrue(level.getBlockState(at).is(Blocks.OAK_LOG) && after.forest().require(tree.reference()).equals(tree),
                     "observation/custody admission never harvests or changes its source");
             helper.succeed();
-        } finally { FrontierV3WorksiteProjection.forget(level); runtime.shutdown(); }
+        } finally { store.blocked = false; FrontierV3WorksiteProjection.forget(level); runtime.shutdown(); }
     }
     private static final class EphemeralStore implements FrontierStore {
+        boolean blocked;
+        public Submission prepareAppend(TransactionRecord transaction, Durability durability) {
+            var receipt = append(transaction, durability);
+            return () -> blocked ? Optional.empty() : Optional.of(receipt);
+        }
         public RecoveryImage recover(WorldId world) { return new RecoveryImage(world, Optional.empty(), List.of()); }
         public AppendReceipt append(TransactionRecord transaction, Durability durability) {
             return new AppendReceipt(transaction.id(), transaction.revision(), durability, transaction.revision().value());

@@ -58,7 +58,7 @@ final class FrontierV3WorksiteProjection {
         var windows = PREPARING.computeIfAbsent(level, ignored -> new ArrayList<>());
         // Shared admission limits NEW preparation, not completion of an already
         // fenced window. Its physical write ceiling still applies on every turn.
-        boolean prepare = windows.size() < MAX_PREPARING_WINDOWS
+        boolean prepare = !runtime.awaitingCanonicalPredecessor() && windows.size() < MAX_PREPARING_WINDOWS
                 && FrontierV3PhysicalExecutors.registry().admitPreparation(level, "worksite-projection");
         if (!prepare) progress.admissionWaits++;
         state = runtime.decodedState().orElseThrow();
@@ -97,8 +97,11 @@ final class FrontierV3WorksiteProjection {
                 (long) (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D),
                 System::nanoTime);
         var iterator = probes;
+        // A queued canonical predecessor refuses NEW owner commands. Do not spend
+        // cell/chunk fairness on those unattempted requests; retained fenced windows
+        // still resume below through their own current authority and durability checks.
         while (iterator.hasNext() && writes.size() < Math.min(budget, FrontierV3ManagedBlockWrites.MAX_PLANNED_WRITES)
-                && preparation.takeRead()) {
+                && !runtime.awaitingCanonicalPredecessor() && preparation.takeRead()) {
             progress.probes++;
             var declared = iterator.next();
             var owner = FrontierV3WorksiteRegistry.owner(declared.key().family());
