@@ -25,10 +25,10 @@ final class RetainedNavigationGeometry {
     static BoundedPedestrianApproach.SurveyedSurface overlay(BoundedPedestrianApproach.SurveyedSurface base,
                                                            NavigationGeometryState observations,
                                                            Map<BlockPosition, NavigationBlockState> sourceBlocks) {
-        if (observations.cells().isEmpty() && observations.definitions().isEmpty()) return base;
+        if (observations.cells().isEmpty() && observations.definitions().isEmpty() && sourceBlocks.isEmpty()) return base;
         var projection = project(observations, RegionalBlockMap.copyOf(sourceBlocks));
         var cells = projection.cells();
-        if (cells.isEmpty()) return base;
+        if (cells.isEmpty() && sourceBlocks.isEmpty()) return base;
         var index = projection.index();
         return new BoundedPedestrianApproach.SurveyedSurface() {
             private final Map<TerrainColumn, List<SurfaceAnchor>> columns = new LinkedHashMap<>(128, 0.75f, true) {
@@ -66,11 +66,14 @@ final class RetainedNavigationGeometry {
             }
             @Override public boolean excluded(SurfaceAnchor surface) {
                 var cell = cells.get(surface.support());
+                if (cell == null && sourceBlocks.containsKey(surface.support())) cell = collisionAt(surface.support());
                 return cell == null ? base.excluded(surface)
                         : cell.isPresent() && (!cell.orElseThrow().dry() || cell.orElseThrow().shape().boxes().isEmpty());
             }
             @Override public boolean blockKnown(BlockPosition position) {
-                var cell = cells.get(position); return cell == null ? base.blockKnown(position) : cell.isPresent();
+                var cell = cells.get(position);
+                if (cell == null && sourceBlocks.containsKey(position)) cell = collisionAt(position);
+                return cell == null ? base.blockKnown(position) : cell.isPresent();
             }
             @Override public boolean clearanceKnown(SurfaceAnchor surface) {
                 for (int y = 0; y <= 2; y++) if (!blockKnown(surface.support().offset(0, y, 0))) return false;
@@ -78,7 +81,11 @@ final class RetainedNavigationGeometry {
             }
             @Override public Optional<NavigationCell> collisionAt(BlockPosition position) {
                 var observed = cells.get(position);
-                return observed == null ? base.collisionAt(position) : observed;
+                if (observed != null) return observed;
+                var source = sourceBlocks.get(position);
+                // Full cubes and AIR need no extra regional index, but their current owner facts
+                // must still precede the pristine surveyed terrain after COLD extraction.
+                return source == null ? base.collisionAt(position) : KnownBlockCollision.resolve(observations, source);
             }
             @Override public boolean detailedCollisionAt(int x, int z) {
                 var column = new TerrainColumn(x, z);

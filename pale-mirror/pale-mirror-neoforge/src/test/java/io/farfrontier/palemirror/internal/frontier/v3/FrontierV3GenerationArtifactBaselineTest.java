@@ -112,4 +112,17 @@ class FrontierV3GenerationArtifactBaselineTest {
         assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
                 jar("mining-forged.jar", Map.of(owner.replace(".class", "Generator.class"), "foreign")), before.toString()));
     }
+    @Test void permitsCurrentSourceCollisionOverlayWithoutChangingBootstrapGround() throws Exception {
+        for (String suffix : List.of(".class", "$1.class")) {
+            String owner = "io/farfrontier/palemirror/frontier/v3/model/RetainedNavigationGeometry" + suffix;
+            var before = jar("collision-before.jar", Map.of(owner, "old"));
+            assertEquals(List.of(owner), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("collision-after.jar", Map.of(owner, "fixed")), before.toString()).changedEntries());
+        }
+        for (String owner : List.of("RetainedNavigationGeometryGenerator", "KnownPedestrianGround", "FrontierBootstrapper")) {
+            String entry = "io/farfrontier/palemirror/frontier/v3/model/" + owner + ".class";
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("collision-forged.jar", Map.of(entry, "foreign")), jar("collision-empty.jar", Map.of()).toString()));
+        }
+    }
 }
