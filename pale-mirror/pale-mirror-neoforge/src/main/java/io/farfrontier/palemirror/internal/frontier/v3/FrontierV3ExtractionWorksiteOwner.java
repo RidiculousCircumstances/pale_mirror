@@ -210,6 +210,8 @@ final class FrontierV3ExtractionWorksiteOwner implements FrontierV3WorksiteProje
         if (state.extractionSites().work().values().stream().anyMatch(job -> job.siteId().equals(region.siteId())
                 && job.pending().isPresent() && job.target().filter(target -> region.contains(
                     state.extractionSites().deposits().get(region.siteId()).site().layout().require(target.key().cell()).source())).isPresent())) return;
+        if (lease.status() == PhysicalCustodyLeaseStatus.PREPARING
+                && FrontierV3WorksiteProjection.requested(level, region.chunkX(), region.chunkZ())) return;
         var ledger = FrontierV3GrayboxLedger.get(level);
         var chunk = level.getChunkSource().getChunkNow(region.chunkX(), region.chunkZ());
         if (lease.status() == PhysicalCustodyLeaseStatus.ACQUIRED) {

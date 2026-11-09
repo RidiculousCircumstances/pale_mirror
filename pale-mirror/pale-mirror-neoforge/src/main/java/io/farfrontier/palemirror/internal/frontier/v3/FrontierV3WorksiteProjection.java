@@ -44,6 +44,9 @@ final class FrontierV3WorksiteProjection {
         queue.update(FrontierV3WorksiteRegistry.currentChunks(state));
         return queue;
     }
+    static boolean requested(ServerLevel level, int chunkX, int chunkZ) {
+        return level.players().stream().anyMatch(player -> player.getChunkTrackingView().contains(chunkX, chunkZ));
+    }
     static int pending(ServerLevel level, FrontierWorldState state, net.minecraft.world.level.ChunkPos chunk) {
         return queue(level, state).pending(chunk.toLong());
     }
@@ -80,8 +83,11 @@ final class FrontierV3WorksiteProjection {
         var probes = prepare ? queue.batch(key -> {
             var chunk = new net.minecraft.world.level.ChunkPos(key);
             var loaded = level.getChunkSource().getChunkNow(chunk.x, chunk.z);
-            return loaded == null ? null : new Availability(loaded, level.shouldTickBlocksAt(
-                    new BlockPos(chunk.x * 16, level.getMinBuildHeight(), chunk.z * 16)));
+            if (loaded == null) return null;
+            boolean ticking = level.shouldTickBlocksAt(new BlockPos(chunk.x * 16, level.getMinBuildHeight(), chunk.z * 16));
+            // Loaded neighbours outside native activity and packet demand are not new
+            // projection requests. Existing fenced windows still finish independently.
+            return ticking || requested(level, chunk.x, chunk.z) ? new Availability(loaded, ticking) : null;
         }, key -> {
             var chunk = new net.minecraft.world.level.ChunkPos(key);
             // Packet-blocking geometry gets the preferred turns. Already-presented

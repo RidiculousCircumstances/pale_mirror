@@ -28,7 +28,18 @@ public final class FrontierV3WorksiteProjectionObservationGameTests {
     public static void canonicalPredecessorMustNotConsumeUnattemptedProjectionWork(GameTestHelper helper) {
         run(helper, true, true);
     }
+    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=100)
+    public static void viewedColdPreparationSurvivesUntilViewLeavesThenWithdraws(GameTestHelper helper) {
+        run(helper, false, false, true, true);
+    }
+    @GameTest(batch="pm-frontier-v3-forestry-observation",templateNamespace="minecraft",template="bastion/mobs/empty",timeoutTicks=100)
+    public static void unrequestedColdTreeDoesNotStartProjectionOrCustody(GameTestHelper helper) {
+        run(helper, false, false, true, false);
+    }
     private static void run(GameTestHelper helper, boolean ticking, boolean pending) {
+        run(helper, ticking, pending, false, !ticking);
+    }
+    private static void run(GameTestHelper helper, boolean ticking, boolean pending, boolean extracted, boolean requested) {
         var level = helper.getLevel(); var origin = helper.absolutePos(new BlockPos(1, 1, 1));
         BlockPos at = origin;
         if (!ticking) {
@@ -53,7 +64,8 @@ public final class FrontierV3WorksiteProjectionObservationGameTests {
         var material = FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(at));
         var descriptor = new TreeDescriptor(new TreeId(UUID.randomUUID()), 1, "minecraft:tree_feature", "minecraft:oak",
                 position, TreeBlocks.capture(position, Map.of(position, material)));
-        var tree = ForestTree.initial(descriptor);
+        var initialTree = ForestTree.initial(descriptor);
+        var tree = extracted ? initialTree.extract(0, "fixture:cold-harvest") : initialTree;
         var forest = new ForestState(Map.of(descriptor.owningRegion(), Map.of(descriptor.id(), tree)));
         var base = io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(bootstrap);
         var initial = base.initialState().withChanges(FrontierWorldStateUpdate.begin().forest(forest));
@@ -63,11 +75,45 @@ public final class FrontierV3WorksiteProjectionObservationGameTests {
                 base.stateValidator(), base.executionMetrics(), base.kernelQuarantineReporter());
         var store = new EphemeralStore();
         var runtime = FrontierV3ServerRuntime.start(configuration, store, 20_000);
-        var ledger = FrontierV3GrayboxLedger.get(level); var cell = ForestryWorksiteBlocks.cell(tree, 0);
+        var ledger = FrontierV3GrayboxLedger.get(level); var cell = ForestryWorksiteBlocks.cell(initialTree, 0);
         ledger.worksite(new FrontierV3WorksiteBlockWitness(cell, cell.block(), FrontierV3WorksiteBlockWitness.Phase.SETTLED));
+        var viewer = new net.neoforged.neoforge.common.util.FakePlayer(level,
+                new com.mojang.authlib.GameProfile(UUID.randomUUID(), "projection-view"));
+        if (requested) {
+            viewer.setChunkTrackingView(net.minecraft.server.level.ChunkTrackingView.of(new net.minecraft.world.level.ChunkPos(at), 2));
+            // A view-only native fixture: tracking demand without player/chunk tickets
+            // or adding a live ticking body. Removed synchronously in finally.
+            level.players().add(viewer);
+        }
         var before = runtime.canonicalState().orElseThrow().revision();
         PaleMirrorMod.LOGGER.info("PMV3_OBSERVATION_FIXTURE ticking={} at={}", level.shouldTickBlocksAt(at), at);
         try {
+            if (extracted) {
+                if (requested) {
+                    FrontierV3ForestryWorksiteOwner.prepare(runtime, runtime.decodedState().orElseThrow(), tree);
+                    ledger.persist(level);
+                    var preparedRevision = runtime.canonicalState().orElseThrow().revision();
+                    var owner = new FrontierV3ForestryWorksiteOwner();
+                    owner.beforeTurn(level, runtime);
+                    var lease = runtime.decodedState().orElseThrow().replicaCustody().custodyByScope().get(ForestrySourceCustody.scope(tree.reference()));
+                    helper.assertTrue(lease.status() == PhysicalCustodyLeaseStatus.PREPARING
+                                    && runtime.canonicalState().orElseThrow().revision().equals(preparedRevision),
+                            "a viewed non-ticking changed source keeps its exact preparation instead of withdrawing it");
+                    level.players().remove(viewer);
+                    owner.beforeTurn(level, runtime);
+                    helper.assertTrue(runtime.decodedState().orElseThrow().replicaCustody().custodyByScope()
+                                    .get(ForestrySourceCustody.scope(tree.reference())).status() == PhysicalCustodyLeaseStatus.RELEASED,
+                            "leaving the view still permits proven unwritten projection withdrawal");
+                } else {
+                    FrontierV3WorksiteProjection.tick(level, runtime);
+                    helper.assertTrue(runtime.canonicalState().orElseThrow().revision().equals(before)
+                                    && runtime.decodedState().orElseThrow().replicaCustody().custodyByScope()
+                                        .get(ForestrySourceCustody.scope(tree.reference())) == null,
+                            "an unrequested non-ticking loaded neighbour starts no custody transaction");
+                }
+                helper.assertTrue(level.getBlockState(at).is(Blocks.OAK_LOG), "admission never fabricates the unwritten postimage");
+                helper.succeed(); return;
+            }
             if (pending) {
                 store.blocked = true;
                 FrontierV3ForestryWorksiteOwner.prepare(runtime, runtime.decodedState().orElseThrow(), tree);
@@ -97,7 +143,7 @@ public final class FrontierV3WorksiteProjectionObservationGameTests {
             helper.assertTrue(level.getBlockState(at).is(Blocks.OAK_LOG) && after.forest().require(tree.reference()).equals(tree),
                     "observation/custody admission never harvests or changes its source");
             helper.succeed();
-        } finally { store.blocked = false; FrontierV3WorksiteProjection.forget(level); runtime.shutdown(); }
+        } finally { level.players().remove(viewer); store.blocked = false; FrontierV3WorksiteProjection.forget(level); runtime.shutdown(); }
     }
     private static final class EphemeralStore implements FrontierStore {
         boolean blocked;

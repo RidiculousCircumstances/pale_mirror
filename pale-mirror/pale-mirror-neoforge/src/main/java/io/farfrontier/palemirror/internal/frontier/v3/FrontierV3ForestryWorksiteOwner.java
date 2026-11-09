@@ -125,6 +125,10 @@ final class FrontierV3ForestryWorksiteOwner implements FrontierV3WorksiteProject
             boolean hot = !cells(tree).isEmpty() && tree.declaration().footprint().stream().anyMatch(region -> level.shouldTickBlocksAt(new BlockPos(region.x()*16, tree.declaration().origin().y(), region.z()*16)));
             if (hot) continue;
             captureLoaded(level, state, tree, ledger);
+            // Rendering demand is wider than native ticking. An in-progress view
+            // projection must finish before its owner may withdraw that preparation.
+            if (lease.status() == PhysicalCustodyLeaseStatus.PREPARING && tree.declaration().footprint().stream()
+                    .anyMatch(region -> FrontierV3WorksiteProjection.requested(level, region.x(), region.z()))) continue;
             if (state.forest().work().values().stream().anyMatch(job -> job.pending().isPresent()
                     && job.target().filter(target -> target.tree().equals(tree.reference())).isPresent())) continue;
             boolean proof = cells(tree).stream().allMatch(cell -> {
