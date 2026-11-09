@@ -1,0 +1,55 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.*;
+import java.util.*;
+import java.util.zip.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class FrontierV3GenerationArtifactBaselineTest {
+    @TempDir Path directory;
+    private static final String ROOT = "io/farfrontier/palemirror/internal/frontier/v3/";
+    private Path jar(String name, Map<String, String> entries) throws Exception {
+        var path = directory.resolve(name);
+        try (var output = new ZipOutputStream(Files.newOutputStream(path))) {
+            for (var entry : new TreeMap<>(entries).entrySet()) {
+                output.putNextEntry(new ZipEntry(entry.getKey())); output.write(entry.getValue().getBytes(java.nio.charset.StandardCharsets.UTF_8)); output.closeEntry();
+            }
+        }
+        return path;
+    }
+    @Test void normalStartupUsesTheActualArtifactWithoutAnOverride() throws Exception {
+        Path artifact = directory.resolve("development-classes");
+        assertEquals(artifact, FrontierV3GenerationArtifactBaseline.resolve(artifact, "").path());
+    }
+    @Test void verifiesNeutralDeltaAndRetainsBothActualArtifactIdentities() throws Exception {
+        var before = Map.of(ROOT + "FrontierV3PendingProjection.class", "old", "worldgen/biome.json", "same");
+        var after = new HashMap<>(before); after.put(ROOT + "FrontierV3PendingProjection.class", "new");
+        after.put(ROOT + "FrontierV3PendingProjection$1.class", "cursor");
+        after.put(ROOT + "client/FrontierV3PilotClientChunks.class", "observer");
+        Path old = jar("baseline.jar", before), current = jar("runtime.jar", after);
+        var verified = FrontierV3GenerationArtifactBaseline.resolve(current, old.toString());
+        assertEquals(old, verified.path()); assertEquals(3, verified.changedEntries().size());
+        assertTrue(verified.baselineSha256().matches("[a-f0-9]{64}"));
+        assertNotEquals(verified.baselineSha256(), verified.runtimeSha256());
+    }
+    @Test void rejectsChangedGenerationResourcesMixinsBootstrapAndDependencies() throws Exception {
+        for (var entry : List.of("data/pale_mirror/worldgen/noise_settings/world.json", "data/pale_mirror/tags/worldgen/biome/candidate.json",
+                ROOT + "FrontierV3NaturalGenesis.class", ROOT + "mixin/FrontierV3TreeCaptureMixin.class",
+                "META-INF/jarjar/frontier.jar", "META-INF/neoforge.mods.toml")) {
+            Path old = jar("before.jar", Map.of(entry, "old")), current = jar("after.jar", Map.of(entry, "new"));
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(current, old.toString()), entry);
+        }
+    }
+    @Test void rejectsAddedOrRemovedGenerationInputsAndLookalikeClassNames() throws Exception {
+        for (var entry : List.of(ROOT + "FrontierV3PendingProjectionGenerator.class", "data/new/worldgen/biome/new.json")) {
+            Path empty = jar("empty.jar", Map.of()), added = jar("added.jar", Map.of(entry, "new"));
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(added, empty.toString()));
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(empty, added.toString()));
+        }
+    }
+    @Test void missingBaselineFailsClosedInsteadOfChangingTheWorldSource() {
+        assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(directory.resolve("runtime.jar"), directory.resolve("missing.jar").toString()));
+    }
+}

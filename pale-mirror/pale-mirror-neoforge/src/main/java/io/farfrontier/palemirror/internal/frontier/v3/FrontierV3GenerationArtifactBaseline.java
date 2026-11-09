@@ -1,0 +1,83 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import java.io.IOException;
+import java.nio.file.*;
+import java.security.*;
+import java.util.*;
+import java.util.zip.ZipFile;
+
+/** Explicit equivalence proof for generation-neutral PM updates, never a world fingerprint override. */
+final class FrontierV3GenerationArtifactBaseline {
+    static final String PROPERTY = "pale_mirror.frontier_v3.generation_baseline_jar";
+    private static final int MAX_ENTRIES = 16_384;
+    private static final long MAX_BYTES = 512L * 1024 * 1024;
+    private static final int MAX_ENTRY_BYTES = 32 * 1024 * 1024;
+    private static final String PREFIX = "io/farfrontier/palemirror/internal/frontier/v3/";
+    record Verified(Path path, String baselineSha256, String runtimeSha256, List<String> changedEntries) { }
+    private FrontierV3GenerationArtifactBaseline() { }
+
+    static Verified resolve(Path runtime, String configured) throws IOException {
+        if (configured.isBlank()) return new Verified(runtime, "", "", List.of());
+        Path baseline = Path.of(configured).toAbsolutePath().normalize();
+        if (!Files.isRegularFile(runtime, LinkOption.NOFOLLOW_LINKS)
+                || !Files.isRegularFile(baseline, LinkOption.NOFOLLOW_LINKS))
+            throw new IllegalStateException("generation baseline requires two regular packaged PM artifacts");
+        var before = entries(baseline); var after = entries(runtime);
+        var names = new TreeSet<>(before.keySet()); names.addAll(after.keySet());
+        var changed = new ArrayList<String>();
+        for (String name : names) {
+            if (Objects.equals(before.get(name), after.get(name))) continue;
+            if (!neutral(name)) throw new IllegalStateException("generation baseline differs outside neutral adapters: " + name);
+            changed.add(name);
+        }
+        return new Verified(baseline, sha256(baseline), sha256(runtime), List.copyOf(changed));
+    }
+
+    private static boolean neutral(String name) {
+        if (name.equals("META-INF/pale-mirror-runtime-identity.properties")) return true;
+        if (!name.startsWith(PREFIX) || !name.endsWith(".class")) return false;
+        String relative = name.substring(PREFIX.length());
+        // These are observer tooling or post-genesis work scheduling. Generator,
+        // world-load owners, mixins, bootstrap, dependencies and resources remain exact.
+        if (relative.startsWith("client/")) return true;
+        for (String owner : List.of("FrontierV3PendingProjection", "FrontierV3WorksiteProjection",
+                "FrontierV3TerrainSearchCommands", "FrontierV3GenerationArtifactBaseline")) {
+            if (relative.equals(owner + ".class") || relative.startsWith(owner + "$")) return true;
+        }
+        return false;
+    }
+
+    private static Map<String, String> entries(Path artifact) throws IOException {
+        var result = new TreeMap<String, String>(); long total = 0;
+        if (Files.size(artifact) > MAX_BYTES) throw new IllegalStateException("generation baseline artifact exceeds bound");
+        try (var zip = new ZipFile(artifact.toFile())) {
+            var entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                var entry = entries.nextElement(); if (entry.isDirectory()) continue;
+                if (result.size() >= MAX_ENTRIES) throw new IllegalStateException("generation baseline entry count exceeds bound");
+                byte[] content;
+                try (var input = zip.getInputStream(entry)) { content = input.readNBytes(MAX_ENTRY_BYTES + 1); }
+                total += content.length;
+                if (content.length > MAX_ENTRY_BYTES || total > MAX_BYTES)
+                    throw new IllegalStateException("generation baseline contents exceed bound");
+                String hash = HexFormat.of().formatHex(digest().digest(content));
+                if (result.putIfAbsent(entry.getName(), hash) != null)
+                    throw new IllegalStateException("duplicate generation baseline entry: " + entry.getName());
+            }
+        }
+        return result;
+    }
+
+    private static String sha256(Path path) throws IOException {
+        var digest = digest();
+        try (var input = Files.newInputStream(path)) {
+            byte[] buffer = new byte[65_536]; int read;
+            while ((read = input.read(buffer)) >= 0) digest.update(buffer, 0, read);
+        }
+        return HexFormat.of().formatHex(digest.digest());
+    }
+    private static MessageDigest digest() {
+        try { return MessageDigest.getInstance("SHA-256"); }
+        catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException("SHA-256 unavailable", impossible); }
+    }
+}

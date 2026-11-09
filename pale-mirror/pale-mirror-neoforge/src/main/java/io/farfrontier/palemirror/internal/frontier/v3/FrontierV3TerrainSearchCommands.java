@@ -170,16 +170,24 @@ public final class FrontierV3TerrainSearchCommands {
                     }
                 }
                 // Version strings alone do not bind runtime mixins: hash actual mod artifacts as well.
+                Path runtimePm = ModList.get().getModFileById(PaleMirrorMod.MOD_ID).getFile().getFilePath();
+                var baseline = FrontierV3GenerationArtifactBaseline.resolve(runtimePm,
+                        System.getProperty(FrontierV3GenerationArtifactBaseline.PROPERTY, ""));
+                if (!baseline.path().equals(runtimePm)) PaleMirrorMod.LOGGER.info(
+                        "PMV3_GENERATION_BASELINE baseline={} runtime={} neutralChanges={}",
+                        baseline.baselineSha256(), baseline.runtimeSha256(), baseline.changedEntries());
                 int files = 0;
                 for (var mod : ModList.get().getModFiles().stream().sorted(Comparator.comparing(m -> m.getFile().getFileName())).toList()) {
                     check.run(); var path = mod.getFile().getFilePath(); update(digest,mod.getFile().getFileName());
                     List<Path> paths;
                     if (Files.isDirectory(path)) try (var walk = Files.walk(path)) {
                         paths = walk.filter(Files::isRegularFile).limit(16_385).sorted().toList();
-                    } else paths = List.of(path);
+                    } else paths = List.of(path.equals(runtimePm) ? baseline.path() : path);
                     if ((files += paths.size()) > 16_384) throw new IllegalStateException("generation mod file limit exceeded");
                     for (var file : paths) {
-                        check.run(); update(digest,Files.isDirectory(path) ? path.relativize(file).toString() : file.getFileName().toString());
+                        // Preserve the actual mod slot's name when a verified baseline supplies
+                        // its generation-equivalent bytes. Every other fingerprint input is live.
+                        check.run(); update(digest,Files.isDirectory(path) ? path.relativize(file).toString() : path.getFileName().toString());
                         try (var input = Files.newInputStream(file)) {
                             byte[] buffer = new byte[65_536]; int read;
                             while ((read = input.read(buffer)) >= 0) { check.run(); if ((bytes += read) > MAX_FINGERPRINT_BYTES) throw new IllegalStateException("generation fingerprint bytes limit exceeded"); digest.update(buffer,0,read); }
