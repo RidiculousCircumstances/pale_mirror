@@ -58,7 +58,7 @@ final class FrontierV3GenerationArtifactBaseline {
                 "FrontierV3TerrainSearchCommands", "FrontierV3GenerationArtifactBaseline", "FrontierV3HotHandoffDiagnostic",
                 "FrontierV3ResidentMealDepartureRecovery", "FrontierV3MinecraftOperation", "FrontierV3OperationConfirmation",
                 "FrontierV3HarvestSceneStandingAdmission", "FrontierV3ResourceSiteHarvestSceneExecutor", "FrontierV3PedestrianCourtesy",
-                "FrontierV3ForestryWorksiteOwner", "FrontierV3ExtractionWorksiteOwner")) {
+                "FrontierV3ForestryWorksiteOwner", "FrontierV3ExtractionWorksiteOwner", "FrontierV3ExtractionDiagnosticJson")) {
             if (relative.equals(owner + ".class") || relative.startsWith(owner + "$")) return true;
         }
         return false;

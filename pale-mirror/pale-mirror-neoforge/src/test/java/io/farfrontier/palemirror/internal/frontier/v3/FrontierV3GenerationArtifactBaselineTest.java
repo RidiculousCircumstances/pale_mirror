@@ -104,4 +104,12 @@ class FrontierV3GenerationArtifactBaselineTest {
     @Test void missingBaselineFailsClosedInsteadOfChangingTheWorldSource() {
         assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(directory.resolve("runtime.jar"), directory.resolve("missing.jar").toString()));
     }
+    @Test void permitsReadOnlyMiningDiagnosticWithoutItsGenerationNamesake() throws Exception {
+        String owner = ROOT + "FrontierV3ExtractionDiagnosticJson.class";
+        var before = jar("mining-before.jar", Map.of(owner, "old"));
+        assertEquals(List.of(owner), FrontierV3GenerationArtifactBaseline.resolve(
+                jar("mining-after.jar", Map.of(owner, "fixed")), before.toString()).changedEntries());
+        assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                jar("mining-forged.jar", Map.of(owner.replace(".class", "Generator.class"), "foreign")), before.toString()));
+    }
 }
