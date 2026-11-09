@@ -2,11 +2,8 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.phys.shapes.VoxelShape;
 
 /**
  * Read-only conversion from a canonical floor anchor to the first place a body may stand.
@@ -101,19 +98,23 @@ final class FrontierV3StandingPosition {
      * player block by climbing it or by choosing a neighbouring column.
      */
     private static boolean clearExactBodyCell(ServerLevel level, BlockPos position) {
-        if (level.getBlockState(position).isAir()) return true;
-        VoxelShape collision = level.getBlockState(position).getCollisionShape(level, position);
-        // Crop traversal is geometry, not a privilege of the current work executor.
-        // Do not generalize empty collision to fluids, fire or arbitrary unsafe blocks.
-        if (level.getBlockState(position).getBlock() instanceof CropBlock)
-            return collision.isEmpty() && level.getFluidState(position).isEmpty();
-        return !collision.isEmpty() && collision.max(Direction.Axis.Y) <= 0.125D;
+        // Admission and shared navigation consume the same native safety/shape facts.
+        // Empty collision alone is insufficient (fire/fluids); an air/crop whitelist,
+        // however, incorrectly refuses safe decorations such as a wall torch overhead.
+        return shape(level, position).filter(cell -> cell.dry()
+                && cell.shape().boxes().stream().allMatch(box -> box.maxY() <= 0.125D)).isPresent();
     }
 
     /** A non-air decorative or pass-through block (notably a crop) is never a body support. */
     private static boolean hasPhysicalSupport(ServerLevel level, BlockPos position) {
-        VoxelShape collision = level.getBlockState(position).getCollisionShape(level, position);
-        return !collision.isEmpty();
+        return shape(level, position).filter(cell -> cell.dry()
+                && cell.shape().topAt(.5D, .5D).isPresent()).isPresent();
+    }
+
+    private static java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell> shape(
+            ServerLevel level, BlockPos position) {
+        return FrontierV3NavigationShapes.capture(level,
+                new BlockPosition(position.getX(), position.getY(), position.getZ())).cell();
     }
 
 }

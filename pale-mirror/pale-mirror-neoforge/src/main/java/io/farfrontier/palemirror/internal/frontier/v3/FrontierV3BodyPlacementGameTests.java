@@ -33,6 +33,26 @@ public final class FrontierV3BodyPlacementGameTests {
         level.setBlock(target.above(), Blocks.WHEAT.defaultBlockState(), 3);
         helper.assertValueEqual(FrontierV3StandingPosition.aboveExactFloor(level, target), target.above(),
                 "a collision-free crop is valid standing geometry for every body owner");
+        level.setBlock(target.above(), Blocks.DANDELION.defaultBlockState(), 2);
+        level.setBlock(target.above(2), Blocks.WALL_TORCH.defaultBlockState(), 2);
+        helper.assertValueEqual(FrontierV3StandingPosition.aboveExactFloor(level, target), target.above(),
+                "safe collision-free decoration at feet/head does not reject a retained native floor");
+        helper.assertTrue(FrontierV3StandingPosition.hasExactStandingColumn(level,
+                        new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(target.getX(), target.getY(), target.getZ())),
+                "standing diagnostics and actual admission use the same native facts");
+        level.setBlock(target, Blocks.NETHERRACK.defaultBlockState(), 2);
+        for (var hazard : List.of(Blocks.FIRE, Blocks.WATER, Blocks.LAVA, Blocks.POWDER_SNOW, Blocks.STONE)) {
+            level.setBlock(target.above(), hazard.defaultBlockState(), 2);
+            helper.assertTrue(level.getBlockState(target.above()).is(hazard),
+                    "the native hazard fixture must remain present: " + hazard);
+            helper.assertTrue(FrontierV3StandingPosition.aboveExactFloor(level, target) == null,
+                    "an empty, fluid, dynamic or solid unsafe cell cannot become standing clearance: " + hazard);
+        }
+        level.setBlock(target.above(), Blocks.AIR.defaultBlockState(), 2);
+        level.setBlock(target.above(2), Blocks.AIR.defaultBlockState(), 2);
+        level.setBlock(target, Blocks.CACTUS.defaultBlockState(), 2);
+        helper.assertTrue(FrontierV3StandingPosition.aboveExactFloor(level, target) == null,
+                "a damaging collision shape cannot supply safe physical support");
         helper.succeed();
     }
 

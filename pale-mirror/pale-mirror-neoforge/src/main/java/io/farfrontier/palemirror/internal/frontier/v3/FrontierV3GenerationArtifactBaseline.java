@@ -70,6 +70,8 @@ final class FrontierV3GenerationArtifactBaseline {
                 "FrontierV3GoalNavigation$Goal.class", "FrontierV3GoalNavigation$Result.class",
                 "FrontierV3GoalNavigation$Status.class", "FrontierV3GoalNavigation$UnmodeledPermission.class",
                 "FrontierV3ServiceApproachNavigation.class", "FrontierV3ServiceApproachNavigation$WaitingDirective.class",
+                // Current physical admission only; no bootstrap/catalogue caller.
+                "FrontierV3StandingPosition.class", "FrontierV3BodyPlacementGameTests.class",
                 "FrontierV3RouteNavigationGameTests.class")
                 .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         if (!name.startsWith(PREFIX) || !name.endsWith(".class")) return false;

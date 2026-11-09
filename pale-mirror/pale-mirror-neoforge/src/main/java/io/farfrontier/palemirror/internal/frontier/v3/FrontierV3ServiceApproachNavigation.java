@@ -69,20 +69,28 @@ final class FrontierV3ServiceApproachNavigation {
         if (prior != null && (!prior.authority().id().equals(actuation.id()) || !prior.point().equals(pointId)
                 || prior.ordinal() != ordinal || prior.generation() != generation
                 || !point.waitingSurfaces().contains(prior.target()) || excluded.contains(prior.target())
-                || !FrontierV3SemanticMovement.targetGeometryIsNavigable(level, body, prior.target()))) {
+                || !available(level, body, prior.target()))) {
             WAITING.remove(body); prior = null;
         }
-        var candidates = ServiceClearanceTargets.waitingTargets(point,
-                FrontierV3SurfaceObservation.observedBody(body).supportingSurface(), excluded).stream()
-                .filter(candidate -> FrontierV3LoadedWorld.ready(level,
-                        new net.minecraft.core.BlockPos(candidate.x(), candidate.y(), candidate.z()))
-                        && FrontierV3SemanticMovement.targetGeometryIsNavigable(level, body, candidate)).toList();
+        var unclaimed = ServiceClearanceTargets.waitingTargets(point,
+                FrontierV3SurfaceObservation.observedBody(body).supportingSurface(), excluded);
+        var loaded = unclaimed.stream().filter(candidate -> FrontierV3LoadedWorld.ready(level,
+                new net.minecraft.core.BlockPos(candidate.x(), candidate.y(), candidate.z()))).toList();
+        // A distant buffer is a declared intent, not a request to load its chunk.
+        // Shared route navigation proves the naturally loaded local legs. Requiring
+        // the final chunk here freezes an otherwise legal approach at its origin.
+        var candidates = unclaimed.stream().filter(candidate -> !loaded.contains(candidate)
+                || FrontierV3SemanticMovement.targetGeometryIsNavigable(level, body, candidate)).toList();
         if (candidates.isEmpty()) {
             forget(body);
             FrontierV3GoalNavigation.stop(body, actuation);
             return new FrontierV3GoalNavigation.Result(FrontierV3GoalNavigation.Status.BLOCKED,
-                    "service-access:no-reachable-free-waiting-target",
-                    Optional.of(FrontierV3GoalNavigation.BlockReason.SEARCH_BUDGET_EXHAUSTED), Optional.empty());
+                    "service-access:no-reachable-free-waiting-target declared=" + point.waitingSurfaces().size()
+                            + ";unclaimed=" + unclaimed.size() + ";loaded=" + loaded.size()
+                            + ";navigable=" + candidates.size(),
+                    Optional.of(!point.waitingSurfaces().isEmpty() && unclaimed.isEmpty()
+                            ? FrontierV3GoalNavigation.BlockReason.TRAFFIC_BLOCKED
+                            : FrontierV3GoalNavigation.BlockReason.PATH_UNAVAILABLE), Optional.empty());
         }
         var search = SEARCHES.get(body);
         if (search == null || !search.authority().equals(actuation.id()) || !search.point().equals(pointId)
@@ -123,6 +131,11 @@ final class FrontierV3ServiceApproachNavigation {
                 ? new FrontierV3GoalNavigation.Result(FrontierV3GoalNavigation.Status.IN_PROGRESS,
                     "service-access:waiting-outside target=" + result.arrivedStation().orElseThrow(), Optional.empty(), Optional.empty())
                 : result; // Never return semantic ARRIVED to a work owner.
+    }
+
+    private static boolean available(ServerLevel level, Mob body, SurfaceAnchor target) {
+        return !FrontierV3LoadedWorld.ready(level, new net.minecraft.core.BlockPos(target.x(), target.y(), target.z()))
+                || FrontierV3SemanticMovement.targetGeometryIsNavigable(level, body, target);
     }
 
     /** A staging checkpoint is a physical position fact, never owner/service arrival. */
