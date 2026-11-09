@@ -22,6 +22,25 @@ public final class ServiceAreaDestinations {
                         clearance::allows, reachable));
     }
 
+    /** Native passage claims retain this short sidestep only until their exact obstruction clears.
+     * The separate idle/service-exit selector continues to require public parking space. */
+    public static Optional<SurfaceAnchor> selectTransientClearance(ServiceClearanceRoutes clearance, SubjectId actorId,
+            SurfaceAnchor start, Set<SurfaceAnchor> excluded,
+            java.util.function.Predicate<SurfaceAnchor> available,
+            java.util.function.Predicate<SurfaceAnchor> reachable) {
+        var local = clearance.knowledge().localMovementRoutes(start);
+        var candidates = local.keySet().stream().filter(surface -> !surface.equals(start))
+                .sorted(java.util.Comparator.comparingLong((SurfaceAnchor surface) ->
+                        Math.abs((long) surface.x() - start.x()) + Math.abs((long) surface.y() - start.y())
+                                + Math.abs((long) surface.z() - start.z()))
+                        .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z)).toList();
+        for (var candidate : candidates)
+            if (!excluded.contains(candidate) && clearance.transientDestination(candidate)
+                    && available.test(candidate) && clearance.allowsLocal(local.get(candidate))
+                    && reachable.test(candidate)) return Optional.of(candidate);
+        return select(clearance, actorId, start, excluded, available, reachable);
+    }
+
     public static boolean temporary(ServiceAccessPoint point, SurfaceAnchor surface) {
         return point.boundary().occupied(surface.standingBody()) || point.waitingSurfaces().contains(surface)
                 || point.egressSurfaces().contains(surface);

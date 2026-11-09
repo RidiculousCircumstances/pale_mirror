@@ -89,6 +89,9 @@ class FrontierV3GenerationArtifactBaselineTest {
                 "io/farfrontier/palemirror/frontier/v3/model/FrontierResourceSiteHarvestSceneSupport$Candidate.class",
                 "io/farfrontier/palemirror/frontier/v3/model/ResourceSiteHarvestScenePreparationAborted.class",
                 "io/farfrontier/palemirror/frontier/v3/process/FrontierResourceSiteProcessModule.class",
+                "io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceRoutes.class",
+                "io/farfrontier/palemirror/frontier/v3/model/ServiceAreaDestinations.class",
+                ROOT + "FrontierV3PedestrianCourtesy.class",
                 ROOT + "FrontierV3HarvestSceneStandingAdmission.class",
                 ROOT + "FrontierV3ResourceSiteHarvestSceneExecutor.class")) {
             var old = jar("field-before.jar", Map.of(entry, "old"));

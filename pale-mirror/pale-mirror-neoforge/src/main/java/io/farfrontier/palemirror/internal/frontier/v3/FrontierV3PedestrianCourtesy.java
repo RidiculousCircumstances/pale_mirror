@@ -165,7 +165,7 @@ final class FrontierV3PedestrianCourtesy {
             var scope = new FrontierV3NavigationScope.ObservedWorld(state.bootstrap().bounds());
             var passage = request.orElseThrow().passage();
             java.util.Optional<SurfaceAnchor> destination;
-            try { destination = ServiceAreaDestinations.select(clearance, actor, start, excluded,
+            try { destination = ServiceAreaDestinations.selectTransientClearance(clearance, actor, start, excluded,
                     station -> !search.rejected(station) && !passage.contains(station.support())
                             && FrontierV3SemanticMovement.targetIsNavigable(level, body, station),
                     station -> search.test(station, () -> FrontierV3GoalNavigation.canReach(level, body,

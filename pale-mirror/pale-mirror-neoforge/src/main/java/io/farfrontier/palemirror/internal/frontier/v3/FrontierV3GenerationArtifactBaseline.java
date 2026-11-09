@@ -47,6 +47,8 @@ final class FrontierV3GenerationArtifactBaseline {
                 || name.equals("io/farfrontier/palemirror/frontier/v3/model/FrontierResourceSiteHarvestSceneSupport$Candidate.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/model/ResourceSiteHarvestScenePreparationAborted.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/process/FrontierResourceSiteProcessModule.class")) return true;
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceRoutes.class")
+                || name.equals("io/farfrontier/palemirror/frontier/v3/model/ServiceAreaDestinations.class")) return true;
         if (!name.startsWith(PREFIX) || !name.endsWith(".class")) return false;
         String relative = name.substring(PREFIX.length());
         // These are observer tooling or post-genesis work scheduling. Generator,
@@ -55,7 +57,7 @@ final class FrontierV3GenerationArtifactBaseline {
         for (String owner : List.of("FrontierV3PendingProjection", "FrontierV3WorksiteProjection",
                 "FrontierV3TerrainSearchCommands", "FrontierV3GenerationArtifactBaseline", "FrontierV3HotHandoffDiagnostic",
                 "FrontierV3ResidentMealDepartureRecovery", "FrontierV3MinecraftOperation", "FrontierV3OperationConfirmation",
-                "FrontierV3HarvestSceneStandingAdmission", "FrontierV3ResourceSiteHarvestSceneExecutor",
+                "FrontierV3HarvestSceneStandingAdmission", "FrontierV3ResourceSiteHarvestSceneExecutor", "FrontierV3PedestrianCourtesy",
                 "FrontierV3ForestryWorksiteOwner", "FrontierV3ExtractionWorksiteOwner")) {
             if (relative.equals(owner + ".class") || relative.startsWith(owner + "$")) return true;
         }

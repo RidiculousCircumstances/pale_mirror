@@ -7,6 +7,7 @@ import java.util.List;
 public final class ServiceClearanceRoutes {
     private final java.util.Map<TerrainColumn, List<ServiceBoundaryProvider.Declaration>> nearby;
     private final SurfaceAnchor origin;
+    private List<SettlementStructure> originBuildings;
     private final KnownPedestrianRouteKnowledge departure;
     private final KnownPedestrianRouteKnowledge publicGeometry;
     private final FrontierWorldState state;
@@ -54,6 +55,31 @@ public final class ServiceClearanceRoutes {
         return publicContacts.computeIfAbsent(surface, contact ->
                 !FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(contact.support())
                         && publicGeometry.traversable(List.of(contact)));
+    }
+
+    /** A brief body sidestep is transit, not idle parking in an exclusive service area. */
+    public boolean transientDestination(SurfaceAnchor surface) {
+        if (SeatAccessClearance.furnitureContact(state, surface)) return false;
+        if (nearby.getOrDefault(new TerrainColumn(surface.x(), surface.z()), List.of()).stream()
+                .anyMatch(point -> point.boundary().occupied(surface.standingBody()))) return false;
+        if (publicDestination(surface)) return true;
+        // Only transient interior clearance needs this immutable placement lookup.
+        // Ordinary service and outdoor parking queries do not scan building plans.
+        if (originBuildings == null) originBuildings = state.bootstrap().settlements().stream()
+                .flatMap(home -> home.structures().stream())
+                .filter(building -> io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(building)
+                        .blocks().containsKey(origin.support())).toList();
+        for (var building : originBuildings) {
+            var plan = io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(building);
+            if (plan.workstations().contains(surface) || !plan.blocks().containsKey(surface.support())) continue;
+            if (plan.authoredFloors().contains(surface)) return true;
+            var feet = building.placement().local(surface.support()).offset(0, 1, 0);
+            for (var zone : building.definition().zones().values())
+                if ((zone.use() == io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.ZoneUse.DINING
+                        || zone.use() == io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition.ZoneUse.REST)
+                        && feet.y() == zone.volume().min().y() && zone.volume().contains(feet)) return true;
+        }
+        return false;
     }
 
     public boolean allows(List<SurfaceAnchor> route) {
