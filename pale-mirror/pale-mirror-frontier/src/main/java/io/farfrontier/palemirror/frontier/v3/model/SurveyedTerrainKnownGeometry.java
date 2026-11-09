@@ -7,16 +7,23 @@ import java.util.*;
 
 /** Immutable surveyed genesis facts. Later explicit observations retain their common precedence. */
 final class SurveyedTerrainKnownGeometry implements KnownSpatialGeometry.Provider {
+    private static final ImmutableResultView<String, Snapshot> SNAPSHOTS = new ImmutableResultView<>(8);
+    private static Snapshot snapshot(FrontierBootstrap bootstrap) {
+        // The shared geometry composer keys complete immutable provider images by
+        // identity. A fresh wrapper here invalidates every route view on every read.
+        return SNAPSHOTS.get(List.of(bootstrap), "surveyed-terrain", () ->
+                new Snapshot(bootstrap.terrain().surveyedTerrain(),InitialPavingPreparation.clearance(bootstrap)));
+    }
     static BoundedPedestrianApproach.SurveyedSurface initial(FrontierBootstrap bootstrap,
             BoundedPedestrianApproach.SurveyedSurface base) {
-        return new Snapshot(bootstrap.terrain().surveyedTerrain(),InitialPavingPreparation.clearance(bootstrap)).overlay(base);
+        return snapshot(bootstrap).overlay(base);
     }
     @Override public KnownSpatialGeometry.Key key() { return KnownSpatialGeometry.Key.SURVEYED_TERRAIN; }
     @Override public Set<NavigationBlockState> palette(FrontierWorldState state) {
         return state.bootstrap().terrain().surveyedTerrain().map(WorldTerrainSurvey::states).orElse(Set.of());
     }
     @Override public KnownSpatialGeometry.Snapshot snapshot(FrontierWorldState state) {
-        return new Snapshot(state.bootstrap().terrain().surveyedTerrain(),InitialPavingPreparation.clearance(state.bootstrap()));
+        return snapshot(state.bootstrap());
     }
     private record Snapshot(Optional<WorldTerrainSurvey> terrain,Set<BlockPosition> cleared) implements KnownSpatialGeometry.Snapshot {
         @Override public BoundedPedestrianApproach.SurveyedSurface overlay(BoundedPedestrianApproach.SurveyedSurface base) {

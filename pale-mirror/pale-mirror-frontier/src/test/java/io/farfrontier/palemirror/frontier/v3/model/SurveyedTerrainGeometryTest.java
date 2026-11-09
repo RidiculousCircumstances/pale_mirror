@@ -28,6 +28,20 @@ class SurveyedTerrainGeometryTest {
         assertThrows(IllegalArgumentException.class,()->WorldTerrainSurvey.Producer.requireWireTag(0));
         return FrontierWorldState.initial(FrontierBootstrapper.create(worldId,140L,rules,TerrainSurfacePlan.surveyed(owned)));
     }
+    @Test void repeatedSurveyReadsRetainWalkingViewsButNewObservationsStillReplaceTheirGeometry() {
+        var state=world();var provider=new SurveyedTerrainKnownGeometry();
+        var snapshot=provider.snapshot(state);
+        var before=KnownPedestrianRouteKnowledge.forFrontier(state);
+        assertSame(snapshot,provider.snapshot(state),"unchanged native survey facts must not invalidate the common geometry composer");
+        assertSame(before,KnownPedestrianRouteKnowledge.forFrontier(state),"a repeated movement query must retain its captured walking view");
+        var point=new BlockPosition(0,63,0);
+        var changed=new NavigationGeometryObserved(state.navigationGeometry().revision(),
+                Map.of(point,NavigationObservation.known(NavigationCell.AIR))).apply(state,NavigationGeometryObserved.OWNER);
+        assertSame(snapshot,provider.snapshot(changed),"live observations do not rewrite pristine genesis facts");
+        var after=KnownPedestrianRouteKnowledge.forFrontier(changed);
+        assertNotSame(before,after,"an actual observed geometry change must invalidate the affected captured view");
+        assertTrue(after.geometry().collisions().orElseThrow().cell(point).orElseThrow().shape().boxes().isEmpty());
+    }
     @Test void authoredWallsSupersedePristineSurveyButCurrentObservationAndUnknownStillWinAfterRestart() {
         var state=world();var building=state.bootstrap().settlements().getFirst().structures().getFirst();
         var wall=io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(building).blocks().values().stream()

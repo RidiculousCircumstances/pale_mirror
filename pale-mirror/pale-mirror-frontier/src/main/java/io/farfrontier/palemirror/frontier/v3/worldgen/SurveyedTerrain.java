@@ -68,7 +68,11 @@ public final class SurveyedTerrain {
         if(minY < -2048 || maxY > 2048 || minY>=maxY || maxY-minY>4096
                 || palette.isEmpty() || palette.size()>MAX_PALETTE || tiles.isEmpty() || tiles.size()>MAX_TILES)
             throw new IllegalArgumentException("invalid bounded terrain survey");
-        this.minY=minY; this.maxY=maxY; this.palette=List.copyOf(palette); this.tiles=Map.copyOf(tiles);
+        this.minY=minY; this.maxY=maxY; this.palette=List.copyOf(palette);
+        // Adjacent region hashes form dense runs. Map.copyOf's open addressing
+        // clusters those runs; a copied bucket map keeps exact immutable facts
+        // without a long linear probe for every body-clearance cell lookup.
+        this.tiles=Collections.unmodifiableMap(new HashMap<>(tiles));
         if(new HashSet<>(palette).size()!=palette.size() || palette.stream().anyMatch(c->c.observedState().isEmpty()))
             throw new IllegalArgumentException("terrain palette requires unique complete observed block declarations");
         long runs=0;

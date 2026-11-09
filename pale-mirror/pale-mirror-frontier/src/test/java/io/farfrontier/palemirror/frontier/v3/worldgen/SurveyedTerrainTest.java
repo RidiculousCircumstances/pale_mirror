@@ -73,6 +73,11 @@ class SurveyedTerrainTest {
     }
     @Test void defensiveCopiesAndStableExactRecoveryRejectCorruptionTruncationAndOldGrammar() {
         var source=terrain();var bytes=SurveyedTerrainCodec.encode(source);
+        var mutableTiles=new HashMap<>(source.tiles());
+        var copied=new SurveyedTerrain(source.minY(),source.maxY(),source.palette(),mutableTiles);
+        mutableTiles.clear();assertEquals(source,copied);
+        assertArrayEquals(bytes,SurveyedTerrainCodec.encode(copied));
+        assertThrows(UnsupportedOperationException.class,()->copied.tiles().clear());
         assertEquals(source,SurveyedTerrainCodec.decode(bytes));assertArrayEquals(bytes,SurveyedTerrainCodec.encode(SurveyedTerrainCodec.decode(bytes)));
         var ends=source.tiles().values().iterator().next().ends();ends[0]=12;
         assertEquals(NavigationShape.FULL,source.cellAt(new BlockPosition(-1,0,0)).orElseThrow().shape());
