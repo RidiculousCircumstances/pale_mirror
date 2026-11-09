@@ -62,6 +62,15 @@ class FrontierV3GenerationArtifactBaselineTest {
             assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(empty, added.toString()));
         }
     }
+    @Test void permitsExactPostGenesisMealRecoveryOwnersButNotTheirLookalikes() throws Exception {
+        for (var owner : List.of("FrontierV3ResidentMealDepartureRecovery", "FrontierV3MinecraftOperation", "FrontierV3OperationConfirmation")) {
+            var entry = ROOT + owner + ".class";
+            Path old = jar("before.jar", Map.of(entry, "old")), current = jar("after.jar", Map.of(entry, "fixed"));
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(current, old.toString()).changedEntries());
+            Path foreign = jar("foreign.jar", Map.of(entry, "fixed", ROOT + owner + "Generator.class", "foreign"));
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(foreign, old.toString()));
+        }
+    }
     @Test void missingBaselineFailsClosedInsteadOfChangingTheWorldSource() {
         assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(directory.resolve("runtime.jar"), directory.resolve("missing.jar").toString()));
     }

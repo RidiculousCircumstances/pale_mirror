@@ -45,6 +45,7 @@ final class FrontierV3GenerationArtifactBaseline {
         if (relative.startsWith("client/")) return true;
         for (String owner : List.of("FrontierV3PendingProjection", "FrontierV3WorksiteProjection",
                 "FrontierV3TerrainSearchCommands", "FrontierV3GenerationArtifactBaseline", "FrontierV3HotHandoffDiagnostic",
+                "FrontierV3ResidentMealDepartureRecovery", "FrontierV3MinecraftOperation", "FrontierV3OperationConfirmation",
                 "FrontierV3ForestryWorksiteOwner", "FrontierV3ExtractionWorksiteOwner")) {
             if (relative.equals(owner + ".class") || relative.startsWith(owner + "$")) return true;
         }

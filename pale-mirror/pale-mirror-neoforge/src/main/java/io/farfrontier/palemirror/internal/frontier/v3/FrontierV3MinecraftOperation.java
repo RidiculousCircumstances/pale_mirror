@@ -77,9 +77,15 @@ final class FrontierV3MinecraftOperation {
     static Optional<UnusedPreparation> cancelUnusedPreparation(ServerLevel level, FrontierV3OperationReceipt.Protocol protocol,
             io.farfrontier.palemirror.frontier.v3.api.SubjectId owner,
             io.farfrontier.palemirror.frontier.v3.api.FrontierPayload preparation) {
+        return cancelUnusedOperation(level, protocol, owner, FrontierV3OperationConfirmation.fingerprint(preparation));
+    }
+    /** The producer supplies the same complete operation key used at native admission.
+     * A joint activity may deliberately key its effect independently of its preparation payload. */
+    static Optional<UnusedPreparation> cancelUnusedOperation(ServerLevel level, FrontierV3OperationReceipt.Protocol protocol,
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId owner, String operationKey) {
         if (!level.getServer().isSameThread()) throw new IllegalStateException("native cancellation outside server thread");
         var ledger = FrontierV3OperationLedger.get(level);
-        var operation = ledger.find(protocol, owner, FrontierV3OperationConfirmation.fingerprint(preparation));
+        var operation = ledger.find(protocol, owner, operationKey);
         if (operation.isEmpty()) return Optional.of(new UnusedPreparation(Optional.empty()));
         var retained = operation.orElseThrow();
         if (retained.cancelled()) return Optional.of(new UnusedPreparation(Optional.of(retained.ticket())));

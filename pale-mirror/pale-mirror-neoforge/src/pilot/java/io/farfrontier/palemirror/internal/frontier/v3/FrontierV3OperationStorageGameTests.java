@@ -16,6 +16,38 @@ import java.util.*;
 public final class FrontierV3OperationStorageGameTests {
     private FrontierV3OperationStorageGameTests() { }
     @GameTest(batch = "pm-frontier-v3-shared-storage", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void mealDepartureFindsAttemptedFoodByItsNativeKey(GameTestHelper helper) {
+        var level = helper.getLevel(); var point = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlockAndUpdate(point, Blocks.CHEST.defaultBlockState());
+        var chest = (ChestBlockEntity) level.getBlockEntity(point); chest.setItem(0, new ItemStack(Items.BREAD, 7));
+        var port = FrontierV3OperationBlockEntityParticipant.current(chest);
+        var ledger = FrontierV3OperationLedger.get(level);
+        for (var phase : List.of(io.farfrontier.palemirror.frontier.v3.model.ResidentMeal.Phase.TAKE,
+                io.farfrontier.palemirror.frontier.v3.model.ResidentMeal.Phase.CONSUME)) {
+            var owner = new SubjectId("test:meal-departure-" + phase);
+            var execution = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(owner,
+                    io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL, new SubjectId("claim:meal-departure"), 1);
+            var step = new io.farfrontier.palemirror.frontier.v3.model.ResidentMealPhysicalStep(phase,
+                    phase == io.farfrontier.palemirror.frontier.v3.model.ResidentMeal.Phase.TAKE ? 0 : -1, 1,
+                    2, phase == io.farfrontier.palemirror.frontier.v3.model.ResidentMeal.Phase.TAKE ? 3 : 0, 1, execution);
+            var protocol = phase == io.farfrontier.palemirror.frontier.v3.model.ResidentMeal.Phase.TAKE
+                    ? FrontierV3OperationReceipt.Protocol.MEAL_TAKE : FrontierV3OperationReceipt.Protocol.MEAL_CONSUME;
+            var key = FrontierV3ResidentMealNativeOperation.key(owner, step);
+            var prepared = new io.farfrontier.palemirror.frontier.v3.model.ResidentMealHotEffectPrepared(owner, step);
+            helper.assertFalse(key.equals(FrontierV3OperationConfirmation.fingerprint(prepared)),
+                    "the food operation has its own declared identity, independent of the joint pose payload");
+            var declaration = new FrontierV3OperationReceipt.Declaration(protocol, owner, key, "exact-food", Set.of(port.identity()));
+            var operation = ledger.prepare(declaration); ledger.persist(level);
+            helper.assertTrue(ledger.beginAttempt(operation.ticket()), "consume the one admitted attempt");
+            ledger.finishAttempt(operation.ticket());
+            helper.assertTrue(FrontierV3MinecraftOperation.cancelUnusedOperation(level, protocol, owner, key).isEmpty(),
+                    "an attempted food operation is retained, never mistaken for an unissued preparation");
+            helper.assertFalse(ledger.require(operation.ticket()).cancelled(), "departure cannot erase an attempted effect");
+        }
+        helper.assertTrue(chest.getItem(0).getCount() == 7, "recovery never replays or fabricates consumption");
+        helper.succeed();
+    }
+    @GameTest(batch = "pm-frontier-v3-shared-storage", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
     public static void ownerPreparationCanDrainOnlyBeforeItsNativeAttempt(GameTestHelper helper) {
         var level = helper.getLevel(); var point = helper.absolutePos(new BlockPos(1, 1, 1));
         level.setBlockAndUpdate(point, Blocks.CHEST.defaultBlockState());

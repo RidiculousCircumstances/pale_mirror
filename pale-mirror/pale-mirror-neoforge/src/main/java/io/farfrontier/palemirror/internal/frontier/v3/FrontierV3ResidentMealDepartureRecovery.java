@@ -17,11 +17,11 @@ final class FrontierV3ResidentMealDepartureRecovery {
             if (body == null || !FrontierV3DepartedBodyEvidence.absent(level, runtime, state, body)) continue;
             var protocol = step.phase() == ResidentMeal.Phase.TAKE ? FrontierV3OperationReceipt.Protocol.MEAL_TAKE
                     : FrontierV3OperationReceipt.Protocol.MEAL_CONSUME;
-            var prepared = new ResidentMealHotEffectPrepared(meal.residentId(), step);
+            var operationKey = FrontierV3ResidentMealNativeOperation.key(meal, step);
             // A retained positive consequence is authoritative and must finish before considering
             // cancellation. No reconstruction from matching stack counts after an attempted action.
-            if (FrontierV3OperationConfirmation.resumeBound(level, runtime, protocol, meal.residentId(), prepared)) return;
-            var unused = FrontierV3MinecraftOperation.cancelUnusedPreparation(level, protocol, meal.residentId(), prepared);
+            if (FrontierV3OperationConfirmation.resumeBound(level, runtime, protocol, meal.residentId(), operationKey)) return;
+            var unused = FrontierV3MinecraftOperation.cancelUnusedOperation(level, protocol, meal.residentId(), operationKey);
             if (unused.isEmpty()) continue;
             var cancelled = new ResidentMealHotEffectCancelled(body, step);
             if (unused.orElseThrow().cancelledTicket().isPresent())

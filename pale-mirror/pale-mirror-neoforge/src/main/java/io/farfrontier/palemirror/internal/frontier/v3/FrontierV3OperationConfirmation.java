@@ -161,9 +161,9 @@ final class FrontierV3OperationConfirmation {
     /** Continue an already bound exact consequence without a live mutation port.
      * True also means waiting for its native evidence/durability; callers must not compete. */
     static boolean resumeBound(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime,
-            FrontierV3OperationReceipt.Protocol protocol, SubjectId owner, FrontierPayload preparation) {
+            FrontierV3OperationReceipt.Protocol protocol, SubjectId owner, String operationKey) {
         var ledger = FrontierV3OperationLedger.get(level);
-        var operation = ledger.find(protocol, owner, fingerprint(preparation)).orElse(null);
+        var operation = ledger.find(protocol, owner, operationKey).orElse(null);
         if (operation == null || operation.ownerClosed()) return false;
         var command = ledger.ownerCommand(operation.ticket()).orElse(null);
         if (command == null) return false;
