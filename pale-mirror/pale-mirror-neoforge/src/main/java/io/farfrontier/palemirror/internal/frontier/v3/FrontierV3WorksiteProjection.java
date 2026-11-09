@@ -110,10 +110,16 @@ final class FrontierV3WorksiteProjection {
                     || prior.phase() == FrontierV3WorksiteBlockWitness.Phase.EFFECT_BLOCK_APPLIED)) {
                 queue.complete(chunk(current), current); continue;
             }
+            var actual = FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(position));
+            // A matching view-only source needs no mutation authority. Its native
+            // ticking transition requeues these cells through Availability; HOT
+            // source admission and every physical change still cross the owner.
+            if (prior != null && prior.settledCurrent(current, actual) && !level.shouldTickBlocksAt(position)) {
+                queue.complete(chunk(current), current); continue;
+            }
             if (!owner.beforeProjection(level, runtime, state, current)) {
                 state = runtime.decodedState().orElseThrow(); continue;
             }
-            var actual = FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(position));
             if (prior != null && prior.phase() == FrontierV3WorksiteBlockWitness.Phase.SETTLED && prior.declaration().equals(current)) {
                 // Native mutation observation owns later facts (including a container
                 // installed in its prepared socket). Only an untouched generation
