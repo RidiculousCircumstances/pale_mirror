@@ -112,6 +112,21 @@ class FrontierV3GenerationArtifactBaselineTest {
         assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
                 jar("mining-forged.jar", Map.of(owner.replace(".class", "Generator.class"), "foreign")), before.toString()));
     }
+    @Test void permitsLiveRouteRefinementWithoutAdmittingGeneratorOrUnknownNestedOwners() throws Exception {
+        for (String name : List.of("FrontierV3RouteNavigation", "FrontierV3RouteNavigation$Leg",
+                "FrontierV3RouteNavigation$Retry", "FrontierV3RouteNavigation$Planned")) {
+            String entry = ROOT + name + ".class";
+            var before = jar("route-before.jar", Map.of(entry, "old"));
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("route-after.jar", Map.of(entry, "fixed")), before.toString()).changedEntries());
+        }
+        for (String name : List.of("FrontierV3RouteNavigationGenerator", "FrontierV3RouteNavigation$Generator",
+                "FrontierV3GoalNavigation", "FrontierV3PedestrianTraffic")) {
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("route-forged.jar", Map.of(ROOT + name + ".class", "foreign")),
+                    jar("route-empty.jar", Map.of()).toString()));
+        }
+    }
     @Test void permitsCurrentResourceGeometryOwnersWithoutChangingBootstrapGround() throws Exception {
         for (String owner : List.of(
                 "io/farfrontier/palemirror/frontier/v3/model/RetainedNavigationGeometry.class",

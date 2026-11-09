@@ -57,11 +57,17 @@ final class FrontierV3RouteNavigation {
         RETRIES.remove(actor);
         if (leg == null) {
             var route = goal.routeHint();
-            // A nearby terminal goal needs no strategic calculation. Never submit a
-            // remote endpoint to the bounded local native provider as a fallback.
-            if (route.isEmpty() && (local(actor, goal.legalStations()) || permission.nativePlanningOnly()))
-                return FrontierV3MinecraftGoalNavigation.pursue(level, actor, goal.legalStations(),
+            // Try a nearby goal cheaply first, but a local native refusal does
+            // not establish disconnection in the shared known graph. Request its
+            // bounded detail before repeating the same failed terminal search.
+            // Traffic, unavailable chunks and hard-contract failures keep their
+            // own dispositions; they are not missing strategic route detail.
+            if (route.isEmpty() && (local(actor, goal.legalStations()) || permission.nativePlanningOnly())) {
+                var direct = FrontierV3MinecraftGoalNavigation.pursue(level, actor, goal.legalStations(),
                         goal.scope(), goal.order(), permission, true);
+                if (permission.nativePlanningOnly() || !refineLocalRefusal(direct)
+                        || permission.routeKnowledge(goal).isEmpty()) return direct;
+            }
             if (route.isEmpty()) {
                 var planned = plan(level, actor, goal, permission);
                 if (planned.result().isPresent()) return planned.result().orElseThrow();
@@ -114,6 +120,11 @@ final class FrontierV3RouteNavigation {
         }
         leg = leg(goal, leg.route(), next); LEGS.put(actor, leg);
         return pursueLeg(level, actor, leg, permission);
+    }
+    static boolean refineLocalRefusal(FrontierV3MinecraftGoalNavigation.Result result) {
+        return result.status() == FrontierV3MinecraftGoalNavigation.Status.BLOCKED
+                && result.blockReason().filter(reason -> reason == FrontierV3GoalNavigation.BlockReason.PATH_UNAVAILABLE
+                        || reason == FrontierV3GoalNavigation.BlockReason.PATH_STALLED).isPresent();
     }
     private record Planned(List<SurfaceAnchor> route, Optional<FrontierV3MinecraftGoalNavigation.Result> result) { }
     private static Planned plan(ServerLevel level, Mob actor, FrontierV3GoalNavigation.Goal goal,

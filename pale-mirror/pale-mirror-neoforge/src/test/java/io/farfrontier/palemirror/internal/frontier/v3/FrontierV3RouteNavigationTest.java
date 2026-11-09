@@ -7,6 +7,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3RouteNavigationTest {
+    @Test void localRefusalMayRequestDetailButCannotReclassifyTrafficOrHardFailures() {
+        for (var reason : FrontierV3GoalNavigation.BlockReason.values()) {
+            var result = new FrontierV3MinecraftGoalNavigation.Result(
+                    FrontierV3MinecraftGoalNavigation.Status.BLOCKED, "observed-local-refusal", Optional.of(reason));
+            assertEquals(reason == FrontierV3GoalNavigation.BlockReason.PATH_UNAVAILABLE
+                            || reason == FrontierV3GoalNavigation.BlockReason.PATH_STALLED,
+                    FrontierV3RouteNavigation.refineLocalRefusal(result),
+                    "only incomplete local walking detail can ask the retained owner graph: " + reason);
+        }
+        assertFalse(FrontierV3RouteNavigation.refineLocalRefusal(new FrontierV3MinecraftGoalNavigation.Result(
+                FrontierV3MinecraftGoalNavigation.Status.IN_PROGRESS, "native-path-active")),
+                "ordinary travel cannot launch competing route work");
+        assertFalse(FrontierV3RouteNavigation.refineLocalRefusal(new FrontierV3MinecraftGoalNavigation.Result(
+                FrontierV3MinecraftGoalNavigation.Status.AMBIGUOUS, "stale-provider-authority")),
+                "a retired body cannot acquire route work");
+    }
     @Test void unchangedSemanticGoalRetainsItsAcceptedRouteWhenAdvisoryCacheDisappears() {
         var start=SurfaceAnchor.at(0,63,0);var target=SurfaceAnchor.at(60,63,0);
         var scope=new FrontierV3NavigationScope.ObservedWorld(new WorldBounds(-128,-128,256,256));
