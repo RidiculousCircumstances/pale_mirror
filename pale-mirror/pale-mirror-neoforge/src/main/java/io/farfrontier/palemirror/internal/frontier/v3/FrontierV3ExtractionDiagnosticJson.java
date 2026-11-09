@@ -14,7 +14,11 @@ final class FrontierV3ExtractionDiagnosticJson {
         var site = deposit.site();
         long extracted = deposit.cells().values().stream().filter(cell -> cell.disposition() == ExtractionDeposit.Disposition.EXTRACTED).count();
         long foreign = deposit.cells().values().stream().filter(cell -> cell.disposition() == ExtractionDeposit.Disposition.EXTERNALLY_CHANGED).count();
-        String output = site.layout().cells().getFirst().definition().coldOutput().getFirst().itemKind();
+        String output = switch (site.origin()) {
+            case ExtractionOrigin.Authored ignored -> site.layout().cells().getFirst().definition().coldOutput().getFirst().itemKind();
+            case ExtractionOrigin.Surveyed source -> state.bootstrap().ruleset().extraction().nativeSources().orElseThrow().materials().stream()
+                    .filter(material -> material.id().equals(source.target().materialId())).findFirst().orElseThrow().coldOutput().getFirst().itemKind();
+        };
         var resources = state.inventory().fungibleResources();
         int initialCells = state.bootstrap().ruleset().extraction().width() * state.bootstrap().ruleset().extraction().depth() * 2;
         var adjacentCells = site.layout().cells().stream().skip(initialCells).toList();
@@ -83,14 +87,16 @@ final class FrontierV3ExtractionDiagnosticJson {
                     .anyMatch(output -> output.itemKind().equals(kind))).toList();
             long extracted = cells.stream().filter(cell -> deposit.cells().get(cell.id()).disposition() == ExtractionDeposit.Disposition.EXTRACTED).count();
             long external = cells.stream().filter(cell -> deposit.cells().get(cell.id()).disposition() == ExtractionDeposit.Disposition.EXTERNALLY_CHANGED).count();
-            var demand = ProductionStockDemand.read(state, deposit.site().settlementId(), kind, atTick);
+            var demand = state.bootstrap().ruleset().goodsTrade().supplyPlanning().commodities().containsKey(kind)
+                    ? Optional.of(ProductionStockDemand.read(state, deposit.site().settlementId(), kind, atTick)) : Optional.<StockTargetDemand>empty();
             var priority = priorities.products().get(kind);
             return string(kind) + ":{\"totalCells\":" + cells.size() + ",\"extractedCells\":" + extracted
                     + ",\"externalCells\":" + external + ",\"remainingCells\":" + (cells.size() - extracted - external)
                     + ",\"hasExtraction\":" + (extracted > 0) + ",\"firstSource\":" + (cells.isEmpty() ? "null" : FrontierV3DiagnosticJson.position(cells.getFirst().source()))
                     + ",\"siteQuantity\":" + siteContainers(state, deposit.site().id()).stream().mapToInt(id -> quantityAt(state, id, kind)).sum()
                     + ",\"homeQuantity\":" + homeQuantity(state, deposit.site().settlementId(), kind)
-                    + ",\"stockTarget\":" + demand.target() + ",\"productionRequested\":" + demand.requested()
+                    + ",\"stockTarget\":" + demand.map(value -> Long.toString(value.target())).orElse("null")
+                    + ",\"productionRequested\":" + demand.map(StockTargetDemand::requested).orElse(false)
                     + ",\"priority\":" + string(priority == null ? "NONE" : priority.tier().name())
                     + ",\"unassignedDeficit\":" + (priority == null ? 0 : priority.missing())
                     + ",\"deadlineTicks\":" + (priority == null || priority.deadlineTicks() == Long.MAX_VALUE
