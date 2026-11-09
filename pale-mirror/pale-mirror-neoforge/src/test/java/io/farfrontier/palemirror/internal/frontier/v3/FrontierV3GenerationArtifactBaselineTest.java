@@ -50,6 +50,7 @@ class FrontierV3GenerationArtifactBaselineTest {
                 "io/farfrontier/palemirror/frontier/v3/model/FrontierBootstrapper.class",
                 "io/farfrontier/palemirror/frontier/v3/model/FrontierRulesets.class",
                 "io/farfrontier/palemirror/frontier/v3/process/ResidentMealProcessGenerator.class",
+                "io/farfrontier/palemirror/frontier/v3/process/ResidentMealProcess$Generator.class",
                 "io/farfrontier/palemirror/frontier/v3/persistence/FrontierWorldStateCodec.class")) {
             Path changed=jar("foreign.jar",Map.of(owner,"fixed",entry,"foreign"));
             assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(changed,old.toString()),entry);
@@ -71,6 +72,9 @@ class FrontierV3GenerationArtifactBaselineTest {
         String meal = "io/farfrontier/palemirror/frontier/v3/process/ResidentMealProcess.class";
         assertEquals(List.of(meal), FrontierV3GenerationArtifactBaseline.resolve(
                 jar("meal-after.jar", Map.of(meal, "fixed")), jar("meal-before.jar", Map.of(meal, "old")).toString()).changedEntries());
+        String helper = meal.replace(".class", "$1.class");
+        assertEquals(List.of(helper), FrontierV3GenerationArtifactBaseline.resolve(
+                jar("helper-after.jar", Map.of(helper, "debug-lines")), jar("helper-before.jar", Map.of(helper, "old-lines")).toString()).changedEntries());
         for (var owner : List.of("FrontierV3ResidentMealDepartureRecovery", "FrontierV3MinecraftOperation", "FrontierV3OperationConfirmation")) {
             var entry = ROOT + owner + ".class";
             Path old = jar("before.jar", Map.of(entry, "old")), current = jar("after.jar", Map.of(entry, "fixed"));
