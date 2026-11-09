@@ -22,6 +22,14 @@ class FrontierV3GenerationArtifactBaselineTest {
                     jar("departure-foreign.jar", Map.of(unknown, "foreign")), jar("departure-empty.jar", Map.of()).toString()));
         }
     }
+    @Test void permitsOnlyTheReviewedBodyDemandOwner() throws Exception {
+        String entry = ROOT + "FrontierV3AmbientActorExecutor.class";
+        assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                jar("body-demand-after.jar", Map.of(entry, "fixed")), jar("body-demand-before.jar", Map.of(entry, "old")).toString()).changedEntries());
+        assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                jar("body-demand-foreign.jar", Map.of(entry.replace(".class", "$Generator.class"), "foreign")),
+                jar("body-demand-empty.jar", Map.of()).toString()));
+    }
     @TempDir Path directory;
     private static final String ROOT = "io/farfrontier/palemirror/internal/frontier/v3/";
     private Path jar(String name, Map<String, String> entries) throws Exception {

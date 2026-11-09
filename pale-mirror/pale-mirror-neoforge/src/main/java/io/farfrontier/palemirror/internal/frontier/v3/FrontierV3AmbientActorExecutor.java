@@ -609,7 +609,14 @@ final class FrontierV3AmbientActorExecutor {
         return FrontierV3AmbientCarrierRecognition.recognizes(runtime, entity);
     }
     private static boolean demand(ServerLevel level, BlockPosition position) {
-        return FrontierV3SceneExecutor.demandExists(level, position);
+        var runtime = FrontierV3ServerLifecycle.runtimeFor(level.getServer());
+        // A field/container conflict in the same chunk cannot hide an unrelated
+        // current body. Static fabric must be reconciled; body birth, standing,
+        // custody and each work effect still require their exact owner's checks.
+        boolean staticCurrent = runtime == null || !FrontierV3PhysicalWorld.isPhysical(level)
+                || FrontierV3GrayboxExecutor.staticVisibilityComplete(runtime,
+                        new ChunkPos(position.x() >> 4, position.z() >> 4));
+        return staticCurrent && FrontierV3SceneDemand.observe(level, position).active();
     }
     static boolean bioform(FrontierWorldState state, SubjectId actorId) {
         var actor = state.actorLocations().get(actorId);

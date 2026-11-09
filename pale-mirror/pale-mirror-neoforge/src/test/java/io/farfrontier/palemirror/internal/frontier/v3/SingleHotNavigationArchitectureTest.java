@@ -23,6 +23,10 @@ class SingleHotNavigationArchitectureTest {
                 if (file.getFileName().toString().contains("GameTests")) continue;
                 String content = Files.readString(file);
                 assertFalse(legacy.matcher(content).find(), () -> "parallel locomotion owner in " + file);
+                if (file.getFileName().toString().equals("FrontierV3AmbientActorExecutor.java")) {
+                    assertFalse(Pattern.compile("FrontierV3SceneExecutor\\.demandExists\\s*\\(").matcher(content).find(),
+                            "unrelated chunk-wide work reconciliation cannot suppress body presentation demand");
+                }
                 if (!file.getFileName().toString().equals("FrontierV3ControlledMobMotion.java")
                         && !file.getFileName().toString().equals("FrontierV3MinecraftGoalNavigation.java")) {
                     assertFalse(content.contains("getNavigation().stop()"), () -> "partial path cancellation bypasses the owner in " + file);

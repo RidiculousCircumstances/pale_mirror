@@ -35,6 +35,8 @@ final class FrontierV3GenerationArtifactBaseline {
 
     private static boolean neutral(String name) {
         if (name.equals("META-INF/pale-mirror-runtime-identity.properties")) return true;
+        // Post-genesis body presentation demand; no generation or terrain writer.
+        if (name.equals(PREFIX + "FrontierV3AmbientActorExecutor.class")) return true;
         // Runtime source admission/effect safety only; genesis does not cut blocks.
         if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ExtractionWorkSafety.class")) return true;
         // Reviewed current-contact departure only. Genesis connectivity still calls
