@@ -35,6 +35,14 @@ final class FrontierV3GenerationArtifactBaseline {
 
     private static boolean neutral(String name) {
         if (name.equals("META-INF/pale-mirror-runtime-identity.properties")) return true;
+        // Reviewed current-contact departure only. Genesis connectivity still calls
+        // the unchanged knowledge/forJourney/passages methods; forField and the
+        // new departure capability are post-genesis work/interruption consumers.
+        if (List.of("KnownPedestrianRouteKnowledge.class", "KnownPedestrianRouteKnowledge$FieldScope.class",
+                "KnownPedestrianRouteKnowledge$FieldView.class", "PedestrianLocalDeparture.class",
+                "ResourceSiteHarvestKnownNavigation.class", "ResourceStorageNavigation.class",
+                "ShipmentEndpointComposition.class", "ShipmentEndpointPort.class", "StorageShipmentEndpointPort.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/" + owner))) return true;
         // This owner runs only after genesis. Its courtesy destination choice
         // neither generates terrain nor changes bootstrap/ruleset/codec inputs.
         if (name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentServiceTurnover.class")) return true;

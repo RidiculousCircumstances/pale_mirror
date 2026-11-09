@@ -20,7 +20,7 @@ public final class ResourceStorageNavigation {
             throw new IllegalArgumentException("storage admission route has foreign endpoints");
         forDeparture(state, origin, target).forProfile(profile).requireRoute(route);
     }
-    private static KnownPedestrianRouteKnowledge forDeparture(FrontierWorldState state, SurfaceAnchor origin, ShipmentEndpoint target) {
+    public static KnownPedestrianRouteKnowledge forDeparture(FrontierWorldState state, SurfaceAnchor origin, ShipmentEndpoint target) {
         var passages = new java.util.ArrayList<>(ShipmentEndpointComposition.passages(state, target));
         var settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), target.settlementId());
         settlement.structures().forEach(facility -> passages.add(new KnownPedestrianRouteKnowledge.SettlementPassage(

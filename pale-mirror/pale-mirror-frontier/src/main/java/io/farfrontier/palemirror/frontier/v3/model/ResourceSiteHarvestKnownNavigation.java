@@ -110,7 +110,7 @@ public final class ResourceSiteHarvestKnownNavigation {
                 : ResourceSiteHarvestGoal.servicePort(state, routingJob);
         var knowledge = goal.kind() == ResourceSiteHarvestGoal.Kind.WORK_CELL
                 ? KnownPedestrianRouteKnowledge.forField(state, site, cycle, port, start)
-                : ResourceStorageNavigation.forEndpoint(state, port.endpoint());
+                : ResourceStorageNavigation.forDeparture(state, start, port.endpoint());
         return new Context(start, goal, knowledge.forActor(state, job.workerId()));
     }
 }

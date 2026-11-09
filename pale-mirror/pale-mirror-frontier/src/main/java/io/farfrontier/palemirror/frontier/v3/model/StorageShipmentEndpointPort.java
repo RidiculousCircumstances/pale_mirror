@@ -50,6 +50,15 @@ final class StorageShipmentEndpointPort implements ShipmentEndpointPort {
                 storage.settlementId(), new KnownPedestrianRouteKnowledge.Passage(facility(state, storage),
                     KnownPedestrianRouteKnowledge.Passage.Reach.STATIONS)));
     }
+    @Override public List<KnownPedestrianRouteKnowledge.SettlementPassage> departurePassages(
+            FrontierWorldState state, ShipmentEndpoint endpoint, SurfaceAnchor start) {
+        var storage = declaration(state, endpoint);
+        var position = state.inventory().surfaces().get(storage.containerId()).position();
+        if (!BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN.contains(start, position)) return List.of();
+        // A selected contact may differ from the retained preferred station. Its
+        // exact container/facility declaration survives both a return and interruption.
+        return passages(state, storage.withStation(start));
+    }
     @Override public SurfaceAnchor exteriorApproach(FrontierWorldState state, ShipmentEndpoint endpoint) {
         validate(state, endpoint); return ((ShipmentEndpoint.Storage) endpoint).exteriorApproach();
     }

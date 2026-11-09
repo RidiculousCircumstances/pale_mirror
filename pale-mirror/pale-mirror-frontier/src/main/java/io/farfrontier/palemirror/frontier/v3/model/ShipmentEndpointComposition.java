@@ -1,9 +1,11 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region;
 
 /** Facility capabilities validate a declared physical station; carriers do not guess geometry. */
 public final class ShipmentEndpointComposition {
+    private static final ImmutableInputView<Map<Region, List<ShipmentEndpoint>>> DEPARTURES = new ImmutableInputView<>();
     private static final List<ShipmentEndpointPort> PROVIDERS = List.of(new DepotShipmentEndpointPort(), new ExtractiveShipmentEndpointPort(),
             new StorageShipmentEndpointPort(), new ProductionShipmentEndpointPort());
     private static final Map<ShipmentEndpoint.Kind, ShipmentEndpointPort> PORTS = PROVIDERS.stream()
@@ -54,6 +56,32 @@ public final class ShipmentEndpointComposition {
     }
     static List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState state, ShipmentEndpoint endpoint) {
         return port(endpoint).passages(state, endpoint);
+    }
+    /** Nearby fixed declarations only. Providers validate their own contact policy;
+     * this index never chooses a task owner or grants a container transaction. */
+    static List<KnownPedestrianRouteKnowledge.SettlementPassage> departurePassages(
+            FrontierWorldState state, SurfaceAnchor start) {
+        var index = DEPARTURES.get(List.of(state.bootstrap(), state.inventory().containers(), state.inventory().surfaces()), () -> {
+            var values = new HashMap<Region, List<ShipmentEndpoint>>();
+            for (var record : state.inventory().containers().values()) {
+                var surface = state.inventory().surfaces().get(record.id());
+                if (record.storage().isEmpty() || surface == null || !surface.fixed()
+                        || surface.status() == ContainerSurfaceStatus.RETIRED) continue;
+                var position = surface.position();
+                values.computeIfAbsent(new Region(position.x() >> 4, position.z() >> 4),
+                        ignored -> new ArrayList<>()).add(record.storage().orElseThrow().endpoint());
+            }
+            values.replaceAll((region, endpoints) -> List.copyOf(endpoints));
+            return Map.copyOf(values);
+        });
+        var result = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
+        // Six blocks is the maximum admitted physical interaction envelope, not a
+        // navigation search radius. Actual reach remains the endpoint provider's.
+        for (int x = (start.x() - 6) >> 4; x <= (start.x() + 6) >> 4; x++)
+            for (int z = (start.z() - 6) >> 4; z <= (start.z() + 6) >> 4; z++)
+                for (var endpoint : index.getOrDefault(new Region(x, z), List.of()))
+                    result.addAll(port(endpoint).departurePassages(state, endpoint, start));
+        return result.stream().distinct().toList();
     }
     private ShipmentEndpointComposition() { }
 }

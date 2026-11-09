@@ -24,6 +24,44 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class KnownPedestrianRouteKnowledgeTest {
+    @Test void selectedStorageContactRetainsItsDeclaredExitAcrossRecoveryAndRetirement() throws Exception {
+        var initial = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:selected-storage-exit"), 139L,
+                FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));
+        var home = initial.bootstrap().settlements().get(1);
+        var facility = home.structures().stream().filter(value -> value.kind() == StructureKind.TEXTILE_WORKSHOP)
+                .findFirst().orElseThrow();
+        var passage = new KnownPedestrianRouteKnowledge.SettlementPassage(home.id(),
+                new KnownPedestrianRouteKnowledge.Passage(facility, KnownPedestrianRouteKnowledge.Passage.Reach.STATIONS));
+        var declared = KnownPedestrianRouteKnowledge.forJourney(initial, List.of(passage)).forProfile(UnitNavigationProfile.VILLAGER);
+        var start = io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(facility).authoredFloors().stream()
+                .filter(declared::clearStation).filter(surface -> PedestrianLocalDeparture.exits(initial, surface).isEmpty())
+                .sorted(java.util.Comparator.comparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z))
+                .findFirst().orElseThrow();
+        var position = start.support().offset(1, 2, 0);
+        var preferred = SurfaceAnchor.at(start.x() + 1, start.y(), start.z());
+        var id = new SubjectId("container:selected-storage-exit");
+        var endpoint = new ShipmentEndpoint.Storage(home.id(), id, preferred, Optional.of(facility.id()),
+                FrontierTraversalPlan.facilityPort(facility).orElseThrow().exteriorApproach().getFirst());
+        var state = new ResourceStorageDeclared(ContainerRecord.storage(id, home.id(), 27, StorageBlockKind.CHEST,
+                new ResourceStoragePolicy(endpoint, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE)), position)
+                .apply(initial, home.id());
+        var codec = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec();
+        for (var current : List.of(state, codec.decode(codec.encode(state)))) {
+            assertTrue(!preferred.equals(start), "actual selected contact differs from the stored hint");
+            assertTrue(PedestrianLocalDeparture.exits(current, start).contains(passage));
+            assertTrue(ShipmentEndpointComposition.departurePassages(current,
+                    SurfaceAnchor.at(start.x() + 8, start.y(), start.z())).isEmpty(), "no remote passage grant");
+            var unknown = current.recordPhysicalDelta(new PhysicalDelta(start.support(), PhysicalDeltaKind.UNKNOWN_SCAR,
+                    Optional.empty(), Optional.empty(), "test:storage-exit-support-lost"));
+            assertThrows(IllegalArgumentException.class, () -> PedestrianLocalDeparture.departure(unknown, start)
+                    .forProfile(UnitNavigationProfile.VILLAGER).requireRoute(List.of(start)), "walking declarations never fill missing terrain");
+        }
+        var retired = state.withInventory(state.inventory().withSurfaceStatus(id, ContainerSurfaceStatus.PREPARED)
+                .withSurfaceStatus(id, ContainerSurfaceStatus.ACTIVE).withSurfaceStatus(id, ContainerSurfaceStatus.RETIRED));
+        assertTrue(PedestrianLocalDeparture.exits(retired, start).isEmpty(), "retired declaration cannot retain cached exit permissions");
+        assertTrue(PedestrianLocalDeparture.exits(initial, start).isEmpty(), "no container declaration, no additional exit");
+    }
+
     @Test void indexedDepartureKeepsEveryDeclaredExitAndInvalidatesWhenTheBuildingPlanChanges() {
         for (long seed : new long[] {139L, 91L, 139L}) {
             var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:departure-index"), seed,

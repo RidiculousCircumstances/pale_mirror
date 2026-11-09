@@ -8,6 +8,20 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void permitsReviewedDepartureMethodsButRejectsNewNestedProducers() throws Exception {
+        String root = "io/farfrontier/palemirror/frontier/v3/model/";
+        for (var owner : List.of("KnownPedestrianRouteKnowledge.class", "KnownPedestrianRouteKnowledge$FieldScope.class",
+                "KnownPedestrianRouteKnowledge$FieldView.class", "PedestrianLocalDeparture.class",
+                "ResourceSiteHarvestKnownNavigation.class", "ResourceStorageNavigation.class",
+                "ShipmentEndpointComposition.class", "ShipmentEndpointPort.class", "StorageShipmentEndpointPort.class")) {
+            var entry = root + owner;
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("departure-after.jar", Map.of(entry, "fixed")), jar("departure-before.jar", Map.of(entry, "old")).toString()).changedEntries());
+            var unknown = entry.replace(".class", "$Generator.class");
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("departure-foreign.jar", Map.of(unknown, "foreign")), jar("departure-empty.jar", Map.of()).toString()));
+        }
+    }
     @TempDir Path directory;
     private static final String ROOT = "io/farfrontier/palemirror/internal/frontier/v3/";
     private Path jar(String name, Map<String, String> entries) throws Exception {
@@ -143,7 +157,7 @@ class FrontierV3GenerationArtifactBaselineTest {
                 ROOT + "FrontierV3StandingPosition$Generator.class", ROOT + "FrontierV3StandingPositionGenerator.class",
                 ROOT + "FrontierV3ServiceApproachNavigation$Generator.class",
                 "io/farfrontier/palemirror/frontier/v3/model/ServiceBoundaryComposition$Generator.class",
-                "io/farfrontier/palemirror/frontier/v3/model/KnownPedestrianRouteKnowledge.class",
+                "io/farfrontier/palemirror/frontier/v3/model/KnownPedestrianRouteKnowledge$Generator.class",
                 "io/farfrontier/palemirror/frontier/v3/worldgen/NativeSettlementBootstrap.class"))
             assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
                     jar("waiting-forged.jar", Map.of(entry, "foreign")), jar("waiting-empty.jar", Map.of()).toString()));

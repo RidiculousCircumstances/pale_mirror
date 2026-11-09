@@ -39,7 +39,7 @@ public final class PedestrianLocalDeparture {
     static List<KnownPedestrianRouteKnowledge.SettlementPassage> exits(FrontierWorldState state, SurfaceAnchor start) {
         // Only immutable declarations are indexed. Current collision, custody and
         // traversal permissions remain the journey knowledge's responsibility.
-        return EXITS.get(List.of(state.bootstrap()), () -> {
+        var structural = EXITS.get(List.of(state.bootstrap()), () -> {
             var indexed = new java.util.LinkedHashMap<SurfaceAnchor, List<KnownPedestrianRouteKnowledge.SettlementPassage>>();
             for (var settlement : state.bootstrap().settlements()) for (var facility : settlement.structures()) {
                 var ports = FrontierTraversalPlan.facilityPorts(facility);
@@ -53,5 +53,8 @@ public final class PedestrianLocalDeparture {
             indexed.replaceAll((contact, passages) -> List.copyOf(passages));
             return java.util.Map.copyOf(indexed);
         }).getOrDefault(start, List.of());
+        var passages = new java.util.ArrayList<>(structural);
+        passages.addAll(ShipmentEndpointComposition.departurePassages(state, start));
+        return passages.stream().distinct().toList();
     }
 }

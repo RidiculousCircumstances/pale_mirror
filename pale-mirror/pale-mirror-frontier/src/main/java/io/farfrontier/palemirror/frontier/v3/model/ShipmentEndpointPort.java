@@ -19,6 +19,11 @@ interface ShipmentEndpointPort {
     /** Epoch/bootstrap is supplied by the enclosing validator; ports declare exact dynamic reads. */
     List<ImmutableReferenceIndex.Read<FrontierWorldState>> validationReads(ShipmentEndpoint endpoint);
     List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState state, ShipmentEndpoint endpoint);
+    /** Leaving a declared interaction contact grants walking only, never another service turn. */
+    default List<KnownPedestrianRouteKnowledge.SettlementPassage> departurePassages(
+            FrontierWorldState state, ShipmentEndpoint endpoint, SurfaceAnchor start) {
+        return stations(state, endpoint).contains(start) ? passages(state, endpoint) : List.of();
+    }
     SurfaceAnchor exteriorApproach(FrontierWorldState state, ShipmentEndpoint endpoint);
     /** Immutable declared service geometry; not stock, readiness or interaction permission. */
     List<SurfaceAnchor> declaredStations(FrontierBootstrap bootstrap, ShipmentEndpoint endpoint);

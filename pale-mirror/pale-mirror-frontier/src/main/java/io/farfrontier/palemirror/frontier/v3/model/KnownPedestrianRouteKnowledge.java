@@ -47,7 +47,7 @@ public final class KnownPedestrianRouteKnowledge {
     // record-keyed map may hash the entire bootstrap on each lookup.
     private record ViewKey(SubjectId settlementId, List<Passage> passages) { }
     private enum FrontierViewKey { FRONTIER }
-    private record FieldScope(SubjectId site, ShipmentEndpoint storage) { }
+    private record FieldScope(SubjectId site, ShipmentEndpoint storage, List<SettlementPassage> departures) { }
     private record RefinedScope(Object view, SurfaceAnchor departure) { }
     private record TaskExclusionScope(Object view, Set<SurfaceAnchor> excluded) { }
     private record WitnessedScope(Object view, SurfaceAnchor departure) { }
@@ -56,7 +56,7 @@ public final class KnownPedestrianRouteKnowledge {
     private static final ImmutableInputView<Set<BlockPosition>> RAISED_SUPPORTS = new ImmutableInputView<>();
     private enum GroundSource { ROADS, SITES }
     private record FieldView(ResourceSite site, ResourceStorageAccess port, ResourceFieldCycle cycle,
-                             Set<BlockPosition> obstructions, KnownPedestrianRouteKnowledge knowledge,
+                             List<SettlementPassage> departures, Set<BlockPosition> obstructions, KnownPedestrianRouteKnowledge knowledge,
                              java.util.Map<SurfaceAnchor, KnownPedestrianRouteKnowledge> witnessedDepartures) { }
     private static final ImmutableResultView<String, Set<BlockPosition>> FIELD_OBSTRUCTIONS = new ImmutableResultView<>(64);
 
@@ -583,24 +583,27 @@ public final class KnownPedestrianRouteKnowledge {
         Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), site.settlementId());
         if (!ResourceStorageAccess.at(state, port.containerId()).equals(port))
             throw new IllegalArgumentException("field route storage passage differs from its declaration");
+        var departures = PedestrianLocalDeparture.exits(state, witnessedStart).stream()
+                .filter(declaration -> declaration.settlementId().equals(site.settlementId())).toList();
         FieldView cached = cache.fields.get(site.id());
-        if (cached == null || cached.cycle() != cycle || !cached.site().equals(site) || !cached.port().equals(port)) {
+        if (cached == null || cached.cycle() != cycle || !cached.site().equals(site) || !cached.port().equals(port)
+                || !cached.departures().equals(departures)) {
             Set<BlockPosition> obstructions = fieldObstructions(cycle);
-            if (cached != null && cached.site().equals(site) && cached.port().equals(port)
+            if (cached != null && cached.site().equals(site) && cached.port().equals(port) && cached.departures().equals(departures)
                     && cached.cycle().layout() == cycle.layout() && cached.obstructions().equals(obstructions)) {
-                cached = new FieldView(site, port, cycle, cached.obstructions(), cached.knowledge(), cached.witnessedDepartures());
+                cached = new FieldView(site, port, cycle, departures, cached.obstructions(), cached.knowledge(), cached.witnessedDepartures());
             } else {
-                var passages = ShipmentEndpointComposition.passages(state, port.endpoint()).stream()
-                        .map(SettlementPassage::passage).toList();
+                var passages = java.util.stream.Stream.concat(ShipmentEndpointComposition.passages(state, port.endpoint()).stream(),
+                        departures.stream()).distinct().map(SettlementPassage::passage).toList();
                 var hard = occupied(state, settlement, passages).overlay(Set.of(), Set.copyOf(site.irrigationSlots()))
                         .overlay(Set.of(), obstructions);
                 var knowledge = new KnownPedestrianRouteKnowledge(state.bootstrap(), hard,
                         accessSurvey(state, ResourceSiteHarvestKnownGeometry.surveyedSupports(state, site, sites),
-                                passageClearance(settlement, passages)).excluding(Set.copyOf(site.irrigationSlots())).excluding(obstructions), new FieldScope(site.id(), port.endpoint()),
+                                passageClearance(settlement, passages)).excluding(Set.copyOf(site.irrigationSlots())).excluding(obstructions), new FieldScope(site.id(), port.endpoint(), departures),
                         site.cropSlots().stream().collect(java.util.stream.Collectors.toMap(
                                 crop -> new TerrainColumn(crop.x(), crop.z()), crop -> List.of(new SurfaceAnchor(crop.offset(0, -1, 0))))),
                         raisedDepartureSupports(state));
-                cached = new FieldView(site, port, cycle, obstructions, knowledge, new java.util.LinkedHashMap<>());
+                cached = new FieldView(site, port, cycle, departures, obstructions, knowledge, new java.util.LinkedHashMap<>());
             }
             if (cache.fields.size() >= SimulationCapacity.MAX_SETTLEMENTS * 2 && !cache.fields.containsKey(site.id())) cache.fields.remove(cache.fields.keySet().iterator().next());
             cache.fields.put(site.id(), cached);
