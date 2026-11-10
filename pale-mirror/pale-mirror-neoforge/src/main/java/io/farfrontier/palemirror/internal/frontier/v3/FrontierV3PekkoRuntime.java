@@ -275,7 +275,13 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
             running.incrementAndGet();
             try { slice.run(); }
             catch (RuntimeException | Error failure) { completeFailure(failure); }
-            finally { running.decrementAndGet(); }
+            finally {
+                // FutureTask.cancel(true) can leave its interrupt set on return.
+                // Consume that work's cancellation before giving the shared
+                // dispatcher thread back to Pekko's mailbox.
+                if (task instanceof FutureTask<?> && task.isCancelled()) Thread.interrupted();
+                running.decrementAndGet();
+            }
             if (task.isDone()) { release(); return false; }
             return true;
         }

@@ -226,8 +226,14 @@ public final class AmbientActorProcess {
         }
         Bioform bioform = FrontierWorldStateSupport.bioform(state.bootstrap(), state.hiveColony(), actorId);
         BlockPosition nest = state.bootstrap().hive().seedNests().stream().filter(value -> value.id().equals(bioform.nestId())).findFirst().orElseThrow().anchor();
-        if (bioform.isScout()) return new AmbientGoal(AmbientGoalKind.SCOUT_PATROL,
-                HiveScoutPatrolProcess.nextPosition(state, bioform));
+        if (bioform.isScout()) {
+            try { return new AmbientGoal(AmbientGoalKind.SCOUT_PATROL, HiveScoutPatrolProcess.nextPosition(state, bioform)); }
+            catch (HiveGroundNavigation.RouteUnavailable unavailable) {
+                // Unknown ground prevents a route, not an exact body handoff.
+                // The patrol owner can admit movement once a surveyed step is known.
+                return new AmbientGoal(AmbientGoalKind.SCOUT_PATROL, declaration.supportingSurface().support());
+            }
+        }
         return new AmbientGoal(bioform.isDefender() ? AmbientGoalKind.GUARD : AmbientGoalKind.PATROL, nest);
     }
 

@@ -25,6 +25,43 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HiveScoutPatrolProcessTest {
+    @Test void remoteMissingSupportDoesNotPreventLocalPatrolAndMissingNextStepHoldsTheBody() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:scout-partial-survey"), 91L));
+        var scout = scout(state);
+        var first = HiveScoutPatrolProcess.nextPosition(state, scout);
+        var nest = state.bootstrap().hive().seedNests().stream()
+                .filter(n -> n.id().equals(scout.nestId())).findFirst().orElseThrow();
+        var remote = nest.anchor().offset(state.bootstrap().ruleset().spatial().hiveScoutPatrolRadius(), 0, 0);
+        var farSupport = KnownPedestrianGround.forFrontier(state).at(remote.x(), remote.z()).support();
+        var partial = withoutSupport(state, farSupport);
+        assertEquals(first, HiveScoutPatrolProcess.nextPosition(partial, scout));
+        var running = HiveScoutPatrolProcess.reduceStarted(partial, partial.bootstrap().hive().id(),
+                HiveScoutPatrolProcess.start(partial, scout.id()));
+        var journey = HiveScoutPatrolProcess.journey(running, scout.id());
+        assertEquals(new SurfaceAnchor(first), journey.target());
+        var next = HiveScoutPatrolProcess.nextPosition(running, scout, first);
+        var held = withoutSupport(running, next);
+        var due = HiveScoutPatrolProcess.patrol(scout.id(), 1, 2_400L);
+        assertFalse(HiveScoutPatrolProcess.plan(held, due).stream()
+                .anyMatch(event -> event.payload() instanceof ScoutPatrolAdvanced));
+        assertEquals(journey, HiveScoutPatrolProcess.journey(held, scout.id()));
+        var blocked = withoutSupport(partial, first);
+        var lease = AmbientActorProcess.nextLease(blocked, scout.id(), SimInstant.ZERO);
+        assertEquals(blocked.actorLocations().get(scout.id()).body(), lease.goalBody());
+        assertEquals(AmbientGoalKind.SCOUT_PATROL, lease.goal());
+        assertFalse(HiveScoutPatrolProcess.plan(blocked, due)
+                .stream().anyMatch(event -> event.payload() instanceof ScoutPatrolStarted || event.payload() instanceof ScoutPatrolAdvanced));
+    }
+
+    private static FrontierWorldState withoutSupport(FrontierWorldState state, BlockPosition support) {
+        var updated = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved(
+                state.navigationGeometry().revision(), java.util.Map.of(support,
+                io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.known(
+                        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.AIR)))
+                .apply(state, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved.OWNER);
+        org.junit.jupiter.api.Assertions.assertNull(KnownPedestrianGround.forFrontier(updated).at(support.x(), support.z()));
+        return updated;
+    }
     @Test void anUnleasedExactScoutAdvancesOnlyAlongItsOwnNestPerimeterAndPersistsTheStep() {
         FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:scout-patrol"), 91L));
         Bioform scout = scout(state);

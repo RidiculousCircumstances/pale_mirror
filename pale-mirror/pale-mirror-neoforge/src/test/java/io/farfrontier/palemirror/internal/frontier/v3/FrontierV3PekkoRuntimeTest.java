@@ -10,6 +10,29 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(10)
 class FrontierV3PekkoRuntimeTest {
+    @Test void interruptingAStaleCriticalTaskKeepsTheSharedDispatcherWorkerUsable() throws Exception {
+        var entered = new CountDownLatch(1);
+        var firstWorker = new AtomicReference<Thread>();
+        try (var runtime = new FrontierV3PekkoRuntime(1)) {
+            var stale = new FutureTask<>(() -> {
+                firstWorker.set(Thread.currentThread());
+                entered.countDown();
+                long limit = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+                while (!Thread.currentThread().isInterrupted() && System.nanoTime() < limit)
+                    java.util.concurrent.locks.LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+                return 0;
+            });
+            assertTrue(runtime.critical(stale));
+            assertTrue(entered.await(3, TimeUnit.SECONDS));
+            var next = new FutureTask<>(() -> {
+                assertFalse(Thread.currentThread().isInterrupted());
+                return Thread.currentThread();
+            });
+            assertTrue(runtime.critical(next));
+            assertTrue(stale.cancel(true));
+            assertSame(firstWorker.get(), next.get(3, TimeUnit.SECONDS));
+        }
+    }
     @Test void realtimeBatchProgressesWhileEconomicAndLegacyThreadsAreBothBlocked() throws Exception {
         var entered=new CountDownLatch(3);var release=new CountDownLatch(1);
         try(var runtime=new FrontierV3PekkoRuntime(1)){
@@ -105,6 +128,7 @@ class FrontierV3PekkoRuntimeTest {
     }
     @Test void responsiveWorkEntersASaturatedOwnerWithoutConcurrentExecutionOrRaisingTheBound() throws Exception {
         var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
+        var secondReturned = new CountDownLatch(1);
         var active = new AtomicInteger(); var home = owner("saturated");
         var first = new CompletableFuture<Integer>(); var second = new CompletableFuture<Integer>();
         var foreign = new CompletableFuture<Integer>();
@@ -117,7 +141,7 @@ class FrontierV3PekkoRuntimeTest {
             }).orElseThrow();
             assertTrue(entered.await(3, TimeUnit.SECONDS));
             runtime.advice(home, second, () -> {
-                assertEquals(1, active.incrementAndGet()); active.decrementAndGet();
+                assertEquals(1, active.incrementAndGet()); active.decrementAndGet(); secondReturned.countDown();
             }).orElseThrow();
             runtime.advice(owner("foreign"), foreign, () -> { }).orElseThrow();
             assertFalse(runtime.adviceAvailable()); assertFalse(runtime.adviceAvailable(home));
@@ -132,6 +156,7 @@ class FrontierV3PekkoRuntimeTest {
             assertEquals(runtime.workers() + 4, runtime.outstanding());
             assertFalse(urgent.isDone(), "an admitted urgent message cannot preempt its current owner handler");
             release.countDown(); assertEquals(42, urgent.get(3, TimeUnit.SECONDS));
+            assertTrue(secondReturned.await(3, TimeUnit.SECONDS));
             assertFalse(first.isDone()); assertFalse(second.isDone());
             assertEquals(0, active.get());
             first.cancel(false); second.cancel(false); foreign.cancel(false);

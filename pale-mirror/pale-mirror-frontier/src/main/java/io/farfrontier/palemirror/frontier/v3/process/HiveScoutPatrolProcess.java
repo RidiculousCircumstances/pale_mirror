@@ -37,10 +37,18 @@ public final class HiveScoutPatrolProcess {
                 || !HivePhysiologySupport.availableForIndependentOperation(state, id.actorId())
                 || ActorExecutionCoordinator.sceneOwns(state, id.actorId()))
             throw new IllegalArgumentException("scout patrol admission has no independent exact living scout");
-        return ActorExecutionComposition.LIFECYCLE.prepareVacant(state, id)
+        var target = new SurfaceAnchor(nextPosition(state, scout(state, id.actorId()),
+                state.actorLocations().get(id.actorId()).supportingSurface().support()));
+        var startedState = ActorExecutionComposition.LIFECYCLE.prepareVacant(state, id)
                 .commit(state, FrontierWorldStateUpdate.begin().strategicPlans(state.strategicPlans().withScoutPatrol(
-                        new ScoutPatrolJourney(id, 1L, new SurfaceAnchor(nextPosition(state, scout(state, id.actorId()),
-                                state.actorLocations().get(id.actorId()).supportingSurface().support()))))));
+                        new ScoutPatrolJourney(id, 1L, target))));
+        // A body can have been admitted at rest while the first support was
+        // unknown. Only the actual patrol admission installs the new goal.
+        var lease = startedState.ambientLeases().get(id.actorId());
+        if (lease != null && lease.status() == AmbientLeaseStatus.HOT && lease.goal() == AmbientGoalKind.SCOUT_PATROL
+                && !lease.goalBody().equals(target.standingBody()))
+            return AmbientLeaseStateProcess.retarget(startedState, id.actorId(), AmbientGoalKind.SCOUT_PATROL, target.standingBody());
+        return startedState;
     }
 
     public static ActorExecutionId requireExecution(FrontierWorldState state, SubjectId actor) {
@@ -90,6 +98,7 @@ public final class HiveScoutPatrolProcess {
             var journey = journey(state, scout.id());
             var prior = state.actorLocations().get(scout.id()).supportingSurface();
             try {
+                nextPosition(state, scout, journey.target().support());
                 HiveGroundNavigation.scoutRoute(state, scout, prior, journey.target());
                 events.add(new ProposedEvent(state.bootstrap().hive().id(), new ScoutPatrolAdvanced(journey.executionId(),
                         journey.goalRevision(), action.dueAt().ticks(), journey.target(), prior, Optional.empty())));
@@ -150,10 +159,29 @@ public final class HiveScoutPatrolProcess {
     }
 
     public static BlockPosition nextPosition(FrontierWorldState state, Bioform scout, BlockPosition current) {
-        List<BlockPosition> perimeter = perimeter(state, scout); int index = perimeter.indexOf(current);
-        if (index >= 0) return perimeter.get((index + 1) % perimeter.size());
+        List<BlockPosition> perimeter = perimeter(state, scout);
+        var ground = KnownPedestrianGround.forFrontier(state);
+        // A visit only demands the next local support. Unrelated corners can
+        // lie outside surveyed terrain, even around an already active nest.
+        for (int index = 0; index < perimeter.size(); index++) {
+            var corner = perimeter.get(index);
+            if (corner.x() != current.x() || corner.z() != current.z()) continue;
+            var support = ground.at(corner.x(), corner.z());
+            if (support != null && support.support().equals(current)) {
+                var next = perimeter.get((index + 1) % perimeter.size());
+                return knownSupport(ground, next.x(), next.z());
+            }
+            break;
+        }
         BlockPosition target = perimeter.get(Math.floorMod(scout.id().value().hashCode(), perimeter.size()));
-        return stepToward(state, current, target);
+        int x = step(state, current.x(), target.x());
+        int z = current.x() == target.x() ? step(state, current.z(), target.z()) : current.z();
+        return knownSupport(ground, x, z);
+    }
+
+    public static boolean hasSurveyedSuccessor(FrontierWorldState state, SubjectId scout, SurfaceAnchor current) {
+        try { nextPosition(state, scout, current.support()); return true; }
+        catch (HiveGroundNavigation.RouteUnavailable unavailable) { return false; }
     }
 
     private static List<BlockPosition> perimeter(FrontierWorldState state, Bioform scout) {
@@ -168,8 +196,7 @@ public final class HiveScoutPatrolProcess {
         for (int x = -radius + step; x <= radius; x += step) positions.add(nest.anchor().offset(x, 0, -radius));
         for (int z = -radius + step; z < 0; z += step) positions.add(nest.anchor().offset(radius, 0, z));
         positions.forEach(position -> FrontierWorldStateSupport.requirePosition(state.bootstrap().bounds(), position));
-        var ground = KnownPedestrianGround.forFrontier(state);
-        return positions.stream().map(position -> knownSupport(ground,position.x(),position.z())).toList();
+        return positions;
     }
 
     private static int circuitRadius(WorldBounds bounds, HiveNest nest, FrontierRuleset ruleset) {
@@ -180,11 +207,6 @@ public final class HiveScoutPatrolProcess {
         int radius = Math.min(ruleset.spatial().hiveScoutPatrolRadius(), Math.floorDiv(boundary, step) * step);
         if (radius < step) throw new IllegalStateException("hive seed nest has no bounded scout circuit");
         return radius;
-    }
-
-    private static BlockPosition stepToward(FrontierWorldState state, BlockPosition current, BlockPosition target) {
-        int x = step(state, current.x(), target.x()), z = current.x() == target.x() ? step(state, current.z(), target.z()) : current.z();
-        return knownSupport(KnownPedestrianGround.forFrontier(state),x,z);
     }
 
     private static BlockPosition knownSupport(BoundedPedestrianApproach.SurveyedSurface ground,int x,int z) {

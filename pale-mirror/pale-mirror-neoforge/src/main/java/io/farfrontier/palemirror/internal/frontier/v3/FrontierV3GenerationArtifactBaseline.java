@@ -287,6 +287,8 @@ final class FrontierV3GenerationArtifactBaseline {
         // Existing switch companion is javap-identical; only line metadata moved.
         if (List.of("AmbientActorProcess.class", "ResourceSiteProcess.class", "ResourceSiteProcess$1.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/process/" + owner))) return true;
+        // Post-genesis scout handoff moves source offsets only in this exact value companion.
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/process/AmbientActorProcess$AmbientGoal.class")) return true;
         if (List.of("FrontierV3DiagnosticJson.class", "FrontierV3HarvestDiagnosticJson.class",
                 "FrontierV3ResourceFieldGrowthProjector.class", "FrontierV3ResourceFieldGrowthProjector$Result.class",
                 "FrontierV3ResourceFieldWorkExecutor.class", "FrontierV3ResourceFieldWorkExecutor$1.class",

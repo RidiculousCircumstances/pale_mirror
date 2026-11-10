@@ -351,7 +351,8 @@ final class FrontierV3AmbientMovementExecutor {
                                                       SubjectId actorId, Mob body, AmbientActorLease lease, FrontierV3ActorActuation actuation) {
         if (!FrontierV3SemanticMovement.arrived(level, body, lease.goalBody().supportingSurface())) return false;
         var journey = HiveScoutPatrolProcess.journey(state, actorId);
-        if (!lease.goalBody().equals(journey.target().standingBody())) return false;
+        if (!lease.goalBody().equals(journey.target().standingBody())
+                || !HiveScoutPatrolProcess.hasSurveyedSuccessor(state, actorId, journey.target())) return false;
         var receipt = new ScoutPatrolAdvanced(actuation.id().execution(), journey.goalRevision(),
                 runtime.canonicalState().orElseThrow().instant().ticks(), journey.target(),
                 state.actorLocations().get(actorId).supportingSurface(),
