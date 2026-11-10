@@ -2,6 +2,8 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import com.typesafe.config.ConfigFactory;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner;
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledDispatchTurn;
+import io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope;
 import org.apache.pekko.actor.BootstrapSetup;
 import org.apache.pekko.actor.setup.ActorSystemSetup;
 import org.apache.pekko.actor.typed.*;
@@ -18,10 +20,16 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private record Owner(ScheduledExecutionOwner declaration) implements Address { }
     private record Critical() implements Address { }
     private record Auxiliary() implements Address { }
-    private record Dispatch(Address address, Work work) { }
+    private record Dispatch(Address address, List<Work> work) {
+        Dispatch { work = List.copyOf(work); }
+    }
     private static final AtomicLong EPOCHS = new AtomicLong();
     private static final int MAX_OWNER_ACTORS = 4096;
     private final ActorSystem<Dispatch> system;
+    private final Map<Address, List<Work>> staged = new LinkedHashMap<>();
+    private boolean dispatchOpen;
+    private long dispatchGeneration;
+    private final AtomicLong batches = new AtomicLong(), batchedCalculations = new AtomicLong();
     private final int workers;
     private final Set<Work> accepted = new HashSet<>();
     private final Map<ScheduledExecutionOwner, Integer> ownerOutstanding = new HashMap<>();
@@ -69,32 +77,38 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                 pekko.loglevel = "WARNING"
                 """.formatted(workers)).withFallback(defaults).resolve();
         system = ActorSystem.create(Behaviors.setup(context -> {
-            var children = new HashMap<Address, ActorRef<Work>>();
+            var children = new HashMap<Address, ActorRef<Dispatch>>();
             return Behaviors.receiveMessage(dispatch -> {
                 var ref = children.get(dispatch.address());
                 if (ref == null) {
                     // Admission bounds simultaneous work; the finite declared owner
                     // directory is retained only for this runtime epoch.
                     if (children.size() >= MAX_OWNER_ACTORS + 2) {
-                        dispatch.work().fail(new IllegalStateException("execution owner directory capacity exhausted"));
+                        dispatch.work().forEach(work -> work.fail(new IllegalStateException("execution owner directory capacity exhausted")));
                         return Behaviors.same();
                     }
                     Props props = MailboxSelector.fromConfig("pm-work-mailbox").withNext(
                             DispatcherSelector.fromConfig(dispatch.address() instanceof Critical
                                     ? "pm-critical-dispatcher" : "pm-owner-dispatcher"));
-                    ref = context.spawn(Behaviors.<Work>receiveMessage(work -> {
-                        work.run(); return Behaviors.same();
+                    ref = context.spawn(Behaviors.<Dispatch>receiveMessage(batch -> {
+                        if (batch.address() instanceof Owner) {
+                            batches.incrementAndGet(); batchedCalculations.addAndGet(batch.work().size());
+                        }
+                        ImmutablePlanningScope.within(() -> {
+                            batch.work().forEach(Work::run); return null;
+                        });
+                        return Behaviors.same();
                     }), "owner-" + children.size(), props);
                     children.put(dispatch.address(), ref); actors.incrementAndGet();
                 }
-                ref.tell(dispatch.work());
+                ref.tell(dispatch);
                 return Behaviors.same();
             });
         }), "pm-preparation-" + EPOCHS.incrementAndGet(),
                 ActorSystemSetup.create(BootstrapSetup.create().withClassloader(loader).withConfig(config)));
         system.getWhenTerminated().whenComplete((done, failure) -> {
             List<Work> remaining;
-            synchronized (this) { closed = true; remaining = List.copyOf(accepted); }
+            synchronized (this) { closed = true; remaining = List.copyOf(accepted); staged.clear(); }
             remaining.forEach(work -> { work.task.cancel(true); work.release(); });
         });
     }
@@ -104,6 +118,21 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     int running() { return running.get(); }
     int actors() { return actors.get(); }
     int workers() { return workers; }
+    long batches() { return batches.get(); }
+    long batchedCalculations() { return batchedCalculations.get(); }
+    synchronized ScheduledDispatchTurn openDispatchTurn() {
+        if (closed) throw new RejectedExecutionException("preparation runtime is stopped");
+        if (dispatchOpen) throw new IllegalStateException("preparation dispatch turn already open");
+        dispatchOpen = true;
+        long generation = ++dispatchGeneration;
+        return () -> flushDispatchTurn(generation);
+    }
+    private synchronized void flushDispatchTurn(long generation) {
+        if (!dispatchOpen || generation != dispatchGeneration) throw new IllegalStateException("preparation dispatch turn already closed");
+        dispatchOpen = false;
+        if (!closed) staged.forEach((address, work) -> system.tell(new Dispatch(address, work)));
+        staged.clear();
+    }
     synchronized <T> Optional<FutureTask<T>> advice(ScheduledExecutionOwner owner, FutureTask<T> task) {
         Objects.requireNonNull(owner);
         if (!adviceAvailable() || ownerOutstanding.getOrDefault(owner, 0) >= 2) return Optional.empty();
@@ -122,7 +151,10 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         if (closed || system.getWhenTerminated().toCompletableFuture().isDone())
             throw new RejectedExecutionException("preparation runtime is stopped");
         var work = new Work(address, task); accepted.add(work);
-        system.tell(new Dispatch(address, work)); return Optional.of(task);
+        if (dispatchOpen && address instanceof Owner)
+            staged.computeIfAbsent(address, ignored -> new ArrayList<>()).add(work);
+        else system.tell(new Dispatch(address, List.of(work)));
+        return Optional.of(task);
     }
     private final class Work {
         private final Address address;
@@ -158,7 +190,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         List<Work> pending;
         synchronized (this) {
             if (closed) return;
-            closed = true; pending = List.copyOf(accepted);
+            closed = true; pending = List.copyOf(accepted); staged.clear();
         }
         pending.forEach(work -> work.task.cancel(true));
         system.terminate();

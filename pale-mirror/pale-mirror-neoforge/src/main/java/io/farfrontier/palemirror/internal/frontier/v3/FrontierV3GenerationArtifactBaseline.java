@@ -50,6 +50,10 @@ final class FrontierV3GenerationArtifactBaseline {
         // Exact worker/conditional-planning consumers only. Factory bootstrap,
         // initial schedules and all canonical codecs remain byte-identical.
         if (List.of(
+                "kernel/InMemoryFrontierEngine.class",
+                "kernel/ScheduledActionPlanner.class",
+                "kernel/ScheduledActionPlanner$1.class",
+                "kernel/ScheduledDispatchTurn.class",
                 "kernel/ScheduledAdvisory.class",
                 "kernel/ScheduledAdvisory$1.class",
                 "kernel/ScheduledAdvisory$Completion.class",

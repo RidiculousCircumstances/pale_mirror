@@ -13,7 +13,9 @@ class FrontierV3GenerationArtifactBaselineTest {
         for (String entry : List.of("META-INF/jarjar/pekko-actor-typed_2.13-2.0.0.jar",
                 "META-INF/jarjar/metadata.json", "META-INF/jarjar/foreign.jar",
                 "io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PekkoRuntime$Generator.class",
-                "io/farfrontier/palemirror/frontier/v3/kernel/ScheduledExecutionOwner$Generator.class")) {
+                "io/farfrontier/palemirror/frontier/v3/kernel/ScheduledExecutionOwner$Generator.class",
+                "io/farfrontier/palemirror/frontier/v3/kernel/ScheduledDispatchTurn$Generator.class",
+                "io/farfrontier/palemirror/frontier/v3/kernel/FrontierEngines.class")) {
             var changed = jar("execution-altered-" + Math.abs(entry.hashCode()) + ".jar", Map.of(entry, "unreviewed"));
             assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(changed, empty.toString()));
         }

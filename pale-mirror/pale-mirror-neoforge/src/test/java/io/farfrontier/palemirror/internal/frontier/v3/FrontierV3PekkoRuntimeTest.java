@@ -32,6 +32,82 @@ class FrontierV3PekkoRuntimeTest {
             assertEquals(2, second.get(3, TimeUnit.SECONDS));
         } finally { release.countDown(); }
     }
+    @Test void oneOwnerBatchReusesExactImmutableBranchesWithoutPublishingDecisions() throws Exception {
+        var view = new io.farfrontier.palemirror.frontier.v3.model.ImmutableInputView<Object>();
+        var a = new Object(); var b = new Object(); var computes = new AtomicInteger();
+        var firstValue = new AtomicReference<Object>();
+        try (var runtime = new FrontierV3PekkoRuntime(2)) {
+            var first = new FutureTask<>(() -> {
+                firstValue.set(view.get(java.util.List.of(a), () -> { computes.incrementAndGet(); return new Object(); }));
+                return view.get(java.util.List.of(b), () -> { computes.incrementAndGet(); return new Object(); });
+            });
+            var second = new FutureTask<>(() -> view.get(java.util.List.of(a),
+                    () -> { computes.incrementAndGet(); return new Object(); }));
+            try (var turn = runtime.openDispatchTurn()) {
+                runtime.advice(owner("one"), first).orElseThrow();
+                runtime.advice(owner("one"), second).orElseThrow();
+                assertFalse(first.isDone()); assertFalse(second.isDone());
+                assertThrows(IllegalStateException.class, runtime::openDispatchTurn);
+            }
+            first.get(3, TimeUnit.SECONDS);
+            assertSame(firstValue.get(), second.get(3, TimeUnit.SECONDS));
+            assertEquals(2, computes.get(), "A->B->A uses exact inputs retained across this owner batch");
+            assertEquals(1, runtime.batches()); assertEquals(2, runtime.batchedCalculations());
+        }
+    }
+    @Test void closingAnEpochCancelsStagedBatchAndOldTurnCannotFlushANewTurn() {
+        var runtime = new FrontierV3PekkoRuntime(2);
+        var firstTurn = runtime.openDispatchTurn(); firstTurn.close();
+        var nextTurn = runtime.openDispatchTurn();
+        assertThrows(IllegalStateException.class, firstTurn::close);
+        var staged = new FutureTask<>(() -> 9);
+        runtime.advice(owner("one"), staged).orElseThrow();
+        runtime.close(); nextTurn.close();
+        assertTrue(staged.isCancelled()); assertEquals(0, runtime.outstanding());
+        assertEquals(0, runtime.batches());
+    }
+    @Test void realKernelFlushesOwnerBatchBeforeReturningAndPublishesFreshSequentialDecisions() throws Exception {
+        var base = FrontierV3RuntimeCounterTestFixture.configuration();
+        var home = owner("batch-home");
+        var actions = java.util.List.of("one", "two").stream().map(id -> new ScheduledAction(
+                new io.farfrontier.palemirror.frontier.v3.api.ScheduleId("schedule:batch-" + id),
+                new io.farfrontier.palemirror.frontier.v3.api.SimInstant(1), 0,
+                new SubjectId("subject:batch-" + id), "test.batch", 1)).toList();
+        ScheduledActionPlanner<FrontierV3RuntimeCounterTestFixture.Counter> policy = new ScheduledActionPlanner<>() {
+            public java.util.List<io.farfrontier.palemirror.frontier.v3.api.ProposedEvent> plan(
+                    FrontierV3RuntimeCounterTestFixture.Counter state, ScheduledAction action) {
+                throw new AssertionError("conditional preparation bypass");
+            }
+            public java.util.Optional<ScheduledAdvisory<FrontierV3RuntimeCounterTestFixture.Counter>> advice(
+                    FrontierV3RuntimeCounterTestFixture.Counter state, ScheduledAction action,
+                    io.farfrontier.palemirror.frontier.v3.api.SimInstant at) {
+                return java.util.Optional.of(ScheduledAdvisory.owned(home, () -> (current, now) ->
+                        java.util.Optional.of(() -> () -> java.util.List.of(new io.farfrontier.palemirror.frontier.v3.api.ProposedEvent(
+                                action.subject(), new FrontierV3RuntimeCounterTestFixture.Delta(current.value() + 1))))));
+            }
+        };
+        try (var host = new FrontierV3ScheduledPreparation<>(policy)) {
+            var ready = new Semaphore(0); host.onReady(ready::release);
+            var config = new FrontierEngineConfiguration<>(base.worldId(), base.initialState(), base.initialInstant(),
+                    base.commandPlanner(), host, base.reducer(), base.stateCodec(), base.projectionMapper(),
+                    base.limits(), actions, base.transactionCommitter());
+            var engine = FrontierEngines.createCanonicalStateAccess(config);
+            var at = new io.farfrontier.palemirror.frontier.v3.api.SimInstant(1);
+            var budget = new WorkBudget(16,16);
+            engine.advanceTo(at, budget);
+            assertTrue(ready.tryAcquire(2,3,TimeUnit.SECONDS), "returning the host turn must flush its admitted work");
+            assertEquals(0, engine.canonicalState().state().value(), "worker results have no mutation authority");
+            for (int turn = 0; turn < 16 && !engine.checkpoint().schedules().isEmpty(); turn++) {
+                engine.advanceTo(at,budget);
+                if (engine.hasPendingCalculation()) assertTrue(ready.tryAcquire(3,TimeUnit.SECONDS));
+            }
+            assertTrue(engine.checkpoint().schedules().isEmpty());
+            assertEquals(3, engine.canonicalState().state().value(), "second exact decision uses the first committed result");
+            var telemetry = com.google.gson.JsonParser.parseString(host.diagnostic(false)).getAsJsonObject();
+            assertEquals(1, telemetry.get("ownerBatches").getAsLong());
+            assertEquals(2, telemetry.get("batchedCalculations").getAsLong());
+        }
+    }
     @Test void failedWorkIsReportedAndNextMessageStillExecutes() throws Exception {
         try (var runtime = new FrontierV3PekkoRuntime(2)) {
             var failed = new FutureTask<Integer>(() -> { throw new IllegalArgumentException("calculation failed"); });

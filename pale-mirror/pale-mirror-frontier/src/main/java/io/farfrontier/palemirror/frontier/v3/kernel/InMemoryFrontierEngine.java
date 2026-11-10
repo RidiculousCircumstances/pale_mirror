@@ -306,6 +306,13 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
     @Override
     public AdvanceResult advanceTo(SimInstant target, WorkBudget budget) {
         requireOwnerThread();
+        try (var dispatch = scheduledPlanner.openDispatchTurn()) {
+            return advancePrepared(target, budget);
+        }
+    }
+
+    private AdvanceResult advancePrepared(SimInstant target, WorkBudget budget) {
+        requireOwnerThread();
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(budget, "budget");
         if (target.compareTo(instant) < 0) {

@@ -31,12 +31,15 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 + ",\"queued\":" + Math.max(0, workers.outstanding() - workers.running()) + ",\"completed\":" + completed.get()
                 + ",\"cancelled\":" + cancelled + ",\"cancelledReady\":" + cancelledReady + ",\"totalNanos\":" + totalNanos.get() + ",\"maxNanos\":" + maxNanos.get()
                 + ",\"ownerActors\":" + workers.actors()
+                + ",\"ownerBatches\":" + workers.batches()
+                + ",\"batchedCalculations\":" + workers.batchedCalculations()
                 + ",\"adviceWorkers\":" + workers.workers()
                 + ",\"adviceCompleted\":" + adviceCompleted.get() + ",\"adviceNanos\":" + adviceNanos.get()
                 + ",\"adviceAccepted\":" + adviceAccepted + ",\"adviceRejected\":" + adviceRejected
                 + ",\"adviceRejectionReasons\":" + new com.google.gson.Gson().toJson(adviceRejectionReasons) + "}";
     }
     private final FrontierV3PekkoRuntime workers;
+    @Override public ScheduledDispatchTurn openDispatchTurn() { requireOpen(); return workers.openDispatchTurn(); }
     FrontierV3ScheduledPreparation(ScheduledActionPlanner<S> delegate) { this(delegate, "unbound"); }
     FrontierV3ScheduledPreparation(ScheduledActionPlanner<S> delegate, String world) { this(delegate, world, 2); }
     FrontierV3ScheduledPreparation(ScheduledActionPlanner<S> delegate, String world, int adviceWorkers) {

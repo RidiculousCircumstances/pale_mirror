@@ -18,6 +18,9 @@ import java.util.Set;
 public interface ScheduledActionPlanner<S> {
     List<ProposedEvent> plan(S state, ScheduledAction action);
 
+    /** Batches host dispatch only. Canonical action order and admission are unchanged. */
+    default ScheduledDispatchTurn openDispatchTurn() { return () -> { }; }
+
     /** A held action may become runnable after its original due instant. */
     default List<ProposedEvent> plan(S state, ScheduledAction action, SimInstant currentInstant) {
         return plan(state, action);

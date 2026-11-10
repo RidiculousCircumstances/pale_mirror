@@ -108,3 +108,27 @@ resident/workforce preparation as a larger CPU consumer than navigation; compare
 that work and ready age, canonical debt, combat latency, CPU/GC and memory.
 The offline two-town timings establish neither HOT capacity nor whole-simulation
 speed. Do not claim full migration or a performance gain from a packaged JAR.
+
+## Implemented migration boundary
+
+The first native integration runs existing settlement economic preparations on
+explicitly addressed Pekko actors. `ScheduledDispatchTurn` now groups the work
+admitted during one kernel pass by its declared owner. Closing the pass sends
+one bounded actor message per owner; critical exact continuations and auxiliary
+work retain their separate technical lanes. Each owner batch shares one lexical
+`ImmutablePlanningScope`, including existing exact branch publications, and
+executes its accepted calculations sequentially. Current admission allows at
+most two outstanding preparations per owner and preserves the global host bound.
+
+Worker results still have no canonical authority. Each economic completion faces
+its existing current-input/time revalidation and fresh exact continuation. A
+kernel integration check proves two preparations become one owner batch and the
+second published decision sees the first committed result. Separate checks cover
+A->B->A immutable branch reuse, failure/continuation, staged cancellation and
+closed/stale dispatch turns. This is batching of conditional preparation, not
+aggregation of facts, physical effects or WAL transactions.
+
+The global exact calculation and unmigrated resident/work/hive preparations are
+still migration targets. These delivered host and batching increments do not
+establish the full independent owner architecture or cure the resident retry
+storm. No whole-simulation performance gain follows from the executor checks.
