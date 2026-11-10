@@ -20,7 +20,7 @@ public record MeleeDecisionAdvice(ScheduledExecutionOwner owner,CombatState comb
     public Recommendation calculate(){
         return new Recommendation(this,MeleeDuelPolicy.choose(combat,order,facts,tick,rules,harmedAt,allowed,attackReady));
     }
-    public enum Invalidation { IDENTITY, EXPIRED, WEAPON, RULES, HARM, MANEUVERS, ATTACK_READY, PERMISSION, OWN_COMBAT, STANCE, RECOVERY, MANEUVER_TIME, MOTION, RANGE }
+    public enum Invalidation { IDENTITY, EXPIRED, WEAPON, RULES, HARM, MANEUVERS, ATTACK_READY, PERMISSION, OWN_COMBAT, FORMATION, STANCE, RECOVERY, MANEUVER_TIME, MOTION, RANGE }
     public record Recommendation(MeleeDecisionAdvice input,MeleeDuelPolicy.Choice choice) {
         public Recommendation {Objects.requireNonNull(input);Objects.requireNonNull(choice);}
         public boolean currentFor(MeleeDecisionAdvice now){return invalidation(now).isEmpty();}
@@ -42,8 +42,13 @@ public record MeleeDecisionAdvice(ScheduledExecutionOwner owner,CombatState comb
                 || !Objects.equals(combat.maneuvers().get(id),fresh.maneuvers().get(id))
                 || !Objects.equals(combat.readiness().get(id),fresh.readiness().get(id))
                 || !Objects.equals(combat.exchanges().get(id),fresh.exchanges().get(id))
-                || !Objects.equals(combat.followups().get(id),fresh.followups().get(id))
-                || !Objects.equals(combat.engagements().get(CombatEngagement.Key.of(order)),fresh.engagements().get(CombatEngagement.Key.of(now.order))))return Invalidation.OWN_COMBAT;
+                || !Objects.equals(combat.followups().get(id),fresh.followups().get(id)))return Invalidation.OWN_COMBAT;
+        // The advice reads the tactical role and the need to keep pressure. Wave
+        // revisions and lease/formation bookkeeping are not tactical inputs.
+        // Strike admission still checks the current exact wave and participant.
+        if(MeleeTactics.sector(combat,order,tick,rules).role()!=MeleeTactics.sector(fresh,now.order,now.tick,rules).role()
+                || CombatFormation.pressureNeeded(combat,order,tick,rules)!=CombatFormation.pressureNeeded(fresh,now.order,now.tick,rules))
+            return Invalidation.FORMATION;
         // A newer observation may renew its timestamp, but may not erase a new threat.
         var before=combat.stances().get(id);var after=fresh.stances().get(id);
         if((before==null)!=(after==null) || before!=null && (!before.threat().equals(after.threat())
@@ -51,8 +56,7 @@ public record MeleeDecisionAdvice(ScheduledExecutionOwner owner,CombatState comb
                 || before.current(order,tick,rules)!=after.current(now.order,now.tick,rules)
                 || before.threat().reacts(order.profile(),tick)!=after.threat().reacts(now.order.profile(),now.tick)
                 || before.threat().counter(tick,rules)!=after.threat().counter(now.tick,rules)))return Invalidation.STANCE;
-        if(combat.recovering(id,tick)!=fresh.recovering(id,now.tick)
-                || CombatFormation.pressureNeeded(combat,order,tick,rules)!=CombatFormation.pressureNeeded(fresh,now.order,now.tick,rules))return Invalidation.RECOVERY;
+        if(combat.recovering(id,tick)!=fresh.recovering(id,now.tick))return Invalidation.RECOVERY;
         var maneuver=combat.maneuvers().get(id);
         if(maneuver!=null && maneuver.busy(tick,rules.maneuvers())!=maneuver.busy(now.tick,rules.maneuvers()))return Invalidation.MANEUVER_TIME;
         if(facts.threateningSwing()!=now.facts.threateningSwing()

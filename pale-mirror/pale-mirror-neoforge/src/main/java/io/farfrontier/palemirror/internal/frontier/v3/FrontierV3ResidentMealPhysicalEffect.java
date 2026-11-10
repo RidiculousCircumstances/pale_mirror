@@ -98,7 +98,12 @@ final class FrontierV3ResidentMealPhysicalEffect {
         if (physical == null) return false;
         var chest = physical.inventory();
         if (meal.pendingPhysicalStep().isEmpty()
-                && !ReferenceContainerCustody.hasOperationalCustody(state, meal.depotId())) return false;
+                && !ReferenceContainerCustody.hasOperationalCustody(state, meal.depotId())) {
+            if (ResidentMealPhysicalAuthority.mayPrepare(state, meal)
+                    && ResidentMealServiceAccess.available(state, meal.depotId(), meal.residentId()))
+                FrontierV3ReferenceContainerCustodyExecutor.requestLoadedService(level, meal.depotId());
+            return false;
+        }
         if (meal.pendingPhysicalStep().isPresent()
                 && (!ReferenceContainerCustody.hasLiveCustody(state, meal.depotId())
                     || ReferenceContainerCustody.blocksCanonicalUse(state, meal.depotId()))) return false;

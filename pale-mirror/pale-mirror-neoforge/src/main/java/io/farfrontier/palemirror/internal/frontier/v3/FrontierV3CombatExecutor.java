@@ -131,7 +131,13 @@ public final class FrontierV3CombatExecutor {
             }
             var recommendation=decisions.recommendation(input);
             if(recommendation.isEmpty()){
-                FrontierV3CombatTrace.decision(level,fighter,target,order,attack,"DECISION_"+decisions.gate(),distance,separating,motion.lateral(),motion.x(),motion.z(),canSpend);continue;
+                FrontierV3CombatTrace.decision(level,fighter,target,order,attack,"DECISION_"+decisions.gate(),distance,separating,motion.lateral(),motion.x(),motion.z(),canSpend);
+                // A completion already sampled current geometry and permissions.
+                // Between sensing rounds, refresh it without waiting another interval.
+                // On sensing rounds the rotating capture window retains its full budget.
+                if(!sensing)decisions.capture(input);
+                else handled.remove(order.execution());
+                continue;
             }
             var tactic=recommendation.orElseThrow().choice();
             if(tactic.action()==MeleeDuelPolicy.Action.WAIT){

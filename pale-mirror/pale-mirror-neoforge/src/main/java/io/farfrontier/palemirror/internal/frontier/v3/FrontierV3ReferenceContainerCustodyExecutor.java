@@ -76,13 +76,35 @@ final class FrontierV3ReferenceContainerCustodyExecutor {
     private static final int MAX_DISCOVERY_PER_TURN = 8;
     private static final Map<ServerLevel, FrontierV3IndexedWorkWindow<SubjectId, PhysicalCustodyLease>> LEASE_WINDOWS = new WeakHashMap<>();
     private static final Map<ServerLevel, FrontierV3IndexedWorkWindow<SubjectId, ContainerSurface>> SURFACE_WINDOWS = new WeakHashMap<>();
+    private static final Map<ServerLevel, FrontierV3ContainerServiceWindow> SERVICE_WINDOWS = new WeakHashMap<>();
 
     private FrontierV3ReferenceContainerCustodyExecutor() { }
+
+    /** A live customer reached the exact provider. This hint confers no resource authority. */
+    static void requestLoadedService(ServerLevel level, SubjectId container) {
+        SERVICE_WINDOWS.computeIfAbsent(level, ignored -> new FrontierV3ContainerServiceWindow())
+                .request(container, level.getGameTime());
+    }
 
     static void tick(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         FrontierV3ReferenceContainerStoredRecovery.progress(level, runtime);
         FrontierWorldState state = runtime.decodedState().orElse(null);
         if (state == null) return;
+        var service = SERVICE_WINDOWS.get(level);
+        if (service != null) {
+            var requested = service.next(level.getGameTime());
+            var surface = requested == null ? null : state.inventory().surfaces().get(requested);
+            if (surface != null && surface.fixed() && surface.status() == ContainerSurfaceStatus.ACTIVE
+                    && ReferenceContainerCustody.isReferenceContainer(state, requested)
+                    && !ReferenceContainerCustody.hasOperationalCustody(state, requested)
+                    && !ReferenceContainerCustody.blocksCanonicalUse(state, requested)
+                    && naturallyTicking(level, state, surface)
+                    && FrontierV3PhysicalDemand.exists(level, position(state, surface))
+                    && !FrontierV3ContainerEffectFence.pending(level, state, requested)) {
+                reconcileBatch(level, runtime, List.of(surface));
+                return;
+            }
+        }
         // First/repeated presentation must not wait one global discovery revolution
         // for every custody phase. The same owner reconciles exact loaded evidence;
         // alternate turns retain ordinary drain/discovery service, including mobiles.

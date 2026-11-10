@@ -90,4 +90,18 @@ class MeleeDecisionAdviceTest {
         assertFalse(CombatFormation.pressureNeeded(ready,own,101,rules));
         assertFalse(result.currentFor(input(ready,own,1,1,101,2.8)));
     }
+    @Test void refreshingTheWaveDuringDeliveryDoesNotDiscardAStillLegalTacticalChoice(){
+        var order=order(1);var rules=MeleeRules.initial();
+        var state=CombatState.empty().enlisted(order,100,rules);
+        var captured=input(state,order,1,1,100,2.8);
+        var plan=state.engagements().get(CombatEngagement.Key.of(order));
+        var wave=new CombatEngagement.Wave(order.targetPosition(),
+                List.of(new CombatEngagement.Slot(captured.observer(),101,109,false)));
+        var published=state.withEngagement(new CombatEngagement(plan.key(),plan.revision()+1,plan.anchor(),
+                plan.axisX(),plan.axisZ(),plan.frameSince(),plan.participants(),plan.assemblySince(),Optional.of(wave)));
+        assertFalse(plan.permits(order,captured.observer(),101,rules.engagements()));
+        assertTrue(published.engagements().get(plan.key()).permits(order,captured.observer(),101,rules.engagements()));
+        assertTrue(captured.calculate().currentFor(input(published,order,1,1,101,2.81)),
+                "a wave grants only live strike admission; its publication cannot erase advice");
+    }
 }

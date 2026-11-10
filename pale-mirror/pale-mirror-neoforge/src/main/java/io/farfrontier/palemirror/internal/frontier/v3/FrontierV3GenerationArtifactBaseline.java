@@ -256,6 +256,12 @@ final class FrontierV3GenerationArtifactBaseline {
         // before submitting its preparation, including a seated actor's pending healing.
         if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ResidentMealPhysicalAuthority.class")
                 || name.equals(PREFIX + "FrontierV3ResidentMealPhysicalEffect.class")) return true;
+        // Post-genesis scheduling hint for a loaded service point. It uses the
+        // existing observation/projection protocol, with no layout or wire changes.
+        if (List.of("FrontierV3ContainerServiceWindow.class", "FrontierV3ReferenceContainerCustodyExecutor.class",
+                // Value companion's signatures and instructions are unchanged.
+                "FrontierV3ReferenceContainerCustodyExecutor$Observed.class")
+                .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Runtime optional walking search only: resume its bounded frontier after
         // slice exhaustion. No bootstrap, terrain capture, layout or codec changes.
         if (List.of("KnownLocalAccess.class", "KnownLocalAccess$Query.class", "KnownLocalAccess$Opportunity.class", "LocalOpportunitySearch.class",
