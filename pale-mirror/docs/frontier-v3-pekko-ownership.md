@@ -225,7 +225,9 @@ Outgoing service permission constrains walking edges before shortest-parent
 selection: an incumbent may traverse its footprint and leave, but an outside
 contact cannot enter it again. Overlapping footprints require every applicable
 permission. This constraint survives actor profiles, departure refinement and
-task exclusions; it does not borrow terrain-only regional/plane certificates.
+task exclusions. Regional demand and graph scopes include the complete outgoing
+policy, so rebuilt immutable views can receive their results without sharing
+another policy's route. Uniform-plane shortcuts remain disabled for these edges.
 Both destination discovery and `ServiceExitMovementProvider` use the same
 current restriction. Physical route facts and fresh permission checks remain
 required; a selected worker result cannot authorize movement by itself.

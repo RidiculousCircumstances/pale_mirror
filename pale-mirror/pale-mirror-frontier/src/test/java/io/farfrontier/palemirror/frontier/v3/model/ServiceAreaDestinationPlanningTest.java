@@ -152,6 +152,37 @@ class ServiceAreaDestinationPlanningTest {
                 java.util.Optional.empty(), java.util.Optional.empty(), "test:lost-threshold"));
         assertFalse(ServiceClearanceRoutes.fromService(damaged, actor, start,point).allows(route), "departure permission never invents missing support");
     }
+    @Test void completedExitSurvivesRebuiltViewsButCannotBorrowChangedOutgoingPermission() throws Exception {
+        var state=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:async-service-exit"),421L));
+        var actor=state.bootstrap().settlements().getFirst().residents().getFirst().id();
+        var point=ServiceBoundaryComposition.declaration(state,FrontierWorldState.depotId(state.bootstrap().settlements().getFirst().id()));
+        var start=state.inventory().containers().get(point.pointId()).storage().orElseThrow().endpoint().station();
+        state=state.withActorBody(actor,start.standingBody());
+        var first=ServiceClearanceRoutes.fromService(state,actor,start,point.identity());
+        var target=ServiceAreaDestinations.select(first,actor,start,Set.of(),p->true,p->true).orElseThrow();
+        try(var planner=new CooperativePedestrianPlanner()) {
+            var result=planner.query(first.knowledge().geometry(),start,target);
+            for(int turn=0;turn<256 && result.awaitable();turn++) {
+                planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);result=planner.query(first.knowledge().geometry(),start,target);
+            }
+            assertEquals(PedestrianRouteResult.Status.FOUND,result.status());
+            var read=planner.readView();
+            var rebuilt=ServiceClearanceRoutes.fromService(state,actor,start,point.identity());
+            assertNotSame(first.knowledge().geometry(),rebuilt.knowledge().geometry());
+            assertTrue(read.peek(rebuilt.knowledge().geometry(),start,target,PedestrianRouteExtent.COMPLETE).isPresent(),
+                    "a rebuilt immutable permission view must still deliver its completed calculation");
+            var movement=new ActorMovement(new MovementOrder(actor,actor,0,1,List.of(target),TraversalCapability.PEDESTRIAN,
+                    MovementOrder.ArrivalPolicy.EXACT_STATION),1,new ActorMovementContext.ServiceExit(point.identity()),
+                    state.actorExecutions().next(actor,io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.SERVICE_EXIT,actor));
+            var provider=new io.farfrontier.palemirror.frontier.v3.process.ServiceExitMovementProvider();
+            try(var binding=PedestrianRoutePlanning.bind(read)) {
+                var route=provider.route(state,movement,start);provider.requireRoute(state,movement,route);
+                assertEquals(target,route.getLast());assertTrue(point.boundary().allowsWaitingRoute(route));
+            }
+            var changed=OutwardServiceGeometry.constrain(rebuilt.knowledge().geometry(),Set.of(new ServiceAccessBoundary(Set.of(target))));
+            assertTrue(read.peek(changed,start,target,PedestrianRouteExtent.COMPLETE).isEmpty(),"a new forbidden entry cannot consume the old completed route");
+        }
+    }
     @Test void unusedNeighbouringInventoryAllowsTransitButNeverAnUnprovenPhysicalRoute() {
         var initial=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:storage-aisle"),421));
         var home=initial.bootstrap().settlements().getFirst().id();var state=initial;

@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision;
 import io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView;
 import java.util.*;
 
@@ -10,12 +11,17 @@ final class OutwardServiceGeometry implements PedestrianRouteGeometry {
     private final PedestrianRouteGeometry source;
     private final Map<SurfaceAnchor,Set<SurfaceAnchor>> incoming;
     private final Object version;
+    private final Optional<PedestrianGeometryRevision> revision;
     static PedestrianRouteGeometry constrain(PedestrianRouteGeometry source,Set<ServiceAccessBoundary> boundaries) {
         return boundaries.isEmpty()?source:new OutwardServiceGeometry(source,boundaries);
     }
     private OutwardServiceGeometry(PedestrianRouteGeometry source,Set<ServiceAccessBoundary> boundaries) {
         this.source=Objects.requireNonNull(source);boundaries=Set.copyOf(boundaries);
         version=new Version(source.version(),boundaries);
+        var captured=boundaries;
+        revision=source.regionalRevision().map(terrain->new PedestrianGeometryRevision(
+                new Version(terrain.scope(),captured),new Version(terrain.geometryScope(),captured),
+                terrain.baseline(),terrain.revisions()));
         var rules=new HashMap<SurfaceAnchor,Set<SurfaceAnchor>>();
         for(var boundary:boundaries)for(var target:boundary.occupiedSurfaces()) {
             var prior=rules.get(target);
@@ -31,8 +37,11 @@ final class OutwardServiceGeometry implements PedestrianRouteGeometry {
         var origins=incoming.get(to);return origins==null || origins.contains(from);
     }
     @Override public Object version() { return version; }
-    // Terrain-only regional and uniform-plane certificates do not prove these
-    // directed permissions. The default absent certificates invalidate conservatively.
+    // The complete outgoing policy scopes both demand delivery and graph reuse.
+    // Passing through terrain-only tokens would lend another caller's permission;
+    // omitting revision entirely would lose async results on each rebuilt view.
+    @Override public Optional<PedestrianGeometryRevision> regionalRevision() { return revision; }
+    // A uniform-plane certificate would bypass the directed edge checks. Absent.
     @Override public WorldBounds bounds() { return source.bounds(); }
     @Override public SurfaceAnchor supportAt(int x,int z) { return source.supportAt(x,z); }
     @Override public List<SurfaceAnchor> surfacesAt(int x,int z) { return source.surfacesAt(x,z); }
