@@ -8,6 +8,76 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CultivationPlanningTest {
+    private static CultivationPlanning.Prepared detached(FrontierWorldState state,SubjectId home,long tick) {
+        var preparation=CultivationPlanning.prepare(state,home,tick);
+        for(int turn=0;turn<state.bootstrap().ruleset().fields().cultivationCrops().size();turn++) {
+            var result=preparation.advance();if(result.isPresent())return result.orElseThrow();
+        }
+        throw new AssertionError("declared crop turn failed to finish");
+    }
+    @Test void preparedLocalChoicePreservesAnotherSettlementsInterveningFieldAndRefreshesItsOwnClock() {
+        var home=new SubjectId("settlement:7");var other=new SubjectId("settlement:1");
+        var state=AcceptedEconomyFixture.publish(prepared(),home,5000);
+        var advice=detached(state,home,5000);assertTrue(advice.supportsConditionalAdmission());
+        var remote=state.resourceSiteDescriptors().values().stream().filter(field->field.settlementId().equals(other)).toList();
+        var survey=FieldDevelopmentLand.survey(state,other,remote,3);
+        assertFalse(survey.cells().isEmpty(),"the intervening operation must really develop remote land");
+        var changed=FieldLandAdmission.admit(state,state.resourceSites(),other,remote,survey,
+                state.bootstrap().ruleset().fields().cultivation().orElseThrow());
+        state=state.withChanges(FrontierWorldStateUpdate.begin().resourceSites(changed.sites()).siteUses(changed.rights()));
+        var inventory=state.inventory();
+        var accepted=advice.assess(state,home,5001).plan().orElseThrow();
+        assertEquals(5001,accepted.sites().cultivation().get(home).atTick());
+        for(var id:changed.sites().siteIdsIn(other)) {
+            assertEquals(changed.sites().cycle(id),accepted.sites().cycle(id),"local publication cannot overwrite a remote field expansion");
+            assertEquals(changed.sites().site(id),accepted.sites().site(id));
+        }
+        for(var operation:changed.rights().operations().keySet())
+            assertEquals(changed.rights().operations().get(operation),accepted.rights().operations().get(operation));
+        var next=state.withChanges(FrontierWorldStateUpdate.begin().resourceSites(accepted.sites()).siteUses(accepted.rights()));
+        assertEquals(inventory,next.inventory(),"area choice neither harvests food nor consumes equipment");
+        assertTrue(advice.assess(next,home,5002).plan().isEmpty(),"a consumed predecessor cannot accept the same review twice");
+        assertEquals(next,new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(next)));
+    }
+    @Test void preparedLandRejectsPlayerUncertaintyAndChangedWorkersAndTheAcceptedPlanDeadline() {
+        var home=new SubjectId("settlement:7");var state=AcceptedEconomyFixture.publish(prepared(),home,5000);
+        var advice=detached(state,home,5000);assertTrue(advice.supportsConditionalAdmission());
+        var field=state.resourceSiteDescriptors().values().stream().filter(value->value.settlementId().equals(home)).findFirst().orElseThrow();
+        var support=field.layout().cells().getFirst().workstation().support();
+        var unknown=state.recordPhysicalDelta(new PhysicalDelta(support,PhysicalDeltaKind.UNKNOWN_SCAR,
+                Optional.empty(),Optional.empty(),"fixture:player-changed-prepared-field"));
+        assertTrue(advice.assess(unknown,home,5001).plan().isEmpty(),"unknown current terrain must not use an old flood proof");
+        var workers=FieldWorkForecast.workers(state,home);assertFalse(workers.isEmpty());
+        var worker=workers.getFirst().id();var locations=new HashMap<>(state.actorLocations());
+        locations.put(worker,locations.get(worker).deadAt(locations.get(worker).body()));
+        var unavailable=state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(locations));
+        assertTrue(advice.assess(unavailable,home,5001).plan().isEmpty(),"a lost worker changes the finite productive forecast");
+        long deadline=state.companies().goodsTrade().participants().economicState(home).accepted().orElseThrow().reviewAtTick();
+        assertTrue(advice.assess(state,home,deadline).plan().isEmpty(),"the economic deadline remains authoritative without a geometry change");
+        assertTrue(advice.assess(state,new SubjectId("settlement:1"),5001).plan().isEmpty(),"a prepared choice has one exact settlement owner");
+    }
+    @Test void registeredConditionalChoiceReplaysFromAFreshDecodedPredecessorWithoutItsPrivateMemo() {
+        var home=new SubjectId("settlement:7");var initial=prepared();
+        var action=FrontierWorldProcessCatalog.initialSchedule(initial.bootstrap()).stream()
+                .filter(value->value.subject().equals(home) && value.kind().equals("frontier.cultivation.review")).findFirst().orElseThrow();
+        long tick=action.dueAt().ticks();var state=AcceptedEconomyFixture.publish(initial,home,tick);
+        var planner=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldConfigurationFactory.create(state.bootstrap(),
+                io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState.empty()).scheduledPlanner();
+        assertThrows(IllegalArgumentException.class,()->planner.advice(state,action,new SimInstant(tick-1)),
+                "preparation cannot use a future due action as present execution authority");
+        var completion=planner.advice(state,action,new SimInstant(tick)).orElseThrow().prepare();
+        var publication=completion.revalidate(state,new SimInstant(tick+1)).orElseThrow();
+        assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready.class,publication);
+        var events=publication.prepare().get();
+        assertTrue(events.stream().anyMatch(event->event.payload() instanceof CultivationReviewed),"fixture must publish a real land review");
+        var codec=new FrontierWorldStateCodec();var decoded=codec.decode(codec.encode(state));
+        assertTrue(completion.revalidate(decoded,new SimInstant(tick+1)).isEmpty(),"restart discards unaccepted owner choices");
+        var direct=new ModelEventDriver().apply(state,events,tick+1);
+        var recovered=new ModelEventDriver().apply(decoded,events,tick+1);
+        assertEquals(direct,recovered,"WAL replay cannot depend on an actor cursor or the producer's cached draft");
+        assertEquals(tick+1,recovered.resourceSites().cultivation().get(home).atTick());
+        assertEquals(state.inventory(),recovered.inventory());
+    }
     @Test void ordinaryDescriptorReadsDoNotRediscoverUnchangedLand() {
         var state = prepared(); var home = new SubjectId("settlement:1");
         var fields = state.resourceSiteDescriptors().values().stream().filter(f -> f.settlementId().equals(home)).toList();

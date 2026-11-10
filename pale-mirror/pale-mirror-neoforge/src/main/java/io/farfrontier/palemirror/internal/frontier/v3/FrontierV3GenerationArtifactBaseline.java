@@ -77,9 +77,10 @@ final class FrontierV3GenerationArtifactBaseline {
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         // Independent positive meal preparation and current publication only.
         // No genesis recipe/layout/codec changes. Catalog/factory outer classes
-        // and the listed unmodified companions have identical javap instructions
-        // and signatures to C9; only source-line metadata moved. Catalog$5 adds
-        // only the activity advice port. No unknown companion is admitted.
+        // and the listed unmodified companions retain their C9 instructions;
+        // catalog initial schedules and their lambdas remain equivalent while
+        // runtime activity/cultivation advice wiring changes. Catalog$5 adds only
+        // the activity advice port. No unknown companion is admitted.
         if (List.of("kernel/ScheduledPreparation.class", "kernel/ScheduledPreparation$Ready.class",
                 "model/ResidentActivityCoordinator.class", "model/ResidentDiningPlaces.class",
                 "model/ResidentMealOpportunity.class", "model/ResidentMealOpportunity$Search.class",
@@ -96,6 +97,21 @@ final class FrontierV3GenerationArtifactBaseline {
                 "process/FrontierWorldProcessCatalog$12.class",
                 "runtime/FrontierWorldConfigurationFactory.class", "runtime/FrontierWorldConfigurationFactory$2.class",
                 "runtime/FrontierWorldConfigurationFactory$1$1.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
+        // Post-genesis conditional land selection/current admission. Rules,
+        // codecs and bootstrap are unchanged; module/catalog initial scheduling
+        // instructions and lambda bodies match C9. Recorder instructions are
+        // identical; only its enclosing source offsets moved.
+        if (List.of("model/CultivationPlanning.class", "model/CultivationPlanning$CropPlan.class", "model/CultivationPlanning$CropSelection.class",
+                "model/CultivationPlanning$CropTurn.class", "model/CultivationPlanning$Inputs.class",
+                "model/CultivationPlanning$Preparation.class", "model/CultivationPlanning$Prepared.class",
+                "model/CultivationPlanning$Refusal.class", "model/CultivationPlanning$Revalidation.class",
+                "model/CultivationPlanning$SelectedCrop.class", "model/FieldDevelopmentLand.class",
+                "model/FieldDevelopmentLand$Survey.class", "model/FieldLandAdmission.class",
+                "model/FieldLandAdmission$Result.class", "model/FieldLandAdmission$DeclarationCapacity.class",
+                "model/geometry/KnownBlockReadWitness.class", "model/geometry/KnownBlockReadWitness$Recorder.class",
+                "process/CultivationProcessModule.class", "process/CultivationProcessModule$1.class",
+                "process/CultivationProcessModule$1$1.class", "process/CultivationProcessModule$1$1$1.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         if (List.of(
                 "FrontierV3PekkoRuntime.class",

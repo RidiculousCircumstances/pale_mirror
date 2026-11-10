@@ -19,19 +19,66 @@ final class CultivationProcessModule implements FrontierWorldProcessModule {
         if (bootstrap.ruleset().fields().cultivation().isEmpty()) return List.of();
         return bootstrap.settlements().stream().map(home -> next(home.id(), bootstrap.ruleset().goodsTrade().reviewInterval())).toList();
     }
-    static List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action, SimInstant instant) {
-        if (state.bootstrap().ruleset().fields().cultivation().isEmpty()
+    static FrontierScheduledPlanner planner() {
+        return new FrontierScheduledPlanner() {
+            @Override public List<ProposedEvent> plan(FrontierWorldState state,ScheduledAction action) {
+                return CultivationProcessModule.plan(state,action,action.dueAt());
+            }
+            @Override public List<ProposedEvent> plan(FrontierWorldState state,ScheduledAction action,SimInstant at) {
+                return CultivationProcessModule.plan(state,action,at);
+            }
+            @Override public Optional<ScheduledAdvisory<FrontierWorldState>> advice(FrontierWorldState snapshot,ScheduledAction action,SimInstant at) {
+                requireAction(snapshot,action);
+                if(at.compareTo(action.dueAt())<0)throw new IllegalArgumentException("cultivation preparation precedes its due instant");
+                var owner=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,action.subject());
+                return Optional.of(ScheduledAdvisory.sliced(owner,new java.util.function.Supplier<>() {
+                    private CultivationPlanning.Preparation preparation;
+                    @Override public Optional<ScheduledAdvisory.Completion<FrontierWorldState>> get() {
+                        if(preparation==null)preparation=CultivationPlanning.prepare(snapshot,action.subject(),at.ticks());
+                        return preparation.advance().map(prepared->new ScheduledAdvisory.Completion<FrontierWorldState>() {
+                            private String rejection="NONE";
+                            @Override public String rejectionReason() { return rejection; }
+                            @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState current,SimInstant now) {
+                                if(current.bootstrap()!=snapshot.bootstrap()) { rejection="CULTIVATION_BOOTSTRAP";return Optional.empty(); }
+                                if(now.compareTo(at)<0) { rejection="CULTIVATION_TIME";return Optional.empty(); }
+                                // An incomplete survey keeps the existing exact
+                                // owner; it is not a reusable negative proof.
+                                if(!prepared.supportsConditionalAdmission()) {
+                                    rejection="NONE";return Optional.of(()->()->CultivationProcessModule.plan(current,action,now));
+                                }
+                                var assessment=prepared.assess(current,action.subject(),now.ticks());
+                                rejection=assessment.plan().isPresent()?"NONE":"CULTIVATION_"+assessment.refusal().name();
+                                return assessment.plan().map(result->new ScheduledPreparation.Ready(()->events(current,action,now.ticks(),result)));
+                            }
+                        });
+                    }
+                }));
+            }
+        };
+    }
+    private static void requireAction(FrontierWorldState state,ScheduledAction action) {
+        if (state.bootstrap().ruleset().fields().cultivation().isEmpty() || !REVIEW.equals(action.kind())
                 || !action.id().equals(next(action.subject(), action.dueAt().ticks()).id())) throw new IllegalArgumentException("undeclared cultivation review");
-        long now = instant.ticks(); var prior = state.resourceSites().cultivation().get(action.subject());
+        FrontierWorldStateSupport.settlement(state.bootstrap(),action.subject());
+    }
+    static List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action, SimInstant instant) {
+        requireAction(state,action);
+        if(instant.compareTo(action.dueAt())<0)throw new IllegalArgumentException("cultivation review precedes its due instant");
+        long now = instant.ticks();
         var result = CultivationPlanning.read(state, action.subject(), now);
+        return events(state,action,now,result);
+    }
+    private static List<ProposedEvent> events(FrontierWorldState state,ScheduledAction action,long now,CultivationPlanning.Plan result) {
+        var prior = state.resourceSites().cultivation().get(action.subject());
         var events = new ArrayList<ProposedEvent>();
         if (result.sites() != state.resourceSites()) {
             events.add(new ProposedEvent(action.subject(), new CultivationReviewed(prior == null ? -1 : prior.atTick(), now)));
             var projected = state.withChanges(FrontierWorldStateUpdate.begin().resourceSites(result.sites()).siteUses(result.rights()));
             for (var id : result.declared()) events.add(new ProposedEvent(id, new ScheduleEffect.Created(
                     ResourceFieldGrowthProcess.next(result.sites().site(id), Math.addExact(now, state.bootstrap().ruleset().cadence().resourceGrowthStageInterval())))));
-            for (var declaration : result.sites().declarations().values().stream().sorted(Comparator.comparing(ResourceSiteDeclaration::id)).toList()) {
-                if (!declaration.settlementId().equals(action.subject()) || !result.sites().cycle(declaration.id()).hasAvailableWork()) continue;
+            for (var id : result.sites().siteIdsIn(action.subject()).stream().sorted().toList()) {
+                var declaration=result.sites().declarations().get(id);
+                if (!result.sites().cycle(declaration.id()).hasAvailableWork()) continue;
                 var before = state.resourceSites().cycles().get(declaration.id());
                 var after = result.sites().cycle(declaration.id());
                 if (before != null && before.sowing().equals(after.sowing()) && before.layout().equals(after.layout())) continue;

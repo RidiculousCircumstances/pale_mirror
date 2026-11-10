@@ -223,7 +223,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
                     (state, action, instant) -> GuardWorkProcess.review(state, action, instant.ticks()))))),
             Map.entry(GuardContinuation.PROGRESS, ScheduledReviewAdmission.coalescedContinuation(withPlanningRecovery(atExecutionTime(
                     (state, action, instant) -> GuardWorkProcess.progress(state, action, instant.ticks()))))),
-            Map.entry(CultivationProcessModule.REVIEW, coalescedReview(atExecutionTime(CultivationProcessModule::plan))),
+            Map.entry(CultivationProcessModule.REVIEW, coalescedReview(CultivationProcessModule.planner())),
             Map.entry(ProductionStationProcessModule.REVIEW, ProductionStationProcessModule.planner()),
             Map.entry(ResourceHaulingPolicy.REVIEW, coalescedReview(withPlanningRecovery(atExecutionTime(ResourceHaulingPolicy::plan)))),
             Map.entry(ForestryContinuation.REVIEW, coalescedReview(withPlanningRecovery(atExecutionTime(

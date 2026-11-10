@@ -103,6 +103,16 @@ class DelayAnalysisTest(unittest.TestCase):
         node=next(n for n in build(Trace(rows))["graph"]["nodes"] if n["id"]=="8")
         self.assertEqual(11,node["workerCpuNs"])
 
+    def test_current_revalidation_and_publication_keep_distinct_cpu_totals(self):
+        rows=[turn(1,0,100),point(8,1,"REVALIDATION_BEGIN",kind="ADVICE",cpuNanos=100),
+              point(8,11,"REJECTED",kind="ADVICE",cpuNanos=107),
+              point(9,51,"OWNER_COMPLETION_BEGIN",kind="PUBLICATION",cpuNanos=120),
+              point(9,61,"OWNER_COMPLETION_END",kind="PUBLICATION",cpuNanos=125)]
+        nodes={n["id"]:n for n in build(Trace(rows))["graph"]["nodes"]}
+        self.assertEqual(7,nodes["8"]["revalidationCpuNs"])
+        self.assertEqual(5,nodes["9"]["ownerCompletionCpuNs"])
+        self.assertNotIn("workerCpuNs",nodes["8"])
+
     def test_missing_dependency_on_a_stalled_clock_is_not_causally_complete(self):
         rows=[event("ClockState",at,world="w",tick=10,debt=1,gate="EXACT_CALCULATION",dependency=999) for at in (0,100)]
         result=build(Trace(rows))

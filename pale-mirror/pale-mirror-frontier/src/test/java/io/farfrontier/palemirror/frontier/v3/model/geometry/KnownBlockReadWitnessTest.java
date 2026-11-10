@@ -6,6 +6,32 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class KnownBlockReadWitnessTest {
+    @Test void declaredEnvelopeTracksInitiallyUnknownRegionsAndRejectsProvidersWithoutCompleteVersions() {
+        var a=new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(0,0);
+        var b=new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(1,0);
+        var remote=new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(50,50);
+        Object epoch=new Object();
+        class View implements KnownBlockGeometry<String> {
+            private final Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region,String> values;
+            View(Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region,String> values) { this.values=Map.copyOf(values); }
+            @Override public Optional<Sample<String>> at(BlockPosition position) {
+                return Optional.ofNullable(values.get(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region.at(position)))
+                        .map(value->new Sample<>(value,1,Sample.Permission.PUBLIC));
+            }
+            @Override public Optional<Object> regionalReadVersion(Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> regions) {
+                var tokens=new HashMap<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region,List<Object>>();
+                for(var region:regions)tokens.put(region,List.of(Optional.ofNullable(values.get(region))));
+                return Optional.of(new RegionalReadVersion(List.of(epoch),tokens));
+            }
+        }
+        var initial=new View(Map.of(a,"soil"));
+        var proof=KnownBlockReadWitness.regional(initial,Set.of(a,b)).orElseThrow();
+        assertTrue(proof.matches(new View(Map.of(a,"soil",remote,"changed"))),"remote changes are outside this declared search");
+        assertFalse(proof.matches(new View(Map.of(a,"soil",b,"soil"))),"previously unknown land can create a missing candidate");
+        assertFalse(proof.matches(new View(Map.of(b,"soil"))),"loss of known local ground invalidates the same envelope");
+        KnownBlockGeometry<String> unversioned=initial::at;
+        assertTrue(KnownBlockReadWitness.regional(unversioned,Set.of(a,b)).isEmpty(),"missing regional capability cannot inherit a permissive proof");
+    }
     @Test void unknownAndPermissionChangesInvalidateFactsButObservationMetadataAloneDoesNot() {
         var a = new BlockPosition(1, 2, 3); var b = a.offset(1, 0, 0);
         var values = new HashMap<BlockPosition, KnownBlockGeometry.Sample<String>>();

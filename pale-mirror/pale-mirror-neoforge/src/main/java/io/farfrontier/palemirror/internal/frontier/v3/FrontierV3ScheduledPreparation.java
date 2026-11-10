@@ -71,10 +71,14 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
     }
     @Override public ScheduledCalculation beginPreparation(ScheduledPreparation preparation) {
         requireOpen();
-        if (preparation instanceof ScheduledPreparation.Ready publication)
-            return ScheduledCalculation.immediate(() -> {
-                requireOpen(); var result = publication.completion().get(); readyPublications++; return result;
-            });
+        if (preparation instanceof ScheduledPreparation.Ready publication) {
+            var trace = FrontierV3DelayTrace.task("PUBLICATION", traceWorld);
+            return ScheduledCalculation.immediate(() -> trace.call(() -> {
+                requireOpen(); trace.mark("OWNER_COMPLETION_BEGIN");
+                try { var result = publication.completion().get(); readyPublications++; return result; }
+                finally { trace.mark("OWNER_COMPLETION_END"); }
+            }));
+        }
         var trace = FrontierV3DelayTrace.task("EXACT", traceWorld); exactTrace = trace; trace.mark("QUEUED");
         var task = new FutureTask<Supplier<List<ProposedEvent>>>(() -> trace.call(() -> {
             long began = System.nanoTime(); trace.mark("RUNNING");
@@ -155,7 +159,10 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                         requireOpen();
                         trace.mark("REVALIDATION_BEGIN");
                         var result = completion.revalidate(current, at);
-                        if (result.isPresent()) { trace.mark("ACCEPTED"); adviceAccepted++; }
+                        if (result.isPresent()) {
+                            trace.mark("ACCEPTED", result.orElseThrow() instanceof ScheduledPreparation.Ready ? "READY" : "EXACT_REQUIRED", 0);
+                            adviceAccepted++;
+                        }
                         else {
                             adviceRejected++;
                             String reason = completion.rejectionReason();

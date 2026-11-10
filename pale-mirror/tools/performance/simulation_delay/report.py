@@ -21,8 +21,9 @@ def lifecycle(trace):
                     # RUNNING belongs to its actual worker; queue/ready phases
                     # retain their emitting thread, never inferred from names.
                     a=previous["fields"].get("cpuNanos",-1);b=e["fields"].get("cpuNanos",-1)
-                    if old in ("RUNNING","OWNER_COMPLETION_BEGIN") and a>=0 and b>=a and previous["tid"]==e["tid"]:
-                        field="workerCpuNs" if old=="RUNNING" else "ownerCompletionCpuNs"
+                    if old in ("RUNNING","OWNER_COMPLETION_BEGIN","REVALIDATION_BEGIN") and a>=0 and b>=a and previous["tid"]==e["tid"]:
+                        field={"RUNNING":"workerCpuNs","OWNER_COMPLETION_BEGIN":"ownerCompletionCpuNs",
+                               "REVALIDATION_BEGIN":"revalidationCpuNs"}[old]
                         node[field]=node.get(field,0)+b-a
                     spans.append({"start":previous["start"],"end":e["start"],"node":node["id"],"phase":old,
                                   "tid":previous["tid"],"thread":previous["thread"],"world":node["fields"].get("world","")})

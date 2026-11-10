@@ -25,8 +25,16 @@ final class FieldDevelopmentLand {
     static final class Survey {
         private final FrontierWorldState state; private final SubjectId home;private final ResourceSiteKind crop;
         private final List<ResourceSite> fields; private final List<FieldDevelopmentCell> cells;private final Optional<Origin> origin;
+        private final Optional<Facts> evidence;
+        private final List<io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Area> availableAreas;
+        private final int limit;
         private Survey(FrontierWorldState state, SubjectId home,ResourceSiteKind crop, List<ResourceSite> fields, List<FieldDevelopmentCell> cells, Optional<Origin> origin) {
+            this(state,home,crop,fields,cells,origin,Optional.empty(),-1);
+        }
+        private Survey(FrontierWorldState state, SubjectId home,ResourceSiteKind crop, List<ResourceSite> fields,
+                List<FieldDevelopmentCell> cells, Optional<Origin> origin, Optional<Facts> evidence, int limit) {
             this.state = state; this.home = home;this.crop=crop; this.fields = List.copyOf(fields); this.cells = List.copyOf(cells);this.origin=origin;
+            this.evidence=evidence;this.limit=limit;this.availableAreas=limit==0?List.of():availableAreas(state,home);
         }
         ResourceSiteKind crop() { return crop; }
         List<FieldDevelopmentCell> cells() { return cells; }
@@ -34,7 +42,36 @@ final class FieldDevelopmentLand {
         Survey select(List<FieldDevelopmentCell> selected) {
             if (!new HashSet<>(cells).containsAll(selected) || new HashSet<>(selected).size() != selected.size())
                 throw new IllegalArgumentException("land selection contains unsurveyed or duplicate cells");
-            return new Survey(state, home,crop, fields, selected,origin);
+            return new Survey(state, home,crop, fields, selected,origin,evidence,limit);
+        }
+        /** A completed private selection may refresh evidence, never retain its
+         * old exact admission. Incomplete/no-origin surveys keep the existing
+         * exact owner path rather than pretending to prove a negative. */
+        boolean supportsConditionalAdmission() { return limit == 0 || evidence.isPresent(); }
+        Optional<Survey> refresh(FrontierWorldState current, SubjectId owner, List<ResourceSite> sourceFields) {
+            if (state.bootstrap()!=current.bootstrap() || !home.equals(owner) || !fields.equals(sourceFields)
+                    || limit!=0 && !availableAreas.equals(availableAreas(current,home))) return Optional.empty();
+            if (limit == 0) return Optional.of(new Survey(current,home,crop,sourceFields,List.of(),Optional.empty(),Optional.empty(),0));
+            if (evidence.isEmpty()) return Optional.empty();
+            var proof=evidence.orElseThrow();
+            var geometry=KnownPedestrianRouteKnowledge.forSettlement(current,home,List.of()).geometry();
+            var currentOrigin=origin(current,home,sourceFields,geometry);
+            if (!origin.equals(currentOrigin)) return Optional.empty();
+            var regional=geometry.regionalRevision();
+            boolean sameGeometry=regional.isPresent() && proof.regional().isPresent()
+                    ? regional.orElseThrow().matches(proof.regional().orElseThrow(),proof.regions())
+                    : Objects.equals(geometry.version(),proof.geometryVersion());
+            var knowledge=new DevelopmentGroundKnowledge(current);
+            if (!sameGeometry || !proof.blocks().matches(knowledge)) return Optional.empty();
+            var fresh=new ArrayList<FieldDevelopmentCell>(cells.size());
+            for (var cell:cells) {
+                var value=candidate(current.bootstrap(),crop,knowledge,cell.support());
+                if(value.isEmpty() || current.siteUses().candidate(home,
+                        io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION,cell.crop()).isEmpty())
+                    return Optional.empty();
+                fresh.add(value.orElseThrow());
+            }
+            return Optional.of(new Survey(current,home,crop,sourceFields,fresh,currentOrigin,evidence,limit));
         }
         void require(FrontierWorldState current, SubjectId owner, List<ResourceSite> sourceFields) {
             if (state != current || !home.equals(owner) || !fields.equals(sourceFields))
@@ -47,9 +84,9 @@ final class FieldDevelopmentLand {
     static Survey survey(FrontierWorldState state, SubjectId home,ResourceSiteKind cropKind, List<ResourceSite> fields, int limit) {
         if (fields.stream().map(ResourceSite::id).distinct().count() != fields.size()
                 || fields.stream().anyMatch(field -> field.kind()!=cropKind || !field.settlementId().equals(home)
-                    || !field.equals(state.resourceSiteDescriptors().get(field.id()))))
+                    || !field.equals(state.resourceSite(field.id()))))
             throw new IllegalArgumentException("field survey has stale or foreign declared sources");
-        if (limit <= 0) return new Survey(state, home,cropKind, fields, List.of(),Optional.empty());
+        if (limit <= 0) return new Survey(state, home,cropKind, fields, List.of(),Optional.empty(),Optional.empty(),0);
         var knowledge = new DevelopmentGroundKnowledge(state);
         var geometry = KnownPedestrianRouteKnowledge.forSettlement(state, home, List.of()).geometry();
         var origin=origin(state,home,fields,geometry);
@@ -66,12 +103,14 @@ final class FieldDevelopmentLand {
         Facts retained;
         synchronized (LAND) { retained = LAND.get(query); }
         List<FieldDevelopmentCell> cells;
+        Optional<Facts> evidence=Optional.empty();
         var currentRegional = geometry.regionalRevision();
         boolean sameGeometry = retained != null && (currentRegional.isPresent() && retained.regional().isPresent()
                 ? currentRegional.orElseThrow().matches(retained.regional().orElseThrow(), retained.regions())
                 : Objects.equals(geometry.version(), retained.geometryVersion()));
         if (retained != null && retained.bootstrap() == state.bootstrap()
-                && retained.fields().equals(fields) && retained.origin().equals(selectedOrigin) && sameGeometry && retained.blocks().matches(knowledge)) {
+                && retained.fields().equals(fields) && retained.origin().equals(selectedOrigin)
+                && sameGeometry && retained.blocks().matches(knowledge)) {
             // Only selection facts are reused. Refresh each admitted sample's
             // revision from this exact state; old observation metadata cannot
             // become permission for new development.
@@ -79,14 +118,21 @@ final class FieldDevelopmentLand {
                 var fresh = candidate(state.bootstrap(),cropKind,knowledge, cell.support()).orElseThrow();
                 return fresh.equals(cell) ? cell : fresh;
             }).toList();
+            evidence=Optional.of(retained);
         } else {
+            // This is the complete possible ground/clearance query envelope,
+            // including every seed and adjacent body columns. Regional source
+            // tokens avoid dropping a large survey's proof at the point-read
+            // ceiling; providers without them retain that unchanged ceiling.
+            var footprint = regions(state, selectedOrigin);
+            var regionalBlocks=KnownBlockReadWitness.regional(knowledge,footprint);
             var reads = new KnownBlockReadWitness.Recorder<NavigationBlockState>(knowledge, MAX_QUERY_READS);
-            cells = discover(state,cropKind, selectedOrigin, limit, reads, geometry);
-            var complete = reads.completed();
+            cells = discover(state,cropKind, selectedOrigin, limit, regionalBlocks.isPresent()?knowledge:reads, geometry);
+            var complete = regionalBlocks.or(reads::completed);
             if (complete.isPresent()) {
-                var footprint = regions(state, selectedOrigin);
                 var facts = new Facts(state.bootstrap(), List.copyOf(fields), selectedOrigin, currentRegional.isPresent() ? null : geometry.version(),
                         currentRegional.map(revision -> revision.restrictedTo(footprint)), footprint, complete.orElseThrow(), cells);
+                evidence=Optional.of(facts);
                 synchronized (LAND) {
                     var old = LAND.put(query, facts);
                     retainedReads += facts.blocks().size() - (old == null ? 0 : old.blocks().size());
@@ -100,7 +146,13 @@ final class FieldDevelopmentLand {
         // Reuse only immutable facts. The admission proof is freshly tied to this
         // exact world state; cached land never grants stale development authority.
         return new Survey(state, home,cropKind, fields, cells.stream().filter(cell -> state.siteUses().candidate(home,
-                io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION, cell.crop()).isPresent()).toList(),origin);
+                io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION, cell.crop()).isPresent()).toList(),origin,evidence,limit);
+    }
+    private static List<io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Area> availableAreas(FrontierWorldState state,SubjectId home) {
+        var kind=io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.CULTIVATION;
+        return state.siteUses().areas().values().stream().filter(area->area.kind()==kind
+                && state.siteUses().available(area.id(),kind,home))
+                .sorted(Comparator.comparing(io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Area::id)).toList();
     }
     static List<FieldDevelopmentCell> read(FrontierWorldState state, SubjectId home, List<ResourceSite> fields, int limit) {
         return survey(state, home, fields, limit).cells();

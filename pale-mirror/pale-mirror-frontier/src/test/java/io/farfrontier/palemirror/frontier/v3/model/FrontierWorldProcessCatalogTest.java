@@ -292,6 +292,10 @@ class FrontierWorldProcessCatalogTest {
     @Test
     void everyProcessDescriptorRoundTripsOneOwnedRepresentativePayload() {
         Map<String, FrontierPayload> representatives = Map.ofEntries(
+                Map.entry("seat-contact",new io.farfrontier.palemirror.frontier.v3.model.seating.SeatEvent.Released(new SubjectId("resident:representative"),1)),
+                Map.entry("resident-routines",new io.farfrontier.palemirror.frontier.v3.model.routine.RoutineEvent.Ended(
+                        new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId(new SubjectId("resident:representative"),
+                                io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.LEISURE,new SubjectId("resident:representative"),1),1)),
                 Map.entry("guard-ammunition",new GuardAmmunitionEvent.Cancelled(new SubjectId("guard:representative"),1)),
                 Map.entry("ranged-combat",new io.farfrontier.palemirror.frontier.v3.model.combat.RangedEvent.Completed(new SubjectId("guard:representative"),1,false,List.of())),
                 Map.entry("clinical-care",new io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalEvent.Ended(new SubjectId("clinical:representative"),1)),

@@ -10,6 +10,19 @@ public final class KnownBlockReadWitness<T> {
     private final Map<BlockPosition, Optional<KnownBlockGeometry.Sample<T>>> facts;
     private final java.util.Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> regions;
     private final Optional<Object> matchingVersion;
+    /** The producer declares the COMPLETE possible read envelope before its
+     * query. A provider without complete regional tokens cannot issue this
+     * proof. It is an over-approximation, never a hash or an admission receipt. */
+    public static <T> Optional<KnownBlockReadWitness<T>> regional(KnownBlockGeometry<T> source,
+            Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> footprint) {
+        var regions=Set.copyOf(footprint);
+        if(regions.size()>io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.MAX_REGIONS)
+            throw new IllegalArgumentException("unbounded regional read envelope");
+        return source.regionalReadVersion(regions).map(version->new KnownBlockReadWitness<T>(regions,version));
+    }
+    private KnownBlockReadWitness(Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> regions,Object version) {
+        this.regions=regions;this.matchingVersion=Optional.of(Objects.requireNonNull(version));this.facts=Map.of();
+    }
     private KnownBlockReadWitness(Map<BlockPosition, Optional<KnownBlockGeometry.Sample<T>>> facts, KnownBlockGeometry<T> source) {
         this.regions = facts.keySet().stream().map(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region::at)
                 .collect(java.util.stream.Collectors.toUnmodifiableSet());

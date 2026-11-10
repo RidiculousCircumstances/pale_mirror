@@ -211,7 +211,10 @@ class FrontierV3ScheduledPreparationTest {
                 })).orElseThrow();
             }
             assertTrue(ready.await(3, TimeUnit.SECONDS));
-            assertTrue(calculation.poll().orElseThrow().revalidate(1, new SimInstant(2)).isPresent());
+            try (var correlation = FrontierV3DelayTrace.action(world, action, new Revision(8), new SimInstant(2))) {
+                var publication=calculation.poll().orElseThrow().revalidate(1,new SimInstant(2)).orElseThrow();
+                assertTrue(host.beginPreparation(publication).poll().isPresent());
+            }
             recording.stop(); recording.dump(path);
             var points = jdk.jfr.consumer.RecordingFile.readAllEvents(path).stream()
                     .filter(e -> e.getEventType().getName().equals("pale_mirror.DelayPoint")).toList();
@@ -220,8 +223,12 @@ class FrontierV3ScheduledPreparationTest {
             assertEquals(2, advice.stream().filter(e -> "RUNNING".equals(e.getString("phase"))).count());
             assertTrue(advice.stream().allMatch(e -> address.kind().name().equals(e.getString("executionOwnerKind"))
                     && address.subject().value().equals(e.getString("executionOwnerSubject"))));
-            assertTrue(advice.stream().filter(e -> Set.of("RUNNING", "YIELDED", "COMPUTED").contains(e.getString("phase")))
+            assertTrue(advice.stream().filter(e -> Set.of("RUNNING", "YIELDED", "COMPUTED", "REVALIDATION_BEGIN", "ACCEPTED").contains(e.getString("phase")))
                     .allMatch(e -> e.getLong("cpuNanos") >= 0), "yielded CPU work cannot disappear from its measured total");
+            var publications=points.stream().filter(e->"PUBLICATION".equals(e.getString("type"))).toList();
+            assertEquals(Set.of("OWNER_COMPLETION_BEGIN","OWNER_COMPLETION_END"),publications.stream()
+                    .map(e->e.getString("phase")).collect(java.util.stream.Collectors.toSet()));
+            assertTrue(publications.stream().allMatch(e->e.getLong("cpuNanos")>=0 && e.getLong("parent")>0));
             var children = points.stream().filter(e -> "ADVICE_CHILD".equals(e.getString("type"))).toList();
             assertEquals(2, children.size());
             assertTrue(children.stream().allMatch(e -> e.getLong("parent") == id

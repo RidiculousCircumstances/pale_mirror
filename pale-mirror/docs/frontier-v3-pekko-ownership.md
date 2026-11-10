@@ -244,3 +244,38 @@ producer-declared execution address, and YIELDED records the end CPU counter of
 that slice. Mailbox waiting and a different dispatcher's CPU counter cannot be
 counted as computation. These observations have no scheduling, reservation or
 recovery authority; disabled recordings retain no trace history.
+
+## Conditional cultivation choices
+
+The cultivation producer declares its settlement address and prepares one crop
+per owner turn, preserving economic priority and the one shared development
+budget. The choices retain local field/lifecycle/cycle and pending-mutation
+inputs, workforce, stores, schedule and land-survey evidence. Current admission
+checks these facts, the accepted economic plan and its actual review deadline,
+the prior cultivation review and current declaration capacity. It applies each
+choice to the current state, with fresh review and successor times. A private
+draft of the global field/land registers is never published over another town.
+
+Land surveys can retain complete provider versions for their whole possible
+read envelope. This bounds evidence without increasing the point-read ceiling;
+an unversioned provider still needs its complete bounded point witness. A fresh
+survey binds current samples and rights to the exact publication predecessor;
+the old strict survey admission remains unchanged. Missing origins or other
+surveys without complete conditional evidence keep the existing exact path.
+The per-crop flood itself still has its existing bounded synchronous work;
+it is not a 512-edge continuation or a population capacity proof.
+
+The existing raw-soil-prefix selection policy is retained: the cultivation WAL
+currently stores a deterministic review command, so changing that policy under
+the same persisted rules could reinterpret earlier accepted reviews. A discovered
+case where unavailable soil hides farther permitted land is deferred to an
+explicitly versioned policy/decision event. The conditional survey still rejects
+changed area availability before refreshing its exact admission.
+
+The existing cultivation WAL command still replays against its authoritative
+predecessor. The current-publication memo is disposable: decoding the predecessor
+and replaying without it must produce the same field and use-right state. Shared
+site-capacity exhaustion defers a new declaration; it neither clears effects nor
+quarantines the settlement. Revalidation refusal labels and CPU/publication JFR
+spans are explanatory only. Resident/work/hive paths not yet converted and the
+global legacy exact predecessor remain migration work.

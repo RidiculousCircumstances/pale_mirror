@@ -8,6 +8,22 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void landPreparationReviewCannotAuthorizeAWorldGeneratorOrDifferentRuleResource() throws Exception {
+        var empty=jar("land-preparation-empty.jar",Map.of());
+        for(var entry:List.of("io/farfrontier/palemirror/frontier/v3/model/CultivationPlanning$Prepared.class",
+                "io/farfrontier/palemirror/frontier/v3/model/FieldDevelopmentLand$Survey.class",
+                "io/farfrontier/palemirror/frontier/v3/model/geometry/KnownBlockReadWitness.class",
+                "io/farfrontier/palemirror/frontier/v3/process/CultivationProcessModule$1$1$1.class")) {
+            assertEquals(List.of(entry),FrontierV3GenerationArtifactBaseline.resolve(jar("land-preparation-reviewed.jar",Map.of(entry,"reviewed")),empty.toString()).changedEntries());
+            assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("land-preparation-foreign.jar",Map.of(entry.replace(".class","$Generator.class"),"foreign")),empty.toString()));
+        }
+        for(var entry:List.of("io/farfrontier/palemirror/frontier/v3/model/FrontierBootstrapper.class",
+                "io/farfrontier/palemirror/frontier/v3/persistence/FrontierWorldStateCodec.class",
+                "data/pale_mirror/frontier_rules/foreign.json"))
+            assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("land-preparation-genesis.jar",Map.of(entry,"changed")),empty.toString()));
+    }
     @Test void observerAndMarketAbsenceUpdatesCannotAuthorizeUnknownCompanions() throws Exception {
         var entries = List.of(ROOT + "FrontierV3DelayTrace.class", ROOT + "FrontierV3DelayTrace$Task.class",
                 ROOT + "FrontierV3DelayTrace$Point.class", ROOT + "FrontierV3DelayTrace$State.class",

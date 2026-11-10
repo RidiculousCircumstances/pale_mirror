@@ -6,8 +6,13 @@ import java.util.*;
 
 /** Sole land-admission boundary: extends idle exact geometry or declares another site; never prepares soil. */
 final class FieldLandAdmission {
-    record Result(ResourceSiteState sites, io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState rights, List<SubjectId> declared, boolean deferred) {
-        Result { declared = List.copyOf(declared); }
+    enum DeclarationCapacity { UNREAD, AVAILABLE, FULL }
+    static DeclarationCapacity declarationCapacity(ResourceSiteState sites) {
+        return sites.declarations().size()<ResourceSiteState.MAX_SITES?DeclarationCapacity.AVAILABLE:DeclarationCapacity.FULL;
+    }
+    record Result(ResourceSiteState sites, io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState rights, List<SubjectId> declared,
+            boolean deferred,DeclarationCapacity capacity) {
+        Result { declared = List.copyOf(declared);Objects.requireNonNull(capacity); }
     }
     static Result admit(FrontierWorldState state,ResourceSiteState sites,SubjectId home,List<ResourceSite> fields,
             FieldDevelopmentLand.Survey survey,CultivationRules rules) {
@@ -21,12 +26,11 @@ final class FieldLandAdmission {
         var additions = survey.cells();
         if (additions.size() > rules.maximumNewCells()) throw new IllegalArgumentException("cultivation exceeds its development turn");
         var inputSites = sites;
-        int area = sites.declarations().values().stream().filter(d -> d.settlementId().equals(home))
-                .mapToInt(d -> inputSites.cycle(d.id()).layout().cells().size()).sum();
+        int area = sites.siteIdsIn(home).stream().mapToInt(id -> inputSites.cycle(id).layout().cells().size()).sum();
         if (area + additions.size() > rules.maximumCells()) throw new IllegalArgumentException("cultivation exceeds its area bound");
-        if (additions.isEmpty()) return new Result(sites, state.siteUses(), List.of(), false);
+        if (additions.isEmpty()) return new Result(sites, state.siteUses(), List.of(), false,DeclarationCapacity.UNREAD);
         var declared = new ArrayList<SubjectId>();
-        int count = (int) sites.declarations().values().stream().filter(d -> d.settlementId().equals(home)).count();
+        int count = sites.siteIdsIn(home).size();
         ResourceSite attach = null;
         for (var field : fields) {
             if(!field.facilityId().equals(survey.facilityId()))continue;
@@ -38,7 +42,9 @@ final class FieldLandAdmission {
         }
         // A work area may contain gaps in cultivable soil. The exact survey already
         // proves access through the common walking graph, including those gaps.
-        if (attach == null && count >= rules.maximumFields()) return new Result(sites, state.siteUses(), List.of(), true);
+        if (attach == null && count >= rules.maximumFields())return new Result(sites,state.siteUses(),List.of(),true,DeclarationCapacity.UNREAD);
+        var capacity=attach==null?declarationCapacity(sites):DeclarationCapacity.UNREAD;
+        if(capacity==DeclarationCapacity.FULL)return new Result(sites,state.siteUses(),List.of(),true,capacity);
         SubjectId siteId;
         ResourceFieldLayout old = attach == null ? null : sites.cycle(attach.id()).layout();
         long nextId = old == null ? 1 : old.nextCellId();
@@ -72,7 +78,7 @@ final class FieldLandAdmission {
             var natural=rights.candidate(home,operation.kind(),cell.crop()).orElseThrow(()->new IllegalArgumentException("selected land lost its natural-site availability"));
             rights=rights.admit(operation,natural.id(),home);
         }
-        return new Result(sites, rights, declared, false);
+        return new Result(sites, rights, declared, false,capacity);
     }
     private FieldLandAdmission() { }
 }

@@ -221,7 +221,13 @@ class NativeResourceParityTest {
         var changed=modest.withChanges(FrontierWorldStateUpdate.begin().resourceSites(result.sites()).siteUses(result.rights()));
         assertEquals(changed,new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(changed)));
         var large=withCropIntent(initial,home,10000);
-        var bounded=CultivationPlanning.read(large,home,1);
+        var preparation=CultivationPlanning.prepare(large,home,1);
+        Optional<CultivationPlanning.Prepared> completed=Optional.empty();
+        for(var ignored:large.bootstrap().ruleset().fields().cultivationCrops()) {
+            completed=preparation.advance();if(completed.isPresent())break;
+        }
+        var choice=completed.orElseThrow();assertTrue(choice.supportsConditionalAdmission());
+        var bounded=choice.assess(large,home,2).plan().orElseThrow();
         int selected=bounded.sites().cycles().values().stream().mapToInt(cycle->cycle.sowing().cells().size()).sum();
         assertTrue(selected>0);
         assertTrue(selected<=initial.bootstrap().ruleset().fields().cultivation().orElseThrow().maximumNewCells(),"all crops share one development turn");
