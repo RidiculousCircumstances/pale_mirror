@@ -159,3 +159,30 @@ cache can still evict a prefix. Required calculation progress must belong to its
 exact unfinished owner turn and use addressed continuation/wakeup, independently
 of shared cache residency. Complete wakeups, native acceptance and load evidence
 remain required; the captured-state correction alone does not discharge them.
+
+
+## Positive meal selection publication
+
+The activity producer now addresses stationary hungry residents without a retained
+meal, seat or suspended execution to their declared settlement. Pantry/portion,
+dining place and clearance selection run as independent advice. The resulting
+`ResidentMealOpportunity.Source` is time-free and grants no reservation. At owner
+publication, the food owner checks the selected account/lots, current hunger and
+activity priority, custody, carrying slot, seat availability and the retained
+clearance path under current permissions. Unrelated resident need changes do not
+invalidate this positive choice; a competing claim or seat does.
+
+Fresh admission constructs meal/claim/execution identity and all successor clocks
+from current logical time. `ScheduledPreparation.Ready` declares that only short
+publication remains. Registry emission checks, route dependency acquisition and
+runtime lexical contexts preserve this capability; the host completes it without
+submitting a second exact worker job. A busy exact worker therefore cannot delay
+this already checked completion. Closing the runtime still invalidates its poll.
+An already retained legacy exact predecessor can still delay entry into this
+revalidation; this increment does not remove that global migration target. It
+does not permit cached event lists to be retimestamped or published against
+an unchecked predecessor. Authoritative reducers and WAL admission remain intact.
+
+Negative/routing waits and interrupted/resumed/previously seated activity paths
+still use their current exact continuation. This is an active positive vertical,
+not the complete resident/work/hive migration or a population capacity claim.

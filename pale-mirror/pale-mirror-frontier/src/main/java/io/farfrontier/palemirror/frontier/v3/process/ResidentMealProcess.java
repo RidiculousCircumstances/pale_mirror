@@ -213,12 +213,55 @@ public final class ResidentMealProcess {
                 || state.humanPopulation().migration(residentId) != null
                 || ResidentActivityCoordinator.assess(state, residentId, now).kind()
                     != ResidentActivityChoice.Kind.EAT) return Optional.empty();
-        HumanAssignment assignment = HumanAssignmentProjection.compile(state).assignment(residentId);
         if (state.humanPopulation().nutrition(residentId)
                 .accrueThrough(now, state.bootstrap().ruleset().residentLife(),
                         resident.characteristics().effectiveMetabolismPermille(now)).satietyUnits() >= state.bootstrap().ruleset().residentLife().eatBelowUnits()) return Optional.empty();
         ResidentMealOpportunity.Source source = ResidentMealOpportunity.find(state, residentId, now).orElse(null);
         if (source == null) return Optional.empty();
+        var started = selectedStart(state, residentId, now, source);
+        reduceStarted(state, residentId, started);
+        return Optional.of(started);
+    }
+
+    /** Revalidate a detached positive choice. Ordinary staleness is absence;
+     * invariant violations in the authoritative reducer still fail visibly. */
+    static Optional<ResidentMealStarted> startSelected(FrontierWorldState state, SubjectId residentId,
+            long now, ResidentMealOpportunity.Source source) {
+        var resident = state.humanPopulation().resident(residentId);
+        var body = state.actorLocations().get(residentId);
+        var execution = state.actorExecutions().actors().get(residentId);
+        if (resident == null || body == null || body.condition().status() != ActorLifeStatus.ALIVE
+                || state.humanPopulation().meals().containsKey(residentId)
+                || state.humanPopulation().migration(residentId) != null
+                || state.actorMovements().containsKey(residentId)
+                || execution != null && execution.suspended().isPresent()
+                || !ActorExecutionComposition.LIFECYCLE.mayBegin(state, residentId)
+                || ResidentActivityCoordinator.assessSelectedMeal(state, residentId, now).kind()
+                    != ResidentActivityChoice.Kind.EAT
+                || state.humanPopulation().nutrition(residentId).accrueThrough(now,
+                    state.bootstrap().ruleset().residentLife(), resident.characteristics().effectiveMetabolismPermille(now))
+                        .satietyUnits() >= state.bootstrap().ruleset().residentLife().eatBelowUnits()) return Optional.empty();
+        var started = selectedStart(state, residentId, now, source);
+        var meal = started.meal();
+        var seats = state.humanPopulation().seats();
+        if (!ResidentMealOpportunity.selectedAvailable(state, meal)
+                || seats.uses().containsKey(residentId)
+                || meal.destination() instanceof MealDestination.Seat seat
+                    && !ResidentDiningPlaces.selectedSeatAvailable(state, residentId, meal.settlementId(), seat)
+                || meal.portable() && !meal.clearingSurface().equals(body.supportingSurface())
+                || !meal.portable() && (!ResidentMealServiceAccess.mayStart(state, meal.depotId(), residentId)
+                    || state.inventory().fungibleResources().accounts().containsKey(meal.actorAccountId())
+                    || !ServiceAccessCoordinator.selectedMealClearanceAvailable(state, residentId, meal.depotId(),
+                        new ServiceClearanceTargets.Selection(meal.clearingSurface(), started.clearingAccess().orElseThrow()))))
+            return Optional.empty();
+        reduceStarted(state, residentId, started);
+        return Optional.of(started);
+    }
+
+    private static ResidentMealStarted selectedStart(FrontierWorldState state, SubjectId residentId,
+            long now, ResidentMealOpportunity.Source source) {
+        var resident = state.humanPopulation().resident(residentId);
+        var assignment = HumanAssignmentProjection.compile(state).assignment(residentId);
         var selected = source.selection();
         String suffix = residentId.value().substring("resident:".length());
         SubjectId claimId = new SubjectId("claim:resident-meal-" + suffix + "-" + now);
@@ -231,10 +274,7 @@ public final class ResidentMealProcess {
                 Optional.empty(), Optional.empty(), Optional.empty(),
                 state.actorExecutions().next(residentId, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL, claimId));
         ResidentMealStarted started = new ResidentMealStarted(meal, source.clearingAccess());
-        // A broken ownership/binding invariant must remain visible. Ordinary absence was
-        // handled above; silently mapping every reducer failure to "no food" hid bugs.
-        reduceStarted(state, residentId, started);
-        return Optional.of(started);
+        return started;
     }
 
     public static FrontierWorldState reduceStarted(FrontierWorldState state, SubjectId subject,

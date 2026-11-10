@@ -386,6 +386,19 @@ public final class ResidentActivityProcess {
         return List.copyOf(events);
     }
 
+    /** Fresh finalization of a checked positive intent; no source or route search. */
+    static List<ProposedEvent> mealStarted(FrontierWorldState state, ScheduledAction action, long now,
+            ResidentMealStarted started) {
+        var resident = state.humanPopulation().resident(action.subject());
+        var choice = new ResidentActivityChoice(action.subject(), ResidentActivityChoice.Kind.EAT,
+                started.meal().retainedWorkOwner(), java.util.Optional.empty());
+        return List.of(new ProposedEvent(action.subject(), started),
+                new ProposedEvent(action.subject(), new ScheduleEffect.Created(
+                        ResidentMealProcess.progress(started.meal(), Math.addExact(now, 1L)))),
+                new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(),
+                        review(action.subject(), nextReview(state, resident, now, choice, true, false)))));
+    }
+
     private static ActivityInterruptionPlanner.Assessment interruption(FrontierWorldState state,
             SubjectId residentId, long now, ActivityInterruptionPlanner planner) {
         if (!planner.mayAttempt(state, residentId, now))

@@ -83,12 +83,11 @@ public final class FrontierWorldConfigurationFactory {
                         @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState current, SimInstant at) {
                             return FrontierWorldState.duringUnpublishedTransition(() ->
                                     io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(() -> completion.revalidate(current, at)))
-                                    .map(preparation -> () -> {
-                                        var exact = FrontierWorldState.duringUnpublishedTransition(() ->
-                                                io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(preparation::prepare));
-                                        return () -> FrontierWorldState.duringUnpublishedTransition(() ->
-                                                io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(exact));
-                                    });
+                                    .map(preparation -> preparation.within(
+                                        scope -> () -> FrontierWorldState.duringUnpublishedTransition(() ->
+                                                io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(scope)),
+                                        exact -> () -> FrontierWorldState.duringUnpublishedTransition(() ->
+                                                io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(exact))));
                         }
                     };
                 }));

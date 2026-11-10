@@ -20,6 +20,61 @@ class SeatedMealProcessTest {
         var pantry = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), home.id());
         return AutomaticStationProductionTest.supply(state, state.inventory().containers().get(pantry), "minecraft:bread", 64, "seated-meal");
     }
+    private static ScheduledAdvisory<FrontierWorldState> mealAdvice(FrontierWorldState state, SubjectId actor) {
+        return io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldConfigurationFactory.create(
+                state.bootstrap(), io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState.empty())
+                .scheduledPlanner().advice(state, ResidentActivityProcess.review(actor, START), new SimInstant(START)).orElseThrow();
+    }
+    @Test void detachedMealChoiceSurvivesForeignNeedChangesAndAllocatesOnlyAtCurrentPublicationTime() {
+        var state = prepared(); var actor = state.bootstrap().settlements().getFirst().residents().getFirst().id();
+        state = state.withHumanPopulation(state.humanPopulation().accrueHunger(actor, START));
+        var advice = mealAdvice(state, actor);
+        assertEquals(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,
+                state.humanPopulation().resident(actor).settlementId()), advice.executionOwner());
+        var completion = advice.prepare(); var inventory = state.inventory();
+        assertTrue(state.humanPopulation().meals().isEmpty()); assertTrue(state.humanPopulation().seats().uses().isEmpty());
+        var other = state.bootstrap().settlements().getLast().residents().getFirst().id();
+        state = state.withHumanPopulation(state.humanPopulation().accrueHunger(other, START+20));
+        var publication = completion.revalidate(state, new SimInstant(START+20)).orElseThrow();
+        assertInstanceOf(ScheduledPreparation.Ready.class, publication, "all registry/runtime/route decorators preserve short publication");
+        assertSame(inventory, state.inventory(), "neither preparation nor validation reserves resources");
+        var events = publication.prepare().get();
+        var started = assertInstanceOf(ResidentMealStarted.class, events.getFirst().payload());
+        assertEquals(START+20, started.meal().startedAtTick());
+        assertTrue(started.meal().claimId().value().endsWith("-"+(START+20)));
+        state = new ModelEventDriver().apply(state, events, START+20);
+        assertEquals(started.meal(), state.humanPopulation().meals().get(actor));
+        assertEquals(started.meal().portion().quantity(), state.inventory().fungibleResources().claims().get(started.meal().claimId()).quantity());
+        assertTrue(completion.revalidate(state, new SimInstant(START+21)).isEmpty(), "a repeated completion cannot acquire a second meal");
+        state = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state));
+        assertEquals(started.meal(), state.humanPopulation().meals().get(actor), "restart retains the accepted exact meal, not actor mailbox contents");
+    }
+    @Test void detachedMealChoiceRejectsASeatReservedAfterItsComputation() {
+        var state = prepared(); var home = state.bootstrap().settlements().getFirst();
+        var actor = home.residents().getFirst().id(); var other = home.residents().get(1).id();
+        state = state.withHumanPopulation(state.humanPopulation().accrueHunger(actor, START));
+        var expected = ResidentMealProcess.selectSourceAtYield(state, actor, START).orElseThrow();
+        var completion = mealAdvice(state, actor).prepare();
+        var place = SeatContacts.place(state, home.id(), ((MealDestination.Seat)expected.meal().destination()).id());
+        var execution = state.actorExecutions().next(other,
+                io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL, new SubjectId("claim:other-prepared-meal"));
+        var inventory = state.inventory();
+        state = state.withHumanPopulation(state.humanPopulation().withSeats(state.humanPopulation().seats().reserve(SeatUse.reserve(execution,place,START+1))));
+        assertTrue(completion.revalidate(state,new SimInstant(START+1)).isEmpty());
+        assertSame(inventory,state.inventory()); assertFalse(state.humanPopulation().meals().containsKey(actor));
+    }
+    @Test void detachedMealChoiceRejectsStockClaimedByAnotherOrdinaryMeal() {
+        var state = prepared(); var home = state.bootstrap().settlements().getFirst();
+        var actor = home.residents().getFirst().id(); var other = home.residents().get(1).id();
+        state = state.withHumanPopulation(state.humanPopulation().accrueHunger(actor, START).accrueHunger(other,START));
+        var completion = mealAdvice(state,actor).prepare();
+        var competing = ResidentMealProcess.selectSourceAtYield(state,other,START).orElseThrow();
+        state = ResidentMealProcess.reduceStarted(state,other,competing);
+        var inventory = state.inventory();
+        assertTrue(completion.revalidate(state,new SimInstant(START+1)).isEmpty());
+        assertSame(inventory,state.inventory()); assertEquals(1,state.humanPopulation().meals().size());
+    }
+
     @Test void reservedEaterDisplacedOntoChairReturnsToItsApproachAndConsumesTheSamePortion() {
         var state = prepared(); var actor = state.bootstrap().settlements().getFirst().residents().getFirst().id();
         state = state.withHumanPopulation(state.humanPopulation().accrueHunger(actor, START));

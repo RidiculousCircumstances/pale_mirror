@@ -62,6 +62,15 @@ public final class ResidentDiningPlaces {
                 .filter(s -> knowledge.clearStation(s.approach()) && knowledge.clearStation(s.egress()))
                 .map(s -> (MealDestination) new MealDestination.Seat(s.id())).findFirst();
     }
+    public static boolean selectedSeatAvailable(FrontierWorldState state, SubjectId actor, SubjectId home,
+            MealDestination.Seat selected) {
+        if (!state.humanPopulation().seats().free(selected.id())) return false;
+        var exact = SeatContacts.place(state, home, selected.id());
+        var knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(state, home,
+                passages(state, home, selected)).forActor(state, actor);
+        return knowledge.clearStation(exact.approach()) && knowledge.clearStation(exact.egress());
+    }
+
     public static boolean contains(FrontierWorldState state, SubjectId home, MealDestination place, SurfaceAnchor station) {
         if (place instanceof MealDestination.Here) return true; // Portable food follows its independently inspected eater, not its historical origin.
         if (place instanceof MealDestination.Seat seat) {

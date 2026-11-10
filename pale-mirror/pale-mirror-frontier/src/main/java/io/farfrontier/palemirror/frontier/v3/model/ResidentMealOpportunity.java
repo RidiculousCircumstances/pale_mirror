@@ -116,33 +116,42 @@ public final class ResidentMealOpportunity {
 
     /** Validate the producer's exact stock/slot, not whichever source wins a new ranking. */
     public static void requireSelected(FrontierWorldState state, ResidentMeal meal) {
+        selectedRefusal(state, meal).ifPresent(reason -> { throw new IllegalArgumentException(reason); });
+    }
+
+    /** Current admission of one prepared source, not a new ranking or route search. */
+    public static boolean selectedAvailable(FrontierWorldState state, ResidentMeal meal) {
+        return selectedRefusal(state, meal).isEmpty();
+    }
+
+    private static Optional<String> selectedRefusal(FrontierWorldState state, ResidentMeal meal) {
         var resident = state.humanPopulation().resident(meal.residentId());
-        if (!ResidentDiningPlaces.validSelection(state, meal))
-            throw new IllegalArgumentException("meal has a foreign or unavailable declared destination");
         var resources = state.inventory().fungibleResources();
         var account = resources.accounts().get(meal.sourceAccountId());
         if (resident == null || account == null)
-            throw new IllegalArgumentException("meal lost its exact resident or source account");
+            return Optional.of("meal lost its exact resident or source account");
+        if (!ResidentDiningPlaces.validSelection(state, meal))
+            return Optional.of("meal has a foreign or unavailable declared destination");
         var rules = state.bootstrap().ruleset().residentLife();
         int wanted = state.humanPopulation().nutrition(meal.residentId()).accrueThrough(meal.startedAtTick(), rules,
                 resident.characteristics().effectiveMetabolismPermille(meal.startedAtTick())).nutritionWanted(rules);
         int expected = rules.foods().require(meal.portion().itemKind()).portionFor(wanted,
                 resources.unclaimedQuantity(account.id(), resident.settlementId(), meal.portion().itemKind()));
         if (expected == 0 || expected != meal.portion().quantity())
-            throw new IllegalArgumentException("meal portion differs from current nutritional demand and stock");
+            return Optional.of("meal portion differs from current nutritional demand and stock");
         for (var id : meal.portion().lotQuantities().keySet()) {
             var lot = resources.lots().get(id);
             if (lot == null || !lot.economicOwnerId().equals(resident.settlementId()) || !lot.itemKind().equals(meal.portion().itemKind()))
-                throw new IllegalArgumentException("meal portion has foreign or missing resource lots");
+                return Optional.of("meal portion has foreign or missing resource lots");
         }
-        if(!sourceCustodyAvailable(state,meal.source()))throw new IllegalArgumentException("meal source has no current physical custody");
+        if(!sourceCustodyAvailable(state,meal.source()))return Optional.of("meal source has no current physical custody");
         switch (meal.source()) {
             case ResidentFoodSource.Personal personal -> {
                 var presentation = UnitInventoryPresentation.inventory(state, meal.residentId()).get(account.id());
                 if (!personal.actorId().equals(meal.residentId()) || !account.claimQuantities().isEmpty()
                         || UnitInventory.personalAccounts(state, meal.residentId()).stream().noneMatch(a -> a.id().equals(account.id()))
                         || presentation == null || !presentation.slot().equals(personal.slot()))
-                    throw new IllegalArgumentException("meal lost its selected personal food presentation");
+                    return Optional.of("meal lost its selected personal food presentation");
             }
             case ResidentFoodSource.Storage storage -> {
                 if (!storage.settlementId().equals(resident.settlementId())
@@ -153,9 +162,10 @@ public final class ResidentMealOpportunity {
                         || !ActivityExecutionCapabilities.permitsHomeFood(state,
                             HumanAssignmentProjection.compile(state).assignment(meal.residentId()))
                         || !UnitInventoryPresentation.availableSlot(state, meal.residentId(), storage.portionSlot()))
-                    throw new IllegalArgumentException("meal lost its selected warehouse or carrying slot");
+                    return Optional.of("meal lost its selected warehouse or carrying slot");
             }
         }
+        return Optional.empty();
     }
 
     private static boolean sourceCustodyAvailable(FrontierWorldState state,ResidentFoodSource source) {

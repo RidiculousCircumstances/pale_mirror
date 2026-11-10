@@ -269,4 +269,13 @@ public final class ServiceAccessCoordinator {
                 ServiceBoundaryComposition.knowledge(state, point).forActor(state, residentId), ServiceDestinationClaims.excludedFor(state, residentId), selected);
     }
 
+    public static boolean selectedMealClearanceAvailable(FrontierWorldState state, SubjectId residentId,
+            SubjectId containerId, ServiceClearanceTargets.Selection selected) {
+        if (!state.inventory().containers().containsKey(containerId)) return false;
+        var point = ServiceBoundaryComposition.declaration(state, containerId).identity();
+        return ServiceClearanceTargets.selectedAvailable(ServiceBoundaryComposition.geometry(state, point),
+                ServiceBoundaryComposition.knowledge(state, point).forActor(state, residentId),
+                ServiceDestinationClaims.excludedFor(state, residentId), selected);
+    }
+
 }

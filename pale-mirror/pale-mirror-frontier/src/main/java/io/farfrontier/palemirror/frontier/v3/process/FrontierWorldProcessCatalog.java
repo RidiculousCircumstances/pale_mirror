@@ -289,6 +289,10 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
                                                           io.farfrontier.palemirror.frontier.v3.api.SimInstant currentInstant) {
                     return ResidentActivityProcess.plan(state, action, currentInstant.ticks());
                 }
+                @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+                        FrontierWorldState state, ScheduledAction action, io.farfrontier.palemirror.frontier.v3.api.SimInstant at) {
+                    return ResidentMealSelectionAdvice.capture(state, action, at);
+                }
                 @Override public boolean held(FrontierWorldState state, ScheduledAction action) {
                     return ResidentActivityProcess.held(state, action);
                 }

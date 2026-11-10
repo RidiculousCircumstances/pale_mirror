@@ -82,6 +82,13 @@ public final class ResidentActivityCoordinator {
         return assess(state, residentId, canonicalTick, false);
     }
 
+    /** A selected source is separately checked by the food owner. Its admission
+     * can arbitrate priority without rediscovering every other pantry and route. */
+    public static ResidentActivityChoice assessSelectedMeal(FrontierWorldState state,
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId resident, long atTick) {
+        return assess(state, resident, atTick, true, Optional.of(true));
+    }
+
     /** Queue polling asks whether to try admission, not whether a route can be committed. */
     public static ResidentActivityChoice assessEligibility(FrontierWorldState state,
             io.farfrontier.palemirror.frontier.v3.api.SubjectId residentId, long canonicalTick) {

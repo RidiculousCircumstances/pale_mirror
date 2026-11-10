@@ -33,14 +33,12 @@ final class ScheduledPlanningPreparation {
             return new ScheduledAdvisory.Completion<FrontierWorldState>() {
                 @Override public String rejectionReason() { return completion.rejectionReason(); }
                 @Override public java.util.Optional<ScheduledPreparation> revalidate(FrontierWorldState current, SimInstant at) {
-                    return completion.revalidate(current, at).map(preparation -> () -> {
-                        var exact = preparation.prepare();
-                        return () -> {
+                    return completion.revalidate(current, at).map(preparation -> preparation.within(
+                        scope -> scope, exact -> () -> {
                             var events = exact.get();
                             return registry.validateEmissions(processId, events.isEmpty()
                                     ? List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Cancelled(action.id()))) : events);
-                        };
-                    });
+                        }));
                 }
             };
         }));

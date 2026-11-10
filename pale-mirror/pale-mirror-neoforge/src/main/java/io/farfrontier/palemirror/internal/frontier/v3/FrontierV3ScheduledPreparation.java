@@ -16,7 +16,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
     private final java.util.concurrent.atomic.AtomicLong maxNanos = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong adviceCompleted = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong adviceNanos = new java.util.concurrent.atomic.AtomicLong();
-    private long adviceAccepted, adviceRejected;
+    private long adviceAccepted, adviceRejected, readyPublications;
     private final Map<String, Long> adviceRejectionReasons = new TreeMap<>();
     private long cancelled;
     private long cancelledReady;
@@ -35,6 +35,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 + ",\"batchedCalculations\":" + workers.batchedCalculations()
                 + ",\"adviceWorkers\":" + workers.workers()
                 + ",\"adviceCompleted\":" + adviceCompleted.get() + ",\"adviceNanos\":" + adviceNanos.get()
+                + ",\"readyPublications\":" + readyPublications
                 + ",\"adviceAccepted\":" + adviceAccepted + ",\"adviceRejected\":" + adviceRejected
                 + ",\"adviceRejectionReasons\":" + new com.google.gson.Gson().toJson(adviceRejectionReasons) + "}";
     }
@@ -67,6 +68,10 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
     }
     @Override public ScheduledCalculation beginPreparation(ScheduledPreparation preparation) {
         requireOpen();
+        if (preparation instanceof ScheduledPreparation.Ready publication)
+            return ScheduledCalculation.immediate(() -> {
+                requireOpen(); var result = publication.completion().get(); readyPublications++; return result;
+            });
         var trace = FrontierV3DelayTrace.task("EXACT", traceWorld); exactTrace = trace; trace.mark("QUEUED");
         var task = new FutureTask<Supplier<List<ProposedEvent>>>(() -> {
             long began = System.nanoTime(); trace.mark("RUNNING");

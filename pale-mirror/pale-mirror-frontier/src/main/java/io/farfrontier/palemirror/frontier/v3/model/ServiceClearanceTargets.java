@@ -89,10 +89,20 @@ public final class ServiceClearanceTargets {
 
     public static void requireSelected(ServiceAccessPoint point, KnownPedestrianRouteKnowledge knowledge,
             Set<SurfaceAnchor> excluded, Selection selected) {
-        if (!admissible(point, selected.surface(), excluded)
-                || !selected.access().route().getFirst().equals(point.station()))
+        if (!declaredSelection(point, excluded, selected))
             throw new IllegalArgumentException("clearance selection lost its declared service endpoint");
         knowledge.requireRoute(selected.access().route());
+    }
+
+    /** Validate the selected route under today's permissions without acquiring a search. */
+    public static boolean selectedAvailable(ServiceAccessPoint point, KnownPedestrianRouteKnowledge knowledge,
+            Set<SurfaceAnchor> excluded, Selection selected) {
+        return declaredSelection(point, excluded, selected) && knowledge.supportsPath(
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof.from(selected.access().route()));
+    }
+    private static boolean declaredSelection(ServiceAccessPoint point, Set<SurfaceAnchor> excluded, Selection selected) {
+        return admissible(point, selected.surface(), excluded)
+                && selected.access().route().getFirst().equals(point.station());
     }
 
     private static boolean admissible(ServiceAccessPoint point, SurfaceAnchor candidate, Set<SurfaceAnchor> excluded) {

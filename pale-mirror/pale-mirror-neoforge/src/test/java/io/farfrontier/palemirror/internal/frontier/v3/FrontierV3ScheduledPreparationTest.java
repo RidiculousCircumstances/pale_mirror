@@ -74,6 +74,33 @@ class FrontierV3ScheduledPreparationTest {
         } finally { release.countDown(); }
     }
 
+    @Test @Timeout(10) void checkedPublicationDoesNotWaitForTheBusyExactWorkerAndRetainsEpochFence() throws Exception {
+        var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
+        var owner = Thread.currentThread(); var completed = new AtomicReference<Thread>();
+        var subject = new SubjectId("subject:checked-publication");
+        var id = new ScheduleId("schedule:checked-publication");
+        var host = new FrontierV3ScheduledPreparation<Integer>((state, action) -> List.of(),"frontier:ready-publication");
+        try {
+            var blocked = host.beginPreparation(() -> {
+                entered.countDown();
+                try { release.await(); } catch (InterruptedException error) { Thread.currentThread().interrupt(); }
+                return List::of;
+            });
+            entered.await(); assertTrue(blocked.poll().isEmpty());
+            ScheduledPreparation publication = new ScheduledPreparation.Ready(() -> {
+                completed.set(Thread.currentThread()); return List.of(new ProposedEvent(subject,new ScheduleEffect.Consumed(id)));
+            });
+            var mapped = publication.within(scope -> { throw new AssertionError("ready intent cannot re-enter worker preparation"); },
+                    completion -> () -> List.copyOf(completion.get()));
+            assertInstanceOf(ScheduledPreparation.Ready.class,mapped);
+            var calculation = host.beginPreparation(mapped);
+            assertEquals(1,calculation.poll().orElseThrow().size()); assertSame(owner,completed.get());
+            assertEquals(1,release.getCount(),"fresh checked publication is independent of a blocked exact preparation");
+            host.close();
+            assertThrows(CancellationException.class,calculation::poll);
+        } finally { release.countDown(); host.close(); }
+    }
+
     @Test @Timeout(10) void preparationRunsOffOwnerAndOnlyOwnerCanCompleteItsEvents() throws Exception {
         var owner = Thread.currentThread(); var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
         var preparedOn = new AtomicReference<Thread>(); var completedOn = new AtomicReference<Thread>();

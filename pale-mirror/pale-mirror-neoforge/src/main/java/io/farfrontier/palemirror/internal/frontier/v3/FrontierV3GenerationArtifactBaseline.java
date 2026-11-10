@@ -72,6 +72,24 @@ final class FrontierV3GenerationArtifactBaseline {
                 "process/ScheduledPlanningPreparation.class",
                 "runtime/FrontierWorldConfigurationFactory$1.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
+        // Independent positive meal preparation and current publication only.
+        // No genesis recipe/layout/codec changes. Catalog/factory outer classes
+        // and the listed unmodified companions have identical javap instructions
+        // and signatures to C9; only source-line metadata moved. Catalog$5 adds
+        // only the activity advice port. No unknown companion is admitted.
+        if (List.of("kernel/ScheduledPreparation.class", "kernel/ScheduledPreparation$Ready.class",
+                "model/ResidentActivityCoordinator.class", "model/ResidentDiningPlaces.class",
+                "model/ResidentMealOpportunity.class", "model/ResidentMealOpportunity$Search.class",
+                "process/ResidentMealSelectionAdvice.class", "process/ScheduledPlanningPreparation$1.class",
+                "process/PedestrianPlanningContinuations$1.class",
+                "process/FrontierWorldProcessCatalog.class", "process/FrontierWorldProcessCatalog$5.class",
+                "process/FrontierWorldProcessCatalog$6.class", "process/FrontierWorldProcessCatalog$7.class",
+                "process/FrontierWorldProcessCatalog$8.class", "process/FrontierWorldProcessCatalog$9.class",
+                "process/FrontierWorldProcessCatalog$10.class", "process/FrontierWorldProcessCatalog$11.class",
+                "process/FrontierWorldProcessCatalog$12.class",
+                "runtime/FrontierWorldConfigurationFactory.class", "runtime/FrontierWorldConfigurationFactory$2.class",
+                "runtime/FrontierWorldConfigurationFactory$1$1.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         if (List.of(
                 "FrontierV3PekkoRuntime.class",
                 "FrontierV3PekkoRuntime$Address.class",

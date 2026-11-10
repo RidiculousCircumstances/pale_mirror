@@ -110,6 +110,18 @@ public final class PedestrianPlanningContinuations {
                         var ready = prepared.acquire(index == null ? PedestrianCalculationMemory.empty() : index.reads(action));
                         if (index != null) index.changed(ready, PedestrianRoutePlanning::readFact);
                         var exactView = PedestrianRoutePlanning.readView();
+                        if (preparation instanceof ScheduledPreparation.Ready publication) {
+                            return new ScheduledPreparation.Ready(() -> {
+                                if (current != index) throw new IllegalStateException("ready advice lost its planning owner");
+                                var observed = PedestrianRoutePlanning.observe(prepared.reads(), publication.completion());
+                                if (index == null) return observed.result();
+                                var requests = new java.util.LinkedHashSet<>(prepared.observation().requests());
+                                requests.addAll(observed.requests());
+                                return publish(index, action, new PedestrianRoutePlanning.Observation<>(observed.result(),
+                                        java.util.List.copyOf(requests)), prepared.update().then(observed.update()),
+                                        java.util.Optional.of(snapshot));
+                            });
+                        }
                         return () -> {
                             var exact = PedestrianRoutePlanning.prepare(exactView, prepared.reads(), preparation::prepare);
                             return () -> {
