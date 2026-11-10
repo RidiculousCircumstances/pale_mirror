@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
 /** Pekko-backed bounded snapshot preparation. Exact-predecessor preparation never queues behind
@@ -16,6 +17,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
     private final java.util.concurrent.atomic.AtomicLong maxNanos = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong adviceCompleted = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong adviceNanos = new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong adviceSlices = new AtomicLong(), yieldedAdviceSlices = new AtomicLong();
     private long adviceAccepted, adviceRejected, readyPublications;
     private final Map<String, Long> adviceRejectionReasons = new TreeMap<>();
     private long cancelled;
@@ -35,6 +37,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 + ",\"batchedCalculations\":" + workers.batchedCalculations()
                 + ",\"adviceWorkers\":" + workers.workers()
                 + ",\"adviceCompleted\":" + adviceCompleted.get() + ",\"adviceNanos\":" + adviceNanos.get()
+                + ",\"adviceSlices\":" + adviceSlices.get() + ",\"yieldedAdviceSlices\":" + yieldedAdviceSlices.get()
                 + ",\"readyPublications\":" + readyPublications
                 + ",\"adviceAccepted\":" + adviceAccepted + ",\"adviceRejected\":" + adviceRejected
                 + ",\"adviceRejectionReasons\":" + new com.google.gson.Gson().toJson(adviceRejectionReasons) + "}";
@@ -116,17 +119,28 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
     @Override public Optional<ScheduledAdviceCalculation<S>> beginAdvice(ScheduledAdvisory<S> advice) {
         requireOpen();
         var trace = FrontierV3DelayTrace.task("ADVICE", traceWorld); trace.mark("QUEUED");
-        var task = new FutureTask<ScheduledAdvisory.Completion<S>>(() -> {
+        var task = new CompletableFuture<ScheduledAdvisory.Completion<S>>();
+        task.whenComplete((result, failure) -> {
+            if (!task.isCancelled()) { trace.mark("READY"); trace.notifyReady(ready); }
+        });
+        var accumulatedNanos = new AtomicLong();
+        Runnable slice = () -> {
+            adviceSlices.incrementAndGet();
             long began = System.nanoTime(); trace.mark("RUNNING");
-            try { var result = advice.prepare(); trace.mark("COMPUTED"); return result; }
-            catch (RuntimeException | Error failure) { trace.mark("FAILED"); throw failure; }
+            try {
+                var result = advice.advance();
+                if (result.isPresent()) {
+                    trace.mark("COMPUTED"); adviceCompleted.incrementAndGet(); completed.incrementAndGet();
+                    task.complete(result.orElseThrow());
+                } else { yieldedAdviceSlices.incrementAndGet(); trace.mark("YIELDED"); }
+            } catch (RuntimeException | Error failure) { trace.mark("FAILED"); task.completeExceptionally(failure); }
             finally {
                 long elapsed = System.nanoTime() - began;
-                adviceNanos.addAndGet(elapsed); adviceCompleted.incrementAndGet();
-                totalNanos.addAndGet(elapsed); maxNanos.accumulateAndGet(elapsed, Math::max); completed.incrementAndGet();
+                adviceNanos.addAndGet(elapsed); totalNanos.addAndGet(elapsed);
+                maxNanos.accumulateAndGet(accumulatedNanos.addAndGet(elapsed), Math::max);
             }
-        }) { @Override protected void done() { if (!isCancelled()) { trace.mark("READY"); trace.notifyReady(ready); } } };
-        if (workers.advice(advice.executionOwner(), task).isEmpty()) {
+        };
+        if (workers.advice(advice.executionOwner(), task, slice).isEmpty()) {
             trace.mark("QUEUE_BUSY"); return Optional.empty();
         }
         return Optional.of(new ScheduledAdviceCalculation<>() {

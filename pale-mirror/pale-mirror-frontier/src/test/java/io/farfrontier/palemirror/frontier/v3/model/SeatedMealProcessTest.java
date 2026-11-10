@@ -32,6 +32,12 @@ class SeatedMealProcessTest {
         assertEquals(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,
                 state.humanPopulation().resident(actor).settlementId()), advice.executionOwner());
         var completion = advice.prepare(); var inventory = state.inventory();
+        var selectedOrigin = ResidentMealProcess.selectSourceAtYield(state,actor,START).orElseThrow()
+                .clearingAccess().orElseThrow().route().getFirst();
+        var unknownOrigin = state.recordPhysicalDelta(new PhysicalDelta(selectedOrigin.support(),PhysicalDeltaKind.UNKNOWN_SCAR,
+                Optional.empty(),Optional.empty(),"test:changed-selected-pantry-origin"));
+        assertTrue(completion.revalidate(unknownOrigin,new SimInstant(START+1)).isEmpty(),
+                "a newly unknown source origin rejects detached evidence without quarantining the world");
         assertTrue(state.humanPopulation().meals().isEmpty()); assertTrue(state.humanPopulation().seats().uses().isEmpty());
         var other = state.bootstrap().settlements().getLast().residents().getFirst().id();
         state = state.withHumanPopulation(state.humanPopulation().accrueHunger(other, START+20));

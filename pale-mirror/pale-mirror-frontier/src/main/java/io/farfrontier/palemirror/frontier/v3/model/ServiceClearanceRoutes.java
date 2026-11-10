@@ -17,19 +17,47 @@ public final class ServiceClearanceRoutes {
     private final java.util.Map<SubjectId, ServiceAccessPoint> evaluated = new java.util.HashMap<>();
 
     private ServiceClearanceRoutes(FrontierWorldState state, SubjectId actor, SurfaceAnchor origin, java.util.Optional<ServicePointId> incumbent) {
+        this(state, actor, origin, incumbent, java.util.Optional.empty());
+    }
+    private ServiceClearanceRoutes(FrontierWorldState state, SubjectId actor, SurfaceAnchor origin,
+            java.util.Optional<ServicePointId> incumbent,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof> selected) {
         this.origin = origin; this.state = state; this.incumbent = incumbent;
+        nearby = ServiceBoundaryComposition.nearbyDeclarationIndex(state);
         incumbent.ifPresent(point -> ServiceBoundaryComposition.require(state, point));
         // Reject unheld, currently demanded throats during the shared search,
         // rather than calculating an illegal shortcut for every parking target.
         var excluded = new java.util.ArrayList<ServiceAccessBoundary>();
-        for (var point : ServiceBoundaryComposition.operationalDeclarations(state).values()) {
+        var points = selected.map(path -> selectedPoints(state, actor, path))
+                .orElseGet(() -> ServiceBoundaryComposition.operationalDeclarations(state).values());
+        for (var point : points) {
             if (point.boundary().occupied(origin.standingBody())) continue;
             if (demanded(point.pointId()))
                 excluded.add(point.boundary());
         }
         publicGeometry = KnownPedestrianRouteKnowledge.forFrontier(state).forActor(state, actor);
         departure = PedestrianLocalDeparture.departure(state, origin).forActor(state, actor).excludingServiceBoundaries(excluded);
-        nearby = ServiceBoundaryComposition.nearbyDeclarationIndex(state);
+    }
+
+    private java.util.Collection<ServiceBoundaryProvider.Declaration> selectedPoints(FrontierWorldState state, SubjectId actor,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof path) {
+        var relevant = new java.util.TreeMap<SubjectId,ServiceBoundaryProvider.Declaration>();
+        int halo = state.actorLocations().get(actor).navigationProfile().footprintRadius() + 1;
+        for (var contact : path.surfaces()) for (int dx = -halo; dx <= halo; dx++) for (int dz = -halo; dz <= halo; dz++)
+            for (var point : nearby.getOrDefault(new TerrainColumn(contact.x()+dx,contact.z()+dz),List.of()))
+                relevant.put(point.pointId(),point);
+        return relevant.values();
+    }
+
+    /** Only this exact path is validated with a contact-scoped demand view.
+     * The scoped geometry never escapes into a new search. Current declaration
+     * indexing includes absence/new points; the actor envelope covers edge contact.
+     * Unrelated service demand outside that footprint cannot constrain this path. */
+    public static boolean selectedParkingExitAvailable(FrontierWorldState state, SubjectId actor, SurfaceAnchor origin,
+            ServicePointId incumbent, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof path) {
+        if (!path.origin().equals(origin)) return false;
+        var current = new ServiceClearanceRoutes(state,actor,origin,java.util.Optional.of(incumbent),java.util.Optional.of(path));
+        return !current.temporary(path.destination()) && current.selectedPathAvailable(path);
     }
 
     public static ServiceClearanceRoutes from(FrontierWorldState state, SubjectId actor, SurfaceAnchor actual) {
@@ -113,6 +141,13 @@ public final class ServiceClearanceRoutes {
         }
         return true;
     }
+    /** A detached positive path faces current edges and current departure
+     * permissions. A changed/unknown origin is ordinary stale evidence. */
+    private boolean selectedPathAvailable(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof path) {
+        try { return path.origin().equals(origin) && departure.supportsPath(path) && allows(path.surfaces()); }
+        catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable changed) { return false; }
+    }
+
     /** A short courtesy step can remain in a declared room, but cannot enter or re-enter a demanded throat. */
     public boolean allowsLocal(List<SurfaceAnchor> route) {
         if (route.isEmpty() || !route.getFirst().equals(origin) || !departure.traversable(route)) return false;

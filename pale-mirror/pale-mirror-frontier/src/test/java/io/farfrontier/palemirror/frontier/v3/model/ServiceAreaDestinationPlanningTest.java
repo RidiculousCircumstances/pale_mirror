@@ -54,12 +54,16 @@ class ServiceAreaDestinationPlanningTest {
         var route = clearance.knowledge().plannedBetween(start, target);
         assertTrue(point.boundary().allowsWaitingRoute(route));
         assertTrue(clearance.allows(route), "an idle-placement restriction cannot delay the transit exit threshold");
+        assertTrue(ServiceClearanceRoutes.selectedParkingExitAvailable(state,actor,start,point.identity(),PedestrianPathProof.from(route)),
+                "current publication validates only this exact declared exit, without global destination search");
         assertFalse(clearance.allows(List.of(start)), "transit permission does not grant parking");
         var reentry = new java.util.ArrayList<>(route); reentry.addAll(route.reversed()); reentry.addAll(route);
         assertFalse(clearance.allows(reentry), "an incumbent exit still grants no re-entry");
         var damaged = state.recordPhysicalDelta(new PhysicalDelta(route.get(2).support().offset(0, 1, 0),
                 PhysicalDeltaKind.UNKNOWN_SCAR, java.util.Optional.empty(), java.util.Optional.empty(), "test:changed-service-exit"));
         assertFalse(ServiceClearanceRoutes.fromService(damaged, actor, start, point.identity()).allows(route));
+        assertFalse(ServiceClearanceRoutes.selectedParkingExitAvailable(damaged,actor,start,point.identity(),PedestrianPathProof.from(route)),
+                "scoped validation retains current changed-geometry refusal");
     }
     @Test void occupiedServiceCanClearWithoutAcquiringAnotherTurnOrReentering() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:private-clearance"), 421L));

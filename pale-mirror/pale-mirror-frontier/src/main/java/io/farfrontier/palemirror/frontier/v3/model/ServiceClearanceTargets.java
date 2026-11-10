@@ -97,8 +97,10 @@ public final class ServiceClearanceTargets {
     /** Validate the selected route under today's permissions without acquiring a search. */
     public static boolean selectedAvailable(ServiceAccessPoint point, KnownPedestrianRouteKnowledge knowledge,
             Set<SurfaceAnchor> excluded, Selection selected) {
-        return declaredSelection(point, excluded, selected) && knowledge.supportsPath(
-                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof.from(selected.access().route()));
+        if (!declaredSelection(point, excluded, selected)) return false;
+        try { return knowledge.supportsPath(
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof.from(selected.access().route())); }
+        catch (KnownPedestrianNavigation.RouteUnavailable changed) { return false; }
     }
     private static boolean declaredSelection(ServiceAccessPoint point, Set<SurfaceAnchor> excluded, Selection selected) {
         return admissible(point, selected.surface(), excluded)

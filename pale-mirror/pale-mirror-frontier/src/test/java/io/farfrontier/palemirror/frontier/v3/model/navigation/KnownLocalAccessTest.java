@@ -60,6 +60,39 @@ class KnownLocalAccessTest {
         assertEquals(route, KnownLocalAccess.opportunity(geometry, start, 32, target::equals, ignored -> true).orElseThrow().route());
     }
 
+    @Test void unfinishedOwnerCursorSurvivesRealSharedOpportunityEvictionWithoutReplayingItsFirstSlice() {
+        var checks = new java.util.concurrent.atomic.AtomicInteger();
+        var geometry = new PedestrianRouteGeometry() {
+            public WorldBounds bounds(){ return new WorldBounds(-32,-32,65,65); }
+            public SurfaceAnchor supportAt(int x,int z){ return SurfaceAnchor.at(x,63+Math.floorDiv(x,8),z); }
+            public boolean blocked(SurfaceAnchor surface){ return false; }
+            public List<SurfaceAnchor> surfacesAt(int x,int z){
+                return new AbstractList<>() {
+                    public int size(){ return 4; }
+                    public SurfaceAnchor get(int at){checks.incrementAndGet();return SurfaceAnchor.at(x,supportAt(x,z).y()+8*at,z);}
+                };
+            }
+        };
+        var start=geometry.supportAt(0,0);var target=geometry.supportAt(16,16);
+        var owner=new PedestrianOpportunitySearch(geometry,start,32);
+        var slice=owner.advance(target::equals,ignored->true);
+        assertTrue(slice.result().isEmpty());assertEquals(PedestrianOpportunitySearch.Status.CONTINUE,slice.status());
+        assertEquals(512,checks.get());
+        for(int i=0;i<80;i++) {
+            var unrelated=flat(new java.util.concurrent.atomic.AtomicInteger(),Set.of());
+            KnownLocalAccess.opportunity(unrelated,SurfaceAnchor.at(2,63,2),8,ignored->false,ignored->true);
+        }
+        // Preserve the earlier 16*4096 total work allowance while each owner
+        // turn now admits only 512 edges. This changes scheduling, not search scope.
+        for(int turn=0;turn<16*4096/512&&slice.result().isEmpty();turn++) {
+            int before=checks.get();slice=owner.advance(target::equals,ignored->true);
+            assertTrue(checks.get()-before<=512);
+        }
+        assertEquals(target,slice.result().orElseThrow().route().getLast());
+        assertEquals(PedestrianOpportunitySearch.Status.FOUND,slice.status());
+        assertTrue(owner.advance(target::equals,ignored->false).result().isEmpty(),"owner progress is not permission to move");
+    }
+
     @Test void exhaustedOpportunityReusesOnlyWalkingFactsWhileRecheckingCurrentAvailabilityAndPermission() {
         var calls = new java.util.concurrent.atomic.AtomicInteger();
         var geometry = flat(calls, Set.of()); var start = SurfaceAnchor.at(2, 63, 2);

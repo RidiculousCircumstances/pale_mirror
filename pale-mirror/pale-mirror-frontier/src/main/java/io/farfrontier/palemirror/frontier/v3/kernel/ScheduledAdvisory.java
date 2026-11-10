@@ -11,6 +11,9 @@ import java.util.Optional;
 @FunctionalInterface
 public interface ScheduledAdvisory<S> {
     Completion<S> prepare();
+    /** One bounded CPU slice. Empty retains this exact unfinished computation,
+     * not a business refusal or an external I/O wait. */
+    default Optional<Completion<S>> advance() { return Optional.of(prepare()); }
     /** Hosts dispatch only explicitly addressed work; pure inline callers need no address. */
     default ScheduledExecutionOwner executionOwner() {
         throw new IllegalStateException("asynchronous preparation requires a declared execution owner");
@@ -20,6 +23,23 @@ public interface ScheduledAdvisory<S> {
         return new ScheduledAdvisory<>() {
             @Override public ScheduledExecutionOwner executionOwner() { return owner; }
             @Override public Completion<S> prepare() { return work.prepare(); }
+            @Override public Optional<Completion<S>> advance() { return work.advance(); }
+        };
+    }
+    static <S> ScheduledAdvisory<S> sliced(ScheduledExecutionOwner owner,
+            java.util.function.Supplier<Optional<Completion<S>>> slice) {
+        java.util.Objects.requireNonNull(owner); java.util.Objects.requireNonNull(slice);
+        return new ScheduledAdvisory<>() {
+            @Override public ScheduledExecutionOwner executionOwner() { return owner; }
+            @Override public Optional<Completion<S>> advance() { return slice.get(); }
+            /** Pure inline hosts finish the same finite CPU computation. Native
+             * hosts call advance and yield the owner mailbox between slices. */
+            @Override public Completion<S> prepare() {
+                for (;;) {
+                    if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException("advice interrupted");
+                    var result = advance(); if (result.isPresent()) return result.orElseThrow();
+                }
+            }
         };
     }
     @FunctionalInterface

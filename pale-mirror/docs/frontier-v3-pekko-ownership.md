@@ -186,3 +186,43 @@ an unchecked predecessor. Authoritative reducers and WAL admission remain intact
 Negative/routing waits and interrupted/resumed/previously seated activity paths
 still use their current exact continuation. This is an active positive vertical,
 not the complete resident/work/hive migration or a population capacity claim.
+
+
+## Resumable service-turnover CPU work
+
+`ScheduledAdvisory.advance` distinguishes an unfinished CPU turn from its final
+conditional result. Pekko sends an owner self-message after one bounded batch;
+accepted work retains its original admission slot until its future completes or
+a running slice returns after cancellation. There is no blocked waiting thread.
+A standard `CompletableFuture` carries the result; existing one-shot technical
+lanes keep `FutureTask`. Failure resolves the future instead of stopping an owner
+with unacknowledged work. Closing the epoch fences every subsequent publication.
+
+The route, registration and runtime decorators preserve slices. Completed route
+read phases remain in the exact unfinished calculation; an unresolved external
+route wait must return a completion to the owner, never spin as CPU continuation.
+Telemetry separates admitted calculations, executed owner batches and CPU slices.
+`maxNanos` retains accumulated computation cost across slices, excluding mailbox
+waiting, rather than reporting a small slice as an entire expensive calculation.
+
+The concrete consumer is resource-free service turnover. One actor-private
+`PedestrianOpportunitySearch` advances at most 512 edges per slice, retaining at
+most the existing 4096 discovered surfaces. Shared optional 4096-edge shortcuts
+are unchanged. Evicting their LRU cannot erase the private cursor. FOUND carries
+a walking receipt; exhausted, capacity-limited and unknown/blocked outcomes grant
+no global NO_PATH conclusion. Completion releases frontier/predicate scratch and
+retains only its compact selected path. Current goal occupancy, actor authority,
+food absence, service identity and geometry/permissions are checked again before
+the movement and its clocks are freshly constructed. Unknown current origin is
+ordinary obsolete evidence; the canonical reducer still rejects invalid effects.
+
+Validating a selected exit uses current service declarations intersecting that
+path plus the actor envelope halo. This scoped geometry cannot escape into a new
+search. Full destination search retains its existing complete constraints. New
+or changed declarations still enter the current spatial index; an unrelated
+remote service cannot make this path depend on every other point's demands.
+
+This delivers the bounded CPU continuation and its real turnover consumer.
+General negative holds/deadlines, other resident/work/hive preparations and the
+legacy global exact predecessor remain open. Captured-state and focused tests
+are not a native HOT/capacity or complete migration claim.

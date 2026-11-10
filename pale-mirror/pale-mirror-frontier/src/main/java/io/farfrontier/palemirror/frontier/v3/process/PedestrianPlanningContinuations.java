@@ -98,8 +98,22 @@ public final class PedestrianPlanningContinuations {
         var index = current; var view = PedestrianRoutePlanning.readView();
         var reads = index == null ? PedestrianCalculationMemory.empty() : index.reads(action);
         var snapshot = index == null ? advice : index.advice(action).orElse(advice);
-        return ScheduledAdvisory.owned(advice.executionOwner(), () -> {
-            var prepared = PedestrianRoutePlanning.prepare(view, reads, snapshot::prepare);
+        class SliceReads {
+            PedestrianCalculationMemory.Update update = PedestrianCalculationMemory.Update.adding(PedestrianCalculationMemory.empty()).basedOn(reads);
+            final java.util.Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest> requests = new java.util.LinkedHashSet<>();
+            final java.util.Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest,
+                    io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPlanningService> demands = new java.util.LinkedHashMap<>();
+        }
+        var progress = new SliceReads();
+        return ScheduledAdvisory.sliced(advice.executionOwner(), () -> {
+            var slice = PedestrianRoutePlanning.prepare(view, progress.update.result(), snapshot::advance);
+            if (slice.observation().result().isEmpty() && !slice.observation().requests().isEmpty())
+                throw new IllegalStateException("a CPU continuation must return its external route wait to the owner");
+            progress.update = progress.update.then(slice.update());
+            progress.requests.addAll(slice.observation().requests()); progress.demands.putAll(slice.demands());
+            return slice.observation().result().map(completion -> {
+            var prepared = new PedestrianRoutePlanning.Prepared<>(new PedestrianRoutePlanning.Observation<>(completion,
+                    java.util.List.copyOf(progress.requests), progress.update), progress.demands);
             return new ScheduledAdvisory.Completion<FrontierWorldState>() {
                 @Override public String rejectionReason() { return prepared.observation().result().rejectionReason(); }
                 @Override public java.util.Optional<ScheduledPreparation> revalidate(FrontierWorldState state, SimInstant at) {
@@ -141,6 +155,7 @@ public final class PedestrianPlanningContinuations {
                     });
                 }
             };
+            });
         });
     }
     private static List<ProposedEvent> publish(PedestrianPlanningWakeIndex index, ScheduledAction action,

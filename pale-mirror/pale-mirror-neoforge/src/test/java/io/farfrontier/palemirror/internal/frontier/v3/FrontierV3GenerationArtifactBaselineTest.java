@@ -36,6 +36,16 @@ class FrontierV3GenerationArtifactBaselineTest {
         assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(old,empty.toString()));
     }
 
+    @Test void retiredAdviceFutureCarrierCanOnlyBeDeleted() throws Exception {
+        var entry=ROOT+"FrontierV3ScheduledPreparation$5.class";
+        var old=jar("retired-advice-before.jar",Map.of(entry,"retired"));
+        var removed=jar("retired-advice-after.jar",Map.of());
+        assertEquals(List.of(entry),FrontierV3GenerationArtifactBaseline.resolve(removed,old.toString()).changedEntries());
+        assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(old,removed.toString()));
+        assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                jar("retired-advice-altered.jar",Map.of(entry,"foreign")),old.toString()));
+    }
+
     @Test void executionLibraryNamesCannotAuthorizeDifferentBytesOrUnknownCompanions() throws Exception {
         var empty = jar("execution-empty.jar", Map.of());
         for (String entry : List.of("META-INF/jarjar/pekko-actor-typed_2.13-2.0.0.jar",
@@ -43,6 +53,8 @@ class FrontierV3GenerationArtifactBaselineTest {
                 "io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PekkoRuntime$Generator.class",
                 "io/farfrontier/palemirror/frontier/v3/kernel/ScheduledExecutionOwner$Generator.class",
                 "io/farfrontier/palemirror/frontier/v3/kernel/ScheduledDispatchTurn$Generator.class",
+                "io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianOpportunitySearch$Generator.class",
+                "io/farfrontier/palemirror/frontier/v3/process/ResidentServiceExitAdvice$Generator.class",
                 "io/farfrontier/palemirror/frontier/v3/kernel/FrontierEngines.class")) {
             var changed = jar("execution-altered-" + Math.abs(entry.hashCode()) + ".jar", Map.of(entry, "unreviewed"));
             assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(changed, empty.toString()));

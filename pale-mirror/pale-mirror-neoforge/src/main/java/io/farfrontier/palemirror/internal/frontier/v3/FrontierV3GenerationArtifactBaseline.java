@@ -36,9 +36,10 @@ final class FrontierV3GenerationArtifactBaseline {
         var changed = new ArrayList<String>();
         for (String name : names) {
             if (Objects.equals(before.get(name), after.get(name))) continue;
-            if (name.equals("io/farfrontier/palemirror/frontier/v3/model/navigation/KnownLocalAccess$Frontier.class")
+            if ((name.equals("io/farfrontier/palemirror/frontier/v3/model/navigation/KnownLocalAccess$Frontier.class")
+                    || name.equals(PREFIX + "FrontierV3ScheduledPreparation$5.class"))
                     && before.containsKey(name) && !after.containsKey(name)) {
-                // Retired incomplete frontier carrier: deletion only, never authorize a new companion.
+                // Retired frontier/future carriers: deletion only, never authorize a new companion.
             } else if (EXECUTION_LIBRARIES.containsKey(name)) {
                 if (!Objects.equals(after.get(name), EXECUTION_LIBRARIES.get(name))
                         || before.containsKey(name) && !Objects.equals(before.get(name), EXECUTION_LIBRARIES.get(name)))
@@ -59,6 +60,7 @@ final class FrontierV3GenerationArtifactBaseline {
                 "kernel/ScheduledDispatchTurn.class",
                 "kernel/ScheduledAdvisory.class",
                 "kernel/ScheduledAdvisory$1.class",
+                "kernel/ScheduledAdvisory$2.class",
                 "kernel/ScheduledAdvisory$Completion.class",
                 "kernel/ScheduledExecutionOwner.class",
                 "kernel/ScheduledExecutionOwner$Kind.class",
@@ -81,6 +83,10 @@ final class FrontierV3GenerationArtifactBaseline {
                 "model/ResidentActivityCoordinator.class", "model/ResidentDiningPlaces.class",
                 "model/ResidentMealOpportunity.class", "model/ResidentMealOpportunity$Search.class",
                 "process/ResidentMealSelectionAdvice.class", "process/ScheduledPlanningPreparation$1.class",
+                "process/ResidentServiceExitAdvice.class", "process/ResidentServiceExitAdvice$1.class", "process/ResidentServiceExitAdvice$Target.class",
+                "process/PedestrianPlanningContinuations$1SliceReads.class",
+                "model/navigation/PedestrianOpportunitySearch.class", "model/navigation/PedestrianOpportunitySearch$Slice.class",
+                "model/navigation/PedestrianOpportunitySearch$Status.class",
                 "process/PedestrianPlanningContinuations$1.class",
                 "process/FrontierWorldProcessCatalog.class", "process/FrontierWorldProcessCatalog$5.class",
                 "process/FrontierWorldProcessCatalog$6.class", "process/FrontierWorldProcessCatalog$7.class",
@@ -102,8 +108,7 @@ final class FrontierV3GenerationArtifactBaseline {
                 "FrontierV3ScheduledPreparation$1.class",
                 "FrontierV3ScheduledPreparation$2.class",
                 "FrontierV3ScheduledPreparation$3.class",
-                "FrontierV3ScheduledPreparation$4.class",
-                "FrontierV3ScheduledPreparation$5.class")
+                "FrontierV3ScheduledPreparation$4.class")
                 .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Post-genesis access arbitration only; WAITING is an ephemeral owner
         // declaration, never a persisted tag or a genesis/layout input.

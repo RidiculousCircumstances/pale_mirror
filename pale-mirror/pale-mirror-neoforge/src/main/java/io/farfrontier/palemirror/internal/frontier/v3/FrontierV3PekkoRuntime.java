@@ -90,15 +90,18 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                     Props props = MailboxSelector.fromConfig("pm-work-mailbox").withNext(
                             DispatcherSelector.fromConfig(dispatch.address() instanceof Critical
                                     ? "pm-critical-dispatcher" : "pm-owner-dispatcher"));
-                    ref = context.spawn(Behaviors.<Dispatch>receiveMessage(batch -> {
+                    ref = context.spawn(Behaviors.<Dispatch>setup(ownerContext -> Behaviors.<Dispatch>receiveMessage(batch -> {
                         if (batch.address() instanceof Owner) {
-                            batches.incrementAndGet(); batchedCalculations.addAndGet(batch.work().size());
+                            batches.incrementAndGet(); batchedCalculations.addAndGet(batch.work().stream().filter(work -> !work.started).count());
                         }
-                        ImmutablePlanningScope.within(() -> {
-                            batch.work().forEach(Work::run); return null;
+                        var continuing = ImmutablePlanningScope.within(() -> {
+                            var unfinished = new ArrayList<Work>();
+                            for (var work : batch.work()) if (work.run()) unfinished.add(work);
+                            return List.copyOf(unfinished);
                         });
+                        if (!continuing.isEmpty()) ownerContext.getSelf().tell(new Dispatch(batch.address(), continuing));
                         return Behaviors.same();
-                    }), "owner-" + children.size(), props);
+                    })), "owner-" + children.size(), props);
                     children.put(dispatch.address(), ref); actors.incrementAndGet();
                 }
                 ref.tell(dispatch);
@@ -139,6 +142,14 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum);
         return send(new Owner(owner), task);
     }
+    synchronized <T> Optional<CompletableFuture<T>> advice(ScheduledExecutionOwner owner,
+            CompletableFuture<T> result, Runnable slice) {
+        Objects.requireNonNull(owner); Objects.requireNonNull(result); Objects.requireNonNull(slice);
+        if (!adviceAvailable() || ownerOutstanding.getOrDefault(owner, 0) >= 2) return Optional.empty();
+        adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum);
+        send(new Owner(owner), result, slice);
+        return Optional.of(result);
+    }
     synchronized <T> Optional<FutureTask<T>> auxiliary(FutureTask<T> task) {
         if (closed || commonOutstanding >= workers + 2) return Optional.empty();
         commonOutstanding++; return send(new Auxiliary(), task);
@@ -150,25 +161,43 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private <T> Optional<FutureTask<T>> send(Address address, FutureTask<T> task) {
         if (closed || system.getWhenTerminated().toCompletableFuture().isDone())
             throw new RejectedExecutionException("preparation runtime is stopped");
-        var work = new Work(address, task); accepted.add(work);
+        send(address, task, task::run);
+        return Optional.of(task);
+    }
+    private void send(Address address, Future<?> task, Runnable slice) {
+        if (closed || system.getWhenTerminated().toCompletableFuture().isDone())
+            throw new RejectedExecutionException("preparation runtime is stopped");
+        var work = new Work(address, task, slice); accepted.add(work);
         if (dispatchOpen && address instanceof Owner)
             staged.computeIfAbsent(address, ignored -> new ArrayList<>()).add(work);
         else system.tell(new Dispatch(address, List.of(work)));
-        return Optional.of(task);
     }
     private final class Work {
         private final Address address;
-        private final FutureTask<?> task;
+        private final Future<?> task;
+        private final Runnable slice;
         private final AtomicBoolean released = new AtomicBoolean();
-        Work(Address address, FutureTask<?> task) { this.address = address; this.task = Objects.requireNonNull(task); }
-        void run() {
+        private boolean started;
+        Work(Address address, Future<?> task, Runnable slice) {
+            this.address = address; this.task = Objects.requireNonNull(task); this.slice = Objects.requireNonNull(slice);
+        }
+        boolean run() {
+            started = true;
+            if (task.isDone()) { release(); return false; }
             running.incrementAndGet();
-            try { task.run(); }
-            finally { running.decrementAndGet(); release(); }
+            try { slice.run(); }
+            catch (RuntimeException | Error failure) { completeFailure(failure); }
+            finally { running.decrementAndGet(); }
+            if (task.isDone()) { release(); return false; }
+            return true;
         }
         void fail(RuntimeException failure) {
             // Failure is explicit to the owner; cancelling cannot fabricate a result.
-            task.cancel(false); release();
+            completeFailure(failure); release();
+        }
+        private void completeFailure(Throwable failure) {
+            if (task instanceof CompletableFuture<?> result) result.completeExceptionally(failure);
+            else task.cancel(false);
             system.log().error("Preparation execution owner rejected: {}", failure.getMessage());
         }
         void release() {

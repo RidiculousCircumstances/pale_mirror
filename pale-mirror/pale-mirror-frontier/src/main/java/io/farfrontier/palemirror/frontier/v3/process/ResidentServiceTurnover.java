@@ -65,12 +65,7 @@ final class ResidentServiceTurnover {
         var actor = state.actorLocations().get(actorId);
         var point = occupied.orElseThrow();
         var clearance = ServiceClearanceRoutes.fromService(state, actorId, actor.supportingSurface(), point.identity());
-        var excluded = new HashSet<SurfaceAnchor>();
-        state.actorLocations().entrySet().stream().filter(entry -> !entry.getKey().equals(actorId))
-                .filter(entry -> entry.getValue().condition().status() == ActorLifeStatus.ALIVE)
-                .map(entry -> entry.getValue().supportingSurface()).forEach(excluded::add);
-        state.humanPopulation().meals().values().stream().map(ResidentMeal::clearingSurface).forEach(excluded::add);
-        state.actorMovements().values().stream().flatMap(value -> value.order().legalStations().stream()).forEach(excluded::add);
+        var excluded = excluded(state, actorId);
         return ServiceAreaDestinations.select(clearance, actorId, actor.supportingSurface(), excluded, surface -> true, surface -> true)
                 .map(destination -> new ActorMovement(new MovementOrder(actorId, actorId, 0L,
                         Math.addExact(atTick, 1L), List.of(destination), TraversalCapability.PEDESTRIAN,
@@ -78,6 +73,15 @@ final class ResidentServiceTurnover {
                         new ActorMovementContext.ServiceExit(point.identity()),
                         state.actorExecutions().next(actorId, ActorActivityKind.SERVICE_EXIT, actorId)))
                 .or(() -> selectSeat(state, actorId, atTick));
+    }
+    static java.util.Set<SurfaceAnchor> excluded(FrontierWorldState state, SubjectId actorId) {
+        var excluded = new HashSet<SurfaceAnchor>();
+        state.actorLocations().entrySet().stream().filter(entry -> !entry.getKey().equals(actorId))
+                .filter(entry -> entry.getValue().condition().status() == ActorLifeStatus.ALIVE)
+                .map(entry -> entry.getValue().supportingSurface()).forEach(excluded::add);
+        state.humanPopulation().meals().values().stream().map(ResidentMeal::clearingSurface).forEach(excluded::add);
+        state.actorMovements().values().stream().flatMap(value -> value.order().legalStations().stream()).forEach(excluded::add);
+        return java.util.Set.copyOf(excluded);
     }
     private static Optional<ActorMovement> selectSeat(FrontierWorldState state, SubjectId actorId, long tick) {
         var seat = eligibleSeat(state, actorId, tick, false);

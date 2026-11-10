@@ -28,9 +28,8 @@ final class ScheduledPlanningPreparation {
             io.farfrontier.palemirror.frontier.v3.api.SimInstant instant) {
         String processId = registry.requireScheduledOwner(action.kind());
         java.util.Objects.requireNonNull(planner, "registered advisory planner");
-        return planner.advice(state, action, instant).map(value -> PedestrianPlanningContinuations.advisory(action, value)).map(advice -> ScheduledAdvisory.owned(advice.executionOwner(), () -> {
-            var completion = advice.prepare();
-            return new ScheduledAdvisory.Completion<FrontierWorldState>() {
+        return planner.advice(state, action, instant).map(value -> PedestrianPlanningContinuations.advisory(action, value)).map(advice -> ScheduledAdvisory.sliced(advice.executionOwner(), () -> advice.advance().map(completion ->
+            new ScheduledAdvisory.Completion<FrontierWorldState>() {
                 @Override public String rejectionReason() { return completion.rejectionReason(); }
                 @Override public java.util.Optional<ScheduledPreparation> revalidate(FrontierWorldState current, SimInstant at) {
                     return completion.revalidate(current, at).map(preparation -> preparation.within(
@@ -40,8 +39,8 @@ final class ScheduledPlanningPreparation {
                                     ? List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Cancelled(action.id()))) : events);
                         }));
                 }
-            };
-        }));
+            })));
+
     }
 
 }

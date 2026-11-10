@@ -89,6 +89,15 @@ public final class ResidentActivityCoordinator {
         return assess(state, resident, atTick, true, Optional.of(true));
     }
 
+    /** The caller retains a current stock-absence fact, so no pantry search can
+     * change this priority assessment. Never accepts a cached absence. */
+    public static ResidentActivityChoice assessWithoutFoodStock(FrontierWorldState state,
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId resident, long atTick) {
+        if (!ResidentMealOpportunity.foodStockAbsent(state, resident))
+            throw new IllegalArgumentException("resource-free assessment lost its current absence fact");
+        return assess(state, resident, atTick, true, Optional.of(false));
+    }
+
     /** Queue polling asks whether to try admission, not whether a route can be committed. */
     public static ResidentActivityChoice assessEligibility(FrontierWorldState state,
             io.farfrontier.palemirror.frontier.v3.api.SubjectId residentId, long canonicalTick) {

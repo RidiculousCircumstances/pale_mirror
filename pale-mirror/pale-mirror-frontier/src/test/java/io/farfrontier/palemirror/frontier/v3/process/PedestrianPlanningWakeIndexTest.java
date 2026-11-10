@@ -11,6 +11,21 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlanningWakeIndexTest {
+    @Test void cpuSliceCannotSpinOnAnUnreturnedExternalRouteWait() throws Exception {
+        var index=new PedestrianPlanningWakeIndex();var owner=action("invalid-cpu-wait",20);var query=request(3);
+        try(var planner=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(planner);
+                var waits=PedestrianPlanningContinuations.bind(index)) {
+            ScheduledAdvisory<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState> advice=ScheduledAdvisory.sliced(
+                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,new SubjectId("settlement:1")),()->{
+                        PedestrianRoutePlanning.query(GROUND,query.start(),query.target());PedestrianRoutePlanning.await(query);
+                        return java.util.Optional.empty();
+                    });
+            assertThrows(IllegalStateException.class,()->PedestrianPlanningContinuations.advisory(owner,advice).advance());
+            assertEquals(0,planner.pendingCount(),"invalid detached CPU work cannot acquire external work");
+            assertEquals(0,index.waitingCount());
+        }
+    }
+
     @Test void adviceAcknowledgesDataThatCompletedBeforeItsContinuationWasRegistered() throws Exception {
         var index = new PedestrianPlanningWakeIndex(); var owner = action("pre-registration", 20);
         var query = request(3); var calls = new java.util.concurrent.atomic.AtomicInteger();

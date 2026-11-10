@@ -291,7 +291,8 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
                 }
                 @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
                         FrontierWorldState state, ScheduledAction action, io.farfrontier.palemirror.frontier.v3.api.SimInstant at) {
-                    return ResidentMealSelectionAdvice.capture(state, action, at);
+                    return ResidentServiceExitAdvice.capture(state, action, at)
+                            .or(() -> ResidentMealSelectionAdvice.capture(state, action, at));
                 }
                 @Override public boolean held(FrontierWorldState state, ScheduledAction action) {
                     return ResidentActivityProcess.held(state, action);

@@ -75,10 +75,10 @@ public final class FrontierWorldConfigurationFactory {
             }
             @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
                     FrontierWorldState state, ScheduledAction action, SimInstant instant) {
-                return FrontierWorldProcessCatalog.adviceScheduled(registry, state, action, instant).map(advice -> ScheduledAdvisory.owned(advice.executionOwner(), () -> {
-                    var completion = FrontierWorldState.duringUnpublishedTransition(() ->
-                            io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(advice::prepare));
-                    return new ScheduledAdvisory.Completion<FrontierWorldState>() {
+                return FrontierWorldProcessCatalog.adviceScheduled(registry, state, action, instant).map(advice -> ScheduledAdvisory.sliced(advice.executionOwner(), () ->
+                    FrontierWorldState.duringUnpublishedTransition(() ->
+                            io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(advice::advance)).map(completion ->
+                    new ScheduledAdvisory.Completion<FrontierWorldState>() {
                         @Override public String rejectionReason() { return completion.rejectionReason(); }
                         @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState current, SimInstant at) {
                             return FrontierWorldState.duringUnpublishedTransition(() ->
@@ -89,8 +89,8 @@ public final class FrontierWorldConfigurationFactory {
                                         exact -> () -> FrontierWorldState.duringUnpublishedTransition(() ->
                                                 io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(exact))));
                         }
-                    };
-                }));
+                    })));
+
             }
             @Override public boolean held(FrontierWorldState state, ScheduledAction action) {
                 return FrontierWorldRuntimeDefinition.scheduledHeld(state, action);

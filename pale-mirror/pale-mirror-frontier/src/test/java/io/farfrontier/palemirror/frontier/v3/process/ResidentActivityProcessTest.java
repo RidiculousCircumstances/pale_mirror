@@ -43,6 +43,41 @@ class ResidentActivityProcessTest {
         assertTrue(ResidentServiceTurnover.mayPlan(codec.decode(codec.encode(state)), actor, 100));
     }
 
+    @Test void independentServiceExitRevalidatesCurrentOccupancyGeometryAndExecutionBeforeFreshPublication() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:owned-dining-turnover"),421));
+        var home = state.bootstrap().settlements().getFirst(); var actor = home.residents().getFirst().id();
+        var pantry = CommunalDiningPlan.initialFoodStorage(state.bootstrap(),home.id());
+        var station = state.inventory().containers().get(pantry).storage().orElseThrow().endpoint().station();
+        state = state.withActorBody(actor,station.standingBody());
+        assertTrue(ResidentMealOpportunity.foodStockAbsent(state,actor),"the declared consumer is resource-free turnover");
+        assertTrue(ServiceAccessCoordinator.turnoverPoint(state,actor).isPresent());
+        var planner = io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldConfigurationFactory.create(
+                state.bootstrap(),io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState.empty()).scheduledPlanner();
+        var action = ResidentActivityProcess.review(actor,100);
+        var advice = planner.advice(state,action,new SimInstant(100)).orElseThrow();
+        var completion = advice.prepare();var inventory = state.inventory();var body = state.actorLocations().get(actor);
+        var other = state.bootstrap().settlements().getLast().residents().getFirst().id();
+        var fresh = state.withHumanPopulation(state.humanPopulation().accrueHunger(other,101));
+        var publication = completion.revalidate(fresh,new SimInstant(101)).orElseThrow();
+        assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready.class,publication);
+        var started = assertInstanceOf(io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementStarted.class,
+                publication.prepare().get().getFirst().payload());
+        assertEquals(101,started.movement().issuedAtTick());assertEquals(102,started.movement().order().goalRevision());
+        var goal = started.movement().order().legalStations().getFirst();
+        assertTrue(completion.revalidate(fresh.withActorBody(other,goal.standingBody()),new SimInstant(101)).isEmpty(),"a changed actual occupant invalidates the selected vacancy");
+        var blocked = fresh.recordPhysicalDelta(new PhysicalDelta(goal.support().offset(0,1,0),PhysicalDeltaKind.UNKNOWN_SCAR,
+                java.util.Optional.empty(),java.util.Optional.empty(),"test:changed-turnover"));
+        assertTrue(completion.revalidate(blocked,new SimInstant(101)).isEmpty(),"unknown or changed geometry grants no path");
+        var unknownOrigin = fresh.recordPhysicalDelta(new PhysicalDelta(station.support(),PhysicalDeltaKind.UNKNOWN_SCAR,
+                java.util.Optional.empty(),java.util.Optional.empty(),"test:lost-turnover-origin"));
+        assertTrue(completion.revalidate(unknownOrigin,new SimInstant(101)).isEmpty(),"a changed origin is ordinary stale evidence");
+        var moving = ActorMovementProcess.reduceStarted(fresh,actor,started);
+        assertTrue(completion.revalidate(moving,new SimInstant(102)).isEmpty(),"a repeated result cannot replace an admitted movement");
+        assertEquals(body,moving.actorLocations().get(actor));assertSame(inventory,moving.inventory());
+        var codec = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec();
+        assertEquals(started.movement(),codec.decode(codec.encode(moving)).actorMovements().get(actor));
+    }
+
     @Test void foodRefusalSurvivesAnotherResidentsNeedButNotItsOwnOrStockChanges() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(
                 new WorldId("frontier:admission-dependencies"), 421L));

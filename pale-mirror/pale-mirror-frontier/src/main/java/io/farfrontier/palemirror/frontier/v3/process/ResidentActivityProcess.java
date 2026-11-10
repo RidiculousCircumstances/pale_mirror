@@ -399,6 +399,15 @@ public final class ResidentActivityProcess {
                         review(action.subject(), nextReview(state, resident, now, choice, true, false)))));
     }
 
+    static List<ProposedEvent> turnoverStarted(FrontierWorldState state, ScheduledAction action, long now,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovement movement,
+            ResidentActivityChoice choice) {
+        return List.of(new ProposedEvent(action.subject(), new io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementStarted(movement)),
+                new ProposedEvent(action.subject(), new ScheduleEffect.Created(ActorMovementProcess.progress(movement, Math.addExact(now,1L)))),
+                new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(), review(action.subject(),
+                        nextReview(state, state.humanPopulation().resident(action.subject()), now, choice, false, false)))));
+    }
+
     private static ActivityInterruptionPlanner.Assessment interruption(FrontierWorldState state,
             SubjectId residentId, long now, ActivityInterruptionPlanner planner) {
         if (!planner.mayAttempt(state, residentId, now))

@@ -74,6 +74,50 @@ class FrontierV3ScheduledPreparationTest {
         } finally { release.countDown(); }
     }
 
+    @Test @Timeout(10) void unfinishedOwnerSlicesYieldBehindTheOtherAdmittedMemberOfTheirBatch() throws Exception {
+        var home = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,new SubjectId("settlement:cpu-slices"));
+        var order = new java.util.concurrent.CopyOnWriteArrayList<String>(); var step = new AtomicInteger();
+        ScheduledActionPlanner<Integer> planner = (state, action) -> List.of();
+        try(var host = new FrontierV3ScheduledPreparation<>(planner,"frontier:sliced-owner",1)) {
+            var ready = new CountDownLatch(2); host.onReady(ready::countDown);
+            ScheduledAdviceCalculation<Integer> first,other;
+            try(var batch = host.openDispatchTurn()) {
+                first = host.beginAdvice(ScheduledAdvisory.sliced(home,()->{
+                    int turn=step.incrementAndGet(); order.add("first-"+turn);
+                    return turn==1 ? Optional.empty() : Optional.of((state,at)->Optional.of(new ScheduledPreparation.Ready(List::of)));
+                })).orElseThrow();
+                other = host.beginAdvice(ScheduledAdvisory.owned(home,()->{
+                    order.add("other"); return (state,at)->Optional.of(new ScheduledPreparation.Ready(List::of));
+                })).orElseThrow();
+            }
+            assertTrue(ready.await(3,TimeUnit.SECONDS));
+            assertEquals(List.of("first-1","other","first-2"),order);
+            assertTrue(first.ready()); assertTrue(other.ready());
+            assertTrue(first.poll().orElseThrow().revalidate(1,new SimInstant(2)).isPresent());
+            var telemetry=com.google.gson.JsonParser.parseString(host.diagnostic(false)).getAsJsonObject();
+            assertEquals(2,telemetry.get("adviceCompleted").getAsLong());
+            assertEquals(2,telemetry.get("batchedCalculations").getAsLong(),"continuations are not new admitted calculations");
+            assertEquals(2,telemetry.get("ownerBatches").getAsLong());
+            assertEquals(3,telemetry.get("adviceSlices").getAsLong());
+            assertEquals(1,telemetry.get("yieldedAdviceSlices").getAsLong());
+        }
+    }
+
+    @Test @Timeout(10) void cancellingAnUnfinishedCpuCursorTerminatesItsSelfContinuationAndRetainsEpochFence() throws Exception {
+        var home = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,new SubjectId("settlement:cancel-slices"));
+        var entered = new CountDownLatch(1);var calls = new AtomicInteger();
+        var host = new FrontierV3ScheduledPreparation<Integer>((state,action)->List.of(),"frontier:cancel-slices",1);
+        try {
+            var calculation = host.beginAdvice(ScheduledAdvisory.sliced(home,()->{
+                calls.incrementAndGet();entered.countDown();return Optional.empty();
+            })).orElseThrow();
+            assertTrue(entered.await(3,TimeUnit.SECONDS));calculation.cancel();host.close();
+            assertTrue(calls.get()>0);assertThrows(CancellationException.class,calculation::poll);
+            var telemetry=com.google.gson.JsonParser.parseString(host.diagnostic(false)).getAsJsonObject();
+            assertEquals(0,telemetry.get("running").getAsLong());assertEquals(0,telemetry.get("queued").getAsLong());
+        } finally { host.close(); }
+    }
+
     @Test @Timeout(10) void checkedPublicationDoesNotWaitForTheBusyExactWorkerAndRetainsEpochFence() throws Exception {
         var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
         var owner = Thread.currentThread(); var completed = new AtomicReference<Thread>();
