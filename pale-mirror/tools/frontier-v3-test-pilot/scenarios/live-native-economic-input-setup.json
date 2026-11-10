@@ -1,0 +1,184 @@
+{
+  "schema": 1,
+  "id": "live_native_economic_input_setup",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25565,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmeconsetup"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/give @s minecraft:bread 64"
+    },
+    {
+      "type": "command",
+      "command": "/give @s minecraft:wheat 64"
+    },
+    {
+      "type": "command",
+      "command": "/give @s minecraft:coal 16"
+    },
+    {
+      "type": "command",
+      "command": "/give @s minecraft:oak_log 16"
+    },
+    {
+      "type": "command",
+      "command": "/give @s minecraft:iron_ingot 16"
+    },
+    {
+      "type": "command",
+      "command": "/give @s minecraft:iron_pickaxe 2"
+    },
+    {
+      "type": "command",
+      "command": "/give @s minecraft:iron_axe 2"
+    },
+    {
+      "type": "command",
+      "command": "/give @s minecraft:iron_hoe 2"
+    },
+    {
+      "type": "command",
+      "command": "/give @s pale_mirror:bandage 8"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": 3530,
+        "y": 68,
+        "z": 2842
+      },
+      "settleMs": 500
+    }
+  ],
+  "actions": [
+    {
+      "type": "open_container",
+      "position": {
+        "diagnostic": {
+          "view": "container",
+          "id": "container:2-depot",
+          "field": "position"
+        }
+      },
+      "timeoutMs": 10000
+    },
+    {
+      "type": "quick_move_from_inventory",
+      "item": "minecraft:bread",
+      "count": 64,
+      "timeoutMs": 5000
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "container",
+      "id": "container:2-depot",
+      "expect": {
+        "status": "ok",
+        "surface": "ACTIVE",
+        "custody": {
+          "status": "ACQUIRED"
+        },
+        "physicalSocket": {
+          "mismatch": ""
+        }
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "type": "quick_move_from_inventory",
+      "item": "minecraft:wheat",
+      "count": 64,
+      "timeoutMs": 5000
+    },
+    {
+      "type": "quick_move_from_inventory",
+      "item": "minecraft:coal",
+      "count": 16,
+      "timeoutMs": 5000
+    },
+    {
+      "type": "quick_move_from_inventory",
+      "item": "minecraft:oak_log",
+      "count": 16,
+      "timeoutMs": 5000
+    },
+    {
+      "type": "quick_move_from_inventory",
+      "item": "minecraft:iron_ingot",
+      "count": 16,
+      "timeoutMs": 5000
+    },
+    {
+      "type": "quick_move_from_inventory",
+      "item": "minecraft:iron_pickaxe",
+      "count": 1,
+      "timeoutMs": 5000
+    },
+    {
+      "type": "quick_move_from_inventory",
+      "item": "minecraft:iron_pickaxe",
+      "count": 1,
+      "timeoutMs": 5000
+    },
+    {
+      "type": "quick_move_from_inventory",
+      "item": "minecraft:iron_axe",
+      "count": 1,
+      "timeoutMs": 5000
+    },
+    {
+      "type": "quick_move_from_inventory",
+      "item": "minecraft:iron_axe",
+      "count": 1,
+      "timeoutMs": 5000
+    },
+    {
+      "type": "quick_move_from_inventory",
+      "item": "minecraft:iron_hoe",
+      "count": 1,
+      "timeoutMs": 5000
+    },
+    {
+      "type": "quick_move_from_inventory",
+      "item": "minecraft:iron_hoe",
+      "count": 1,
+      "timeoutMs": 5000
+    },
+    {
+      "type": "quick_move_from_inventory",
+      "item": "pale_mirror:bandage",
+      "count": 8,
+      "timeoutMs": 5000
+    },
+    {
+      "type": "close_container"
+    },
+    {
+      "type": "wait",
+      "ms": 4000
+    },
+    {
+      "type": "inspect",
+      "view": "container",
+      "id": "container:2-depot"
+    },
+    {
+      "type": "inspect",
+      "view": "summary",
+      "id": ""
+    }
+  ],
+  "assertions": [],
+  "frames": []
+}
