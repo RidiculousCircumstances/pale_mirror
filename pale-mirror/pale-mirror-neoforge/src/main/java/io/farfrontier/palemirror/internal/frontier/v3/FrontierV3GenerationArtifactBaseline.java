@@ -53,7 +53,11 @@ final class FrontierV3GenerationArtifactBaseline {
     private static boolean neutral(String name) {
         // Native body admission only: carries an existing owner's ephemeral route.
         // No genesis, terrain-generation, rules or codec caller; exact companion only.
-        if (name.equals(PREFIX + "FrontierV3BodyPlacement$Permission.class")) return true;
+        if (List.of("FrontierV3BodyPlacement.class", "FrontierV3BodyPlacement$Permission.class",
+                "FrontierV3ActorBodyController$BirthRequest.class", "FrontierV3SceneExecutor.class",
+                // Verified javap -p -c identical value companions; source offsets only.
+                "FrontierV3BodyPlacement$Rejection.class", "FrontierV3BodyPlacement$Selection.class")
+                .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Personal-use admission uses the existing owner-declared cargo exclusion.
         // No recipe, inventory/claim codec, genesis or work-retirement rule changes.
         if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ActorConsumables.class")
@@ -285,7 +289,7 @@ final class FrontierV3GenerationArtifactBaseline {
                 "FrontierV3BodyObservationSave.class", "FrontierV3SeatContactGameTests.class",
                 "mixin/FrontierV3EntityDepartureMixin.class").stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Exact unchanged companions: javap -p -c is identical to the prior artifact.
-        if (List.of("FrontierV3ActorBodyController$Admission.class", "FrontierV3ActorBodyController$BirthRequest.class",
+        if (List.of("FrontierV3ActorBodyController$Admission.class",
                 "FrontierV3ActorBodyController$JoinedResidence.class", "FrontierV3ActorBodyController$Result.class",
                 "FrontierV3BodyObservation$DepartingContact.class", "FrontierV3BodyObservation$Observation.class",
                 "FrontierV3BodyObservationSave$LoadedPose.class").stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
