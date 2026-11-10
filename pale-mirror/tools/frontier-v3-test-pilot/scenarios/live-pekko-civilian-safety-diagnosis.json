@@ -57,7 +57,7 @@
       "workerId": "resident:2-15",
       "maxDistance": 128,
       "timeoutMs": 40000,
-      "standOff": 2
+      "standOff": 1.25
     },
     {
       "type": "command",
