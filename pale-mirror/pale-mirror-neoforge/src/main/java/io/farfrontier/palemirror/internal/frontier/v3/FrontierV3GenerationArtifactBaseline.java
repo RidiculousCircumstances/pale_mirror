@@ -51,6 +51,17 @@ final class FrontierV3GenerationArtifactBaseline {
     }
 
     private static boolean neutral(String name) {
+        // Post-genesis disposable melee recommendations and registered approach
+        // permission only. No combat reducer, recipe, generation or codec changed.
+        if (List.of("model/GuardCombatCapability.class", "model/combat/CombatCapability.class",
+                "model/combat/MeleeDecisionAdvice.class", "model/combat/MeleeDecisionAdvice$Recommendation.class",
+                "model/combat/MeleeApproach.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
+        if (List.of("FrontierV3PekkoRuntime$Realtime.class", "FrontierV3CombatDecisions.class", "FrontierV3CombatDecisions$Submit.class",
+                "FrontierV3CombatExecutor.class", "FrontierV3CombatExecutor$DecisionEpoch.class",
+                // Unchanged immutable motion carrier; enclosing source offsets moved.
+                "FrontierV3CombatExecutor$ObservedMotion.class", "FrontierV3MeleeGuidance.class")
+                .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Runtime-only positive guard positioning. Initial schedules, guard
         // staffing/equipment, combat reducers and canonical codecs are unchanged.
         if (List.of("process/GuardProgressAdvice.class", "process/GuardProgressAdvice$1.class", "process/GuardProgressAdvice$1$1.class",

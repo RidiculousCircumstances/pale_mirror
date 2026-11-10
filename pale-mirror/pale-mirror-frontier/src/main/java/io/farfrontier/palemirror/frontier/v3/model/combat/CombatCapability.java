@@ -25,4 +25,8 @@ public interface CombatCapability {
     record Fact(SubjectId subject,FrontierPayload payload) {
         public Fact {Objects.requireNonNull(subject);Objects.requireNonNull(payload);}
     }
+    /** Producer declares the encounter computation owner; the host never infers a home from geometry. */
+    io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner executionOwner(FrontierWorldState state,ActorExecutionId execution);
+    /** Retained approach may outlive semantic arrival; grants no new route or body custody. */
+    Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder> approachOrder(FrontierWorldState state,ActorExecutionId execution);
 }

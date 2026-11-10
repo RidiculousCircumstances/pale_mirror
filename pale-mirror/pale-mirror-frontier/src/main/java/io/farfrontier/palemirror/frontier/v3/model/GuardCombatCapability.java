@@ -44,6 +44,13 @@ final class GuardCombatCapability implements CombatCapability {
                 && duty.mission().filter(m->m.stage()==GuardMission.Stage.INTERCEPT).flatMap(GuardMission::response)
                     .filter(target->state.security().response(duty.id()).filter(response->response.contact().target().equals(target)).isPresent()).isPresent();
     }
+    public Optional<MovementOrder> approachOrder(FrontierWorldState state,ActorExecutionId execution){
+        var duty=GuardAuthority.require(state,execution);
+        var response=state.security().response(duty.id());
+        if(duty.phase()!=GuardDuty.Phase.ON_DUTY || !SecurityDispatch.eligible(state,duty) || response.isEmpty())return Optional.empty();
+        return duty.mission().filter(m->m.stage()==GuardMission.Stage.INTERCEPT
+                && m.response().equals(Optional.of(response.orElseThrow().contact().target()))).map(m->duty.missionOrder());
+    }
     public boolean permitsManeuverInterruption(FrontierWorldState state,ActorMovement movement,CombatOrder order){
         var duty=GuardAuthority.require(state,movement.executionId());
         return order.execution().equals(duty.execution()) && duty.phase()==GuardDuty.Phase.ON_DUTY
@@ -75,5 +82,10 @@ final class GuardCombatCapability implements CombatCapability {
         var duty=GuardAuthority.require(state,actor.execution());
         var contact=state.security().contact(duty.home(),target);
         return contact==null?Optional.empty():Optional.of(new Fact(duty.home(),new SecurityEvent.ContactEnded(actor,duty.home(),target,contact.revision())));
+    }
+    public io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner executionOwner(FrontierWorldState state,ActorExecutionId execution){
+        var duty=GuardAuthority.require(state,execution);
+        return new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.COMBAT,duty.home());
     }
 }

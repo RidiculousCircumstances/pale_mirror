@@ -14,19 +14,39 @@ public final class FrontierV3CombatExecutor {
     private static final int MAX_PER_PASS=32;
     private static final Map<ServerLevel,Long> NEXT=new WeakHashMap<>();
     private static final Map<ServerLevel,Integer> CURSOR=new WeakHashMap<>();
+    private record DecisionEpoch(java.lang.ref.WeakReference<Object> runtime,FrontierV3CombatDecisions decisions){}
+    private static final Map<ServerLevel,DecisionEpoch> DECISIONS=new WeakHashMap<>();
+    private static FrontierV3CombatDecisions decisions(ServerLevel level,Object runtime){
+        var prior=DECISIONS.get(level);
+        if(prior!=null && prior.runtime().get()==runtime)return prior.decisions();
+        if(prior!=null)prior.decisions().close();
+        var next=new FrontierV3CombatDecisions();DECISIONS.put(level,new DecisionEpoch(new java.lang.ref.WeakReference<>(runtime),next));
+        NEXT.remove(level);CURSOR.remove(level);return next;
+    }
     /** Disposable sighting pairs; no future input, hidden tracking or recovered motion is invented. */
     static void tick(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,FrontierWorldProjection> runtime){
         FrontierV3CombatManeuvers.tick(level,runtime);
         var state=runtime.decodedState().orElseThrow();
+        var decisions=decisions(level,runtime);
+        decisions.poll(runtime.executionView().orElseThrow().instant().ticks(),level.getGameTime());
         for(var strike:state.combat().pending().values().stream().limit(MAX_PER_PASS).toList())execute(level,runtime,strike);
         if(level.getGameTime()<NEXT.getOrDefault(level,0L))return;
         NEXT.put(level,level.getGameTime()+state.bootstrap().ruleset().melee().sensingInterval());
         var capabilities=CombatComposition.CAPABILITIES;
         var orders=capabilities.orders(state,runtime.executionView().orElseThrow().instant().ticks());
         if(orders.isEmpty()){CURSOR.remove(level);return;}
-        int cursor=Math.floorMod(CURSOR.getOrDefault(level,0),orders.size()),visited=0;
-        for(int i=0;i<orders.size() && visited<MAX_PER_PASS;i++){
-            var nominated=orders.get(cursor);cursor=(cursor+1)%orders.size();CURSOR.put(level,cursor);
+        var available=new HashSet<>(decisions.readyExecutions());
+        var completed=orders.stream().filter(order->available.contains(order.execution())).limit(MAX_PER_PASS).toList();
+        var handled=new HashSet<ActorExecutionId>();
+        // Apply a bounded completion window independently of the rotating capture
+        // window. A large roster must not expire every result before revisiting it.
+        for(int phase=0;phase<2;phase++){
+        var window=phase==0?completed:orders;
+        int cursor=phase==0?0:Math.floorMod(CURSOR.getOrDefault(level,0),orders.size()),visited=0;
+        for(int i=0;i<window.size() && visited<MAX_PER_PASS;i++){
+            var nominated=window.get(cursor);cursor=(cursor+1)%window.size();if(phase==1)CURSOR.put(level,cursor);
+            if(handled.contains(nominated.execution()))continue;
+            try{
             state=runtime.decodedState().orElseThrow();long tick=runtime.executionView().orElseThrow().instant().ticks();
             var order=capabilities.current(state,nominated.execution(),tick).orElse(null);
             if(order==null)continue;
@@ -46,7 +66,7 @@ public final class FrontierV3CombatExecutor {
             }
             var actor=level.getEntity(ActorBodyId.entityId(state.bootstrap().worldId(),order.execution().actorId()));
             if(!(actor instanceof Mob fighter) || !fighter.isAlive())continue;
-            visited++;var actuation=FrontierV3ActorActuation.capture(state,fighter,order.execution(),runtime::decodedState).id();
+            visited++;handled.add(order.execution());var actuation=FrontierV3ActorActuation.capture(state,fighter,order.execution(),runtime::decodedState).id();
             var item=state.inventory().items().get(order.weapon());var stack=fighter.getMainHandItem();
             if(item==null || !FrontierV3ExactItemPresentation.exactMatch(stack,item)){
                 FrontierV3CombatTrace.unavailable(level,order,"WEAPON_WAIT");trace(order,"WEAPON_WAIT",stack);continue;
@@ -73,9 +93,9 @@ public final class FrontierV3CombatExecutor {
             double holdReach=rules.holdReach(profile,wasHolding,order.style());
             boolean tacticalReady=MeleeTactics.readyAt(state.combat(),order,new SurfaceAnchor(new BlockPosition(fighter.getOnPos().getX(),fighter.getOnPos().getY(),fighter.getOnPos().getZ())),tick,rules);
             // A preferred flank is a movement goal, never a veto on real close contact.
-            boolean holding=visible && distance<=holdReach;
+            boolean holding=visible && distance<=holdReach && (distance<=profile.reach() || MeleeApproach.parent(state,order.execution()).isPresent());
             boolean contact=visible && distance<=profile.reach();
-            boolean attackReady=visible && CombatMechanics.unlocked(order.profile(),profile,attack) && MeleeTactics.opportunity(profile,attack,distance,rules);
+            boolean attackReady=visible && CombatMechanics.unlocked(order.profile(),profile,attack) && MeleeApproach.permits(state,order,profile,attack,distance,rules);
             final var primaryTarget=order.target();
             var allowedTargets=capabilities.require(order.execution()).areaTargets(state,order,tick);
             int opponents=1+(int)allowedTargets.stream().filter(t->!t.equals(primaryTarget)).map(t->level.getEntity(t.entity()))
@@ -94,12 +114,19 @@ public final class FrontierV3CombatExecutor {
                 FrontierV3CombatTrace.decision(level,fighter,target,order,attack,"MANEUVER_BUSY",distance,separating,motion.lateral(),motion.x(),motion.z(),canSpend);continue;
             }
             var maneuverFacts=new MeleeManeuvers.Facts(distance,separating,visible && threateningSwing(fighter,target,rules),motion.x(),motion.z());
-            if(Boolean.getBoolean("pale_mirror.frontier_v3.combat_trace")){
-                var harmed=capabilities.require(order.execution()).harmedAt(state,order);
-                if(harmed.isPresent() && tick-harmed.getAsLong()<=rules.maneuvers().harmLifetime())
-                    trace(order,"MANEUVER_WINDOW","tick="+tick+" harm="+harmed.getAsLong()+" facts="+maneuverFacts+" preferred="+MeleeManeuvers.preference(state,order,maneuverFacts,tick,capabilities.require(order.execution())));
+            var capability=capabilities.require(order.execution());
+            var input=new MeleeDecisionAdvice(capability.executionOwner(state,order.execution()),state.combat(),order,actuation,
+                    targetPort(target).identity().incarnation(),profile,attack,maneuverFacts,tick,level.getGameTime(),rules,
+                    capability.harmedAt(state,order),capability.maneuvers(),attackReady);
+            if(phase==1){
+                decisions.capture(input);
+                FrontierV3CombatTrace.decision(level,fighter,target,order,attack,"DECISION_CAPTURE",distance,separating,motion.lateral(),motion.x(),motion.z(),canSpend);continue;
             }
-            var tactic=MeleeDuelPolicy.choose(state,order,maneuverFacts,tick,capabilities.require(order.execution()),attackReady);
+            var recommendation=decisions.recommendation(input);
+            if(recommendation.isEmpty()){
+                FrontierV3CombatTrace.decision(level,fighter,target,order,attack,"DECISION_"+decisions.gate(),distance,separating,motion.lateral(),motion.x(),motion.z(),canSpend);continue;
+            }
+            var tactic=recommendation.orElseThrow().choice();
             if(tactic.action()==MeleeDuelPolicy.Action.WAIT){
                 FrontierV3CombatTrace.decision(level,fighter,target,order,attack,
                         state.combat().pending().containsKey(order.owner())?"PENDING_EFFECT":state.combat().recovering(order.owner(),tick)?"RECOVERY":"MANEUVER_BUSY",
@@ -154,7 +181,10 @@ public final class FrontierV3CombatExecutor {
                         :result instanceof io.farfrontier.palemirror.frontier.v3.api.CommandResult.Rejected rejected?rejected.toString()
                         :contactHandoff?"CONTACT_HANDOFF_"+result.getClass().getSimpleName():result.getClass().getSimpleName());
             trace(order,"PREPARE",result);
+            }finally{if(phase==0)decisions.discard(nominated.execution());}
         }
+        }
+        decisions.flush(runtime::prepareRealtimeBatch);
     }
     private static boolean contactDefence(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,FrontierWorldProjection> runtime,
             FrontierWorldState state,CombatOrder order,long tick){
@@ -227,7 +257,7 @@ public final class FrontierV3CombatExecutor {
             boolean permissionMatches=permission.filter(order->order.permitsStrike(strike.attack()) && order.target().equals(strike.target()) && order.weapon().equals(strike.weapon())).isPresent();
             if(!permissionMatches
                     || !fighter.hasLineOfSight(target)
-                    || !MeleeTactics.opportunity(strike.profile(),strike.attack(),Math.sqrt(target.getBoundingBox().distanceToSqr(fighter.getEyePosition())),state.bootstrap().ruleset().melee())){
+                    || !MeleeApproach.permits(state,permission.orElseThrow(),strike.profile(),strike.attack(),Math.sqrt(target.getBoundingBox().distanceToSqr(fighter.getEyePosition())),state.bootstrap().ruleset().melee())){
                 FrontierV3CombatTrace.strike(level,fighter,target,strike,"CANCELLED",
                         !permissionMatches?"PERMISSION":!fighter.hasLineOfSight(target)?"LOS":"OUTSIDE_APPROACH_ALLOWANCE");
                 FrontierV3CombatPresentation.cancel(level,fighter,strike);

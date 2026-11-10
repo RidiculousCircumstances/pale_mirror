@@ -35,6 +35,11 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 + ",\"ownerActors\":" + workers.actors()
                 + ",\"ownerBatches\":" + workers.batches()
                 + ",\"batchedCalculations\":" + workers.batchedCalculations()
+                + ",\"realtimeBatches\":" + workers.realtimeBatches()
+                + ",\"realtimeCalculations\":" + workers.realtimeCalculations()
+                + ",\"realtimeSlices\":" + workers.realtimeSlices()
+                + ",\"realtimeOutstanding\":" + workers.realtimeOutstanding()
+                + ",\"combatPlanningOutstanding\":" + workers.combatPlanningOutstanding()
                 + ",\"hiveScoutRouteProcessTotals\":" + new com.google.gson.Gson().toJson(
                     io.farfrontier.palemirror.frontier.v3.model.HiveGroundNavigation.scoutRouteStatistics())
                 + ",\"adviceWorkers\":" + workers.workers()
@@ -65,6 +70,19 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
         var accepted = workers.auxiliary(task);
         if (accepted.isEmpty()) trace.mark("QUEUE_BUSY");
         return accepted.map(valueTask -> (java.util.concurrent.Future<T>) valueTask);
+    }
+    <T> Optional<CompletableFuture<List<T>>> prepareRealtimeBatch(ScheduledExecutionOwner owner,List<? extends Supplier<T>> values) {
+        requireOpen();
+        var trace = FrontierV3DelayTrace.task("REALTIME",traceWorld,owner); trace.mark("QUEUED");
+        var inputs = values.stream().<Supplier<T>>map(value -> () -> trace.call(() -> {
+            trace.mark("RUNNING");
+            try { var result = value.get(); trace.mark("COMPUTED"); return result; }
+            catch (RuntimeException | Error failure) { trace.mark("FAILED"); throw failure; }
+        })).toList();
+        var result = workers.realtime(owner,inputs);
+        if(result.isEmpty())trace.mark("QUEUE_BUSY");
+        else result.orElseThrow().whenComplete((done,failure) -> trace.mark(failure==null?"READY":"FAILED"));
+        return result;
     }
     @Override public ScheduledCalculation begin(S state, ScheduledAction action, SimInstant instant) {
         var preparation = delegate.preparation(state, action, instant);

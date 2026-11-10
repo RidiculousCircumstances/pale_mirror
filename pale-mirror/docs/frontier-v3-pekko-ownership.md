@@ -537,7 +537,7 @@ positive queries evict the small shared memo. Counters never affect policy.
 ### Positive guard positioning
 
 A stationary, equipped MELEE guard with an allocated current threat prepares its
-next tactical contact on its declared settlement actor's RESPONSIVE service.
+next tactical contact on its registered capability's COMBAT owner and RESPONSIVE service.
 The synchronous patrol and the advisory producer share the branch predicate.
 Current security eligibility, no movement and no unsettled maneuver/equipment/
 combat effect are required; other guard continuations retain their existing
@@ -559,3 +559,58 @@ crossbows, moving/equipping guards, negative decisions and the retained global
 exact predecessor remain migration work. The tactical search/cold geometry
 initializer is still a bounded one-shot calculation, not a cooperative CPU
 continuation. Native response and scale acceptance are separate gates.
+
+### Independent HOT melee decisions
+
+`CombatCapability.executionOwner` declares COMBAT from the guard's retained
+defence settlement, separately from SETTLEMENT. The same runtime ActorSystem
+admits a real-time actor per declared combat owner on a dedicated one-thread
+Pekko dispatcher. Positive guard position preparation uses a separate one-thread
+combat-planning dispatcher, with two global admissions and at most one per declared
+COMBAT owner. It cannot hold the short real-time handler while constructing cold
+geometry, and economic/exact handlers cannot consume its threads or tokens.
+Both facilities belong to the same ActorSystem. These are computation owners; canonical
+combat mechanics remain in the existing world/WAL owner, and Minecraft still
+owns physical contact.
+
+Native sensing captures immutable body/execution and target-incarnation IDs,
+current permission, weapon, dated threat and observed motion. It groups at most
+32 combatants into a batch. A handler evaluates at most8 local duel choices then
+yields through Pekko. At most workers+1 encounter batches can be unfinished,
+at most one per owner. This is a new finite facility budget; previous economic/
+critical admission, physical population/effect caps and gameplay clocks remain
+unchanged. Cancellation retains a running slot until its handler returns. Epoch
+shutdown cancels old results. Actors capture no Minecraft objects and never
+block for physics or submit effects.
+
+The server polls recommendations without waiting. Completed actors have their
+own at-most32 application window, independent of the rotating at-most32 capture
+window; a roster larger than one batch cannot expire all results before their
+actors are revisited. The disposable inbox retains no observation backlog behind
+an admitted batch; refusal leaves the next real sensing pass free to capture
+current inputs. Unconsumed results have an explicit160-entry ceiling derived
+from the maximum admitted region batches. Results expire after two existing
+sensing intervals on both logical and physical clocks: waiting simulation time
+cannot keep an old observation alive. Current body/execution, target incarnation, permission, weapon,
+harm, own pending/recovery/readiness/maneuver/exchange and encounter inputs are
+rechecked. Range-category comparison tolerates continuous movement without
+granting contact: native reach/LOS and canonical admission still validate each
+actual action. Results are no reservation, admitted maneuver, strike or receipt.
+Competing canonical admissions remain sequential. JFR REALTIME tasks retain
+the COMBAT address; diagnostics expose batch, participant, slice and outstanding
+counts.
+
+The traced empty-lunge defect is corrected at preparation and deferred native
+admission: extra approach allowance requires the exact registered navigation
+parent used by guidance. A patrol bookmark is insufficient. A retained intercept
+may supply the parent after semantic arrival, as it already does during a
+pending strike. Outside contact, absent approach cannot produce a holding stance.
+Real contact still needs no new route; damage reach is unchanged.
+
+This cut migrates native MELEE duel arbitration and the existing positive guard
+position preparation to independent combat facilities. One-shot cold geometry,
+negative/exact guard paths, maneuver destination admission,
+crossbow arbitration, general work/hive lifecycle and legacy global exact barriers
+remain separate migration work. Whole-simulation latency and population capacity
+require their own evidence. Deployment and native trace receipts below document
+the actual response for this cut.

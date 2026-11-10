@@ -52,11 +52,28 @@ class GuardProgressAdviceTest {
     private static ScheduledAdvisory<FrontierWorldState> advice(Fixture f) {
         var planner=FrontierWorldRuntimeDefinition.configuration(f.state().bootstrap()).scheduledPlanner();
         var value=planner.advice(f.state(),f.action(),new SimInstant(21003)).orElseThrow();
-        assertEquals(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,f.duty().home()),value.executionOwner());
+        assertEquals(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,f.duty().home()),value.executionOwner());
         assertEquals(ScheduledAdviceService.RESPONSIVE,value.executionService());return value;
     }
     private static GuardMissionSelected selected(List<ProposedEvent> events) {
         return events.stream().map(ProposedEvent::payload).filter(GuardMissionSelected.class::isInstance).map(GuardMissionSelected.class::cast).findFirst().orElseThrow();
+    }
+    @Test void outsideReachRequiresAnOwnedInterceptWhileRealContactNeverRequiresANewRoute(){
+        var f=fixture(false);var state=f.state();
+        var order=CombatComposition.CAPABILITIES.current(state,f.duty().execution(),21003).orElseThrow();
+        var weapon=state.combat().armaments().get(order.owner()).profile();var rules=state.bootstrap().ruleset().melee();
+        assertTrue(state.actorMovements().isEmpty());assertTrue(MeleeApproach.parent(state,order.execution()).isEmpty(),"a patrol bookmark cannot become a combat approach");
+        assertTrue(MeleeTactics.opportunity(weapon,MeleeAttack.LUNGE,3.49,rules));
+        assertFalse(MeleeApproach.permits(state,order,weapon,MeleeAttack.LUNGE,3.49,rules));
+        assertTrue(MeleeApproach.permits(state,order,weapon,MeleeAttack.QUICK,2.8,rules));
+        var events=advice(f).prepare().revalidate(state,new SimInstant(21004)).orElseThrow().prepare().get();
+        var following=new ModelEventDriver().apply(state,events,21004);
+        var fresh=CombatComposition.CAPABILITIES.current(following,f.duty().execution(),21004).orElseThrow();
+        assertTrue(MeleeApproach.parent(following,fresh.execution()).isPresent(),"the retained intercept remains a legal parent after semantic arrival");
+        assertTrue(MeleeApproach.permits(following,fresh,weapon,MeleeAttack.LUNGE,3.49,rules));
+        assertFalse(MeleeApproach.permits(following,fresh,weapon,MeleeAttack.LUNGE,8,rules),"an owned route does not extend technique or damage reach");
+        assertEquals(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,f.duty().home()),
+                CombatComposition.CAPABILITIES.require(fresh.execution()).executionOwner(following,fresh.execution()));
     }
     @Test void unrelatedResidentMotionDoesNotDiscardThePositionAndFreshReductionCannotReuseTheOldAppointment() {
         var f=fixture(false);var completed=advice(f).prepare();

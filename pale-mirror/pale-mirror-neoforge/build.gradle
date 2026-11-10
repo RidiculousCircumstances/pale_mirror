@@ -171,16 +171,15 @@ sourceSets {
     }
 }
 
+def pekkoRuntimeCoordinates = ['org.apache.pekko:pekko-actor-typed_2.13:2.0.0',
+        'org.apache.pekko:pekko-actor_2.13:2.0.0', 'org.apache.pekko:pekko-slf4j_2.13:2.0.0',
+        'org.scala-lang:scala-library:2.13.18', 'com.typesafe:config:1.4.9']
 dependencies {
     implementation project(':pale-mirror-api')
     implementation project(':pale-mirror-domain')
     implementation project(':pale-mirror-frontier')
     // Production actor runtime; Minecraft supplies the SLF4J API/backend.
-    ['org.apache.pekko:pekko-actor-typed_2.13:2.0.0',
-     'org.apache.pekko:pekko-actor_2.13:2.0.0',
-     'org.apache.pekko:pekko-slf4j_2.13:2.0.0',
-     'org.scala-lang:scala-library:2.13.18',
-     'com.typesafe:config:1.4.9'].each { coordinate ->
+    pekkoRuntimeCoordinates.each { coordinate ->
         jarJar(implementation(coordinate)) {
             transitive = false
             version { strictly coordinate.split(':')[2] }
@@ -453,6 +452,17 @@ neoForge {
         }
         pale_mirror_scene_test {
             sourceSet sourceSets.frontierV3SceneTemplate
+        }
+    }
+}
+
+// Created when neoForge.version enables the <=1.21.8 development runtime.
+// Ordinary implementation libraries otherwise remain invisible to its module layer.
+dependencies {
+    pekkoRuntimeCoordinates.each { coordinate ->
+        additionalRuntimeClasspath(coordinate) {
+            transitive = false
+            version { strictly coordinate.split(':')[2] }
         }
     }
 }

@@ -17,8 +17,9 @@ import java.util.concurrent.atomic.*;
 /** One runtime epoch. Pekko owns mailboxes and execution; admitted work is
  * bounded before tell. No worker writes canonical state or accesses Minecraft. */
 final class FrontierV3PekkoRuntime implements AutoCloseable {
-    private sealed interface Address permits Owner, Critical, Auxiliary { }
+    private sealed interface Address permits Owner, Critical, Auxiliary, Realtime { }
     private record Owner(ScheduledExecutionOwner declaration) implements Address { }
+    private record Realtime(ScheduledExecutionOwner declaration) implements Address { }
     private record Critical() implements Address { }
     private record Auxiliary() implements Address { }
     private record Dispatch(Address address, List<Work> work) {
@@ -35,6 +36,10 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private final Set<Work> accepted = new HashSet<>();
     private final Map<ScheduledExecutionOwner, Integer> ownerOutstanding = new HashMap<>();
     private final Set<ScheduledExecutionOwner> responsiveOwners = new HashSet<>();
+    private final Set<ScheduledExecutionOwner> realtimeOwners = new HashSet<>();
+    private final Set<ScheduledExecutionOwner> combatPlanningOwners = new HashSet<>();
+    static final int MAX_WORKERS = 4, REALTIME_BATCH_SIZE = 32, REALTIME_SLICE_SIZE = 8;
+    private final AtomicLong realtimeBatches = new AtomicLong(), realtimeCalculations = new AtomicLong(), realtimeSlices = new AtomicLong();
     private final AtomicInteger running = new AtomicInteger(), actors = new AtomicInteger();
     private int commonOutstanding, adviceOutstanding, criticalOutstanding;
     private boolean closed;
@@ -43,7 +48,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         this(workers, FrontierV3PekkoRuntime.class.getClassLoader());
     }
     FrontierV3PekkoRuntime(int workers, ClassLoader loader) {
-        if (workers < 1 || workers > 4) throw new IllegalArgumentException("preparation workers must be 1..4");
+        if (workers < 1 || workers > MAX_WORKERS) throw new IllegalArgumentException("preparation workers must be 1..4");
         this.workers = workers;
         Objects.requireNonNull(loader);
         // NeoForge puts libraries in PLUGIN and mod classes in TRANSFORMER.
@@ -72,6 +77,18 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                   thread-pool-executor.fixed-pool-size = 1
                   throughput = 1
                 }
+                pm-realtime-dispatcher {
+                  type = Dispatcher
+                  executor = "thread-pool-executor"
+                  thread-pool-executor.fixed-pool-size = 1
+                  throughput = 1
+                }
+                pm-combat-planning-dispatcher {
+                  type = Dispatcher
+                  executor = "thread-pool-executor"
+                  thread-pool-executor.fixed-pool-size = 1
+                  throughput = 1
+                }
                 pm-work-mailbox {
                   mailbox-type = "org.apache.pekko.dispatch.NonBlockingBoundedMailbox"
                   mailbox-capacity = 16
@@ -90,8 +107,10 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                         return Behaviors.same();
                     }
                     Props props = MailboxSelector.fromConfig("pm-work-mailbox").withNext(
-                            DispatcherSelector.fromConfig(dispatch.address() instanceof Critical
-                                    ? "pm-critical-dispatcher" : "pm-owner-dispatcher"));
+                            DispatcherSelector.fromConfig(dispatch.address() instanceof Realtime ? "pm-realtime-dispatcher"
+                                    : dispatch.address() instanceof Owner owner && owner.declaration().kind()==ScheduledExecutionOwner.Kind.COMBAT
+                                        ? "pm-combat-planning-dispatcher"
+                                    : dispatch.address() instanceof Critical ? "pm-critical-dispatcher" : "pm-owner-dispatcher"));
                     ref = context.spawn(Behaviors.<Dispatch>setup(ownerContext -> Behaviors.<Dispatch>receiveMessage(batch -> {
                         if (batch.address() instanceof Owner) {
                             batches.incrementAndGet(); batchedCalculations.addAndGet(batch.work().stream().filter(work -> !work.started).count());
@@ -123,17 +142,22 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
 
     synchronized boolean adviceAvailable() { return !closed && adviceOutstanding < workers + 1 && commonOutstanding < workers + 1; }
     synchronized boolean adviceAvailable(ScheduledExecutionOwner owner) {
+        if(Objects.requireNonNull(owner).kind()==ScheduledExecutionOwner.Kind.COMBAT)
+            return !closed && combatPlanningOwners.size()<2 && !combatPlanningOwners.contains(owner);
         return adviceAvailable() && ownerOutstanding.getOrDefault(Objects.requireNonNull(owner), 0) < 2;
     }
-    synchronized boolean anyAdviceAvailable() { return adviceAvailable() || !closed && criticalOutstanding < 2; }
+    synchronized boolean anyAdviceAvailable() { return adviceAvailable() || !closed && (criticalOutstanding < 2 || combatPlanningOwners.size()<2); }
     synchronized boolean adviceAvailable(ScheduledExecutionOwner owner, ScheduledAdviceService service) {
         Objects.requireNonNull(owner); Objects.requireNonNull(service);
+        if(owner.kind()==ScheduledExecutionOwner.Kind.COMBAT)
+            return !closed && combatPlanningOwners.size()<2 && !combatPlanningOwners.contains(owner);
         return switch (service) {
             case ORDINARY -> adviceAvailable(owner);
             case RESPONSIVE -> !closed && criticalOutstanding < 2 && !responsiveOwners.contains(owner);
         };
     }
     private void admitAdvice(ScheduledExecutionOwner owner, ScheduledAdviceService service) {
+        if(owner.kind()==ScheduledExecutionOwner.Kind.COMBAT){combatPlanningOwners.add(owner);return;}
         switch (service) {
             case ORDINARY -> { adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum); }
             case RESPONSIVE -> { criticalOutstanding++; responsiveOwners.add(owner); }
@@ -145,6 +169,35 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     int workers() { return workers; }
     long batches() { return batches.get(); }
     long batchedCalculations() { return batchedCalculations.get(); }
+    long realtimeBatches() { return realtimeBatches.get(); }
+    long realtimeCalculations() { return realtimeCalculations.get(); }
+    long realtimeSlices() { return realtimeSlices.get(); }
+    synchronized int realtimeOutstanding() { return realtimeOwners.size(); }
+    synchronized int combatPlanningOutstanding() { return combatPlanningOwners.size(); }
+    /** Separate bounded facility for short, immutable, producer-declared real-time batches.
+     * It cannot borrow economic/legacy slots or execute behind their long handlers.
+     * A cancelled running slice keeps its owner's slot until it actually returns. */
+    synchronized <T> Optional<CompletableFuture<List<T>>> realtime(ScheduledExecutionOwner owner,
+            List<? extends java.util.function.Supplier<T>> calculations) {
+        Objects.requireNonNull(owner);
+        var inputs = List.copyOf(calculations);
+        if (inputs.isEmpty() || inputs.size() > REALTIME_BATCH_SIZE) throw new IllegalArgumentException("real-time batch must contain 1..32 calculations");
+        if (closed || realtimeOwners.size() >= workers + 1 || realtimeOwners.contains(owner)) return Optional.empty();
+        realtimeOwners.add(owner);
+        var result = new CompletableFuture<List<T>>();
+        var values = new ArrayList<T>(inputs.size());
+        realtimeBatches.incrementAndGet();
+        send(new Realtime(owner), result, () -> {
+            realtimeSlices.incrementAndGet();
+            int end = Math.min(inputs.size(), values.size() + REALTIME_SLICE_SIZE);
+            while (!result.isDone() && values.size() < end) {
+                values.add(Objects.requireNonNull(inputs.get(values.size()).get()));
+                realtimeCalculations.incrementAndGet();
+            }
+            if (!result.isDone() && values.size() == inputs.size()) result.complete(List.copyOf(values));
+        });
+        return Optional.of(result);
+    }
     synchronized ScheduledDispatchTurn openDispatchTurn() {
         if (closed) throw new RejectedExecutionException("preparation runtime is stopped");
         if (dispatchOpen) throw new IllegalStateException("preparation dispatch turn already open");
@@ -239,7 +292,11 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
             if (!released.compareAndSet(false, true)) return;
             synchronized (FrontierV3PekkoRuntime.this) {
                 accepted.remove(this);
-                if (address instanceof Owner owner && service == ScheduledAdviceService.RESPONSIVE) {
+                if (address instanceof Realtime owner) {
+                    realtimeOwners.remove(owner.declaration());
+                } else if (address instanceof Owner owner && owner.declaration().kind()==ScheduledExecutionOwner.Kind.COMBAT) {
+                    combatPlanningOwners.remove(owner.declaration());
+                } else if (address instanceof Owner owner && service == ScheduledAdviceService.RESPONSIVE) {
                     criticalOutstanding--; responsiveOwners.remove(owner.declaration());
                 } else if (address instanceof Critical) criticalOutstanding--;
                 else {

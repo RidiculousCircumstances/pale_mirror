@@ -16,11 +16,8 @@ final class FrontierV3MeleeGuidance {
         if(deadline.isEmpty()){trace(level,fighter,target,strike,"EXPIRED");return;}
         var move=state.actorMovements().get(strike.attacker().execution().actorId());
         var execution=strike.attacker().execution();
-        if(move!=null && (move.coldTravel().isPresent() || !move.executionId().equals(execution)
-                || !CombatComposition.CAPABILITIES.require(execution).permitsApproach(state,move))){trace(level,fighter,target,strike,"FOREIGN_APPROACH");return;}
-        var parent=move!=null?Optional.of(move.order()):ActorExecutionComposition.CAPABILITIES
-                .require(execution.activityKind()).navigationOrder(state,execution);
-        if(parent.isEmpty()){trace(level,fighter,target,strike,"NO_PARENT");return;}
+        var parent=MeleeApproach.parent(state,execution);
+        if(parent.isEmpty()){trace(level,fighter,target,strike,move==null?"NO_PARENT":"FOREIGN_APPROACH");return;}
         var order=parent.orElseThrow();
         var actuation=FrontierV3ActorActuation.capture(state,fighter,execution,runtime::decodedState);
         var prior=FrontierV3LocalGoalCorrection.current(fighter,actuation,order);

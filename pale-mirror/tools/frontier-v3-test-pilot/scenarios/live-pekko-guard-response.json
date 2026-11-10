@@ -7,7 +7,7 @@
     "viewDistance": 6
   },
   "pilot": {
-    "username": "PMTestPilot"
+    "username": "pmcombatowner1"
   },
   "setup": [
     {
@@ -102,6 +102,20 @@
       "timeoutMs": 15000
     },
     {
+      "type": "wait_until_diagnostic",
+      "view": "settlement_security",
+      "id": "settlement:2",
+      "expect": {
+        "status": "ok",
+        "security": {
+          "contactCount": 0,
+          "respondingGuards": 0
+        }
+      },
+      "timeoutMs": 5000,
+      "causalMilestone": "no_guard_response_before_this_players_first_attack"
+    },
+    {
       "type": "attack_nearest_entity",
       "entityType": "minecraft:villager",
       "nameContains": {
@@ -163,7 +177,7 @@
   ],
   "assertions": [
     {
-      "after": 7,
+      "after": 8,
       "view": "settlement_security",
       "id": "settlement:2",
       "expect": {
@@ -179,6 +193,11 @@
     {
       "after": 2,
       "name": "declared-guard-before-player-hit",
+      "presentation": "clean"
+    },
+    {
+      "after": 4,
+      "name": "guard-retaliation-after-player-hit",
       "presentation": "clean"
     }
   ]

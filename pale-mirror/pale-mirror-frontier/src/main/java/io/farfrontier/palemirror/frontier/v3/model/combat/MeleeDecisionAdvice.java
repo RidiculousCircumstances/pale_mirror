@@ -1,0 +1,74 @@
+package io.farfrontier.palemirror.frontier.v3.model.combat;
+
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId;
+import java.util.*;
+
+/** Disposable recommendation, never an admitted action or physical effect.
+ * Captures no world adapter. Current mechanics, permission and native geometry
+ * still admit the action; unrelated economic publications cannot invalidate it. */
+public record MeleeDecisionAdvice(ScheduledExecutionOwner owner,CombatState combat,CombatOrder order,
+        ActorActuationId observer,long targetIncarnation,WeaponProfile weapon,MeleeAttack attack,
+        MeleeManeuvers.Facts facts,long tick,long serverTick,MeleeRules rules,OptionalLong harmedAt,
+        Set<MeleeManeuver.Kind> allowed,boolean attackReady) {
+    public MeleeDecisionAdvice {
+        Objects.requireNonNull(owner);Objects.requireNonNull(combat);Objects.requireNonNull(order);Objects.requireNonNull(observer);
+        Objects.requireNonNull(weapon);Objects.requireNonNull(attack);Objects.requireNonNull(facts);Objects.requireNonNull(rules);Objects.requireNonNull(harmedAt);
+        allowed=Set.copyOf(allowed);
+        if(tick<0 || serverTick<0 || targetIncarnation<1 || !order.current(tick) || !observer.execution().equals(order.execution()))throw new IllegalArgumentException("foreign or expired combat observation");
+    }
+    public Recommendation calculate(){
+        return new Recommendation(this,MeleeDuelPolicy.choose(combat,order,facts,tick,rules,harmedAt,allowed,attackReady));
+    }
+    public record Recommendation(MeleeDecisionAdvice input,MeleeDuelPolicy.Choice choice) {
+        public Recommendation {Objects.requireNonNull(input);Objects.requireNonNull(choice);}
+        public boolean currentFor(MeleeDecisionAdvice now){return input.compatible(now);}
+    }
+    private boolean compatible(MeleeDecisionAdvice now){
+        if(!owner.equals(now.owner) || !observer.equals(now.observer) || targetIncarnation!=now.targetIncarnation
+                || expired(now.tick,now.serverTick) || !order.current(now.tick)
+                || !weapon.equals(now.weapon) || attack!=now.attack || !rules.equals(now.rules)
+                || !harmedAt.equals(now.harmedAt) || !allowed.equals(now.allowed) || attackReady!=now.attackReady
+                || !samePermission(order,now.order))return false;
+        var id=order.owner();var fresh=now.combat;
+        if(!Objects.equals(combat.pending().get(id),fresh.pending().get(id))
+                || !Objects.equals(combat.nextAttack().get(id),fresh.nextAttack().get(id))
+                || !Objects.equals(combat.armaments().get(id),fresh.armaments().get(id))
+                || !Objects.equals(combat.maneuvers().get(id),fresh.maneuvers().get(id))
+                || !Objects.equals(combat.readiness().get(id),fresh.readiness().get(id))
+                || !Objects.equals(combat.exchanges().get(id),fresh.exchanges().get(id))
+                || !Objects.equals(combat.followups().get(id),fresh.followups().get(id))
+                || !Objects.equals(combat.engagements().get(CombatEngagement.Key.of(order)),fresh.engagements().get(CombatEngagement.Key.of(now.order))))return false;
+        // A newer observation may renew its timestamp, but may not erase a new threat.
+        var before=combat.stances().get(id);var after=fresh.stances().get(id);
+        if((before==null)!=(after==null) || before!=null && (!before.threat().equals(after.threat())
+                || !before.observer().equals(after.observer()) || before.attackReady()!=after.attackReady() || before.holding()!=after.holding()
+                || before.current(order,tick,rules)!=after.current(now.order,now.tick,rules)
+                || before.threat().reacts(order.profile(),tick)!=after.threat().reacts(now.order.profile(),now.tick)
+                || before.threat().counter(tick,rules)!=after.threat().counter(now.tick,rules)))return false;
+        if(combat.recovering(id,tick)!=fresh.recovering(id,now.tick)
+                || CombatFormation.pressureNeeded(combat,order,tick,rules)!=CombatFormation.pressureNeeded(fresh,now.order,now.tick,rules))return false;
+        var maneuver=combat.maneuvers().get(id);
+        if(maneuver!=null && maneuver.busy(tick,rules.maneuvers())!=maneuver.busy(now.tick,rules.maneuvers()))return false;
+        if(facts.threateningSwing()!=now.facts.threateningSwing()
+                || (facts.separatingSpeed()>=rules.maneuvers().retreatSpeedMicros()/1_000_000.0)
+                    !=(now.facts.separatingSpeed()>=rules.maneuvers().retreatSpeedMicros()/1_000_000.0))return false;
+        // Continuous movement within the same tactical ranges does not require
+        // exact floating-point equality (which would starve a moving opponent).
+        for(double boundary: new double[]{weapon.reach(),rules.maneuvers().duel().maximumGapMicros()/1_000_000.0,
+                rules.maneuvers().hurtGapMicros()/1_000_000.0,rules.maneuvers().crowdedGapMicros()/1_000_000.0,
+                rules.maneuvers().minimumBurstGapMicros()/1_000_000.0,rules.maneuvers().maximumBurstGapMicros()/1_000_000.0,
+                rules.maneuvers().distantGapMicros()/1_000_000.0})
+            if(Double.compare(facts.distance(),boundary)!=Double.compare(now.facts.distance(),boundary))return false;
+        return true;
+    }
+    public boolean expired(long logicalTick,long physicalTick){
+        return logicalTick<tick || logicalTick-tick>2L*rules.sensingInterval()
+                || physicalTick<serverTick || physicalTick-serverTick>2L*rules.sensingInterval();
+    }
+    private static boolean samePermission(CombatOrder a,CombatOrder b){
+        return a.execution().equals(b.execution()) && a.revision()==b.revision() && a.weapon().equals(b.weapon())
+                && a.party().equals(b.party()) && a.engagement().equals(b.engagement()) && a.navigation().equals(b.navigation())
+                && a.style().equals(b.style()) && a.profile().equals(b.profile()) && a.use().equals(b.use());
+    }
+}

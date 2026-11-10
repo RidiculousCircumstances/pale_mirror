@@ -28,7 +28,7 @@ final class GuardProgressAdvice {
                 var duty=patrol.orElseThrow();var request=GuardPatrolProcess.tacticalOrder(snapshot,duty,at.ticks());
                 if(request.isEmpty())return Optional.empty();
                 FrontierWorldStateSupport.settlement(snapshot.bootstrap(),duty.home());
-                var owner=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,duty.home());
+                var owner=CombatComposition.CAPABILITIES.require(duty.execution()).executionOwner(snapshot,duty.execution());
                 return Optional.of(ScheduledAdvisory.owned(owner,ScheduledAdviceService.RESPONSIVE,()-> {
                     var order=request.orElseThrow();
                     var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(snapshot,duty.home(),List.of()).forActor(snapshot,duty.execution().actorId());

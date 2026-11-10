@@ -8,6 +8,23 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void combatComputationReviewCannotAuthorizeDamageReducersOrAnUnknownActorCompanion() throws Exception {
+        var empty=jar("combat-computation-empty.jar",Map.of());
+        for(var owner:List.of("model/GuardCombatCapability", "model/combat/CombatCapability", "model/combat/MeleeDecisionAdvice",
+                "model/combat/MeleeDecisionAdvice$Recommendation", "model/combat/MeleeApproach")) {
+            var entry="io/farfrontier/palemirror/frontier/v3/"+owner+".class";
+            assertEquals(List.of(entry),FrontierV3GenerationArtifactBaseline.resolve(jar("combat-reviewed.jar",Map.of(entry,"reviewed")),empty.toString()).changedEntries());
+            assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("combat-unreviewed.jar",Map.of(entry.replace(".class","$Damage.class"),"foreign")),empty.toString()));
+        }
+        for(var entry:List.of(ROOT+"FrontierV3PekkoRuntime$Realtime.class",ROOT+"FrontierV3CombatDecisions.class",ROOT+"FrontierV3CombatExecutor$DecisionEpoch.class")) {
+            assertEquals(List.of(entry),FrontierV3GenerationArtifactBaseline.resolve(jar("combat-actor-reviewed.jar",Map.of(entry,"reviewed")),empty.toString()).changedEntries());
+            assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("combat-actor-foreign.jar",Map.of(entry.replace(".class","$Effect.class"),"foreign")),empty.toString()));
+        }
+        assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                jar("combat-foreign-reducer.jar",Map.of("io/farfrontier/palemirror/frontier/v3/model/combat/CombatTransitions.class","foreign")),empty.toString()));
+    }
     @Test void tacticalPreparationDoesNotAuthorizeCombatEffectsOrUnknownGuardCompanions() throws Exception {
         var empty=jar("guard-preparation-empty.jar",Map.of());
         for(var owner:List.of("process/GuardProgressAdvice", "process/GuardProgressAdvice$1", "process/GuardProgressAdvice$1$1",

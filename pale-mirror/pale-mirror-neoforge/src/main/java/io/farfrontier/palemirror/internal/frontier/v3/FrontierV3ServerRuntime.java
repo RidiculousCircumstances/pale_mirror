@@ -192,6 +192,13 @@ final class FrontierV3ServerRuntime<S, P extends FrontierProjection> {
     <T> Optional<java.util.concurrent.Future<T>> prepareReadOnly(java.util.function.Supplier<T> calculation) {
         return preparations.prepareValue(calculation);
     }
+    /** Immutable recommendations only. The owning adapter revalidates before submitting effects. */
+    <T> Optional<java.util.concurrent.CompletableFuture<java.util.List<T>>> prepareRealtimeBatch(
+            io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner owner,
+            java.util.List<? extends java.util.function.Supplier<T>> calculations) {
+        if(status.kind()!=FrontierV3RuntimeStatus.Kind.ACTIVE)return Optional.empty();
+        return preparations.prepareRealtimeBatch(owner,calculations);
+    }
 
     Optional<io.farfrontier.palemirror.frontier.v3.api.CommandAdmissionCapacity> commandAdmissionCapacity() {
         if (status.kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return Optional.empty();

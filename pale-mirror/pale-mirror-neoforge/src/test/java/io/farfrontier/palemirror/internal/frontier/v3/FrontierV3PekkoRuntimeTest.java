@@ -10,6 +10,96 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(10)
 class FrontierV3PekkoRuntimeTest {
+    @Test void realtimeBatchProgressesWhileEconomicAndLegacyThreadsAreBothBlocked() throws Exception {
+        var entered=new CountDownLatch(3);var release=new CountDownLatch(1);
+        try(var runtime=new FrontierV3PekkoRuntime(1)){
+            runtime.advice(owner("economy"),new FutureTask<>(()->{entered.countDown();release.await();return 0;})).orElseThrow();
+            assertTrue(runtime.critical(new FutureTask<>(()->{entered.countDown();release.await();return 0;})));
+            var combat=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,owner("economy").subject());
+            runtime.advice(combat,ScheduledAdviceService.RESPONSIVE,new FutureTask<>(()->{
+                assertTrue(Thread.currentThread().getName().contains("pm-combat-planning-dispatcher"));entered.countDown();release.await();return 0;
+            })).orElseThrow();
+            assertTrue(entered.await(3,TimeUnit.SECONDS));
+            var batch=runtime.realtime(combat,java.util.List.<java.util.function.Supplier<String>>of(()->Thread.currentThread().getName())).orElseThrow();
+            assertTrue(batch.get(3,TimeUnit.SECONDS).getFirst().contains("pm-realtime-dispatcher"));
+            assertEquals(1,runtime.realtimeCalculations());
+        }finally{release.countDown();}
+    }
+    @Test void declaredCombatPositionPlanningDoesNotQueueBehindEconomicOrExactWork() throws Exception {
+        var entered=new CountDownLatch(2);var release=new CountDownLatch(1);
+        try(var runtime=new FrontierV3PekkoRuntime(1)){
+            runtime.advice(owner("same-home"),new FutureTask<>(()->{entered.countDown();release.await();return 0;})).orElseThrow();
+            assertTrue(runtime.critical(new FutureTask<>(()->{entered.countDown();release.await();return 0;})));
+            assertTrue(runtime.critical(new FutureTask<>(()->0)));
+            assertTrue(entered.await(3,TimeUnit.SECONDS));
+            var combat=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,owner("same-home").subject());
+            var position=new FutureTask<>(()->Thread.currentThread().getName());
+            runtime.advice(combat,ScheduledAdviceService.RESPONSIVE,position).orElseThrow();
+            assertTrue(position.get(3,TimeUnit.SECONDS).contains("pm-combat-planning-dispatcher"));
+        }finally{release.countDown();}
+    }
+    @Test void cancelledCombatPlanningRetainsItsOwnerAndFacilitySlotUntilReturning() throws Exception {
+        var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
+        var home=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,owner("planning-cancelled").subject());
+        var other=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,owner("planning-other").subject());
+        var third=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,owner("planning-third").subject());
+        try(var runtime=new FrontierV3PekkoRuntime(1)){
+            var result=new CompletableFuture<Integer>();
+            runtime.advice(home,ScheduledAdviceService.RESPONSIVE,result,()->{
+                entered.countDown();try{assertTrue(release.await(3,TimeUnit.SECONDS));}catch(InterruptedException failure){throw new AssertionError(failure);}
+            }).orElseThrow();
+            assertTrue(entered.await(3,TimeUnit.SECONDS));result.cancel(false);
+            var barrier=new FutureTask<>(()->1);runtime.advice(other,ScheduledAdviceService.RESPONSIVE,barrier).orElseThrow();
+            assertFalse(runtime.adviceAvailable(home));assertFalse(runtime.adviceAvailable(third));
+            release.countDown();assertEquals(1,barrier.get(3,TimeUnit.SECONDS));
+            var next=new FutureTask<>(()->2);runtime.advice(home,ScheduledAdviceService.RESPONSIVE,next).orElseThrow();
+            assertEquals(2,next.get(3,TimeUnit.SECONDS));
+        }finally{release.countDown();}
+    }
+    @Test void realtimeYieldLetsAnotherEncounterRunBeforeThisBatchFinishes() throws Exception {
+        var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var foreignRan=new CountDownLatch(1);
+        try(var runtime=new FrontierV3PekkoRuntime(1)){
+            // Materialize the other encounter before occupying the sole real-time
+            // worker; actor initialization is not a tactical calculation turn.
+            runtime.realtime(owner("second"),java.util.List.<java.util.function.Supplier<Integer>>of(()->0)).orElseThrow().get(3,TimeUnit.SECONDS);
+            var work=new java.util.ArrayList<java.util.function.Supplier<Integer>>();
+            for(int i=0;i<32;i++){
+                int ordinal=i;
+                work.add(()->{
+                    try{
+                        if(ordinal==0){entered.countDown();assertTrue(release.await(3,TimeUnit.SECONDS));}
+                        if(ordinal==8)assertTrue(foreignRan.await(3,TimeUnit.SECONDS),"a second encounter must not wait for the whole 32-fighter batch");
+                    }catch(InterruptedException error){throw new AssertionError(error);}
+                    return ordinal;
+                });
+            }
+            var first=runtime.realtime(owner("first"),work).orElseThrow();
+            assertTrue(entered.await(3,TimeUnit.SECONDS));
+            var second=runtime.realtime(owner("second"),java.util.List.<java.util.function.Supplier<Integer>>of(()->{foreignRan.countDown();return -1;})).orElseThrow();
+            var dispatched=new FutureTask<>(()->0);assertTrue(runtime.critical(dispatched));dispatched.get(3,TimeUnit.SECONDS);
+            assertTrue(runtime.realtime(owner("third"),work).isEmpty(),"real-time admission has its own finite region budget");
+            release.countDown();assertEquals(-1,second.get(3,TimeUnit.SECONDS).getFirst());
+            assertEquals(java.util.stream.IntStream.range(0,32).boxed().toList(),first.get(3,TimeUnit.SECONDS));
+        }finally{release.countDown();}
+    }
+    @Test void cancelledRealtimeWorkKeepsItsOwnerSlotUntilItsSliceReturns() throws Exception {
+        var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
+        try(var runtime=new FrontierV3PekkoRuntime(1)){
+            var batch=runtime.realtime(owner("cancelled-combat"),java.util.List.<java.util.function.Supplier<Integer>>of(()->{
+                entered.countDown();try{assertTrue(release.await(3,TimeUnit.SECONDS));}catch(InterruptedException error){throw new AssertionError(error);}return 1;
+            })).orElseThrow();
+            assertTrue(entered.await(3,TimeUnit.SECONDS));batch.cancel(false);
+            assertTrue(runtime.realtime(owner("cancelled-combat"),java.util.List.<java.util.function.Supplier<Integer>>of(()->2)).isEmpty());
+            release.countDown();
+            runtime.realtime(owner("barrier"),java.util.List.<java.util.function.Supplier<Integer>>of(()->3)).orElseThrow().get(3,TimeUnit.SECONDS);
+            assertEquals(4,runtime.realtime(owner("cancelled-combat"),java.util.List.<java.util.function.Supplier<Integer>>of(()->4)).orElseThrow().get(3,TimeUnit.SECONDS).getFirst());
+        }finally{release.countDown();}
+    }
+    @Test void closingAnEpochCancelsItsRealtimeResultsAndRejectsNewWork() {
+        var runtime=new FrontierV3PekkoRuntime(1);runtime.close();
+        assertTrue(runtime.realtime(owner("closed"),java.util.List.<java.util.function.Supplier<Integer>>of(()->1)).isEmpty());
+        assertThrows(IllegalArgumentException.class,()->runtime.realtime(owner("oversized"),java.util.Collections.nCopies(33,()->1)));
+    }
     private static ScheduledExecutionOwner owner(String id) {
         return new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:" + id));
     }
