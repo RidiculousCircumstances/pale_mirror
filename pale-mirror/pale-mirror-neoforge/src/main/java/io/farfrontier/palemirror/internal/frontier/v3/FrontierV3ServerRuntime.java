@@ -383,10 +383,27 @@ final class FrontierV3ServerRuntime<S, P extends FrontierProjection> {
     private Long ordinaryBoundary;
     private String lastBudgetCause = "";
     private final java.util.Map<String, Long> ordinaryYields = new java.util.TreeMap<>();
+    private boolean physicalFirst;
     private static final long MAX_READY_PREFIX_NANOS = 2_000_000L;
     /** One allowance per observed host tick, shared by all ready continuations. */
     void beginOrdinaryTurn(WorkBudget budget) { ordinaryTurnBudget = Optional.of(Objects.requireNonNull(budget)); lastBudgetCause = ""; traceClockState("BUDGET_GRANTED"); }
     void resumeOrdinaryTurn() { resumeOrdinaryTurn(System::nanoTime); }
+    /** Fair admission between the observed-time owner and physical producers.
+     * Starting another durable physical write before every clock attempt can
+     * indefinitely pin time even while individual WAL writes finish normally.
+     * Both producers retain their existing budgets, predecessors and receipts. */
+    void resumeOrdinaryAndPhysical(Runnable physical) {
+        Objects.requireNonNull(physical);
+        if (ordinaryTurnBudget.isEmpty() || (pendingOrdinaryTicks == 0 && ordinaryBoundary == null)) {
+            if (status.kind() == FrontierV3RuntimeStatus.Kind.ACTIVE) physical.run();
+            return;
+        }
+        boolean nativeFirst = physicalFirst;
+        physicalFirst = !physicalFirst;
+        if (nativeFirst && status.kind() == FrontierV3RuntimeStatus.Kind.ACTIVE) physical.run();
+        if (status.kind() == FrontierV3RuntimeStatus.Kind.ACTIVE) resumeOrdinaryTurn();
+        if (!nativeFirst && status.kind() == FrontierV3RuntimeStatus.Kind.ACTIVE) physical.run();
+    }
     /** Host clock bounds only the disposable slice; canonical time still comes from observed ticks. */
     void resumeOrdinaryTurn(java.util.function.LongSupplier hostClock) {
         boolean progressed = false;

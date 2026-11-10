@@ -407,8 +407,7 @@ public final class FrontierV3ServerLifecycle {
                     advanceQueuedCanonicalTime(server, runtime);
                 } else if (active) {
                     ServerLevel physicalWorld = FrontierV3PhysicalWorld.require(server);
-                    FrontierV3PhysicalTurn.observeAndRun(physicalWorld, runtime);
-                    runtime.resumeOrdinaryTurn();
+                    runtime.resumeOrdinaryAndPhysical(()->FrontierV3PhysicalTurn.observeAndRun(physicalWorld, runtime));
                     if (runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE) advanceQueuedCanonicalTime(server, runtime);
                 }
                 return null;

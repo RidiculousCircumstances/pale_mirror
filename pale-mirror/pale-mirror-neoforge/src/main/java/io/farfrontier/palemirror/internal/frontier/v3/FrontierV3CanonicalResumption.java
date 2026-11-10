@@ -37,8 +37,7 @@ final class FrontierV3CanonicalResumption {
             runtime.runPersistenceTurn(() -> ImmutablePlanningScope.within(() -> {
                 FrontierV3PedestrianPlanning.resume(runtime);
                 if (ordinaryTime.getAsBoolean() && FrontierV3PedestrianPlanning.recovered(runtime)) {
-                    physicalContinuation.run();
-                    runtime.resumeOrdinaryTurn();
+                    runtime.resumeOrdinaryAndPhysical(physicalContinuation);
                 } return null;
             }));
         } catch (RuntimeException error) {

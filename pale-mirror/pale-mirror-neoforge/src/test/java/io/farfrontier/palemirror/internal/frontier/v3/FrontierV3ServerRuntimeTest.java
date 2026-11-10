@@ -212,6 +212,82 @@ class FrontierV3ServerRuntimeTest {
         runtime.shutdown();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
+    void continuousDurablePhysicalTrafficCannotStarveObservedTime(boolean scheduledWork, @TempDir Path directory) {
+        var tasks = new java.util.ArrayDeque<Runnable>();
+        var delayed = new java.util.concurrent.atomic.AtomicBoolean(true);
+        java.util.concurrent.Executor lane = action -> { if (delayed.get()) tasks.add(action); else action.run(); };
+        var payloads = PayloadCodecs.merge(codecs(), io.farfrontier.palemirror.frontier.v3.kernel.KernelPayloadCodecs.scheduleEffects());
+        var disk = new FrontierFileStore(directory, payloads, lane);
+        var delegate = new FrontierStoreTransactionCommitter(disk);
+        TransactionCommitter durable = new TransactionCommitter() {
+            public void commit(io.farfrontier.palemirror.frontier.v3.kernel.TransactionRecord record,
+                    io.farfrontier.palemirror.frontier.v3.persistence.Durability ignored) {
+                delegate.commit(record, io.farfrontier.palemirror.frontier.v3.persistence.Durability.DURABLE_BEFORE_EFFECT);
+            }
+            public Confirmation prepare(io.farfrontier.palemirror.frontier.v3.kernel.TransactionRecord record,
+                    io.farfrontier.palemirror.frontier.v3.persistence.Durability ignored) {
+                return delegate.prepare(record, io.farfrontier.palemirror.frontier.v3.persistence.Durability.DURABLE_BEFORE_EFFECT);
+            }
+        };
+        var base = scheduledWork ? denseConfiguration() : configuration();
+        // Retain this finite burst without unrelated receipt or snapshot pressure
+        // accidentally opening a hole in the continuously ready physical producer.
+        var definition = new FrontierEngineConfiguration<>(base.worldId(), base.initialState(), base.initialInstant(),
+                base.commandPlanner(), base.scheduledPlanner(), base.reducer(), base.stateCodec(), base.projectionMapper(),
+                new EngineLimits(128, 100, 256, 8), base.initialSchedules(), base.transactionCommitter());
+        var runtime = FrontierV3ServerRuntime.startRecovered(definition, disk, disk.recover(WORLD), 100,
+                io.farfrontier.palemirror.frontier.v3.model.DiagnosticRuntimeIdentity.unavailable(), durable);
+        var effects = new java.util.concurrent.atomic.AtomicInteger();
+        var attempts = new java.util.concurrent.atomic.AtomicInteger();
+        Runnable physical = () -> {
+            var state = runtime.canonicalState().orElseThrow();
+            var id = new CommandId("test:continuous-physical-" + attempts.incrementAndGet());
+            var result = runtime.submit(command(id.value(), state.revision(), state.instant(), 100)).orElseThrow();
+            runtime.afterCommand(result, () -> {
+                assertTrue(runtime.commandReceipt(id).isPresent(), "physical effects require their own durable receipt");
+                effects.incrementAndGet();
+            });
+        };
+        try {
+            for (int tick = 0; tick < 40; tick++) {
+                runtime.observeOrdinaryHostTick();
+                runtime.beginOrdinaryTurn(new WorkBudget(8, 64));
+                runtime.runPersistenceTurn(() -> runtime.resumeOrdinaryAndPhysical(physical));
+                int writes = 0;
+                while (!tasks.isEmpty()) { assertTrue(writes++ < 100, "bounded persistence drain"); tasks.remove().run(); }
+            }
+            assertTrue(effects.get() > 0, "canonical work cannot monopolize admission either");
+            assertTrue(runtime.canonicalState().orElseThrow().instant().ticks() > 0,
+                    "completed WAL traffic cannot perpetually pin the observed-time owner");
+            assertTrue(runtime.canonicalState().orElseThrow().instant().ticks() <= 40);
+            // A fresh observed host tick grants the final drain allowance. Ready
+            // callbacks themselves must not renew an exhausted admission budget.
+            runtime.observeOrdinaryHostTick();
+            runtime.beginOrdinaryTurn(new WorkBudget(64, 512));
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+            while (runtime.pendingOrdinaryTicks() > 0 && System.nanoTime() < deadline) {
+                runtime.runPersistenceTurn(runtime::resumeOrdinaryTurn);
+                while (!tasks.isEmpty()) tasks.remove().run();
+                java.util.concurrent.locks.LockSupport.parkNanos(100_000L);
+            }
+            runtime.runPersistenceTurn(() -> { });
+            assertEquals(41, runtime.canonicalState().orElseThrow().instant().ticks(), "readiness invents no host ticks");
+            assertEquals(effects.get() * 100 + (scheduledWork ? 6 : 0), runtime.decodedState().orElseThrow().value(),
+                    "each durable physical effect and scheduled operation publishes exactly once");
+            var expected = runtime.checkpointImage().orElseThrow();
+            delayed.set(false);
+            runtime.shutdown();
+            var recovered = FrontierV3ServerRuntime.start(definition, new FrontierFileStore(directory, payloads), 100);
+            assertEquals(expected, recovered.checkpointImage().orElseThrow());
+            recovered.shutdown();
+        } finally {
+            delayed.set(false); while (!tasks.isEmpty()) tasks.remove().run();
+            runtime.shutdown();
+        }
+    }
+
     @Test void ordinaryTurnReturnsBeforeDiskAndPublishesEachCompletionOnce(@TempDir Path directory) {
         var tasks = new java.util.ArrayDeque<Runnable>();
         var delayed = new java.util.concurrent.atomic.AtomicBoolean(true);

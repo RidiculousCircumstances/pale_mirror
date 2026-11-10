@@ -607,6 +607,17 @@ may supply the parent after semantic arrival, as it already does during a
 pending strike. Outside contact, absent approach cannot produce a holding stance.
 Real contact still needs no new route; damage reach is unchanged.
 
+The first current-world probe exposed a downstream starvation boundary: physical
+producers admitted a new required WAL write before every observed-time attempt.
+Individual writes completed and revisions advanced, but the simulation clock
+stayed fixed and a close-contact strike waited about12 seconds for its legal
+impact tick. The ordinary host turn and ready continuation now share runtime
+admission that alternates first opportunity between physical producers and the
+observed-time owner. Both still spend their existing allowances and yield to
+their actual canonical predecessors. Readiness grants no ticks or new budget;
+WAL confirmation and strike timing remain required. Continuous durable physical
+traffic is checked against clock progress, physical progress and exact recovery.
+
 This cut migrates native MELEE duel arbitration and the existing positive guard
 position preparation to independent combat facilities. One-shot cold geometry,
 negative/exact guard paths, maneuver destination admission,
