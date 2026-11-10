@@ -735,3 +735,36 @@ and uses the existing ordinary player teleport command; diagnostic polling stays
 at one query per 20 ticks. No body, lease, canonical position or operation is
 changed. This replaces a fixed initial offset that cannot guarantee support on
 natural terrain. The exact named UUID and fixture assertions remain mandatory.
+
+Full moving-guard run40a732d5 on38cc passed (772 complete capture events, no
+loss, one actual retaliation, neutral-before-hit and terminal security release).
+First capture300.143ms, retaliation5123.029ms; this includes BLOCK/approach and
+missed moving opportunities, not just CPU time. Service gapmax315.475ms.
+The same build's working escape95dac765 FAILED: real miner2-1 was harmed during
+EXTRACTION, safety activated4024ms, goal7014ms, no path motion in observation.
+Full-depth JFR proves a2927.942ms main-thread frontier.evasion.review stage:
+EvasionReviewAdvice's negative result called EvasionProcess.review again during
+publication, rebuilding ServiceWaitingTargets/ReachableSurfaceArea.
+Negative preparation now publishes its fresh owner checkpoint plus the existing
+addressed retry. PedestrianPlanningContinuations already owns/acquires the
+worker's unresolved route; it must not re-run the entire destination search.
+The private search retains its candidate cursor across route waits, retries that
+exact candidate when evidence arrives, and never caches a negative completion
+as a permanent result. Two adversarial cases cover negative delivery after
+a route finishes and eventual positive movement after the addressed route wake.
+The first case fails the old full-review fallback at its semantic movement
+assertion (safety-negative-replay-before-corrected-fixture.log), then passes.
+
+The duel worker never reads a selected weapon technique. Its result is a
+MeleeDuelPolicy.Choice; the native owner selects/validates the actual technique,
+current cost, permissions and contact. MeleeDecisionAdvice therefore no longer
+captures or compares that unused technique. Body/target incarnation, exact
+weapon, range/motion, own combat and permission freshness checks remain.
+The earlier different-prepared-technique test encoded an incorrect ownership
+assumption; replacement-weapon rejection remains explicitly covered instead.
+
+The harmed miner later retired safety naturally and entered CLINICAL_CARE
+while retaining extraction employment; no state was cleared to force this.
+The separate care-safety fixture checks that real nested current owner. The
+working-safety fixture remains available for actual extraction and does not
+claim a care interruption as an extraction interruption.

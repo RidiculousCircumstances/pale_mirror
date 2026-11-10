@@ -93,6 +93,45 @@ class EvasionReviewAdviceTest {
             assertTrue(events.stream().noneMatch(e->e.payload() instanceof ActorMovementStarted),"pending route evidence is not a walking permission");
         }
     }
+    @Test void aNegativePreparedSearchCannotTurnIntoAnUnpreparedMovementWhenItsRouteFinishes() throws Exception {
+        var f=stairThreat();var action=EvasionProcess.at(f.actor(),102);var state=f.state();
+        var planner=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
+        var waits=new PedestrianPlanningWakeIndex();
+        try(var routes=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(routes);
+                var wakeBinding=PedestrianPlanningContinuations.bind(waits)) {
+            var completion=planner.advice(state,action,new SimInstant(102)).orElseThrow().prepare();
+            completion.revalidate(state,new SimInstant(103)).orElseThrow();
+            assertTrue(routes.pendingCount()>0,"accepted negative preparation still acquires its declared external dependency");
+            for(int i=0;i<1000 && routes.pendingCount()>0;i++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
+            assertEquals(0,routes.pendingCount(),"the finite declared route really completed before the second delivery");
+            var events=completion.revalidate(state,new SimInstant(104)).orElseThrow().prepare().get();
+            assertTrue(events.stream().noneMatch(e->e.payload() instanceof EvasionEvent.Destination || e.payload() instanceof ActorMovementStarted),
+                    "a completed external dependency needs fresh prepared destination validation, not a full new search during publication");
+            assertTrue(events.stream().anyMatch(e->e.payload() instanceof ScheduleEffect.Rescheduled),"the addressed owner remains runnable");
+        }
+    }
+    @Test void anAddressedRouteWakeResumesTheRetainedSearchInsteadOfRepeatingItsNegativeResult() throws Exception {
+        var f=stairThreat();var initial=f.state();var episode=initial.combat().evasions().get(f.actor());
+        var execution=initial.actorExecutions().next(f.actor(),ActorActivityKind.SAFETY,episode.id());
+        var state=EvasionTransitions.apply(initial,f.actor(),new EvasionEvent.Started(f.actor(),episode.id(),execution),102);
+        var action=EvasionProcess.at(f.actor(),103);
+        var planner=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
+        var waits=new PedestrianPlanningWakeIndex();
+        try(var routes=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(routes);
+                var wakeBinding=PedestrianPlanningContinuations.bind(waits)) {
+            var completion=planner.advice(state,action,new SimInstant(103)).orElseThrow().prepare();
+            var first=completion.revalidate(state,new SimInstant(104)).orElseThrow().prepare().get();
+            assertTrue(first.stream().noneMatch(e->e.payload() instanceof ActorMovementStarted));
+            assertTrue(waits.waitingCount()>0,"the exact external route wait really retained its continuation");
+            for(int i=0;i<1000 && routes.pendingCount()>0;i++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
+            assertEquals(0,routes.pendingCount());
+            waits.changed(routes.drainChanges(),PedestrianRoutePlanning::readFact);
+            var resumed=planner.advice(state,action,new SimInstant(104)).orElseThrow().prepare();
+            var events=resumed.revalidate(state,new SimInstant(104)).orElseThrow().prepare().get();
+            assertTrue(events.stream().anyMatch(e->e.payload() instanceof EvasionEvent.Destination));
+            assertTrue(events.stream().anyMatch(e->e.payload() instanceof ActorMovementStarted),"completed route evidence must lead to a fresh validated escape, not another cached negative wait");
+        }
+    }
     @Test void retainedIncidentScopeCannotBeReclassifiedFromTheResidentsCurrentHome() {
         var f=stairThreat();var state=f.state();var previous=state.combat().evasions().get(f.actor());
         var retainedHome=state.bootstrap().settlements().getLast().id();

@@ -25,7 +25,7 @@ class MeleeDecisionAdviceTest {
     }
     private static MeleeDecisionAdvice input(CombatState combat,CombatOrder order,long body,long target,long tick,double distance){
         return new MeleeDecisionAdvice(OWNER,combat,order,new ActorActuationId(new ActorBodyId(order.execution().actorId(),body),order.execution()),target,
-                SWORD,MeleeAttack.QUICK,new MeleeManeuvers.Facts(distance,0),tick,tick,MeleeRules.initial(),OptionalLong.empty(),EnumSet.allOf(MeleeManeuver.Kind.class),true);
+                SWORD,new MeleeManeuvers.Facts(distance,0),tick,tick,MeleeRules.initial(),OptionalLong.empty(),EnumSet.allOf(MeleeManeuver.Kind.class),true);
     }
     @Test void replacementBodyRespawnedTargetExpiredResultAndRewoundClockCannotReuseAdvice(){
         var order=order(1);var state=CombatState.empty();var result=input(state,order,1,1,100,2.8).calculate();
@@ -54,13 +54,13 @@ class MeleeDecisionAdviceTest {
     }
     @Test void aNewHarmOrChangedPermissionCannotUseTheOldChoice(){
         var order=order(1);var state=CombatState.empty();var request=input(state,order,1,1,100,2.8);var result=request.calculate();
-        var harmed=new MeleeDecisionAdvice(OWNER,state,order,request.observer(),1,SWORD,request.attack(),request.facts(),101,101,request.rules(),OptionalLong.of(101),request.allowed(),true);
+        var harmed=new MeleeDecisionAdvice(OWNER,state,order,request.observer(),1,SWORD,request.facts(),101,101,request.rules(),OptionalLong.of(101),request.allowed(),true);
         assertFalse(result.currentFor(harmed));
         var changed=new CombatOrder(order.execution(),2,order.weapon(),order.party(),order.engagement(),order.targetPosition(),order.observedAt(),order.lifetime(),
                 order.actorPosition(),order.navigation(),order.station(),order.style(),order.profile(),order.use());
         assertFalse(result.currentFor(input(state,changed,1,1,101,2.8)));
         var foreignOwner=new MeleeDecisionAdvice(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,new SubjectId("settlement:foreign")),state,order,request.observer(),1,SWORD,
-                request.attack(),request.facts(),101,101,request.rules(),request.harmedAt(),request.allowed(),true);
+                request.facts(),101,101,request.rules(),request.harmedAt(),request.allowed(),true);
         assertFalse(result.currentFor(foreignOwner));
     }
     @Test void renewedSightTimeDoesNotStarveAdviceButANewSwingDoes(){
@@ -72,12 +72,13 @@ class MeleeDecisionAdviceTest {
         var swing=renewed.stance(new MeleeStance(request.observer(),order.target(),true,true,101,Optional.empty(),new CombatThreatObservation(101,-1,1)));
         assertFalse(result.currentFor(input(swing,order,1,1,101,2.81)));
     }
-    @Test void aNewNativeOpportunityCannotSpendADifferentPreparedTechnique(){
+    @Test void aDifferentObservedWeaponCannotReuseAnEarlierDuelRecommendation(){
         var request=input(CombatState.empty(),order(1),1,1,100,2.8);
+        var replacement=new WeaponProfile("minecraft:diamond_sword",7,13,3,1,CombatSkillId.SWORD);
         var changed=new MeleeDecisionAdvice(request.owner(),request.combat(),request.order(),request.observer(),1,
-                SWORD,MeleeAttack.RETREAT,request.facts(),101,101,request.rules(),request.harmedAt(),request.allowed(),true);
-        assertEquals(Optional.of(MeleeDecisionAdvice.Invalidation.ATTACK),request.calculate().invalidation(changed));
-        assertFalse(request.calculate().currentFor(changed),"completion delivery does not authorize a changed technique");
+                replacement,request.facts(),101,101,request.rules(),request.harmedAt(),request.allowed(),true);
+        assertEquals(Optional.of(MeleeDecisionAdvice.Invalidation.WEAPON),request.calculate().invalidation(changed));
+        assertFalse(request.calculate().currentFor(changed));
     }
     @Test void aPartnersNewFlankingReadinessRequiresNewEncounterArbitration(){
         var own=order(1);var partner=order(2);var rules=MeleeRules.initial();

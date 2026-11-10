@@ -14,7 +14,7 @@ public final class EvasionProcess {
     public static List<ProposedEvent> review(FrontierWorldState state,ScheduledAction action,long tick){
         var prefix=prefix(state,action,tick);
         if(prefix.request().isEmpty())return prefix.events();
-        state=prefix.following();var events=new ArrayList<>(prefix.events());
+        state=prefix.following();
         var actor=action.subject();var value=prefix.request().orElseThrow().episode();
         var origin=prefix.request().orElseThrow().origin();var rules=state.bootstrap().ruleset().evasion();
         var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,value.scope(),List.of()).forActor(state,actor);
@@ -32,7 +32,13 @@ public final class EvasionProcess {
             catch(KnownPedestrianNavigation.RouteUnavailable waiting){if(waiting.status()!=PedestrianRouteResult.Status.NO_PATH && ++requests>=rules.routeRequests())break;continue;}
             return selected(prefix,action,tick,point);
         }
-        events.addAll(later(action,tick+rules.reviewTicks()));return List.copyOf(events);
+        return waitingForDestination(prefix,action,tick);
+    }
+    static List<ProposedEvent> waitingForDestination(ReviewPrefix prefix,ScheduledAction action,long tick) {
+        if(prefix.request().isEmpty())throw new IllegalArgumentException("a retired safety purpose cannot await a destination");
+        var events=new ArrayList<>(prefix.events());
+        events.addAll(later(action,tick+prefix.following().bootstrap().ruleset().evasion().reviewTicks()));
+        return List.copyOf(events);
     }
     /** Counterfactual owner checkpoint only. These events are never carried from
      * an old worker snapshot into a new canonical predecessor. */

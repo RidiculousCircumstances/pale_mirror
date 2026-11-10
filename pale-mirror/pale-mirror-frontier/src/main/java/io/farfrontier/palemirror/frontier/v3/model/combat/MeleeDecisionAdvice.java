@@ -8,19 +8,19 @@ import java.util.*;
  * Captures no world adapter. Current mechanics, permission and native geometry
  * still admit the action; unrelated economic publications cannot invalidate it. */
 public record MeleeDecisionAdvice(ScheduledExecutionOwner owner,CombatState combat,CombatOrder order,
-        ActorActuationId observer,long targetIncarnation,WeaponProfile weapon,MeleeAttack attack,
+        ActorActuationId observer,long targetIncarnation,WeaponProfile weapon,
         MeleeManeuvers.Facts facts,long tick,long serverTick,MeleeRules rules,OptionalLong harmedAt,
         Set<MeleeManeuver.Kind> allowed,boolean attackReady) {
     public MeleeDecisionAdvice {
         Objects.requireNonNull(owner);Objects.requireNonNull(combat);Objects.requireNonNull(order);Objects.requireNonNull(observer);
-        Objects.requireNonNull(weapon);Objects.requireNonNull(attack);Objects.requireNonNull(facts);Objects.requireNonNull(rules);Objects.requireNonNull(harmedAt);
+        Objects.requireNonNull(weapon);Objects.requireNonNull(facts);Objects.requireNonNull(rules);Objects.requireNonNull(harmedAt);
         allowed=Set.copyOf(allowed);
         if(tick<0 || serverTick<0 || targetIncarnation<1 || !order.current(tick) || !observer.execution().equals(order.execution()))throw new IllegalArgumentException("foreign or expired combat observation");
     }
     public Recommendation calculate(){
         return new Recommendation(this,MeleeDuelPolicy.choose(combat,order,facts,tick,rules,harmedAt,allowed,attackReady));
     }
-    public enum Invalidation { IDENTITY, EXPIRED, WEAPON, ATTACK, RULES, HARM, MANEUVERS, ATTACK_READY, PERMISSION, OWN_COMBAT, STANCE, RECOVERY, MANEUVER_TIME, MOTION, RANGE }
+    public enum Invalidation { IDENTITY, EXPIRED, WEAPON, RULES, HARM, MANEUVERS, ATTACK_READY, PERMISSION, OWN_COMBAT, STANCE, RECOVERY, MANEUVER_TIME, MOTION, RANGE }
     public record Recommendation(MeleeDecisionAdvice input,MeleeDuelPolicy.Choice choice) {
         public Recommendation {Objects.requireNonNull(input);Objects.requireNonNull(choice);}
         public boolean currentFor(MeleeDecisionAdvice now){return invalidation(now).isEmpty();}
@@ -30,7 +30,6 @@ public record MeleeDecisionAdvice(ScheduledExecutionOwner owner,CombatState comb
         if(!owner.equals(now.owner) || !observer.equals(now.observer) || targetIncarnation!=now.targetIncarnation)return Invalidation.IDENTITY;
         if(expired(now.tick,now.serverTick) || !order.current(now.tick))return Invalidation.EXPIRED;
         if(!weapon.equals(now.weapon))return Invalidation.WEAPON;
-        if(attack!=now.attack)return Invalidation.ATTACK;
         if(!rules.equals(now.rules))return Invalidation.RULES;
         if(!harmedAt.equals(now.harmedAt))return Invalidation.HARM;
         if(!allowed.equals(now.allowed))return Invalidation.MANEUVERS;

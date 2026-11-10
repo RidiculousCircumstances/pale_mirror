@@ -22,7 +22,7 @@ class FrontierV3CombatDecisionsTest {
                 point,100,60,point.offset(3,0,0),UnitNavigationProfile.VILLAGER,Optional.empty(),style,profile,
                 new CombatUse.Melee(CombatMethod.MELEE,CombatSkillId.SWORD,EnumSet.allOf(MeleeAttack.class),MeleeAttack.BASIC_CUT));
         return new MeleeDecisionAdvice(owner,CombatState.empty(),order,new ActorActuationId(new ActorBodyId(execution.actorId(),1),execution),1,
-                new WeaponProfile("minecraft:iron_sword",6,13,3,1,CombatSkillId.SWORD),MeleeAttack.QUICK,new MeleeManeuvers.Facts(2.8,0),100,100,
+                new WeaponProfile("minecraft:iron_sword",6,13,3,1,CombatSkillId.SWORD),new MeleeManeuvers.Facts(2.8,0),100,100,
                 MeleeRules.initial(),OptionalLong.empty(),EnumSet.allOf(MeleeManeuver.Kind.class),true);
     }
     @Test void aFullFacilityDoesNotRetainAHiddenQueueOrPreventLaterAdmission(){
@@ -89,7 +89,7 @@ class FrontierV3CombatDecisionsTest {
         inbox.capture(input);inbox.flush((owner,work)->Optional.of(future));
         inbox.poll(100,100);assertTrue(inbox.readyExecutions().isEmpty());
         future.complete(List.of(input.calculate()));inbox.poll(101,101);
-        var current=new MeleeDecisionAdvice(input.owner(),input.combat(),input.order(),input.observer(),1,input.weapon(),input.attack(),
+        var current=new MeleeDecisionAdvice(input.owner(),input.combat(),input.order(),input.observer(),1,input.weapon(),
                 new MeleeManeuvers.Facts(2.81,0),101,101,input.rules(),input.harmedAt(),input.allowed(),true);
         assertTrue(inbox.recommendation(current).isPresent(),"consume on the next owner turn while the capture interval is still closed");
         assertTrue(inbox.recommendation(current).isEmpty(),"readiness notification cannot duplicate a recommendation");

@@ -41,6 +41,7 @@ final class EvasionReviewAdvice {
                             search=new Search(prefix);
                         }
                         var result=search.advance(512);
+                        if(search.awaitingRoute)return Optional.of(checked(Optional.empty()));
                         return result.map(this::completion);
                     }
                     private Optional<ScheduledAdvisory.Completion<FrontierWorldState>> done(Optional<Target> target) {
@@ -48,7 +49,14 @@ final class EvasionReviewAdvice {
                     }
                     private ScheduledAdvisory.Completion<FrontierWorldState> completion(Optional<Target> target) {
                         search=null;
-                        completed=new ScheduledAdvisory.Completion<>() {
+                        var result=checked(target);
+                        // Only a completed positive proof is reusable. A negative
+                        // owner checkpoint must be revisited after its dependency wakes.
+                        if(target.isPresent())completed=result;
+                        return result;
+                    }
+                    private ScheduledAdvisory.Completion<FrontierWorldState> checked(Optional<Target> target) {
+                        return new ScheduledAdvisory.Completion<>() {
                             private String rejection="NONE";
                             @Override public String rejectionReason() { return rejection; }
                             private Optional<ScheduledPreparation> reject(String reason) { rejection=reason;return Optional.empty(); }
@@ -61,7 +69,12 @@ final class EvasionReviewAdvice {
                                 // from the old private preview, including a newly released work owner.
                                 var fresh=EvasionProcess.prefix(current,action,now.ticks());
                                 if(fresh.request().isEmpty())return Optional.of(new ScheduledPreparation.Ready(fresh::events));
-                                if(target.isEmpty())return Optional.of(()->()->EvasionProcess.review(current,action,now.ticks()));
+                                // The shared planning continuation already acquires the
+                                // worker's declared unresolved route. A negative result
+                                // must publish that wait, never repeat the whole search
+                                // (including service geometry) on the native owner.
+                                if(target.isEmpty())return Optional.of(new ScheduledPreparation.Ready(
+                                        ()->EvasionProcess.waitingForDestination(fresh,action,now.ticks())));
                                 var choice=target.orElseThrow();var request=fresh.request().orElseThrow();
                                 var value=request.episode();var state=fresh.following();var point=choice.path().destination();
                                 if(!choice.episode().equals(value.id()) || !choice.home().equals(value.scope()))return reject("SAFETY_EPISODE");
@@ -75,7 +88,6 @@ final class EvasionReviewAdvice {
                                 return Optional.of(new ScheduledPreparation.Ready(()->EvasionProcess.selected(fresh,action,now.ticks(),point)));
                             }
                         };
-                        return completed;
                     }
                 }));
             }
@@ -98,12 +110,14 @@ final class EvasionReviewAdvice {
         private Iterator<SurfaceAnchor> levels=Collections.emptyIterator();
         private List<SurfaceAnchor> ranked;
         private int dx,dz,index;
+        private boolean awaitingRoute;
         private Search(EvasionProcess.ReviewPrefix prefix) {
             state=prefix.following();var request=prefix.request().orElseThrow();value=request.episode();origin=request.origin();
             knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,value.scope(),List.of()).forActor(state,value.actor());
             geometry=knowledge.geometry();radius=state.bootstrap().ruleset().evasion().searchRadius();dx=-radius;dz=-radius;
         }
         Optional<Optional<Target>> advance(int allowance) {
+            awaitingRoute=false;
             while(allowance-- >0) {
                 if(ranked!=null) {
                     if(index>=ranked.size())return Optional.of(Optional.empty());
@@ -118,6 +132,7 @@ final class EvasionReviewAdvice {
                         if(pending.status()!=PedestrianRouteResult.Status.NO_PATH) {
                             // A declared external wait returns to the owning continuation;
                             // it is never an empty CPU slice or proof of disconnection.
+                            index--;awaitingRoute=true;
                             return Optional.of(Optional.empty());
                         }
                     }

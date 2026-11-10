@@ -123,7 +123,7 @@ public final class FrontierV3CombatExecutor {
             var maneuverFacts=new MeleeManeuvers.Facts(distance,separating,visible && threateningSwing(fighter,target,rules),motion.x(),motion.z());
             var capability=capabilities.require(order.execution());
             var input=new MeleeDecisionAdvice(capability.executionOwner(state,order.execution()),state.combat(),order,actuation,
-                    targetPort(target).identity().incarnation(),profile,attack,maneuverFacts,tick,level.getGameTime(),rules,
+                    targetPort(target).identity().incarnation(),profile,maneuverFacts,tick,level.getGameTime(),rules,
                     capability.harmedAt(state,order),capability.maneuvers(),attackReady);
             if(phase==1){
                 decisions.capture(input);
