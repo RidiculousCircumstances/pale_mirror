@@ -16,6 +16,17 @@ const scenario = {
   frames: [{ after: 2, name: 'after-break' }]
 };
 
+test('new combat damage needs a distinct packet baseline and a bounded wait', async () => {
+  const value=JSON.parse(await readFile(new URL('../scenarios/live-pekko-guard-response.json',import.meta.url),'utf8'));
+  assert.doesNotThrow(()=>validateScenario(value));
+  const hit=value.actions.find(action=>action.belowFrom!==undefined);
+  for(const invalid of [{belowFrom:''},{belowFrom:42},{minimumFrom:hit.belowFrom},{timeoutMs:120001}]) {
+    const changed=structuredClone(value);
+    Object.assign(changed.actions.find(action=>action.belowFrom!==undefined),invalid);
+    assert.throws(()=>validateScenario(changed),/player_health/);
+  }
+});
+
 test('natural town carrier admits published overview anchors before launching a client', async () => {
   const declaration = await readFile(new URL('../scenarios/live-natural-world-layout.json', import.meta.url), 'utf8');
   assert.doesNotThrow(() => validateScenario(JSON.parse(declaration)));

@@ -66,8 +66,15 @@ class FrontierV3TestPilotScenarioTest {
         org.junit.jupiter.api.Assertions.assertFalse(observer.reached(88,check));
         org.junit.jupiter.api.Assertions.assertTrue(observer.reached(94,check));
         org.junit.jupiter.api.Assertions.assertTrue(observer.reached(95,check));
+        var hit=JsonParser.parseString("{\"belowFrom\":\"dodge\"}").getAsJsonObject();
+        org.junit.jupiter.api.Assertions.assertFalse(observer.reached(94,hit),"an already wounded pilot is not evidence of another hit");
+        org.junit.jupiter.api.Assertions.assertFalse(observer.reached(95,hit),"healing cannot satisfy a new damage observation");
+        org.junit.jupiter.api.Assertions.assertTrue(observer.reached(88,hit));
         observer.clear();
         assertThrows(IllegalArgumentException.class,()->observer.reached(95,check));
+        assertThrows(IllegalArgumentException.class,()->observer.reached(88,hit),"restart cannot retain a previous run's health baseline");
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(
+                "{\"schema\":1,\"actions\":[{\"type\":\"wait_until_player_health\",\"minimumFrom\":\"same\",\"belowFrom\":\"same\",\"timeoutMs\":1000}]}"));
         var declaration=java.nio.file.Files.readString(java.nio.file.Path.of("..","tools","frontier-v3-test-pilot",
                 "scenarios","disposable-melee-tactics-restart.json"));
         org.junit.jupiter.api.Assertions.assertDoesNotThrow(()->FrontierV3TestPilotScenario.parse(declaration));
@@ -75,6 +82,9 @@ class FrontierV3TestPilotScenarioTest {
                 "scenarios","disposable-threat-response-restart.json"));
         assertEquals(13,FrontierV3TestPilotScenario.parse(escape).actionCount());
         assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(declaration.replace("before-dodge","")));
+        var response=java.nio.file.Files.readString(java.nio.file.Path.of("..","tools","frontier-v3-test-pilot",
+                "scenarios","live-pekko-guard-response.json"));
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(()->FrontierV3TestPilotScenario.parse(response));
     }
     @Test void actualLocalDefenceAndRestartCarrierIsAcceptedBeforeLaunchingAClient() throws java.io.IOException {
         var declaration=java.nio.file.Files.readString(java.nio.file.Path.of("..","tools","frontier-v3-test-pilot",

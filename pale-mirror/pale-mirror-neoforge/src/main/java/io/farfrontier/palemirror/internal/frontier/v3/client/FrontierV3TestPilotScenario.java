@@ -114,8 +114,8 @@ final class FrontierV3TestPilotScenario {
      * baseline diagnostic; that preserves a typed liveness oracle instead of hiding a stall.
      */
     private static boolean validPlayerHealth(JsonObject action) {
-        if(!timeout(action,120_000L) || !action.has("minimum") && !action.has("maximum") && !action.has("minimumFrom"))return false;
-        for(var key:java.util.List.of("captureAs","minimumFrom")) if(action.has(key)) {
+        if(!timeout(action,120_000L) || !action.has("minimum") && !action.has("maximum") && !action.has("minimumFrom") && !action.has("belowFrom"))return false;
+        for(var key:java.util.List.of("captureAs","minimumFrom","belowFrom")) if(action.has(key)) {
             var value=action.get(key);
             if(!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()
                     || !value.getAsString().matches("[a-zA-Z][a-zA-Z0-9_-]{0,63}"))return false;
@@ -125,7 +125,8 @@ final class FrontierV3TestPilotScenario {
             if(!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber() || !Double.isFinite(value.getAsDouble())
                     || value.getAsDouble()<0 || value.getAsDouble()>1024)return false;
         }
-        return !action.has("minimum") || !action.has("maximum") || action.get("minimum").getAsDouble()<=action.get("maximum").getAsDouble();
+        return (!action.has("minimum") || !action.has("maximum") || action.get("minimum").getAsDouble()<=action.get("maximum").getAsDouble())
+                && (!action.has("minimumFrom") || !action.has("belowFrom") || !action.get("minimumFrom").equals(action.get("belowFrom")));
     }
     private static boolean boundedDiagnosticWait(JsonObject action) {
         if (timeout(action, 300_000L)) return true;

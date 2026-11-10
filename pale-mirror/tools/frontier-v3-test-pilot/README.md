@@ -122,6 +122,14 @@ Every evidence action has a stable `scenario:<run-id>:<step>` correlation ID.
 Third-party Forge/modpack warnings are intentionally not copied into this
 stream.
 
+For a new combat damage assertion, capture the actual player packet health with
+`wait_until_player_health` and `captureAs`, then use `belowFrom` with that label.
+An absolute ceiling can already be true for a wounded returning pilot. `belowFrom`
+requires strictly lower health in this run; `minimumFrom` instead verifies that
+an escape caused no further loss. Both fail without their current-run baseline.
+`live-pekko-guard-response.json` uses this distinction on the current live world
+without assigning residents or changing their health, stock or clocks.
+
 Use the cheapest sufficient gate while iterating:
 
 | Gate | When | Evidence |

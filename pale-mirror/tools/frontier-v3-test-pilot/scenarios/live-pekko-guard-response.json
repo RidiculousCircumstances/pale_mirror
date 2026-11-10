@@ -1,0 +1,185 @@
+{
+  "schema": 1,
+  "id": "live_pekko_guard_response",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25565,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "PMTestPilot"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 30000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:2-16",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE",
+            "guardMethod": "MELEE",
+            "clinical": {
+              "phase": "NONE"
+            }
+          }
+        },
+        {
+          "view": "settlement",
+          "id": "settlement:2",
+          "expect": {
+            "status": "ok",
+            "security": {
+              "contactCount": 0,
+              "respondingGuards": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:2-16",
+          "field": "position"
+        }
+      },
+      "settleMs": 500
+    },
+    {
+      "type": "visit_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:2-16",
+          "field": "name"
+        }
+      },
+      "workerId": "resident:2-16",
+      "maxDistance": 128,
+      "timeoutMs": 40000,
+      "standOff": 2
+    },
+    {
+      "type": "command",
+      "command": "/pale_mirror v3 combat_trace start @s 2 60"
+    },
+    {
+      "type": "command",
+      "command": "/gamemode survival"
+    }
+  ],
+  "actions": [
+    {
+      "type": "wait_until_player_health",
+      "minimum": 7,
+      "maximum": 20,
+      "captureAs": "before-combat",
+      "timeoutMs": 30000
+    },
+    {
+      "type": "look_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:2-16",
+          "field": "name"
+        }
+      },
+      "workerId": "resident:2-16",
+      "maxDistance": 16,
+      "timeoutMs": 15000
+    },
+    {
+      "type": "attack_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:2-16",
+          "field": "name"
+        }
+      },
+      "workerId": "resident:2-16",
+      "maxDistance": 8,
+      "maxAttacks": 1,
+      "requireRemoval": false,
+      "requireDamage": true,
+      "timeoutMs": 20000,
+      "causalMilestone": "ordinary_player_harmed_declared_guard"
+    },
+    {
+      "type": "wait_until_player_health",
+      "minimum": 0.1,
+      "belowFrom": "before-combat",
+      "timeoutMs": 15000,
+      "causalMilestone": "new_native_health_loss_after_this_guard_was_harmed"
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:2-16"
+    },
+    {
+      "type": "visit",
+      "dimension": "minecraft:overworld",
+      "position": {
+        "x": 12,
+        "y": 64,
+        "z": -138
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "settlement",
+      "id": "settlement:2",
+      "expect": {
+        "status": "ok",
+        "security": {
+          "respondingGuards": 0,
+          "contactCount": 0
+        }
+      },
+      "timeoutMs": 60000,
+      "causalMilestone": "threat_cleared_and_guards_released_the_response"
+    },
+    {
+      "type": "inspect",
+      "view": "performance",
+      "id": ""
+    }
+  ],
+  "assertions": [
+    {
+      "after": 7,
+      "view": "settlement",
+      "id": "settlement:2",
+      "expect": {
+        "status": "ok",
+        "security": {
+          "respondingGuards": 0,
+          "contactCount": 0
+        }
+      }
+    }
+  ],
+  "frames": [
+    {
+      "after": 2,
+      "name": "declared-guard-before-player-hit",
+      "presentation": "clean"
+    }
+  ]
+}
