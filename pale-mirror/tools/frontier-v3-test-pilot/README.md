@@ -212,6 +212,18 @@ scenario against the explicitly selected live disposable server. Copy
 `fixtures/live-simulation-target.example.json` to an ignored local target file
 and supply absolute paths to the runtime, exact prepared native client, pack
 repository and local baseline store. Client/server artifact hashes must match.
+For the installed Far Frontier server, also prepare the **full pack** client
+with `fixtures/northwatch-access/mods.init.gradle`. Point
+`FRONTIER_V3_AUTHORED_MODS_DIRECTORY` at the runtime's `mods` directory, and
+set `FRONTIER_V3_NATIVE_PACK_CLIENT_DIRECTORY`,
+`FRONTIER_V3_NATIVE_PACK_SERVER_DIRECTORY` and `FRONTIER_V3_NATIVE_PACK_JAVA`
+to the pinned pack inputs and Java launcher. If the case uses the combat bridge,
+include `tools/vibecraft/native-smoke.init.gradle` in the same preparation.
+Run `src/prepare-native-build.mjs --output=build/<fresh-identity>.json` with
+`FRONTIER_V3_GRADLE` pointing to a Gradle wrapper that passes those init scripts.
+The minimal client can have the correct Pale Mirror JAR and still be rejected
+by the server for missing mod channels.
+
 The runner uses one existing native pilot at 20 FPS, grants a fresh temporary
 operator, verifies removal, and retains separate preparation/action receipts.
 It never writes canonical state or world files.
