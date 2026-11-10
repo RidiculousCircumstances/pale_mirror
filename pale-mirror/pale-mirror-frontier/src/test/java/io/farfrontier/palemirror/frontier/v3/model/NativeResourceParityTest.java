@@ -139,9 +139,20 @@ class NativeResourceParityTest {
         var initial=wornFieldWorld();var home=initial.bootstrap().settlements().getFirst().id();
         var absence=NativeExtractionAdmission.prepare(initial,home,0).advance().orElseThrow();
         assertTrue(absence.select(initial,home,0).orElseThrow().proposal().isEmpty());
+        var planner=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(initial.bootstrap()).scheduledPlanner();
+        var action=ExtractionContinuation.review(home,0);
+        var completion=planner.advice(initial,action,new SimInstant(0)).orElseThrow().prepare();
+        var idle=completion.revalidate(initial,new SimInstant(1)).orElseThrow();
+        assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready.class,idle,
+                "verified absence must not reserve the global exact preparation lane");
+        var events=idle.prepare().get();assertEquals(1,events.size());
+        var next=assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Rescheduled.class,events.getFirst().payload());
+        assertEquals(ExtractionContinuation.review(home,1+initial.bootstrap().ruleset().extraction().reviewTicks()),next.replacement());
+        assertTrue(initial.extractionSites().work().isEmpty());
         var accepted=reviewed(initial,home,1);
         assertTrue(ProductionStockDemand.read(accepted,home,"minecraft:cobblestone",1).requested());
         assertTrue(absence.select(accepted,home,1).isEmpty(),"new demand invalidates absence; it must not silently suppress opening");
+        assertTrue(completion.revalidate(accepted,new SimInstant(1)).isEmpty(),"new economic demand cannot reuse the idle publication");
         assertTrue(absence.select(initial,initial.bootstrap().settlements().getLast().id(),0).isEmpty());
         assertTrue(absence.select(initial,home,-1).isEmpty());
         var recovered=new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(initial));

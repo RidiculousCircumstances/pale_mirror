@@ -16,10 +16,7 @@ final class ExtractionWorkProcess {
     static List<ProposedEvent> review(FrontierWorldState state,ScheduledAction action,long tick,
             Optional<NativeExtractionAdmission.Prepared> prepared) {
         var home = action.subject();
-        if (!action.kind().equals(ExtractionContinuation.REVIEW)
-                || !action.id().equals(ExtractionContinuation.review(home, action.dueAt().ticks()).id())
-                || state.bootstrap().settlements().stream().noneMatch(settlement -> settlement.id().equals(home)))
-            throw new IllegalArgumentException("mining review has a foreign schedule");
+        requireReview(state,action);
         long now = Math.max(tick, action.dueAt().ticks());
         var events = new ArrayList<ProposedEvent>();
         FrontierWorldState projected = state;
@@ -62,6 +59,23 @@ final class ExtractionWorkProcess {
         }
         events.add(nextReview(state, action, now));
         return List.copyOf(events);
+    }
+    private static void requireReview(FrontierWorldState state,ScheduledAction action) {
+        var home=action.subject();
+        if (!action.kind().equals(ExtractionContinuation.REVIEW)
+                || !action.id().equals(ExtractionContinuation.review(home, action.dueAt().ticks()).id())
+                || state.bootstrap().settlements().stream().noneMatch(settlement -> settlement.id().equals(home)))
+            throw new IllegalArgumentException("mining review has a foreign schedule");
+    }
+    /** A verified absence of a new opening plus current absence of existing-site
+     * demand closes this review without worker discovery or an exact worker hop.
+     * Accepted jobs keep their independent progress/receipt continuations. */
+    static Optional<List<ProposedEvent>> idleReview(FrontierWorldState state,ScheduledAction action,long tick,
+            NativeExtractionAdmission.Selection opening) {
+        requireReview(state,action);
+        long now=Math.max(tick,action.dueAt().ticks());
+        if(opening.proposal().isPresent() || ExtractionWorkPlanning.demanded(state,action.subject(),now))return Optional.empty();
+        return Optional.of(List.of(nextReview(state,action,now)));
     }
     private static ProposedEvent nextReview(FrontierWorldState state, ScheduledAction action, long now) {
         var next = ExtractionContinuation.review(action.subject(), Math.addExact(now, state.bootstrap().ruleset().extraction().reviewTicks()));

@@ -9,6 +9,13 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ExtractionStockDemandTest {
+    /** An empty container need not retain a custody account. */
+    private static FungibleResourceLedger store(FungibleResourceLedger ledger,SubjectId source,SubjectId container,
+            Map<SubjectId,Integer> quantities) {
+        var destination=ReferenceContainerCustody.scopeId(container);
+        return ledger.accounts().containsKey(destination)?ledger.transfer(source,destination,quantities,Map.of())
+                :ledger.transferToNewAccount(source,new CustodyAccount(destination,new ResourceCustody.Container(container),quantities,Map.of()));
+    }
     @Test void withdrawnMarginalDemandDoesNotCancelAnAcceptedPhysicalSource() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:admitted-mining-commitment"), 41,
                 FrontierRulesets.installed("frontier-v3-quarry-graybox-r8")));
@@ -26,7 +33,7 @@ class ExtractionStockDemandTest {
             int quantity = state.bootstrap().ruleset().extraction().reserveItems();
             var ledger = state.inventory().fungibleResources().issue(new ResourceLot(lot, settlement.id(), "minecraft:cobblestone", quantity,
                     "fixture:reserve-arrived", List.of()), new CustodyAccount(account, new ResourceCustody.Container(FrontierWorldState.depotId(settlement.id())), Map.of(lot, quantity), Map.of()));
-            ledger = ledger.transfer(account, ReferenceContainerCustody.scopeId(FrontierWorldState.depotId(settlement.id())), Map.of(lot, quantity), Map.of());
+            ledger = store(ledger,account,FrontierWorldState.depotId(settlement.id()),Map.of(lot,quantity));
             state = state.withInventory(state.inventory().withFungibleResources(ledger));
         }
         var codec = new FrontierWorldStateCodec(); var restored = codec.decode(codec.encode(state));
@@ -49,8 +56,7 @@ class ExtractionStockDemandTest {
             var ledger = state.inventory().fungibleResources().issue(new ResourceLot(lot, settlement.id(), entry.getKey(), entry.getValue(),
                     "fixture:owned-stock", List.of()), new CustodyAccount(account,
                             new ResourceCustody.Container(FrontierWorldState.depotId(settlement.id())), Map.of(lot, entry.getValue()), Map.of()));
-            state = state.withInventory(state.inventory().withFungibleResources(ledger.transfer(account,
-                    ReferenceContainerCustody.scopeId(FrontierWorldState.depotId(settlement.id())), Map.of(lot, entry.getValue()), Map.of())));
+            state = state.withInventory(state.inventory().withFungibleResources(store(ledger,account,FrontierWorldState.depotId(settlement.id()),Map.of(lot,entry.getValue()))));
         }
         var deposit = state.extractionSites().deposits().values().stream().filter(value -> value.site().settlementId().equals(home)).findFirst().orElseThrow();
         var coal = deposit.site().layout().cells().stream().filter(cell -> cell.definition().before().kind().equals("minecraft:coal_ore"))
@@ -85,11 +91,12 @@ class ExtractionStockDemandTest {
                 .filter(value -> value.settlementId().equals(home)).findFirst().orElseThrow();
         assertTrue(ExtractionToolSelection.select(state, resident).isPresent());
         var blocked = state;
-        for (var container : state.inventory().containers().values()) {
-            if (!container.ownerId().equals(home) || container.storage().isEmpty()) continue;
-            blocked = blocked.recordPhysicalDelta(new PhysicalDelta(container.storage().orElseThrow().endpoint().station().support().offset(0, 1, 0),
-                    PhysicalDeltaKind.UNKNOWN_SCAR, Optional.empty(), Optional.empty(), "test:blocked-tool-access"));
-        }
+        var contacts=state.inventory().containers().values().stream()
+                .filter(container->container.ownerId().equals(home) && container.storage().isPresent())
+                .map(container->container.storage().orElseThrow().endpoint().station().support().offset(0,1,0))
+                .distinct().toList();
+        for(var position:contacts) blocked=blocked.recordPhysicalDelta(new PhysicalDelta(position,
+                PhysicalDeltaKind.UNKNOWN_SCAR,Optional.empty(),Optional.empty(),"test:blocked-tool-access"));
         // Bounded navigation may retain an unresolved search instead of proving NO_PATH.
         // Neither result permits worker/resource acquisition.
         assertFalse(ExtractionWorkPlanning.availableWork(blocked, resident, 100));
@@ -110,13 +117,18 @@ class ExtractionStockDemandTest {
             var ledger = state.inventory().fungibleResources().issue(new ResourceLot(lot, home.id(), "minecraft:cobblestone", reserve,
                     "test:reserve", List.of()), new CustodyAccount(temporary, new ResourceCustody.WorldCarrier(
                     UUID.nameUUIDFromBytes(home.id().value().getBytes(java.nio.charset.StandardCharsets.UTF_8))), Map.of(lot, reserve), Map.of()));
-            ledger = ledger.transfer(temporary, ReferenceContainerCustody.scopeId(FrontierWorldState.depotId(home.id())), Map.of(lot, reserve), Map.of());
+            ledger = store(ledger,temporary,FrontierWorldState.depotId(home.id()),Map.of(lot,reserve));
             state = state.withInventory(state.inventory().withFungibleResources(ledger));
         }
         var deposit = state.extractionSites().deposits().values().iterator().next(); var home = deposit.site().settlementId();
         var rules = state.bootstrap().ruleset().labour().entries().get(ResidentWorkKind.EXTRACTION);
         var resident = state.humanPopulation().residents().values().stream().filter(value -> value.settlementId().equals(home)).findFirst().orElseThrow();
         assertFalse(ExtractionWorkPlanning.demanded(state, home, 100L));
+        var review=ExtractionContinuation.review(home,100);
+        var absentOpening=new NativeExtractionAdmission.Selection(Optional.empty());
+        var idle=ExtractionWorkProcess.idleReview(state,review,100,absentOpening).orElseThrow();
+        assertEquals(ExtractionWorkProcess.review(state,review,100),idle,
+                "the idle completion must retain the actual extraction owner's successor");
         assertEquals(0, ExtractionWorkPlanning.staffingDemand(state, home, rules, 100L).targetWorkers());
         assertFalse(ExtractionWorkPlanning.availableWork(state, resident, 100));
         var lot = new SubjectId("lot:test-stone-" + home.value().replace(':', '-'));
@@ -124,6 +136,8 @@ class ExtractionStockDemandTest {
         state = state.withInventory(state.inventory().withFungibleResources(ledger));
         state = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state));
         assertTrue(ExtractionWorkPlanning.demanded(state, home, 100L));
+        assertTrue(ExtractionWorkProcess.idleReview(state,review,100,absentOpening).isEmpty(),
+                "demand at an existing face must reopen work even if no new native opening is needed");
         assertEquals(rules.targetWorkers(), ExtractionWorkPlanning.staffingDemand(state, home, rules, 100L).targetWorkers());
         assertTrue(ExtractionWorkPlanning.availableWork(state, resident, 100));
     }

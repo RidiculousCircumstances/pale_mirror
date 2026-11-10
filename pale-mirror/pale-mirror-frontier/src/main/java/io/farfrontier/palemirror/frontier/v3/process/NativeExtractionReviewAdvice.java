@@ -46,10 +46,15 @@ final class NativeExtractionReviewAdvice {
                                         if(current.bootstrap()!=snapshot.bootstrap() || now.compareTo(at)<0) {
                                             rejection="EXTRACTION_IDENTITY_TIME";return Optional.empty();
                                         }
-                                        if(selected.isPresent() && selected.orElseThrow().select(current,action.subject(),now.ticks()).isEmpty()) {
+                                        var opening=selected.flatMap(value->value.select(current,action.subject(),now.ticks()));
+                                        if(selected.isPresent() && opening.isEmpty()) {
                                             rejection="EXTRACTION_OPENING_INPUT";return Optional.empty();
                                         }
                                         rejection="NONE";
+                                        if(opening.isPresent()) {
+                                            var idle=ExtractionWorkProcess.idleReview(current,action,now.ticks(),opening.orElseThrow());
+                                            if(idle.isPresent())return Optional.of(new ScheduledPreparation.Ready(idle::orElseThrow));
+                                        }
                                         return Optional.of(()->()->ExtractionWorkProcess.review(current,action,now.ticks(),selected));
                                     }
                                 };

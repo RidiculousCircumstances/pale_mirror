@@ -391,3 +391,15 @@ slices in those diagnostic runs reached about 25–34 ms CPU. These are read-onl
 captured-state observations, not HOT/TPS or population capacity acceptance.
 Ground/geometry construction, forecast computation, global exact preparation and
 the remaining resident/work/hive paths still require migration and verification.
+
+## Extraction review with no work
+
+A completed native-source absence proof does not imply absence of demand at an
+existing face. After validating the opening proof against current inputs, the
+extraction owner separately checks current existing-site demand. Only when both
+are absent does `Ready` publish the freshly dated review successor directly,
+without worker discovery or the global exact preparation hop. Accepted jobs keep
+their independent receipt/progress continuations. Positive demand and unresolved
+route calculations keep their ordinary owning path. The configured review
+interval remains the business deadline; an old absence never suppresses newly
+accepted economic demand or renewed demand after stock consumption.
