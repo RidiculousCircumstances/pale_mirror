@@ -315,7 +315,8 @@ public final class ResourceSiteProcess {
                 cycle.observedWorkAccess(cell.id(), observed.blocked())));
     }
 
-    public static FrontierWorldState reduceConflict(FrontierWorldState state, SubjectId subject, ResourceSiteConflictObserved conflict) {
+    public static FrontierWorldState reduceConflict(FrontierWorldState state, SubjectId subject, ResourceSiteConflictObserved conflict, long atTick) {
+        if (atTick < 0) throw new IllegalArgumentException("field conflict needs canonical time");
         if (!subject.equals(conflict.siteId())) throw new IllegalArgumentException("resource-site conflict has a foreign event owner");
         ResourceSite site = state.resourceSite(conflict.siteId());
         boolean retainedTraversalSupport = lifecycleTraversalSupport(state, conflict);
@@ -323,7 +324,8 @@ public final class ResourceSiteProcess {
             throw new IllegalArgumentException("resource-site conflict must name one exact field cell");
         }
         ResourceSiteLifecycle lifecycle = state.resourceSites().site(conflict.siteId());
-        if (lifecycle.phase() == ResourceSitePhase.DESTROYED || lifecycle.phase() == ResourceSitePhase.CONFLICT) return state;
+        if (lifecycle.phase() == ResourceSitePhase.DESTROYED) return state;
+        if (lifecycle.phase() == ResourceSitePhase.CONFLICT) return pauseConflictedWorkers(state, lifecycle, atTick);
         ConflictIncident incident = ResourceSiteConflictIncidents.first(lifecycle, conflict);
         ResourceSiteConflictDisposition disposition = ResourceSiteConflictDisposition.requiresRecoveryInspection(conflict.reason())
                 ? ResourceSiteConflictDisposition.recovery(conflict.position(), conflict.reason(), incident)
@@ -364,9 +366,32 @@ public final class ResourceSiteProcess {
             recovery = FencedRecoveryPhysicalIntentSupport.transition(recovery, intent, PhysicalIntentStatus.CONFLICTED,
                     FencedRecoveryAsset.EFFECT);
         }
-        return state.withChanges(FrontierWorldStateUpdate.begin()
+        var stopped = state.withChanges(FrontierWorldStateUpdate.begin()
                 .resourceSites(state.resourceSites().replace(conflicted)).strategicPlans(plans)
                 .physicalIntents(intents).sceneLeases(leases).fencedRecovery(recovery));
+        return pauseConflictedWorkers(stopped, conflicted, atTick);
+    }
+
+    /** Retained obligations are not executable work. Keep their exact continuation,
+     * hand and cargo while the common lifecycle admits passive presence at a safe
+     * checkpoint. Pending effects and another current activity cannot be preempted. */
+    private static FrontierWorldState pauseConflictedWorkers(FrontierWorldState state, ResourceSiteLifecycle site, long atTick) {
+        for (var job : site.harvestJobs().values().stream().sorted(java.util.Comparator.comparing(ResourceSiteHarvestJob::id)).toList()) {
+            var current = state.actorExecutions().current(
+                    io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FIELD_HARVEST).get(job.workerId());
+            if (current == null || !current.activityOwnerId().equals(job.id())
+                    || !ActorExecutionComposition.LIFECYCLE.mayBegin(state, job.workerId())) continue;
+            var presence = state.actorExecutions().next(job.workerId(),
+                    io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.PRESENCE, job.workerId());
+            state = ActorExecutionComposition.LIFECYCLE.prepareBegin(state, presence, atTick)
+                    .commit(state, FrontierWorldStateUpdate.begin());
+            // An already loaded body does not pass admission again. Update its
+            // purpose with the activity change; a draining scene still owns its
+            // physical handoff and must finish that boundary first.
+            if (!io.farfrontier.palemirror.frontier.v3.model.ActorExecutionCoordinator.sceneOwns(state, job.workerId()))
+                state = ResidentActivityProcess.retargetHotResident(state, job.workerId(), atTick);
+        }
+        return state;
     }
 
     private static boolean lifecycleTraversalSupport(FrontierWorldState state, ResourceSiteConflictObserved conflict) {
@@ -378,9 +403,9 @@ public final class ResourceSiteProcess {
                 });
     }
 
-    public static List<ProposedEvent> planConflict(FrontierWorldState state, ResourceSiteConflictObserved conflict) {
+    public static List<ProposedEvent> planConflict(FrontierWorldState state, ResourceSiteConflictObserved conflict, long atTick) {
         ResourceSiteLifecycle lifecycle = state.resourceSites().site(conflict.siteId());
-        reduceConflict(state, conflict.siteId(), conflict);
+        reduceConflict(state, conflict.siteId(), conflict, atTick);
         var events = new java.util.ArrayList<ProposedEvent>();
         events.add(new ProposedEvent(conflict.siteId(), conflict));
         lifecycle.harvestJobs().values().stream().sorted(java.util.Comparator.comparing(ResourceSiteHarvestJob::id))

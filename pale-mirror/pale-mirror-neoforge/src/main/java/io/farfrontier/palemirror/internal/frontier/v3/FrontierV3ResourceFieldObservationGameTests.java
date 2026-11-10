@@ -243,7 +243,7 @@ public final class FrontierV3ResourceFieldObservationGameTests {
                     FrontierV3NativeEffect.observed(() -> false), request.after()))).getFirst();
             helper.assertTrue(unknown.status() == FrontierV3MinecraftOperation.Status.AMBIGUOUS, "unknown is never retried from a matching preimage");
             var split = FrontierV3ResourceFieldGrowthProjector.projectAcceptedBatch(level, site, interrupted, ids, false);
-            helper.assertTrue(split.cells().get(ids.getFirst()) == FrontierV3ResourceFieldGrowthProjector.Result.PHYSICAL_CONFLICT
+            helper.assertTrue(split.cells().get(ids.getFirst()) == FrontierV3ResourceFieldGrowthProjector.Result.UNRESOLVED_OPERATION
                     && split.advancedCells() == 1, "batch preserves conflict while its independent neighbour progresses");
             var unresolved = ((FrontierV3ResourceSiteLedger.FieldOwnership) ledger.fieldClaim(siteId)).witness();
             var check = FrontierV3ResourceFieldHandoff.inspectCells(interrupted.state(), unresolved, layout.cells(),

@@ -52,6 +52,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ResourceCustody;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceLot;
 import io.farfrontier.palemirror.frontier.v3.model.ReferenceContainerCustody;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceSite;
+import io.farfrontier.palemirror.frontier.v3.model.ResourceSitePhase;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestJob;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestGoal;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestLineage;
@@ -519,6 +520,8 @@ final class FrontierV3DiagnosticJson {
         if (job == null) return "UNOBSERVED";
         PhysicalIntent intent = state.physicalIntents().get(job.intentId());
         String status = intent == null ? "MISSING" : intent.status().name();
+        if (state.resourceSites().site(job.siteId()).phase() == ResourceSitePhase.CONFLICT)
+            return "FIELD_CONFLICT:" + status;
         return (ResourceSiteHarvestGoal.actorAtWorkCell(state, job) ? "HARVESTING:" : "TRAVELLING:") + status;
     }
 

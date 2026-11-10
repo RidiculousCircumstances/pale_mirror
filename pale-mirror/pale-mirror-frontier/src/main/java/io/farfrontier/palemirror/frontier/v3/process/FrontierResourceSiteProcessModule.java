@@ -510,7 +510,7 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof ResourceSiteConflictObserved conflict) {
-            try { return new CommandPlan.Accepted(ResourceSiteProcess.planConflict(state, conflict)); }
+            try { return new CommandPlan.Accepted(ResourceSiteProcess.planConflict(state, conflict, command.submittedAt().ticks())); }
             catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof ResourceFieldCellObserved observed) {
@@ -612,7 +612,7 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
             case ResourceSiteHarvestSceneLeasePrepared prepared -> reduceHarvestScenePrepared(state, event.subject(), event, prepared);
             case ResourceSiteHarvestSceneLeaseHandoff handoff -> reduceHarvestSceneHandoff(state, event.subject(), event, handoff);
             case ResourceSiteHarvestScenePreparationAborted aborted -> reduceHarvestScenePreparationAborted(state, event.subject(), aborted);
-            case ResourceSiteConflictObserved conflict -> ResourceSiteProcess.reduceConflict(state, event.subject(), conflict);
+            case ResourceSiteConflictObserved conflict -> ResourceSiteProcess.reduceConflict(state, event.subject(), conflict, event.instant().ticks());
             case ResourceFieldCellObserved observed -> ResourceSiteProcess.reduceCellObserved(state, event.subject(), observed);
             case ResourceFieldWorkAccessObserved observed -> ResourceSiteProcess.reduceWorkAccessObserved(state, event.subject(), observed);
             case ResourceFieldWorldChangeHeld held -> ResourceSiteProcess.reduceWorldChangeHeld(state, event.subject(), held);

@@ -8,6 +8,25 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void permitsOnlyReviewedFieldRecoveryOwnersAndTheirExactCompanions() throws Exception {
+        var entries = new ArrayList<String>();
+        for (var owner : List.of("HarvestActivityCapability.class", "ResourceSiteDiagnosticProducer.class"))
+            entries.add("io/farfrontier/palemirror/frontier/v3/model/" + owner);
+        for (var owner : List.of("AmbientActorProcess.class", "ResourceSiteProcess.class", "ResourceSiteProcess$1.class"))
+            entries.add("io/farfrontier/palemirror/frontier/v3/process/" + owner);
+        for (var owner : List.of("FrontierV3DiagnosticJson.class", "FrontierV3HarvestDiagnosticJson.class",
+                "FrontierV3ResourceFieldGrowthProjector.class", "FrontierV3ResourceFieldGrowthProjector$Result.class",
+                "FrontierV3ResourceFieldWorkExecutor.class", "FrontierV3ResourceFieldWorkExecutor$1.class",
+                "FrontierV3ResourceFieldObservationGameTests.class")) entries.add(ROOT + owner);
+        for (var entry : entries) {
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("field-recovery-after.jar", Map.of(entry, "fixed")), jar("field-recovery-before.jar", Map.of(entry, "old")).toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("field-recovery-foreign.jar", Map.of(entry.replace(".class", "$Generator.class"), "foreign")),
+                    jar("field-recovery-empty.jar", Map.of()).toString()));
+        }
+    }
+
     @Test void permitsOnlyReviewedEnvironmentalRuntimeAdmissionOwners() throws Exception {
         for (String owner : List.of("FrontierV3ServerRuntime.class", "FrontierV3EnvironmentalAdmission.class",
                 "FrontierV3TerrainAdmissionGameTests.class", "FrontierV3TerrainAdmissionGameTests$1Producer.class")) {

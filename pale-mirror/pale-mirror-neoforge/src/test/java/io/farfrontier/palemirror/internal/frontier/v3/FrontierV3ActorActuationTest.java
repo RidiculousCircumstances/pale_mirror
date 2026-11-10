@@ -38,7 +38,7 @@ class FrontierV3ActorActuationTest {
         assertTrue(permission.currentActivityGoal(followingOrder));
         var position = changed.resourceSite(site).cropSlots().getFirst();
         var conflict = new ResourceSiteConflictObserved(site, position, ResourceSiteDiagnosticProducer.ORDINARY_OBSERVATION_MISMATCH);
-        var blocked = io.farfrontier.palemirror.frontier.v3.process.ResourceSiteProcess.reduceConflict(changed, site, conflict);
+        var blocked = io.farfrontier.palemirror.frontier.v3.process.ResourceSiteProcess.reduceConflict(changed, site, conflict, 0L);
         source.set(Optional.of(blocked));
         assertFalse(permission.currentActivityGoal(followingOrder), "a retained causal job is not continuing motion permission");
         source.set(Optional.empty());

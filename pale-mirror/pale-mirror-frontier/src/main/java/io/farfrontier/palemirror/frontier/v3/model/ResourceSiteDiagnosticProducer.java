@@ -17,7 +17,8 @@ public enum ResourceSiteDiagnosticProducer {
     FIELD_ROUTE_BLOCKED_SUPPORT(10, ResourceSiteConflictReason.FIELD_ROUTE_BLOCKED_SUPPORT, ResourceSiteConflictSource.SCENE_TRAVERSAL, DiagnosticReason.RESOURCE_SITE_FIELD_ROUTE_SUPPORT_BLOCKED, DiagnosticSubjectKind.RESOURCE_SITE_CELL),
     FIELD_ROUTE_BLOCKED_CLEARANCE(11, ResourceSiteConflictReason.FIELD_ROUTE_BLOCKED_CLEARANCE, ResourceSiteConflictSource.SCENE_TRAVERSAL, DiagnosticReason.RESOURCE_SITE_FIELD_ROUTE_CLEARANCE_BLOCKED, DiagnosticSubjectKind.RESOURCE_SITE_CELL),
     FIELD_ROUTE_BLOCKED_MEDIUM(12, ResourceSiteConflictReason.FIELD_ROUTE_BLOCKED_MEDIUM, ResourceSiteConflictSource.SCENE_TRAVERSAL, DiagnosticReason.RESOURCE_SITE_FIELD_ROUTE_MEDIUM_BLOCKED, DiagnosticSubjectKind.RESOURCE_SITE_CELL),
-    FIELD_ROUTE_OFF_CONTRACT(13, ResourceSiteConflictReason.FIELD_ROUTE_OFF_CONTRACT, ResourceSiteConflictSource.SCENE_TRAVERSAL, DiagnosticReason.RESOURCE_SITE_FIELD_ROUTE_OFF_CONTRACT, DiagnosticSubjectKind.RESOURCE_SITE_CELL);
+    FIELD_ROUTE_OFF_CONTRACT(13, ResourceSiteConflictReason.FIELD_ROUTE_OFF_CONTRACT, ResourceSiteConflictSource.SCENE_TRAVERSAL, DiagnosticReason.RESOURCE_SITE_FIELD_ROUTE_OFF_CONTRACT, DiagnosticSubjectKind.RESOURCE_SITE_CELL),
+    FIELD_PROJECTION_RECOVERY(14, ResourceSiteConflictReason.RECOVERY_UNRESOLVED, ResourceSiteConflictSource.PHYSICAL_INTENT_RECOVERY, DiagnosticReason.RESOURCE_SITE_RECOVERY_UNRESOLVED, DiagnosticSubjectKind.PHYSICAL_EFFECT);
 
     private final int wireTag; private final ResourceSiteConflictReason reason; private final ResourceSiteConflictSource source;
     private final DiagnosticReason diagnosticReason; private final DiagnosticSubjectKind subjectKind;
@@ -40,6 +41,7 @@ public enum ResourceSiteDiagnosticProducer {
             case 7 -> ADAPTER_WRITE_FAILURE; case 8 -> SCENE_CARRIER_FENCE; case 9 -> LAWFUL_LIFECYCLE_LAG;
             case 10 -> FIELD_ROUTE_BLOCKED_SUPPORT; case 11 -> FIELD_ROUTE_BLOCKED_CLEARANCE;
             case 12 -> FIELD_ROUTE_BLOCKED_MEDIUM; case 13 -> FIELD_ROUTE_OFF_CONTRACT;
+            case 14 -> FIELD_PROJECTION_RECOVERY;
             default -> throw new IllegalArgumentException("unknown resource-site diagnostic producer tag: " + tag);
         };
     }

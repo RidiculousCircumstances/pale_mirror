@@ -46,6 +46,7 @@ import io.farfrontier.palemirror.frontier.v3.model.PhysicalStackBinding;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceCustody;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceLot;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceSite;
+import io.farfrontier.palemirror.frontier.v3.model.ResourceSitePhase;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestJob;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestGoal;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestLineage;
@@ -100,7 +101,8 @@ final class FrontierV3HarvestDiagnosticJson {
                 + "\",\"status\":\"" + lease.status() + "\",\"revision\":" + lease.revision()
                 + ",\"members\":" + lease.members().size() + "}";
         String intentStatus = intent == null ? "MISSING" : intent.status().name();
-        String dutyPhase = job.navigationBlock().isPresent() ? "ROUTE_BLOCKED:" + intentStatus
+        String dutyPhase = lifecycle.phase() == ResourceSitePhase.CONFLICT ? "FIELD_CONFLICT:" + intentStatus
+                : job.navigationBlock().isPresent() ? "ROUTE_BLOCKED:" + intentStatus
                 : (ResourceSiteHarvestGoal.actorAtWorkCell(state, job) ? "HARVESTING:" : "TRAVELLING:") + intentStatus;
         String intentKind = intent == null ? "MISSING" : intent.kind().name();
         String intentObservationId = intent == null || intent.postconditionObservationId().isEmpty() ? "null"

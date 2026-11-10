@@ -55,7 +55,7 @@ class SettlementStaffingPolicyTest {
         var home = state.resourceSite(fixture.site()).settlementId();
         var position = state.resourceSite(fixture.site()).cropSlots().getFirst();
         state = ResourceSiteProcess.reduceConflict(state, fixture.site(), new ResourceSiteConflictObserved(
-                fixture.site(), position, ResourceSiteDiagnosticProducer.SCENE_CARRIER_FENCE));
+                fixture.site(), position, ResourceSiteDiagnosticProducer.SCENE_CARRIER_FENCE), 0L);
         assertEquals(ResourceSitePhase.CONFLICT, state.resourceSites().site(fixture.site()).phase());
         assertEquals(job, state.resourceSites().site(fixture.site()).harvestJob(job.id()).orElseThrow());
         var assignment = HumanAssignmentProjection.compile(state).assignment(job.workerId());

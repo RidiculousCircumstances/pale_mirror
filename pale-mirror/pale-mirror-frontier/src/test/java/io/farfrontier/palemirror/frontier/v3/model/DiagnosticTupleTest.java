@@ -23,6 +23,17 @@ class DiagnosticTupleTest {
         assertTrue(Arrays.stream(DiagnosticReason.values()).allMatch(reason -> reason.wireTag() > 0));
     }
 
+    @Test void fieldProjectionRecoveryDeclaresItsEffectOwnerBeforeTheConflictIsRecorded() {
+        var producer = ResourceSiteDiagnosticProducer.FIELD_PROJECTION_RECOVERY;
+        assertEquals(producer, ResourceSiteDiagnosticProducer.requireWireTag(14));
+        assertEquals(ResourceSiteConflictReason.RECOVERY_UNRESOLVED, producer.reason());
+        assertEquals(ResourceSiteConflictSource.PHYSICAL_INTENT_RECOVERY, producer.source());
+        var tuple = producer.stamp(SITE, SITE);
+        assertEquals(DiagnosticReason.RESOURCE_SITE_RECOVERY_UNRESOLVED, tuple.reason());
+        assertEquals(DiagnosticOwnerKind.RESOURCE_SITE, tuple.owner().kind());
+        assertEquals(DiagnosticSubjectKind.PHYSICAL_EFFECT, tuple.subject().kind());
+    }
+
     @Test
     void stampedProducerCarriesEveryAuthoritativeDimensionBeforeAnyIncidentExists() {
         DiagnosticTuple tuple = ResourceSiteDiagnosticProducer.PLAYER_REMOVED.stamp(SITE, SITE);

@@ -12,7 +12,8 @@ import java.util.Set;
 public final class FrontierResourceSiteHarvestSceneSupport {
     static boolean mayResumeWork(FrontierWorldState state, HumanAssignment assignment) {
         ResourceSiteHarvestJob job = assignmentJob(state, assignment);
-        return !FieldEquipment.waitingForStorage(state, job)
+        return state.resourceSites().site(job.siteId()).phase() == ResourceSitePhase.HARVESTING
+                && !FieldEquipment.waitingForStorage(state, job)
                 && (!job.deliveryDue() || ResourceSiteHarvestCargo.deliveryCapacityAvailable(state, job));
     }
     private FrontierResourceSiteHarvestSceneSupport() { }

@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResourceSiteHarvestLabourTest {
-    @Test void conflictedSiteCanPauseExactRetainedWorkButCannotAuthorizeMoreWork() {
+    @Test void conflictedSitePausesExactRetainedWorkIntoPresenceButCannotAuthorizeMoreWork() {
         var fixture = ResourceSiteHarvestProcessTest.coldHarvestAfterSteps(125L, 0);
         var original = fixture.job();
         var state = fixture.state().withActorBody(original.workerId(), ResourceSiteHarvestGoal.current(fixture.state(), original)
@@ -22,25 +22,66 @@ class ResourceSiteHarvestLabourTest {
         state = ResourceSiteHarvestWorkProcess.reduce(state, original.siteId(),
                 ResourceSiteHarvestWorkProcess.change(state, original, 22_301, true, binding, Optional.empty()));
         var job = state.resourceSites().harvestJob(original.id()).orElseThrow();
-        var conflicted = ResourceSiteProcess.reduceConflict(state, job.siteId(), new ResourceSiteConflictObserved(job.siteId(),
-                state.resourceSite(job.siteId()).cropSlots().getFirst(), ResourceSiteDiagnosticProducer.ORDINARY_OBSERVATION_MISMATCH));
-        var execution = conflicted.actorExecutions().actors().get(job.workerId()).current().orElseThrow();
-        var paused = ActorExecutionComposition.CAPABILITIES.require(execution.activityKind()).pause(conflicted, execution, 22_321);
+        var execution = state.actorExecutions().actors().get(job.workerId()).current().orElseThrow();
+        var body = state.actorLocations().get(job.workerId()).body();
+        state = state.withChanges(FrontierWorldStateUpdate.begin().ambientLeases(Map.of(job.workerId(),
+                new AmbientActorLease(job.workerId(), body, SimInstant.ZERO, 1L,
+                        AmbientLeaseStatus.HOT, AmbientGoalKind.WORK, body))));
+        var paused = ResourceSiteProcess.reduceConflict(state, job.siteId(), new ResourceSiteConflictObserved(job.siteId(),
+                state.resourceSite(job.siteId()).cropSlots().getFirst(), ResourceSiteDiagnosticProducer.FIELD_PROJECTION_RECOVERY), 22_321);
         var lifecycle = paused.resourceSites().site(job.siteId());
         var stopped = lifecycle.harvestJob(job.id()).orElseThrow();
         assertEquals(ResourceSitePhase.CONFLICT, lifecycle.phase());
-        assertEquals(conflicted.inventory(), paused.inventory());
-        assertEquals(conflicted.actorExecutions(), paused.actorExecutions());
-        assertEquals(conflicted.resourceSites().cycles(), paused.resourceSites().cycles());
+        assertEquals(state.inventory(), paused.inventory());
+        assertEquals(state.resourceSites().cycles(), paused.resourceSites().cycles());
+        var authority = paused.actorExecutions().actors().get(job.workerId());
+        assertEquals(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.PRESENCE,
+                authority.current().orElseThrow().activityKind());
+        assertTrue(authority.continuations().contains(execution), "the exact old job remains recoverable");
+        assertEquals(AmbientGoalKind.PATROL,
+                io.farfrontier.palemirror.frontier.v3.process.AmbientActorProcess.goalFor(paused, job.workerId(), 22_321).kind(),
+                "a historical field obligation cannot keep passive presentation working at its old station");
+        var ambient = paused.ambientLeases().get(job.workerId());
+        assertEquals(AmbientGoalKind.PATROL, ambient.goal(), "an extant HOT lease must change purpose without readmission");
+        assertEquals(AmbientLeaseStatus.HOT, ambient.status());
+        assertEquals(body, ambient.handoffBody(), "retargeting must not move the native body");
+        assertTrue(ActorExecutionComposition.CAPABILITIES.require(authority.current().orElseThrow().activityKind())
+                .permitsAmbientMotion(paused, authority.current().orElseThrow(), ambient));
+        assertFalse(ActivityExecutionCapabilities.mayResumeWork(paused, HumanAssignmentProjection.compile(paused).assignment(job.workerId())));
+        var successor = paused.actorExecutions().next(job.workerId(), execution.activityKind(), job.id());
+        assertThrows(IllegalArgumentException.class, () -> ActorExecutionComposition.LIFECYCLE.prepareResume(
+                paused, execution, successor, authority.current(), 22_322));
         assertFalse(stopped.progress().work().orElseThrow().running());
         assertEquals(job.progress().work().orElseThrow().completedAt(22_321), stopped.progress().work().orElseThrow().completedMilliWork());
-        var suspended = ResourceSiteHarvestWorkProcess.change(conflicted, job, 22_321, false, binding, Optional.empty());
-        assertEquals(paused, ResourceSiteHarvestWorkProcess.reduce(conflicted, job.siteId(), suspended));
         assertThrows(IllegalArgumentException.class, () -> lifecycle.pauseHarvestLabour(original, 22_322));
         assertThrows(IllegalArgumentException.class, () -> ResourceSiteHarvestLabour.next(paused, stopped, 22_322, true));
         assertThrows(IllegalArgumentException.class, () -> lifecycle.withHarvestLabour(stopped, stopped.progress().work().orElseThrow()));
         var codec = new FrontierWorldStateCodec();
         assertEquals(paused, codec.decode(codec.encode(paused)));
+        var conflict = new ResourceSiteConflictObserved(job.siteId(), state.resourceSite(job.siteId()).cropSlots().getFirst(),
+                ResourceSiteDiagnosticProducer.FIELD_PROJECTION_RECOVERY);
+        assertEquals(conflict, FrontierWorldRuntimeDefinition.payloadCodecs().decode(conflict.type(),
+                FrontierWorldRuntimeDefinition.payloadCodecs().encode(conflict)));
+        assertEquals(paused, ResourceSiteProcess.reduceConflict(paused, job.siteId(), conflict, 22_322),
+                "a repeated field fault cannot replace the resident's newer presence or lose its continuation");
+    }
+
+    @Test void fieldConflictCannotPreemptAnExactPendingCropEffect() {
+        var fixture = ResourceSiteHarvestProcessTest.hotHarvestAfterColdSteps(0);
+        var job = fixture.job();
+        var state = HarvestObservationFixture.inspectGoal(fixture.state(), fixture.site(), job, fixture.lease().id());
+        state = ResourceSiteHarvestProcessTest.completeLabourHot(state, fixture.site(), fixture.lease().id());
+        job = state.resourceSites().harvestJob(job.id()).orElseThrow();
+        state = ResourceSiteHarvestProcess.reduceCropPrepared(state, fixture.site(),
+                new ResourceSiteHarvestCropPrepared(job.id(), job.progress().nextCropSlotIndex(), job.target().generation()));
+        job = state.resourceSites().harvestJob(job.id()).orElseThrow();
+        long tick = job.progress().work().orElseThrow().evaluatedAtTick();
+        var blocked = ResourceSiteProcess.reduceConflict(state, job.siteId(), new ResourceSiteConflictObserved(job.siteId(),
+                state.resourceSite(job.siteId()).cropSlots().getFirst(), ResourceSiteDiagnosticProducer.FIELD_PROJECTION_RECOVERY), tick);
+        assertEquals(state.actorExecutions(), blocked.actorExecutions(), "an unresolved crop keeps its exact actor authority");
+        assertEquals(state.inventory(), blocked.inventory());
+        assertEquals(job, blocked.resourceSites().harvestJob(job.id()).orElseThrow());
+        assertTrue(blocked.resourceSites().harvestJob(job.id()).orElseThrow().progress().hasPendingCrop());
     }
 
     @Test void economicWithdrawalOfSowingCanSuspendAlreadyStartedSowing() {

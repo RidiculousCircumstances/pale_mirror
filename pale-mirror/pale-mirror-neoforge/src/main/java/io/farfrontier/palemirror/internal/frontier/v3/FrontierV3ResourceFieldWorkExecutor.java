@@ -180,7 +180,7 @@ final class FrontierV3ResourceFieldWorkExecutor {
                                               ResourceSiteHarvestJob job, ResourceFieldLayout.CellId id) {
         var projection = FrontierV3ResourceFieldGrowthProjector.projectCurrentOne(level, runtime, job.siteId(), id);
         return switch (projection) {
-            case CURRENT, ADVANCED, UNLOADED, PENDING_WORK, PENDING_PLAYER, STALE_CANONICAL, RETRY -> Result.pending();
+            case CURRENT, ADVANCED, UNLOADED, PENDING_WORK, PENDING_PLAYER, STALE_CANONICAL, UNRESOLVED_OPERATION, RETRY -> Result.pending();
             case NEEDS_WORK, PHYSICAL_CONFLICT -> Result.conflict("work-predecessor-projection-"
                     + projection.name().toLowerCase(java.util.Locale.ROOT) + ":site=" + job.siteId().value()
                     + ":job=" + job.id().value() + ":cell=" + id.value());

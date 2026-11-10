@@ -259,7 +259,7 @@ class FrontierV3DiagnosticJsonTest {
         var site = FrontierResourceSitePlan.compile(initial.bootstrap()).get(siteId);
         var conflict = new io.farfrontier.palemirror.frontier.v3.model.ResourceSiteConflictObserved(siteId, site.cropSlots().getFirst(),
                 io.farfrontier.palemirror.frontier.v3.model.ResourceSiteDiagnosticProducer.ORDINARY_OBSERVATION_MISMATCH);
-        FrontierWorldState conflicted = io.farfrontier.palemirror.frontier.v3.process.ResourceSiteProcess.reduceConflict(initial, siteId, conflict);
+        FrontierWorldState conflicted = io.farfrontier.palemirror.frontier.v3.process.ResourceSiteProcess.reduceConflict(initial, siteId, conflict, 0L);
         String retainedId = conflicted.resourceSites().site(siteId).conflictDisposition().orElseThrow().incident().id();
         conflicted = conflicted.withDiagnosticIncidents(conflicted.diagnosticIncidents().retain(retainedId, conflict.diagnostic(), "event:fixture", "command:fixture", 4, 9));
         CheckpointImage checkpoint = new CheckpointImage(configuration.worldId(), new io.farfrontier.palemirror.frontier.v3.api.Revision(4L),

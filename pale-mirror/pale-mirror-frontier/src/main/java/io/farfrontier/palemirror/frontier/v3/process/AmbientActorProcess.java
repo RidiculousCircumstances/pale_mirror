@@ -199,7 +199,7 @@ public final class AmbientActorProcess {
                     .reduce((left, right) -> { throw new IllegalStateException("field-harvest assignment has duplicate retained jobs"); })
                     .orElseThrow(() -> new IllegalStateException("field-harvest assignment has no active retained job"))
                     : null;
-            if (harvest != null) {
+            if (harvest != null && state.resourceSites().site(harvest.siteId()).phase() == ResourceSitePhase.HARVESTING) {
                 // A generic lease may be prepared to materialize this registered field scene.
                 // Its fallback goal is the actor's actual retained support, never the
                 // obsolete route cursor or an earlier post-harvest departure.

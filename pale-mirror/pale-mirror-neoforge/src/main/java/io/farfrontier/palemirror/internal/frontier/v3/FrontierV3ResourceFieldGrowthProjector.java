@@ -19,7 +19,7 @@ import java.util.Objects;
 /** Bounded current-image projection; never guesses physical work or local damage. */
 final class FrontierV3ResourceFieldGrowthProjector {
     enum Result { CURRENT, ADVANCED, UNLOADED, PENDING_WORK, PENDING_PLAYER, NEEDS_WORK,
-        STALE_CANONICAL, PHYSICAL_CONFLICT, RETRY }
+        STALE_CANONICAL, PHYSICAL_CONFLICT, UNRESOLVED_OPERATION, RETRY }
 
     /** Review/fairness is distinct from successful writes; retain each cell's outcome. */
     record BatchResult(java.util.Map<ResourceFieldLayout.CellId, Result> cells, boolean preparationPending) {
@@ -49,10 +49,15 @@ final class FrontierV3ResourceFieldGrowthProjector {
         if (!FrontierV3PhysicalWorld.WORLD_ID.equals(current.worldId()))
             throw new IllegalArgumentException("growth projection runtime owns another Frontier world");
         ResourceSite site = current.state().resourceSite(siteId);
+        var phase = current.state().resourceSites().site(siteId).phase();
+        if (phase == io.farfrontier.palemirror.frontier.v3.model.ResourceSitePhase.CONFLICT
+                || phase == io.farfrontier.palemirror.frontier.v3.model.ResourceSitePhase.DESTROYED) return Result.PHYSICAL_CONFLICT;
         ResourceFieldCycle cycle = current.state().resourceSites().cycle(siteId);
         if (current.state().resourceSites().hasPendingCellMutation(siteId, cellId)) return Result.PENDING_WORK;
-        return projectAccepted(level, site,
+        var result = projectAccepted(level, site,
                 new FrontierCanonicalState<>(current.worldId(), current.revision(), current.instant(), cycle), cellId, true);
+        if (result == Result.UNRESOLVED_OPERATION) publishUnresolved(level, runtime, siteId, cellId);
+        return result;
     }
 
     /** Internal executor core; production admission must enter through the live-runtime boundary above. */
@@ -75,11 +80,18 @@ final class FrontierV3ResourceFieldGrowthProjector {
         var current = runtime.canonicalState().orElseThrow();
         if (!FrontierV3PhysicalWorld.WORLD_ID.equals(current.worldId()))
             throw new IllegalArgumentException("growth batch owns another world");
+        var phase = current.state().resourceSites().site(siteId).phase();
+        if (phase == io.farfrontier.palemirror.frontier.v3.model.ResourceSitePhase.CONFLICT
+                || phase == io.farfrontier.palemirror.frontier.v3.model.ResourceSitePhase.DESTROYED) return BatchResult.empty();
         var site = current.state().resourceSite(siteId);
         var cycle = current.state().resourceSites().cycle(siteId);
         var accepted = new FrontierCanonicalState<>(current.worldId(), current.revision(), current.instant(), cycle);
         var available = cells.stream().filter(id -> !current.state().resourceSites().hasPendingCellMutation(siteId, id)).toList();
-        return available.isEmpty() ? BatchResult.empty() : projectAcceptedBatch(level, site, accepted, available, true);
+        var result = available.isEmpty() ? BatchResult.empty() : projectAcceptedBatch(level, site, accepted, available, true);
+        result.cells().entrySet().stream().filter(entry -> entry.getValue() == Result.UNRESOLVED_OPERATION)
+                .map(java.util.Map.Entry::getKey).min(java.util.Comparator.comparingLong(ResourceFieldLayout.CellId::value))
+                .ifPresent(cell -> publishUnresolved(level, runtime, siteId, cell));
+        return result;
     }
 
     /** Component seam; production admission is the registered runtime boundary above. */
@@ -255,7 +267,8 @@ final class FrontierV3ResourceFieldGrowthProjector {
                                     () -> resumeCurrent(level, site.id(), cellId)))).getFirst();
                 };
                 if (applied.pending()) return Result.RETRY;
-                if (!applied.complete()) return Result.PHYSICAL_CONFLICT;
+                if (!applied.complete()) return FrontierV3OperationLedger.get(level).unresolvedAttempt(applied.ticket())
+                        ? Result.UNRESOLVED_OPERATION : Result.PHYSICAL_CONFLICT;
                 operation = applied.ticket();
                 var afterWrite = FrontierV3ResourceFieldObservation.observe(level, site.kind(), cycle, witness, cellId,
                         "projection:growth-after-write");
@@ -276,6 +289,28 @@ final class FrontierV3ResourceFieldGrowthProjector {
         ledger.replaceFieldClaim(owner, owner.withWitness(witness));
         if (operation != null) ledger.operationCompleted(level, operation);
         return finish(level, ledger, site.id(), publication);
+    }
+
+    /** A known unresolved owned attempt is a field recovery disposition, not
+     * another projection retry or permission to replay/forget the old effect. */
+    private static void publishUnresolved(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
+            SubjectId siteId, ResourceFieldLayout.CellId cellId) {
+        var current = runtime.canonicalState().orElseThrow();
+        var lifecycle = current.state().resourceSites().site(siteId);
+        if (lifecycle.phase() == io.farfrontier.palemirror.frontier.v3.model.ResourceSitePhase.CONFLICT
+                || lifecycle.phase() == io.farfrontier.palemirror.frontier.v3.model.ResourceSitePhase.DESTROYED) return;
+        var cycle = current.state().resourceSites().cycle(siteId);
+        var claim = FrontierV3ResourceSiteLedger.get(level).fieldClaim(siteId);
+        if (!(claim instanceof FrontierV3ResourceSiteLedger.FieldOwnership owner)
+                || !owner.witness().matchesCycle(cycle)) return;
+        var pending = owner.witness().cell(cellId).pending().orElseThrow();
+        var operation = FrontierV3OperationLedger.get(level).find(FrontierV3OperationReceipt.Protocol.FIELD_PROJECTION,
+                siteId, pending.causationId() + "/step/" + pending.completedSteps()).orElseThrow();
+        if (!FrontierV3OperationLedger.get(level).unresolvedAttempt(operation.ticket())) return;
+        FrontierV3ResourceSiteConflictExecutor.recordConflict(level, runtime, FrontierV3ResourceSiteLedger.get(level),
+                current.state().resourceSite(siteId), cycle.layout().requireCell(cellId).crop(),
+                io.farfrontier.palemirror.frontier.v3.model.ResourceSiteDiagnosticProducer.FIELD_PROJECTION_RECOVERY,
+                new io.farfrontier.palemirror.frontier.v3.api.CommandId("executor:resource-field-projection-conflict-" + operation.ticket()));
     }
 
     /** Resume through the owner and current revision; never replay a captured request. */

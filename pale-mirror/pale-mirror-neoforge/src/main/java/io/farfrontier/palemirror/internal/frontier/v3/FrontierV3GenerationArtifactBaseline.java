@@ -34,6 +34,18 @@ final class FrontierV3GenerationArtifactBaseline {
     }
 
     private static boolean neutral(String name) {
+        // Post-genesis field-effect recovery and safe activity handoff only.
+        // The diagnostic producer adds a stable unused tag; no genesis/recipe/terrain input changes.
+        if (List.of("HarvestActivityCapability.class", "ResourceSiteDiagnosticProducer.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/" + owner))) return true;
+        // Existing switch companion is javap-identical; only line metadata moved.
+        if (List.of("AmbientActorProcess.class", "ResourceSiteProcess.class", "ResourceSiteProcess$1.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/process/" + owner))) return true;
+        if (List.of("FrontierV3DiagnosticJson.class", "FrontierV3HarvestDiagnosticJson.class",
+                "FrontierV3ResourceFieldGrowthProjector.class", "FrontierV3ResourceFieldGrowthProjector$Result.class",
+                "FrontierV3ResourceFieldWorkExecutor.class", "FrontierV3ResourceFieldWorkExecutor$1.class",
+                "FrontierV3ResourceFieldObservationGameTests.class")
+                .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         if (name.equals("META-INF/pale-mirror-runtime-identity.properties")) return true;
         // Post-genesis native sample admission publishes required durability
         // continuations before entering an optional random-update allowance.

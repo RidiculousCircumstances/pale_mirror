@@ -110,6 +110,8 @@ final class HarvestActivityCapability implements ActorActivityCapability {
     }
     @Override public FrontierWorldState resume(FrontierWorldState state, ActorExecutionId execution, long atTick) {
         var job = job(state, execution);
+        if (state.resourceSites().site(job.siteId()).phase() != ResourceSitePhase.HARVESTING)
+            throw new IllegalArgumentException("field continuation has no operational work owner");
         // Resume grants work authority, not accrued labour or arrival. The field owner
         // starts a new interval only after revalidating the actual work cell and schedule.
         if (job.progress().work().filter(WorkProgress::running).isPresent())
