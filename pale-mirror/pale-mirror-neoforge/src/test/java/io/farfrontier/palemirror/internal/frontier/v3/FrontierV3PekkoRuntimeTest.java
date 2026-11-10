@@ -79,6 +79,20 @@ class FrontierV3PekkoRuntimeTest {
             assertThrows(CancellationException.class, work::poll);
         } finally { host.close(); }
     }
+    @Test void modLoaderNeedNotEnumerateLibraryReferenceResources() throws Exception {
+        var isolated = new ClassLoader(FrontierV3PekkoRuntime.class.getClassLoader()) {
+            @Override public java.util.Enumeration<java.net.URL> getResources(String name) throws java.io.IOException {
+                return name.equals("reference.conf") ? java.util.Collections.emptyEnumeration() : super.getResources(name);
+            }
+        };
+        assertFalse(com.typesafe.config.ConfigFactory.defaultReference(isolated).hasPath("pekko.loggers"),
+                "reproduce the NeoForge layer visibility mismatch before applying library defaults");
+        try (var runtime = new FrontierV3PekkoRuntime(2, isolated)) {
+            var task = new FutureTask<>(() -> 17);
+            runtime.advice(owner("one"), task).orElseThrow();
+            assertEquals(17, task.get(3, TimeUnit.SECONDS));
+        }
+    }
     @Test void undeclaredOwnerIsRejectedBeforeAsynchronousCalculation() {
         ScheduledAdvisory<Integer> work = () -> (current, at) -> java.util.Optional.empty();
         assertThrows(IllegalStateException.class, work::executionOwner);

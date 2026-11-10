@@ -30,9 +30,20 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private boolean closed;
 
     FrontierV3PekkoRuntime(int workers) {
+        this(workers, FrontierV3PekkoRuntime.class.getClassLoader());
+    }
+    FrontierV3PekkoRuntime(int workers, ClassLoader loader) {
         if (workers < 1 || workers > 4) throw new IllegalArgumentException("preparation workers must be 1..4");
         this.workers = workers;
-        var loader = FrontierV3PekkoRuntime.class.getClassLoader();
+        Objects.requireNonNull(loader);
+        // NeoForge puts libraries in PLUGIN and mod classes in TRANSFORMER.
+        // The mod loader can load library classes without enumerating their
+        // reference.conf resources. Each library supplies its own defaults.
+        var defaults = ConfigFactory.defaultReference(org.apache.pekko.actor.ActorSystem.class.getClassLoader())
+                .withFallback(ConfigFactory.defaultReference(ActorSystem.class.getClassLoader()))
+                .withFallback(ConfigFactory.defaultReference(loader));
+        if (!defaults.hasPath("pekko.loggers") || !defaults.hasPath("pekko.actor.typed.extensions"))
+            throw new IllegalStateException("Pekko library reference configuration is unavailable");
         var config = ConfigFactory.parseString("""
                 pekko.actor.default-dispatcher {
                   executor = "thread-pool-executor"
@@ -56,7 +67,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                   mailbox-capacity = 16
                 }
                 pekko.loglevel = "WARNING"
-                """.formatted(workers)).withFallback(ConfigFactory.load(loader));
+                """.formatted(workers)).withFallback(defaults).resolve();
         system = ActorSystem.create(Behaviors.setup(context -> {
             var children = new HashMap<Address, ActorRef<Work>>();
             return Behaviors.receiveMessage(dispatch -> {
