@@ -47,12 +47,11 @@ public final class FrontierWorldConfigurationFactory {
 
     private static java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation> prepareScheduled(
             DeterministicProcessRegistry registry, FrontierWorldState state, ScheduledAction action, io.farfrontier.palemirror.frontier.v3.api.SimInstant instant) {
-        return FrontierWorldProcessCatalog.prepareScheduled(registry, state, action, instant).map(preparation -> () -> {
-            var completion = FrontierWorldState.duringUnpublishedTransition(() ->
-                    io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(preparation::prepare));
-            return () -> FrontierWorldState.duringUnpublishedTransition(() ->
-                    io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(completion));
-        });
+        return FrontierWorldProcessCatalog.prepareScheduled(registry, state, action, instant).map(preparation -> preparation.within(
+                scope -> () -> FrontierWorldState.duringUnpublishedTransition(() ->
+                        io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(scope)),
+                completion -> () -> FrontierWorldState.duringUnpublishedTransition(() ->
+                        io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(completion))));
     }
     static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> create(FrontierBootstrap bootstrap) {
         return create(bootstrap,io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState.empty());

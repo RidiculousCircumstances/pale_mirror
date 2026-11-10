@@ -75,6 +75,13 @@ final class FrontierV3GenerationArtifactBaseline {
         if (List.of("ServicePointGeometryCache.class", "StorageServiceBoundaries.class",
                 "ProductionServiceBoundaries.class", "ExtractionServiceBoundaries.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/" + owner))) return true;
+        // Current no-demand forestry publication and preservation of the existing
+        // Ready capability through registry/context wrappers. Genesis clocks,
+        // forestry progress instructions and codecs remain unchanged.
+        if (List.of("ForestryWorkProcess.class", "ForestryWorkProcess$2.class",
+                // javap-identical former $2 enum switch table, compiler-renumbered.
+                "ForestryWorkProcess$3.class", "ScheduledReviewAdmission.class", "ScheduledReviewAdmission$1.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/process/" + owner))) return true;
         // Exact worker/conditional-planning consumers only. Factory bootstrap,
         // initial schedules and all canonical codecs remain byte-identical.
         if (List.of(

@@ -21,10 +21,33 @@ final class ForestryWorkProcess {
             @Override public boolean held(FrontierWorldState state, ScheduledAction action) { return ForestryWorkProcess.held(state, action); }
         };
     }
-    static List<ProposedEvent> review(FrontierWorldState state, ScheduledAction action, long tick) {
+    static FrontierScheduledPlanner reviewPlanner() {
+        return new FrontierScheduledPlanner() {
+            @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
+                return review(state, action, action.dueAt().ticks());
+            }
+            @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                return review(state, action, at.ticks());
+            }
+            @Override public Optional<ScheduledPreparation> preparation(FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                requireReview(state, action);
+                if (at.compareTo(action.dueAt()) < 0) throw new IllegalArgumentException("forestry preparation precedes its deadline");
+                if (ForestryWorkPlanning.demanded(state, action.subject())) return Optional.empty();
+                return Optional.of(new ScheduledPreparation.Ready(() -> List.of(nextReview(state, action, at.ticks()))));
+            }
+        };
+    }
+    private static void requireReview(FrontierWorldState state, ScheduledAction action) {
         if (!action.kind().equals(ForestryContinuation.REVIEW)
                 || !action.id().equals(ForestryContinuation.review(action.subject(), action.dueAt().ticks()).id())
                 || !ForestryStockDemand.enabled(state, action.subject())) throw new IllegalArgumentException("foreign forestry review");
+    }
+    private static ProposedEvent nextReview(FrontierWorldState state, ScheduledAction action, long now) {
+        var next = ForestryContinuation.review(action.subject(), Math.addExact(now, state.bootstrap().ruleset().forestry().reviewTicks()));
+        return new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(), next));
+    }
+    static List<ProposedEvent> review(FrontierWorldState state, ScheduledAction action, long tick) {
+        requireReview(state, action);
         long now = Math.max(tick, action.dueAt().ticks()); var events = new ArrayList<ProposedEvent>(); var projected = state;
         var provider = new ForestryWorkAdmission();
         for (var resident : ResidentWorkComposition.SELECTION.eligible(projected, action.subject(), ResidentWorkKind.FORESTRY, HumanCapability.EXTRACTION, now)) {
@@ -42,8 +65,7 @@ final class ForestryWorkProcess {
             events.add(new ProposedEvent(start.work().id(), start));
             events.add(new ProposedEvent(start.work().id(), new ScheduleEffect.Created(ForestryContinuation.progress(start.work().id(), Math.addExact(now, 1)))));
         }
-        var next = ForestryContinuation.review(action.subject(), Math.addExact(now, state.bootstrap().ruleset().forestry().reviewTicks()));
-        events.add(new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(), next))); return List.copyOf(events);
+        events.add(nextReview(state, action, now)); return List.copyOf(events);
     }
     static boolean held(FrontierWorldState state, ScheduledAction action) {
         var job = state.forest().work().get(action.subject()); if (job == null) return false;

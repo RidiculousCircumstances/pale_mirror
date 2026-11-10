@@ -226,8 +226,8 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             Map.entry(CultivationProcessModule.REVIEW, coalescedReview(CultivationProcessModule.planner())),
             Map.entry(ProductionStationProcessModule.REVIEW, ProductionStationProcessModule.planner()),
             Map.entry(ResourceHaulingPolicy.REVIEW, coalescedReview(withPlanningRecovery(atExecutionTime(ResourceHaulingPolicy::plan)))),
-            Map.entry(ForestryContinuation.REVIEW, coalescedReview(withPlanningRecovery(atExecutionTime(
-                    (state, action, instant) -> ForestryWorkProcess.review(state, action, instant.ticks()))))),
+            Map.entry(ForestryContinuation.REVIEW, coalescedReview(withPlanningRecovery(
+                    ForestryWorkProcess.reviewPlanner()))),
             Map.entry(ForestryContinuation.PROGRESS, detached(withPlanningRecovery(ForestryWorkProcess.progressPlanner()))),
             Map.entry(ExtractionContinuation.REVIEW, coalescedReview(withPlanningRecovery(NativeExtractionReviewAdvice.planner()))),
             Map.entry(ExtractionContinuation.PROGRESS, detached(withPlanningRecovery(new FrontierScheduledPlanner() {

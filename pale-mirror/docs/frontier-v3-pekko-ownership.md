@@ -480,3 +480,21 @@ This removes this shared serialization point; the separate depot geometry cache,
 cold geometry CPU cost and complete migration/scale acceptance remain open.
 The isolated authored-region map prototype gave only a small/noisy improvement;
 no product representation change was made from that experiment.
+
+
+### Cheap current forestry completion
+
+When every declared harvest output has no current forestry demand, the existing
+review owner emits only its next review deadline. This scalar economic check
+uses current stock/commitments and the accepted ceiling, before resident/route
+selection. Its Ready publication bypasses the exact worker queue without a new
+actor message; positive demand retains the existing discovery/route continuation.
+Accepted forestry jobs retain their separate progress schedules and custody.
+
+Review admission, registered emission validation and unpublished runtime scopes
+now preserve Ready. Ordinary preparations still use the registered route-capture
+protocol. A pure kernel test holds the exact-worker result unavailable and
+requires a no-demand review to finish with unchanged stock and its exact next
+deadline. Other cases reject positive/future/foreign declarations and foreign
+emissions. This is a current exact-predecessor decision, not an old negative
+snapshot reused after a stock change or an absence proof about trees/routes.

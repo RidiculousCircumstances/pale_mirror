@@ -57,6 +57,11 @@ final class ScheduledReviewAdmission {
             @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action, SimInstant instant) { return delegate.plan(state, action, instant); }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation> preparation(
                     FrontierWorldState state, ScheduledAction action, SimInstant instant) {
+                var declared = delegate.preparation(state, action, instant);
+                // A checked publication has no detached route calculation.
+                // Ordinary work retains the registered route-capture protocol.
+                if (declared.orElse(null) instanceof io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready ready)
+                    return java.util.Optional.of(ready);
                 return java.util.Optional.of(PedestrianPlanningContinuations.prepare(action, () -> delegate.plan(state, action, instant)));
             }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(

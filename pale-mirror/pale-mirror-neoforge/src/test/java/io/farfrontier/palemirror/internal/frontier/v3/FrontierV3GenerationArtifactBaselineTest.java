@@ -8,6 +8,16 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void idleForestryReviewDoesNotAuthorizeNewProgressOwnersOrGenerators() throws Exception {
+        var empty = jar("forestry-ready-empty.jar",Map.of());
+        for (var owner : List.of("ForestryWorkProcess", "ForestryWorkProcess$2", "ForestryWorkProcess$3", "ScheduledReviewAdmission", "ScheduledReviewAdmission$1")) {
+            var entry = "io/farfrontier/palemirror/frontier/v3/process/" + owner + ".class";
+            assertEquals(List.of(entry),FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("forestry-ready-reviewed.jar",Map.of(entry,"reviewed")),empty.toString()).changedEntries());
+            assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("forestry-ready-foreign.jar",Map.of(entry.replace(".class","$Generator.class"),"foreign")),empty.toString()));
+        }
+    }
     @Test void serviceGeometryPublicationReviewDoesNotAdmitUnknownCompanions() throws Exception {
         var empty = jar("service-cache-empty.jar", Map.of());
         for (var owner : List.of("ServicePointGeometryCache", "StorageServiceBoundaries", "ProductionServiceBoundaries", "ExtractionServiceBoundaries")) {
