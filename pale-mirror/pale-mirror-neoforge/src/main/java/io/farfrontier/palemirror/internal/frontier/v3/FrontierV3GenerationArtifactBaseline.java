@@ -124,6 +124,17 @@ final class FrontierV3GenerationArtifactBaseline {
                 "process/CultivationProcessModule.class", "process/CultivationProcessModule$1.class",
                 "process/CultivationProcessModule$1$1.class", "process/CultivationProcessModule$1$1$1.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
+        // Runtime native-site selection only. Genesis's canAppend predicate
+        // retains its instructions; no recipe, survey, codec or initial site changes.
+        if (List.of("model/NativeExtractionAdmission.class", "model/NativeExtractionAdmission$1.class",
+                "model/NativeExtractionAdmission$Selection.class",
+                "model/NativeExtractionAdmission$Request.class", "model/NativeExtractionAdmission$Inputs.class",
+                "model/NativeExtractionAdmission$Preparation.class", "model/NativeExtractionAdmission$Prepared.class",
+                "process/ExtractionWorkProcess.class", "process/ExtractionWorkProcess$1.class",
+                "process/NativeExtractionReviewAdvice.class",
+                "process/NativeExtractionReviewAdvice$1.class", "process/NativeExtractionReviewAdvice$1$1.class",
+                "process/NativeExtractionReviewAdvice$1$1$1.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         if (List.of(
                 "FrontierV3PekkoRuntime.class",
                 "FrontierV3RangedDiagnostic.class",

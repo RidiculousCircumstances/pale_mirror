@@ -135,6 +135,18 @@ class NativeResourceParityTest {
         assertTrue(NativeExtractionAdmission.proposal(state,home,0).isEmpty(),"geometry alone cannot order production before economic acceptance");
         assertTrue(state.extractionSites().deposits().isEmpty());
     }
+    @Test void noDemandProofCannotHideNewEconomicDemandOrCrossItsDeclaredOwner() {
+        var initial=wornFieldWorld();var home=initial.bootstrap().settlements().getFirst().id();
+        var absence=NativeExtractionAdmission.prepare(initial,home,0).advance().orElseThrow();
+        assertTrue(absence.select(initial,home,0).orElseThrow().proposal().isEmpty());
+        var accepted=reviewed(initial,home,1);
+        assertTrue(ProductionStockDemand.read(accepted,home,"minecraft:cobblestone",1).requested());
+        assertTrue(absence.select(accepted,home,1).isEmpty(),"new demand invalidates absence; it must not silently suppress opening");
+        assertTrue(absence.select(initial,initial.bootstrap().settlements().getLast().id(),0).isEmpty());
+        assertTrue(absence.select(initial,home,-1).isEmpty());
+        var recovered=new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(initial));
+        assertTrue(absence.select(recovered,home,0).isEmpty(),"recovery rebuilds disposable input proofs");
+    }
     @Test void ordinaryEconomicReviewValuesSurveyedStoneAndKeepsCropIntentionsSeparateThroughRecovery() {
         var state=wornFieldWorld();var home=state.bootstrap().settlements().getFirst().id();
         var options=NativeMineralOptions.read(state,home);
@@ -155,17 +167,57 @@ class NativeResourceParityTest {
                 ()->"stone demand="+ProductionStockDemand.read(accepted,home,"minecraft:cobblestone",1)
                         +" ceiling="+publication.productionCeilings().get("minecraft:cobblestone")
                         +" needs="+publication.needs().get("minecraft:cobblestone"));
-        var opening=NativeExtractionAdmission.proposal(accepted,home,1).orElseThrow();
+        // The configured producer must keep the expensive selection independent
+        // while current publication still rejects changed inputs and deadlines.
+        var planner=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(accepted.bootstrap()).scheduledPlanner();
+        var review=ExtractionContinuation.review(home,1);
+        var advice=planner.advice(accepted,review,new SimInstant(1)).orElseThrow();
+        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory.Completion<FrontierWorldState> completion;
+        try(var worker=java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            completion=worker.submit(()->{
+                for(int turn=0;turn<100_000;turn++) {
+                    var ready=advice.advance();if(ready.isPresent())return ready.orElseThrow();
+                }
+                throw new AssertionError("finite surveyed exploration did not finish");
+            }).get(20,java.util.concurrent.TimeUnit.SECONDS);
+        }catch(Exception failure) { throw new AssertionError("native opening preparation failed",failure); }
+        assertTrue(completion.revalidate(accepted,new SimInstant(publication.reviewAtTick())).isEmpty(),
+                "a completed search is not current demand after its economic deadline");
+        var moved=accepted.bootstrap().settlements().getLast().residents().getFirst().id();
+        var body=accepted.actorLocations().get(moved).body();
+        var unrelated=accepted.withActorBody(moved,new BodyPosition(body.x()+1,body.y(),body.z()));
+        var admitted=completion.revalidate(unrelated,new SimInstant(2)).orElseThrow();
+        var planned=admitted.prepare().get();
+        var opening=planned.stream().map(ProposedEvent::payload).filter(NativeExtractionSiteOpened.class::isInstance)
+                .map(NativeExtractionSiteOpened.class::cast).findFirst().orElseThrow();
+        assertEquals(accepted.inventory(),unrelated.inventory(),"exploration cannot issue mined stock");
+        var routeWaits=new io.farfrontier.palemirror.frontier.v3.process.PedestrianPlanningWakeIndex();
+        try(var routes=new io.farfrontier.palemirror.frontier.v3.model.navigation.CooperativePedestrianPlanner();
+                var binding=io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind(routes);
+                var waits=io.farfrontier.palemirror.frontier.v3.process.PedestrianPlanningContinuations.bind(routeWaits)) {
+            var pending=planner.advice(accepted,review,new SimInstant(1)).orElseThrow().prepare();
+            assertEquals(0,routes.pendingCount(),"snapshot advice must not acquire live route work");
+            var parked=pending.revalidate(accepted,new SimInstant(2)).orElseThrow().prepare().get();
+            assertTrue(routes.pendingCount()>0,"the exact owner must acquire the observed external route wait");
+            assertTrue(routeWaits.waiting(review),"an unresolved route must retain its exact owner continuation");
+            assertTrue(parked.stream().noneMatch(event->event.payload() instanceof NativeExtractionSiteOpened
+                    || event.payload() instanceof ExtractionWorkStarted));
+            assertTrue(parked.stream().anyMatch(event->event.payload() instanceof io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Rescheduled next
+                    && next.replacement().equals(review)),"CPU readiness cannot invent a later business deadline");
+        }catch(Exception failure) { throw new AssertionError("cooperative native opening wait failed",failure); }
         var originalPlan=NativeMiningBlueprint.compile(accepted,home,opening.origin().target()).orElseThrow();
         var preparation=originalPlan.layout().cells().stream().filter(cell->!cell.source().equals(opening.origin().target().source())).findFirst().orElseThrow();
         var changedGeometry=accepted.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(new NavigationGeometryState(1,Map.of(preparation.source(),
                 NavigationObservation.known(new NavigationCell(NavigationShape.FULL,true,Optional.of(new NavigationBlockState("minecraft:dirt",Map.of()))))))));
         assertNotEquals(opening.planSha256(),NativeMiningBlueprint.signature(NativeMiningBlueprint.compile(changedGeometry,home,opening.origin().target()).orElseThrow()));
         assertThrows(IllegalArgumentException.class,()->NativeExtractionAdmission.apply(changedGeometry,opening.siteId(),opening,1));
+        assertTrue(completion.revalidate(changedGeometry,new SimInstant(2)).isEmpty(),
+                "the selected geometry cannot survive changed clearing facts");
 
         var codecs=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.payloadCodecs();
         assertEquals(opening,codecs.decode(opening.type(),codecs.encode(opening)));
         var opened=NativeExtractionAdmission.apply(accepted,opening.siteId(),opening,1);
+        assertTrue(completion.revalidate(opened,new SimInstant(2)).isEmpty(),"a previously admitted source cannot be declared twice");
         assertEquals(accepted.inventory(),opened.inventory());
         assertFalse(opened.extractionSites().deposits().isEmpty());
         assertEquals(opened,new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(opened)));

@@ -300,3 +300,26 @@ between prospect alternatives on an identical world snapshot. Changed worlds
 still use the existing field/access/road/organ input proof. This avoids repeating
 worldwide key construction during a single mineral assessment; it grants no
 development or stock authority and does not bound cold route initialization.
+
+Native extraction now has an independent preparation consumer for surveyed site
+opening. The producer preserves demand and supply-priority ordering and inspects
+one source/direction/distance alternative per CPU continuation. A completed
+positive or negative choice carries its bootstrap, declared settlement, logical
+clock, fresh demand/priority request, deposits, land/custody declarations,
+regional development facts, collision definitions and any actually read route
+geometry. Revalidation rejects a changed dependency, expired demand or foreign
+owner; an unrelated resident body change does not reject the choice. Source
+admission retains the existing exact event and reducer. The current review checks
+the choice again after its own development projection, so an earlier local
+extension cannot authorize another opening from obsolete inputs.
+
+An unresolved route returns to the existing addressed route owner; it never
+becomes a completed negative site choice. The real cooperative-planner edge
+check retains the original due generation, acquires route demand only on the
+exact owner, and emits neither a new source nor a work assignment while waiting.
+This increment does not migrate the review's existing development and workforce
+tail. That tail still uses exact preparation, and global land/custody/route input
+proofs can conservatively reject changes. One alternative per continuation is
+not a wall-time guarantee: cold geometry initialization also costs CPU. An
+offline DIRECT-planner search and an actual cooperative read-view wait have
+different execution costs; neither establishes native HOT capacity.

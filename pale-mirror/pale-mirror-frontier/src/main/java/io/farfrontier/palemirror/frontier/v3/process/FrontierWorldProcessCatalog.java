@@ -229,7 +229,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             Map.entry(ForestryContinuation.REVIEW, coalescedReview(withPlanningRecovery(atExecutionTime(
                     (state, action, instant) -> ForestryWorkProcess.review(state, action, instant.ticks()))))),
             Map.entry(ForestryContinuation.PROGRESS, detached(withPlanningRecovery(ForestryWorkProcess.progressPlanner()))),
-            Map.entry(ExtractionContinuation.REVIEW, coalescedReview(withPlanningRecovery(atExecutionTime((state, action, instant) -> ExtractionWorkProcess.review(state, action, instant.ticks()))))),
+            Map.entry(ExtractionContinuation.REVIEW, coalescedReview(withPlanningRecovery(NativeExtractionReviewAdvice.planner()))),
             Map.entry(ExtractionContinuation.PROGRESS, detached(withPlanningRecovery(new FrontierScheduledPlanner() {
                 @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
                     return ExtractionWorkProcess.progress(state, action, action.dueAt().ticks());

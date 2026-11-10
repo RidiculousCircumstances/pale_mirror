@@ -11,6 +11,10 @@ import java.util.*;
 final class ExtractionWorkProcess {
     private ExtractionWorkProcess() { }
     static List<ProposedEvent> review(FrontierWorldState state, ScheduledAction action, long tick) {
+        return review(state,action,tick,Optional.empty());
+    }
+    static List<ProposedEvent> review(FrontierWorldState state,ScheduledAction action,long tick,
+            Optional<NativeExtractionAdmission.Prepared> prepared) {
         var home = action.subject();
         if (!action.kind().equals(ExtractionContinuation.REVIEW)
                 || !action.id().equals(ExtractionContinuation.review(home, action.dueAt().ticks()).id())
@@ -27,7 +31,11 @@ final class ExtractionWorkProcess {
             catch (KnownPedestrianNavigation.RouteUnavailable pending) { developing.add(deposit.site().id()); }
         }
         try {
-            var opening = NativeExtractionAdmission.proposal(projected, home, now);
+            // Development can change the read basis during this same review.
+            // Recheck against that projected predecessor before using a choice.
+            var current=projected;
+            var opening=prepared.flatMap(value->value.select(current,home,now))
+                    .orElseGet(()->new NativeExtractionAdmission.Selection(NativeExtractionAdmission.proposal(current,home,now))).proposal();
             if (opening.isPresent()) {
                 var admitted=opening.orElseThrow();
                 projected=NativeExtractionAdmission.apply(projected,admitted.siteId(),admitted,now);
