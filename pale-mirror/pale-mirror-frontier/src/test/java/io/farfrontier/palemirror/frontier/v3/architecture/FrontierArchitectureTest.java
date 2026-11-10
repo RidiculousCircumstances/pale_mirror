@@ -39,11 +39,13 @@ final class FrontierArchitectureTest {
     @ArchTest
     static final ArchRule only_economic_review_requests_evaluation = noClasses()
             .that().doNotHaveSimpleName("GoodsParticipantProcess")
-            .and().doNotHaveSimpleName("SettlementEconomicPlanPreparation")
+            .and().haveNameNotMatching("io\\.farfrontier\\.palemirror\\.frontier\\.v3\\.process\\.SettlementEconomicPlanPreparation(\\$.*)?")
             .should().callMethodWhere(new com.tngtech.archunit.base.DescribedPredicate<com.tngtech.archunit.core.domain.JavaMethodCall>(
                     "request economic or cultivation evaluation") {
                 @Override public boolean test(com.tngtech.archunit.core.domain.JavaMethodCall call) {
-                    return !call.getOriginOwner().equals(call.getTargetOwner()) && java.util.Set.of("SettlementEconomicEvaluation", "CultivationEconomicEvaluation")
+                    return !call.getOriginOwner().equals(call.getTargetOwner())
+                            && !call.getOriginOwner().getName().startsWith(call.getTargetOwner().getName() + "$")
+                            && java.util.Set.of("SettlementEconomicEvaluation", "CultivationEconomicEvaluation")
                             .contains(call.getTargetOwner().getSimpleName());
                 }
             }).because("the participant process is the sole accepted-plan lifecycle owner");

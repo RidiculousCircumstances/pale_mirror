@@ -7,16 +7,61 @@ import java.util.*;
 /** Explicit hypothetical land option of the economic review owner, not a query or reducer. */
 public final class CultivationEconomicEvaluation {
     public static Map<ResourceSiteKind,CultivationEconomicIntent> evaluateAll(FrontierWorldState state,SubjectId home,long tick) {
-        var result=new EnumMap<ResourceSiteKind,CultivationEconomicIntent>(ResourceSiteKind.class);
-        for(var crop:state.bootstrap().ruleset().fields().cultivationCrops()) evaluate(state,home,tick,crop).ifPresent(value->result.put(crop,value));
-        return Map.copyOf(result);
+        var preparation=prepare(state,home,tick);
+        for(;;) {
+            if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException("cultivation forecast interrupted");
+            var result=preparation.advance();if(result.isPresent())return result.orElseThrow();
+        }
+    }
+    public static Preparation prepare(FrontierWorldState state,SubjectId home,long tick) {
+        return new Preparation(state,home,tick);
+    }
+    /** Hypothetical options stay private to the economic owner. The land cursor
+     * is retained directly, so shared memo eviction cannot restart its flood. */
+    public static final class Preparation {
+        private final FrontierWorldState state;
+        private final SubjectId home;
+        private final long tick;
+        private final List<ResourceSiteKind> crops;
+        private final Map<ResourceSiteKind,CultivationEconomicIntent> result=new EnumMap<>(ResourceSiteKind.class);
+        private int index;
+        private LandInput input;
+        private FieldDevelopmentLand.Preparation land;
+        private Map<ResourceSiteKind,CultivationEconomicIntent> completed;
+        private Preparation(FrontierWorldState state,SubjectId home,long tick) {
+            this.state=state;this.home=home;this.tick=tick;
+            crops=enabled(state)?List.copyOf(state.bootstrap().ruleset().fields().cultivationCrops()):List.of();
+        }
+        public Optional<Map<ResourceSiteKind,CultivationEconomicIntent>> advance() {
+            if(completed!=null)return Optional.of(completed);
+            if(index<crops.size()) {
+                var crop=crops.get(index);
+                if(land==null) {
+                    input=landInput(state,home,crop);
+                    land=FieldDevelopmentLand.prepare(state,home,crop,input.fields(),input.limit());
+                }
+                var survey=land.advance(512);if(survey.isEmpty())return Optional.empty();
+                evaluate(state,home,tick,crop,input.fields(),survey.orElseThrow()).ifPresent(value->result.put(crop,value));
+                index++;land=null;input=null;
+            }
+            if(index<crops.size())return Optional.empty();
+            completed=Map.copyOf(result);return Optional.of(completed);
+        }
+    }
+    private static boolean enabled(FrontierWorldState state) {
+        return state.bootstrap().ruleset().fields().cultivation().isPresent()
+                && state.bootstrap().ruleset().goodsTrade().supplyPlanning().economics().isPresent();
     }
     public static Optional<CultivationEconomicIntent> evaluate(FrontierWorldState state,SubjectId home,long tick) {
         return evaluate(state,home,tick,state.bootstrap().ruleset().fields().cultivationCrop());
     }
     public static Optional<CultivationEconomicIntent> evaluate(FrontierWorldState state, SubjectId home, long atTick,ResourceSiteKind crop) {
-        if (state.bootstrap().ruleset().fields().cultivation().isEmpty()
-                || state.bootstrap().ruleset().goodsTrade().supplyPlanning().economics().isEmpty()) return Optional.empty();
+        if(!enabled(state))return Optional.empty();
+        var input=landInput(state,home,crop);
+        return evaluate(state,home,atTick,crop,input.fields(),FieldDevelopmentLand.survey(state,home,crop,input.fields(),input.limit()));
+    }
+    private record LandInput(List<ResourceSite> fields,int limit) { }
+    private static LandInput landInput(FrontierWorldState state,SubjectId home,ResourceSiteKind crop) {
         var rules = state.bootstrap().ruleset().fields().cultivation().orElseThrow();
         var sites = state.resourceSites();
         var fields = state.resourceSiteDescriptors().values().stream().filter(field -> field.settlementId().equals(home) && field.kind() == crop)
@@ -26,7 +71,12 @@ public final class CultivationEconomicEvaluation {
                 .sorted(Comparator.comparing(ResourceSite::id)).toList();
         int area = state.resourceSiteDescriptors().values().stream().filter(field -> field.settlementId().equals(home) && field.kind() == crop)
                 .mapToInt(field -> field.layout().cells().size()).sum();
-        var land = FieldDevelopmentLand.read(state, home, crop, fields, Math.max(0, rules.maximumCells() - area));
+        return new LandInput(fields,Math.max(0,rules.maximumCells()-area));
+    }
+    private static Optional<CultivationEconomicIntent> evaluate(FrontierWorldState state,SubjectId home,long atTick,
+            ResourceSiteKind crop,List<ResourceSite> fields,FieldDevelopmentLand.Survey survey) {
+        survey.require(state,home,fields);
+        var sites=state.resourceSites();var land=survey.cells();
         var possible = new ArrayList<FieldSupplyCapacity.Cell>();
         for (var field : fields) for (var cell : field.layout().cells()) {
             var condition = sites.cycle(field.id()).cell(cell.id());

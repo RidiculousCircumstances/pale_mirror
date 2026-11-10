@@ -33,7 +33,7 @@ public final class CultivationPlanning {
         private static Revalidation reject(Refusal refusal) { return new Revalidation(Optional.empty(),refusal); }
     }
     /** Private CPU cursor, addressed by the cultivation producer to its settlement.
-     * Each advance finishes one crop; no canonical state or physical effect is published. */
+     * Land discovery yields between bounded slices; no canonical state or physical effect is published. */
     public static final class Preparation {
         private final FrontierWorldState snapshot;
         private final SubjectId home;
@@ -44,6 +44,8 @@ public final class CultivationPlanning {
         private final List<ResourceSiteKind> crops;
         private final List<CropTurn> turns=new ArrayList<>();
         private int remaining,index;
+        private FieldDevelopmentLand.Preparation landPreparation;
+        private List<ResourceSite> sourceFields;
         private Prepared completed;
         private Preparation(FrontierWorldState state,SubjectId home,long atTick) {
             this.snapshot=state;this.projected=state;this.home=home;this.atTick=atTick;
@@ -57,16 +59,23 @@ public final class CultivationPlanning {
         public Optional<Prepared> advance() {
             if(completed!=null)return Optional.of(completed);
             if(index<crops.size()) {
-                var crop=crops.get(index++);var economic=blocked.contains(crop.resourceKind())?null:intents.get(crop);
+                var crop=crops.get(index);var economic=blocked.contains(crop.resourceKind())?null:intents.get(crop);
                 if(economic==null)turns.add(new CropTurn(crop,remaining,Optional.empty()));
                 else {
+                    if(landPreparation==null) {
+                        var input=landInput(projected,home,crop,remaining);sourceFields=input.fields();
+                        landPreparation=FieldDevelopmentLand.prepare(projected,home,crop,sourceFields,input.limit());
+                    }
+                    var survey=landPreparation.advance(512);
+                    if(survey.isEmpty())return Optional.empty();
                     var inputs=inputs(projected,home,crop);
-                    var selection=selectCrop(projected,home,crop,remaining,economic);
+                    var selection=selectCrop(projected,home,crop,remaining,economic,sourceFields,survey.orElseThrow());
                     var turn=applyCrop(projected,home,crop,atTick,remaining,selection);
                     turns.add(new CropTurn(crop,remaining,Optional.of(new SelectedCrop(inputs,selection,turn.plan().declared(),turn.capacity()))));
                     remaining=Math.max(0,remaining-turn.newSelections());
                     projected=projected.withChanges(FrontierWorldStateUpdate.begin().resourceSites(turn.plan().sites()).siteUses(turn.plan().rights()));
                 }
+                index++;landPreparation=null;sourceFields=null;
             }
             if(index<crops.size())return Optional.empty();
             completed=new Prepared(snapshot,home,atTick,blocked,turns);projected=null;
@@ -186,6 +195,12 @@ public final class CultivationPlanning {
     }
     private static CropSelection selectCrop(FrontierWorldState state, SubjectId home,ResourceSiteKind crop,
             int remainingDevelopment,CultivationEconomicIntent economic) {
+        var input=landInput(state,home,crop,remainingDevelopment);
+        return selectCrop(state,home,crop,remainingDevelopment,economic,input.fields(),
+                FieldDevelopmentLand.survey(state,home,crop,input.fields(),input.limit()));
+    }
+    private record LandInput(List<ResourceSite> fields,int limit) { }
+    private static LandInput landInput(FrontierWorldState state,SubjectId home,ResourceSiteKind crop,int remainingDevelopment) {
         var rules = state.bootstrap().ruleset().fields().cultivation().orElseThrow();
         var sites = state.resourceSites();
         var fields = sites.siteIdsIn(home).stream().map(state::resourceSite).filter(field -> field.kind() == crop)
@@ -194,7 +209,12 @@ public final class CultivationPlanning {
                         || phase == ResourceSitePhase.READY || phase == ResourceSitePhase.HARVESTING; })
                 .sorted(Comparator.comparing(ResourceSite::id)).toList();
         int area = sites.siteIdsIn(home).stream().mapToInt(id -> sites.cycle(id).layout().cells().size()).sum();
-        var survey = FieldDevelopmentLand.survey(state, home,crop, fields, Math.min(remainingDevelopment,Math.max(0, rules.maximumCells() - area)));
+        return new LandInput(fields,Math.min(remainingDevelopment,Math.max(0,rules.maximumCells()-area)));
+    }
+    private static CropSelection selectCrop(FrontierWorldState state,SubjectId home,ResourceSiteKind crop,
+            int remainingDevelopment,CultivationEconomicIntent economic,List<ResourceSite> fields,FieldDevelopmentLand.Survey survey) {
+        survey.require(state,home,fields);
+        var rules=state.bootstrap().ruleset().fields().cultivation().orElseThrow();var sites=state.resourceSites();
         var land = survey.cells();
         long horizon = economic.horizonTicks(), desired = economic.desiredOutput(), safety = economic.safetyOutput();
         boolean safe = economic.safe();

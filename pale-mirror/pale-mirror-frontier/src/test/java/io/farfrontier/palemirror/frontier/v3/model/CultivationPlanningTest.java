@@ -10,10 +10,30 @@ import static org.junit.jupiter.api.Assertions.*;
 class CultivationPlanningTest {
     private static CultivationPlanning.Prepared detached(FrontierWorldState state,SubjectId home,long tick) {
         var preparation=CultivationPlanning.prepare(state,home,tick);
-        for(int turn=0;turn<state.bootstrap().ruleset().fields().cultivationCrops().size();turn++) {
+        for(int turn=0;turn<65536;turn++) {
             var result=preparation.advance();if(result.isPresent())return result.orElseThrow();
         }
-        throw new AssertionError("declared crop turn failed to finish");
+        throw new AssertionError("finite cultivation preparation failed to finish");
+    }
+    @Test void unfinishedLandSurveySurvivesAnotherCompletionButNeverGrantsStaleGroundAuthority() {
+        var state=prepared();var home=new SubjectId("settlement:1");var crop=state.bootstrap().ruleset().fields().cultivationCrop();
+        var fields=state.resourceSiteDescriptors().values().stream().filter(f->f.settlementId().equals(home)).toList();
+        var first=FieldDevelopmentLand.prepare(state,home,crop,fields,63);
+        var second=FieldDevelopmentLand.prepare(state,home,crop,fields,63);
+        assertTrue(first.advance(1).isEmpty());assertTrue(second.advance(1).isEmpty());
+        FieldDevelopmentLand.Survey completed=null;
+        for(int turn=0;turn<65536 && completed==null;turn++)completed=second.advance(13).orElse(null);
+        assertNotNull(completed);assertEquals(63,completed.cells().size());
+        assertTrue(first.advance(1).isEmpty(),"another publication cannot replace this cursor's retained frontier");
+        FieldDevelopmentLand.Survey resumed=null;
+        for(int turn=0;turn<65536 && resumed==null;turn++)resumed=first.advance(7).orElse(null);
+        assertNotNull(resumed);assertEquals(completed.cells(),resumed.cells());
+        var uncertain=state.recordPhysicalDelta(new PhysicalDelta(resumed.cells().getFirst().support().support(),
+                PhysicalDeltaKind.UNKNOWN_SCAR,Optional.empty(),Optional.empty(),"fixture:changed-during-survey"));
+        assertTrue(resumed.refresh(uncertain,home,fields).isEmpty(),"finishing CPU work cannot authorize changed physical ground");
+        var stale=resumed;
+        assertThrows(IllegalArgumentException.class,()->stale.require(uncertain,home,fields));
+        assertEquals(state.inventory(),uncertain.inventory());
     }
     @Test void preparedLocalChoicePreservesAnotherSettlementsInterveningFieldAndRefreshesItsOwnClock() {
         var home=new SubjectId("settlement:7");var other=new SubjectId("settlement:1");

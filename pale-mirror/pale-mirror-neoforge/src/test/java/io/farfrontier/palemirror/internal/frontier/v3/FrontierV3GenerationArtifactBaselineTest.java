@@ -8,6 +8,18 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void reviewedLandContinuationsCannotAuthorizeUnknownSearchOrEconomicCompanions() throws Exception {
+        var empty=jar("sliced-land-empty.jar",Map.of());
+        for(var owner:List.of("model/CultivationEconomicEvaluation$Preparation.class", "model/CultivationPlanning$LandInput.class",
+                "model/FieldDevelopmentLand$Preparation.class", "model/FieldDevelopmentLand$Discovery.class",
+                "model/geometry/ReachableSurfaceArea$Search.class", "process/SettlementEconomicPlanPreparation$Preparation.class")) {
+            var entry="io/farfrontier/palemirror/frontier/v3/"+owner;
+            assertEquals(List.of(entry),FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("sliced-land-reviewed.jar",Map.of(entry,"reviewed")),empty.toString()).changedEntries());
+            assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("sliced-land-foreign.jar",Map.of(entry.replace(".class","$Generator.class"),"foreign")),empty.toString()));
+        }
+    }
     @Test void landPreparationReviewCannotAuthorizeAWorldGeneratorOrDifferentRuleResource() throws Exception {
         var empty=jar("land-preparation-empty.jar",Map.of());
         for(var entry:List.of("io/farfrontier/palemirror/frontier/v3/model/CultivationPlanning$Prepared.class",

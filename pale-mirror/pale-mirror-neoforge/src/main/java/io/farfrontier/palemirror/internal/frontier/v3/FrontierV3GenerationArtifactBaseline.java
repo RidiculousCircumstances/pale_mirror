@@ -51,6 +51,16 @@ final class FrontierV3GenerationArtifactBaseline {
     }
 
     private static boolean neutral(String name) {
+        // Post-genesis resumable cultivation/economic advice. Genesis still
+        // calls the original ReachableSurfaceArea.select: its instructions and
+        // those of the constructor are unchanged; only NestMembers gains Search.
+        // Search has no genesis caller. Rules, layouts and codecs are identical.
+        if (List.of("model/CultivationEconomicEvaluation.class", "model/CultivationEconomicEvaluation$LandInput.class",
+                "model/CultivationEconomicEvaluation$Preparation.class", "model/CultivationPlanning$LandInput.class",
+                "model/FieldDevelopmentLand$Preparation.class", "model/FieldDevelopmentLand$Discovery.class",
+                "model/geometry/ReachableSurfaceArea.class", "model/geometry/ReachableSurfaceArea$Search.class",
+                "process/SettlementEconomicPlanPreparation.class", "process/SettlementEconomicPlanPreparation$Preparation.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         // Exact worker/conditional-planning consumers only. Factory bootstrap,
         // initial schedules and all canonical codecs remain byte-identical.
         if (List.of(

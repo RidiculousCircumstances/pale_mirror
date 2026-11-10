@@ -20,10 +20,21 @@ final class GoodsParticipantReviewAdvice {
             @Override public ScheduledExecutionOwner executionOwner() {
                 return new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, participant.settlementId());
             }
-            private SettlementEconomicPlanPreparation.Review assessment;
+            private SettlementEconomicPlanPreparation.Preparation preparation;
+            private Completion<FrontierWorldState> completed;
             @Override public Completion<FrontierWorldState> prepare() {
-                if (assessment == null) assessment = SettlementEconomicPlanPreparation.review(state, action, at);
-                var prepared = assessment;
+                for(;;) {
+                    if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException("economic advice interrupted");
+                    var result=advance();if(result.isPresent())return result.orElseThrow();
+                }
+            }
+            @Override public Optional<Completion<FrontierWorldState>> advance() {
+                if(completed!=null)return Optional.of(completed);
+                if(preparation==null)preparation=SettlementEconomicPlanPreparation.prepareReview(state,action,at);
+                var review=preparation.advance();if(review.isEmpty())return Optional.empty();
+                completed=completion(review.orElseThrow());preparation=null;return Optional.of(completed);
+            }
+            private Completion<FrontierWorldState> completion(SettlementEconomicPlanPreparation.Review prepared) {
                 return new ScheduledAdvisory.Completion<FrontierWorldState>() {
                     private String rejection = "NONE";
                     @Override public String rejectionReason() { return rejection; }

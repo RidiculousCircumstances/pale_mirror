@@ -35,25 +35,62 @@ final class SettlementEconomicPlanPreparation {
     private static final BoundedValueMemo<DomesticKey, DomesticReview> DOMESTIC = BoundedValueMemo.readMostly(128);
 
     static Review review(FrontierWorldState state, ScheduledAction action, SimInstant at) {
-        var participant = Objects.requireNonNull(state.companies().goodsTrade().participants().participants().get(action.subject()), "economic forecast owner");
-        long interval = state.bootstrap().ruleset().goodsTrade().reviewInterval();
-        var key = new DomesticKey(action, participant,
-                state.companies().goodsTrade().participants().economicState(action.subject()), state.bootstrap(),
-                state.navigationGeometry(), state.physicalDeltas(), GoodsParticipantPeers.read(state, participant),
-                Math.floorDiv(at.ticks(), interval));
-        var captured = state;
-        var draft = DOMESTIC.get(key, () -> domestic(captured, action, at));
-        // Cache residency grants no time validity, including historical branch reads.
-        if (at.ticks() < draft.atTick() || at.ticks() >= Math.addExact(draft.atTick(), interval))
-            draft = domestic(state, action, at);
-        if (!draft.prices().equals(participant.prices())) {
-            state = GoodsParticipantPricing.applyCommitted(state, participant.party().id(),
-                    new GoodsParticipantPricesReviewed(participant.reviewRevision(), draft.atTick(), draft.prices()), draft.atTick());
-            participant = state.companies().goodsTrade().participants().participants().get(action.subject());
+        var preparation=prepareReview(state,action,at);
+        for(;;) {
+            if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException("economic review interrupted");
+            var result=preparation.advance();if(result.isPresent())return result.orElseThrow();
         }
-        var publication = draft.evaluation().view().supplyPlan().isPresent()
-                ? Optional.of(prepare(state, participant, draft.evaluation(), draft.atTick(), at.ticks())) : Optional.<SettlementEconomicPlan>empty();
-        return new Review(draft.atTick(), draft.prices(), publication);
+    }
+    static Preparation prepareReview(FrontierWorldState state,ScheduledAction action,SimInstant at) {
+        return new Preparation(state,action,at);
+    }
+    static final class Preparation {
+        private final FrontierWorldState snapshot;
+        private final ScheduledAction action;
+        private final SimInstant at;
+        private FrontierWorldState projected;
+        private GoodsParticipant participant;
+        private DomesticReview draft;
+        private CultivationEconomicEvaluation.Preparation cultivation;
+        private Review completed;
+        private Preparation(FrontierWorldState state,ScheduledAction action,SimInstant at) {
+            snapshot=state;this.action=action;this.at=at;
+        }
+        Optional<Review> advance() {
+            if(completed!=null)return Optional.of(completed);
+            if(draft==null) { initialize();return Optional.empty(); }
+            if(draft.evaluation().view().supplyPlan().isEmpty()) {
+                completed=new Review(draft.atTick(),draft.prices(),Optional.empty());projected=null;cultivation=null;
+                return Optional.of(completed);
+            }
+            var options=cultivation.advance();if(options.isEmpty())return Optional.empty();
+            var publication=Optional.of(prepare(projected,participant,draft.evaluation(),draft.atTick(),at.ticks(),options.orElseThrow()));
+            completed=new Review(draft.atTick(),draft.prices(),publication);
+            projected=null;cultivation=null;return Optional.of(completed);
+        }
+        private void initialize() {
+            var participant = Objects.requireNonNull(snapshot.companies().goodsTrade().participants().participants().get(action.subject()), "economic forecast owner");
+            long interval = snapshot.bootstrap().ruleset().goodsTrade().reviewInterval();
+            var key = new DomesticKey(action, participant,
+                    snapshot.companies().goodsTrade().participants().economicState(action.subject()), snapshot.bootstrap(),
+                    snapshot.navigationGeometry(), snapshot.physicalDeltas(), GoodsParticipantPeers.read(snapshot, participant),
+                    Math.floorDiv(at.ticks(), interval));
+            var captured = snapshot;
+            var draft = DOMESTIC.get(key, () -> domestic(captured, action, at));
+            // Cache residency grants no time validity, including historical branch reads.
+            if (at.ticks() < draft.atTick() || at.ticks() >= Math.addExact(draft.atTick(), interval))
+                draft = domestic(snapshot, action, at);
+            var projected=snapshot;
+            if (!draft.prices().equals(participant.prices())) {
+                projected = GoodsParticipantPricing.applyCommitted(projected, participant.party().id(),
+                        new GoodsParticipantPricesReviewed(participant.reviewRevision(), draft.atTick(), draft.prices()), draft.atTick());
+                participant = projected.companies().goodsTrade().participants().participants().get(action.subject());
+            }
+            var cultivation=CultivationEconomicEvaluation.prepare(projected,participant.party().id(),at.ticks());
+            // Install the completed phase together; a failed initialization
+            // must not leave a resumable draft with missing dependent inputs.
+            this.participant=participant;this.projected=projected;this.cultivation=cultivation;this.draft=draft;
+        }
     }
     private static DomesticReview domestic(FrontierWorldState state, ScheduledAction action, SimInstant at) {
         var participant = Objects.requireNonNull(state.companies().goodsTrade().participants().participants().get(action.subject()));
@@ -70,10 +107,11 @@ final class SettlementEconomicPlanPreparation {
 
     static SettlementEconomicPlan prepare(FrontierWorldState state, GoodsParticipant participant,
             GoodsParticipantAssessment.Assessment domestic, long now) {
-        return prepare(state, participant, domestic, now, now);
+        return prepare(state,participant,domestic,now,now,
+                CultivationEconomicEvaluation.evaluateAll(state,participant.party().id(),now));
     }
     private static SettlementEconomicPlan prepare(FrontierWorldState state, GoodsParticipant participant,
-            GoodsParticipantAssessment.Assessment domestic, long now, long marketAt) {
+            GoodsParticipantAssessment.Assessment domestic, long now, long marketAt,Map<ResourceSiteKind,CultivationEconomicIntent> cultivations) {
         var registry = state.companies().goodsTrade().participants();
         var input = registry.economicState(participant.party().id());
         long next = Math.addExact(now, state.bootstrap().ruleset().goodsTrade().reviewInterval());
@@ -106,7 +144,7 @@ final class SettlementEconomicPlanPreparation {
                 input.inputRevision(), now, next, domestic.view().supplyPlan().orElseThrow(), complete, ceilings, buyers, affected,
                 // This option is freshly collected from the current snapshot, unlike the
                 // retained domestic draft. Its date must not precede current nutrition.
-                CultivationEconomicEvaluation.evaluateAll(state, participant.party().id(), marketAt), domestic.facts().orElseThrow().basis().needs(), completion.quotes());
+                cultivations, domestic.facts().orElseThrow().basis().needs(), completion.quotes());
     }
     private SettlementEconomicPlanPreparation() { }
 }

@@ -7,6 +7,23 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GoodsParticipantReviewAdviceTest {
+    @Test void ownerAdviceYieldsBeforePublicationAndStillRejectsFundingChangedWhileItWasSuspended() {
+        var state=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:sliced-economic-advice"),126L,
+                FrontierRulesets.installed("frontier-v3-simulation-baseline-r31")));
+        var home=state.bootstrap().settlements().get(6).id();var action=GoodsParticipantProcess.review(home,4000);
+        var advice=GoodsParticipantReviewAdvice.capture(state,action,new SimInstant(4000));
+        assertTrue(advice.advance().isEmpty(),"a domestic draft is not a completed land/market publication");
+        var trade=state.companies().goodsTrade();var registry=trade.participants();
+        var changed=state.withCompanies(state.companies().withGoodsTrade(trade.withParticipants(registry.withEconomicState(home,
+                registry.economicState(home).invalidate(Map.of(SettlementEconomicPlanningState.Change.CASH,Set.of()))))));
+        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory.Completion<FrontierWorldState> result=null;
+        for(int turn=0;turn<65536 && result==null;turn++)result=advice.advance().orElse(null);
+        assertNotNull(result);assertTrue(result.revalidate(changed,new SimInstant(4001)).isEmpty());
+        assertEquals("OWNER_INPUT",result.rejectionReason());
+        assertTrue(state.companies().goodsTrade().participants().economicState(home).accepted().isEmpty(),
+                "private continuation work cannot publish into its captured state");
+        assertTrue(result.revalidate(state,new SimInstant(4001)).isPresent());
+    }
     @Test void unchangedProcurementResumeRetainsMeasuredRankingButCannotCarryConsentIntoChangedInputs() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:comparison-continuation"), 126L,
                 FrontierRulesets.installed("frontier-v3-simulation-baseline-r31")));

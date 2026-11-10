@@ -368,3 +368,26 @@ proof, not proof of the exact historical cause of every recorded stationary
 resident. The checked-in civilian scenario is a diagnostic ordinary-player
 hit/episode-retirement sequence; its correlated trace distinguishes selected
 movement from completed old native navigation.
+
+## Resumable cultivation land discovery
+
+Both cultivation advice and the economic review now retain an owner-private land
+survey across CPU slices. The suitability precheck, optional complete soil grid,
+seed admission, multi-level neighbour enumeration and reachable-area flood share
+a 512-operation quantum. Search limits, traversal order, regional/point witnesses
+and fresh land admission retain their meaning. A partial search publishes neither
+selected land nor a negative proof. Another completed query may populate the
+bounded shared memo; that cannot replace or restart an unfinished private cursor.
+The synchronous policy/replay path drains the same land survey. The existing
+`ReachableSurfaceArea.select` used by genesis storage remains instruction-identical;
+only the runtime land owner uses its new `Search` continuation.
+
+This bounds the deep discovery loop, not every preparation phase. An offline
+survey of captured revision 8711647/tick 1079293 still selects the same 736
+supports in 165 slices. Cold initialization alone took about 373 ms CPU; a
+separate component probe attributed about 179 ms to development-ground facts and
+245 ms to settlement geometry, with a warmed initializer about 3 ms. Deep-search
+slices in those diagnostic runs reached about 25–34 ms CPU. These are read-only
+captured-state observations, not HOT/TPS or population capacity acceptance.
+Ground/geometry construction, forecast computation, global exact preparation and
+the remaining resident/work/hive paths still require migration and verification.
