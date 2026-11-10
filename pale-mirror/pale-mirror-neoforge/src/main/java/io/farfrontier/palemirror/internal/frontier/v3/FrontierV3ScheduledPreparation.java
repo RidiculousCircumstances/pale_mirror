@@ -35,6 +35,8 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 + ",\"ownerActors\":" + workers.actors()
                 + ",\"ownerBatches\":" + workers.batches()
                 + ",\"batchedCalculations\":" + workers.batchedCalculations()
+                + ",\"hiveScoutRouteProcessTotals\":" + new com.google.gson.Gson().toJson(
+                    io.farfrontier.palemirror.frontier.v3.model.HiveGroundNavigation.scoutRouteStatistics())
                 + ",\"adviceWorkers\":" + workers.workers()
                 + ",\"adviceCompleted\":" + adviceCompleted.get() + ",\"adviceNanos\":" + adviceNanos.get()
                 + ",\"adviceSlices\":" + adviceSlices.get() + ",\"yieldedAdviceSlices\":" + yieldedAdviceSlices.get()

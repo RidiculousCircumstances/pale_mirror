@@ -8,6 +8,18 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void scoutGeometryPreparationCannotAuthorizeUnknownLifecycleOrGenerationCompanions() throws Exception {
+        var empty=jar("scout-preparation-empty.jar",Map.of());
+        for (var owner : List.of("model/HiveGroundNavigation", "model/HiveGroundNavigation$ScoutRouteKey",
+                "model/HiveGroundNavigation$ScoutRouteChoice", "model/HiveGroundNavigation$ScoutRouteStatistics", "process/HiveScoutPatrolProcess",
+                "process/HiveScoutPatrolProcess$1", "process/HiveScoutPatrolProcess$1$1")) {
+            var entry="io/farfrontier/palemirror/frontier/v3/"+owner+".class";
+            assertEquals(List.of(entry),FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("scout-preparation-reviewed.jar",Map.of(entry,"reviewed")),empty.toString()).changedEntries());
+            assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("scout-preparation-foreign.jar",Map.of(entry.replace(".class","$Generator.class"),"foreign")),empty.toString()));
+        }
+    }
     @Test void idleForestryReviewDoesNotAuthorizeNewProgressOwnersOrGenerators() throws Exception {
         var empty = jar("forestry-ready-empty.jar",Map.of());
         for (var owner : List.of("ForestryWorkProcess", "ForestryWorkProcess$2", "ForestryWorkProcess$3", "ScheduledReviewAdmission", "ScheduledReviewAdmission$1")) {

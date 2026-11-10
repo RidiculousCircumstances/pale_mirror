@@ -82,6 +82,12 @@ final class FrontierV3GenerationArtifactBaseline {
                 // javap-identical former $2 enum switch table, compiler-renumbered.
                 "ForestryWorkProcess$3.class", "ScheduledReviewAdmission.class", "ScheduledReviewAdmission$1.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/process/" + owner))) return true;
+        // Active scout route preparation only. The existing search, clock and
+        // reducers keep their policy; the new bounded memo carries positive geometry.
+        if (List.of("model/HiveGroundNavigation.class", "model/HiveGroundNavigation$ScoutRouteKey.class",
+                "model/HiveGroundNavigation$ScoutRouteChoice.class", "model/HiveGroundNavigation$ScoutRouteStatistics.class", "process/HiveScoutPatrolProcess.class",
+                "process/HiveScoutPatrolProcess$1.class", "process/HiveScoutPatrolProcess$1$1.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         // Exact worker/conditional-planning consumers only. Factory bootstrap,
         // initial schedules and all canonical codecs remain byte-identical.
         if (List.of(

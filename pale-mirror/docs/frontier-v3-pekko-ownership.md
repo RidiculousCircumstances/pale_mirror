@@ -498,3 +498,38 @@ requires a no-demand review to finish with unchanged stock and its exact next
 deadline. Other cases reject positive/future/foreign declarations and foreign
 emissions. This is a current exact-predecessor decision, not an old negative
 snapshot reused after a stock change or an absence proof about trees/routes.
+
+
+### First production HIVE preparation
+
+An already-active COLD scout declares HIVE from its validated Bioform.hiveId.
+The worker prepares only a positive route choice. Current scout location,
+execution/movement/journey, execution time and exclusive COLD body availability
+must still agree before fresh planning can publish. Unrelated resident motion
+is independent. First activity admission, physically owned scouts and an
+unresolved/refused route retain their existing protocol; a failed bounded
+search is not cached as a complete absence proof.
+
+The old scout policy and its reducer both call the same scout route function.
+Its8-entry positive immutable memo now shares completed results between those
+stages. A private choice can refresh that memo immediately before current owner
+planning, only if every complete input still matches. The basis conservatively
+retains bootstrap, hive organ/lifecycle directories, physical deltas, topology,
+observed navigation, forest regions, extraction geometry/knowledge directories
+and structure conditions. Unrelated colony/work-job wrappers are not terrain. Route declaration/lifecycle
+validation still runs before every hit. Arbitrary formation callbacks,
+reservations and exclusions never enter this memo. No event/codec changed.
+
+The search keeps its existing16,384-node limit and deterministic tie breaking;
+this step does not make that search or cold ground initialization cooperative.
+Broader foreign geometry changes can reject advice, and initial/HOT patrol work
+is not migrated by this step. Adversarial cases cover later physical custody,
+unknown support damage, retired/replaced legs, foreign role/identity/deadlines,
+independent resident movement and actual reduction/codec round trip. Scale,
+full hive lifecycle migration and native HOT acceptance remain open.
+
+
+The existing performance diagnostic exposes process-wide scout-route queries and
+actual searches. Tests use those observational counters to require no repeated
+search during fresh planning/real reduction, including after80 intervening
+positive queries evict the small shared memo. Counters never affect policy.

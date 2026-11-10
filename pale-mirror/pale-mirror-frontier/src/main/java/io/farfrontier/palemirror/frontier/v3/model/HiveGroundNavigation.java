@@ -64,8 +64,8 @@ public final class HiveGroundNavigation {
         if (lifecycle == null || !lifecycle.phase().permitsAmbientBody())
             throw new IllegalArgumentException("scout ground profile has no active declared physiology");
         var home = lifecycle.homeSlot().map(slot -> homeHibernaculum(state, scout.id()));
-        var view = ground(state);
-        return route(state, home, start, destination, Set.of(), view.organs(), view.blocked(), 0, (from, to, step) -> true);
+        // A retained positive route does not rebuild another worker's ground scratch.
+        return scoutRoute(state, scout, home, start, destination);
     }
 
     @FunctionalInterface
@@ -224,4 +224,61 @@ public final class HiveGroundNavigation {
     private record RouteNode(SurfaceAnchor surface, int reservationStep) { }
     private record Candidate(RouteNode node, int cost, int estimated) { }
     private record Step(int x, int z) { }
+
+    // Only the scout's fixed, unconstrained search is reusable. Generic formation
+    // routes retain their own exclusion/reservation/admission callbacks.
+    private record ScoutRouteKey(Bioform scout, java.util.Optional<HiveOrgan> home,
+            SurfaceAnchor start, SurfaceAnchor destination) { }
+    private static final java.util.concurrent.atomic.AtomicLong SCOUT_QUERIES = new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicLong SCOUT_SEARCHES = new java.util.concurrent.atomic.AtomicLong();
+    /** Process-wide observational totals only; never route or admission authority. */
+    public record ScoutRouteStatistics(long queries, long searches) { }
+    public static ScoutRouteStatistics scoutRouteStatistics() {
+        long searches = SCOUT_SEARCHES.get(); return new ScoutRouteStatistics(SCOUT_QUERIES.get(), searches);
+    }
+    private static final ImmutableResultView<ScoutRouteKey, List<SurfaceAnchor>> SCOUT_ROUTES = new ImmutableResultView<>(8);
+    private static List<Object> scoutInputs(FrontierWorldState state) {
+        // Complete conservative basis of ground(), publicDatumAt and its
+        // extraction/forestry/authored/observed overlays. Stock and unrelated
+        // actor motion are not ground facts. No hash or elapsed TTL proves reuse.
+        return List.of(state.bootstrap(), state.hiveColony().addedOrgans(), state.hiveColony().bioformLifecycles(),
+                state.physicalDeltas(), state.routeTopology(), state.navigationGeometry(), state.forest().regions(),
+                state.extractionSites().deposits(), state.extractionSites().geologicalExclusions(),
+                state.extractionSites().geology(), state.extractionSites().knowledge(), state.structureConditions());
+    }
+    private static List<SurfaceAnchor> scoutRoute(FrontierWorldState state, Bioform scout,
+            java.util.Optional<HiveOrgan> home, SurfaceAnchor start, SurfaceAnchor destination) {
+        SCOUT_QUERIES.incrementAndGet();
+        return SCOUT_ROUTES.get(scoutInputs(state), new ScoutRouteKey(scout, home, start, destination), () -> {
+            SCOUT_SEARCHES.incrementAndGet();
+            var view = ground(state);
+            return route(state, home, start, destination, Set.of(), view.organs(), view.blocked(), 0, (from, to, step) -> true);
+        });
+    }
+    /** A completed positive geometry choice, not body movement or an actor claim.
+     * The private constructor admits only this policy's actual route result. */
+    public static final class ScoutRouteChoice {
+        private final List<Object> inputs;
+        private final ScoutRouteKey key;
+        private final List<SurfaceAnchor> path;
+        private ScoutRouteChoice(List<Object> inputs, ScoutRouteKey key, List<SurfaceAnchor> path) {
+            this.inputs = List.copyOf(inputs); this.key = key; this.path = List.copyOf(path);
+        }
+        /** Restore a proved immutable result before fresh owner planning/reduction,
+         * including a result evicted while this choice awaited its current turn. */
+        public boolean remember(FrontierWorldState current) {
+            if (!ImmutablePlanningScope.same(inputs, scoutInputs(current))
+                    || !key.scout().equals(FrontierWorldStateSupport.bioform(current.bootstrap(), current.hiveColony(), key.scout().id()))) return false;
+            SCOUT_ROUTES.get(inputs, key, () -> path);
+            return true;
+        }
+    }
+    public static ScoutRouteChoice prepareScoutRoute(FrontierWorldState state, Bioform scout,
+            SurfaceAnchor start, SurfaceAnchor destination) {
+        var route = scoutRoute(state, scout, start, destination); // validates exact declaration/lifecycle even on a hit
+        var lifecycle = state.hiveColony().bioformLifecycles().get(scout.id());
+        var home = lifecycle.homeSlot().map(slot -> homeHibernaculum(state, scout.id()));
+        return new ScoutRouteChoice(scoutInputs(state), new ScoutRouteKey(scout, home, start, destination), route);
+    }
+
 }

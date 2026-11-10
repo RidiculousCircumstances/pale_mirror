@@ -404,7 +404,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             Map.entry("frontier.route_maintenance.return_progress", withPlanningRecovery((state, action) -> RouteMaintenanceProcess.planReturnProgress(state, action))),
             Map.entry("frontier.route_patrol.start", (state, action) -> RoutePatrolProcess.planStart(state, action)),
             Map.entry("frontier.route_patrol.progress", withPlanningRecovery((state, action) -> RoutePatrolProcess.planProgress(state, action))),
-            Map.entry("frontier.hive.scout.patrol", (state, action) -> HiveScoutPatrolProcess.plan(state, action)),
+            Map.entry("frontier.hive.scout.patrol", HiveScoutPatrolProcess.planner()),
             Map.entry("frontier.decontamination.scan", withPlanningRecovery((state, action) -> SettlementServiceWorkProcess.planDecontamination(state, action))),
             Map.entry("frontier.objective.review", policyReview(withPlanningRecovery(new FrontierScheduledPlanner() {
                 @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {

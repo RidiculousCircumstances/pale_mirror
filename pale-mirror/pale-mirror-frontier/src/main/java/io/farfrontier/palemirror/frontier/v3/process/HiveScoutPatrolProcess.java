@@ -203,4 +203,65 @@ public final class HiveScoutPatrolProcess {
         if (!scout.isScout()) throw new IllegalArgumentException("hive patrol requires an exact Sentinel Scout");
         return scout;
     }
+
+    static FrontierScheduledPlanner planner() {
+        return new FrontierScheduledPlanner() {
+            @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
+                return HiveScoutPatrolProcess.plan(state, action);
+            }
+            @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+                    FrontierWorldState snapshot, ScheduledAction action, SimInstant at) {
+                var actor = scout(snapshot, action.subject());
+                int ordinal = FrontierWorldScheduleSupport.ordinal(action.id().value());
+                if (!actor.hiveId().equals(snapshot.bootstrap().hive().id()) || !action.equals(patrol(actor.id(), ordinal, action.dueAt().ticks()))
+                        || at.compareTo(action.dueAt()) < 0) throw new IllegalArgumentException("foreign or future scout preparation");
+                // Initial activity admission and a physically owned actor retain
+                // their existing owner protocol; this advice prepares an active COLD leg.
+                if (active(snapshot, actor.id()).isEmpty() || !ActorExecutionCoordinator.coldAvailable(snapshot, actor.id())
+                        || snapshot.actorLocations().get(actor.id()).condition().status() != ActorLifeStatus.ALIVE
+                        || !HivePhysiologySupport.permitsAmbientLease(snapshot, actor.id())) return Optional.empty();
+                var capturedJourney = journey(snapshot, actor.id());
+                var capturedActor = snapshot.actorLocations().get(actor.id());
+                var capturedExecution = snapshot.actorExecutions().actors().get(actor.id());
+                var capturedMovement = snapshot.actorMovements().get(actor.id());
+                var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.HIVE, actor.hiveId());
+                return Optional.of(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory.owned(owner, () -> {
+                    Optional<HiveGroundNavigation.ScoutRouteChoice> choice;
+                    try { choice = Optional.of(HiveGroundNavigation.prepareScoutRoute(snapshot, actor,
+                            capturedActor.supportingSurface(), capturedJourney.target())); }
+                    catch (HiveGroundNavigation.RouteUnavailable unavailable) { choice = Optional.empty(); }
+                    var prepared = choice;
+                    return new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory.Completion<>() {
+                        private String rejection = "NONE";
+                        @Override public String rejectionReason() { return rejection; }
+                        private Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation> reject(String reason) {
+                            rejection = reason; return Optional.empty();
+                        }
+                        @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation> revalidate(FrontierWorldState current, SimInstant now) {
+                            rejection = "NONE";
+                            if (current.bootstrap() != snapshot.bootstrap() || now.compareTo(at) < 0) return reject("SCOUT_IDENTITY_TIME");
+                            if (!capturedActor.equals(current.actorLocations().get(actor.id()))
+                                    || !java.util.Objects.equals(capturedExecution, current.actorExecutions().actors().get(actor.id()))
+                                    || !java.util.Objects.equals(capturedMovement, current.actorMovements().get(actor.id()))
+                                    || !capturedJourney.equals(current.strategicPlans().scoutPatrols().get(actor.id()))) return reject("SCOUT_CONTROL");
+                            if (!actor.equals(FrontierWorldStateSupport.bioform(current.bootstrap(), current.hiveColony(), actor.id()))) return reject("SCOUT_DECLARATION");
+                            if (!ActorExecutionCoordinator.coldAvailable(current, actor.id())
+                                    || !HivePhysiologySupport.permitsAmbientLease(current, actor.id())) return reject("SCOUT_PHYSICAL_CUSTODY");
+                            if (prepared.isEmpty()) {
+                                // Bounded refusal is not a cached NO_PATH or complete
+                                // absence proof. Existing exact retry owns this case.
+                                return Optional.of(() -> () -> HiveScoutPatrolProcess.plan(current, action));
+                            }
+                            if (!prepared.orElseThrow().remember(current)) return reject("SCOUT_GEOMETRY");
+                            rejection = "NONE";
+                            return Optional.of(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready(
+                                    () -> HiveScoutPatrolProcess.plan(current, action)));
+                        }
+                    };
+                }));
+            }
+        };
+    }
+
 }
