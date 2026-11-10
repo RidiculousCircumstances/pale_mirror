@@ -714,3 +714,24 @@ uses an unused player identity; it does not clear or rewrite that memory.
 Fixture-only commits may be consumed by the existing runner as a separate
 checked-in absolute scenario path while the independently pinned clean native
 build remains unchanged. Receipts must retain both source refs and scenario hash.
+
+Native capture c56265f8 on f32beb42b is complete (325 events/no loss):
+first decision capture 140.536ms, first retaliation 4965.973ms, melee service
+maximum gap 296.278ms during this moving episode. Changed motion/range/own-combat
+results are now explicitly distinguished and some recommendations execute.
+The complete scenario still failed its player-motion precondition: the player
+walked 6.28 blocks, stranded below a one-block terrain edge. The pilot now uses
+ordinary jump input on actual collision and retains failed trajectory samples.
+Its existing 16-block pursuit obligation is unchanged.
+The worker probe f2bec444 stopped before harm: its initial visit occupied the
+exact prepared NPC insertion point (BODY_SPACE_OCCUPIED). Initial subject visits
+now use the existing four-block player offset, never force a resident insertion.
+Fresh unused player identities retain the neutral-before-hit condition.
+
+The generic setup rendezvous now moves only a creative test player off an
+explicit BODY_SPACE_OCCUPIED pending placement when that same player is within
+two blocks. It chooses a received, collision-supported neighbouring player cell
+and uses the existing ordinary player teleport command; diagnostic polling stays
+at one query per 20 ticks. No body, lease, canonical position or operation is
+changed. This replaces a fixed initial offset that cannot guarantee support on
+natural terrain. The exact named UUID and fixture assertions remain mandatory.

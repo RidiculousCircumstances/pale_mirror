@@ -135,7 +135,7 @@ final class FrontierV3PilotMotionObserver {
         }
         if (clientTick < action.get("durationTicks").getAsLong()) return false;
         try{
-            if(action.has("observerCircuit") && circuitDistance<16)throw new IllegalStateException("player did not actually traverse the declared pursuit circuit: "+circuitDistance);
+            if(action.has("observerCircuit") && circuitDistance<16){emit(action,expectedType,interval,actionStep,milestone,"failed");throw new IllegalStateException("player did not actually traverse the declared pursuit circuit: "+circuitDistance);}
             try { requireRepositioning(action);requireModelRig(action);requireCombat(action);requireWork(action); }
             catch(RuntimeException failure){emit(action,expectedType,interval,actionStep,milestone,"failed");throw failure;}
             emit(action,expectedType,interval,actionStep,milestone,"ok");return true;
@@ -221,10 +221,12 @@ final class FrontierV3PilotMotionObserver {
         double left=Math.cos(yaw)*delta.x+Math.sin(yaw)*delta.z;
         minecraft.options.keyUp.setDown(forward>0.25);minecraft.options.keyDown.setDown(forward< -0.25);
         minecraft.options.keyLeft.setDown(left>0.25);minecraft.options.keyRight.setDown(left< -0.25);minecraft.options.keySprint.setDown(true);
+        minecraft.options.keyJump.setDown(minecraft.player.horizontalCollision && minecraft.player.onGround());
     }
     private static void releaseCircuit(){
         if(circuitOrigin==null)return;var minecraft=Minecraft.getInstance();minecraft.options.keyUp.setDown(false);minecraft.options.keyDown.setDown(false);
         minecraft.options.keyLeft.setDown(false);minecraft.options.keyRight.setDown(false);minecraft.options.keySprint.setDown(false);circuitOrigin=null;circuitLeg=0;pursuitStall=0;circuitDistance=0;previousPlayerPosition=null;
+        minecraft.options.keyJump.setDown(false);
     }
     static void reset() {releaseCircuit(); actionStartedTick = Long.MIN_VALUE; entityRuntimeId = -1; samples = List.of(); sampledTicks = Set.of(); elapsedClientTicks = 0L; }
 

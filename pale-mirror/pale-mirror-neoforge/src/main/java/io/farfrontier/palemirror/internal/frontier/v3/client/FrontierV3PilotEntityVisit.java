@@ -21,7 +21,7 @@ final class FrontierV3PilotEntityVisit {
                         && entity.getCustomName()!=null && entity.getCustomName().getString().contains(expectedName)).stream()
                 .min(Comparator.comparingDouble((Entity entity)->entity.distanceToSqr(minecraft.player)).thenComparing(Entity::getUUID)).orElse(null)
                 :minecraft.level.getEntity(targetId);
-        if(target==null)return false;
+        if(target==null){leaveBlockedPlacement(minecraft,action);return false;}
         boolean arrived=minecraft.player.onGround() && minecraft.player.distanceToSqr(target)<=6.25 && minecraft.player.hasLineOfSight(target)
                 && FrontierV3ClientChunkReadiness.received(minecraft.level,minecraft.player.blockPosition());
         if(sent && arrived)return true;
@@ -35,6 +35,28 @@ final class FrontierV3PilotEntityVisit {
             minecraft.player.connection.sendCommand("execute at "+target.getUUID()+" run tp @s ~"+offset[0]+" ~"+offset[1]+" ~"+offset[2]);sent=true;retryAt=minecraft.level.getGameTime()+20;return false;
         }
         return false;
+    }
+    /** A setup player must not prevent the very body it is waiting to meet.
+     * Only the player moves, to a received collision-supported neighbour. */
+    private static void leaveBlockedPlacement(Minecraft minecraft,JsonObject action){
+        if(!action.has("workerId") || !minecraft.player.getAbilities().instabuild || minecraft.level.getGameTime()<retryAt)return;
+        retryAt=minecraft.level.getGameTime()+20;
+        String worker=action.get("workerId").getAsString();
+        minecraft.player.connection.sendCommand("pale_mirror v3 inspect actor "+worker);
+        var received=FrontierV3TestPilotClient.diagnostics.get(new FrontierV3TestPilotClient.DiagnosticIdentity("actor",worker));
+        if(received==null)return;var admission=received.value().getAsJsonObject("physicalAdmission");
+        if(admission==null || !admission.has("placement") || !admission.get("placement").isJsonObject()
+                || !"BODY_SPACE_OCCUPIED".equals(admission.get("status").getAsString()))return;
+        var p=admission.getAsJsonObject("placement");
+        var origin=new net.minecraft.world.phys.Vec3(p.get("x").getAsDouble()+0.5,p.get("y").getAsDouble(),p.get("z").getAsDouble()+0.5);
+        if(minecraft.player.position().distanceToSqr(origin)>4)return;
+        for(int direction=0;direction<8;direction++)for(int dy:new int[]{0,-1,1}){
+            var point=origin.add(3*Math.cos(direction*Math.PI/4),dy,3*Math.sin(direction*Math.PI/4));
+            var box=minecraft.player.getBoundingBox().move(point.subtract(minecraft.player.position()));
+            if(!FrontierV3ClientChunkReadiness.received(minecraft.level,net.minecraft.core.BlockPos.containing(point))
+                    || !minecraft.level.noCollision(minecraft.player,box) || minecraft.level.noCollision(minecraft.player,box.move(0,-0.1,0)))continue;
+            minecraft.player.connection.sendCommand("tp @s "+point.x+" "+point.y+" "+point.z);return;
+        }
     }
     /** Setup chooses a real collision-supported player contact, never a resident pose or canonical result. */
     private static double[] standOff(Minecraft minecraft,Entity target,double distance){
