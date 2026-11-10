@@ -4,6 +4,57 @@ This tool proves a normal player's causal effect on Frontier v3. It is not a
 simulation control plane: it sends ordinary client packets and read-only
 `/pale_mirror v3 inspect` commands only.
 
+## Native combat controller
+
+`src/run-native-combat-controller.mjs` connects the pinned, unmodified
+`mineflayer-pvp@1.3.2` combat policy to the existing VibeCraft NeoForge client
+bridge. It opens no additional Minecraft connection. The full-pack client owns
+mod networking, entity identities, collision, reach, cooldown and attacks.
+The policy's follow goal becomes local forward input; the adapter does not
+provide obstacle navigation, block breaking, equipment management or shields.
+
+Build `tools/vibecraft/client-mod` and inject its JAR through the existing
+`tools/vibecraft/native-smoke.init.gradle`, with `VIBECRAFT_NATIVE_COMBAT=true`.
+Prepare a fresh native build identity after changing the injected JAR/config.
+Run the normal native pilot with `scenarios/live-native-combat-controller.json`,
+then run this companion against that same disposable pilot:
+
+```sh
+VIBECRAFT_CLIENT_TOKEN='<local bridge token>' node \
+  tools/frontier-v3-test-pilot/src/run-native-combat-controller.mjs \
+  --player=pmnativebot4 --target-uuid='<physicalAdmission.entityUuid>' \
+  --duration-ms=4000 --output=build/native-combat/controller.jsonl
+```
+
+Get the target UUID from a fresh actor diagnostic. Use a fresh pilot identity
+for each fight: hostility and damage persist. The companion requires the exact
+pilot in survival and an acknowledged active server combat trace, then binds
+one target and dimension. It records observations, input and acknowledgements;
+success requires accepted attacks and observed target damage. Correlate them
+with the complete server trace and pilot manifest. An attack packet alone is
+not proof of damage or retaliation. The scenario asserts terminal security
+release; existing responsive guard scenarios retain their retaliation checks.
+
+The bridge requires `allowAiControl`, `allowCombatControl` and a token. One
+WebSocket connection owns a session. Stale/repeated input is rejected; input
+expires after 300 ms without renewal. Disconnect, a changed connection/world,
+missing target, a menu, health floors or the bounded duration retire control.
+No NPC teleport, item grant or canonical repair is available through this API.
+Stop the task client after the check and remove its temporary operator grant.
+
+Check the actor's current duty and clinical state: `guardMethod: MELEE` alone
+does not mean it is currently serving as a guard. A patient retaining that
+method is a different fixture. Controller failure, an invalid fixture and a
+product response failure remain distinct.
+
+When authorized test setup needs equipment, use
+`scenarios/live-native-combat-equipment-setup.json`: an ordinary creative test
+player contributes two swords, a crossbow, 32 arrows and 16 bandages to the
+registered settlement depot through normal inventory clicks. This changes test
+stock deliberately; retain its manifest and verify the resulting appointments
+and current duty before the fight. Choose a received free floor cell beside a
+container for `visit`, rather than teleporting into its solid block.
+
 ## Profiles and isolation
 
 The retained economy observation is split into
@@ -152,3 +203,56 @@ against it and records its SHA-256, generator and biome ruleset in the manifest.
 Recovery must retain the same dimension configuration. An older neighbouring
 checkout may contain a vanilla-flat fixture pack: that does not prove the current
 agricultural generator, genesis structures or source provenance.
+
+
+## Repeatable live simulation setup
+
+`src/run-live-simulation-setup.mjs` runs an existing checked-in declarative
+scenario against the explicitly selected live disposable server. Copy
+`fixtures/live-simulation-target.example.json` to an ignored local target file
+and supply absolute paths to the runtime, exact prepared native client, pack
+repository and local baseline store. Client/server artifact hashes must match.
+The runner uses one existing native pilot at 20 FPS, grants a fresh temporary
+operator, verifies removal, and retains separate preparation/action receipts.
+It never writes canonical state or world files.
+
+```bash
+node tools/frontier-v3-test-pilot/src/run-live-simulation-setup.mjs \
+  --target=build/live-simulation/target.json \
+  --scenario=tools/frontier-v3-test-pilot/scenarios/live-native-combat-equipment-setup.json \
+  --output=build/live-simulation/armed-setup-001 \
+  --capture=armed-basis-001
+```
+
+The equipment scenario contributes actual swords, arrows and bandages through
+ordinary player/container actions. Staffing remains economic/canonical work.
+A `nativeCombat` declaration composes the ready policy and native pilot, requires
+both to succeed, and checks exact current activity, clinical role, health and
+entity UUID before connection. `--combat-actor=resident:2-22` explicitly binds
+that template's exact actor identity; it does not select or alter an NPC.
+An active server trace must be acknowledged by the scenario before attacks.
+The generic controller scenario proves native input/damage, not every stronger
+retaliation, navigation or HOT/COLD claim. Use the matching semantic assertions.
+
+Optional `--capture` calls the **pack-owned**
+`scripts/frontier-v3-simulation-baseline.py` after client/permission cleanup.
+It normally stops and saves the server, captures the whole opaque world
+(native data and canonical journals together), then verifies fresh startup.
+Capture, verification and restore pin artifacts/configuration and hash every
+world file. Never combine a native save from one point with another WAL.
+A baseline currently restores only to the same artifact/configuration; prepare
+a new basis after a verified gameplay update. Baselines do not promise identical
+future scheduling or replace behavioral evidence.
+
+Use the pack script's `verify` or `restore` with the same `--runtime`, `--source`,
+`--images`, `--name` and a fresh `--report`. `restore` intentionally replaces the
+selected disposable world. After a server failure, `restore --already-stopped`
+requires the service, listeners and runtime JVM to be absent; it does not claim
+a fresh save of the displaced failed world. Preserve evidence needed for diagnosis
+before restoring. The tools share an operation lock and refuse competing owners.
+
+Start a diagnosis from an explicit basis when it removes repeated preparation;
+retain setup changes separately from the ensuing behavior. First verify that
+the basis actually restores, then run the relevant HOT/COLD, intervention and
+recovery scenario. A PASS setup or byte-exact restore alone proves none of those
+behaviors. Failed runs remain failed and retain fresh output directories.

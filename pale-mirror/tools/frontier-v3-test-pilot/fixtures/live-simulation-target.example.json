@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "runtime": "/absolute/disposable-server",
+  "nativeProject": "/absolute/verified-source/pale-mirror",
+  "preparedBuild": "/absolute/verified-source/pale-mirror/build/native-prepared.json",
+  "packRepository": "/absolute/pack-repository",
+  "images": "/absolute/local-test-evidence/simulation-baselines"
+}

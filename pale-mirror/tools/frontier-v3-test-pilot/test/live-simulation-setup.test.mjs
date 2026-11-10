@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validateTarget, bindCombatActor } from '../src/run-live-simulation-setup.mjs';
+import { validateScenario } from '../src/scenario.mjs';
+
+test('an unbound runtime/prepared build cannot select a live server', () => {
+  assert.throws(() => validateTarget({ schema: 1, runtime: '/test' }), /absolute/);
+  assert.throws(() => validateTarget({ schema: 2, runtime: '/test', nativeProject: '/source',
+    preparedBuild: '/identity', packRepository: '/pack', images: '/images' }), /schema/);
+});
+
+test('a combat setup must declare current duty/clinical expectations and finite duration', () => {
+  const base = { schema: 1, id: 'fixture', server: { host: '127.0.0.1', port: 25565 }, pilot: { username: 'Pilot' },
+    setup: [], actions: [], assertions: [], frames: [] };
+  for (const nativeCombat of [
+    { actorId: 'resident:2-4', durationMs: 4000, minimumHealthRaw: 18000000 },
+    { actorId: 'resident:2-4', durationMs: Infinity, minimumHealthRaw: 18000000, expect: { activityKind: 'GUARD', clinical: { role: 'NONE' } } },
+    { actorId: 'anything', durationMs: 4000, minimumHealthRaw: 18000000, expect: { activityKind: 'GUARD', clinical: { role: 'NONE' } } }
+  ]) assert.throws(() => validateScenario({ ...base, nativeCombat }), /nativeCombat/);
+});
+
+test('fixture rebinding changes the exact actor and preserves a different witness and embedded text', () => {
+  const template = { nativeCombat: { actorId: 'resident:2-4' }, setup: [{ id: 'resident:2-4' }],
+    actions: [{ workerId: 'resident:2-4', witness: 'resident:2-16', note: 'old resident:2-4 text' }] };
+  const rebound = bindCombatActor(template, 'resident:2-22');
+  assert.equal(rebound.setup[0].id, 'resident:2-22');
+  assert.equal(rebound.actions[0].workerId, 'resident:2-22');
+  assert.equal(rebound.actions[0].witness, 'resident:2-16');
+  assert.equal(rebound.actions[0].note, 'old resident:2-4 text');
+  assert.equal(template.setup[0].id, 'resident:2-4');
+  assert.throws(() => bindCombatActor(template, 'other:2-22'), /exact resident/);
+});

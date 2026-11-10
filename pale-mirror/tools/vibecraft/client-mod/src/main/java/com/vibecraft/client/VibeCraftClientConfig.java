@@ -20,6 +20,8 @@ public final class VibeCraftClientConfig {
 
     public volatile boolean enabled = true;
     public volatile boolean allowAiControl = false;
+    /** Explicit opt-in for bounded ordinary-player combat through the local bridge. */
+    public volatile boolean allowCombatControl = false;
     public String host = "127.0.0.1";
     public int port = 8766;
     public String path = "/vibecraft";

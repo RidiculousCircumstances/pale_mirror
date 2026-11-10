@@ -26,6 +26,7 @@ final class VibeCraftWebSocketServer extends WebSocketServer {
         super(address, 2);
         this.config = config;
         this.expectedPath = VibeCraftClientMod.normalizePath(config.path);
+        setReuseAddr(true); // Permit the next bounded client after the previous socket enters TIME_WAIT.
         setConnectionLostTimeout(60);
     }
 
@@ -57,6 +58,7 @@ final class VibeCraftWebSocketServer extends WebSocketServer {
 
     @Override
     public void onClose(WebSocket conn, int code, String reason, boolean remote) {
+        net.minecraft.client.Minecraft.getInstance().execute(() -> CombatControl.release(conn, "controller_disconnected"));
         LOGGER.info("VibeCraft bridge connection closed: {} ({})", reason, code);
     }
 
@@ -103,6 +105,8 @@ final class VibeCraftWebSocketServer extends WebSocketServer {
         VibeCraftClientMod.BridgeResponse response;
         try {
         switch (type) {
+            case "combat.observe", "combat.begin", "combat.input", "combat.stop" ->
+                    response = VibeCraftClientMod.handleCombat(conn, type, payload);
             case "hello" -> response = VibeCraftClientMod.handleHello();
             case "blocks.registry" -> response = VibeCraftClientMod.handleBlockRegistry();
             case "server.info" -> response = VibeCraftClientMod.handleServerInfo();

@@ -15,7 +15,9 @@ gradle.projectsEvaluated {
             java.nio.file.Files.copy(jar.toPath(), new File(run, 'mods/vibecraft-neoforge.jar').toPath(),
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             new File(run, 'config/vibecraft-client.json').text = groovy.json.JsonOutput.toJson([
-                    enabled: true, allowAiControl: true, host: '127.0.0.1', port: 18766,
+                    enabled: true, allowAiControl: true,
+                    allowCombatControl: System.getenv('VIBECRAFT_NATIVE_COMBAT') == 'true',
+                    host: '127.0.0.1', port: 18766,
                     path: '/vibecraft', token: 'vibecraft-disposable-smoke', logCommands: false])
         }
     }

@@ -91,6 +91,15 @@ export function validateScenario(scenario) {
   if (!scenario || scenario.schema !== SCHEMA || typeof scenario.id !== 'string' || !scenario.id) {
     throw new Error(`scenario must contain schema=${SCHEMA} and nonempty id`);
   }
+  if (scenario.nativeCombat !== undefined) {
+    const combat = scenario.nativeCombat;
+    if (!combat || !/^resident:[a-z0-9_-]+$/.test(combat.actorId ?? '')
+        || !Number.isInteger(combat.durationMs) || combat.durationMs < 1000 || combat.durationMs > 30000
+        || !Number.isInteger(combat.minimumHealthRaw) || combat.minimumHealthRaw < 1
+        || !combat.expect || typeof combat.expect !== 'object' || Array.isArray(combat.expect)
+        || typeof combat.expect.activityKind !== 'string' || !combat.expect.clinical)
+      throw new Error('nativeCombat needs one declared actor, activity/clinical fixture, health floor and bounded duration');
+  }
   if (!scenario.server || typeof scenario.server.host !== 'string' || !Number.isInteger(scenario.server.port)) {
     throw new Error('scenario server must contain host and integer port');
   }

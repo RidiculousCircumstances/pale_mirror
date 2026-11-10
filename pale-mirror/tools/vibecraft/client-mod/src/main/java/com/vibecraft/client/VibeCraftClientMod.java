@@ -56,6 +56,7 @@ public final class VibeCraftClientMod {
         }
         registerCommands();
         NeoForge.EVENT_BUS.addListener((GameShuttingDownEvent event) -> stopServer());
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientTickEvent.Post event) -> CombatControl.tick());
     }
 
     public static VibeCraftClientConfig getConfig() {
@@ -80,6 +81,7 @@ public final class VibeCraftClientMod {
     }
 
     public static void stopServer() {
+        Minecraft.getInstance().execute(() -> CombatControl.release(null, "bridge_stopped"));
         if (server == null) {
             return;
         }
@@ -109,8 +111,23 @@ public final class VibeCraftClientMod {
         result.addProperty("minecraft", getMinecraftVersion());
         result.addProperty("enabled", config.enabled);
         result.addProperty("allow_ai_control", config.allowAiControl);
+        result.addProperty("allow_combat_control", config.allowCombatControl);
         result.add("capabilities", buildCapabilities());
         return BridgeResponse.ok(result);
+    }
+
+    static BridgeResponse handleCombat(Object owner, String type, JsonObject payload) {
+        if (!config.enabled || !config.allowAiControl || !config.allowCombatControl || config.token.isEmpty())
+            return BridgeResponse.error("Combat control requires AI/combat opt-in and an authentication token");
+        try {
+            return BridgeResponse.ok(callOnClientThread(() -> switch (type) {
+                case "combat.observe" -> CombatControl.observe(payload);
+                case "combat.begin" -> CombatControl.begin(owner, payload);
+                case "combat.input" -> CombatControl.input(owner, payload);
+                case "combat.stop" -> CombatControl.stop(owner, payload);
+                default -> throw new IllegalArgumentException("Unknown combat operation");
+            }));
+        } catch (BridgeException e) { return BridgeResponse.error(e.getMessage()); }
     }
 
     public static BridgeResponse handleServerInfo() {
@@ -380,6 +397,8 @@ public final class VibeCraftClientMod {
         messages.addProperty("region.heightmap", true);
         messages.addProperty("player.context", true);
         messages.addProperty("player.entities", true);
+        for (String operation : new String[]{"combat.observe", "combat.begin", "combat.input", "combat.stop"})
+            messages.addProperty(operation, true);
         messages.addProperty("palette.analyze", true);
         messages.addProperty("palette.region", true);
         messages.addProperty("light.analyze", true);

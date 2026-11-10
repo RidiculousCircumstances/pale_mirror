@@ -4,7 +4,7 @@ license="MIT"
 
 [[mods]]
 modId="vibecraft_client"
-version="0.1.0-pm.1"
+version="0.1.0-pm.2"
 displayName="VibeCraft NeoForge Client Bridge"
 description='''Local MCP bridge for building, scanning and visual inspection in Minecraft.'''
 

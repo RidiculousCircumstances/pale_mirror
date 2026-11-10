@@ -57,6 +57,12 @@ No global MCP configuration is modified by these scripts.
 
 Useful tools: `search_minecraft_item`, `get_player_context`, `scan_region`,
 `build`, `capture_screenshot`, `get_heightmap`, `analyze_palette_region`.
+
+Authenticated `combat.observe`, `combat.begin`, `combat.input` and `combat.stop`
+WebSocket operations additionally require `allowCombatControl: true` (default
+false), `allowAiControl: true` and a token. They provide bounded ordinary player
+control with exact target/session ownership and automatic input release.
+See the [native combat controller procedure](../frontier-v3-test-pilot/README.md#native-combat-controller).
 Use `build` with a `commands` array for exact block states. Search/build tools
 refresh block names and legal properties from the connected game, including
 modded blocks. Reconnecting to a different server replaces that catalog.
