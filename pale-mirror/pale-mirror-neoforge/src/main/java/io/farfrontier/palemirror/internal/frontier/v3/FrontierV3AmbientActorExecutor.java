@@ -135,11 +135,13 @@ final class FrontierV3AmbientActorExecutor {
                 continue;
             }
             if (FrontierV3AmbientPendingAdmissions.get(runtime, entityId(state, actorId)) != null) {
+                preparedWait(level, state, actorId, "join-pending");
                 forgetColdDemand(runtime, actorId);
                 FrontierV3AmbientActorCaches.forgetObserved(runtime, actorId);
                 continue;
             }
             if (!HivePhysiologySupport.permitsAmbientLease(state, actorId)) {
+                preparedWait(level, state, actorId, "physiology");
                 forgetColdDemand(runtime, actorId);
                 FrontierV3AmbientActorCaches.forgetObserved(runtime, actorId);
                 continue;
@@ -156,6 +158,7 @@ final class FrontierV3AmbientActorExecutor {
                     Entity returned = level.getEntity(entityId(state, actorId));
                     if (returned != null) FrontierV3ActorBodyController.observeJoin(level, runtime, returned);
                     if (ledger.hasBodyDeparture(actorId)) {
+                        preparedWait(level, state, actorId, "retained-departure");
                         if (releaseUnloadedReservedColdContinuation(level, runtime, state, actorId, lease)) admitted++;
                     // A returned mismatching body or unresolved witness must never resume a
                     // physical writer. Exact matching returns clear the witness at join.
@@ -167,6 +170,7 @@ final class FrontierV3AmbientActorExecutor {
                     .filter(scene -> scene.status() != SceneLeaseStatus.CLOSED)
                     .anyMatch(scene -> scene.members().stream().anyMatch(member -> member.actorId().equals(actorId)));
             if (successorSceneOwnsActor) {
+                preparedWait(level, state, actorId, "scene-owner");
                 forgetColdDemand(runtime, actorId);
                 FrontierV3AmbientActorCaches.forgetObserved(runtime, actorId);
                 continue;
@@ -211,6 +215,7 @@ final class FrontierV3AmbientActorExecutor {
             FrontierV3AmbientAdmissionPolicy.Decision handoff = FrontierV3AmbientActorReservationHandoff.runOne(
                     level, runtime, state, actorId, admissionPolicy);
             if (handoff.reserved()) {
+                preparedWait(level, state, actorId, "reservation:" + handoff.selectedEffect());
                 if (handoff.applied()) admitted++;
                 forgetColdDemand(runtime, actorId);
                 FrontierV3AmbientActorCaches.forgetObserved(runtime, actorId);
@@ -256,6 +261,8 @@ final class FrontierV3AmbientActorExecutor {
                 } else if (lease != null && lease.status() == AmbientLeaseStatus.PREPARED
                         && abandonPreparedForReservation(level, runtime, state, actorId, lease).isPresent()) {
                     admitted++;
+                } else {
+                    preparedWait(level, state, actorId, "reserved-without-demanded-handoff");
                 }
                 forgetColdDemand(runtime, actorId);
                 FrontierV3AmbientActorCaches.forgetObserved(runtime, actorId);
@@ -266,6 +273,7 @@ final class FrontierV3AmbientActorExecutor {
             boolean demanded = demand(level, projectedBody.supportingSurface().support())
                     || loadedMovementDemandsExecution(level,state,actorId);
             if (!demanded) {
+                preparedWait(level, state, actorId, "no-demand");
                 if (lease != null && lease.status() == AmbientLeaseStatus.HOT) {
                     Entity body = level.getEntity(entityId(state, actorId));
                     if (body instanceof Mob mob && owned(mob, actorId, state.actorLocations().get(actorId).kind())) {
@@ -344,12 +352,20 @@ final class FrontierV3AmbientActorExecutor {
             var ledger = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
             if (!owned(existing, actorId, state.actorLocations().get(actorId).kind()) || !FrontierV3ActorBodyController.recognizes(state, existing)
                     || binding == null || !ledger.permitsRecordedOwner(binding) || ledger.hasBodyDeparture(actorId)
-                    || ledger.hasDepartureConflict(actorId)) return Result.CONFLICT;
+                    || ledger.hasDepartureConflict(actorId)) {
+                preparedWait(level, state, actorId, "indexed-owner-conflict"); return Result.CONFLICT;
+            }
             if (existing instanceof Zombie zombie) configureBioform(zombie, bioformProfile(state, actorId));
             if (existing instanceof Mob body) {
-                if (!FrontierV3ActorCarryProjection.matches(state, actorId, body)
-                        || !FrontierV3StationWorkHandProjection.matchesAmbient(state, actorId, body)
-                        || !FrontierV3ResidentMealHandProjection.matchesAmbient(state, actorId, body)) return Result.CONFLICT;
+                if (!FrontierV3ActorCarryProjection.matches(state, actorId, body)) {
+                    preparedWait(level, state, actorId, "carried-resources"); return Result.CONFLICT;
+                }
+                if (!FrontierV3StationWorkHandProjection.matchesAmbient(state, actorId, body)) {
+                    preparedWait(level, state, actorId, "station-work-hand"); return Result.CONFLICT;
+                }
+                if (!FrontierV3ResidentMealHandProjection.matchesAmbient(state, actorId, body)) {
+                    preparedWait(level, state, actorId, "meal-hand"); return Result.CONFLICT;
+                }
                 // A live observed body already belongs to the actor. Preparing a
                 // meal/work presentation cannot relocate it to a lease checkpoint.
             }
@@ -419,6 +435,7 @@ final class FrontierV3AmbientActorExecutor {
         Entity existing = level.getEntity(entityId(state, actorId));
         FrontierV3AmbientCarrierLedger ledger = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
         if (pending != null) {
+            preparedWait(level, state, actorId, "unindexed-admission");
             return FrontierV3AmbientCarrierRecognition.recoverableOwnership(state,
                     FrontierV3AmbientCarrierRecognition.ManagedCarrier.from(pending), ledger) ? Result.PENDING : Result.CONFLICT;
         }
@@ -426,16 +443,27 @@ final class FrontierV3AmbientActorExecutor {
                 FrontierV3ActorCarrierComposition.Representation.LIVE_BODY,
                 io.farfrontier.palemirror.frontier.v3.model.ActorBodyAuthority.current(state, actorId).physicalEpoch()), existing != null);
         if (existing != null) {
-            if (carrier != FrontierV3AmbientCarrierLedger.Reconciliation.NO_FENCED_CARRIER) return Result.CONFLICT;
-            if (!FrontierV3ActorBodyController.recognizes(state, existing)) return Result.CONFLICT;
+            if (carrier != FrontierV3AmbientCarrierLedger.Reconciliation.NO_FENCED_CARRIER) {
+                preparedWait(level, state, actorId, "carrier:" + carrier); return Result.CONFLICT;
+            }
+            if (!FrontierV3ActorBodyController.recognizes(state, existing)) {
+                preparedWait(level, state, actorId, "body-identity"); return Result.CONFLICT;
+            }
             if (!FrontierV3AmbientCarrierRecognition.recoverableOwnership(state,
-                    FrontierV3AmbientCarrierRecognition.ManagedCarrier.from(existing), ledger)) return Result.CONFLICT;
+                    FrontierV3AmbientCarrierRecognition.ManagedCarrier.from(existing), ledger)) {
+                preparedWait(level, state, actorId, "recorded-ownership"); return Result.CONFLICT;
+            }
             return materialize(level, state, actorId, canonicalBody, standingPositionProvider);
         }
         return materialize(level, state, actorId, canonicalBody, standingPositionProvider,
                 body -> FrontierV3ReferenceContainerCustodyExecutor.initializeAttachment(level, runtime, actorId, body));
     }
     static UUID entityId(FrontierWorldState state, SubjectId actorId) { return io.farfrontier.palemirror.frontier.v3.model.SceneLease.deterministicEntityId(state.bootstrap().worldId(), actorId); }
+    private static void preparedWait(ServerLevel level, FrontierWorldState state, SubjectId actorId, String reason) {
+        var lease = state.ambientLeases().get(actorId);
+        if (lease != null && lease.status() == AmbientLeaseStatus.PREPARED)
+            FrontierV3PhysicalWaitTrace.admission(level, actorId, "ambient-scope:" + reason);
+    }
     static FrontierV3ActorCarrierComposition.Declaration carrierDeclaration(FrontierWorldState state, SubjectId actorId, UUID entityId, FrontierV3ActorCarrierComposition.Representation representation, long epoch) {
         var actor = state.actorLocations().get(actorId);
         if (actor == null) throw new IllegalArgumentException("carrier declaration requires its exact canonical actor");

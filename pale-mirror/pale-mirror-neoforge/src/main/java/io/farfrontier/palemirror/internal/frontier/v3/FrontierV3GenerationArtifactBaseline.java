@@ -218,9 +218,12 @@ final class FrontierV3GenerationArtifactBaseline {
         // Post-genesis body presentation demand; no generation or terrain writer.
         // Exact companions have identical javap -p -c output; only source metadata moved.
         if (List.of("FrontierV3AmbientActorExecutor.class", "FrontierV3AmbientActorExecutor$JoinDisposition.class",
+                "FrontierV3AmbientActorExecutor$1.class",
                 "FrontierV3AmbientActorExecutor$ObservedPosition.class", "FrontierV3AmbientActorExecutor$Result.class",
                 "FrontierV3AmbientActorExecutor$SceneCarrierFenceResult.class")
                 .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
+        // Change-only scope-admission diagnostics after native insertion; no genesis caller.
+        if (name.equals(PREFIX + "FrontierV3AmbientHotAdmission.class")) return true;
         // Runtime source admission/effect safety only; genesis does not cut blocks.
         if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ExtractionWorkSafety.class")) return true;
         // Post-genesis service egress now binds candidate geometry to its declared actor.
