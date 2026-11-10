@@ -15,6 +15,18 @@
       "command": "/gamemode creative"
     },
     {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:2-21",
+          "field": "position"
+        }
+      },
+      "settleMs": 500
+    },
+    {
       "type": "assert_fixture",
       "timeoutMs": 30000,
       "checks": [
@@ -33,18 +45,6 @@
           }
         }
       ]
-    },
-    {
-      "type": "visit",
-      "dimension": "pale_mirror:frontier_graybox",
-      "position": {
-        "diagnostic": {
-          "view": "actor",
-          "id": "resident:2-21",
-          "field": "position"
-        }
-      },
-      "settleMs": 500
     },
     {
       "type": "assert_fixture",

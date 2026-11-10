@@ -690,3 +690,10 @@ cannot be traversed in the previous 40-tick ordinary movement window (observed
 8.30 blocks). The escape fixture targets the naturally assigned weaver 2-21;
 2-9 legitimately finished its interrupted delivery and is currently idle.
 These observations are fixture evidence, never authority to assign or heal NPCs.
+
+The same-world repeat 5bbd3019 stopped before any player hit: the fixture
+required an idle clinic before visiting its subject, but the retained guard was
+legitimately in a meal with a suspended patient task. A prepared body required
+its ordinary observer to continue. Both responsive probes therefore visit the
+actual subject before awaiting their unchanged medical/production prerequisites.
+This changes fixture ordering only; it never assigns, heals or teleports an NPC.
