@@ -45,6 +45,21 @@
       "settleMs": 500
     },
     {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:2-15",
+      "expect": {
+        "status": "ok",
+        "life": "ALIVE",
+        "assignment": "PRODUCTION",
+        "activityKind": "PRODUCTION",
+        "safety": {
+          "requested": false
+        }
+      },
+      "timeoutMs": 180000
+    },
+    {
       "type": "visit_nearest_entity",
       "entityType": "minecraft:villager",
       "nameContains": {
