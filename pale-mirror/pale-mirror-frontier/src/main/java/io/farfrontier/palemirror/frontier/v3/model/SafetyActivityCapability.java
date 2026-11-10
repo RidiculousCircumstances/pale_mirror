@@ -20,10 +20,14 @@ final class SafetyActivityCapability implements ActorActivityCapability {
         validateReference(state,execution);var movement=state.actorMovements().get(execution.actorId());return movement!=null && movement.executionId().equals(execution)?Optional.of(movement.order()):Optional.empty();
     }
 public Optional<ActorActivityAmbientTarget> stationaryAmbientTarget(FrontierWorldState state,ActorExecutionId execution){validateReference(state,execution);
-            return Optional.of(new ActorActivityAmbientTarget(AmbientGoalKind.PATROL,state.actorLocations().get(execution.actorId()).supportingSurface()));}
+            return Optional.of(new ActorActivityAmbientTarget(AmbientGoalKind.PATROL,waitingPoint(state,execution)));}
     public boolean permitsAmbientMotion(FrontierWorldState state,ActorExecutionId execution,AmbientActorLease lease){
-        validateReference(state,execution);return lease.goal()==AmbientGoalKind.PATROL && lease.goalBody().supportingSurface().equals(state.actorLocations().get(execution.actorId()).supportingSurface())
+        validateReference(state,execution);return lease.goal()==AmbientGoalKind.PATROL && lease.goalBody().supportingSurface().equals(waitingPoint(state,execution))
                 || lease.goal()==AmbientGoalKind.ACTOR_MOVEMENT && navigationOrder(state,execution).filter(o->o.legalStations().contains(lease.goalBody().supportingSurface())).isPresent();
+    }
+    private static SurfaceAnchor waitingPoint(FrontierWorldState state,ActorExecutionId execution) {
+        return ActorBodyAuthority.retainsPhysicalCustody(state,execution.actorId())
+                ?EvasionAuthority.require(state,execution).incidentPosition():state.actorLocations().get(execution.actorId()).supportingSurface();
     }
     public FrontierWorldState pause(FrontierWorldState state,ActorExecutionId execution,long tick){throw new IllegalArgumentException("safety ends through its owner");}
     public FrontierWorldState resume(FrontierWorldState state,ActorExecutionId execution,long tick){throw new IllegalArgumentException("safety has no outer continuation");}

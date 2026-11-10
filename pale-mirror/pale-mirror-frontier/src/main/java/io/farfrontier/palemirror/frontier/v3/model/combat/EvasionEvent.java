@@ -14,6 +14,14 @@ public sealed interface EvasionEvent extends FrontierPayload {
         public Seen{Objects.requireNonNull(observer);Objects.requireNonNull(episode);Objects.requireNonNull(threatPosition);if(expectedObservation<0)throw new IllegalArgumentException("negative sight basis");}
         public String type(){return TYPE;}
     }
+    /** Versioned perception records both dated supports; never a body-position write. */
+    record Perceived(ActorBodyId observer,SubjectId episode,long expectedObservation,
+            SurfaceAnchor observerPosition,SurfaceAnchor threatPosition,boolean dangerous) implements EvasionEvent {
+        public static final String TYPE="frontier.evasion.perceived.v2";
+        public Perceived{Objects.requireNonNull(observer);Objects.requireNonNull(episode);Objects.requireNonNull(observerPosition);
+            Objects.requireNonNull(threatPosition);if(expectedObservation<0)throw new IllegalArgumentException("negative sight basis");}
+        public String type(){return TYPE;}
+    }
     record Started(SubjectId actor,SubjectId episode,ActorExecutionId execution) implements EvasionEvent {
         public static final String TYPE="frontier.evasion.started";
         public Started{Objects.requireNonNull(actor);Objects.requireNonNull(episode);Objects.requireNonNull(execution);}

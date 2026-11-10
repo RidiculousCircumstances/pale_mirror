@@ -258,6 +258,18 @@ final class FrontierV3GenerationArtifactBaseline {
                 || name.equals("io/farfrontier/palemirror/frontier/v3/model/FrontierResourceSiteHarvestSceneSupport$Candidate.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/model/ResourceSiteHarvestScenePreparationAborted.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/process/FrontierResourceSiteProcessModule.class")) return true;
+        // Runtime safety uses dated victim support, not a stale HOT canonical
+        // checkpoint. New v2 perception and legacy replay codecs only; unchanged
+        // snapshot layout, genesis, rules, recipes and body authority.
+        if (List.of("model/SafetyActivityCapability.class", "model/combat/Evasion.class",
+                "model/combat/EvasionEvent.class", "model/combat/EvasionEvent$Perceived.class",
+                // Existing value companions retain instructions; only source offsets moved.
+                "model/combat/EvasionEvent$Started.class", "model/combat/EvasionEvent$Destination.class", "model/combat/EvasionEvent$Ended.class",
+                "model/combat/EvasionTransitions.class", "model/DiagnosticProducerContract.class",
+                "persistence/EvasionPayloadCodecs.class", "persistence/EvasionPayloadCodecs$1.class",
+                "process/EvasionProcess.class", "process/EvasionProcessModule.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
+        if (name.equals(PREFIX + "FrontierV3EvasionObserver.class")) return true;
         // Existing bounded combat recorder: read-only canonical safety/movement facts.
         if (name.equals(PREFIX + "FrontierV3CombatTrace.class")) return true;
         // Outward service permissions are a post-genesis movement constraint.

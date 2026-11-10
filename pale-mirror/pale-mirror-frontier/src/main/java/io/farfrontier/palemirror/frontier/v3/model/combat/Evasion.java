@@ -4,7 +4,9 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
 import java.util.*;
-/** One bounded safety episode per actor, including its request before an owner can yield. */
+/** One bounded safety episode per actor, including its request before an owner can yield.
+ * incidentPosition is the dated victim support from harm or subsequent perception,
+ * never an authoritative actor location or evidence of arrival. */
 public record Evasion(SubjectId id,SubjectId actor,SubjectId scope,CombatTarget threat,
         Optional<SurfaceAnchor> threatPosition,SurfaceAnchor incidentPosition,long observedAt,long quietUntil,
         long revision,Optional<ActorExecutionId> execution,Optional<SurfaceAnchor> station) {

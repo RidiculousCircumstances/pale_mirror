@@ -10,6 +10,57 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 /** The actual resource-owning farmer -> meal -> safety -> meal chain, not mocked owner checkpoints. */
 class EvasionLifecycleTest {
+    @Test void nearbyHarmCannotBeClassifiedSafeUsingTheHotActorsDistantCanonicalCheckpoint() {
+        var state=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:observed-safety-origin"),421L));
+        var home=state.bootstrap().settlements().getFirst();var actor=home.residents().getLast().id();
+        var canonical=state.actorLocations().get(actor).supportingSurface();
+        var observed=canonical.offset(40,0,0);var threat=observed.offset(1,0,0);
+        var presence=state.actorExecutions().next(actor,ActorActivityKind.PRESENCE,actor);
+        state=ActorExecutionComposition.LIFECYCLE.prepareBegin(state,presence,100).commit(state,FrontierWorldStateUpdate.begin());
+        var lease=io.farfrontier.palemirror.frontier.v3.process.AmbientActorProcess.nextLease(state,actor,new SimInstant(100));
+        state=io.farfrontier.palemirror.frontier.v3.process.AmbientLeaseStateProcess.prepare(state,lease);
+        state=ModeledActorBodyFacts.present(state,actor);
+        state=io.farfrontier.palemirror.frontier.v3.process.AmbientLeaseStateProcess.transition(state,actor,AmbientLeaseStatus.HOT);
+        state=EvasionTransitions.apply(state,actor,new EvasionEvent.Threatened(home.id(),ActorBodyAuthority.current(state,actor),
+                new CombatTarget(CombatTarget.Kind.PLAYER,new UUID(23,45),"pale_mirror:frontier_graybox"),observed,Optional.of(threat)),101);
+        assertTrue(EvasionDestinations.distance(canonical,threat)>state.bootstrap().ruleset().evasion().safeRadius());
+        var events=io.farfrontier.palemirror.frontier.v3.process.EvasionProcess.review(state,
+                io.farfrontier.palemirror.frontier.v3.process.EvasionProcess.at(actor,102),102);
+        var goal=events.stream().map(ProposedEvent::payload).filter(EvasionEvent.Destination.class::isInstance)
+                .map(EvasionEvent.Destination.class::cast).findFirst().orElseThrow(()->new AssertionError("a nearby observed threat requires an escape, not an already-safe wait"));
+        assertTrue(EvasionDestinations.distance(goal.station(),threat)>EvasionDestinations.distance(observed,threat));
+        assertTrue(goal.station().manhattanDistance(observed)<=state.bootstrap().ruleset().evasion().searchRadius());
+        assertEquals(canonical,state.actorLocations().get(actor).supportingSurface(),"perception is no body-position write");
+        var episode=state.combat().evasions().get(actor);var body=ActorBodyAuthority.current(state,actor);
+        var moved=observed.offset(0,0,3);var seen=new EvasionEvent.Perceived(body,episode.id(),episode.observedAt(),moved,threat,true);
+        var refreshed=EvasionTransitions.apply(state,actor,seen,103);
+        assertEquals(moved,refreshed.combat().evasions().get(actor).incidentPosition());
+        assertEquals(canonical,refreshed.actorLocations().get(actor).supportingSurface());
+        assertSame(refreshed,EvasionTransitions.apply(refreshed,actor,seen,104),"a duplicate predecessor cannot rewrite a newer observation");
+        var current=state;
+        assertThrows(IllegalArgumentException.class,()->EvasionTransitions.apply(current,actor,new EvasionEvent.Perceived(
+                new ActorBodyId(actor,body.physicalEpoch()+1),episode.id(),episode.observedAt(),moved,threat,true),103));
+        var cold=ModeledActorBodyFacts.unloaded(state,actor);
+        cold=io.farfrontier.palemirror.frontier.v3.process.AmbientLeaseStateProcess.transition(cold,actor,AmbientLeaseStatus.DRAINING);
+        cold=io.farfrontier.palemirror.frontier.v3.process.AmbientLeaseStateProcess.release(cold,
+                new AmbientLeaseReleased(actor,cold.actorLocations().get(actor).body(),cold.actorLocations().get(actor).condition().health()));
+        assertFalse(ActorBodyAuthority.retainsPhysicalCustody(cold,actor));
+        var coldEvents=io.farfrontier.palemirror.frontier.v3.process.EvasionProcess.review(cold,
+                io.farfrontier.palemirror.frontier.v3.process.EvasionProcess.at(actor,104),104);
+        assertTrue(coldEvents.stream().noneMatch(e->e.payload() instanceof EvasionEvent.Destination),
+                "a completed physical departure makes the actual COLD checkpoint authoritative; stale sight cannot move it back");
+        var codec=new FrontierWorldStateCodec();assertEquals(refreshed,codec.decode(codec.encode(refreshed)));
+        var payloads=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.payloadCodecs();
+        assertEquals(seen,payloads.decode(seen.type(),payloads.encode(seen)));
+        var legacy=new EvasionEvent.Seen(body,episode.id(),episode.observedAt(),threat,true);
+        assertEquals(legacy,payloads.decode(legacy.type(),payloads.encode(legacy)));
+        var registry=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.processRegistry();
+        assertEquals("evasion",registry.requireCommandOwner(seen.type()));
+        assertEquals("evasion",registry.requireReducedEventOwner(legacy.type()));
+        assertEquals("evasion",registry.requireCommandOwner(legacy.type()),"retained legacy commands keep their replay owner");
+        assertEquals(observed,EvasionTransitions.apply(state,actor,legacy,103).combat().evasions().get(actor).incidentPosition(),
+                "legacy threat-only sight cannot invent a new victim position");
+    }
     @Test void nestedSafetyPreservesTheExactMealWorkCargoBodyAndRestartReferences(){
         var fixture=ResourceSiteHarvestProcessTest.hotHarvestAfterColdSteps(0);var state=fixture.state();var job=fixture.job();
         state=HarvestObservationFixture.inspectGoal(state,fixture.site(),job,fixture.lease().id());

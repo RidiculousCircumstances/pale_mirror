@@ -233,11 +233,13 @@ public final class FrontierV3CombatTrace {
             if(state!=null) {
                 // Distinguish a requested purpose, a selected canonical goal and
                 // native navigation. A completed old native path proves none of these.
+                var canonical=state.actorLocations().get(declaration.actorId());
+                if(canonical!=null)row.add("canonicalPosition",surface(canonical.supportingSurface()));
                 var safety=state.combat().evasions().get(declaration.actorId());
                 if(safety!=null){
                     var detail=new JsonObject();detail.addProperty("episode",safety.id().value());detail.addProperty("revision",safety.revision());
                     detail.addProperty("observedAt",safety.observedAt());detail.addProperty("quietUntil",safety.quietUntil());
-                    detail.addProperty("started",safety.execution().isPresent());
+                    detail.addProperty("started",safety.execution().isPresent());detail.add("observedOrigin",surface(safety.incidentPosition()));
                     detail.add("station",safety.station().<JsonElement>map(FrontierV3CombatTrace::surface).orElse(JsonNull.INSTANCE));
                     detail.add("threat",safety.threatPosition().<JsonElement>map(FrontierV3CombatTrace::surface).orElse(JsonNull.INSTANCE));row.add("safety",detail);
                 }

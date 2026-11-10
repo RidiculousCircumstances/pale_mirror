@@ -41,7 +41,11 @@ public final class EvasionProcess {
             state=EvasionTransitions.apply(state,actor,started,tick);events.add(new ProposedEvent(actor,started));value=state.combat().evasions().get(actor);
         }
         var movement=state.actorMovements().get(actor);
-        var origin=ActorMovementProcess.bodyAt(state,actor,tick).supportingSurface();
+        // A physically held actor may have walked far beyond its last canonical
+        // checkpoint. Its own dated harm/perception supplies the decision origin;
+        // neither this choice nor a selected goal changes the authoritative body.
+        var origin=ActorBodyAuthority.retainsPhysicalCustody(state,actor)?value.incidentPosition()
+                :ActorMovementProcess.bodyAt(state,actor,tick).supportingSurface();
         if(movement!=null){
             // Keep a useful leg. Only new close danger at its retained destination warrants retargeting.
             var retainedStation=value.station().orElseThrow();

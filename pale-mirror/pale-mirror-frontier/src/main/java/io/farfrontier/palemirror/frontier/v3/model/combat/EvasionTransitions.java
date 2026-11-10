@@ -22,6 +22,13 @@ var value=prior==null?new Evasion(new SubjectId("safety:"+actor.value().replace(
             if(prior.observedAt()!=seen.expectedObservation())return state;
             return state.withChanges(FrontierWorldStateUpdate.begin().combat(state.combat().withEvasion(prior.observed(prior.threat(),Optional.of(seen.threatPosition()),prior.incidentPosition(),tick,rules,seen.dangerous()))));
         }
+        if(event instanceof EvasionEvent.Perceived seen){
+            ActorBodyAuthority.requireObservation(state,seen.observer());
+            if(!actor.equals(seen.observer().actorId()) || !prior.id().equals(seen.episode()))throw new IllegalArgumentException("foreign safety perception");
+            if(prior.observedAt()!=seen.expectedObservation())return state;
+            return state.withChanges(FrontierWorldStateUpdate.begin().combat(state.combat().withEvasion(prior.observed(
+                    prior.threat(),Optional.of(seen.threatPosition()),seen.observerPosition(),tick,rules,seen.dangerous()))));
+        }
         if(event instanceof EvasionEvent.Started started){
             if(!actor.equals(started.actor()) || !prior.id().equals(started.episode()) || prior.execution().isPresent()
                     || ActorExecutionCoordinator.sceneOwns(state,actor))throw new IllegalArgumentException("stale or physically held safety admission");

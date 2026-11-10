@@ -339,3 +339,32 @@ proofs can conservatively reject changes. One alternative per continuation is
 not a wall-time guarantee: cold geometry initialization also costs CPU. An
 offline DIRECT-planner search and an actual cooperative read-view wait have
 different execution costs; neither establishes native HOT capacity.
+
+
+## Safety decisions from dated physical observations
+
+A HOT resident's canonical location is its last semantic checkpoint. It can be
+far from the live body and cannot establish that a nearby assailant is already
+outside the safety radius. Safety chooses its origin from its own dated victim
+support while physical custody remains; COLD continues from the actual canonical
+checkpoint. This is planning evidence, never an authoritative body write or
+arrival grant. The same observation supplies the stationary safety target while
+an escape destination is being prepared.
+
+`frontier.evasion.perceived.v2` carries the observer's exact body epoch, episode,
+expected predecessor and both observed supports. Existing bounded native
+perception produces it; duplicate/stale predecessors cannot rewrite later
+observations. The episode's existing incident support stores the latest dated
+victim fact, preserving the snapshot layout. Legacy threat-only perception keeps
+its codec, command/replay owner and original meaning. It cannot create a newer
+victim position. Unknown geometry, resource/scene handoff and the shared HOT/COLD
+movement owners retain their existing authority and interruption checks.
+
+The reachable counterexample is a physically held resident with a last canonical
+checkpoint 41 blocks from an assailant but an observed body one block away.
+The old review admitted SAFETY and waited as already safe; the corrected review
+selects an escape without moving the canonical body. This regression is a model
+proof, not proof of the exact historical cause of every recorded stationary
+resident. The checked-in civilian scenario is a diagnostic ordinary-player
+hit/episode-retirement sequence; its correlated trace distinguishes selected
+movement from completed old native navigation.

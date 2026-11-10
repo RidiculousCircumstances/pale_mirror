@@ -24,8 +24,12 @@ final class FrontierV3EvasionObserver {
             if(!ActorBodyAuthority.retainsPhysicalCustody(state,value.actor()))continue;
             var position=new SurfaceAnchor(new BlockPosition(attacker.getOnPos().getX(),attacker.getOnPos().getY(),attacker.getOnPos().getZ()));
             var bodyId=ActorBodyAuthority.current(state,value.actor());
+            var declaration=FrontierV3ActorCarrierComposition.declaredBy(victim).orElse(null);
+            if(declaration==null || declaration.owner()!=FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY
+                    || !declaration.actorId().equals(value.actor()) || declaration.epoch()!=bodyId.physicalEpoch())continue;
             FrontierV3CommandSubmission.submit(runtime,"evasion-perception",value.actor().value(),
-                    new EvasionEvent.Seen(bodyId,value.id(),value.observedAt(),position,true));
+                    new EvasionEvent.Perceived(bodyId,value.id(),value.observedAt(),
+                            new SurfaceAnchor(new BlockPosition(victim.getOnPos().getX(),victim.getOnPos().getY(),victim.getOnPos().getZ())),position,true));
         }
         CURSOR.put(level,(start+count)%episodes.size());
     }
