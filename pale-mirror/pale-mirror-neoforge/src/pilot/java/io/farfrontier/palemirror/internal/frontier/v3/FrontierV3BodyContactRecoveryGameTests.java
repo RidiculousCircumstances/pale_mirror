@@ -27,6 +27,53 @@ public final class FrontierV3BodyContactRecoveryGameTests {
         reconstruct(helper, true);
     }
 
+    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft",
+            template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void firstGrownBodyNeedsActualKnownSupportInItsDeclaredColumn(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var reference = new SubjectId("resident:1-1");
+        var state = FrontierV3AmbientActorGameTests.configurationAt(helper,
+                new WorldId("frontier:grown-first-contact"), 91L, reference).initialState();
+        var floor = state.actorLocations().get(reference).supportingSurface();
+        var nominal = floor.offset(0, 1, 0);
+        var nest = state.bootstrap().hive().seedNests().getFirst();
+        var actor = new SubjectId("bioform:grown-contact-fixture");
+        var grown = new Bioform(actor, state.bootstrap().hive().id(), nest.id(), BioformChassis.RUNT,
+                Set.of(), BioformAssignment.DEFEND, nominal.support());
+        var profile = state.actorLocations().get(state.bootstrap().hive().bioforms().getFirst().id()).navigationProfile();
+        var actors = new LinkedHashMap<>(state.actorLocations());
+        actors.put(actor, ActorLocation.standingOn(nominal, ActorKind.BIOFORM, profile));
+        state = ActorBodyAuthority.demand(state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(actors)
+                .hiveColony(state.hiveColony().spawn(grown))), actor);
+        var declaration = FrontierV3AmbientActorExecutor.carrierDeclaration(state, actor,
+                FrontierV3AmbientActorExecutor.entityId(state, actor), FrontierV3ActorCarrierComposition.Representation.LIVE_BODY,
+                ActorBodyAuthority.current(state, actor).physicalEpoch());
+        var ledger = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
+        helper.assertTrue(ledger.registerFirstAdmission(FrontierV3ActorFirstAdmission.neverCreated(
+                new FrontierV3ActorFirstAdmission.Identity(actor, ActorKind.BIOFORM, declaration.entityId()))), "declare unused first admission");
+        var binding = FrontierV3ActorOwnerBinding.body(declaration);
+        var request = new FrontierV3ActorBodyController.BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry.AMBIENT_BODY,
+                binding, List.of(nominal), new FrontierV3NavigationScope.Restricted(LocalNavigationEnvelope.along(List.of(nominal), List.of(nominal))),
+                FrontierV3StandingPosition::aboveExactFloor, surface -> FrontierV3BodyPlacement.Permission.exact(surface.equals(nominal)),
+                body -> true, Optional.of(nominal.standingBody()));
+        var feet = floor.standingBody();
+        FrontierV3AmbientActorGameTests.prepareFloor(level, new BlockPos(feet.x(), feet.y(), feet.z()));
+        var support = new BlockPos(floor.x(), floor.y(), floor.z());
+        level.setBlock(support, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+        helper.assertValueEqual(FrontierV3ActorBodyController.materialize(level, state, request),
+                FrontierV3ActorBodyController.Result.DEFERRED, "survey alone cannot authorize placement on missing native support");
+        helper.assertTrue(level.getEntity(declaration.entityId()) == null, "a missing support must not create a body elsewhere");
+        level.setBlock(support, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState(), 3);
+        helper.assertValueEqual(FrontierV3BodyAdmissionGameTestFixture.body(level, state, request),
+                FrontierV3ActorBodyController.Result.APPLIED, "first admission finds the one-step known native floor");
+        var body = level.getEntity(declaration.entityId());
+        helper.assertTrue(body != null && body.blockPosition().equals(new BlockPos(feet.x(), feet.y(), feet.z())),
+                "the exact grown identity stays in its declared column");
+        helper.assertValueEqual(FrontierV3ActorBodyController.materialize(level, state, request),
+                FrontierV3ActorBodyController.Result.CONFLICT, "a live body cannot receive a second placement");
+        body.discard(); helper.succeed();
+    }
+
     private static void reconstruct(GameTestHelper helper, boolean partial) {
         var level = helper.getLevel(); var actor = new SubjectId("resident:1-1");
         var state = FrontierV3AmbientActorGameTests.configurationAt(helper,

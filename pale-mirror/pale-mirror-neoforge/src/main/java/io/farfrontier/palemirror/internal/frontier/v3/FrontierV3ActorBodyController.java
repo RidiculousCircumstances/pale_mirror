@@ -769,7 +769,14 @@ final class FrontierV3ActorBodyController {
                     + "; declared=" + navigationProfile + "; actual=" + body.getBbWidth() + "x" + body.getBbHeight());
         var surfaces = request.surfaces();
         var permission = request.placementPermission();
-        if (admission == Admission.RECONSTRUCTION && request.retainedSpatialPose().isPresent()) {
+        var grown = admission == Admission.FIRST && request.requester() == FrontierV3ActorCarrierComposition.InventoryEntry.AMBIENT_BODY
+                ? state.hiveColony().spawnedBioforms().get(declaration.actorId()) : null;
+        // Growth declares a nest-relative column. Its first body can settle
+        // onto the surveyed native floor in that column, within its drop
+        // capability, without creating a different actor or a route arrival.
+        boolean grownFirstContact = grown != null && request.retainedSpatialPose()
+                .filter(pose -> grown.position().equals(pose.supportingSurface().support())).isPresent();
+        if ((admission == Admission.RECONSTRUCTION || grownFirstContact) && request.retainedSpatialPose().isPresent()) {
             var pose = request.retainedSpatialPose().orElseThrow();
             if (!state.actorLocations().get(declaration.actorId()).body().equals(pose)) return Result.CONFLICT;
             var contact = reconstructionContact(state, pose, navigationProfile, surface -> {
@@ -783,7 +790,7 @@ final class FrontierV3ActorBodyController {
                 surfaces = java.util.stream.Stream.concat(java.util.stream.Stream.of(grounded),
                         surfaces.stream().skip(1)).distinct().toList();
                 var original = permission;
-                // Vertical settling of a fenced absent body is physical placement,
+                // Vertical settling of an absent body is physical placement,
                 // not a new task station or semantic goal arrival. The owner still
                 // grants its original pose, while its hard scope bounds the contact.
                 permission = surface -> original.apply(surface.equals(grounded) ? pose.supportingSurface() : surface);

@@ -90,10 +90,9 @@ class FrontierV3ActorCarrierCompositionTest {
         assertEquals(Set.of(FrontierV3ActorBodyController.class.getName()),
                 methodCallBoundaries(FrontierV3ActorCarryProjection.class, "prepareNew"),
                 "every new body receives carried inventory at common admission, not an optional activity callback");
-        assertEquals(Set.of(FrontierV3ActorBodyController.class.getName()),
-                methodCallBoundaries(FrontierV3BodyPlacement.class, "select"),
-                "activity executors cannot re-place a body under a new activity or scene");
-        assertEquals(Set.of(FrontierV3BodyPlacement.class.getName()),
+        assertTrue(methodCallBoundaries(FrontierV3BodyPlacement.class, "select").isEmpty(),
+                "production callers cannot use the fixture placement shortcut");
+        assertEquals(Set.of(FrontierV3BodyPlacement.class.getName(), FrontierV3ActorBodyController.class.getName()),
                 methodCallBoundaries(FrontierV3BodyPlacement.class, "assess"),
                 "production placement probes enter the common provider, not a family handoff");
         assertEquals(Set.of(FrontierV3AmbientActorExecutor.class.getName(), FrontierV3SceneExecutor.class.getName()),
