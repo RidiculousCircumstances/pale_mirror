@@ -340,6 +340,8 @@ public final class ResidentMealProcess {
         ResidentMealPhysicalStep step = prepared.step();
         if (!meal.executionId().equals(step.executionId()) || meal.phase() != step.phase() || meal.pendingPhysicalStep().isPresent())
             throw new IllegalArgumentException("HOT meal effect cannot prepare a foreign or second stage");
+        if (!ResidentMealPhysicalAuthority.mayPrepare(state, meal))
+            throw new IllegalArgumentException("HOT meal effect awaits the current actor interaction owner");
         if (!validHotMealBody(state, meal, state.ambientLeases().get(subject), state.actorLocations().get(subject).body()))
             throw new IllegalArgumentException("HOT meal effect lacks its current interaction body");
         FungibleResourceLedger ledger = state.inventory().fungibleResources();

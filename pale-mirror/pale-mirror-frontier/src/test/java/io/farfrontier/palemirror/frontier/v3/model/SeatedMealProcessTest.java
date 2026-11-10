@@ -400,9 +400,49 @@ class SeatedMealProcessTest {
         assertEquals(Optional.of(SeatUse.Action.EXIT), ActorExecutionComposition.CAPABILITIES.require(use.execution().activityKind())
                 .seatAction(state, use.execution(), state.humanPopulation().seats().uses().get(actor), now + 2));
     }
+    @Test void pendingHealingDefersSeatedConsumptionAcrossRecoveryThenReleasesOnlyItsOwnFence() {
+        var fixture = hotMeal(false); var state = fixture.state(); var actor = fixture.actor();
+        var meal = state.humanPopulation().meals().get(actor);
+        assertTrue(ResidentMealPhysicalAuthority.mayPrepare(state, meal));
+        var location = state.actorLocations().get(actor);
+        state = state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(ImmutableLookupMap.withEntry(
+                state.actorLocations(),actor,location.withObserved(location.body(),location.condition().withHealth(FixedScalar.whole(19))))));
+        state = io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalTransitions.apply(state,actor,
+                new io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalEvent.Vitality(actor,Optional.empty(),fixture.tick()),fixture.tick());
+        var wound = state.humanPopulation().clinical().wounds().get(actor); long healingAt = fixture.tick()+200;
+        long amount = io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalAuthority.recovery(state,wound,healingAt);
+        assertTrue(amount > 0);
+        var healing = new io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalHealing(fixture.body(),
+                FixedScalar.whole(19).raw(),amount,healingAt,wound.harmRevision(),healingAt+1);
+        state = io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalTransitions.apply(state,actor,
+                new io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalEvent.HealingPrepared(healing),healingAt);
+        state = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state));
+        var pending = state;
+        assertEquals(Optional.of(meal.claimId()),ActorInventoryInteractionFences.pendingOwner(state,actor));
+        assertFalse(ResidentMealPhysicalAuthority.mayPrepare(state,meal),
+                "two effects remain exclusive even when their declared activity owner is the same meal claim");
+        assertThrows(IllegalArgumentException.class, () -> ResidentMealProcess.reduceHotPrepared(pending,actor,
+                new ResidentMealHotEffectPrepared(actor,fixture.step(),Optional.of(fixture.body())),healingAt));
+        assertTrue(state.humanPopulation().meals().get(actor).pendingPhysicalStep().isEmpty());
+        assertEquals(SeatUse.Phase.SEATED,state.humanPopulation().seats().uses().get(actor).phase());
+        var released = io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalTransitions.apply(state,actor,
+                new io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalEvent.Recovered(actor,Optional.of(healing),
+                        healingAt,amount,false),healingAt+1);
+        assertTrue(ResidentMealPhysicalAuthority.mayPrepare(released,meal));
+        assertEquals(state.inventory(),released.inventory(),"a non-applied healing receipt grants no food consumption");
+        var prepared = ResidentMealProcess.reduceHotPrepared(released,actor,
+                new ResidentMealHotEffectPrepared(actor,fixture.step(),Optional.of(fixture.body())),healingAt+1);
+        assertEquals(Optional.of(fixture.step()),prepared.humanPopulation().meals().get(actor).pendingPhysicalStep());
+        assertFalse(ResidentMealPhysicalAuthority.mayPrepare(prepared,prepared.humanPopulation().meals().get(actor)),
+                "an accepted food effect continues through its retained path, never a second preparation");
+    }
+
     private record PreparedHotMeal(FrontierWorldState state, SubjectId actor, ResidentMealPhysicalStep step,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId body, long tick) { }
     private static PreparedHotMeal preparedHotMeal() {
+        return hotMeal(true);
+    }
+    private static PreparedHotMeal hotMeal(boolean prepareEffect) {
         var state = prepared(); var actor = state.bootstrap().settlements().getFirst().residents().getFirst().id();
         state = state.withHumanPopulation(state.humanPopulation().accrueHunger(actor, START));
         var started = ResidentMealProcess.selectSourceAtYield(state, actor, START).orElseThrow();
@@ -426,7 +466,7 @@ class SeatedMealProcessTest {
         state = SeatContacts.apply(state, actor, new SeatEvent.Changed(actor, use.revision(), Optional.of(body), SeatUse.Action.ENTER, SeatUse.ExecutionMode.LOCAL, true, use.place().contact().standingBody()), now);
         now += ResidentMealSeating.EATING_TICKS;
         var step = new ResidentMealPhysicalStep(ResidentMeal.Phase.CONSUME, -1, meal.portion().quantity(), lease.revision(), 0, lease.revision(), meal.executionId());
-        state = ResidentMealProcess.reduceHotPrepared(state, actor, new ResidentMealHotEffectPrepared(actor, step, Optional.of(body)), now);
+        if (prepareEffect) state = ResidentMealProcess.reduceHotPrepared(state, actor, new ResidentMealHotEffectPrepared(actor, step, Optional.of(body)), now);
         return new PreparedHotMeal(state, actor, step, body, now);
     }
     private static FrontierWorldState depart(FrontierWorldState state, SubjectId actor) {

@@ -7,6 +7,15 @@ public final class ResidentMealPhysicalAuthority {
     private ResidentMealPhysicalAuthority() { }
     private static final ImmutableInputView<java.util.Set<SubjectId>> PENDING = new ImmutableInputView<>();
 
+    /** Admission of a new food effect only. A retained effect keeps its existing
+     * completion/reconciliation path, including its own inventory fence. */
+    public static boolean mayPrepare(FrontierWorldState state, ResidentMeal meal) {
+        return meal.equals(state.humanPopulation().meals().get(meal.residentId()))
+                && meal.pendingPhysicalStep().isEmpty()
+                && !state.combat().evasions().containsKey(meal.residentId())
+                && !ActorInventoryInteractionFences.pending(state, meal.residentId());
+    }
+
     public static java.util.Optional<SubjectId> pendingOwnerForActor(FrontierWorldState state, SubjectId actor) {
         var meal = state.humanPopulation().meals().get(actor);
         return meal != null && meal.pendingPhysicalStep().isPresent()

@@ -114,7 +114,7 @@ final class FrontierV3ResidentMealPhysicalEffect {
                 worker.getUUID(), slices, -1, 0);
         ResidentMealPhysicalStep pending = meal.pendingPhysicalStep().orElse(null);
         if (pending == null) {
-            if(state.combat().evasions().containsKey(meal.residentId()))return false;
+            if (!ResidentMealPhysicalAuthority.mayPrepare(state, meal)) return false;
             if (!transfer.before()) return false;
             ResidentMealPhysicalStep step = new ResidentMealPhysicalStep(ResidentMeal.Phase.TAKE,
                     sourceCounts, 0, slices.getFirst().epoch(),
@@ -170,7 +170,7 @@ final class FrontierV3ResidentMealPhysicalEffect {
                 : Optional.of(List.of(FrontierV3OperationEntityParticipant.current(worker, authority.body().physicalEpoch())));
         if (ports.isEmpty()) return false; // Warm native entity-column evidence before the domain's food preparation.
         if (pending == null) {
-            if(state.combat().evasions().containsKey(meal.residentId()))return false;
+            if (!ResidentMealPhysicalAuthority.mayPrepare(state, meal)) return false;
             if (!before) return false;
             if (seat.filter(use -> use.pendingBody().isPresent() || !FrontierV3SeatExecutor.seated(state, use, worker)).isPresent()) return false;
             var step = new ResidentMealPhysicalStep(

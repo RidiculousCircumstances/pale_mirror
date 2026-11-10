@@ -91,6 +91,10 @@ final class FrontierV3GenerationArtifactBaseline {
         // declaration, never a persisted tag or a genesis/layout input.
         if (List.of("ResidentMealServiceAccess.class", "ServiceAccessCoordinator.class", "ServiceAccessDemand$Presence.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/" + owner))) return true;
+        // Existing post-genesis food effect now admits the shared inventory fence
+        // before submitting its preparation, including a seated actor's pending healing.
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ResidentMealPhysicalAuthority.class")
+                || name.equals(PREFIX + "FrontierV3ResidentMealPhysicalEffect.class")) return true;
         // Runtime optional walking search only: resume its bounded frontier after
         // slice exhaustion. No bootstrap, terrain capture, layout or codec changes.
         if (List.of("KnownLocalAccess.class", "KnownLocalAccess$Query.class", "KnownLocalAccess$Opportunity.class", "LocalOpportunitySearch.class",

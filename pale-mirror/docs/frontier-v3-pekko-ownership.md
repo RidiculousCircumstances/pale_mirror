@@ -86,6 +86,16 @@ that a missing acknowledgment permits a second transfer. Existing transaction,
 shipment and receipt identities prevent duplicate payment and stock ownership.
 Supervision may restart execution machinery; it cannot invent canonical recovery.
 
+Serial mailbox handling does not make a pending native effect atomic with the
+next message. Native healing can retain the same actor's current MEAL actuation
+while a later food decision requests composed seat exit. The HOT integration
+exposed that exact interleaving: food preparation lacked the shared interaction
+admission and its seat transition was rejected. Both TAKE and CONSUME now use
+the same food-owner admission as the reducer before preparing a new effect.
+An existing effect keeps its original completion/reconciliation path. Equality
+of activity-owner IDs grants no second concurrent effect; the registered current
+fence is authoritative, including a clinical operation under a meal execution.
+
 ## Integration sequence and acceptance
 
 1. Package Pekko with the mod, prove ModLauncher startup/classloading, bounded
