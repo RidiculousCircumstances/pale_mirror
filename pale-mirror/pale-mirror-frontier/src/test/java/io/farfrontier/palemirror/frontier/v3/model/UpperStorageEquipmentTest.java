@@ -10,6 +10,43 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** A real upper pantry port with a retained invalid container-top preferred contact. */
 class UpperStorageEquipmentTest {
+    @Test void repeatedPantryApproachFactsStayBoundToExactGeometryProfileScopeAndReach() {
+        var state = donated(); var container = upper(state);
+        var endpoint = state.inventory().containers().get(container).storage().orElseThrow().endpoint();
+        var target = state.inventory().surfaces().get(container).position();
+        var reach = BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN;
+        var knowledge = ResourceStorageNavigation.forEndpoint(state, endpoint)
+                .forProfile(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
+        var contacts = knowledge.interactionStations(target, reach);
+        assertFalse(contacts.isEmpty(), "the actual upper pantry has reachable floor contacts");
+        assertSame(contacts, knowledge.interactionStations(new BlockPosition(target.x(), target.y(), target.z()),
+                new BlockInteractionReach(reach.radiusMilli(), reach.eyeAboveSupportMilli(), reach.horizontalSupportExtentMilli())),
+                "cooperative pending polls must reuse unchanged candidate facts by value");
+        var contact = contacts.getFirst();
+        var unknown = state.recordPhysicalDelta(new PhysicalDelta(contact.support(), PhysicalDeltaKind.UNKNOWN_SCAR,
+                Optional.empty(), Optional.empty(), "test:pantry-contact-lost"));
+        var changed = ResourceStorageNavigation.forEndpoint(unknown, endpoint)
+                .forProfile(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER);
+        assertFalse(changed.interactionStations(target, reach).contains(contact), "missing support invalidates the old candidate");
+        assertTrue(knowledge.interactionStations(target, reach).contains(contact), "a retained immutable view stays unchanged");
+        var excluded = knowledge.withTaskExclusions(Set.of(contact));
+        assertFalse(excluded.interactionStations(target, reach).contains(contact), "another task scope cannot borrow contacts");
+        var tall = knowledge.forProfile(new io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile(
+                600_000, 8_000_000, 1, 1, Set.of(TraversalCapability.PEDESTRIAN), true));
+        assertNotEquals(contacts, tall.interactionStations(target, reach), "body clearance belongs to the exact declared profile");
+        var shortReach = new BlockInteractionReach(1000, reach.eyeAboveSupportMilli(), reach.horizontalSupportExtentMilli());
+        assertNotEquals(contacts, knowledge.interactionStations(target, shortReach), "all reach fields participate in the query");
+        var shifted = target.offset(8, 0, 0);
+        assertNotEquals(contacts, knowledge.interactionStations(shifted, reach), "another target cannot borrow a pantry result");
+        // Eviction can only recompute facts; it never changes the result or grants access.
+        for (int x = 0; x < 65; x++) knowledge.interactionStations(target.offset(x, 0, 8), shortReach);
+        assertEquals(contacts, knowledge.interactionStations(target, reach));
+        var codec = new FrontierWorldStateCodec(); var recovered = codec.decode(codec.encode(state));
+        assertEquals(contacts, ResourceStorageNavigation.forEndpoint(recovered, endpoint)
+                .forProfile(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER)
+                .interactionStations(target, reach), "recovery derives the same facts without retaining a mutable cache");
+    }
+
     private static FrontierWorldState donated() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:upper-pantry"), 139,
                 FrontierRulesets.installed("frontier-v3-clinical-care-r35")));

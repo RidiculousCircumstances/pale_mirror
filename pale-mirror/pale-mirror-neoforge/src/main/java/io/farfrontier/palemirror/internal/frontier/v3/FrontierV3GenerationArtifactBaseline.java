@@ -75,6 +75,11 @@ final class FrontierV3GenerationArtifactBaseline {
                 "ResourceSiteHarvestKnownNavigation.class", "ResourceStorageNavigation.class",
                 "ShipmentEndpointComposition.class", "ShipmentEndpointPort.class", "StorageShipmentEndpointPort.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/" + owner))) return true;
+        // Pure interaction-candidate memo; existing companions differ only in debug line metadata.
+        // No terrain generation, knowledge facts, permissions or routing results change.
+        if (List.of("KnownPedestrianRouteKnowledge$InteractionQuery.class", "KnownPedestrianRouteKnowledge$1.class",
+                "KnownPedestrianRouteKnowledge$LocalRoutes.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/" + owner))) return true;
         // This owner runs only after genesis. Its courtesy destination choice
         // neither generates terrain nor changes bootstrap/ruleset/codec inputs.
         if (name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentServiceTurnover.class")) return true;

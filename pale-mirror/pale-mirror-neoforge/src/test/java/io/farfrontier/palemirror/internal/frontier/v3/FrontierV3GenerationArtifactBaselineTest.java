@@ -49,7 +49,8 @@ class FrontierV3GenerationArtifactBaselineTest {
     @Test void permitsReviewedDepartureMethodsButRejectsNewNestedProducers() throws Exception {
         String root = "io/farfrontier/palemirror/frontier/v3/model/";
         for (var owner : List.of("ExtractionWorkSafety.class", "KnownPedestrianRouteKnowledge.class", "KnownPedestrianRouteKnowledge$FieldScope.class",
-                "KnownPedestrianRouteKnowledge$FieldView.class", "PedestrianLocalDeparture.class",
+                "KnownPedestrianRouteKnowledge$FieldView.class", "KnownPedestrianRouteKnowledge$InteractionQuery.class",
+                "KnownPedestrianRouteKnowledge$1.class", "KnownPedestrianRouteKnowledge$LocalRoutes.class", "PedestrianLocalDeparture.class",
                 "ResourceSiteHarvestKnownNavigation.class", "ResourceStorageNavigation.class",
                 "ShipmentEndpointComposition.class", "ShipmentEndpointPort.class", "StorageShipmentEndpointPort.class")) {
             var entry = root + owner;
