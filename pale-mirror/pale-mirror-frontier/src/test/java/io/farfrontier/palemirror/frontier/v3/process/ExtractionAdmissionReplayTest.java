@@ -89,10 +89,37 @@ class ExtractionAdmissionReplayTest {
         var start = ResidentMealProcess.selectSourceAtYield(state, actor, 27_000).orElseThrow();
         state = ResidentMealProcess.reduceStarted(state, actor, start);
         assertEquals(job.execution(), state.actorExecutions().actors().get(actor).suspended().orElseThrow());
-        var step = ResidentMealProcess.planColdStep(state, actor, 27_001).orElseThrow();
-        state = ResidentMealProcess.reduceColdStep(state, actor, step);
+        // Personal food still belongs to the ordinary dining protocol. Follow
+        // its actual route/seat/consume schedules; one step may only select travel.
+        var configuration=FrontierWorldRuntimeDefinition.configuration(state.bootstrap());
+        var need=ResidentNeedProcess.review(actor,state.humanPopulation().nutrition(actor).nextThresholdTick(
+                state.bootstrap().ruleset().residentLife(),state.humanPopulation().resident(actor).characteristics().effectiveMetabolismPermille(27_000)));
+        var mealCheckpoint=new CheckpointImage(state.bootstrap().worldId(),Revision.ZERO,new SimInstant(27_000),
+                configuration.stateCodec().encode(state),List.of(ResidentMealProcess.progress(start.meal(),27_001),need,ResidentActivityProcess.review(actor,27_000)),List.of());
+        var engine=FrontierEngines.recoverCanonicalStateAccess(configuration,new io.farfrontier.palemirror.frontier.v3.persistence.RecoveryImage(
+                state.bootstrap().worldId(),Optional.of(new io.farfrontier.palemirror.frontier.v3.persistence.SnapshotRecord(mealCheckpoint,0)),List.of()));
+        boolean recoveredDuringTravel=false;
+        for(int turn=0;turn<256 && engine.canonicalState().state().humanPopulation().meals().containsKey(actor);turn++) {
+            var current=engine.canonicalState().state();
+            var next=engine.checkpoint().schedules().stream().filter(action->!FrontierWorldRuntimeDefinition.scheduledHeld(current,action))
+                    .map(ScheduledAction::dueAt).min(SimInstant::compareTo).orElseThrow();
+            var now=new SimInstant(Math.max(next.ticks(),engine.checkpoint().instant().ticks()));
+            var result=engine.advanceTo(now,new WorkBudget(1,1024));
+            assertEquals(EngineStatus.Kind.ACTIVE,result.status().kind(),result.status().failureDetail().orElse("active"));
+            var travelling=engine.canonicalState().state().humanPopulation().meals().get(actor);
+            if(!recoveredDuringTravel && travelling!=null && (travelling.coldTravel().isPresent() || engine.canonicalState().state().actorMovements().containsKey(actor))) {
+                engine=FrontierEngines.recoverCanonicalStateAccess(configuration,new io.farfrontier.palemirror.frontier.v3.persistence.RecoveryImage(
+                        state.bootstrap().worldId(),Optional.of(new io.farfrontier.palemirror.frontier.v3.persistence.SnapshotRecord(engine.checkpoint(),0)),List.of()));
+                recoveredDuringTravel=true;
+                assertEquals(job.execution(),engine.canonicalState().state().actorExecutions().actors().get(actor).suspended().orElseThrow());
+            }
+        }
+        assertTrue(recoveredDuringTravel,"this fixture must exercise recovery with an unfinished dining route");
+        state=engine.canonicalState().state();
+        assertFalse(state.humanPopulation().meals().containsKey(actor),"arrival alone cannot stand in for consumption");
         assertFalse(state.humanPopulation().nutrition(actor).wantsFood(state.bootstrap().ruleset().residentLife()));
-        var resume = ResidentActivityProcess.plan(state, ResidentActivityProcess.review(actor, 27_002), 27_002).stream()
+        long resumeAt=Math.addExact(engine.checkpoint().instant().ticks(),1);
+        var resume = ResidentActivityProcess.plan(state, ResidentActivityProcess.review(actor, resumeAt), resumeAt).stream()
                 .map(ProposedEvent::payload).filter(io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionResumed.class::isInstance)
                 .map(io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionResumed.class::cast).findFirst().orElseThrow();
         state = ActorExecutionComposition.LIFECYCLE.prepareResume(state, resume.suspended(), resume.successor(), resume.releasing(), resume.atTick())

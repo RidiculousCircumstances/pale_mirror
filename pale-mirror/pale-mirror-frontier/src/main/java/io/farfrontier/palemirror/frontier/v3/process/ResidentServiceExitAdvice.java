@@ -58,9 +58,9 @@ final class ResidentServiceExitAdvice {
                             .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z)).toList();
                     for(var candidate:nearby) if(suitable(candidate)&&clearance.allows(local.get(candidate)))
                         return done(Optional.of(new Target(origin,point,PedestrianPathProof.from(local.get(candidate)))));
-                    search=new PedestrianOpportunitySearch(clearance.knowledge().geometry(),origin,32);
+                    search=new PedestrianOpportunitySearch(clearance.knowledge().geometry(),origin,32,this::suitable,clearance::allows);
                 }
-                var slice=search.advance(this::suitable,clearance::allows);
+                var slice=search.advance();
                 if(slice.result().isPresent()) return done(slice.result().map(r->new Target(origin,point,PedestrianPathProof.from(r.route()))));
                 return slice.status()==PedestrianOpportunitySearch.Status.CONTINUE ? Optional.empty() : done(Optional.empty());
             }

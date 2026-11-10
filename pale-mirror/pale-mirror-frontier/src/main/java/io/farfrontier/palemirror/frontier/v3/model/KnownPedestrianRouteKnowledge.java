@@ -77,6 +77,7 @@ public final class KnownPedestrianRouteKnowledge {
     private final io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry geometry;
     private final io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry terrainGeometry;
     private final UnitNavigationProfile profile;
+    private final Set<ServiceAccessBoundary> outwardBoundaries;
     private final java.util.Map<UnitNavigationProfile, KnownPedestrianRouteKnowledge> profiles = new java.util.LinkedHashMap<>();
     private final java.util.Map<SurfaceAnchor, io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry> departures = new java.util.LinkedHashMap<>();
     private record JourneyKey(List<SettlementPassage> passages) { }
@@ -152,6 +153,7 @@ public final class KnownPedestrianRouteKnowledge {
         this.scopeKey = Objects.requireNonNull(scopeKey); this.overlay = RegionalSurfaceMap.copyOf(overlay);
         this.capturedGround = capturedGround;
         var revision = KnownPedestrianGeometryScopes.revision(scopeKey, this.hard, this.overlay, this.accessRestrictions, capturedGround);
+        this.outwardBoundaries = Set.of();
         this.geometry = KnownPedestrianNavigation.geometry(bootstrap, this.hard, surveyed, revision, Optional.of(revision));
         this.terrainGeometry = geometry; this.profile = null; // Unbound terrain knowledge grants no actor profile.
     }
@@ -162,8 +164,25 @@ public final class KnownPedestrianRouteKnowledge {
         this.surveyed = source.surveyed; this.accessRestrictions = source.accessRestrictions; this.scopeKey = source.scopeKey; this.overlay = source.overlay;
         this.capturedGround = source.capturedGround;
         this.terrainGeometry = source.terrainGeometry; this.profile = Objects.requireNonNull(profile);
-        this.geometry = profiled(terrainGeometry);
+        this.outwardBoundaries = source.outwardBoundaries;
+        this.geometry = restrict(profiled(terrainGeometry));
     }
+    private KnownPedestrianRouteKnowledge(KnownPedestrianRouteKnowledge source,Set<ServiceAccessBoundary> boundaries) {
+        this.bootstrap=source.bootstrap;this.hard=source.hard;this.raisedDepartureSupports=source.raisedDepartureSupports;
+        this.surveyed=source.surveyed;this.accessRestrictions=source.accessRestrictions;this.scopeKey=source.scopeKey;this.overlay=source.overlay;
+        this.capturedGround=source.capturedGround;this.terrainGeometry=source.terrainGeometry;this.profile=source.profile;
+        this.outwardBoundaries=Set.copyOf(boundaries);this.geometry=restrict(profiled(terrainGeometry));
+    }
+    private io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry restrict(
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry terrain) {
+        return OutwardServiceGeometry.constrain(terrain,outwardBoundaries);
+    }
+    /** Exact producer-declared outgoing service permission, applied after the body profile. */
+    KnownPedestrianRouteKnowledge withOutwardServiceBoundaries(java.util.Collection<ServiceAccessBoundary> boundaries) {
+        var combined=new HashSet<>(outwardBoundaries);combined.addAll(boundaries);
+        return combined.equals(outwardBoundaries)?this:new KnownPedestrianRouteKnowledge(this,combined);
+    }
+
     /** Bind the exact producer declaration, never infer an envelope from activity or kind. */
     public KnownPedestrianRouteKnowledge forActor(FrontierWorldState state, SubjectId actorId) {
         var actor = Objects.requireNonNull(state.actorLocations().get(actorId), "navigation actor declaration");
@@ -499,7 +518,7 @@ public final class KnownPedestrianRouteKnowledge {
             }
         };
         if (departures.size() >= 32) departures.remove(departures.keySet().iterator().next());
-        var result = profiled(refined); departures.put(start, result); return result;
+        var result = restrict(profiled(refined)); departures.put(start, result); return result;
     }
 
     private static RegionalBlockSet occupied(FrontierWorldState state, Settlement settlement,
@@ -688,7 +707,8 @@ public final class KnownPedestrianRouteKnowledge {
         excluded.forEach(surface -> allowedDepartures.remove(surface.support()));
         var constrainedKnowledge = new KnownPedestrianRouteKnowledge(bootstrap, hard, new AccessSurvey(surveyed, accessRestrictions).excluding(forbidden),
                 new TaskExclusionScope(scopeKey, excluded), overlay, allowedDepartures, capturedGround);
-        return profile == null ? constrainedKnowledge : constrainedKnowledge.forProfile(profile);
+        return (profile == null ? constrainedKnowledge : constrainedKnowledge.forProfile(profile))
+                .withOutwardServiceBoundaries(outwardBoundaries);
     }
 
     /** Explicit task exclusions for bounded alternative selection, not caller-owned terrain rules. */

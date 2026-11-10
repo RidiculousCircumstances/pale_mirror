@@ -6,6 +6,26 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class KnownLocalAccessTest {
+    @Test void fixedRejectedQueryConsidersQueuedCapacityContactsOnceAndDoesNotRestartItsCompletedWork() {
+        var geometry=new PedestrianRouteGeometry() {
+            public WorldBounds bounds(){return new WorldBounds(-32,-32,65,65);}
+            public SurfaceAnchor supportAt(int x,int z){return SurfaceAnchor.at(x,63,z);}
+            public boolean blocked(SurfaceAnchor surface){return false;}
+        };
+        var attempts=new java.util.HashMap<SurfaceAnchor,Integer>();
+        var owner=new PedestrianOpportunitySearch(geometry,SurfaceAnchor.at(0,63,0),32,ignored->true,route->{
+            attempts.merge(route.getLast(),1,Integer::sum);return false;
+        });
+        PedestrianOpportunitySearch.Slice result=null;
+        for(int turn=0;turn<256;turn++) {
+            result=owner.advance();if(result.status()!=PedestrianOpportunitySearch.Status.CONTINUE)break;
+        }
+        assertNotNull(result);assertEquals(PedestrianOpportunitySearch.Status.CAPACITY,result.status());
+        assertTrue(result.result().isEmpty(),"bounded capacity is not proof of an accepted destination");
+        assertEquals(4095,attempts.size(),"all retained contacts, including queued contacts at capacity, must be considered");
+        assertTrue(attempts.values().stream().allMatch(count->count==1),"unchanged rejection cannot repeatedly consume the worker budget");
+        var before=Map.copyOf(attempts);owner.advance();assertEquals(before,attempts);
+    }
     @Test void saturatedFrontierStaysBoundedAndRetainsDiscoveredCandidatesWithoutClaimingDisconnection() {
         var geometry = new PedestrianRouteGeometry() {
             public WorldBounds bounds() { return new WorldBounds(-32,-32,65,65); }
@@ -74,10 +94,10 @@ class KnownLocalAccessTest {
             }
         };
         var start=geometry.supportAt(0,0);var target=geometry.supportAt(16,16);
-        var owner=new PedestrianOpportunitySearch(geometry,start,32);
-        var slice=owner.advance(target::equals,ignored->true);
+        var owner=new PedestrianOpportunitySearch(geometry,start,32,target::equals,ignored->true);
+        var slice=owner.advance();
         assertTrue(slice.result().isEmpty());assertEquals(PedestrianOpportunitySearch.Status.CONTINUE,slice.status());
-        assertEquals(512,checks.get());
+        assertTrue(checks.get()>0 && checks.get()<=512,"one fixed query turn bounds candidate and edge work");
         for(int i=0;i<80;i++) {
             var unrelated=flat(new java.util.concurrent.atomic.AtomicInteger(),Set.of());
             KnownLocalAccess.opportunity(unrelated,SurfaceAnchor.at(2,63,2),8,ignored->false,ignored->true);
@@ -85,12 +105,14 @@ class KnownLocalAccessTest {
         // Preserve the earlier 16*4096 total work allowance while each owner
         // turn now admits only 512 edges. This changes scheduling, not search scope.
         for(int turn=0;turn<16*4096/512&&slice.result().isEmpty();turn++) {
-            int before=checks.get();slice=owner.advance(target::equals,ignored->true);
+            int before=checks.get();slice=owner.advance();
             assertTrue(checks.get()-before<=512);
         }
         assertEquals(target,slice.result().orElseThrow().route().getLast());
         assertEquals(PedestrianOpportunitySearch.Status.FOUND,slice.status());
-        assertTrue(owner.advance(target::equals,ignored->false).result().isEmpty(),"owner progress is not permission to move");
+        // This cursor owns fixed snapshot inputs, not current movement permission.
+        // Current publication is checked by the service owner; the dynamic
+        // shared opportunity checks below retain their changed-permission case.
     }
 
     @Test void exhaustedOpportunityReusesOnlyWalkingFactsWhileRecheckingCurrentAvailabilityAndPermission() {

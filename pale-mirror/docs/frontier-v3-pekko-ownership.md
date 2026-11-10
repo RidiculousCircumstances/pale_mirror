@@ -206,7 +206,7 @@ Telemetry separates admitted calculations, executed owner batches and CPU slices
 waiting, rather than reporting a small slice as an entire expensive calculation.
 
 The concrete consumer is resource-free service turnover. One actor-private
-`PedestrianOpportunitySearch` advances at most 512 edges per slice, retaining at
+`PedestrianOpportunitySearch` advances at most 512 candidate/edge checks per slice, retaining at
 most the existing 4096 discovered surfaces. Shared optional 4096-edge shortcuts
 are unchanged. Evicting their LRU cannot erase the private cursor. FOUND carries
 a walking receipt; exhausted, capacity-limited and unknown/blocked outcomes grant
@@ -215,6 +215,20 @@ retains only its compact selected path. Current goal occupancy, actor authority,
 food absence, service identity and geometry/permissions are checked again before
 the movement and its clocks are freshly constructed. Unknown current origin is
 ordinary obsolete evidence; the canonical reducer still rejects invalid effects.
+
+The query retains its snapshot predicates and a reviewed-candidate cursor, so
+unchanged rejected parent chains consume the budget once. Capacity saturation
+still drains already discovered queued candidates before reporting CAPACITY.
+The shared dynamic opportunity API continues to recheck current predicates.
+
+Outgoing service permission constrains walking edges before shortest-parent
+selection: an incumbent may traverse its footprint and leave, but an outside
+contact cannot enter it again. Overlapping footprints require every applicable
+permission. This constraint survives actor profiles, departure refinement and
+task exclusions; it does not borrow terrain-only regional/plane certificates.
+Both destination discovery and `ServiceExitMovementProvider` use the same
+current restriction. Physical route facts and fresh permission checks remain
+required; a selected worker result cannot authorize movement by itself.
 
 Validating a selected exit uses current service declarations intersecting that
 path plus the actor envelope halo. This scoped geometry cannot escape into a new

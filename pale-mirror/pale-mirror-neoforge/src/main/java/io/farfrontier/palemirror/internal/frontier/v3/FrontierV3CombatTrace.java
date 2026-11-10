@@ -231,6 +231,23 @@ public final class FrontierV3CombatTrace {
             var declaration=binding.orElseThrow().declaration();row.addProperty("actor",declaration.actorId().value());row.addProperty("bodyEpoch",declaration.epoch());
             var runtime=FrontierV3ServerLifecycle.runtimeFor(level.getServer());var state=runtime==null?null:runtime.decodedState().orElse(null);
             if(state!=null) {
+                // Distinguish a requested purpose, a selected canonical goal and
+                // native navigation. A completed old native path proves none of these.
+                var safety=state.combat().evasions().get(declaration.actorId());
+                if(safety!=null){
+                    var detail=new JsonObject();detail.addProperty("episode",safety.id().value());detail.addProperty("revision",safety.revision());
+                    detail.addProperty("observedAt",safety.observedAt());detail.addProperty("quietUntil",safety.quietUntil());
+                    detail.addProperty("started",safety.execution().isPresent());
+                    detail.add("station",safety.station().<JsonElement>map(FrontierV3CombatTrace::surface).orElse(JsonNull.INSTANCE));
+                    detail.add("threat",safety.threatPosition().<JsonElement>map(FrontierV3CombatTrace::surface).orElse(JsonNull.INSTANCE));row.add("safety",detail);
+                }
+                var movement=state.actorMovements().get(declaration.actorId());
+                if(movement!=null){
+                    var detail=new JsonObject();detail.addProperty("owner",movement.order().ownerId().value());
+                    detail.addProperty("provider",movement.context().provider().name());detail.addProperty("issuedAt",movement.issuedAtTick());
+                    detail.addProperty("revision",movement.order().goalRevision());detail.addProperty("coldTravel",movement.coldTravel().isPresent());
+                    var goals=new JsonArray();movement.order().legalStations().forEach(goal->goals.add(surface(goal)));detail.add("goals",goals);row.add("canonicalMovement",detail);
+                }
                 var execution=state.actorExecutions().actors().get(declaration.actorId());
                 if(execution!=null)execution.current().ifPresent(current->{
                     row.addProperty("activity",current.activityKind().name());row.addProperty("owner",current.activityOwnerId().value());
@@ -285,6 +302,9 @@ public final class FrontierV3CombatTrace {
             }
         }
         return row;
+    }
+    private static JsonObject surface(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor point) {
+        var value=new JsonObject();value.addProperty("x",point.x());value.addProperty("y",point.y());value.addProperty("z",point.z());return value;
     }
     private static void record(Session session,String kind,JsonObject row) {session.capture.record(kind,row);}
     private static void failed(Session session,RuntimeException failure) {

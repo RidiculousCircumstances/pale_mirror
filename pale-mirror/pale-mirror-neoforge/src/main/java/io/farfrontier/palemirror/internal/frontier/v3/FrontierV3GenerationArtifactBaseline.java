@@ -241,7 +241,10 @@ final class FrontierV3GenerationArtifactBaseline {
         // Pure interaction-candidate memo; existing companions differ only in debug line metadata.
         // No terrain generation, knowledge facts, permissions or routing results change.
         if (List.of("KnownPedestrianRouteKnowledge$InteractionQuery.class", "KnownPedestrianRouteKnowledge$1.class",
-                "KnownPedestrianRouteKnowledge$LocalRoutes.class")
+                "KnownPedestrianRouteKnowledge$LocalRoutes.class",
+                // Reviewed javap instruction-equivalent companions; source offsets only.
+                "KnownPedestrianRouteKnowledge$JourneyKey.class", "KnownPedestrianRouteKnowledge$Passage.class",
+                "KnownPedestrianRouteKnowledge$Passage$Reach.class", "KnownPedestrianRouteKnowledge$SettlementPassage.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/" + owner))) return true;
         // This owner runs only after genesis. Its courtesy destination choice
         // neither generates terrain nor changes bootstrap/ruleset/codec inputs.
@@ -255,6 +258,13 @@ final class FrontierV3GenerationArtifactBaseline {
                 || name.equals("io/farfrontier/palemirror/frontier/v3/model/FrontierResourceSiteHarvestSceneSupport$Candidate.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/model/ResourceSiteHarvestScenePreparationAborted.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/process/FrontierResourceSiteProcessModule.class")) return true;
+        // Existing bounded combat recorder: read-only canonical safety/movement facts.
+        if (name.equals(PREFIX + "FrontierV3CombatTrace.class")) return true;
+        // Outward service permissions are a post-genesis movement constraint.
+        // Only these reviewed owners may differ; no generator or nested wildcard.
+        if (List.of("model/OutwardServiceGeometry.class", "model/OutwardServiceGeometry$Version.class",
+                "process/ServiceExitMovementProvider.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceRoutes.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/model/ServiceAreaDestinations.class")) return true;
         // Current source collision only: bootstrap ground never calls this observation overlay.

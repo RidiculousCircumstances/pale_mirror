@@ -10,6 +10,42 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ServiceAreaDestinationPlanningTest {
+    @Test void longerLegalExitIsNotHiddenByAShorterRouteThatReentersTheThroat() {
+        var start=SurfaceAnchor.at(0,63,0);var target=SurfaceAnchor.at(4,63,1);
+        var inside=Set.of(start,SurfaceAnchor.at(0,63,-1),SurfaceAnchor.at(1,63,-1),
+                SurfaceAnchor.at(2,63,-1),SurfaceAnchor.at(2,63,0),SurfaceAnchor.at(2,63,1),SurfaceAnchor.at(3,63,1));
+        var supports=new java.util.HashSet<>(inside);supports.add(target);supports.add(SurfaceAnchor.at(1,63,0));
+        var geometry=new PedestrianRouteGeometry() {
+            public WorldBounds bounds(){return new WorldBounds(-1,-2,7,5);}
+            public SurfaceAnchor supportAt(int x,int z){var s=SurfaceAnchor.at(x,63,z);return supports.contains(s)?s:null;}
+            public boolean blocked(SurfaceAnchor surface){return !supports.contains(surface);}
+        };
+        var boundary=new ServiceAccessBoundary(inside);
+        assertTrue(KnownLocalAccess.opportunity(geometry,start,8,target::equals,boundary::allowsWaitingRoute).isEmpty(),
+                "this fixture has a shorter physically clear parent chain that violates outward permission");
+        var outward=OutwardServiceGeometry.constrain(geometry,Set.of(boundary));
+        var route=KnownLocalAccess.opportunity(outward,start,8,target::equals,boundary::allowsWaitingRoute).orElseThrow().route();
+        assertEquals(start,route.getFirst());assertEquals(target,route.getLast());
+        assertTrue(route.size()>6,"the permitted escape must retain its longer interior detour");
+        assertTrue(boundary.allowsWaitingRoute(route));
+        for(int i=1;i<route.size();i++)assertTrue(geometry.canTraverse(route.get(i-1),route.get(i)));
+        var outside=SurfaceAnchor.at(1,63,0);var entry=SurfaceAnchor.at(2,63,0);
+        assertTrue(outward.canTraverse(start,outside));assertFalse(outward.canTraverse(outside,entry));
+        assertTrue(KnownLocalAccess.opportunity(outward,outside,8,target::equals,boundary::allowsWaitingRoute).isEmpty(),
+                "an actor already outside cannot borrow the incumbent's interior detour");
+    }
+    @Test void overlappingExitPermissionsRequireEveryEnteredFootprintToContainThePreviousContact() {
+        var a=SurfaceAnchor.at(0,63,0);var b=SurfaceAnchor.at(1,63,0);var c=SurfaceAnchor.at(2,63,0);
+        var geometry=new PedestrianRouteGeometry() {
+            public WorldBounds bounds(){return new WorldBounds(-1,-1,5,3);}
+            public SurfaceAnchor supportAt(int x,int z){return SurfaceAnchor.at(x,63,z);}
+            public boolean blocked(SurfaceAnchor surface){return false;}
+        };
+        var outward=OutwardServiceGeometry.constrain(geometry,Set.of(new ServiceAccessBoundary(Set.of(a,b)),new ServiceAccessBoundary(Set.of(b,c))));
+        assertTrue(outward.canTraverse(b,a));assertTrue(outward.canTraverse(b,c));
+        assertFalse(outward.canTraverse(a,b));assertFalse(outward.canTraverse(c,b));
+        assertTrue(geometry.canTraverse(a,b),"service permissions cannot rewrite the underlying physical geometry");
+    }
     @Test void sealedLocalComponentDoesNotRequestEveryExteriorParkingRouteAndReopensNormally() throws Exception {
         var initial = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:sealed-parking"), 421L));
         var actor = initial.bootstrap().settlements().getFirst().residents().getFirst().id();
@@ -96,6 +132,19 @@ class ServiceAreaDestinationPlanningTest {
         for (int i = route.size() - 2; i >= 0; i--) reentry.add(route.get(i));
         reentry.addAll(route.subList(1, route.size()));
         assertFalse(clearance.allows(reentry), "a completed outward crossing grants no later re-entry");
+        var movement=new ActorMovement(new MovementOrder(actor,actor,0,1,List.of(target),TraversalCapability.PEDESTRIAN,
+                MovementOrder.ArrivalPolicy.EXACT_STATION),1,new ActorMovementContext.ServiceExit(point),
+                state.actorExecutions().next(actor,io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.SERVICE_EXIT,actor));
+        var provider=new io.farfrontier.palemirror.frontier.v3.process.ServiceExitMovementProvider();
+        var current=state;
+        assertDoesNotThrow(()->provider.requireRoute(current,movement,route));
+        assertThrows(IllegalArgumentException.class,()->provider.requireRoute(current,movement,reentry),
+                "the actual movement owner must reject a physically clear route that re-enters its released throat");
+        int firstExit=boundary.firstExit(route);var left=route.get(firstExit);var inner=route.get(firstExit-1);
+        var narrowed=clearance.knowledge().withTaskExclusions(Set.of(SurfaceAnchor.at(-900,10,-900)));
+        assertTrue(narrowed.geometry().canTraverse(inner,left));assertFalse(narrowed.geometry().canTraverse(left,inner),
+                "task exclusions must preserve the outgoing edge permission");
+
         var outsider = ServiceClearanceRoutes.fromService(state, actor, target,point);
         var intrusion = new java.util.ArrayList<>(route.reversed()); intrusion.addAll(route.subList(1, route.size()));
         assertFalse(outsider.allows(intrusion), "an outside actor cannot claim another actor's private escape");

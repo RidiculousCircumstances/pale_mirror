@@ -28,15 +28,21 @@ public final class ServiceClearanceRoutes {
         // Reject unheld, currently demanded throats during the shared search,
         // rather than calculating an illegal shortcut for every parking target.
         var excluded = new java.util.ArrayList<ServiceAccessBoundary>();
+        var outward = new java.util.ArrayList<ServiceAccessBoundary>();
         var points = selected.map(path -> selectedPoints(state, actor, path))
                 .orElseGet(() -> ServiceBoundaryComposition.operationalDeclarations(state).values());
         for (var point : points) {
-            if (point.boundary().occupied(origin.standingBody())) continue;
-            if (demanded(point.pointId()))
-                excluded.add(point.boundary());
+            boolean retained=incumbent.filter(point.identity()::equals).isPresent();
+            if(retained)outward.add(point.boundary());
+            if (point.boundary().occupied(origin.standingBody())) {
+                if(!retained && demanded(point.pointId()))outward.add(point.boundary());
+                continue;
+            }
+            if (demanded(point.pointId())) excluded.add(point.boundary());
         }
         publicGeometry = KnownPedestrianRouteKnowledge.forFrontier(state).forActor(state, actor);
-        departure = PedestrianLocalDeparture.departure(state, origin).forActor(state, actor).excludingServiceBoundaries(excluded);
+        departure = PedestrianLocalDeparture.departure(state, origin).forActor(state, actor).excludingServiceBoundaries(excluded)
+                .withOutwardServiceBoundaries(outward);
     }
 
     private java.util.Collection<ServiceBoundaryProvider.Declaration> selectedPoints(FrontierWorldState state, SubjectId actor,

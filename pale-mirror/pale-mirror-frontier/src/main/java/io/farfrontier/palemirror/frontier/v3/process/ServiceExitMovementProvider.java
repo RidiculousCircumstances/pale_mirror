@@ -61,6 +61,9 @@ public final class ServiceExitMovementProvider implements ActorMovementProvider 
         validate(state, movement);
         var exit = exit(movement);
         ServiceBoundaryComposition.knowledge(state, exit.point()).forActor(state, movement.order().actorId()).requireRoute(route);
+        // Discovery and execution must use the same current outgoing permission;
+        // a physically clear route may still re-enter the released service throat.
+        ServiceClearanceRoutes.fromService(state,movement.order().actorId(),route.getFirst(),exit.point()).knowledge().requireRoute(route);
         if (!movement.order().arrivedAt(route.getLast())
                 && !(ServiceAccessCoordinator.boundary(state, exit.depotId()).occupied(route.getFirst().standingBody())
                     && ServiceAccessCoordinator.boundary(state, exit.depotId()).cleared(route.getLast().standingBody())))
