@@ -391,7 +391,11 @@ final class FrontierV3GenerationArtifactBaseline {
                 // Reviewed javap-identical value companion; only source-line metadata moved.
                 || name.equals("io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceTargets$Selection.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/model/ResidentMealKnownNavigation.class")
-                || name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcess.class")) return true;
+                || name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcess.class")
+                // Exact scheduler companions with unchanged instructions; source lines moved.
+                || name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcess$1.class")
+                || name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcess$AdmissionImage.class")
+                || name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcess$CachedAdmission.class")) return true;
         // Post-genesis pedestrian clearance and its exact current-command dependencies.
         // These owners do not generate or survey terrain; unknown nested producers stay fenced.
         if (List.of("FrontierV3CourtesyPassage.class", "FrontierV3CourtesyPassage$Claim.class",
