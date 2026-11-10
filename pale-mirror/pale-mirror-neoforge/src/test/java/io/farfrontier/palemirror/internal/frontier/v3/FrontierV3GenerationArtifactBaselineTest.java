@@ -246,6 +246,16 @@ class FrontierV3GenerationArtifactBaselineTest {
                     jar("route-empty.jar", Map.of()).toString()));
         }
     }
+    @Test void permitsOnlyReviewedHarvestRefusalCodecEntries() throws Exception {
+        String codec = "io/farfrontier/palemirror/frontier/v3/persistence/ResourceSitePayloadCodecs";
+        for (String entry : List.of(codec + ".class", codec + "$8.class"))
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("refusal-after.jar", Map.of(entry, "fixed")),
+                    jar("refusal-before.jar", Map.of(entry, "old")).toString()).changedEntries());
+        for (String entry : List.of(codec + "$9.class", codec + "$Generator.class"))
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("refusal-foreign.jar", Map.of(entry, "foreign")), jar("refusal-empty.jar", Map.of()).toString()));
+    }
     @Test void permitsOnlyReviewedPostGenesisWaitingAndWakeOwners() throws Exception {
         for (String entry : List.of(ROOT + "FrontierV3GoalNavigation.class", ROOT + "FrontierV3GoalNavigation$CapturedPermission.class",
                 ROOT + "FrontierV3ServiceApproachNavigation.class", ROOT + "FrontierV3ServiceApproachNavigation$WaitingDirective.class",

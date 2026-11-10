@@ -21,7 +21,7 @@ class ResourceSiteHarvestRouteReplayTest {
         var action = ResourceSiteHarvestProcess.coldProgress(job, 22_301L);
         ResourceSiteHarvestColdGoalHeld refusal;
         try (var binding = PedestrianRoutePlanning.bind((geometry, from, to) ->
-                new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 2, 1, "isolated terminal refusal"))) {
+                new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 2, 1, "isolated terminal refusal; ".repeat(12)))) {
             refusal = ResourceSiteHarvestProcess.planColdProgress(state, action).stream().map(ProposedEvent::payload)
                     .filter(ResourceSiteHarvestColdGoalHeld.class::isInstance)
                     .map(ResourceSiteHarvestColdGoalHeld.class::cast).findFirst().orElseThrow();

@@ -64,6 +64,10 @@ final class FrontierV3GenerationArtifactBaseline {
                 "FrontierV3ResourceFieldObservationGameTests.class")
                 .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         if (name.equals("META-INF/pale-mirror-runtime-identity.properties")) return true;
+        // Only post-genesis COLD harvest refusals use this diagnostic field.
+        // Its wire framing and all other payload codecs remain unchanged.
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/persistence/ResourceSitePayloadCodecs.class")
+                || name.equals("io/farfrontier/palemirror/frontier/v3/persistence/ResourceSitePayloadCodecs$8.class")) return true;
         // Post-genesis native sample admission publishes required durability
         // continuations before entering an optional random-update allowance.
         if (name.equals(PREFIX + "FrontierV3ServerRuntime.class")

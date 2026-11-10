@@ -259,7 +259,7 @@ final class ResourceSitePayloadCodecs {
                     output.writeInt(held.origin().x()); output.writeInt(held.origin().y()); output.writeInt(held.origin().z());
                     ActorExecutionStateCodec.writeId(output, held.executionId());
                     output.writeByte(held.routeStatus().wireTag());
-                    FrontierWorldPayloadCodecs.writeString(output, held.routeDetail());
+                    writeRouteDetail(output, held.routeDetail());
                 });
             }
             @Override public FrontierPayload decode(byte[] bytes) {
@@ -274,7 +274,7 @@ final class ResourceSitePayloadCodecs {
                         input.readLong(), input.readLong(), SurfaceAnchor.at(input.readInt(), input.readInt(), input.readInt()),
                         ActorExecutionStateCodec.readId(input),
                         io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.requireWireTag(input.readUnsignedByte()),
-                        FrontierWorldPayloadCodecs.readString(input)));
+                        readRouteDetail(input)));
             }
         };
     }
@@ -942,5 +942,20 @@ final class ResourceSitePayloadCodecs {
         byte[] encoded = value.getBytes(StandardCharsets.UTF_8);
         if (encoded.length == 0 || encoded.length > 255) throw new IllegalArgumentException("resource-site payload identity is invalid");
         return encoded;
+    }
+    // The held-goal model permits 1024 UTF-16 units of diagnostic detail.
+    // Such a string needs at most 3 UTF-8 bytes per unit. Keep its existing
+    // unsigned-short wire framing and all identity fields' 256-byte limit.
+    private static void writeRouteDetail(java.io.DataOutputStream output, String detail) throws java.io.IOException {
+        byte[] encoded = detail.getBytes(StandardCharsets.UTF_8);
+        if (encoded.length > 3 * 1024) throw new IllegalArgumentException("field route detail is too long");
+        output.writeShort(encoded.length); output.write(encoded);
+    }
+    private static String readRouteDetail(java.io.DataInputStream input) throws java.io.IOException {
+        int length = input.readUnsignedShort();
+        if (length > 3 * 1024) throw new IllegalArgumentException("field route detail is too long");
+        byte[] encoded = input.readNBytes(length);
+        if (encoded.length != length) throw new java.io.IOException("truncated field route detail");
+        return new String(encoded, StandardCharsets.UTF_8);
     }
 }
