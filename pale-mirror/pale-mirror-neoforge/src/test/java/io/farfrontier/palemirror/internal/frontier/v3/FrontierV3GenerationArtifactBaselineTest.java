@@ -11,7 +11,7 @@ class FrontierV3GenerationArtifactBaselineTest {
     @Test void combatComputationReviewCannotAuthorizeDamageReducersOrAnUnknownActorCompanion() throws Exception {
         var empty=jar("combat-computation-empty.jar",Map.of());
         for(var owner:List.of("model/GuardCombatCapability", "model/combat/CombatCapability", "model/combat/MeleeDecisionAdvice",
-                "model/combat/MeleeDecisionAdvice$Recommendation", "model/combat/MeleeApproach")) {
+                "model/combat/MeleeDecisionAdvice$Invalidation", "model/combat/MeleeDecisionAdvice$Recommendation", "model/combat/MeleeApproach")) {
             var entry="io/farfrontier/palemirror/frontier/v3/"+owner+".class";
             assertEquals(List.of(entry),FrontierV3GenerationArtifactBaseline.resolve(jar("combat-reviewed.jar",Map.of(entry,"reviewed")),empty.toString()).changedEntries());
             assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(

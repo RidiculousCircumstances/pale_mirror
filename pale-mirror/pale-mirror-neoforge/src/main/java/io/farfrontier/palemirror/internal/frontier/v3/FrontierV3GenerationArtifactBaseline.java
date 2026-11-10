@@ -68,7 +68,7 @@ final class FrontierV3GenerationArtifactBaseline {
         // Post-genesis disposable melee recommendations and registered approach
         // permission only. No combat reducer, recipe, generation or codec changed.
         if (List.of("model/GuardCombatCapability.class", "model/combat/CombatCapability.class",
-                "model/combat/MeleeDecisionAdvice.class", "model/combat/MeleeDecisionAdvice$Recommendation.class",
+                "model/combat/MeleeDecisionAdvice.class", "model/combat/MeleeDecisionAdvice$Invalidation.class", "model/combat/MeleeDecisionAdvice$Recommendation.class",
                 "model/combat/MeleeApproach.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         if (List.of("FrontierV3PekkoRuntime$Realtime.class", "FrontierV3CombatDecisions.class", "FrontierV3CombatDecisions$Submit.class",

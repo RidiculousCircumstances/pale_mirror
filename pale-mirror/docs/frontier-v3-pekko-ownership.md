@@ -677,3 +677,16 @@ clinical/safety execution does not release the original production cargo. Normal
 personal pocket supplies remain usable. No resource, claim or validator is
 rewritten to recover this case. The retained work batch and ordinary care task
 remain valid recovery inputs.
+
+Native moving-target probe 24be8dd2 (11ee7f1c9) exposed a further delivery
+barrier: six recommendations completed promptly but all six were rejected after
+the next four-tick sensing interval. Completion delivery now runs on the next
+bounded native service turn independently of capture cadence; captures retain
+the original sensing interval and 32-item windows. A queued stance observation
+must publish before it can enter a worker snapshot. Revalidation predicates are
+unchanged and report the exact invalidation category in combat traces.
+The pursuit fixture now observes 100 ticks: its existing 16-block minimum
+cannot be traversed in the previous 40-tick ordinary movement window (observed
+8.30 blocks). The escape fixture targets the naturally assigned weaver 2-21;
+2-9 legitimately finished its interrupted delivery and is currently idle.
+These observations are fixture evidence, never authority to assign or heal NPCs.

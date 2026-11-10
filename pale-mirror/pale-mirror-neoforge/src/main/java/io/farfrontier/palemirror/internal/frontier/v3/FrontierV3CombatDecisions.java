@@ -50,7 +50,8 @@ final class FrontierV3CombatDecisions {
     Optional<MeleeDecisionAdvice.Recommendation> recommendation(MeleeDecisionAdvice input){
         var result=ready.remove(input.order().execution());
         if(result==null){gate="NOT_READY";return Optional.empty();}
-        if(!result.currentFor(input)){gate="STALE";return Optional.empty();}
+        var invalid=result.invalidation(input);
+        if(invalid.isPresent()){gate="STALE_"+invalid.orElseThrow();return Optional.empty();}
         gate="READY";return Optional.of(result);
     }
     void flush(Submit submit){

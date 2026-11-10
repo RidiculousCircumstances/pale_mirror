@@ -147,7 +147,7 @@
       "maxDistance": 32,
       "timeoutMs": 10000,
       "id": "guard_tracks_ordinary_moving_attacker",
-      "durationTicks": 40,
+      "durationTicks": 100,
       "sampleEveryTicks": 1,
       "observerCircuit": [
         {

@@ -20,16 +20,22 @@ public record MeleeDecisionAdvice(ScheduledExecutionOwner owner,CombatState comb
     public Recommendation calculate(){
         return new Recommendation(this,MeleeDuelPolicy.choose(combat,order,facts,tick,rules,harmedAt,allowed,attackReady));
     }
+    public enum Invalidation { IDENTITY, EXPIRED, WEAPON, ATTACK, RULES, HARM, MANEUVERS, ATTACK_READY, PERMISSION, OWN_COMBAT, STANCE, RECOVERY, MANEUVER_TIME, MOTION, RANGE }
     public record Recommendation(MeleeDecisionAdvice input,MeleeDuelPolicy.Choice choice) {
         public Recommendation {Objects.requireNonNull(input);Objects.requireNonNull(choice);}
-        public boolean currentFor(MeleeDecisionAdvice now){return input.compatible(now);}
+        public boolean currentFor(MeleeDecisionAdvice now){return invalidation(now).isEmpty();}
+        public Optional<Invalidation> invalidation(MeleeDecisionAdvice now){return Optional.ofNullable(input.invalidation(now));}
     }
-    private boolean compatible(MeleeDecisionAdvice now){
-        if(!owner.equals(now.owner) || !observer.equals(now.observer) || targetIncarnation!=now.targetIncarnation
-                || expired(now.tick,now.serverTick) || !order.current(now.tick)
-                || !weapon.equals(now.weapon) || attack!=now.attack || !rules.equals(now.rules)
-                || !harmedAt.equals(now.harmedAt) || !allowed.equals(now.allowed) || attackReady!=now.attackReady
-                || !samePermission(order,now.order))return false;
+    private Invalidation invalidation(MeleeDecisionAdvice now){
+        if(!owner.equals(now.owner) || !observer.equals(now.observer) || targetIncarnation!=now.targetIncarnation)return Invalidation.IDENTITY;
+        if(expired(now.tick,now.serverTick) || !order.current(now.tick))return Invalidation.EXPIRED;
+        if(!weapon.equals(now.weapon))return Invalidation.WEAPON;
+        if(attack!=now.attack)return Invalidation.ATTACK;
+        if(!rules.equals(now.rules))return Invalidation.RULES;
+        if(!harmedAt.equals(now.harmedAt))return Invalidation.HARM;
+        if(!allowed.equals(now.allowed))return Invalidation.MANEUVERS;
+        if(attackReady!=now.attackReady)return Invalidation.ATTACK_READY;
+        if(!samePermission(order,now.order))return Invalidation.PERMISSION;
         var id=order.owner();var fresh=now.combat;
         if(!Objects.equals(combat.pending().get(id),fresh.pending().get(id))
                 || !Objects.equals(combat.nextAttack().get(id),fresh.nextAttack().get(id))
@@ -38,29 +44,29 @@ public record MeleeDecisionAdvice(ScheduledExecutionOwner owner,CombatState comb
                 || !Objects.equals(combat.readiness().get(id),fresh.readiness().get(id))
                 || !Objects.equals(combat.exchanges().get(id),fresh.exchanges().get(id))
                 || !Objects.equals(combat.followups().get(id),fresh.followups().get(id))
-                || !Objects.equals(combat.engagements().get(CombatEngagement.Key.of(order)),fresh.engagements().get(CombatEngagement.Key.of(now.order))))return false;
+                || !Objects.equals(combat.engagements().get(CombatEngagement.Key.of(order)),fresh.engagements().get(CombatEngagement.Key.of(now.order))))return Invalidation.OWN_COMBAT;
         // A newer observation may renew its timestamp, but may not erase a new threat.
         var before=combat.stances().get(id);var after=fresh.stances().get(id);
         if((before==null)!=(after==null) || before!=null && (!before.threat().equals(after.threat())
                 || !before.observer().equals(after.observer()) || before.attackReady()!=after.attackReady() || before.holding()!=after.holding()
                 || before.current(order,tick,rules)!=after.current(now.order,now.tick,rules)
                 || before.threat().reacts(order.profile(),tick)!=after.threat().reacts(now.order.profile(),now.tick)
-                || before.threat().counter(tick,rules)!=after.threat().counter(now.tick,rules)))return false;
+                || before.threat().counter(tick,rules)!=after.threat().counter(now.tick,rules)))return Invalidation.STANCE;
         if(combat.recovering(id,tick)!=fresh.recovering(id,now.tick)
-                || CombatFormation.pressureNeeded(combat,order,tick,rules)!=CombatFormation.pressureNeeded(fresh,now.order,now.tick,rules))return false;
+                || CombatFormation.pressureNeeded(combat,order,tick,rules)!=CombatFormation.pressureNeeded(fresh,now.order,now.tick,rules))return Invalidation.RECOVERY;
         var maneuver=combat.maneuvers().get(id);
-        if(maneuver!=null && maneuver.busy(tick,rules.maneuvers())!=maneuver.busy(now.tick,rules.maneuvers()))return false;
+        if(maneuver!=null && maneuver.busy(tick,rules.maneuvers())!=maneuver.busy(now.tick,rules.maneuvers()))return Invalidation.MANEUVER_TIME;
         if(facts.threateningSwing()!=now.facts.threateningSwing()
                 || (facts.separatingSpeed()>=rules.maneuvers().retreatSpeedMicros()/1_000_000.0)
-                    !=(now.facts.separatingSpeed()>=rules.maneuvers().retreatSpeedMicros()/1_000_000.0))return false;
+                    !=(now.facts.separatingSpeed()>=rules.maneuvers().retreatSpeedMicros()/1_000_000.0))return Invalidation.MOTION;
         // Continuous movement within the same tactical ranges does not require
         // exact floating-point equality (which would starve a moving opponent).
         for(double boundary: new double[]{weapon.reach(),rules.maneuvers().duel().maximumGapMicros()/1_000_000.0,
                 rules.maneuvers().hurtGapMicros()/1_000_000.0,rules.maneuvers().crowdedGapMicros()/1_000_000.0,
                 rules.maneuvers().minimumBurstGapMicros()/1_000_000.0,rules.maneuvers().maximumBurstGapMicros()/1_000_000.0,
                 rules.maneuvers().distantGapMicros()/1_000_000.0})
-            if(Double.compare(facts.distance(),boundary)!=Double.compare(now.facts.distance(),boundary))return false;
-        return true;
+            if(Double.compare(facts.distance(),boundary)!=Double.compare(now.facts.distance(),boundary))return Invalidation.RANGE;
+        return null;
     }
     public boolean expired(long logicalTick,long physicalTick){
         return logicalTick<tick || logicalTick-tick>2L*rules.sensingInterval()

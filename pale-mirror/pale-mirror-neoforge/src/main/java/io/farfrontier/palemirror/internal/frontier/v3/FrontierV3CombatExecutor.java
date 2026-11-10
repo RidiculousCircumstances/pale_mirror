@@ -30,8 +30,11 @@ public final class FrontierV3CombatExecutor {
         var decisions=decisions(level,runtime);
         decisions.poll(runtime.executionView().orElseThrow().instant().ticks(),level.getGameTime());
         for(var strike:state.combat().pending().values().stream().limit(MAX_PER_PASS).toList())execute(level,runtime,strike);
-        if(level.getGameTime()<NEXT.getOrDefault(level,0L))return;
-        NEXT.put(level,level.getGameTime()+state.bootstrap().ruleset().melee().sensingInterval());
+        boolean sensing=level.getGameTime()>=NEXT.getOrDefault(level,0L);
+        if(sensing)NEXT.put(level,level.getGameTime()+state.bootstrap().ruleset().melee().sensingInterval());
+        // Completed work is delivery, not another sensing round. Waiting for
+        // the next capture interval invalidates moving-target recommendations.
+        if(!sensing && decisions.readyExecutions().isEmpty())return;
         var capabilities=CombatComposition.CAPABILITIES;
         var orders=capabilities.orders(state,runtime.executionView().orElseThrow().instant().ticks());
         if(orders.isEmpty()){CURSOR.remove(level);return;}
@@ -41,6 +44,7 @@ public final class FrontierV3CombatExecutor {
         // Apply a bounded completion window independently of the rotating capture
         // window. A large roster must not expire every result before revisiting it.
         for(int phase=0;phase<2;phase++){
+        if(phase==1 && !sensing)continue;
         var window=phase==0?completed:orders;
         int cursor=phase==0?0:Math.floorMod(CURSOR.getOrDefault(level,0),orders.size()),visited=0;
         for(int i=0;i<window.size() && visited<MAX_PER_PASS;i++){
@@ -105,7 +109,10 @@ public final class FrontierV3CombatExecutor {
             if(previous==null || !previous.observer().equals(actuation) || !previous.target().equals(order.target())
                     || !previous.threat().equals(threat) || previous.holding()!=holding || previous.attackReady()!=attackReady || previous.targetFacing().isPresent() && targetFacing.isEmpty()
                     || tick-previous.atTick()>=2L*rules.sensingInterval()){
-                FrontierV3CommandSubmission.submit(runtime,"combat-stance",order.owner().value(),new CombatEvent.StanceObserved(new MeleeStance(actuation,order.target(),holding,attackReady,tick,targetFacing,threat)));
+                var observed=FrontierV3CommandSubmission.submit(runtime,"combat-stance",order.owner().value(),new CombatEvent.StanceObserved(new MeleeStance(actuation,order.target(),holding,attackReady,tick,targetFacing,threat)));
+                // The future observation is not yet authority for a worker
+                // snapshot. Its publication wakes this same bounded owner.
+                if(observed instanceof io.farfrontier.palemirror.frontier.v3.api.CommandResult.Pending)continue;
                 state=runtime.decodedState().orElseThrow();
                 order=capabilities.current(state,order.execution(),tick).orElse(null);if(order==null || order.method()!=CombatMethod.MELEE)continue;
             }

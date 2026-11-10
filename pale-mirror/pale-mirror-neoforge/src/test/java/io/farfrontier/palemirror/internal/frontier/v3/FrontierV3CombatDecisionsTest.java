@@ -83,4 +83,15 @@ class FrontierV3CombatDecisionsTest {
         assertTrue(inbox.readyExecutions().isEmpty());
         assertTrue(inbox.recommendation(input).isEmpty());
     }
+    @Test void completionBetweenSensingIntervalsIsAvailableWithoutAnotherCapture(){
+        var inbox=new FrontierV3CombatDecisions();var input=input(1);
+        var future=new CompletableFuture<List<MeleeDecisionAdvice.Recommendation>>();
+        inbox.capture(input);inbox.flush((owner,work)->Optional.of(future));
+        inbox.poll(100,100);assertTrue(inbox.readyExecutions().isEmpty());
+        future.complete(List.of(input.calculate()));inbox.poll(101,101);
+        var current=new MeleeDecisionAdvice(input.owner(),input.combat(),input.order(),input.observer(),1,input.weapon(),input.attack(),
+                new MeleeManeuvers.Facts(2.81,0),101,101,input.rules(),input.harmedAt(),input.allowed(),true);
+        assertTrue(inbox.recommendation(current).isPresent(),"consume on the next owner turn while the capture interval is still closed");
+        assertTrue(inbox.recommendation(current).isEmpty(),"readiness notification cannot duplicate a recommendation");
+    }
 }

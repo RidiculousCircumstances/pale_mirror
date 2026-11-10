@@ -72,6 +72,13 @@ class MeleeDecisionAdviceTest {
         var swing=renewed.stance(new MeleeStance(request.observer(),order.target(),true,true,101,Optional.empty(),new CombatThreatObservation(101,-1,1)));
         assertFalse(result.currentFor(input(swing,order,1,1,101,2.81)));
     }
+    @Test void aNewNativeOpportunityCannotSpendADifferentPreparedTechnique(){
+        var request=input(CombatState.empty(),order(1),1,1,100,2.8);
+        var changed=new MeleeDecisionAdvice(request.owner(),request.combat(),request.order(),request.observer(),1,
+                SWORD,MeleeAttack.RETREAT,request.facts(),101,101,request.rules(),request.harmedAt(),request.allowed(),true);
+        assertEquals(Optional.of(MeleeDecisionAdvice.Invalidation.ATTACK),request.calculate().invalidation(changed));
+        assertFalse(request.calculate().currentFor(changed),"completion delivery does not authorize a changed technique");
+    }
     @Test void aPartnersNewFlankingReadinessRequiresNewEncounterArbitration(){
         var own=order(1);var partner=order(2);var rules=MeleeRules.initial();
         var state=CombatState.empty().enlisted(own,100,rules).enlisted(partner,100,rules);
