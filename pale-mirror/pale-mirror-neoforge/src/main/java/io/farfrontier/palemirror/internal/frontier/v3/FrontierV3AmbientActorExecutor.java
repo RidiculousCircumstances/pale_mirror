@@ -409,16 +409,17 @@ final class FrontierV3AmbientActorExecutor {
             case CONFLICT -> Result.CONFLICT;
         };
     }
-    private static boolean placementPermitted(FrontierWorldState state, AmbientActorLease lease,
+    private static FrontierV3BodyPlacement.Permission placementPermitted(FrontierWorldState state, AmbientActorLease lease,
             BodyPosition canonicalBody, io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor surface) {
         if (lease == null || lease.status() != AmbientLeaseStatus.PREPARED || !canonicalBody.equals(lease.handoffBody()))
-            return surface.equals(canonicalBody.supportingSurface());
+            return FrontierV3BodyPlacement.Permission.exact(surface.equals(canonicalBody.supportingSurface()));
         try {
-            AmbientPlacementPolicy.selectedRoute(state, lease, surface);
-            return true;
+            return AmbientPlacementPolicy.selectedRoute(state, lease, surface)
+                    .map(route -> FrontierV3BodyPlacement.Permission.connected(route.route()))
+                    .orElseGet(() -> FrontierV3BodyPlacement.Permission.exact(surface.equals(canonicalBody.supportingSurface())));
         } catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) {
             if (unavailable.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH)
-                return false;
+                return FrontierV3BodyPlacement.Permission.exact(false);
             throw unavailable;
         }
     }

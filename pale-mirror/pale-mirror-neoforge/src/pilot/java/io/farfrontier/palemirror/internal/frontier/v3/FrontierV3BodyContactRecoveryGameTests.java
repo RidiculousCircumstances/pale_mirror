@@ -61,7 +61,7 @@ public final class FrontierV3BodyContactRecoveryGameTests {
         var scope = new FrontierV3NavigationScope.Restricted(LocalNavigationEnvelope.around(standing, pose));
         var request = new FrontierV3ActorBodyController.BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry.SCENE_BODY,
                 binding, List.of(pose.supportingSurface()), scope, FrontierV3StandingPosition::aboveExactFloor,
-                surface -> surface.equals(pose.supportingSurface()), body -> true, Optional.of(pose));
+                surface -> FrontierV3BodyPlacement.Permission.exact(surface.equals(pose.supportingSurface())), body -> true, Optional.of(pose));
         helper.assertValueEqual(FrontierV3ActorBodyController.admission(state, binding, ledger, false),
                 FrontierV3ActorBodyController.Admission.RECONSTRUCTION, "exact history is reconstruction, never first birth");
         helper.assertTrue(FrontierV3ActorBodyController.resumableAdmission(level, state, binding), "whole-set scene recovery can resume it");

@@ -126,12 +126,40 @@ final class FrontierV3PedestrianTraffic {
         return query(level, actor, target, scope).path();
     }
 
-    /** Birth connectivity is block-only: the retained origin may have a living
-     * occupant. Apply the same scope and finite search bound during expansion,
-     * rather than searching the whole follow range and rejecting it afterwards. */
-    static Path placementPath(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope) {
-        return search(level, actor, target, scope, List.of(), java.util.Optional.empty(), PedestrianTraversalPolicy.ORDINARY,
-                new FrontierV3PathClearance.Query(level, actor, actor.getNavigation().getNodeEvaluator().canOpenDoors()));
+    /** Validate the owner's bounded route against current native edges, without searching.
+     * Only an unpublished prototype is moved by placement. Living occupants at the
+     * retained origin are not terrain, but every edge, passage and scope stays exact. */
+    static Path placementPath(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope,
+            List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> originToCandidate) {
+        if (originToCandidate.isEmpty() || originToCandidate.size() > FrontierV3PhysicalPathPolicy.MAX_PATH_NODES) return null;
+        var route = new java.util.ArrayList<net.minecraft.world.level.pathfinder.Node>();
+        for (int i = originToCandidate.size() - 1; i >= 0; i--) {
+            var support = originToCandidate.get(i);
+            var feet = new BlockPos(support.x(), support.y() + 1, support.z());
+            if (!scope.permits(support.support()) || !FrontierV3LoadedWorld.ready(level, feet)) return null;
+            route.add(new net.minecraft.world.level.pathfinder.Node(feet.getX(), feet.getY(), feet.getZ()));
+        }
+        if (!route.getLast().asBlockPos().equals(target)) return null;
+        var clearance = new FrontierV3PathClearance.Query(level, actor, actor.getNavigation().getNodeEvaluator().canOpenDoors());
+        var evaluator = evaluator(level, actor, scope, List.of(), java.util.Optional.empty(), PedestrianTraversalPolicy.ORDINARY, clearance);
+        var origin = actor.blockPosition();
+        evaluator.prepare(new PathNavigationRegion(level, origin.offset(-MAX_QUERY_RADIUS, -MAX_QUERY_RADIUS, -MAX_QUERY_RADIUS),
+                origin.offset(MAX_QUERY_RADIUS, MAX_QUERY_RADIUS, MAX_QUERY_RADIUS)), actor);
+        try {
+            var from = evaluator.getStart();
+            if (from == null || !from.asBlockPos().equals(route.getFirst().asBlockPos())) return null;
+            var neighbours = new net.minecraft.world.level.pathfinder.Node[32];
+            for (int i = 1; i < route.size(); i++) {
+                var next = route.get(i).asBlockPos();
+                int count = evaluator.getNeighbors(neighbours, from);
+                net.minecraft.world.level.pathfinder.Node accepted = null;
+                for (int n = 0; n < count; n++) if (neighbours[n].asBlockPos().equals(next)) { accepted = neighbours[n]; break; }
+                if (accepted == null) return null;
+                from = accepted;
+            }
+            var path = new Path(route, target, true);
+            return FrontierV3PhysicalPathPolicy.reject(level, path, scope).isEmpty() && clearance.path(path) ? path : null;
+        } finally { evaluator.done(); }
     }
 
     /** Terrain proof for a bounded courtesy dependency; ancestor bodies remain hard obstacles.
@@ -217,6 +245,15 @@ final class FrontierV3PedestrianTraffic {
         if (Math.abs((long) target.getX() - origin.getX()) > radius
                 || Math.abs((long) target.getY() - origin.getY()) > radius
                 || Math.abs((long) target.getZ() - origin.getZ()) > radius) return null;
+        WalkNodeEvaluator evaluator = evaluator(level, actor, scope, bodies, profile, traversal, clearance);
+        return new PathFinder(evaluator, MAX_VISITED_NODES).findPath(
+                new PathNavigationRegion(level, origin.offset(-radius, -radius, -radius), origin.offset(radius, radius, radius)),
+                actor, Set.of(target), radius, 0, 1.0F);
+    }
+    private static WalkNodeEvaluator evaluator(ServerLevel level, Mob actor, FrontierV3NavigationScope scope, List<AABB> bodies,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile,
+            PedestrianTraversalPolicy traversal, FrontierV3PathClearance.Query clearance) {
+        BlockPos origin = actor.blockPosition();
         WalkNodeEvaluator evaluator = new WalkNodeEvaluator() {
             @Override public int getNeighbors(net.minecraft.world.level.pathfinder.Node[] neighbours, net.minecraft.world.level.pathfinder.Node from) {
                 int count = super.getNeighbors(neighbours, from), retained = 0;
@@ -247,10 +284,9 @@ final class FrontierV3PedestrianTraffic {
         evaluator.setCanPassDoors(actor.getNavigation().getNodeEvaluator().canPassDoors());
         evaluator.setCanOpenDoors(actor.getNavigation().getNodeEvaluator().canOpenDoors());
         evaluator.setCanFloat(actor.getNavigation().getNodeEvaluator().canFloat());
-        return new PathFinder(evaluator, MAX_VISITED_NODES).findPath(
-                new PathNavigationRegion(level, origin.offset(-radius, -radius, -radius), origin.offset(radius, radius, radius)),
-                actor, Set.of(target), radius, 0, 1.0F);
+        return evaluator;
     }
+
     static boolean permitsProfile(Path path, java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile) {
         if (path == null) return false;
         if (profile.isEmpty()) return true; // Explicit unmodeled physical query, not a resident-profile fallback.

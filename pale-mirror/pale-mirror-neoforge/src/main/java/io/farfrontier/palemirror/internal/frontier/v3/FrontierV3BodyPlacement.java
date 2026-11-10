@@ -13,6 +13,13 @@ import java.util.Optional;
 /** Physical placement provider: no queue, work phase, custody or semantic arrival authority. */
 final class FrontierV3BodyPlacement {
     enum Reason { OUTSIDE_SCOPE, CHUNK_UNLOADED, ENTITY_STORAGE_PENDING, NO_EXACT_SUPPORT, SPACE_OCCUPIED, NO_CONNECTED_PATH, OWNER_REJECTED }
+    /** An owner grant carries its already planned origin-to-candidate route.
+     * An exact grant cannot authorize an alternative; native evidence grants no ownership. */
+    record Permission(boolean allowed, List<SurfaceAnchor> connection) {
+        Permission { connection = List.copyOf(connection); }
+        static Permission exact(boolean allowed) { return new Permission(allowed, List.of()); }
+        static Permission connected(List<SurfaceAnchor> route) { return new Permission(true, route); }
+    }
     record Rejection(SurfaceAnchor surface, Reason reason) { }
     record Selection(Optional<SurfaceAnchor> surface, List<Rejection> rejections) {
         Selection { rejections = List.copyOf(rejections); }
@@ -26,18 +33,18 @@ final class FrontierV3BodyPlacement {
     static Optional<SurfaceAnchor> select(ServerLevel level, Mob candidate, List<SurfaceAnchor> surfaces,
                                           FrontierV3NavigationScope scope,
                                           java.util.function.BiFunction<ServerLevel, BlockPos, BlockPos> standing,
-                                          java.util.function.Predicate<SurfaceAnchor> placementPermission) {
+                                          java.util.function.Function<SurfaceAnchor, Permission> placementPermission) {
         return assess(level, candidate, surfaces, scope, standing, placementPermission).surface();
     }
     static Selection assess(ServerLevel level, Mob candidate, List<SurfaceAnchor> surfaces,
                              FrontierV3NavigationScope scope,
                              java.util.function.BiFunction<ServerLevel, BlockPos, BlockPos> standing) {
-        return assess(level, candidate, surfaces, scope, standing, surface -> true);
+        return assess(level, candidate, surfaces, scope, standing, surface -> Permission.exact(true));
     }
     static Selection assess(ServerLevel level, Mob candidate, List<SurfaceAnchor> surfaces,
                              FrontierV3NavigationScope scope,
                              java.util.function.BiFunction<ServerLevel, BlockPos, BlockPos> standing,
-                             java.util.function.Predicate<SurfaceAnchor> placementPermission) {
+                             java.util.function.Function<SurfaceAnchor, Permission> placementPermission) {
         if (candidate.isRemoved() || candidate.level() != level || level.getEntity(candidate.getUUID()) != null)
             throw new IllegalArgumentException("placement selection requires an unpublished live body prototype");
         var previous = candidate.position();
@@ -53,7 +60,7 @@ final class FrontierV3BodyPlacement {
     private static Selection probe(ServerLevel level, Mob candidate, List<SurfaceAnchor> surfaces,
                              FrontierV3NavigationScope scope,
                              java.util.function.BiFunction<ServerLevel, BlockPos, BlockPos> standing,
-                             java.util.function.Predicate<SurfaceAnchor> placementPermission) {
+                             java.util.function.Function<SurfaceAnchor, Permission> placementPermission) {
         if (surfaces.isEmpty()) throw new IllegalArgumentException("body placement needs an explicit zone");
         List<Rejection> rejected = new java.util.ArrayList<>();
         SurfaceAnchor origin = surfaces.getFirst();
@@ -67,16 +74,21 @@ final class FrontierV3BodyPlacement {
             var point = FrontierV3SemanticMovement.point(level, surface);
             candidate.setPos(point.x, point.y, point.z);
             if (!available(level, candidate, candidate.getBoundingBox())) { rejected.add(new Rejection(surface, Reason.SPACE_OCCUPIED)); continue; }
+            // Resolve the current owner's declared dependency before any native proof.
+            // PLANNING propagates to that producer; it cannot trigger another main-thread search.
+            Permission permission = placementPermission.apply(surface);
+            if (!permission.allowed()) { rejected.add(new Rejection(surface, Reason.OWNER_REJECTED)); continue; }
             if (!surface.equals(origin)) {
                 BlockPos target = new BlockPos(origin.x(), origin.y() + 1, origin.z());
                 if (!FrontierV3LoadedWorld.ready(level, target)) { rejected.add(new Rejection(surface, Reason.CHUNK_UNLOADED)); continue; }
                 FrontierV3BodyObservation.refreshGroundContact(level, candidate);
-                var path = FrontierV3PedestrianTraffic.placementPath(level, candidate, target, scope);
+                var route = permission.connection();
+                if (route.isEmpty() || !route.getFirst().equals(origin) || !route.getLast().equals(surface)) {
+                    rejected.add(new Rejection(surface, Reason.NO_CONNECTED_PATH)); continue;
+                }
+                var path = FrontierV3PedestrianTraffic.placementPath(level, candidate, target, scope, route);
                 if (FrontierV3PhysicalPathPolicy.reject(level, path, scope).isPresent()) { rejected.add(new Rejection(surface, Reason.NO_CONNECTED_PATH)); continue; }
             }
-            // A pending owner proof propagates to its exact producer before insertion.
-            // It is not absence and does not permit trying unrelated alternatives.
-            if (!placementPermission.test(surface)) { rejected.add(new Rejection(surface, Reason.OWNER_REJECTED)); continue; }
             return new Selection(Optional.of(surface), rejected);
         }
         return new Selection(Optional.empty(), rejected);

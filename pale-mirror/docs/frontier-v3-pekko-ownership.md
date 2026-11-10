@@ -768,3 +768,23 @@ while retaining extraction employment; no state was cleared to force this.
 The separate care-safety fixture checks that real nested current owner. The
 working-safety fixture remains available for actual extraction and does not
 claim a care interruption as an extraction interruption.
+
+
+The 562 current-world care interruption passed: safety at1163ms, actual path
+motion2466ms, more than15blocks of escape and the same episode retired before
+EXTRACTION resumed. Native safety-plan maximum2.617ms (previous2927.942ms).
+The moving-guard scenario also reached its terminal result, but first retaliation
+was11107ms; this is an unacceptable performance result despite scenario PASS.
+Full-depth JFR attributed316/349 ambient server samples to placement,310 to the
+repeated block-only placementPath search. Ambient native invocations reached253ms.
+Alternative admission already obtained an owner route through AmbientPlacementPolicy;
+it discarded that proof and repeated up to4096 native expansions before permission.
+Admission now carries that exact route and validates at most54 nodes with the
+same native evaluator, current collision and scope. No independent birth path
+search, stale collision cache, relaxed custody or extra navigation system is
+introduced. Exact-only scene permissions cannot authorize alternate birth cells.
+Native negative coverage checks changed solid walls, gaps, wrong endpoints,
+oversized routes, forbidden intermediate supports, pending and refused owner
+proofs, restoration of the unpublished prototype, and successful retry after a
+wall is removed. All75 local-navigation GameTests passed. Fresh deployed latency
+and moving-guard/working escape evidence still must be obtained for this change.

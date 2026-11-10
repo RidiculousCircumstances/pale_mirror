@@ -50,13 +50,13 @@ final class FrontierV3ActorBodyController {
                         FrontierV3ActorOwnerBinding binding, List<SurfaceAnchor> surfaces,
                         FrontierV3NavigationScope scope,
                         BiFunction<ServerLevel, BlockPos, BlockPos> standing,
-                        java.util.function.Predicate<SurfaceAnchor> placementPermission,
+                        java.util.function.Function<SurfaceAnchor, FrontierV3BodyPlacement.Permission> placementPermission,
                         NewBodyProjection projection,
                         java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.BodyPosition> retainedSpatialPose) {
         BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry requester,
                      FrontierV3ActorOwnerBinding binding, List<SurfaceAnchor> surfaces,
                      FrontierV3NavigationScope scope, BiFunction<ServerLevel, BlockPos, BlockPos> standing,
-                     java.util.function.Predicate<SurfaceAnchor> placementPermission, NewBodyProjection projection) {
+                     java.util.function.Function<SurfaceAnchor, FrontierV3BodyPlacement.Permission> placementPermission, NewBodyProjection projection) {
             this(requester, binding, surfaces, scope, standing, placementPermission, projection, java.util.Optional.empty());
         }
         BirthRequest {
@@ -786,7 +786,7 @@ final class FrontierV3ActorBodyController {
                 // Vertical settling of a fenced absent body is physical placement,
                 // not a new task station or semantic goal arrival. The owner still
                 // grants its original pose, while its hard scope bounds the contact.
-                permission = surface -> original.test(surface.equals(grounded) ? pose.supportingSurface() : surface);
+                permission = surface -> original.apply(surface.equals(grounded) ? pose.supportingSurface() : surface);
             }
         }
         var placement = FrontierV3BodyPlacement.select(level, body, surfaces, request.scope(),

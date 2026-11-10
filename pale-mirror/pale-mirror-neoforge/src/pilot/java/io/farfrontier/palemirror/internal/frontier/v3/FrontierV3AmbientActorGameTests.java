@@ -531,7 +531,7 @@ public final class FrontierV3AmbientActorGameTests {
                 FrontierV3ActorCarrierComposition.InventoryEntry.SCENE_BODY, binding, List.of(support),
                 new FrontierV3NavigationScope.Restricted(io.farfrontier.palemirror.frontier.v3.model.LocalNavigationEnvelope.around(
                         support.standingBody(), support.standingBody())),
-                FrontierV3StandingPosition::aboveExactFloor, surface -> surface.equals(support), body -> {
+                FrontierV3StandingPosition::aboveExactFloor, surface -> FrontierV3BodyPlacement.Permission.exact(surface.equals(support)), body -> {
                     body.setHealth(7.0F);
                     body.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND,
                             new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.WHEAT, 7));
