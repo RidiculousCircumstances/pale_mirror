@@ -61,7 +61,10 @@
         "life": "ALIVE",
         "physicalAdmission": {
           "status": "INDEXED"
-        }
+        },
+        "nutrition": "NOURISHED",
+        "activityKind": "PRESENCE",
+        "ambientLease": "HOT"
       },
       "timeoutMs": 120000,
       "pollIntervalMs": 1000,
@@ -74,24 +77,35 @@
     },
     {
       "type": "wait_until_diagnostic",
-      "view": "process",
-      "id": "shipment:internal/803846a6-f9a6-362c-9bc2-54ed20c2d18d",
+      "view": "resident_life",
+      "id": "resident:2-14",
       "expect": {
         "status": "ok",
-        "family": "frontier.shipment",
-        "result": {
-          "stage": "DELIVERED",
-          "pendingPhysicalEffect": false
-        }
+        "life": "ALIVE",
+        "nutrition": "NOURISHED",
+        "mealPhase": "NONE"
       },
-      "timeoutMs": 120000,
+      "timeoutMs": 30000,
       "pollIntervalMs": 1000,
-      "causalMilestone": "retained_fuel_topup_delivered"
+      "causalMilestone": "recovered_resident_old_meal_retired"
     },
     {
-      "type": "inspect",
-      "view": "resident_life",
-      "id": "resident:2-14"
+      "type": "wait",
+      "ms": 120000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": 3513,
+        "y": 67,
+        "z": 2351
+      },
+      "settleMs": 1500
+    },
+    {
+      "type": "wait",
+      "ms": 120000
     },
     {
       "type": "visit",
