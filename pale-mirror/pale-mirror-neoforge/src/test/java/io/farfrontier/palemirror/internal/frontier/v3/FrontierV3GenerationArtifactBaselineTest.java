@@ -8,6 +8,17 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void permitsOnlyReviewedEnvironmentalRuntimeAdmissionOwners() throws Exception {
+        for (String owner : List.of("FrontierV3ServerRuntime.class", "FrontierV3EnvironmentalAdmission.class",
+                "FrontierV3TerrainAdmissionGameTests.class", "FrontierV3TerrainAdmissionGameTests$1Producer.class")) {
+            String entry = ROOT + owner;
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("environment-after.jar", Map.of(entry, "fixed")), jar("environment-before.jar", Map.of(entry, "old")).toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("environment-foreign.jar", Map.of(entry.replace(".class", "$Generator.class"), "foreign")),
+                    jar("environment-empty.jar", Map.of()).toString()));
+        }
+    }
     @Test void permitsOnlyExactReviewedSeatUnloadOwners() throws Exception {
         for (String owner : List.of("FrontierV3ActorBodyController.class", "FrontierV3BodyObservation.class",
                 "FrontierV3BodyObservationSave.class", "FrontierV3SeatContactGameTests.class", "mixin/FrontierV3EntityDepartureMixin.class",

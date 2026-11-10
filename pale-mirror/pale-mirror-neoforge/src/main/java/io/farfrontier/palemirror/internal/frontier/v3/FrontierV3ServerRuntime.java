@@ -480,11 +480,16 @@ final class FrontierV3ServerRuntime<S, P extends FrontierProjection> {
     }
     void runScheduledNativeTick(Runnable action) { environmentalAdmission.scheduled(action); }
     void runEnvironmentalSample(Runnable sample) {
-        if (status.kind() != FrontierV3RuntimeStatus.Kind.ACTIVE || engine.hasPendingCalculation()) {
+        if (status.kind() != FrontierV3RuntimeStatus.Kind.ACTIVE || engine.hasPendingCalculation()
+                || !environmentalAdmission.sampleAvailable()) {
             yieldedEnvironmentalSamples++; return;
         }
-        if (!environmentalAdmission.run(() ->
-                runPersistenceTurn(() -> { environmentalSamples++; sample.run(); }))) yieldedEnvironmentalSamples++;
+        // Durability publication resumes already-owned native effects. It must
+        // precede optional random admission: otherwise an exhausted sample budget
+        // can refuse a begun projection write and strand its consumed attempt.
+        runPersistenceTurn(() -> {
+            if (!environmentalAdmission.run(() -> { environmentalSamples++; sample.run(); })) yieldedEnvironmentalSamples++;
+        });
     }
 
     /** The runtime owns pairing and gating; host callers cannot acknowledge a queued prefix. */

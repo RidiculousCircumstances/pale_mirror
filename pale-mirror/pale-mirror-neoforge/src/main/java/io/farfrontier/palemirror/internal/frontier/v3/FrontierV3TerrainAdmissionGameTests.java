@@ -18,7 +18,7 @@ import java.util.*;
 public final class FrontierV3TerrainAdmissionGameTests {
     private FrontierV3TerrainAdmissionGameTests() { }
     @GameTest(batch = "pm-frontier-v3-block-extraction", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 80)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 80)
     public static void deferredGeologyDoesNotPoisonPreparedNativeOperation(GameTestHelper helper) throws Exception {
         var level = helper.getLevel(); var pos = helper.absolutePos(new BlockPos(2, 2, 2));
         var point = new BlockPosition(pos.getX(), pos.getY(), pos.getZ());
@@ -46,7 +46,11 @@ public final class FrontierV3TerrainAdmissionGameTests {
                     FrontierV3ManagedBlockWrites.effect(level, runtime, planned, () -> {
                         helper.assertTrue(new FrontierV3ExtractionBlockWrites().observe(level, runtime, pos,
                                 Blocks.DIRT.defaultBlockState(), false), "native ingress must not discover a pending geology fence");
-                        effects.incrementAndGet(); return level.setBlock(pos, Blocks.DIRT.defaultBlockState(), 3);
+                        // This component level uses an explicit runtime, matching
+                        // the physical world's Level.setBlock environmental bridge.
+                        return runtime.runEnvironmentalMutation(() -> {
+                            effects.incrementAndGet(); return level.setBlock(pos, Blocks.DIRT.defaultBlockState(), 3);
+                        });
                     }, () -> FrontierV3MinecraftOperation.applyDeferred(level, request[0])),
                     () -> level.getBlockState(pos).is(Blocks.DIRT));
             delay.set(true);
@@ -56,6 +60,7 @@ public final class FrontierV3TerrainAdmissionGameTests {
             helper.assertTrue(!writes.isEmpty() && effects.get() == 0 && operations.unattempted(prepared.ticket())
                     && !operations.unresolvedAttempt(prepared.ticket()), "waiting preserves the original unused permission");
             delay.set(false); while (!writes.isEmpty()) writes.remove().run();
+            runtime.beginEnvironmentalTurn(1);
             runtime.runEnvironmentalSample(() -> { });
             helper.assertTrue(effects.get() == 1 && runtime.decodedState().orElseThrow()
                     .extractionSites().geologicalExclusions().positions().contains(point),
@@ -69,7 +74,7 @@ public final class FrontierV3TerrainAdmissionGameTests {
         helper.succeed();
     }
     @GameTest(batch = "pm-frontier-v3-block-extraction", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 80)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 80)
     public static void delayedGeometryNeverConsumesNativeAttemptAndResumesBeforeObservation(GameTestHelper helper) throws Exception {
         var level = helper.getLevel(); var pos = helper.absolutePos(new BlockPos(2, 2, 2));
         var point = new BlockPosition(pos.getX(), pos.getY(), pos.getZ());
@@ -124,7 +129,7 @@ public final class FrontierV3TerrainAdmissionGameTests {
         helper.succeed();
     }
     @GameTest(batch = "pm-frontier-v3-block-extraction", templateNamespace = "minecraft",
-            template = "bastion/mobs/empty", timeoutTicks = 80)
+            template = "bastion/treasure/big_air_full", timeoutTicks = 80)
     public static void environmentalGeologyWriteWaitsForItsDurableFence(GameTestHelper helper) throws Exception {
         var level = helper.getLevel(); var pos = helper.absolutePos(new BlockPos(2, 2, 2));
         var point = new BlockPosition(pos.getX(), pos.getY(), pos.getZ());

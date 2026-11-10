@@ -27,6 +27,7 @@ final class FrontierV3EnvironmentalAdmission {
         finally { mutationDepth--; }
     }
     boolean scheduledAvailable() { return spent < allowance; }
+    boolean sampleAvailable() { return spent < allowance && !active; }
     /** A scheduled callback is required work once admitted. Its nested writes cannot be skipped. */
     void scheduled(Runnable action) {
         long start = clock.getAsLong();
@@ -34,7 +35,7 @@ final class FrontierV3EnvironmentalAdmission {
         finally { spent = Math.addExact(spent, Math.max(0L, clock.getAsLong() - start)); }
     }
     boolean run(Runnable sample) {
-        if (spent >= allowance || active) return false;
+        if (!sampleAvailable()) return false;
         long start = clock.getAsLong(); activeStarted = start; active = true;
         try { sample.run(); }
         finally { spent = Math.addExact(spent, Math.max(0L, clock.getAsLong() - start)); active = false; }

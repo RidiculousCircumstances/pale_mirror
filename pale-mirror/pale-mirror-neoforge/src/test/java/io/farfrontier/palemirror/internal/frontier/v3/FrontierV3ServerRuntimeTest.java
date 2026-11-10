@@ -231,14 +231,20 @@ class FrontierV3ServerRuntimeTest {
         var runtime = FrontierV3ServerRuntime.startRecovered(configuration(), disk, disk.recover(WORLD), 100,
                 io.farfrontier.palemirror.frontier.v3.model.DiagnosticRuntimeIdentity.unavailable(), forceEveryTestCommand);
         var completions = new java.util.ArrayList<String>();
+        var nativeEffects = new java.util.concurrent.atomic.AtomicInteger();
         try {
             var id = new CommandId("test:deferred-runtime");
             runtime.runPersistenceTurn(() -> {
                 var result = runtime.submit(command(id.value(), Revision.ZERO, SimInstant.ZERO, 3)).orElseThrow();
                 assertInstanceOf(CommandResult.Pending.class, result);
                 runtime.afterCommand(result, FrontierV3ServerRuntime.CommandCompletion.PROTOCOL, () -> completions.add("protocol"));
-                runtime.afterCommand(result, () -> completions.add("owner"));
-                runtime.afterCommandReceipt(id, () -> completions.add("owner"));
+                Runnable owner = () -> {
+                    completions.add("owner");
+                    assertTrue(runtime.runEnvironmentalMutation(() -> { nativeEffects.incrementAndGet(); return true; }),
+                            "a durable owner continuation cannot inherit an exhausted optional random-sample allowance");
+                };
+                runtime.afterCommand(result, owner);
+                runtime.afterCommandReceipt(id, owner);
                 assertEquals(0, runtime.decodedState().orElseThrow().value());
                 assertTrue(runtime.commandReceipt(id).isEmpty());
                 var waiting = assertInstanceOf(CommandResult.Pending.class,
@@ -249,12 +255,14 @@ class FrontierV3ServerRuntimeTest {
             assertTrue(completions.isEmpty());
             runtime.runPersistenceTurn(() -> { throw new AssertionError("dependent canonical turn overtook its WAL"); });
             delayed.set(false); while (!tasks.isEmpty()) tasks.remove().run();
-            runtime.runPersistenceTurn(() -> {
+            runtime.beginEnvironmentalTurn(1);
+            runtime.runEnvironmentalSample(() -> {
                 assertEquals(3, runtime.decodedState().orElseThrow().value());
                 assertTrue(runtime.commandReceipt(id).isPresent());
             });
             runtime.runPersistenceTurn(() -> { });
             assertEquals(List.of("protocol", "owner"), completions, "retry replaces an owner continuation instead of accumulating callbacks");
+            assertEquals(1, nativeEffects.get(), "the same required effect resumes once before the optional sample");
             runtime.shutdown();
             var recovered = FrontierV3ServerRuntime.start(configuration(), new FrontierFileStore(directory, codecs()), 100);
             assertEquals(3, recovered.decodedState().orElseThrow().value()); recovered.shutdown();

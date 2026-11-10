@@ -35,6 +35,13 @@ final class FrontierV3GenerationArtifactBaseline {
 
     private static boolean neutral(String name) {
         if (name.equals("META-INF/pale-mirror-runtime-identity.properties")) return true;
+        // Post-genesis native sample admission publishes required durability
+        // continuations before entering an optional random-update allowance.
+        if (name.equals(PREFIX + "FrontierV3ServerRuntime.class")
+                || name.equals(PREFIX + "FrontierV3EnvironmentalAdmission.class")
+                || name.equals(PREFIX + "FrontierV3TerrainAdmissionGameTests.class")) return true;
+        // Unchanged fixture companion, verified with javap -p -c; only line metadata moved.
+        if (name.equals(PREFIX + "FrontierV3TerrainAdmissionGameTests$1Producer.class")) return true;
         // Native unload observation and exact retained seat-return recognition;
         // these owners cannot run until a physical body exists after genesis.
         if (List.of("FrontierV3ActorBodyController.class", "FrontierV3BodyObservation.class",
