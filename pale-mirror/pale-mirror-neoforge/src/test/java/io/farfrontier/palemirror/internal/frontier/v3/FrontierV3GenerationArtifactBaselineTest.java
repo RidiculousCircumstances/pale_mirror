@@ -266,6 +266,16 @@ class FrontierV3GenerationArtifactBaselineTest {
                     jar("native-service-empty.jar", Map.of()).toString()));
         }
     }
+    @Test void permitsOnlyExistingPersonalConsumableAdmissionOwners() throws Exception {
+        for (String owner : List.of("ActorConsumables.class", "ActorConsumableUse.class")) {
+            String entry = "io/farfrontier/palemirror/frontier/v3/model/" + owner;
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("consumable-after.jar", Map.of(entry, "fixed")), jar("consumable-before.jar", Map.of(entry, "old")).toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("consumable-foreign.jar", Map.of(entry.replace(".class", "$Generator.class"), "foreign")),
+                    jar("consumable-empty.jar", Map.of()).toString()));
+        }
+    }
     @Test void permitsOnlyExactReviewedSeatUnloadOwners() throws Exception {
         for (String owner : List.of("FrontierV3ActorBodyController.class", "FrontierV3BodyObservation.class",
                 "FrontierV3BodyObservationSave.class", "FrontierV3SeatContactGameTests.class", "mixin/FrontierV3EntityDepartureMixin.class",

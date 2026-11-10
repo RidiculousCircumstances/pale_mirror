@@ -94,6 +94,14 @@ class BakeryColdVerticalTest {
         var workAccount = job.stationWork().orElseThrow().actorAccountId();
         assertTrue(UnitInventory.personalAccounts(hungry, job.workerId()).stream()
                 .noneMatch(account -> account.id().equals(workAccount)), "recipe output remains work custody until delivery");
+        assertEquals(0, ActorConsumables.available(hungry, job.workerId(), job.settlementId(), job.outputItemKind()),
+                "clinical supply availability must also exclude a retained job's unclaimed output");
+        assertTrue(ActorConsumableUse.select(hungry, job.workerId(), job.settlementId(), job.outputItemKind()).isEmpty());
+        assertTrue(ActorConsumables.spendable(hungry, job.workerId(), job.settlementId(), job.outputItemKind()).isEmpty());
+        var retainedWork = hungry;
+        assertThrows(IllegalArgumentException.class, () -> ActorConsumableUse.require(retainedWork, job.workerId(), job.settlementId(),
+                job.outputItemKind(), new ActorConsumableUse.Portion(workAccount, job.outputItemId())),
+                "a forged clinical/consumable portion cannot spend an interrupted producer's output");
         assertFalse(ResidentMealOpportunity.candidate(hungry, job.workerId(), 27_000)
                 .map(candidate -> candidate.foodSource() instanceof ResidentFoodSource.Personal personal
                         && personal.accountId().equals(workAccount)).orElse(false));
@@ -106,6 +114,7 @@ class BakeryColdVerticalTest {
         hungry = hungry.withInventory(hungry.inventory().withFungibleResources(resources));
         var selected = ResidentMealOpportunity.candidate(hungry, job.workerId(), 27_000).orElseThrow();
         assertEquals(spareAccount, ((ResidentFoodSource.Personal) selected.foodSource()).accountId());
+        assertEquals(spareAccount, ActorConsumableUse.select(hungry, job.workerId(), job.settlementId(), FoodCatalog.BREAD).orElseThrow().account());
         assertEquals(job.outputCount(), resources.accounts().get(workAccount).lotQuantities().get(job.outputItemId()));
     }
 

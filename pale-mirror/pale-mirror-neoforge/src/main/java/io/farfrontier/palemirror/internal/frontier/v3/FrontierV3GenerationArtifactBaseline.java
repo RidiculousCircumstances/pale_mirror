@@ -51,6 +51,10 @@ final class FrontierV3GenerationArtifactBaseline {
     }
 
     private static boolean neutral(String name) {
+        // Personal-use admission uses the existing owner-declared cargo exclusion.
+        // No recipe, inventory/claim codec, genesis or work-retirement rule changes.
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ActorConsumables.class")
+                || name.equals("io/farfrontier/palemirror/frontier/v3/model/ActorConsumableUse.class")) return true;
         // Post-start native service scheduling only; exact owner/effect checks,
         // per-stage bounds, generation inputs and canonical codecs are unchanged.
         if (List.of("FrontierV3PhysicalService.class", "FrontierV3PhysicalLanes.class", "FrontierV3PhysicalExecutors.class",

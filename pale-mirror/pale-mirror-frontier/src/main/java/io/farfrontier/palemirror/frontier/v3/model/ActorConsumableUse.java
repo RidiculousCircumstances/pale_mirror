@@ -6,7 +6,7 @@ public final class ActorConsumableUse {
     public record Portion(SubjectId account,SubjectId lot){}
     public static Optional<Portion> select(FrontierWorldState s,SubjectId actor,SubjectId owner,String kind){
         var l=s.inventory().fungibleResources();
-        for(var a:ActorCarriedResources.accounts(l,actor).stream().sorted(Comparator.comparing(CustodyAccount::id)).toList()){
+        for(var a:UnitInventory.personalAccounts(s,actor).stream().sorted(Comparator.comparing(CustodyAccount::id)).toList()){
             if(!a.claimQuantities().isEmpty())continue;
             for(var lot:a.lotQuantities().keySet().stream().sorted().toList()){
                 var v=l.lots().get(lot);if(v.economicOwnerId().equals(owner)&&v.itemKind().equals(kind))return Optional.of(new Portion(a.id(),lot));
@@ -15,7 +15,7 @@ public final class ActorConsumableUse {
     }
     public static void require(FrontierWorldState s,SubjectId actor,SubjectId owner,String kind,Portion p){
         var l=s.inventory().fungibleResources();var a=l.accounts().get(p.account());var lot=l.lots().get(p.lot());
-        if(a==null||!a.custody().equals(new ResourceCustody.Actor(actor))||!a.claimQuantities().isEmpty()
+        if(a==null||!a.custody().equals(new ResourceCustody.Actor(actor))||!a.claimQuantities().isEmpty()||!UnitInventory.personalAccounts(s,actor).contains(a)
                 ||a.lotQuantities().getOrDefault(p.lot(),0)<1||lot==null||!lot.economicOwnerId().equals(owner)||!lot.itemKind().equals(kind))
             throw new IllegalArgumentException("consumable has no exact unclaimed owned personal unit");
     }

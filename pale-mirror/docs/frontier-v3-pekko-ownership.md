@@ -665,3 +665,15 @@ service continues across native ticks, exercise persistent demand in both
 directions, reject unpublished-predecessor bypass and reentrant/repeated effects,
 and check shared measured work without charging idle disk time. Native moving
 combat and production escape are separate required probes for this correction.
+
+The same-world restart exposed a concrete care interruption defect: a suspended
+producer held four output bandages in its unclaimed delivery account, and the
+clinical consumer selected that work cargo for self-dressing. The production
+validator correctly refused the missing output. Personal consumable availability,
+selection, native binding selection and final authorization now use the existing
+UnitInventory.personalAccounts boundary, already used for personal food. That
+boundary consults the registered work owner's exact retained account; temporary
+clinical/safety execution does not release the original production cargo. Normal
+personal pocket supplies remain usable. No resource, claim or validator is
+rewritten to recover this case. The retained work batch and ordinary care task
+remain valid recovery inputs.

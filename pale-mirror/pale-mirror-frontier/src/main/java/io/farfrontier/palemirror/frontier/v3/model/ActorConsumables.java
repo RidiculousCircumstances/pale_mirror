@@ -5,7 +5,7 @@ import java.util.*;
 public final class ActorConsumables {
     public static int available(FrontierWorldState state,SubjectId actor,SubjectId title,String kind) {
         var ledger=state.inventory().fungibleResources();
-        return ActorCarriedResources.accounts(ledger,actor).stream().mapToInt(a->ledger.unclaimedQuantity(a.id(),title,kind)).sum();
+        return UnitInventory.personalAccounts(state,actor).stream().mapToInt(a->ledger.unclaimedQuantity(a.id(),title,kind)).sum();
     }
     public static Optional<ActorItemSlot.Pocket> freePocket(FrontierWorldState state,SubjectId actor) {
         var occupied=ActorCarriedResources.accounts(state.inventory().fungibleResources(),actor).stream().flatMap(a->a.actorPresentation().stream()).collect(java.util.stream.Collectors.toSet());
@@ -13,7 +13,7 @@ public final class ActorConsumables {
     }
     public static Optional<PhysicalStackBinding> spendable(FrontierWorldState state,SubjectId actor,SubjectId title,String kind) {
         var ledger=state.inventory().fungibleResources();
-        return ActorCarriedResources.accounts(ledger,actor).stream().sorted(Comparator.comparing(CustodyAccount::id))
+        return UnitInventory.personalAccounts(state,actor).stream().sorted(Comparator.comparing(CustodyAccount::id))
                 .filter(a->a.claimQuantities().isEmpty() && ledger.unclaimedQuantity(a.id(),title,kind)>0)
                 .flatMap(a->FungibleBindingReadIndex.forAccount(ledger,a.id()).stream())
                 .filter(b->b.itemKind().equals(kind) && b.claimQuantities().isEmpty()).findFirst();
