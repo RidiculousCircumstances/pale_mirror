@@ -12,7 +12,7 @@ public record ActorMovementGrounded(ActorExecutionId execution, long goalRevisio
     public ActorMovementGrounded {
         Objects.requireNonNull(execution); Objects.requireNonNull(from); Objects.requireNonNull(landing);
         if (goalRevision < 1 || atTick < 0 || from.x() != landing.x() || from.z() != landing.z()
-                || from.y() <= landing.y() + 1L) throw new IllegalArgumentException("invalid vertical movement settlement");
+                || landing.y() != from.y() && from.y() <= landing.y() + 1L) throw new IllegalArgumentException("invalid vertical movement settlement");
     }
     @Override public String type() { return "frontier.actor_movement_grounded"; }
 }

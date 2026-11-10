@@ -18,11 +18,28 @@ public final class FrontierV3BodyContactRecoveryGameTests {
     @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft",
             template = "bastion/mobs/empty", timeoutTicks = 40)
     public static void fencedReconstructionSettlesOneKnownStepWithoutGrantingBirthFromAbsence(GameTestHelper helper) {
+        reconstruct(helper, false);
+    }
+
+    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft",
+            template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void fencedReconstructionRefinesPartialContactWithinSavedCellWithoutClimbingANewBlock(GameTestHelper helper) {
+        reconstruct(helper, true);
+    }
+
+    private static void reconstruct(GameTestHelper helper, boolean partial) {
         var level = helper.getLevel(); var actor = new SubjectId("resident:1-1");
         var state = FrontierV3AmbientActorGameTests.configurationAt(helper,
-                new WorldId("frontier:known-contact-reconstruction"), 91L, actor).initialState();
+                new WorldId(partial ? "frontier:partial-contact-reconstruction" : "frontier:known-contact-reconstruction"), 91L, actor).initialState();
         var standing = state.actorLocations().get(actor).body();
-        var pose = new BodyPosition(standing.x(), standing.y() + 1, standing.z());
+        var pose = new BodyPosition(standing.x(), standing.y() + (partial ? 0 : 1), standing.z());
+        if (partial) state = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved(
+                state.navigationGeometry().revision(), Map.of(new BlockPosition(pose.x(), pose.y(), pose.z()),
+                    io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.known(
+                        new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell(
+                            new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape(List.of(
+                                new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape.Box(0,0,0,1,.5,1))), true))))
+                .apply(state, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved.OWNER);
         state = state.withActorBody(actor, pose);
         var presence = state.actorExecutions().next(actor, ActorActivityKind.PRESENCE, actor);
         state = ActorExecutionComposition.LIFECYCLE.prepareVacant(state, presence).commit(state, FrontierWorldStateUpdate.begin());
@@ -39,7 +56,7 @@ public final class FrontierV3BodyContactRecoveryGameTests {
         state = ActorBodyAuthority.demand(ActorBodyAuthority.released(state, first), actor);
         var next = ActorBodyAuthority.current(state, actor);
         var binding = FrontierV3ActorOwnerBinding.body(declaration.liveBody(declaration.owner(), 0, next.physicalEpoch()));
-        var ground = standing.supportingSurface();
+        var ground = partial ? SurfaceAnchor.at(pose.x(), pose.y(), pose.z()) : standing.supportingSurface();
         FrontierV3AmbientActorGameTests.prepareFloor(level, new BlockPos(standing.x(), standing.y(), standing.z()));
         var scope = new FrontierV3NavigationScope.Restricted(LocalNavigationEnvelope.around(standing, pose));
         var request = new FrontierV3ActorBodyController.BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry.SCENE_BODY,
@@ -48,19 +65,25 @@ public final class FrontierV3BodyContactRecoveryGameTests {
         helper.assertValueEqual(FrontierV3ActorBodyController.admission(state, binding, ledger, false),
                 FrontierV3ActorBodyController.Admission.RECONSTRUCTION, "exact history is reconstruction, never first birth");
         helper.assertTrue(FrontierV3ActorBodyController.resumableAdmission(level, state, binding), "whole-set scene recovery can resume it");
-        var raised = new BlockPos(pose.x(), pose.y() - 1, pose.z());
+        var raised = new BlockPos(pose.x(), pose.y() - (partial ? 0 : 1), pose.z());
         level.setBlock(raised, net.minecraft.world.level.block.Blocks.BLUE_CONCRETE.defaultBlockState(), 3);
         helper.assertTrue(FrontierV3ActorBodyController.reconstructionContact(state, pose,
-                surface -> FrontierV3StandingPosition.hasExactStandingColumn(level, surface.support())).isEmpty(),
+                io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER,
+                surface -> FrontierV3StandingPosition.hasExactStandingColumn(level, surface.support())
+                        && (surface.y() != pose.y() || FrontierV3SemanticMovement.point(level, surface).y < pose.y() + 1.0D)).isEmpty(),
                 "a native supported pose must not settle into the solid block above an older surveyed floor");
-        level.setBlock(raised, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+        level.setBlock(raised, (partial ? net.minecraft.world.level.block.Blocks.OAK_SLAB
+                : net.minecraft.world.level.block.Blocks.AIR).defaultBlockState(), 3);
         helper.assertTrue(FrontierV3ActorBodyController.reconstructionContact(state, pose,
-                surface -> FrontierV3StandingPosition.hasExactStandingColumn(level, surface.support())).filter(ground::equals).isPresent(),
+                io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER,
+                surface -> FrontierV3StandingPosition.hasExactStandingColumn(level, surface.support())
+                        && (surface.y() != pose.y() || FrontierV3SemanticMovement.point(level, surface).y < pose.y() + 1.0D)).filter(ground::equals).isPresent(),
                 "known contact differs from the retained airborne pose");
         helper.assertValueEqual(FrontierV3BodyAdmissionGameTestFixture.body(level, state, request),
                 FrontierV3ActorBodyController.Result.APPLIED, "durable common admission uses the real supported column");
         var body = level.getEntity(declaration.entityId());
-        helper.assertTrue(body != null && body.blockPosition().equals(new BlockPos(standing.x(), standing.y(), standing.z())),
+        helper.assertTrue(body != null && body.blockPosition().equals(new BlockPos(standing.x(), standing.y(), standing.z()))
+                && Math.abs(body.getY() - (standing.y() + (partial ? .5 : 0))) < 1e-6,
                 "same UUID is physically supported without horizontal relocation");
         helper.assertValueEqual(state.actorLocations().get(actor).body(), pose, "placement cannot invent canonical goal arrival");
         helper.assertValueEqual(FrontierV3ActorBodyController.materialize(level, state, request),

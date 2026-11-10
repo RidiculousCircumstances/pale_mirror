@@ -25,6 +25,12 @@ public record FungibleContainerLayout(Map<Integer, Stack> slots) {
 
     /** Preserve unaffected positions; only changed quantities and genuinely new stock need allocation. */
     public Map<Integer, Stack> project(Map<String, Integer> quantities, int capacity, Set<Integer> unavailable) {
+        return project(quantities, capacity, unavailable, Set.of());
+    }
+
+    /** An in-flight reservation freezes allocation, not the existing retained stock at its slot. */
+    public Map<Integer, Stack> project(Map<String, Integer> quantities, int capacity, Set<Integer> unavailable,
+                                      Set<Integer> allocationHeld) {
         if (capacity < 1 || capacity > 54 || quantities.values().stream().anyMatch(quantity -> quantity < 1))
             throw new IllegalArgumentException("invalid current container projection input");
         var remaining = new TreeMap<>(quantities);
@@ -39,6 +45,7 @@ public record FungibleContainerLayout(Map<Integer, Stack> slots) {
         }
         // New arrivals can top up a compatible stack without moving any existing one.
         for (var entry : new ArrayList<>(result.entrySet())) {
+            if (allocationHeld.contains(entry.getKey())) continue;
             var prior = entry.getValue();
             int add = Math.min(64 - prior.quantity(), remaining.getOrDefault(prior.itemKind(), 0));
             if (add == 0) continue;
@@ -48,7 +55,7 @@ public record FungibleContainerLayout(Map<Integer, Stack> slots) {
         for (var entry : remaining.entrySet()) {
             int left = entry.getValue();
             for (int slot = 0; left > 0 && slot < capacity; slot++) {
-                if (unavailable.contains(slot) || result.containsKey(slot)) continue;
+                if (unavailable.contains(slot) || allocationHeld.contains(slot) || result.containsKey(slot)) continue;
                 int count = Math.min(64, left);
                 result.put(slot, new Stack(entry.getKey(), count)); left -= count;
             }

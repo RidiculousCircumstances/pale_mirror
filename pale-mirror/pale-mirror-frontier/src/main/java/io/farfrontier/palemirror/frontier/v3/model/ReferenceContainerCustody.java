@@ -312,7 +312,7 @@ public final class ReferenceContainerCustody {
                 .filter(candidate -> candidate.address() instanceof PhysicalStackAddress.ContainerSlot address
                         && address.slot().containerId().equals(containerId)).toList();
         var bound = bindings.stream().collect(java.util.stream.Collectors.groupingBy(PhysicalStackBinding::accountId));
-        var unavailable = new java.util.HashSet<>(reservedSlots);
+        var unavailable = new java.util.HashSet<Integer>();
         for (int slot = 0; slot < container.slotCount(); slot++)
             if (inventory.itemAt(containerId, slot).isPresent()) unavailable.add(slot);
         for (var account : FungibleResourceReadIndex.containerAccounts(inventory.fungibleResources(), containerId)) {
@@ -330,7 +330,7 @@ public final class ReferenceContainerCustody {
             Map<String, Integer> quantities = new LinkedHashMap<>();
             account.lotQuantities().forEach((id, quantity) -> quantities.merge(
                     inventory.fungibleResources().lots().get(id).itemKind(), quantity, Math::addExact));
-            container.fungibleLayout().project(quantities, container.slotCount(), excluded)
+            container.fungibleLayout().project(quantities, container.slotCount(), excluded, reservedSlots)
                     .forEach((slot, stack) -> slots.put(slot, new ProjectedFungibleSlot(stack.itemKind(), stack.quantity())));
         }
         return Map.copyOf(slots);

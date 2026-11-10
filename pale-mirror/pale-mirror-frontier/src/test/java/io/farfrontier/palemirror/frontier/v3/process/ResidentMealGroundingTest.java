@@ -4,11 +4,14 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
 import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResidentMealGroundingTest {
-    @Test void airborneColdMealLandsThenConsumesWithoutLosingItsPortionOrAuthority() {
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void unsupportedColdMealFindsContactThenConsumesWithoutLosingItsPortionOrAuthority(boolean partial) {
         var fixture = FrontierV3FixtureCatalog.configuration("resident-meal-after-cold-take",
                 new WorldId("frontier:meal-gravity"), 41L);
         var id = new SubjectId("resident:6-1");
@@ -16,7 +19,14 @@ class ResidentMealGroundingTest {
         var meal = state.humanPopulation().meals().get(id);
         long now = fixture.initialInstant().ticks() + 1;
         var floor = meal.clearingSurface();
-        state = state.withActorBody(id, new BodyPosition(floor.x(), floor.y() + 2, floor.z()));
+        if (partial) {
+            floor = SurfaceAnchor.at(floor.x(), floor.y() + 1, floor.z());
+            var cell = new NavigationCell(new NavigationShape(java.util.List.of(
+                    new NavigationShape.Box(0, 0, 0, 1, .625, 1))), true);
+            state = new NavigationGeometryObserved(state.navigationGeometry().revision(), java.util.Map.of(
+                    floor.support(), NavigationObservation.known(cell))).apply(state, NavigationGeometryObserved.OWNER);
+            state = state.withActorBody(id, new BodyPosition(floor.x(), floor.y(), floor.z()));
+        } else state = state.withActorBody(id, new BodyPosition(floor.x(), floor.y() + 2, floor.z()));
         var events = ResidentMealProcess.planProgress(state, ResidentMealProcess.progress(meal, now));
         var event = assertInstanceOf(ResidentMealGrounded.class, events.getFirst().payload());
         assertEquals(floor, event.landing());
@@ -24,13 +34,14 @@ class ResidentMealGroundingTest {
         assertEquals(event, codecs.decode(event.type(), codecs.encode(event)));
         DiagnosticProducerContract.requireAdmitted(event);
         var prior = state;
+        var landing = floor;
         var hot = ModeledActorBodyFacts.present(prior, id);
         assertTrue(ResidentMealGrounding.plan(hot, meal, event.atTick()).isEmpty(),
                 "a physical custodian retains gravity; COLD cannot move its body");
         assertThrows(IllegalArgumentException.class, () -> ResidentMealGrounding.reduce(hot, id, event));
         assertThrows(IllegalArgumentException.class, () -> ResidentMealGrounding.reduce(prior, id,
                 new ResidentMealGrounded(event.execution(), event.atTick(), event.from(),
-                        SurfaceAnchor.at(floor.x(), floor.y() - 1, floor.z()))));
+                        SurfaceAnchor.at(landing.x(), landing.y() - 1, landing.z()))));
         state = FrontierWorldRuntimeDefinition.reduce(state, new FrontierEvent(FrontierEvent.SCHEMA_VERSION,
                 new EventId("event:meal-grounded"), new TransactionId("transaction:meal-grounded"),
                 state.bootstrap().worldId(), new Revision(1), new SimInstant(event.atTick()), id,

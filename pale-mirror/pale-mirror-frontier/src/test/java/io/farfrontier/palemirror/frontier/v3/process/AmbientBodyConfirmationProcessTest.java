@@ -32,6 +32,25 @@ class AmbientBodyConfirmationProcessTest {
         assertEquals(origin,blocked.actorLocations().get(actor).supportingSurface(),"planning never teleports or checkpoints an indexed body");
     }
 
+    @Test void unavailableLocalDepartureRetainsOnlyTheExactPoseWithoutGrantingAPlacementRoute() {
+        var initial = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:unsupported-birth"), 139));
+        var actor = initial.bootstrap().settlements().getFirst().residents().getFirst().id();
+        var body = initial.actorLocations().get(actor).body();
+        var pose = new BodyPosition(body.x(), body.y() + 3, body.z());
+        initial = initial.withActorBody(actor, pose);
+        var lease = AmbientActorProcess.nextLease(initial, actor, new SimInstant(1));
+        var state = AmbientLeaseStateProcess.prepare(initial, lease);
+        assertTrue(ServiceBoundaryComposition.turnoverPoint(state, pose.supportingSurface()).isEmpty());
+        assertThrows(io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable.class,
+                () -> PedestrianLocalDeparture.departure(state, pose.supportingSurface()).forActor(state, actor)
+                        .localPlacement(pose.supportingSurface()));
+        assertEquals(List.of(pose.supportingSurface()), AmbientPlacementPolicy.candidates(state, lease));
+        assertTrue(AmbientPlacementPolicy.selectedRoute(state, lease, pose.supportingSurface()).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> AmbientPlacementPolicy.requireSelected(state, lease,
+                body.supportingSurface(), java.util.Optional.empty()));
+        assertEquals(pose, state.actorLocations().get(actor).body());
+    }
+
     @Test void admissionAndRestartResolvePurposeFromTheRetainedActivityNotHistoricalLease() {
         Fixture f = fixture();
         var lease = f.state().ambientLeases().get(f.medic());

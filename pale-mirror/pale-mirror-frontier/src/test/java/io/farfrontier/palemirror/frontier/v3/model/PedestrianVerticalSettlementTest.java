@@ -17,6 +17,10 @@ class PedestrianVerticalSettlementTest {
                 return upperFloor ? List.of(supportAt(x,z), SurfaceAnchor.at(x,64,z)) : List.of(supportAt(x,z));
             }
             @Override public boolean blocked(SurfaceAnchor surface) { return false; }
+            @Override public boolean clearStation(SurfaceAnchor surface) {
+                return knowsSupport(surface) && !NavigationBodyGeometry.contacts(collisions().orElseThrow(),
+                        surface, UnitNavigationProfile.VILLAGER, .5, .5).isEmpty();
+            }
             @Override public Optional<NavigationCollisionView> collisions() {
                 return Optional.of(position -> edits.getOrDefault(position,
                         Optional.of(position.y() == 63 ? NavigationCell.SOLID : NavigationCell.AIR)));
@@ -36,5 +40,27 @@ class PedestrianVerticalSettlementTest {
             assertTrue(PedestrianVerticalSettlement.confirmed(airborne,
                     geometry(Map.of(new BlockPosition(0,64,0),cell),false), UnitNavigationProfile.VILLAGER).isEmpty());
         }
+    }
+    @Test void refinesPartialContactInsideTheRetainedSpatialCellWithoutCrossingItsCeiling() {
+        var pose = floor.standingBody();
+        var partial = new NavigationCell(new NavigationShape(List.of(new NavigationShape.Box(0,0,0,1,.625,1))), true);
+        var support = SurfaceAnchor.at(pose.x(), pose.y(), pose.z());
+        var view = geometry(Map.of(support.support(), Optional.of(partial)), true);
+        assertFalse(view.clearStation(floor), "the old integer feet point intersects the partial block");
+        assertEquals(Optional.of(support), PedestrianVerticalSettlement.confirmed(pose, view, UnitNavigationProfile.VILLAGER));
+        for (var replacement : List.of(Optional.<NavigationCell>empty(), Optional.of(NavigationCell.SOLID),
+                Optional.of(new NavigationCell(partial.shape(), false)))) {
+            assertTrue(PedestrianVerticalSettlement.confirmed(pose,
+                    geometry(Map.of(support.support(), replacement), true), UnitNavigationProfile.VILLAGER).isEmpty(),
+                    "unknown, full-height or wet cells cannot acquire an upward placement");
+        }
+        assertTrue(PedestrianVerticalSettlement.confirmed(pose, geometry(Map.of(support.support(), Optional.of(partial),
+                new BlockPosition(pose.x(),pose.y()+1,pose.z()), Optional.of(NavigationCell.SOLID)), true), UnitNavigationProfile.VILLAGER).isEmpty());
+        var noStep = new UnitNavigationProfile(600_000,1_950_000,0,1,UnitNavigationProfile.VILLAGER.capabilities());
+        assertTrue(PedestrianVerticalSettlement.confirmed(pose,view,noStep).isEmpty());
+        var broad = new UnitNavigationProfile(1_300_000,1_950_000,1,1,UnitNavigationProfile.VILLAGER.capabilities());
+        var narrow = geometry(Map.of(support.support(), Optional.of(partial),
+                new BlockPosition(1,pose.y(),0), Optional.of(NavigationCell.SOLID)), true);
+        assertTrue(PedestrianVerticalSettlement.confirmed(pose,narrow,broad).isEmpty(), "the actual declared footprint still needs clearance");
     }
 }

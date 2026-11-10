@@ -141,8 +141,14 @@ public final class AmbientPlacementPolicy {
         if (ServiceBoundaryComposition.turnoverPoint(state,lease.handoffBody().supportingSurface()).isPresent())
             return serviceZone(state,lease);
         var result = new ArrayList<>(exact(state, lease));
-        result.addAll(localPlacementKnowledge(state, lease).localPlacement(lease.handoffBody().supportingSurface()).stream()
-                .filter(surface -> !result.contains(surface)).toList());
+        try {
+            result.addAll(localPlacementKnowledge(state, lease).localPlacement(lease.handoffBody().supportingSurface()).stream()
+                    .filter(surface -> !result.contains(surface)).toList());
+        } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+            // Optional neighbours cannot erase the retained spatial cell.
+            // The body owner still proves its actual contact and clearance;
+            // this preserves no alternative route or work-arrival permission.
+        }
         for (var surface : serviceZone(state, lease)) if (!result.contains(surface)) result.add(surface);
         return List.copyOf(result);
     }

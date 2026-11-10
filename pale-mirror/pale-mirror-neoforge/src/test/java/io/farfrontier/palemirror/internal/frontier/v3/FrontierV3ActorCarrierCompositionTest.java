@@ -36,6 +36,7 @@ class FrontierV3ActorCarrierCompositionTest {
         };
         assertEquals(java.util.Optional.of(ground), FrontierV3ActorBodyController.reconstructionContact(pose, geometry));
         assertTrue(FrontierV3ActorBodyController.reconstructionContact(pose, geometry,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER,
                 surface -> surface.equals(pose.supportingSurface())).isEmpty(),
                 "a physically standing original pose cannot settle through its support toward older surveyed ground");
         assertEquals(java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor.at(0, 58, 0)),

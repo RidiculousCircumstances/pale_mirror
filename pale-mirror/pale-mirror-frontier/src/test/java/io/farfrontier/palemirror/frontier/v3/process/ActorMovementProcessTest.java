@@ -9,6 +9,9 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
 import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
 
 import java.util.List;
 import java.util.Map;
@@ -17,16 +20,30 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ActorMovementProcessTest {
-    @Test void airborneDepartureSettlesBeforeRoutingAndPreservesTheExactOrderAcrossRecovery() {
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void unsupportedDepartureFindsContactBeforeRoutingAndPreservesTheExactOrderAcrossRecovery(boolean partial) {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:airborne-movement"), 421L));
         var home = state.bootstrap().settlements().getFirst(); var actor = home.residents().getFirst().id();
         var point = ServiceBoundaryComposition.geometry(state, ServiceBoundaryComposition.declaration(state,
                 FrontierWorldState.depotId(home.id())).identity());
-        state = state.withActorBody(actor, point.waitingSurfaces().getFirst().standingBody());
-        var movement = ResidentServiceTurnover.select(state, actor, 1L).orElseThrow();
+        state = state.withActorBody(actor, point.station().standingBody());
+        var floor = point.station();
+        // This fixture starts with an already admitted order; optional idle-work
+        // policy selection is independent of contact recovery.
+        var movement = new ActorMovement(new MovementOrder(actor, actor, 0L, 2L, List.of(floor),
+                TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION), 1L,
+                new ActorMovementContext.ServiceExit(ServiceBoundaryComposition.declaration(state,
+                        FrontierWorldState.depotId(home.id())).identity()),
+                state.actorExecutions().next(actor, ActorActivityKind.SERVICE_EXIT, actor));
         state = retainMovement(state, movement);
-        var floor = DeclaredRouteFixtures.openStreet(state, home);
-        state = state.withActorBody(actor, floor.standingBody().offset(0,1,0));
+        if (partial) {
+            floor = SurfaceAnchor.at(floor.x(), floor.y() + 1, floor.z());
+            state = new NavigationGeometryObserved(state.navigationGeometry().revision(), Map.of(floor.support(),
+                    NavigationObservation.known(new NavigationCell(new NavigationShape(List.of(
+                        new NavigationShape.Box(0,0,0,1,.625,1))), true))))
+                    .apply(state, NavigationGeometryObserved.OWNER);
+            state = state.withActorBody(actor, new BodyPosition(floor.x(), floor.y(), floor.z()));
+        } else state = state.withActorBody(actor, floor.standingBody().offset(0,1,0));
         var codec = new FrontierWorldStateCodec(); state = codec.decode(codec.encode(state));
         var action = ActorMovementProcess.progress(movement, 2);
         var preparation = FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner()

@@ -34,6 +34,15 @@ final class FrontierV3GenerationArtifactBaseline {
     }
 
     private static boolean neutral(String name) {
+        // Only pending runtime reservations use the held-allocation branch;
+        // genesis has no slot claims and retains the identical ordinary projection.
+        if (List.of("FungibleContainerLayout.class", "ReferenceContainerCustody.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/" + owner))) return true;
+        // Runtime contact refinement/placement only. These exact owners have no
+        // genesis, survey, recipe or initial bootstrap consumer.
+        if (List.of("AmbientPlacementPolicy.class", "ResidentMealGrounded.class",
+                "navigation/PedestrianVerticalSettlement.class", "navigation/ActorMovementGrounded.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/" + owner))) return true;
         // Live native final-leg centering consumes the retained body profile;
         // neither owner is called by genesis, terrain survey or recipes.
         if (List.of("FrontierV3NativeStationAlignment.class", "FrontierV3MinecraftGoalNavigation.class")

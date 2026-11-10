@@ -8,6 +8,19 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void permitsOnlyExactReviewedSavedContactOwners() throws Exception {
+        for (var owner : List.of("FungibleContainerLayout.class", "ReferenceContainerCustody.class",
+                "AmbientPlacementPolicy.class", "ResidentMealGrounded.class",
+                "navigation/PedestrianVerticalSettlement.class", "navigation/ActorMovementGrounded.class")) {
+            var entry = "io/farfrontier/palemirror/frontier/v3/model/" + owner;
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("contact-after.jar", Map.of(entry, "fixed")), jar("contact-before.jar", Map.of(entry, "old")).toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("contact-foreign.jar", Map.of(entry.replace(".class", "$Generator.class"), "foreign")),
+                    jar("contact-empty.jar", Map.of()).toString()));
+        }
+    }
+
     @Test void permitsOnlyExactReviewedNativeEndpointOwners() throws Exception {
         for (var owner : List.of("FrontierV3NativeStationAlignment", "FrontierV3MinecraftGoalNavigation")) {
             var entry = ROOT + owner + ".class";

@@ -772,9 +772,11 @@ final class FrontierV3ActorBodyController {
         if (admission == Admission.RECONSTRUCTION && request.retainedSpatialPose().isPresent()) {
             var pose = request.retainedSpatialPose().orElseThrow();
             if (!state.actorLocations().get(declaration.actorId()).body().equals(pose)) return Result.CONFLICT;
-            var contact = reconstructionContact(state, pose, surface -> {
+            var contact = reconstructionContact(state, pose, navigationProfile, surface -> {
                 var support = new BlockPos(surface.x(), surface.y(), surface.z());
-                return support.above().equals(request.standing().apply(level, support));
+                return support.above().equals(request.standing().apply(level, support))
+                        && (surface.y() != pose.y() || FrontierV3SemanticMovement.point(level, surface).y >= pose.y()
+                            && FrontierV3SemanticMovement.point(level, surface).y < pose.y() + 1.0D);
             });
             if (contact.isPresent() && surfaces.getFirst().equals(pose.supportingSurface())) {
                 var grounded = contact.orElseThrow();
@@ -835,18 +837,20 @@ final class FrontierV3ActorBodyController {
     /** Known same-column contact only; never relocate a live actor or manufacture missing-body authority. */
     static java.util.Optional<SurfaceAnchor> reconstructionContact(FrontierWorldState state,
             io.farfrontier.palemirror.frontier.v3.model.BodyPosition pose,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile,
             java.util.function.Predicate<SurfaceAnchor> currentStandingColumn) {
         return reconstructionContact(pose,
-                io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianRouteKnowledge.forFrontier(state).geometry(), currentStandingColumn);
+                io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianRouteKnowledge.forFrontier(state).forProfile(profile).geometry(), profile, currentStandingColumn);
     }
     static java.util.Optional<SurfaceAnchor> reconstructionContact(
             io.farfrontier.palemirror.frontier.v3.model.BodyPosition pose,
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry geometry) {
-        return reconstructionContact(pose, geometry, surface -> false);
+        return reconstructionContact(pose, geometry, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER, surface -> false);
     }
     static java.util.Optional<SurfaceAnchor> reconstructionContact(
             io.farfrontier.palemirror.frontier.v3.model.BodyPosition pose,
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry geometry,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile,
             java.util.function.Predicate<SurfaceAnchor> currentStandingColumn) {
         // A positive native contact outranks an older surveyed floor below it.
         // Otherwise reconstruction can try to settle through a still-present
@@ -855,7 +859,7 @@ final class FrontierV3ActorBodyController {
         // The same candidate policy as COLD; actual native placement still proves
         // collision/clearance before creating the reconstructed body.
         return io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianVerticalSettlement.candidate(
-                pose, geometry, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER.dropBlocks());
+                pose, geometry, profile).filter(surface -> surface.y() != pose.y() || currentStandingColumn.test(surface));
     }
 
     /** Whole-set recovery preflight uses the same common admission and exact pending ticket. */
