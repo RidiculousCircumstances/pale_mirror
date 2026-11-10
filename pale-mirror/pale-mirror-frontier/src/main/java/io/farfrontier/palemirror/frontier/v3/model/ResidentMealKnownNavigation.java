@@ -15,8 +15,7 @@ public final class ResidentMealKnownNavigation {
     public static KnownPedestrianRouteKnowledge departureKnowledge(FrontierWorldState state, ResidentMeal meal, SurfaceAnchor start) {
         var passages = new ArrayList<>(ResidentDiningPlaces.passages(state, meal.settlementId(), meal.destination()));
         if (!meal.portable()) passages.addAll(ShipmentEndpointComposition.passages(state, ResourceStorageAccess.at(state, meal.depotId()).endpoint()));
-        return PedestrianLocalDeparture.departure(state, start, passages)
-                .forActor(state, meal.residentId());
+        return PedestrianLocalDeparture.forResident(state, meal.residentId(), start, passages);
     }
     /** Access policy names destinations independently of the availability of a COLD route hint. */
     public static List<SurfaceAnchor> approachStations(FrontierWorldState state, ResidentMeal meal, SurfaceAnchor start,
@@ -121,7 +120,7 @@ public final class ResidentMealKnownNavigation {
         // departure/outdoor/entry legs can livelock when many consumers evict
         // each other's successful prefix while waiting for the next leg.
         var routeKnowledge = directService ? departureKnowledge(state, meal, start)
-                : PedestrianLocalDeparture.departure(state, start).forActor(state, meal.residentId());
+                : PedestrianLocalDeparture.forResident(state, meal.residentId(), start, List.of());
         if (!directService && PedestrianLocalDeparture.publicPosition(state, start)
                 && !port.accessBoundary().occupied(start.standingBody()))
             routeKnowledge = routeKnowledge.withTaskExclusions(port.accessBoundary().occupiedSurfaces());

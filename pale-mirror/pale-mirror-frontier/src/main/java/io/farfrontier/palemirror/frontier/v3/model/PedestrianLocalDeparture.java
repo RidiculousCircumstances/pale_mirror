@@ -1,5 +1,9 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingDefinition;
+import io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Geometry for leaving an occupied declared port, independent of profession, task and home. */
@@ -15,8 +19,40 @@ public final class PedestrianLocalDeparture {
     /** Planning and receipt validation share actual exit and declared continuation permissions. */
     public static KnownPedestrianRouteKnowledge departure(FrontierWorldState state, SurfaceAnchor start,
             List<KnownPedestrianRouteKnowledge.SettlementPassage> continuation) {
-        var passages = new java.util.ArrayList<>(exits(state, start));
+        var passages = new ArrayList<>(exits(state, start));
         passages.addAll(continuation);
+        return journey(state, passages);
+    }
+
+    /** An actual body can leave an authored interior floor even when it did
+     * not stop at a declared station. Hypothetical origins gain no such access. */
+    public static KnownPedestrianRouteKnowledge forResident(FrontierWorldState state, SubjectId resident,
+            SurfaceAnchor start, List<KnownPedestrianRouteKnowledge.SettlementPassage> continuation) {
+        var passages = new ArrayList<>(exits(state, start));
+        var body = state.actorLocations().get(resident);
+        var profile = state.humanPopulation().resident(resident);
+        if (body != null && profile != null && body.condition().status() == ActorLifeStatus.ALIVE
+                && body.supportingSurface().equals(start)
+                && FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(start.support())) {
+            // Outside routes take only the indexed membership check. For an
+            // actual interior floor inspect this resident's bounded home plots.
+            var home = FrontierWorldStateSupport.settlement(state.bootstrap(), profile.settlementId());
+            for (var facility : home.structures()) {
+                var definition = facility.definition();
+                if (definition.representation() != BuildingDefinition.Representation.AUTHORED
+                        || !definition.fabric().contains(facility.placement().local(start.support().offset(0, 1, 0)))
+                        || !BuildingSpatialPlan.of(facility).authoredFloors().contains(start)
+                        || FrontierTraversalPlan.facilityPorts(facility).isEmpty()) continue;
+                passages.add(new KnownPedestrianRouteKnowledge.SettlementPassage(home.id(),
+                        new KnownPedestrianRouteKnowledge.Passage(facility, KnownPedestrianRouteKnowledge.Passage.Reach.STATIONS)));
+            }
+        }
+        passages.addAll(continuation);
+        return journey(state, passages).forActor(state, resident);
+    }
+
+    private static KnownPedestrianRouteKnowledge journey(FrontierWorldState state,
+            List<KnownPedestrianRouteKnowledge.SettlementPassage> passages) {
         var declarations = passages.stream().distinct().toList();
         return declarations.isEmpty() ? KnownPedestrianRouteKnowledge.forFrontier(state)
                 : KnownPedestrianRouteKnowledge.forJourney(state, declarations);

@@ -62,6 +62,27 @@ class KnownPedestrianRouteKnowledgeTest {
         assertTrue(PedestrianLocalDeparture.exits(initial, start).isEmpty(), "no container declaration, no additional exit");
     }
 
+    @Test void occupiedWorkshopFloorAllowsItsOwnExitWhileAForgedOriginDoesNot() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:occupied-workshop-exit"), 139L,
+                FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));
+        var home = state.bootstrap().settlements().get(1);
+        var actor = home.residents().getFirst().id();
+        var shop = home.structures().stream().filter(s -> s.kind() == StructureKind.TEXTILE_WORKSHOP).findFirst().orElseThrow();
+        var floor = shop.placement().support(new BlockPosition(7, 2, 11));
+        assertTrue(PedestrianLocalDeparture.exits(state, floor).isEmpty(), "the retained floor is not a port contact");
+        var exterior = FrontierTraversalPlan.facilityPort(shop).orElseThrow().exteriorApproach().getFirst();
+        var inside = state.withActorBody(actor, floor.standingBody());
+        var route = PedestrianLocalDeparture.forResident(inside, actor, floor, List.of()).plannedBetween(floor, exterior);
+        assertTrue(route.size() > 1);
+        PedestrianLocalDeparture.forResident(inside, actor, floor, List.of()).requireRoute(route);
+        assertThrows(IllegalArgumentException.class, () ->
+                PedestrianLocalDeparture.forResident(state, actor, floor, List.of()).requireRoute(route));
+        var damaged = inside.recordPhysicalDelta(new PhysicalDelta(floor.support(), PhysicalDeltaKind.UNKNOWN_SCAR,
+                Optional.empty(), Optional.empty(), "test:lost-workshop-floor"));
+        assertThrows(IllegalArgumentException.class, () ->
+                PedestrianLocalDeparture.forResident(damaged, actor, floor, List.of()).requireRoute(route));
+    }
+
     @Test void indexedDepartureKeepsEveryDeclaredExitAndInvalidatesWhenTheBuildingPlanChanges() {
         for (long seed : new long[] {139L, 91L, 139L}) {
             var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:departure-index"), seed,
