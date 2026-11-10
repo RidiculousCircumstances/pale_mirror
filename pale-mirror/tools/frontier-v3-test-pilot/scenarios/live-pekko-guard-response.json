@@ -31,7 +31,7 @@
           }
         },
         {
-          "view": "settlement",
+          "view": "settlement_security",
           "id": "settlement:2",
           "expect": {
             "status": "ok",
@@ -143,7 +143,7 @@
     },
     {
       "type": "wait_until_diagnostic",
-      "view": "settlement",
+      "view": "settlement_security",
       "id": "settlement:2",
       "expect": {
         "status": "ok",
@@ -164,7 +164,7 @@
   "assertions": [
     {
       "after": 7,
-      "view": "settlement",
+      "view": "settlement_security",
       "id": "settlement:2",
       "expect": {
         "status": "ok",

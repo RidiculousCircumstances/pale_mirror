@@ -126,6 +126,7 @@ final class FrontierV3GenerationArtifactBaseline {
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         if (List.of(
                 "FrontierV3PekkoRuntime.class",
+                "FrontierV3RangedDiagnostic.class",
                 "FrontierV3PekkoRuntime$Address.class",
                 "FrontierV3PekkoRuntime$Auxiliary.class",
                 "FrontierV3PekkoRuntime$Critical.class",

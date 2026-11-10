@@ -29,6 +29,8 @@ final class FrontierV3RangedDiagnostic {
         var guards=GuardEquipment.in(state,home);
         return base("settlement_security",id,checkpoint)+",\"status\":\"ok\",\"guardsAssigned\":"+guards.size()
                 +",\"guardsReady\":"+guards.stream().filter(g->state.actorLocations().get(g.execution().actorId()).condition().status()==ActorLifeStatus.ALIVE && GuardEquipment.held(state,g)).count()+settlement(state,home)
+                +",\"security\":{\"contactCount\":"+state.security().contactsIn(home).size()
+                +",\"respondingGuards\":"+state.security().responses().values().stream().filter(response->response.contact().home().equals(home)).count()+"}"
                 +",\"guards\":"+guards.stream().map(g->"{\"actor\":\""+quote(g.execution().actorId().value())+"\",\"name\":\""+quote(state.humanPopulation().resident(g.execution().actorId()).name())
                     +"\",\"method\":\""+g.method()+"\",\"phase\":\""+g.phase()+"\",\"arrows\":"+Ammunition.available(state,g.execution().actorId(),home,"minecraft:arrow")+"}")
                     .collect(java.util.stream.Collectors.joining(",","[","]"))+"}";
