@@ -107,6 +107,8 @@ final class FrontierV3GenerationArtifactBaseline {
         // Scheduler wake addresses and derived egress only; no genesis caller.
         if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ServiceBoundaryComposition.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceTargets.class")
+                // Reviewed javap-identical value companion; only source-line metadata moved.
+                || name.equals("io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceTargets$Selection.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/model/ResidentMealKnownNavigation.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcess.class")) return true;
         // Post-genesis pedestrian clearance and its exact current-command dependencies.

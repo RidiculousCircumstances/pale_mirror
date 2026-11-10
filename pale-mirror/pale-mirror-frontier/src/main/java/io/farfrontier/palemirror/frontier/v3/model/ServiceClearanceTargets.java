@@ -9,6 +9,7 @@ import java.util.Set;
 
 /** Geometry-owned selection of a reachable free target outside a declared service passage. */
 public final class ServiceClearanceTargets {
+    private static final ImmutableResultView<ServiceAccessBoundary, Set<SurfaceAnchor>> EGRESSES = new ImmutableResultView<>(64);
     private ServiceClearanceTargets() { }
 
     public record Selection(SurfaceAnchor surface,
@@ -48,6 +49,13 @@ public final class ServiceClearanceTargets {
 
     /** Immediate escape capacity is passage space, never a waiting/parking reservation. */
     public static Set<SurfaceAnchor> egressRegion(ServiceAccessBoundary boundary,
+            KnownPedestrianRouteKnowledge knowledge) {
+        // Only immutable supported contacts. Current actors/claims are excluded
+        // by exits on every call, and native movement still checks actual access.
+        return EGRESSES.get(List.of(knowledge), boundary, () -> calculateEgressRegion(boundary, knowledge));
+    }
+
+    private static Set<SurfaceAnchor> calculateEgressRegion(ServiceAccessBoundary boundary,
             KnownPedestrianRouteKnowledge knowledge) {
         java.util.Set<SurfaceAnchor> candidates = new java.util.HashSet<>();
         for (SurfaceAnchor occupied : boundary.occupiedSurfaces()) {

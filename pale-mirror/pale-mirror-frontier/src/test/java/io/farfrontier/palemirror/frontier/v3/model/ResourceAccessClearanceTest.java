@@ -53,6 +53,15 @@ class ResourceAccessClearanceTest {
                     "unbound terrain reproduces the lost partial-shape exit");
             assertTrue(KnownServiceExitNavigation.supportedExitStations(current, home.id(), id, actor, start).contains(exit),
                     "HOT target selection must retain a supported resident-sized exit");
+            var profiled = ServiceBoundaryComposition.knowledge(current, point.identity()).forActor(current, actor);
+            var region = ServiceClearanceTargets.egressRegion(point.boundary(), profiled);
+            assertTrue(region.contains(exit));
+            assertSame(region, ServiceClearanceTargets.egressRegion(new ServiceAccessBoundary(point.boundary().occupiedSurfaces()), profiled),
+                    "unchanged native exit polls reuse only immutable geometry facts");
+            assertFalse(ServiceClearanceTargets.exits(point.boundary(), start, profiled, Set.of(exit)).contains(exit),
+                    "fresh claims are applied after deriving the region");
+            assertFalse(ServiceClearanceTargets.egressRegion(new ServiceAccessBoundary(Set.of(exit)), profiled).contains(exit),
+                    "a different service boundary cannot borrow the old exit region");
             assertTrue(KnownServiceExitNavigation.exitStations(current, home.id(), id, actor, start).contains(exit),
                     "COLD selection uses the same body envelope");
             var blocked = current.recordPhysicalDelta(new PhysicalDelta(exit.support().offset(0, 1, 0),

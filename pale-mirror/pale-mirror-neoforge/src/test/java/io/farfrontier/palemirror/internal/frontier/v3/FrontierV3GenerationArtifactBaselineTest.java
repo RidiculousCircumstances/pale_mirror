@@ -199,6 +199,7 @@ class FrontierV3GenerationArtifactBaselineTest {
                 ROOT + "FrontierV3RouteNavigationGameTests.class",
                 "io/farfrontier/palemirror/frontier/v3/model/ServiceBoundaryComposition.class",
                 "io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceTargets.class",
+                "io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceTargets$Selection.class",
                 "io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcess.class")) {
             var before = jar("waiting-before.jar", Map.of(entry, "old"));
             assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
@@ -208,6 +209,7 @@ class FrontierV3GenerationArtifactBaselineTest {
                 ROOT + "FrontierV3StandingPosition$Generator.class", ROOT + "FrontierV3StandingPositionGenerator.class",
                 ROOT + "FrontierV3ServiceApproachNavigation$Generator.class",
                 "io/farfrontier/palemirror/frontier/v3/model/ServiceBoundaryComposition$Generator.class",
+                "io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceTargets$Generator.class",
                 "io/farfrontier/palemirror/frontier/v3/model/KnownPedestrianRouteKnowledge$Generator.class",
                 "io/farfrontier/palemirror/frontier/v3/worldgen/NativeSettlementBootstrap.class"))
             assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
