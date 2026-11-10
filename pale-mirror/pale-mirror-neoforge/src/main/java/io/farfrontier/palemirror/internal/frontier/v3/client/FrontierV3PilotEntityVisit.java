@@ -64,7 +64,14 @@ final class FrontierV3PilotEntityVisit {
         for(int direction=0;direction<8;direction++)for(int dy:new int[]{0,-1,1}){
             double dx=Math.cos(direction*Math.PI/4)*distance,dz=Math.sin(direction*Math.PI/4)*distance;
             var point=target.position().add(dx,dy,dz);var box=minecraft.player.getBoundingBox().move(point.subtract(minecraft.player.position()));
-            if(minecraft.level.noCollision(minecraft.player,box) && !minecraft.level.noCollision(minecraft.player,box.move(0,-0.1,0)))return new double[]{dx,dy,dz};
+            if(!FrontierV3ClientChunkReadiness.received(minecraft.level,net.minecraft.core.BlockPos.containing(point))
+                    || !minecraft.level.noCollision(minecraft.player,box) || minecraft.level.noCollision(minecraft.player,box.move(0,-0.1,0)))continue;
+            // A supported contact behind a wall can never satisfy arrived's LOS.
+            // Match vanilla's eye-to-eye ray from the proposed player position.
+            var eye=point.add(0,minecraft.player.getEyeHeight(),0);
+            var sight=minecraft.level.clip(new net.minecraft.world.level.ClipContext(eye,target.getEyePosition(),
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,minecraft.player));
+            if(sight.getType()==net.minecraft.world.phys.HitResult.Type.MISS)return new double[]{dx,dy,dz};
         }
         return null;
     }

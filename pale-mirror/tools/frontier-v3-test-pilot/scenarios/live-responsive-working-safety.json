@@ -7,7 +7,7 @@
     "viewDistance": 6
   },
   "pilot": {
-    "username": "pmreactsafe5"
+    "username": "pmreactsafe6"
   },
   "setup": [
     {
@@ -78,7 +78,7 @@
       "workerId": "resident:2-1",
       "maxDistance": 128,
       "timeoutMs": 40000,
-      "standOff": 1.25
+      "standOff": 1.0
     },
     {
       "type": "assert_fixture",

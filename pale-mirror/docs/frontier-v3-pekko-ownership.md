@@ -809,3 +809,25 @@ A separate contact-guard scenario observes real retaliation and terminal securit
 release without assuming an indoor player can walk a16blockcircle. The moving
 scenario keeps its original trajectory requirement; neither substitutes for the
 other's evidence.
+
+
+12b verification:56focused unit,29body-lifetime and11native physics scenarios
+passed; exact7160mainclassbytes matched tested outputs. Deployed normally on
+same saved world. Contact run247479ac COMPLETE/no loss passed with damage from
+resident2-16: first tactical response172ms, first retaliation3287ms (approach and
+native preparation included), terminal security0/0. Melee service p95103ms,
+max336ms; grounded pose converges to the current support (last offset0.223blocks).
+The subsequent working-safety run6cf58ada failed BEFOREHIT in setup. Actual
+resident2-1 admitted PREPARED→HOT during the visit; rendezvous kept teleporting
+only the creative test player to its first supported offset behind a wall.
+The setup checked LOS for success but not for candidate selection, so it could
+never try another visible offset. Candidate selection now checks received chunk,
+support/collision and vanilla-equivalent eye ray before the ordinary player-only
+teleport. NPC pose/state, proximity/LOS success, actual native harm,80tickescape
+and terminal safety retirement assertions are unchanged. Fresh runtime evidence
+is required; the pre-hit setup failure is not a worker-response acceptance.
+
+The extraction rendezvous uses a one-block player offset, matching adjacent
+standing-cell centres in the narrow room. The unchanged success condition still
+requires a received physical subject, supported player and real line of sight;
+actual survival damage and escape/retirement remain mandatory.
