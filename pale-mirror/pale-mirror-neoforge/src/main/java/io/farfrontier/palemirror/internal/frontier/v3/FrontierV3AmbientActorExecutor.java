@@ -316,6 +316,13 @@ final class FrontierV3AmbientActorExecutor {
             if (lease.status() == AmbientLeaseStatus.HOT && body instanceof Mob mob && owned(body, actorId, location.kind())) {
                 FrontierV3AmbientActorCaches.rememberObserved(runtime, actorId, mob, FrontierV3AmbientPendingAdmissions.MAX_ENTRIES);
                 if (FrontierV3AmbientHotAdmission.establishPresence(level,runtime,state,mob,lease)) return;
+                // A retained task checkpoint is not the live body's current pose.
+                // Knockback and ordinary HOT motion must reach the common owner
+                // before planning/actuation; this grants no semantic arrival.
+                if (!FrontierV3ActorBodyController.inspectCurrent(level, runtime, mob)) continue;
+                state = runtime.decodedState().orElseThrow();
+                lease = state.ambientLeases().get(actorId);
+                if (lease == null || lease.status() != AmbientLeaseStatus.HOT) continue;
                 FrontierV3ScenePresentation.applyAmbientActorPresentation(mob, state, actorId, bioform(state, actorId));
                 if (pursueLocalGoal(level, runtime, state, actorId, mob, lease)) return;
                 if (observeDirectedArrival(level, runtime, state, actorId, mob, lease)) admitted++;

@@ -788,3 +788,24 @@ oversized routes, forbidden intermediate supports, pending and refused owner
 proofs, restoration of the unpublished prototype, and successful retry after a
 wall is removed. All75 local-navigation GameTests passed. Fresh deployed latency
 and moving-guard/working escape evidence still must be obtained for this change.
+
+
+The deployed c486 moving-guard run8c9b223e failed the player circuit (actual2.52
+of16requiredblocks inside a furnished building); it also retained no retaliation.
+First tactical response404ms; ambient p95duration14.22ms/max98.16ms, so the old
+repeated placement search was removed but this flow is not accepted. Capture
+9dd40af6 shows native guard moved from canonical3481/66/2797 to physical
+3479/67/2800 after a real hit; subsequent NO_POSITION planning retained the old
+canonical cell. ActorMovementProjection explicitly uses actorLocations for a
+RUNNING body. HOT ambient probes now invoke the existing ActorBodyController
+inspection before actuation, publishing supported native pose through its exact
+body/execution/residence/WAL checks, without activity arrival. Pending publication
+retains the exact observer wake. Unchanged pose/health already short-circuit.
+The body-lifetime test's real-knockback/pose/no-arrival assertions passed; its
+extra global-revision assertion failed because another actor legitimately made
+progress. That invalid global assertion was removed, not a product permission.
+Fresh body-lifetime verification and deployed combat/escape remain required.
+A separate contact-guard scenario observes real retaliation and terminal security
+release without assuming an indoor player can walk a16blockcircle. The moving
+scenario keeps its original trajectory requirement; neither substitutes for the
+other's evidence.
