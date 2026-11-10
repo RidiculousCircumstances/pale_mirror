@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "id": "live_responsive_production_safety",
+  "id": "live_responsive_working_safety",
   "server": {
     "host": "127.0.0.1",
     "port": 25565,
@@ -20,7 +20,7 @@
       "position": {
         "diagnostic": {
           "view": "actor",
-          "id": "resident:2-21",
+          "id": "resident:2-1",
           "field": "position"
         }
       },
@@ -32,7 +32,7 @@
       "checks": [
         {
           "view": "actor",
-          "id": "resident:2-21",
+          "id": "resident:2-1",
           "expect": {
             "status": "ok",
             "life": "ALIVE",
@@ -52,12 +52,12 @@
       "checks": [
         {
           "view": "actor",
-          "id": "resident:2-21",
+          "id": "resident:2-1",
           "expect": {
             "status": "ok",
             "life": "ALIVE",
-            "assignment": "PRODUCTION",
-            "activityKind": "PRODUCTION",
+            "assignment": "EXTRACTION",
+            "activityKind": "EXTRACTION",
             "safety": {
               "requested": false
             }
@@ -71,11 +71,11 @@
       "nameContains": {
         "diagnostic": {
           "view": "actor",
-          "id": "resident:2-21",
+          "id": "resident:2-1",
           "field": "name"
         }
       },
-      "workerId": "resident:2-21",
+      "workerId": "resident:2-1",
       "maxDistance": 128,
       "timeoutMs": 40000,
       "standOff": 1.25
@@ -86,12 +86,12 @@
       "checks": [
         {
           "view": "actor",
-          "id": "resident:2-21",
+          "id": "resident:2-1",
           "expect": {
             "status": "ok",
             "life": "ALIVE",
-            "assignment": "PRODUCTION",
-            "activityKind": "PRODUCTION",
+            "assignment": "EXTRACTION",
+            "activityKind": "EXTRACTION",
             "safety": {
               "requested": false
             }
@@ -115,11 +115,11 @@
       "nameContains": {
         "diagnostic": {
           "view": "actor",
-          "id": "resident:2-21",
+          "id": "resident:2-1",
           "field": "name"
         }
       },
-      "workerId": "resident:2-21",
+      "workerId": "resident:2-1",
       "maxDistance": 16,
       "timeoutMs": 15000
     },
@@ -129,11 +129,11 @@
       "nameContains": {
         "diagnostic": {
           "view": "actor",
-          "id": "resident:2-21",
+          "id": "resident:2-1",
           "field": "name"
         }
       },
-      "workerId": "resident:2-21",
+      "workerId": "resident:2-1",
       "maxDistance": 8,
       "maxAttacks": 1,
       "requireRemoval": false,
@@ -144,7 +144,7 @@
     {
       "type": "wait_until_diagnostic",
       "view": "actor",
-      "id": "resident:2-21",
+      "id": "resident:2-1",
       "expect": {
         "status": "ok",
         "safety": {
@@ -160,11 +160,11 @@
       "nameContains": {
         "diagnostic": {
           "view": "actor",
-          "id": "resident:2-21",
+          "id": "resident:2-1",
           "field": "name"
         }
       },
-      "workerId": "resident:2-21",
+      "workerId": "resident:2-1",
       "maxDistance": 48,
       "timeoutMs": 12000,
       "id": "working_victim_physically_escapes",
@@ -175,7 +175,7 @@
     {
       "type": "inspect",
       "view": "actor",
-      "id": "resident:2-21"
+      "id": "resident:2-1"
     },
     {
       "type": "visit",
@@ -190,7 +190,7 @@
     {
       "type": "wait_until_diagnostic",
       "view": "actor",
-      "id": "resident:2-21",
+      "id": "resident:2-1",
       "expect": {
         "status": "ok",
         "life": "ALIVE",
@@ -211,7 +211,7 @@
     {
       "after": 7,
       "view": "actor",
-      "id": "resident:2-21",
+      "id": "resident:2-1",
       "expect": {
         "status": "ok",
         "life": "ALIVE",
@@ -229,7 +229,7 @@
     },
     {
       "after": 5,
-      "name": "production-victim-after-escape",
+      "name": "working-victim-after-escape",
       "presentation": "clean"
     }
   ]

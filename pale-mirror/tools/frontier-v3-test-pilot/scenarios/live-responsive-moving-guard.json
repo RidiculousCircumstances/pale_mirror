@@ -38,7 +38,7 @@
             "life": "ALIVE",
             "guardMethod": "MELEE",
             "clinical": {
-              "phase": "NONE"
+              "restPhase": "NONE"
             }
           }
         },

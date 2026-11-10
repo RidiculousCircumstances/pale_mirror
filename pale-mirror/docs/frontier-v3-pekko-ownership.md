@@ -697,3 +697,13 @@ legitimately in a meal with a suspended patient task. A prepared body required
 its ordinary observer to continue. Both responsive probes therefore visit the
 actual subject before awaiting their unchanged medical/production prerequisites.
 This changes fixture ordering only; it never assigns, heals or teleports an NPC.
+
+The retained guard is fully healthy, armed and not bedridden, while an ordinary
+meal suspends its old SELECT patient task. The guard fixture excludes a resting
+patient rather than requiring an absent clinical task: being on a meal must not
+hide a guard from a real attack. The naturally active worker probe now selects
+miner 2-1 in EXTRACTION. Both former production subjects finished their orders
+normally before observation; the 24-resident read-only census retained in
+responsive-completion-deployment/current-residents-before-fixture.json proves
+these preconditions. This verifies working escape; production-specific native
+escape remains unproven rather than being manufactured by injecting a job.
