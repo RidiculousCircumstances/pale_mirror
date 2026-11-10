@@ -13,6 +13,11 @@ class FrontierV3GenerationArtifactBaselineTest {
         var entry="io/farfrontier/palemirror/frontier/v3/process/SecurityProcessModule.class";
         assertEquals(List.of(entry),FrontierV3GenerationArtifactBaseline.resolve(
                 jar("harm-ingress-reviewed.jar",Map.of(entry,"reviewed")),empty.toString()).changedEntries());
+        var diagnostic=ROOT+"FrontierV3SettlementDiagnostic.class";
+        assertEquals(List.of(diagnostic),FrontierV3GenerationArtifactBaseline.resolve(
+                jar("readiness-reviewed.jar",Map.of(diagnostic,"reviewed")),empty.toString()).changedEntries());
+        assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                jar("readiness-foreign.jar",Map.of(diagnostic.replace(".class","$Generator.class"),"foreign")),empty.toString()));
         for(var foreign:List.of(entry.replace(".class","$Generator.class"),
                 "io/farfrontier/palemirror/frontier/v3/model/FrontierBootstrapper.class"))
             assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
