@@ -34,6 +34,10 @@ final class FrontierV3GenerationArtifactBaseline {
     }
 
     private static boolean neutral(String name) {
+        // Live native final-leg centering consumes the retained body profile;
+        // neither owner is called by genesis, terrain survey or recipes.
+        if (List.of("FrontierV3NativeStationAlignment.class", "FrontierV3MinecraftGoalNavigation.class")
+                .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Post-genesis field-effect recovery and safe activity handoff only.
         // The diagnostic producer adds a stable unused tag; no genesis/recipe/terrain input changes.
         if (List.of("HarvestActivityCapability.class", "ResourceSiteDiagnosticProducer.class")

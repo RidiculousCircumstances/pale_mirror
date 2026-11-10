@@ -159,6 +159,59 @@ public final class FrontierV3RouteNavigationGameTests {
         }
     }
 
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 110)
+    public static void acceptedTerminalDescentLeavesTheRaisedFarmlandLipBeforeClaimingArrival(GameTestHelper helper) {
+        floor(helper); var level = helper.getLevel(); var target = anchor(helper, 4, 4);
+        level.setBlock(helper.absolutePos(new BlockPos(4, 0, 4)), Blocks.FARMLAND.defaultBlockState(), 3);
+        level.setBlock(helper.absolutePos(new BlockPos(4, 1, 5)), Blocks.FARMLAND.defaultBlockState(), 3);
+        var actor = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new Vec3(4.5D, 1.9375D, 4.83D));
+        // A freshly spawned NoAI fixture has not acquired vanilla's footprint
+        // support contact yet. Observe the real lip through native collision.
+        actor.move(net.minecraft.world.entity.MoverType.SELF, new Vec3(0, -0.01D, 0));
+        var feet = new BlockPos(target.x(), target.y() + 1, target.z());
+        var accepted = new net.minecraft.world.level.pathfinder.Path(List.of(
+                new net.minecraft.world.level.pathfinder.Node(feet.getX(), feet.getY() + 1, feet.getZ() + 1),
+                new net.minecraft.world.level.pathfinder.Node(feet.getX(), feet.getY(), feet.getZ())), feet, true);
+        accepted.setNextNodeIndex(accepted.getNodeCount());
+        var scope = new FrontierV3NavigationScope.ObservedWorld(bounds(helper));
+        var profile = io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER;
+        helper.runAfterDelay(1, () -> {
+            helper.assertTrue(!FrontierV3SemanticMovement.arrived(level, actor, target), "the raised lip is not lower-station arrival");
+            var rejection = FrontierV3NativeStationAlignment.rejection(level, actor, target, accepted, scope, Optional.of(profile));
+            helper.assertTrue(rejection.isEmpty(),
+                    "the consumed final descent must still steer off its actual supporting lip: " + rejection
+                            + ";body=" + actor.position() + ";target=" + FrontierV3SemanticMovement.point(level, target));
+            helper.assertTrue(!FrontierV3NativeStationAlignment.safe(level, actor, target, accepted, scope, Optional.empty()),
+                    "missing declared descent capability is not permission");
+            var noDrop = new io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile(
+                    profile.widthMicros(), profile.heightMicros(), profile.stepUpBlocks(), 0, profile.capabilities());
+            helper.assertTrue(!FrontierV3NativeStationAlignment.safe(level, actor, target, accepted, scope, Optional.of(noDrop)),
+                    "endpoint centering cannot increase the actor's declared drop");
+            var unproven = new net.minecraft.world.level.pathfinder.Path(List.of(
+                    new net.minecraft.world.level.pathfinder.Node(feet.getX(), feet.getY(), feet.getZ())), feet, true);
+            helper.assertTrue(!FrontierV3NativeStationAlignment.safe(level, actor, target, unproven, scope, Optional.of(profile)),
+                    "a nearby lower station alone does not prove a final descending edge");
+            var lip = helper.absolutePos(new BlockPos(4, 1, 5));
+            level.setBlock(lip, Blocks.AIR.defaultBlockState(), 3);
+            helper.assertTrue(!FrontierV3NativeStationAlignment.safe(level, actor, target, accepted, scope, Optional.of(profile)),
+                    "a body above a gap has no current supporting contact");
+            level.setBlock(lip, Blocks.FARMLAND.defaultBlockState(), 3);
+            level.setBlock(feet, Blocks.STONE.defaultBlockState(), 3);
+            helper.assertTrue(!FrontierV3NativeStationAlignment.safe(level, actor, target, accepted, scope, Optional.of(profile)),
+                    "actual endpoint obstruction still refuses descent");
+            level.setBlock(feet, Blocks.AIR.defaultBlockState(), 3);
+            var goal = FrontierV3GoalNavigation.Goal.routed(order(target), List.of(), bounds(helper));
+            for (int turn = 0; turn < 180 && !FrontierV3SemanticMovement.arrived(level, actor, target); turn++) {
+                FrontierV3GoalNavigation.pursueUnmodeled(level, actor, goal, profile);
+                FrontierV3GoalNavigation.advanceAtEntityBoundary(actor); actor.aiStep();
+            }
+            helper.assertTrue(FrontierV3SemanticMovement.arrived(level, actor, target),
+                    "ordinary physical movement must leave the lip and reach the lower contact: " + actor.position());
+            FrontierV3GoalNavigation.stop(actor); actor.discard(); helper.succeed();
+        });
+    }
+
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "pale_mirror_visuals",
             template = "test/navigation_frontier", timeoutTicks = 900)
     public static void ownedDistantWaitingDirectiveRefinesWithoutEnteringTheServiceBoundary(GameTestHelper helper) {
@@ -228,10 +281,10 @@ public final class FrontierV3RouteNavigationGameTests {
         var scope = new FrontierV3NavigationScope.ObservedWorld(bounds(helper));
         helper.runAfterDelay(1, () -> {
             helper.assertTrue(!FrontierV3SemanticMovement.arrived(level, actor, target), "edge contact is not centred arrival");
-            var rejection = FrontierV3NativeStationAlignment.rejection(level, actor, target, accepted, scope);
+            var rejection = FrontierV3NativeStationAlignment.rejection(level, actor, target, accepted, scope, Optional.empty());
             helper.assertTrue(rejection.isEmpty(), "full support to a one-sixteenth lower path is a legal native bridge: " + rejection);
             level.setBlock(feet, Blocks.STONE.defaultBlockState(), 3);
-            helper.assertTrue(!FrontierV3NativeStationAlignment.safe(level, actor, target, accepted, scope),
+            helper.assertTrue(!FrontierV3NativeStationAlignment.safe(level, actor, target, accepted, scope, Optional.empty()),
                     "a real obstruction still refuses endpoint steering");
             level.setBlock(feet, Blocks.AIR.defaultBlockState(), 3);
             var goal = FrontierV3GoalNavigation.Goal.routed(order(target), List.of(target), bounds(helper));

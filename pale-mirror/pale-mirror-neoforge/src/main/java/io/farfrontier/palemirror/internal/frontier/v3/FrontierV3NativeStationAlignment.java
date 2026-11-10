@@ -16,13 +16,19 @@ final class FrontierV3NativeStationAlignment {
     private FrontierV3NativeStationAlignment() { }
 
     static boolean safe(ServerLevel level, Mob actor, SurfaceAnchor target, Path accepted,
-                        FrontierV3NavigationScope scope) {
-        return rejection(level, actor, target, accepted, scope).isEmpty();
+                        FrontierV3NavigationScope scope,
+                        java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile) {
+        return rejection(level, actor, target, accepted, scope, profile).isEmpty();
     }
     /** Exact failure evidence on demand; no timer, state mutation or physical acknowledgement. */
     static java.util.Optional<Rejection> rejection(ServerLevel level, Mob actor, SurfaceAnchor target, Path accepted,
-                                                  FrontierV3NavigationScope scope) {
-        if (FrontierV3BodyObservation.capture(actor).support().isEmpty()) return java.util.Optional.of(Rejection.NO_SUPPORTED_BODY);
+                                                  FrontierV3NavigationScope scope,
+                        java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile) {
+        // At a descending lip only part of the footprint may still touch the
+        // old floor. A centre-column semantic anchor is not a prerequisite for
+        // ordinary native steering away from that real collision contact.
+        if (!FrontierV3BodyObservation.hasDryContact(level, actor.getBoundingBox()))
+            return java.util.Optional.of(Rejection.NO_SUPPORTED_BODY);
         if (!FrontierV3SemanticMovement.targetIsNavigable(level, actor, target)) return java.util.Optional.of(Rejection.INVALID_TARGET);
         boolean alreadySupported = FrontierV3SemanticMovement.at(level, actor, target)
                 == io.farfrontier.palemirror.frontier.v3.model.SemanticTraversalArrival.Disposition.ARRIVED;
@@ -43,7 +49,8 @@ final class FrontierV3NativeStationAlignment {
         double waypointTolerance = actor.getBbWidth() > 0.75F ? actor.getBbWidth() / 2.0D
                 : 0.75D - actor.getBbWidth() / 2.0D;
         double latitude = offset + waypointTolerance + 0.125D;
-        if (Math.abs(delta.x) > latitude || Math.abs(delta.z) > latitude || Math.abs(delta.y) > 0.125D)
+        if (Math.abs(delta.x) > latitude || Math.abs(delta.z) > latitude
+                || Math.abs(delta.y) > 0.125D && !acceptedTerminalDescent(actor, accepted, profile, delta.y))
             return java.util.Optional.of(Rejection.OUTSIDE_NATIVE_ENDPOINT);
         // A descending diagonal's enclosing box extends through the support
         // still under the old footprint (e.g. full block -> dirt path). Prove
@@ -86,6 +93,23 @@ final class FrontierV3NativeStationAlignment {
         }
         return java.util.Optional.empty();
     }
+    /** Vanilla may consume the last descending node while the footprint still
+     * rests on its predecessor. Only that accepted final grade can extend the
+     * ordinary small-height alignment; it never grants a different route/drop. */
+    private static boolean acceptedTerminalDescent(Mob actor, Path accepted,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile,
+            double deltaY) {
+        if (deltaY >= 0 || accepted == null || !accepted.canReach()
+                || accepted.getNodeCount() < 2 || profile.isEmpty()) return false;
+        var declared = profile.orElseThrow();
+        if (!declared.matchesDimensions(actor.getBbWidth(), actor.getBbHeight())) return false;
+        var previous = accepted.getNode(accepted.getNodeCount() - 2);
+        var end = accepted.getEndNode();
+        return previous.y > end.y && declared.permitsGrade(previous.y, end.y)
+                && Math.abs(actor.getY() - previous.y) <= 0.125D
+                && -deltaY <= declared.dropBlocks() + 0.125D;
+    }
+
     /** Highest real footprint contact within the already admitted small height bridge. */
     private static java.util.Optional<net.minecraft.world.phys.AABB> contactBounds(ServerLevel level,
             net.minecraft.world.phys.AABB bounds, double minimum, double maximum) {

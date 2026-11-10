@@ -8,6 +8,17 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void permitsOnlyExactReviewedNativeEndpointOwners() throws Exception {
+        for (var owner : List.of("FrontierV3NativeStationAlignment", "FrontierV3MinecraftGoalNavigation")) {
+            var entry = ROOT + owner + ".class";
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("endpoint-after.jar", Map.of(entry, "fixed")), jar("endpoint-before.jar", Map.of(entry, "old")).toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("endpoint-foreign.jar", Map.of(ROOT + owner + "$Generator.class", "foreign")),
+                    jar("endpoint-empty.jar", Map.of()).toString()));
+        }
+    }
+
     @Test void permitsOnlyReviewedFieldRecoveryOwnersAndTheirExactCompanions() throws Exception {
         var entries = new ArrayList<String>();
         for (var owner : List.of("HarvestActivityCapability.class", "ResourceSiteDiagnosticProducer.class"))

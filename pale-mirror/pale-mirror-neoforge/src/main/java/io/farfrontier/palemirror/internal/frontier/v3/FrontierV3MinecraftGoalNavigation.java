@@ -127,7 +127,7 @@ final class FrontierV3MinecraftGoalNavigation {
             if (following > 0 && level.getGameTime() - current.lastProgressAt()
                     - current.followingWait().duration(level.getGameTime()) >= progressBudget) {
                 stopPath(actor);
-                var alignment = FrontierV3NativeStationAlignment.rejection(level, actor, current.target(), current.progressPath(), current.scope());
+                var alignment = FrontierV3NativeStationAlignment.rejection(level, actor, current.target(), current.progressPath(), current.scope(), current.permission().navigationProfile());
                 return new Result(Status.BLOCKED, "minecraft-path-stalled;alignment=" + alignment.map(Enum::name).orElse("CLEAR"),
                         Optional.of(FrontierV3GoalNavigation.BlockReason.PATH_STALLED));
             }
@@ -339,7 +339,7 @@ final class FrontierV3MinecraftGoalNavigation {
     /** Native endpoint centering under the retained path, never another route/arrival writer. */
     private static boolean settleObservedStation(ServerLevel level, Mob actor, Control control) {
         if (FrontierV3SemanticMovement.arrived(level, actor, control.target())
-                || !FrontierV3NativeStationAlignment.safe(level, actor, control.target(), control.progressPath(), control.scope())) return false;
+                || !FrontierV3NativeStationAlignment.safe(level, actor, control.target(), control.progressPath(), control.scope(), control.permission().navigationProfile())) return false;
         Vec3 point = FrontierV3SemanticMovement.point(level, control.target());
         actor.getMoveControl().setWantedPosition(point.x, point.y, point.z, speed(actor, control.permission()));
         return true;
@@ -417,7 +417,7 @@ final class FrontierV3MinecraftGoalNavigation {
             if (actor.level() instanceof ServerLevel level && FrontierV3LoadedWorld.ready(level, new BlockPos(control.target().x(), control.target().y(), control.target().z()))
                     && actor.position().distanceToSqr(FrontierV3SemanticMovement.point(level, control.target())) <= 9.0D)
                 alignment = ";endpoint-alignment=" + FrontierV3NativeStationAlignment.rejection(level, actor, control.target(),
-                        control.progressPath(), control.scope()).map(Enum::name).orElse("CLEAR");
+                        control.progressPath(), control.scope(), control.permission().navigationProfile()).map(Enum::name).orElse("CLEAR");
             var path = actor.getNavigation().getPath();
             String progress = ";native-done=" + actor.getNavigation().isDone() + ";no-progress-ticks="
                     + (actor.level().getGameTime() - control.lastProgressAt()) + ";following-wait="
