@@ -51,6 +51,9 @@ final class FrontierV3GenerationArtifactBaseline {
     }
 
     private static boolean neutral(String name) {
+        // Native body admission only: carries an existing owner's ephemeral route.
+        // No genesis, terrain-generation, rules or codec caller; exact companion only.
+        if (name.equals(PREFIX + "FrontierV3BodyPlacement$Permission.class")) return true;
         // Personal-use admission uses the existing owner-declared cargo exclusion.
         // No recipe, inventory/claim codec, genesis or work-retirement rule changes.
         if (name.equals("io/farfrontier/palemirror/frontier/v3/model/ActorConsumables.class")

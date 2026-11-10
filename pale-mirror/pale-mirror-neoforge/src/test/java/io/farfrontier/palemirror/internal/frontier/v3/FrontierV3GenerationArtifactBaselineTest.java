@@ -485,6 +485,7 @@ class FrontierV3GenerationArtifactBaselineTest {
         for (String entry : List.of(ROOT + "FrontierV3GoalNavigation.class", ROOT + "FrontierV3GoalNavigation$CapturedPermission.class",
                 ROOT + "FrontierV3ServiceApproachNavigation.class", ROOT + "FrontierV3ServiceApproachNavigation$WaitingDirective.class",
                 ROOT + "FrontierV3StandingPosition.class", ROOT + "FrontierV3BodyPlacementGameTests.class",
+                ROOT + "FrontierV3BodyPlacement$Permission.class",
                 ROOT + "FrontierV3RouteNavigationGameTests.class",
                 "io/farfrontier/palemirror/frontier/v3/model/ServiceBoundaryComposition.class",
                 "io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceTargets.class",
@@ -496,6 +497,7 @@ class FrontierV3GenerationArtifactBaselineTest {
         }
         for (String entry : List.of(ROOT + "FrontierV3GoalNavigation$Generator.class",
                 ROOT + "FrontierV3StandingPosition$Generator.class", ROOT + "FrontierV3StandingPositionGenerator.class",
+                ROOT + "FrontierV3BodyPlacement$Permission$Generator.class", ROOT + "FrontierV3BodyPlacement$ForeignRoute.class",
                 ROOT + "FrontierV3ServiceApproachNavigation$Generator.class",
                 "io/farfrontier/palemirror/frontier/v3/model/ServiceBoundaryComposition$Generator.class",
                 "io/farfrontier/palemirror/frontier/v3/model/ServiceClearanceTargets$Generator.class",
