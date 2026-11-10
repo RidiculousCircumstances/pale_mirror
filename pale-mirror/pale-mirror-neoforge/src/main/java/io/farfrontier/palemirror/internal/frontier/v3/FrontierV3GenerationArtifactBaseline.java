@@ -90,6 +90,15 @@ final class FrontierV3GenerationArtifactBaseline {
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         // Read-only settlement readiness applies the same current-execution gate.
         if (name.equals(PREFIX + "FrontierV3SettlementDiagnostic.class")) return true;
+        // Post-genesis standing now consumes the existing actor's declared dimensions.
+        // No bootstrap, rules, layout, codec or body/cargo authority changes. The
+        // four value companions have identical javap -p -c instructions/signatures;
+        // their enclosing source line tables moved with the provider signature.
+        if (List.of("FrontierV3AmbientMovementExecutor.class", "FrontierV3HiveReturnMotion.class",
+                "FrontierV3SceneReadiness.class", "FrontierV3SceneBehaviorRegistry$StandingPositionProvider.class",
+                "FrontierV3SceneBehaviorRegistry$Behavior.class", "FrontierV3SceneBehaviorRegistry$ReleaseFailurePolicy.class",
+                "FrontierV3SceneExecutor$Body.class", "FrontierV3SceneExecutor$LeaseMember.class")
+                .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Harm ingress classifies a retained armed appointment by its current
         // execution before requesting safety. No bootstrap, descriptor, event
         // shape, codec, rules or initial schedule changes accompany this review.

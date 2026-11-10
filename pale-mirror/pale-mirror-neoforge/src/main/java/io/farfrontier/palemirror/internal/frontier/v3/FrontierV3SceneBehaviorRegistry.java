@@ -163,8 +163,9 @@ final class FrontierV3SceneBehaviorRegistry {
         throw new IllegalStateException("unregistered NeoForge pre-lease scene cause: " + causeKind);
     }
 
-    private static net.minecraft.core.BlockPos ordinaryStandingPosition(ServerLevel level, net.minecraft.core.BlockPos floor) {
-        return FrontierV3StandingPosition.aboveExactFloor(level, floor);
+    private static net.minecraft.core.BlockPos ordinaryStandingPosition(ServerLevel level, net.minecraft.core.BlockPos floor,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile) {
+        return FrontierV3StandingPosition.aboveExactFloor(level, floor, profile);
     }
 
     static ReleaseFailurePolicy releaseFailurePolicy(SceneCauseKind kind) {
@@ -230,7 +231,8 @@ final class FrontierV3SceneBehaviorRegistry {
     /** Typed physical policy owned by a registered behavior, never selected by generic cause tests. */
     @FunctionalInterface
     interface StandingPositionProvider {
-        net.minecraft.core.BlockPos resolve(ServerLevel level, net.minecraft.core.BlockPos floor);
+        net.minecraft.core.BlockPos resolve(ServerLevel level, net.minecraft.core.BlockPos floor,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile);
     }
 
 }

@@ -919,6 +919,11 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
      * policy therefore composes the two explicit physical predicates without asking generic
      * materialization code to know the process cause.</p>
      */
+    static BlockPos harvestStandingPosition(ServerLevel level, BlockPos floor,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile) {
+        return FrontierV3StandingPosition.aboveExactFloor(level,floor,profile);
+    }
+
     static BlockPos harvestStandingPosition(ServerLevel level, BlockPos floor) {
         BlockPos ordinary = FrontierV3StandingPosition.aboveExactFloor(level, new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(
                 floor.getX(), floor.getY(), floor.getZ()));

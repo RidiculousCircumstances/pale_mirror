@@ -145,7 +145,8 @@ final class FrontierV3AmbientMovementExecutor {
         }
         if (lease.goal() == AmbientGoalKind.SCOUT_PATROL && !lease.goalBody().equals(state.actorLocations().get(actorId).body())) {
             BlockPos physicalTarget = minecraftBody(lease.goalBody());
-            if (!FrontierV3LoadedWorld.ready(level, physicalTarget) || !FrontierV3StandingPosition.hasExactStandingColumn(level, lease.goalBody().supportingSurface().support())) {
+            if (!FrontierV3LoadedWorld.ready(level, physicalTarget) || !FrontierV3StandingPosition.hasExactStandingColumn(level, lease.goalBody().supportingSurface().support(),
+                        state.actorLocations().get(actorId).navigationProfile())) {
                 FrontierV3GoalNavigation.stop(body, actuation);
                 return false;
             }
@@ -171,7 +172,8 @@ final class FrontierV3AmbientMovementExecutor {
                 FrontierV3GoalNavigation.stop(body, actuation);
                 return false;
             }
-            if (!FrontierV3StandingPosition.hasExactStandingColumn(level, lease.goalBody().supportingSurface().support())) {
+            if (!FrontierV3StandingPosition.hasExactStandingColumn(level, lease.goalBody().supportingSurface().support(),
+                        state.actorLocations().get(actorId).navigationProfile())) {
                 io.farfrontier.palemirror.frontier.v3.api.CommandResult result = submit(runtime, "ambient-hive-assembly-blocked",
                         actorId.value(), HiveMobilizationDiagnosticProducer.ASSEMBLY_PATH_BLOCKED.create(mobilization.id(),
                                 new io.farfrontier.palemirror.frontier.v3.model.HiveAssemblyBlockage(actorId, member)));
@@ -198,7 +200,8 @@ final class FrontierV3AmbientMovementExecutor {
                 return false;
             }
             BlockPos physicalTarget = minecraftBody(lease.goalBody());
-            if (!FrontierV3LoadedWorld.ready(level, physicalTarget) || !FrontierV3StandingPosition.hasExactStandingColumn(level, lease.goalBody().supportingSurface().support())) {
+            if (!FrontierV3LoadedWorld.ready(level, physicalTarget) || !FrontierV3StandingPosition.hasExactStandingColumn(level, lease.goalBody().supportingSurface().support(),
+                        state.actorLocations().get(actorId).navigationProfile())) {
                 FrontierV3GoalNavigation.stop(body, actuation);
                 return false;
             }

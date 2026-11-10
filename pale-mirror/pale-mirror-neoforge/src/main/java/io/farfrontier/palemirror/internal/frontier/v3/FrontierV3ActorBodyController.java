@@ -789,9 +789,13 @@ final class FrontierV3ActorBodyController {
                 permission = surface -> original.apply(surface.equals(grounded) ? pose.supportingSurface() : surface);
             }
         }
-        var placement = FrontierV3BodyPlacement.select(level, body, surfaces, request.scope(),
+        var assessed = FrontierV3BodyPlacement.assess(level, body, surfaces, request.scope(),
                 request.standing(), permission);
-        if (placement.isEmpty()) return Result.DEFERRED;
+        var placement = assessed.surface();
+        if (placement.isEmpty()) {
+            FrontierV3PhysicalWaitTrace.admission(level,declaration.actorId(),"birth-placement:"+assessed.rejections().stream().limit(8).toList());
+            return Result.DEFERRED;
+        }
         var point = FrontierV3SemanticMovement.point(level, placement.orElseThrow());
         body.setPos(point.x, point.y, point.z);
         FrontierV3BodyObservation.refreshGroundContact(level, body);

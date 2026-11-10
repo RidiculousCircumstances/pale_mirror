@@ -54,7 +54,8 @@ final class FrontierV3SceneReadiness {
             BodyPosition canonical = lease.memberBody(state.actorLocations(), member.actorId());
             BlockPos candidate = new BlockPos(canonical.x(), canonical.y() - 1, canonical.z());
             if (!FrontierV3LoadedWorld.ready(level, candidate)) return "UNLOADED";
-            if (FrontierV3SceneBehaviorRegistry.standingPositionProvider(lease).resolve(level, candidate) == null) {
+            if (FrontierV3SceneBehaviorRegistry.standingPositionProvider(lease).resolve(level, candidate,
+                    state.actorLocations().get(member.actorId()).navigationProfile()) == null) {
                 // The closed behavior registry, rather than generic lifecycle code, names a
                 // real pass-through-station obstruction intelligibly for its owning process.
                 return FrontierV3SceneBehaviorRegistry.standingUnavailableReason(lease);

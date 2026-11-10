@@ -40,11 +40,9 @@
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "diagnostic": {
-          "view": "actor",
-          "id": "resident:2-16",
-          "field": "position"
-        }
+        "x": 3530,
+        "y": 68,
+        "z": 2842
       },
       "settleMs": 500
     },

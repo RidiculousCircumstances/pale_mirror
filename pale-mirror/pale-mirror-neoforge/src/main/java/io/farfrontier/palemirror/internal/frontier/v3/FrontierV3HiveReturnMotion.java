@@ -36,7 +36,8 @@ final class FrontierV3HiveReturnMotion {
         }
         BlockPos target = new BlockPos(lease.goalBody().x(), lease.goalBody().y(), lease.goalBody().z());
         if (!level.hasChunkAt(target)
-                || !FrontierV3StandingPosition.hasExactStandingColumn(level, lease.goalBody().supportingSurface().support())) {
+                || !FrontierV3StandingPosition.hasExactStandingColumn(level, lease.goalBody().supportingSurface().support(),
+                        state.actorLocations().get(actorId).navigationProfile())) {
             FrontierV3GoalNavigation.stop(body, actuation);
             return false;
         }

@@ -397,7 +397,8 @@ final class FrontierV3AmbientActorExecutor {
                 new FrontierV3ActorBodyController.BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry.AMBIENT_BODY,
                         FrontierV3ActorOwnerBinding.body(declaration), candidates,
                         new FrontierV3NavigationScope.Restricted(LocalNavigationEnvelope.along(candidates, candidates)),
-                        standingPositionProvider::resolve,
+                        (currentLevel,support) -> standingPositionProvider.resolve(currentLevel,support,
+                                state.actorLocations().get(actorId).navigationProfile()),
                         surface -> placementPermitted(state, lease, canonicalBody, surface), body -> {
                             if (body instanceof Zombie zombie) configureBioform(zombie, bioformProfile(state, actorId));
                             if (!FrontierV3StationWorkHandProjection.prepareAmbientNew(state, actorId, body)
@@ -607,10 +608,10 @@ final class FrontierV3AmbientActorExecutor {
                     ledger, false);
         if (decision == FrontierV3ActorBodyController.Admission.RECONSTRUCTION)
             contact = FrontierV3ActorBodyController.reconstructionContact(state, location.body(), location.navigationProfile(),
-                    surface -> FrontierV3StandingPosition.hasExactStandingColumn(level, surface.support())
+                    surface -> FrontierV3StandingPosition.hasExactStandingColumn(level, surface.support(),location.navigationProfile())
                             && (surface.y() != location.body().y() || FrontierV3SemanticMovement.point(level, surface).y >= location.body().y()
                                 && FrontierV3SemanticMovement.point(level, surface).y < location.body().y() + 1.0D)).orElse(contact);
-        if (!FrontierV3StandingPosition.hasExactStandingColumn(level, contact.support())) return FrontierV3AmbientAdmissionDiagnostic.blocked(expectedId, contact.support());
+        if (!FrontierV3StandingPosition.hasExactStandingColumn(level, contact.support(),location.navigationProfile())) return FrontierV3AmbientAdmissionDiagnostic.blocked(expectedId, contact.support());
         if (FrontierV3BodyPlacement.occupied(level, FrontierV3ActorCarrierFactory.physicalType(location.kind()), contact))
             return FrontierV3AmbientAdmissionDiagnostic.occupied(expectedId, new BlockPosition(location.body().x(), location.body().y(), location.body().z()));
         return FrontierV3AmbientAdmissionDiagnostic.ready(expectedId, new BlockPosition(contact.x(), contact.y() + 1, contact.z()));

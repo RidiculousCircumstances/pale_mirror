@@ -56,6 +56,26 @@ final class FrontierV3StandingPosition {
                 && clearExactBodyCell(level, feet.above()) ? feet : null;
     }
 
+    /** Exact current native shape for the producer-declared body, including side
+     * panels in an open passage. Does not open doors or choose another floor. */
+    static BlockPos aboveExactFloor(ServerLevel level, BlockPos anchor,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile) {
+        java.util.Objects.requireNonNull(profile);
+        if (!FrontierV3LoadedWorld.ready(level, anchor)) return null;
+        var observed = new java.util.HashMap<BlockPosition, java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell>>();
+        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView view = position -> observed.computeIfAbsent(position,
+                key -> FrontierV3NavigationShapes.capture(level, key).cell());
+        var support = new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(
+                new BlockPosition(anchor.getX(), anchor.getY(), anchor.getZ()));
+        return io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.contacts(view,support,profile,.5D,.5D).isEmpty()
+                ? null : anchor.above();
+    }
+
+    static boolean hasExactStandingColumn(ServerLevel level, BlockPosition anchor,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile) {
+        return aboveExactFloor(level,new BlockPos(anchor.x(),anchor.y(),anchor.z()),profile)!=null;
+    }
+
     private static BlockPos firstLegacyStandingPosition(ServerLevel level, BlockPos anchor, int startY) {
         for (int y = startY; y <= startY + MAX_LEGACY_VERTICAL_SEARCH; y++) {
             BlockPos candidate = new BlockPos(anchor.getX(), y, anchor.getZ());

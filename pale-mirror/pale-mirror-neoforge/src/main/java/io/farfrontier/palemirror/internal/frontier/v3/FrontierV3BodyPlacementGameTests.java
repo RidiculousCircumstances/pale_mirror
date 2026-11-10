@@ -22,6 +22,41 @@ public final class FrontierV3BodyPlacementGameTests {
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
             template = "bastion/treasure/big_air_full", timeoutTicks = 30)
+    public static void retainedDoorwayUsesTheDeclaredBodyVolumeWithoutOpeningOrClimbing(GameTestHelper helper) {
+        var level=helper.getLevel();var floor=helper.absolutePos(new BlockPos(4,0,2));
+        var profile=io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER;
+        for(int x=-1;x<=1;x++) {
+            level.setBlock(floor.offset(x,0,0),Blocks.STONE.defaultBlockState(),3);
+            for(int y=1;y<=2;y++)level.setBlock(floor.offset(x,y,0),x==0?Blocks.AIR.defaultBlockState():Blocks.STONE.defaultBlockState(),3);
+        }
+        var candidate=EntityType.VILLAGER.create(level);
+        candidate.setPos(floor.getX()+.5,floor.getY()+1,floor.getZ()+.5);
+        var door=Blocks.SPRUCE_DOOR.defaultBlockState().setValue(net.minecraft.world.level.block.DoorBlock.OPEN,true);
+        for(var direction:net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            var lower=door.setValue(net.minecraft.world.level.block.DoorBlock.FACING,direction);
+            level.setBlock(floor.above(),lower,2);
+            level.setBlock(floor.above(2),lower.setValue(net.minecraft.world.level.block.DoorBlock.HALF,
+                    net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER),2);
+            helper.assertTrue(level.noCollision(candidate,candidate.getBoundingBox()),"native body actually fits the current open panel");
+            helper.assertValueEqual(FrontierV3StandingPosition.aboveExactFloor(level,floor,profile),floor.above(),
+                    "the exact declared body can resume inside every open doorway orientation");
+            helper.assertTrue(FrontierV3StandingPosition.aboveExactFloor(level,floor,
+                    io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.DONKEY)==null,
+                    "a narrow-body receipt cannot admit a wider unit through the walls");
+            helper.assertTrue(level.getBlockState(floor.above()).getValue(net.minecraft.world.level.block.DoorBlock.OPEN),
+                    "standing admission does not operate the passage");
+        }
+        level.setBlock(floor.above(2),Blocks.AIR.defaultBlockState(),2);
+        for(var obstacle:List.of(Blocks.STONE,Blocks.WATER,Blocks.LAVA,Blocks.POWDER_SNOW)) {
+            level.setBlock(floor.above(),obstacle.defaultBlockState(),2);
+            helper.assertTrue(FrontierV3StandingPosition.aboveExactFloor(level,floor,profile)==null,
+                    "shape or hazard blocks the actual body; no vertical escape: "+obstacle);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 30)
     public static void cropsProvideSafeStandingSupportWithoutActivityHandoff(GameTestHelper helper) {
         var level = helper.getLevel();
         BlockPos target = helper.absolutePos(new BlockPos(4, 0, 2));

@@ -8,6 +8,19 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void profiledStandingReviewDoesNotAdmitOtherMotionOrProviderCompanions() throws Exception {
+        var empty=jar("profiled-standing-empty.jar",Map.of());
+        for(var name:List.of("FrontierV3AmbientMovementExecutor", "FrontierV3HiveReturnMotion",
+                "FrontierV3SceneReadiness", "FrontierV3SceneBehaviorRegistry$StandingPositionProvider",
+                "FrontierV3SceneBehaviorRegistry$Behavior", "FrontierV3SceneBehaviorRegistry$ReleaseFailurePolicy",
+                "FrontierV3SceneExecutor$Body", "FrontierV3SceneExecutor$LeaseMember")) {
+            var entry=ROOT+name+".class";
+            assertEquals(List.of(entry),FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("profiled-standing-reviewed.jar",Map.of(entry,"reviewed")),empty.toString()).changedEntries());
+            assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("profiled-standing-foreign.jar",Map.of(entry.replace(".class","$Generator.class"),"foreign")),empty.toString()));
+        }
+    }
     @Test void harmIngressReviewCannotAuthorizeACompanionOrGenerator() throws Exception {
         var empty=jar("harm-ingress-empty.jar",Map.of());
         var entry="io/farfrontier/palemirror/frontier/v3/process/SecurityProcessModule.class";
