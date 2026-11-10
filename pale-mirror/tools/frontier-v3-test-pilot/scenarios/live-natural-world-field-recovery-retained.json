@@ -16,7 +16,7 @@
       "checks": [
         {
           "view": "site",
-          "id": "site:cultivation-settlement-1-3",
+          "id": "site:cultivation-settlement-1-2",
           "expect": {
             "status": "ok",
             "phase": "CONFLICT",
@@ -68,7 +68,7 @@
     {
       "type": "wait_until_diagnostic",
       "view": "site",
-      "id": "site:cultivation-settlement-1-3",
+      "id": "site:cultivation-settlement-1-2",
       "expect": {
         "status": "ok",
         "phase": "CONFLICT",
@@ -102,7 +102,7 @@
     {
       "type": "inspect",
       "view": "site",
-      "id": "site:cultivation-settlement-1-3"
+      "id": "site:cultivation-settlement-1-2"
     },
     {
       "type": "inspect",
