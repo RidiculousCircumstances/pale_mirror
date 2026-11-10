@@ -81,6 +81,62 @@ class SeatedMealProcessTest {
         assertSame(inventory,state.inventory()); assertEquals(1,state.humanPopulation().meals().size());
     }
 
+    @Test void blockedUnusedSeatChangesWithinItsRoomWithoutMovingOrTakingFoodAgain() {
+        var state = prepared();
+        var home = state.bootstrap().settlements().getFirst();
+        var eater = home.residents().getFirst().id();
+        var population = state.humanPopulation();
+        var blocker = state.actorLocations().keySet().stream().filter(id -> population.resident(id) == null).sorted().findFirst().orElseThrow();
+        var laterBlocker = home.residents().get(2).id();
+        state = state.withHumanPopulation(state.humanPopulation().accrueHunger(eater, START));
+        state = ResidentMealProcess.reduceStarted(state, eater, ResidentMealProcess.selectSourceAtYield(state, eater, START).orElseThrow());
+        var driver = new ModelEventDriver();
+        long tick = START;
+        for (int step = 0; step < 40; step++) {
+            var meal = state.humanPopulation().meals().get(eater);
+            if (meal.phase() == ResidentMeal.Phase.MOVE_TO_DINING) break;
+            tick = Math.max(tick + 1, meal.coldTravel().map(t -> t.arrivalTick()).orElse(tick + 1));
+            state = driver.apply(state, ResidentMealProcess.planProgress(state, ResidentMealProcess.progress(meal, tick)), tick);
+        }
+        var meal = state.humanPopulation().meals().get(eater);
+        assertEquals(ResidentMeal.Phase.MOVE_TO_DINING, meal.phase());
+        var previous = ResidentMealSeating.use(state, meal).orElseThrow();
+        var blocked = state.withActorBody(blocker, previous.place().approach().standingBody());
+        long changeAt = tick + 1;
+        var events = ResidentMealProcess.planProgress(blocked, ResidentMealProcess.progress(meal, changeAt));
+        var change = assertInstanceOf(ResidentMealColdSeatReselected.class, events.getFirst().payload());
+        var payloads = FrontierWorldRuntimeDefinition.payloadCodecs();
+        assertEquals(change, payloads.decode(change.type(), payloads.encode(change)));
+        var replacement = SeatContacts.place(blocked, home.id(), change.destination());
+        assertNotEquals(previous.place().approach(), replacement.approach());
+        assertThrows(IllegalArgumentException.class, () -> ResidentMealSeating.reselectCold(
+                blocked.withActorBody(laterBlocker, replacement.approach().standingBody()), eater, change, changeAt));
+        var stale = new ResidentMealColdSeatReselected(change.execution(), change.revision() + 1,
+                change.previous(), change.origin(), change.destination(), change.route());
+        assertThrows(IllegalArgumentException.class, () -> ResidentMealSeating.reselectCold(blocked, eater, stale, changeAt));
+        var codec = new FrontierWorldStateCodec();
+        var changed = driver.apply(codec.decode(codec.encode(blocked)), events, changeAt);
+        var selectedMeal = changed.humanPopulation().meals().get(eater);
+        assertEquals(meal.executionId(), selectedMeal.executionId());
+        assertEquals(meal.portion(), selectedMeal.portion());
+        assertEquals(blocked.inventory(), changed.inventory());
+        assertEquals(blocked.actorLocations(), changed.actorLocations());
+        assertEquals(previous.revision() + 1, ResidentMealSeating.use(changed, selectedMeal).orElseThrow().revision());
+        assertTrue(changed.humanPopulation().seats().free(previous.place().id()));
+        assertThrows(IllegalArgumentException.class, () -> ResidentMealSeating.reselectCold(changed, eater, change, changeAt + 1));
+        state = codec.decode(codec.encode(changed));
+        tick = changeAt;
+        for (int step = 0; step < 40 && state.humanPopulation().meals().containsKey(eater); step++) {
+            var current = state.humanPopulation().meals().get(eater);
+            tick = Math.max(tick + 200, current.coldTravel().map(t -> t.arrivalTick()).orElse(tick + 200));
+            state = driver.apply(state, ResidentMealProcess.planProgress(state, ResidentMealProcess.progress(current, tick)), tick);
+        }
+        assertFalse(state.humanPopulation().meals().containsKey(eater), "the original meal must finish from its new reservation");
+        assertTrue(state.humanPopulation().seats().free(replacement.id()));
+        assertEquals(changed.inventory().fungibleResources().totalQuantity(home.id(), FoodCatalog.BREAD) - meal.portion().quantity(),
+                state.inventory().fungibleResources().totalQuantity(home.id(), FoodCatalog.BREAD));
+    }
+
     @Test void reservedEaterDisplacedOntoChairReturnsToItsApproachAndConsumesTheSamePortion() {
         var state = prepared(); var actor = state.bootstrap().settlements().getFirst().residents().getFirst().id();
         state = state.withHumanPopulation(state.humanPopulation().accrueHunger(actor, START));

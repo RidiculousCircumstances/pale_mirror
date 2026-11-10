@@ -1,5 +1,8 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSeat;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.seating.*;
 import java.util.*;
 
@@ -106,5 +109,97 @@ public final class ResidentMealSeating {
                 .withSeats(state.humanPopulation().seats().with(use.reselected(replacement, tick)));
         return state.withHumanPopulation(people);
     }
+    private static Optional<SeatUse> blockedColdReservation(FrontierWorldState state, ResidentMeal meal,
+                                                              Set<SurfaceAnchor> excluded) {
+        var actor = meal.residentId();
+        var body = state.actorLocations().get(actor);
+        var execution = state.actorExecutions().actors().get(actor);
+        if (meal.phase() != ResidentMeal.Phase.MOVE_TO_DINING || meal.coldTravel().isPresent()
+                || meal.pendingPhysicalStep().isPresent() || body == null || body.condition().status() != ActorLifeStatus.ALIVE
+                || execution == null || !execution.current().equals(Optional.of(meal.executionId()))
+                || state.actorMovements().containsKey(actor) || state.combat().evasions().containsKey(actor)
+                || !ActorExecutionCoordinator.coldAvailable(state, actor)
+                || ActorInventoryInteractionFences.pending(state, actor)
+                || !state.inventory().fungibleResources().bindingsAtAccount(meal.actorAccountId()).isEmpty()) return Optional.empty();
+        return use(state, meal).filter(seat -> seat.phase() == SeatUse.Phase.RESERVED && seat.pendingBody().isEmpty()
+                && excluded.contains(seat.place().approach()));
+    }
+
+    private static boolean coldReplacementAvailable(FrontierWorldState state, ResidentMeal meal, SeatPlace place,
+                                                      KnownPedestrianRouteKnowledge knowledge, Set<SurfaceAnchor> excluded) {
+        return state.humanPopulation().seats().free(place.id())
+                && !excluded.contains(place.approach()) && !excluded.contains(place.egress())
+                && knowledge.clearStation(place.approach()) && knowledge.clearStation(place.egress())
+                && SeatContacts.furnitureKnowledge(state, place) == SeatContacts.FurnitureKnowledge.PRESENT
+                && (meal.portable() || ResourceStorageAccess.at(state, meal.depotId()).accessBoundary()
+                        .cleared(place.approach().standingBody()));
+    }
+
+    /** Bounded choice within the same dining area, using the existing pedestrian planner. */
+    public static Optional<ResidentMealColdSeatReselected> selectColdReplacement(FrontierWorldState state, ResidentMeal meal) {
+        if (meal.phase() != ResidentMeal.Phase.MOVE_TO_DINING || !(meal.destination() instanceof MealDestination.Seat))
+            return Optional.empty();
+        var excluded = ServiceDestinationClaims.excludedFor(state, meal.residentId());
+        var reservation = blockedColdReservation(state, meal, excluded).orElse(null);
+        if (reservation == null) return Optional.empty();
+        var area = ResidentDiningPlaces.area(state, meal.settlementId(), meal.destination());
+        var building = ResidentDiningPlaces.facility(state, meal.settlementId(), area);
+        var body = state.actorLocations().get(meal.residentId());
+        var origin = body.supportingSurface();
+        var knowledge = ResidentMealKnownNavigation.departureKnowledge(state, meal, origin);
+        var candidates = building.definition().seats().values().stream().filter(seat -> seat.zoneId().equals(area.zoneId()))
+                .sorted(Comparator.comparing(BuildingSeat::id))
+                .map(seat -> SeatPlace.authored(meal.settlementId(), building, seat))
+                .filter(place -> coldReplacementAvailable(state, meal, place, knowledge, excluded))
+                .sorted(Comparator.comparingLong(place -> place.approach().manhattanDistance(origin)))
+                .limit(MovementOrder.MAX_LEGAL_STATIONS).toList();
+        if (candidates.isEmpty()) return Optional.empty();
+        var order = new MovementOrder(meal.claimId(), meal.residentId(), FrontierWireTags.tag(meal.phase()),
+                goalRevision(state, meal), candidates.stream().map(SeatPlace::approach).distinct().toList(),
+                TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.ANY_DECLARED_STATION);
+        try {
+            var route = knowledge.plannedPath(origin, order);
+            var destination = candidates.stream().filter(place -> place.approach().equals(route.getLast())).findFirst().orElseThrow();
+            return Optional.of(new ResidentMealColdSeatReselected(meal.executionId(), reservation.revision(),
+                    reservation.place().id(), body.body(), destination.id(),
+                    route.size() == 1 ? Optional.empty() : Optional.of(new PedestrianRouteReceipt(route))));
+        } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+            return Optional.empty(); // Keep the existing reservation and its normal bounded retry/wake.
+        }
+    }
+
+    public static FrontierWorldState reselectCold(FrontierWorldState state, SubjectId actor,
+                                                  ResidentMealColdSeatReselected change, long tick) {
+        var meal = state.humanPopulation().meals().get(actor);
+        if (meal == null || !meal.executionId().equals(change.execution()))
+            throw new IllegalArgumentException("seat change lacks its exact current meal");
+        var excluded = ServiceDestinationClaims.excludedFor(state, actor);
+        var use = blockedColdReservation(state, meal, excluded).orElseThrow(
+                () -> new IllegalArgumentException("seat change lacks an unused blocked COLD reservation"));
+        var body = state.actorLocations().get(actor);
+        if (use.revision() != change.revision() || !use.place().id().equals(change.previous()) || !body.body().equals(change.origin()))
+            throw new IllegalArgumentException("seat change has a stale reservation or origin");
+        var destination = new MealDestination.Seat(change.destination());
+        var area = ResidentDiningPlaces.area(state, meal.settlementId(), meal.destination());
+        if (!area.equals(ResidentDiningPlaces.area(state, meal.settlementId(), destination)))
+            throw new IllegalArgumentException("seat change leaves its dining area");
+        var replacement = SeatContacts.place(state, meal.settlementId(), change.destination());
+        var origin = body.supportingSurface();
+        var knowledge = ResidentMealKnownNavigation.departureKnowledge(state, meal, origin);
+        if (!coldReplacementAvailable(state, meal, replacement, knowledge, excluded))
+            throw new IllegalArgumentException("replacement seat is unavailable");
+        if (change.route().isPresent()) {
+            var route = change.route().orElseThrow().route();
+            if (!route.getFirst().equals(origin) || !route.getLast().equals(replacement.approach()))
+                throw new IllegalArgumentException("seat change has a foreign route");
+            knowledge.requireRoute(route);
+        } else if (!origin.equals(replacement.approach())) {
+            throw new IllegalArgumentException("replacement seat lacks a route from the exact current origin");
+        }
+        var people = state.humanPopulation().advanceMeal(meal, meal.reselectSeat(destination))
+                .withSeats(state.humanPopulation().seats().with(use.reselected(replacement, tick)));
+        return state.withHumanPopulation(people);
+    }
+
     private ResidentMealSeating() { }
 }

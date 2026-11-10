@@ -57,10 +57,18 @@ public final class ResidentDiningPlaces {
                 .sorted(Comparator.comparing(BuildingSeat::id)).toList();
         if (declared.isEmpty()) return Optional.of(area);
         var knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(state, home, passages(state, home, area)).forActor(state, actor);
-        return declared.stream().map(s -> SeatPlace.authored(home, building, s))
-                .filter(s -> state.humanPopulation().seats().free(s.id()))
-                .filter(s -> knowledge.clearStation(s.approach()) && knowledge.clearStation(s.egress()))
-                .map(s -> (MealDestination) new MealDestination.Seat(s.id())).findFirst();
+        var excluded = ServiceDestinationClaims.excludedFor(state, actor);
+        SeatPlace courtesy = null;
+        for (var seat : declared) {
+            var place = SeatPlace.authored(home, building, seat);
+            if (!state.humanPopulation().seats().free(place.id())
+                    || !knowledge.clearStation(place.approach()) || !knowledge.clearStation(place.egress())) continue;
+            if (!excluded.contains(place.approach()) && !excluded.contains(place.egress()))
+                return Optional.of(new MealDestination.Seat(place.id()));
+            if (courtesy == null) courtesy = place;
+        }
+        // When every usable approach has a claim, let the existing courtesy policy work.
+        return courtesy == null ? Optional.empty() : Optional.of(new MealDestination.Seat(courtesy.id()));
     }
     public static boolean selectedSeatAvailable(FrontierWorldState state, SubjectId actor, SubjectId home,
             MealDestination.Seat selected) {

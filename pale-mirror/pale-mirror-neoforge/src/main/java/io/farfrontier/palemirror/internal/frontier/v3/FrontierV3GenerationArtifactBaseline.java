@@ -396,6 +396,13 @@ final class FrontierV3GenerationArtifactBaseline {
                 || name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcess$1.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcess$AdmissionImage.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/process/ResidentActivityProcess$CachedAdmission.class")) return true;
+        // Post-genesis meal reservation and its one additive population event.
+        // Existing snapshot, payload and physical lifecycle formats are unchanged.
+        if (List.of("model/ResidentMeal.class", "model/ResidentMealColdSeatReselected.class",
+                "model/ResidentMealSeating.class", "persistence/FrontierSnapshotDescriptorInventory.class",
+                "persistence/FrontierWorldPayloadCodecs.class", "persistence/ResidentMealColdSeatReselectionCodec.class",
+                "process/FrontierPopulationProcessModule.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         // Post-genesis pedestrian clearance and its exact current-command dependencies.
         // These owners do not generate or survey terrain; unknown nested producers stay fenced.
         if (List.of("FrontierV3CourtesyPassage.class", "FrontierV3CourtesyPassage$Claim.class",

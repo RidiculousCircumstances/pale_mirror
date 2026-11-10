@@ -188,7 +188,7 @@ public record ResidentMeal(SubjectId residentId, SubjectId settlementId, Residen
     }
 
     public ResidentMeal reselectSeat(MealDestination.Seat destination) {
-        if (phase != Phase.CONSUME || pendingPhysicalStep.isPresent() || coldTravel.isPresent())
+        if (phase != Phase.CONSUME && phase != Phase.MOVE_TO_DINING || pendingPhysicalStep.isPresent() || coldTravel.isPresent())
             throw new IllegalArgumentException("seat reselection requires an unbegun acquired meal");
         return new ResidentMeal(residentId, settlementId, source, clearingSurface, destination, actorAccountId,
                 portion, claimId, retainedWorkOwner, Phase.MOVE_TO_DINING, startedAtTick,

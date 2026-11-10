@@ -32,7 +32,7 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
             HumanPopulationPayloadCodecs.mealHotHandMaterialized(), HumanPopulationPayloadCodecs.mealHotHandReleased(),
             HumanPopulationPayloadCodecs.mealHotAccessCleared(), HumanPopulationPayloadCodecs.mealClearanceRequired(), HumanPopulationPayloadCodecs.mealDiningRequired(),
                 HumanPopulationPayloadCodecs.mealEntranceRequested(),
-                HumanPopulationPayloadCodecs.mealSeatReselected(), HumanPopulationPayloadCodecs.mealApproachRequired(),
+                HumanPopulationPayloadCodecs.mealSeatReselected(), new ResidentMealColdSeatReselectionCodec(), HumanPopulationPayloadCodecs.mealApproachRequired(),
             HumanPopulationPayloadCodecs.mealColdStep(), HumanPopulationPayloadCodecs.mealGrounded(), SettlementProvisionPayloadCodecs.legacyStarted(),
             SettlementProvisionPayloadCodecs.started(), SettlementProvisionPayloadCodecs.consumed(), SettlementProvisionPayloadCodecs.resolved(),
             HumanHealthPayloadCodecs.residentTransition(), HumanHealthPayloadCodecs.quarantineTransition(),

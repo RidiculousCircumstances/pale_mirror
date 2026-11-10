@@ -183,6 +183,13 @@ public final class ResidentMealProcess {
                     if (incumbent != null && mealSeatMayPlan(state, incumbent)) waiting.add(wake(incumbent, now));
                     else if (ResidentServiceTurnover.mayPlan(state, actor, now)) waiting.add(ResidentActivityProcess.wakeAfterActivity(actor, now));
                 });
+                // A neighbour who can yield keeps its existing courtesy path.
+                // Otherwise the reservation may change without moving either body.
+                if (waiting.isEmpty()) {
+                    var replacement = ResidentMealSeating.selectColdReplacement(state, meal);
+                    if (replacement.isPresent())
+                        return List.of(new ProposedEvent(meal.residentId(), replacement.orElseThrow()), wake(meal, now));
+                }
             }
             waiting.add(new ProposedEvent(meal.residentId(), new ScheduleEffect.Rescheduled(action.id(), progress(meal, retryAt))));
             return List.copyOf(waiting);

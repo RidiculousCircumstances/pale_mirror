@@ -359,6 +359,8 @@ final class FrontierPopulationProcessModule implements FrontierWorldProcessModul
             case ResidentMealHotHandReleased observed -> ResidentMealProcess.reduceHotHandReleased(state, event.subject(), observed);
             case ResidentMealHotAccessCleared cleared -> ResidentActivityProcess.retargetHotResident(
                     ResidentMealProcess.reduceHotAccessCleared(state, event.subject(), cleared), event.subject(), event.instant().ticks());
+            case ResidentMealColdSeatReselected selected -> ResidentMealSeating.reselectCold(
+                    state, event.subject(), selected, event.instant().ticks());
             case ResidentMealSeatReselected selected -> ResidentActivityProcess.retargetHotResident(
                     ResidentMealSeating.reselect(state, selected, event.instant().ticks()), event.subject(), event.instant().ticks());
             case ResidentMealDiningRequired required -> ResidentActivityProcess.retargetHotResident(
