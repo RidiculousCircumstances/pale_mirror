@@ -12,6 +12,10 @@ dependencies {
 
 // Library-selection experiment only: absent from main, test and packaged runtime.
 sourceSets {
+    pekkoExperiment {
+        compileClasspath += sourceSets.main.output + sourceSets.test.output + sourceSets.testFixtures.output
+        runtimeClasspath += sourceSets.test.runtimeClasspath
+    }
     reactorExperiment {
         compileClasspath += sourceSets.main.output + sourceSets.testFixtures.output
         runtimeClasspath += sourceSets.main.output + sourceSets.testFixtures.output
@@ -20,6 +24,26 @@ sourceSets {
         compileClasspath += sourceSets.main.output + sourceSets.testFixtures.output
         runtimeClasspath += sourceSets.main.output + sourceSets.testFixtures.output
     }
+}
+// Isolated library-selection executable. Reuses actual custody fixtures and the
+// packaged filesystem store; none of these dependencies enter the mod runtime.
+dependencies {
+    pekkoExperimentImplementation 'org.apache.pekko:pekko-actor-typed_2.13:2.0.0'
+    pekkoExperimentImplementation files(project(':pale-mirror-neoforge').layout.buildDirectory.file("libs/pale_mirror-${project.version}.jar"))
+    pekkoExperimentRuntimeOnly 'org.slf4j:slf4j-simple:2.0.17'
+}
+tasks.named('compilePekkoExperimentJava') { dependsOn ':pale-mirror-neoforge:jar', tasks.named('testClasses') }
+tasks.register('frontierV3PekkoExperiment', JavaExec) {
+    group = 'verification'
+    description = 'Offline Java/Pekko isolation, real resident planning and durable custody comparison; no server writes.'
+    classpath = sourceSets.pekkoExperiment.runtimeClasspath
+    mainClass = 'io.farfrontier.palemirror.frontier.v3.model.PekkoIsolationExperiment'
+    maxHeapSize = '2g'
+    systemProperty 'pale_mirror.pekko.phase', providers.gradleProperty('pekkoPhase').getOrElse('ALL')
+    workingDir = rootProject.layout.projectDirectory.asFile
+    def snapshot = providers.gradleProperty('pekkoSnapshot')
+    def output = providers.gradleProperty('pekkoOutput')
+    doFirst { args(snapshot.get(), output.get()) }
 }
 // Offline attribution reuses the accepted-WAL reader, without a Reactor dependency.
 tasks.named('compileTradeCostDiagnosticJava', JavaCompile) {
