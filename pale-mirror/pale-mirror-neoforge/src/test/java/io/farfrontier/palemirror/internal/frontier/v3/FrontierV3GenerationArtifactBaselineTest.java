@@ -8,6 +8,16 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void harmIngressReviewCannotAuthorizeACompanionOrGenerator() throws Exception {
+        var empty=jar("harm-ingress-empty.jar",Map.of());
+        var entry="io/farfrontier/palemirror/frontier/v3/process/SecurityProcessModule.class";
+        assertEquals(List.of(entry),FrontierV3GenerationArtifactBaseline.resolve(
+                jar("harm-ingress-reviewed.jar",Map.of(entry,"reviewed")),empty.toString()).changedEntries());
+        for(var foreign:List.of(entry.replace(".class","$Generator.class"),
+                "io/farfrontier/palemirror/frontier/v3/model/FrontierBootstrapper.class"))
+            assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("harm-ingress-foreign.jar",Map.of(foreign,"foreign")),empty.toString()));
+    }
     @Test void combatComputationReviewCannotAuthorizeDamageReducersOrAnUnknownActorCompanion() throws Exception {
         var empty=jar("combat-computation-empty.jar",Map.of());
         for(var owner:List.of("model/GuardCombatCapability", "model/combat/CombatCapability", "model/combat/MeleeDecisionAdvice",

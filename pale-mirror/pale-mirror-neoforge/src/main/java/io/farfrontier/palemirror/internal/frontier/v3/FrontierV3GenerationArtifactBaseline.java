@@ -88,6 +88,10 @@ final class FrontierV3GenerationArtifactBaseline {
         if (List.of("process/GuardProgressAdvice.class", "process/GuardProgressAdvice$1.class", "process/GuardProgressAdvice$1$1.class",
                 "process/GuardPatrolProcess.class", "process/GuardPatrolProcess$Inputs.class", "model/combat/MeleePositions.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
+        // Harm ingress classifies a retained armed appointment by its current
+        // execution before requesting safety. No bootstrap, descriptor, event
+        // shape, codec, rules or initial schedule changes accompany this review.
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/process/SecurityProcessModule.class")) return true;
         // Post-incident safety advice only. These ephemeral previews/choices
         // never enter genesis or a codec. The existing catalog entry changes
         // runtime preparation; module registration and initial schedules stay
