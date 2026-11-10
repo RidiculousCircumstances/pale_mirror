@@ -8,6 +8,8 @@ import java.util.*;
 /** Placement policy only; shipment/UAE own transport and source adapters own pickup. */
 final class ResourceHaulingPolicy {
     static final String REVIEW = "frontier.resource_hauling.review";
+    private record RequestKey(SubjectId home,long tick) { }
+    private static final ImmutableSnapshotView<RequestKey,List<InternalHaulRequest>> REQUESTS = new ImmutableSnapshotView<>(4,128);
     static ScheduledAction review(SubjectId home, long tick) {
         return new ScheduledAction(new ScheduleId("schedule:resource-hauling-" + java.util.UUID.nameUUIDFromBytes(
                 home.value().getBytes(java.nio.charset.StandardCharsets.UTF_8))), new SimInstant(tick), 12, home, REVIEW, 1);
@@ -23,6 +25,12 @@ final class ResourceHaulingPolicy {
         return !requests(state,worker.settlementId(),tick).isEmpty();
     }
     private static List<InternalHaulRequest> requests(FrontierWorldState state,SubjectId home,long tick) {
+        // The same stock/fuel/receiver question is asked for each free worker.
+        // A refused worker changes no input. Any accepted dispatch, withdrawal,
+        // custody/geometry change or time boundary needs its own exact query.
+        return REQUESTS.get(state,new RequestKey(home,tick),()->calculateRequests(state,home,tick));
+    }
+    private static List<InternalHaulRequest> calculateRequests(FrontierWorldState state,SubjectId home,long tick) {
         var result=new ArrayList<>(DiningStorageSupply.requests(state,home));
         result.addAll(ProductionStationSupply.requests(state,home,tick));
         result.addAll(StorageConsolidationSupply.requests(state,home));

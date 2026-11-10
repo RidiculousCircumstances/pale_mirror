@@ -62,6 +62,8 @@ class ResourceHaulingTest {
         var initial = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:ground-haul"), 20260918065L,
                 FrontierRulesets.installed("frontier-v3-quarry-graybox-r6")));
         var home = initial.bootstrap().settlements().getFirst(); var depot = initial.inventory().containers().get(FrontierWorldState.depotId(home.id()));
+        var waitingWorker = SettlementWorkforce.candidates(initial,home.id(),ResidentWorkKind.LOGISTICS,HumanCapability.LOGISTICS).getFirst();
+        assertFalse(ResourceHaulingPolicy.available(initial,waitingWorker,1200),"fixture has no misplaced supply before the observed drop");
         var station = depot.storage().orElseThrow().endpoint().station(); var entity = UUID.randomUUID();
         var lot = new ResourceLot(new SubjectId("lot:ground-haul"), home.id(), "minecraft:cobblestone", 8, "test-causal-drop", List.of());
         var account = new CustodyAccount(new SubjectId("custody:ground-haul"), new ResourceCustody.Ground(entity, station.support().offset(0, 1, 0)),
@@ -72,6 +74,9 @@ class ResourceHaulingTest {
         var stocked = initial.withInventory(initial.inventory().withFungibleResources(resources));
         var state = new HaulAccumulationReviewed(home.id(),Set.of(new HaulAccumulation.Key(home.id(),account.id(),lot.itemKind())))
                 .apply(stocked,home.id(),0);
+        assertFalse(ResourceHaulingPolicy.available(state,waitingWorker,0),"a small batch still accumulates before its real wait deadline");
+        assertTrue(ResourceHaulingPolicy.available(state,waitingWorker,1200),
+                "elapsed accumulation must reopen a request without an inventory change");
         assertTrue(ResourceSourceDiscovery.localHaulSources(initial, home.id()).stream()
                 .noneMatch(source -> source.sourceKind() == ResourceSourceEndpoint.Kind.GROUND));
         assertTrue(ResourceSourceDiscovery.localHaulSources(state, initial.bootstrap().settlements().get(1).id()).stream()
@@ -137,6 +142,8 @@ class ResourceHaulingTest {
         assertEquals(picked, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(picked)));
         assertEquals(loss, codecs.decode(loss.type(), codecs.encode(loss)));
         var lost = loss.apply(dispatched, home.id());
+        assertFalse(ResourceHaulingPolicy.available(lost,waitingWorker,1200),
+                "a cached due request cannot outlive the actual observed source at the same tick");
         assertTrue(InternalShipmentStateSupport.flowAvailable(lost, account.id(), depot.id(), lot.itemKind()),
                 "terminal loss releases admission without stealing or teleporting the outstanding cargo");
         assertEquals(Shipment.Status.ALLOCATION_WITHDRAWN, lost.shipments().shipments().get(offer.shipment().id()).status());

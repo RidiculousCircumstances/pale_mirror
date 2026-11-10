@@ -76,6 +76,8 @@ final class FrontierV3GenerationArtifactBaseline {
                 "process/GoodsParticipantOpportunityAdvice$1.class",
                 "process/GoodsParticipantOpportunityAdvice$1$1.class",
                 "process/GoodsOpportunityInputs.class",
+                "process/ResourceHaulingPolicy.class",
+                "process/ResourceHaulingPolicy$RequestKey.class",
                 "process/GoodsParticipantReviewAdvice.class",
                 "process/GoodsParticipantReviewAdvice$1.class",
                 "process/GoodsParticipantReviewAdvice$1$1.class",

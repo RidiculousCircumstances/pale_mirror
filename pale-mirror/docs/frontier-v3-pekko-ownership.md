@@ -288,3 +288,9 @@ cannot reserve a current slot. Queue replacement/removal discards the predicate,
 and recovery reconstructs ordinary due actions without any technical tickets.
 The available-slot check remains a hint: admission rechecks capacity atomically,
 so losing a slot after reservation parks the original action again.
+
+Hauling's stock/fuel/receiver request calculation is reused for workers only on
+the identical immutable snapshot, home and tick, through the existing bounded
+weak snapshot view. A new dispatch or stock/custody/geometry state, or advancing
+time, requires a fresh query. It retains no route/claim permission and does not
+by itself migrate hauling's remaining exact preparation.

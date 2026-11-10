@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AutomaticStationSupplyTest {
-    @Test void genericCourierCollectsOutputFromItsMachinePortAndDeliversToPreferredWarehouse() {
+    @Test void genericCourierCollectsOutputFromItsMachinePortAndDeliversToDeclaredWarehouse() {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:automatic-haul"), 125,
                 FrontierRulesets.smeltingGraybox()));
         var home = state.bootstrap().settlements().getFirst();
@@ -21,7 +21,9 @@ class AutomaticStationSupplyTest {
                 new CustodyAccount(account, holder, Map.of(lot, 3), Map.of()))));
         var worker = SettlementWorkforce.candidates(state, home.id(), ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS).getFirst();
         var offered = AutomaticStationSupply.requests(state, record, 1).getFirst().prepare(state, worker, 1).orElseThrow();
-        assertEquals(ProductionFacilityLayout.metalStorageId(facility), offered.shipment().receiver().containerId());
+        assertTrue(ResourceStorageSelection.receivesAt(state,offered.shipment().receiver(),home.id(),"minecraft:iron_ingot",3,
+                Set.of(ResourceStorageRole.WAREHOUSE),Optional.empty()),
+                "the current template may declare another warehouse; its title, filter, endpoint and capacity must all authorize this delivery");
         assertEquals(ActorContainerItemOrder.StationPort.OUTPUT, ((ShipmentEndpoint.ProductionPort) offered.shipment().sender()).port());
         var payloads = io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldPayloadCodecs.create();
         assertEquals(offered, payloads.decode(offered.type(), payloads.encode(offered)), "WAL keeps the output pickup port");
