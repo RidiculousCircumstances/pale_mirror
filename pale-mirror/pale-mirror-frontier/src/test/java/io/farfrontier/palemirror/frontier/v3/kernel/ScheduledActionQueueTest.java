@@ -17,6 +17,33 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class ScheduledActionQueueTest {
+    @Test void urgentWaitIsAddressedWithoutScanningOrdinaryPopulationAndCancellationDropsItsCallback() {
+        var queue = new ScheduledActionQueue(); var now = new SimInstant(10); var ordinaryChecks = new AtomicInteger();
+        for (int index = 0; index < 1000; index++) {
+            var value = action("schedule:ordinary-" + index, 1, 0, "resident:" + index, 1); queue.schedule(value);
+            queue.holdForCalculation(value, Optional.of(() -> { ordinaryChecks.incrementAndGet(); return false; }), now);
+        }
+        var urgent = action("schedule:responsive", 2, 0, "resident:safety", 1); queue.schedule(urgent);
+        queue.holdForCalculation(urgent, Optional.of(() -> true), ScheduledAdviceService.RESPONSIVE, now);
+        assertEquals(urgent, queue.firstAvailableAdviceCapacityWait(now, 1)); assertEquals(0, ordinaryChecks.get());
+        queue.cancel(urgent.id());
+        var replacement = action(urgent.id().value(), 20, 0, "resident:safety", 2); queue.schedule(replacement);
+        queue.holdForCalculation(replacement, Optional.of(() -> { throw new AssertionError("future replacement"); }),
+                ScheduledAdviceService.RESPONSIVE, now);
+        assertNull(queue.firstAvailableAdviceCapacityWait(now, 2)); assertEquals(1, ordinaryChecks.get());
+        queue.cancel(replacement.id()); assertNull(queue.firstAvailableAdviceCapacityWait(now, 1));
+    }
+    @Test void blockedResponsiveOwnersCannotStarveOrdinaryWorkWithOneCapacityCheckPerTurn() {
+        var queue = new ScheduledActionQueue(); var now = new SimInstant(10); var checks = new AtomicInteger();
+        for (int index = 0; index < 20; index++) {
+            var value = action("schedule:blocked-responsive-" + index, 1, 0, "resident:" + index, 1); queue.schedule(value);
+            queue.holdForCalculation(value, Optional.of(() -> { checks.incrementAndGet(); return false; }), ScheduledAdviceService.RESPONSIVE, now);
+        }
+        var ready = action("schedule:ordinary-ready", 1, 0, "resident:ordinary", 1); queue.schedule(ready);
+        queue.holdForCalculation(ready, Optional.of(() -> true), now);
+        assertNull(queue.firstAvailableAdviceCapacityWait(now, 1)); assertEquals(1, checks.get());
+        assertEquals(ready, queue.firstAvailableAdviceCapacityWait(now, 1)); assertEquals(1, checks.get());
+    }
     @Test void boundedCapacityInspectionCannotHideAFreeLaneOrReserveWithdrawnFutureWork() {
         var queue=new ScheduledActionQueue();var checks=new AtomicInteger();
         var now=new SimInstant(10);

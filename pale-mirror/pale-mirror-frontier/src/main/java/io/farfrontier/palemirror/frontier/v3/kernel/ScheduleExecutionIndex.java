@@ -14,9 +14,18 @@ final class ScheduleExecutionIndex {
     private final NavigableSet<ScheduledAction> future = new TreeSet<>();
     private final LinkedHashMap<ScheduleId, ScheduledAction> checking = new LinkedHashMap<>();
     private final NavigableSet<ScheduledAction> ready = new TreeSet<>();
-    private record CalculationWait(ScheduledAction action, Optional<java.util.function.BooleanSupplier> capacity, SimInstant enteredAt) { }
+    private record CalculationWait(ScheduledAction action, Optional<java.util.function.BooleanSupplier> capacity, ScheduledAdviceService service, SimInstant enteredAt) { }
     // Technical waits have no domain wake keys or polling round. Membership remains canonical.
     private final LinkedHashMap<ScheduleId, CalculationWait> calculations = new LinkedHashMap<>();
+    private final EnumMap<ScheduledAdviceService, LinkedHashSet<ScheduleId>> capacityByService = new EnumMap<>(ScheduledAdviceService.class);
+    private boolean ordinaryProbeNext;
+    ScheduleExecutionIndex() {
+        for (var service : ScheduledAdviceService.values()) capacityByService.put(service, new LinkedHashSet<>());
+    }
+    private void removeCalculation(ScheduleId id) {
+        var wait = calculations.remove(id);
+        if (wait != null) capacityByService.get(wait.service()).remove(id);
+    }
     private final Map<ScheduleId, Wait> waiting = new HashMap<>();
     private final LinkedHashMap<ScheduleId, ScheduledAction> polled = new LinkedHashMap<>();
     private final Map<SubjectId, Set<ScheduleId>> byDependency = new HashMap<>();
@@ -33,7 +42,7 @@ final class ScheduleExecutionIndex {
     }
     void removed(ScheduledAction action) {
         future.remove(action); checking.remove(action.id()); ready.remove(action);
-        removeWait(action.id()); calculations.remove(action.id()); auditCandidates.remove(action.id()); readySince.remove(action.id());
+        removeWait(action.id()); removeCalculation(action.id()); auditCandidates.remove(action.id()); readySince.remove(action.id());
     }
 
     /** Metadata promotion is bounded separately from owner business assessment. */
@@ -103,13 +112,15 @@ final class ScheduleExecutionIndex {
             audits.computeIfAbsent(auditAt, ignored -> new TreeSet<>()).add(action);
         }
     }
-    void holdCalculation(ScheduledAction action, Optional<java.util.function.BooleanSupplier> capacity, SimInstant now) {
+    void holdCalculation(ScheduledAction action, Optional<java.util.function.BooleanSupplier> capacity, ScheduledAdviceService service, SimInstant now) {
         ready.remove(action); checking.remove(action.id()); future.remove(action); removeWait(action.id());
         readySince.remove(action.id()); auditCandidates.remove(action.id());
         var prior = calculations.get(action.id());
-        SimInstant entered = prior != null && prior.action().equals(action) && prior.capacity().isPresent() == capacity.isPresent()
+        SimInstant entered = prior != null && prior.action().equals(action) && prior.capacity().isPresent() == capacity.isPresent() && prior.service() == service
                 ? prior.enteredAt() : now;
-        calculations.put(action.id(), new CalculationWait(action, capacity, entered));
+        removeCalculation(action.id());
+        calculations.put(action.id(), new CalculationWait(action, capacity, Objects.requireNonNull(service), entered));
+        if (capacity.isPresent()) capacityByService.get(service).add(action.id());
     }
     ScheduledAction firstCapacityWait() {
         for (var wait : calculations.values()) if (wait.capacity().isPresent()) return wait.action();
@@ -118,16 +129,39 @@ final class ScheduleExecutionIndex {
     /** Fair bounded technical polling: a full owner cannot repeatedly consume
      * execution allowance or hide a different owner's free slot. These tokens
      * have no domain inputs and disappear with their exact queue generation. */
-    ScheduledAction firstAvailableCapacityWait(SimInstant target, int maximumChecks) {
-        int count = Math.min(maximumChecks, calculations.size());
+    ScheduledAction firstAvailableCapacityWait(SimInstant target, int maximumChecks,
+            java.util.function.Predicate<ScheduledAdviceService> eligible) {
+        if (maximumChecks <= 0) return null;
+        var urgent = capacityByService.get(ScheduledAdviceService.RESPONSIVE);
+        var ordinary = capacityByService.get(ScheduledAdviceService.ORDINARY);
+        boolean urgentEligible = eligible.test(ScheduledAdviceService.RESPONSIVE) && !urgent.isEmpty();
+        boolean ordinaryEligible = eligible.test(ScheduledAdviceService.ORDINARY) && !ordinary.isEmpty();
+        if (maximumChecks == 1 && urgentEligible && ordinaryEligible) {
+            // Failed urgent owners cannot monopolize a one-check allowance.
+            boolean ordinaryFirst = ordinaryProbeNext; ordinaryProbeNext = !ordinaryProbeNext;
+            return probeCapacity(ordinaryFirst ? ordinary : urgent, target, 1);
+        }
+        ordinaryProbeNext = false;
+        int urgentChecks = urgentEligible ? (ordinaryEligible ? (maximumChecks + 1) / 2 : maximumChecks) : 0;
+        var result = probeCapacity(urgent, target, urgentChecks);
+        if (result != null) return result;
+        int ordinaryChecks = ordinaryEligible ? maximumChecks - Math.min(urgentChecks, urgent.size()) : 0;
+        return probeCapacity(ordinary, target, ordinaryChecks);
+    }
+    private ScheduledAction probeCapacity(LinkedHashSet<ScheduleId> ids, SimInstant target, int maximumChecks) {
+        int count = Math.min(maximumChecks, ids.size());
         for (int index = 0; index < count; index++) {
-            var entry = calculations.entrySet().iterator().next();
-            var id = entry.getKey(); var wait = entry.getValue();
-            calculations.remove(id); calculations.put(id, wait);
-            if (wait.capacity().isPresent() && wait.action().dueAt().compareTo(target) <= 0
-                    && wait.capacity().orElseThrow().getAsBoolean()) return wait.action();
+            var id = ids.iterator().next(); ids.remove(id); ids.add(id);
+            var wait = calculations.get(id);
+            if (wait.action().dueAt().compareTo(target) <= 0 && wait.capacity().orElseThrow().getAsBoolean())
+                return wait.action();
         }
         return null;
+    }
+    ScheduledAdviceService calculationService(ScheduledAction action) {
+        var wait = calculations.get(action.id());
+        if (wait == null || !wait.action().equals(action)) throw new IllegalArgumentException("obsolete calculation wait");
+        return wait.service();
     }
     Optional<SimInstant> capacityHeadSince() {
         for (var wait : calculations.values()) if (wait.capacity().isPresent()) return Optional.of(wait.enteredAt());
@@ -143,7 +177,8 @@ final class ScheduleExecutionIndex {
                 : Readiness.ABSENT;
     }
     void releaseCalculation(ScheduledAction action, SimInstant now) {
-        if (calculations.remove(action.id()) == null) return;
+        if (!calculations.containsKey(action.id())) return;
+        removeCalculation(action.id());
         if (action.dueAt().compareTo(now) > 0) future.add(action);
         else reconsider(action, now.ticks());
     }
@@ -180,7 +215,7 @@ final class ScheduleExecutionIndex {
         reconsider(action, atTick);
     }
     private void reconsider(ScheduledAction action, long atTick) {
-        removeWait(action.id()); calculations.remove(action.id()); checking.put(action.id(), action);
+        removeWait(action.id()); removeCalculation(action.id()); checking.put(action.id(), action);
         auditCandidates.remove(action.id()); readySince.put(action.id(), Math.max(action.dueAt().ticks(), atTick));
     }
     private void removeWait(ScheduleId id) {

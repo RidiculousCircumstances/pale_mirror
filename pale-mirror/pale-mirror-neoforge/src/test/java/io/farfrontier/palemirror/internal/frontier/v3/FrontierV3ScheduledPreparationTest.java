@@ -46,7 +46,9 @@ class FrontierV3ScheduledPreparationTest {
                 host.beginAdvice(host.advice(100 + i, action, new SimInstant(1)).orElseThrow()).orElseThrow();
             allEntered.await();
             var queued = host.beginAdvice(host.advice(701, action, new SimInstant(1)).orElseThrow()).orElseThrow();
-            assertTrue(queued.poll().isEmpty()); assertFalse(host.adviceAvailable());
+            assertTrue(queued.poll().isEmpty());
+            assertFalse(host.adviceCapacity(host.advice(702, action, new SimInstant(1)).orElseThrow()).getAsBoolean());
+            assertTrue(host.adviceAvailable(), "global readiness includes the separate responsive reserve");
             assertTrue(host.beginAdvice(host.advice(702, action, new SimInstant(1)).orElseThrow()).isEmpty(),
                     "more compute workers must not expand the waiting queue or consume auxiliary headroom");
             assertTrue(other.poll().isEmpty());

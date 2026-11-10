@@ -213,7 +213,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
     }
     private static final Map<String, FrontierScheduledPlanner> SCHEDULED_PLANNERS = Map.ofEntries(
             Map.entry(ResidentRoutineProcess.PROGRESS,ScheduledReviewAdmission.coalescedContinuation(atExecutionTime((s,a,t)->ResidentRoutineProcess.plan(s,a,t.ticks())))),
-            Map.entry(EvasionProcess.REVIEW,coalescedReview(withPlanningRecovery(atExecutionTime((state,action,instant)->EvasionProcess.review(state,action,instant.ticks()))))),
+            Map.entry(EvasionProcess.REVIEW,coalescedReview(withPlanningRecovery(EvasionReviewAdvice.planner()))),
             Map.entry(io.farfrontier.palemirror.frontier.v3.model.security.SecurityReview.KIND, coalescedReview(atExecutionTime(
                     (state,action,instant) -> SecurityProcessModule.review(state,action,instant.ticks())))),
             Map.entry(io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW,coalescedReview(withPlanningRecovery(atExecutionTime((state,action,instant)->ClinicalCareProcess.review(state,action,instant.ticks()))))),

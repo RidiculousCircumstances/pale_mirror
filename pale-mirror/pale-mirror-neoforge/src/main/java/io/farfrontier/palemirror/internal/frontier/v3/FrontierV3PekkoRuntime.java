@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import com.typesafe.config.ConfigFactory;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner;
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdviceService;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledDispatchTurn;
 import io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope;
 import org.apache.pekko.actor.BootstrapSetup;
@@ -33,6 +34,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private final int workers;
     private final Set<Work> accepted = new HashSet<>();
     private final Map<ScheduledExecutionOwner, Integer> ownerOutstanding = new HashMap<>();
+    private final Set<ScheduledExecutionOwner> responsiveOwners = new HashSet<>();
     private final AtomicInteger running = new AtomicInteger(), actors = new AtomicInteger();
     private int commonOutstanding, adviceOutstanding, criticalOutstanding;
     private boolean closed;
@@ -96,7 +98,10 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                         }
                         var continuing = ImmutablePlanningScope.within(() -> {
                             var unfinished = new ArrayList<Work>();
-                            for (var work : batch.work()) if (work.run()) unfinished.add(work);
+                            // Priority is within one owner, never a second actor for the same settlement.
+                            var ordered = new ArrayList<>(batch.work());
+                            ordered.sort(Comparator.comparingInt(work -> work.service == ScheduledAdviceService.RESPONSIVE ? 0 : 1));
+                            for (var work : ordered) if (work.run()) unfinished.add(work);
                             return List.copyOf(unfinished);
                         });
                         if (!continuing.isEmpty()) ownerContext.getSelf().tell(new Dispatch(batch.address(), continuing));
@@ -120,6 +125,20 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     synchronized boolean adviceAvailable(ScheduledExecutionOwner owner) {
         return adviceAvailable() && ownerOutstanding.getOrDefault(Objects.requireNonNull(owner), 0) < 2;
     }
+    synchronized boolean anyAdviceAvailable() { return adviceAvailable() || !closed && criticalOutstanding < 2; }
+    synchronized boolean adviceAvailable(ScheduledExecutionOwner owner, ScheduledAdviceService service) {
+        Objects.requireNonNull(owner); Objects.requireNonNull(service);
+        return switch (service) {
+            case ORDINARY -> adviceAvailable(owner);
+            case RESPONSIVE -> !closed && criticalOutstanding < 2 && !responsiveOwners.contains(owner);
+        };
+    }
+    private void admitAdvice(ScheduledExecutionOwner owner, ScheduledAdviceService service) {
+        switch (service) {
+            case ORDINARY -> { adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum); }
+            case RESPONSIVE -> { criticalOutstanding++; responsiveOwners.add(owner); }
+        }
+    }
     synchronized int outstanding() { return accepted.size(); }
     int running() { return running.get(); }
     int actors() { return actors.get(); }
@@ -140,17 +159,25 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         staged.clear();
     }
     synchronized <T> Optional<FutureTask<T>> advice(ScheduledExecutionOwner owner, FutureTask<T> task) {
-        Objects.requireNonNull(owner);
-        if (!adviceAvailable(owner)) return Optional.empty();
-        adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum);
-        return send(new Owner(owner), task);
+        return advice(owner, ScheduledAdviceService.ORDINARY, task);
+    }
+    synchronized <T> Optional<FutureTask<T>> advice(ScheduledExecutionOwner owner, ScheduledAdviceService service, FutureTask<T> task) {
+        Objects.requireNonNull(task);
+        if (!adviceAvailable(owner, service)) return Optional.empty();
+        admitAdvice(owner, service);
+        send(new Owner(owner), task, task::run, service);
+        return Optional.of(task);
     }
     synchronized <T> Optional<CompletableFuture<T>> advice(ScheduledExecutionOwner owner,
             CompletableFuture<T> result, Runnable slice) {
-        Objects.requireNonNull(owner); Objects.requireNonNull(result); Objects.requireNonNull(slice);
-        if (!adviceAvailable(owner)) return Optional.empty();
-        adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum);
-        send(new Owner(owner), result, slice);
+        return advice(owner, ScheduledAdviceService.ORDINARY, result, slice);
+    }
+    synchronized <T> Optional<CompletableFuture<T>> advice(ScheduledExecutionOwner owner, ScheduledAdviceService service,
+            CompletableFuture<T> result, Runnable slice) {
+        Objects.requireNonNull(result); Objects.requireNonNull(slice);
+        if (!adviceAvailable(owner, service)) return Optional.empty();
+        admitAdvice(owner, service);
+        send(new Owner(owner), result, slice, service);
         return Optional.of(result);
     }
     synchronized <T> Optional<FutureTask<T>> auxiliary(FutureTask<T> task) {
@@ -168,9 +195,12 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         return Optional.of(task);
     }
     private void send(Address address, Future<?> task, Runnable slice) {
+        send(address, task, slice, ScheduledAdviceService.ORDINARY);
+    }
+    private void send(Address address, Future<?> task, Runnable slice, ScheduledAdviceService service) {
         if (closed || system.getWhenTerminated().toCompletableFuture().isDone())
             throw new RejectedExecutionException("preparation runtime is stopped");
-        var work = new Work(address, task, slice); accepted.add(work);
+        var work = new Work(address, task, slice, service); accepted.add(work);
         if (dispatchOpen && address instanceof Owner)
             staged.computeIfAbsent(address, ignored -> new ArrayList<>()).add(work);
         else system.tell(new Dispatch(address, List.of(work)));
@@ -179,9 +209,11 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         private final Address address;
         private final Future<?> task;
         private final Runnable slice;
+        private final ScheduledAdviceService service;
         private final AtomicBoolean released = new AtomicBoolean();
         private boolean started;
-        Work(Address address, Future<?> task, Runnable slice) {
+        Work(Address address, Future<?> task, Runnable slice, ScheduledAdviceService service) {
+            this.service = Objects.requireNonNull(service);
             this.address = address; this.task = Objects.requireNonNull(task); this.slice = Objects.requireNonNull(slice);
         }
         boolean run() {
@@ -207,7 +239,9 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
             if (!released.compareAndSet(false, true)) return;
             synchronized (FrontierV3PekkoRuntime.this) {
                 accepted.remove(this);
-                if (address instanceof Critical) criticalOutstanding--;
+                if (address instanceof Owner owner && service == ScheduledAdviceService.RESPONSIVE) {
+                    criticalOutstanding--; responsiveOwners.remove(owner.declaration());
+                } else if (address instanceof Critical) criticalOutstanding--;
                 else {
                     commonOutstanding--;
                     if (address instanceof Owner owner) {

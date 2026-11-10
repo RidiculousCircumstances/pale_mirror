@@ -143,6 +143,15 @@ class EvasionLifecycleTest {
         var events=io.farfrontier.palemirror.frontier.v3.process.EvasionProcess.review(state,
                 io.farfrontier.palemirror.frontier.v3.process.EvasionProcess.at(actor,27002),27002);
         assertTrue(events.stream().noneMatch(e->e.payload() instanceof EvasionEvent.Started));
+        var planner=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
+        var action=io.farfrontier.palemirror.frontier.v3.process.EvasionProcess.at(actor,27002);
+        var completion=planner.advice(state,action,new SimInstant(27002)).orElseThrow().prepare();
+        var admitted=completion.revalidate(state,new SimInstant(27003)).orElseThrow();
+        assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready.class,admitted);
+        var stillHeld=admitted.prepare().get();
+        assertTrue(stillHeld.stream().noneMatch(e->e.payload() instanceof EvasionEvent.Started || e.payload() instanceof ActorMovementStarted),
+                "a computed destination cannot release a physical scene or its resource owner");
+        assertTrue(ActorExecutionCoordinator.sceneOwns(state,actor));
         assertTrue(ResidentActivityCoordinator.shouldYieldAtOwnerCheckpoint(state,actor,27002));
     }
     @Test void saferDestinationsIncreaseThreatSeparationAndStillPreferShortReachableShelter(){

@@ -8,6 +8,28 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void technicalAdmissionReviewCannotAuthorizeUnknownOwnersOrCompanions() throws Exception {
+        var empty = jar("admission-empty.jar", Map.of());
+        for (var entry : List.of("io/farfrontier/palemirror/frontier/v3/kernel/ScheduledAdviceService.class",
+                ROOT + "FrontierV3PekkoRuntime$1.class")) {
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("admission-reviewed.jar", Map.of(entry, "reviewed")), empty.toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("admission-foreign.jar", Map.of(entry.replace(".class", "$Owner.class"), "foreign")), empty.toString()));
+        }
+    }
+    @Test void safetyChoiceReviewCannotAuthorizeADifferentPreviewOrGenerator() throws Exception {
+        var empty=jar("safety-choice-empty.jar",Map.of());
+        for(var owner:List.of("EvasionProcess$ReviewPrefix", "EvasionProcess$TargetRequest", "EvasionReviewAdvice",
+                "EvasionReviewAdvice$1", "EvasionReviewAdvice$1$1", "EvasionReviewAdvice$1$1$1",
+                "EvasionReviewAdvice$Search", "EvasionReviewAdvice$Target")) {
+            var entry="io/farfrontier/palemirror/frontier/v3/process/"+owner+".class";
+            assertEquals(List.of(entry),FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("safety-choice-reviewed.jar",Map.of(entry,"reviewed")),empty.toString()).changedEntries());
+            assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("safety-choice-foreign.jar",Map.of(entry.replace(".class","$Generator.class"),"foreign")),empty.toString()));
+        }
+    }
     @Test void reviewedLandContinuationsCannotAuthorizeUnknownSearchOrEconomicCompanions() throws Exception {
         var empty=jar("sliced-land-empty.jar",Map.of());
         for(var owner:List.of("model/CultivationEconomicEvaluation$Preparation.class", "model/CultivationPlanning$LandInput.class",

@@ -17,6 +17,9 @@ final class GoodsParticipantReviewAdvice {
         var ownerInput = state.companies().goodsTrade().participants().economicState(action.subject());
         var navigation = state.navigationGeometry(); var physical = state.physicalDeltas();
         return new ScheduledAdvisory<>() {
+            @Override public io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdviceService executionService() {
+                return io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdviceService.ORDINARY;
+            }
             @Override public ScheduledExecutionOwner executionOwner() {
                 return new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, participant.settlementId());
             }

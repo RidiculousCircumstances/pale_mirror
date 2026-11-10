@@ -128,7 +128,11 @@ one bounded actor message per owner; critical exact continuations and auxiliary
 work retain their separate technical lanes. Each owner batch shares one lexical
 `ImmutablePlanningScope`, including existing exact branch publications, and
 executes its accepted calculations sequentially. Current admission allows at
-most two outstanding preparations per owner and preserves the global host bound.
+most two ordinary preparations per owner, plus one explicitly responsive
+preparation sharing the existing critical reserve. Both services use the same
+actor and serial handler. The total accepted host bound remains workers+4:
+common work <= workers+2, critical/responsive work <=2. Advice alone does not
+consume the auxiliary slot in the common bound.
 
 Worker results still have no canonical authority. Each economic completion faces
 its existing current-input/time revalidation and fresh exact continuation. A
@@ -403,3 +407,55 @@ their independent receipt/progress continuations. Positive demand and unresolved
 route calculations keep their ordinary owning path. The configured review
 interval remains the business deadline; an old absence never suppresses newly
 accepted economic demand or renewed demand after stock consumption.
+
+## Safety destination preparation
+
+The existing safety producer now addresses disposable destination preparation to
+the security incident's declared settlement. That retained relationship survives
+a resident's migration; the host does not infer it from the resident's current
+home. A private cursor enumerates the same bounded interaction diamond, levels
+and ranking as synchronous safety policy, yielding after512 column/level/query
+operations. It retains a positive path choice, never an old body checkpoint or
+execution generation.
+
+Before publication, the safety owner recomputes its current family checkpoint
+prefix. Physical scenes, unfinished resource operations and interruption limits
+still prevent release. A blocked or terminal prefix publishes its fresh current
+wait/end events through Ready. A positive destination independently checks the
+current episode/origin, current threat separation, destination/service exclusion
+and complete selected-path geometry before constructing movement at current
+logical time. Guard proximity contributes a dated preference, not arrival or
+custody evidence. Current rejections expose bounded SAFETY_* reasons.
+
+Unresolved route calculations return a completion to their owning continuation;
+workers never acquire live route jobs or spin as empty CPU slices while waiting.
+No selected target retains the existing exact path rather than claiming absence
+or disconnection. Initial geometry construction, complete negative proofs,
+unmigrated work/hive preparations and the global exact predecessor remain open.
+This migration does not by itself establish the cause or repair of the historical
+production/PREPARED native incident, HOT capacity or whole-simulation latency.
+
+
+### Responsive admission
+
+Safety explicitly selects the technical RESPONSIVE service. This is volatile
+scheduler metadata, not a new semantic owner, activity or execution authority.
+All route/registry/runtime wrappers preserve it. The host shares the pre-existing
+two critical slots with responsive advice, admits at most one such calculation
+per declared owner, and releases its token only after an executing slice has
+returned, even if the future was cancelled earlier. Mixed owner batches process
+responsive members first; already-running handlers are not preempted. No new
+actor dispatcher, thread pool, mailbox bound or accepted-work bound is added.
+
+The kernel retains its eight-calculation maximum and reserves one place inside
+it for responsive work. Readiness tickets are separate by service, so an ordinary
+ticket cannot fence urgent admission. Derived per-service capacity indexes avoid
+scanning a thousand blocked ordinary callers to locate a safety wait. Polling
+still respects the supplied check allowance and rotates failed owners; with one
+check available, blocked responsive and ordinary classes alternate. Cancellation,
+replacement and readiness publication remove the exact-generation index entry.
+Both indexes and reservations are reconstructible, never persisted authority.
+
+Saturation/cancellation tests challenge the host and kernel boundaries; they do
+not establish a latency SLA. Cold unsliced geometry initialization, unfinished
+legacy exact preparation and the production-specific native incident remain open.

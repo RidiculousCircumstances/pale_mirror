@@ -13,6 +13,63 @@ class FrontierV3PekkoRuntimeTest {
     private static ScheduledExecutionOwner owner(String id) {
         return new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:" + id));
     }
+    @Test void responsiveWorkEntersASaturatedOwnerWithoutConcurrentExecutionOrRaisingTheBound() throws Exception {
+        var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
+        var active = new AtomicInteger(); var home = owner("saturated");
+        var first = new CompletableFuture<Integer>(); var second = new CompletableFuture<Integer>();
+        var foreign = new CompletableFuture<Integer>();
+        try (var runtime = new FrontierV3PekkoRuntime(2)) {
+            runtime.advice(home, first, () -> {
+                assertEquals(1, active.incrementAndGet()); entered.countDown();
+                try { assertTrue(release.await(3, TimeUnit.SECONDS)); }
+                catch (InterruptedException failure) { throw new AssertionError(failure); }
+                finally { active.decrementAndGet(); }
+            }).orElseThrow();
+            assertTrue(entered.await(3, TimeUnit.SECONDS));
+            runtime.advice(home, second, () -> {
+                assertEquals(1, active.incrementAndGet()); active.decrementAndGet();
+            }).orElseThrow();
+            runtime.advice(owner("foreign"), foreign, () -> { }).orElseThrow();
+            assertFalse(runtime.adviceAvailable()); assertFalse(runtime.adviceAvailable(home));
+            var urgent = new FutureTask<>(() -> { assertEquals(1, active.incrementAndGet()); active.decrementAndGet(); return 42; });
+            runtime.advice(home, ScheduledAdviceService.RESPONSIVE, urgent).orElseThrow();
+            assertTrue(runtime.advice(home, ScheduledAdviceService.RESPONSIVE, new FutureTask<>(() -> 0)).isEmpty());
+            // Auxiliary and critical work still share exactly the previous total bound.
+            var auxiliary = new FutureTask<>(() -> { new CountDownLatch(1).await(); return 0; });
+            runtime.auxiliary(auxiliary).orElseThrow();
+            assertTrue(runtime.critical(new FutureTask<>(() -> { new CountDownLatch(1).await(); return 0; })));
+            assertFalse(runtime.critical(new FutureTask<>(() -> 0)));
+            assertEquals(runtime.workers() + 4, runtime.outstanding());
+            assertFalse(urgent.isDone(), "an admitted urgent message cannot preempt its current owner handler");
+            release.countDown(); assertEquals(42, urgent.get(3, TimeUnit.SECONDS));
+            assertFalse(first.isDone()); assertFalse(second.isDone());
+            assertEquals(0, active.get());
+            first.cancel(false); second.cancel(false); foreign.cancel(false);
+        } finally { release.countDown(); }
+    }
+    @Test void cancelledResponsiveSliceRetainsItsReserveUntilTheActualHandlerReturns() throws Exception {
+        var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
+        var result = new CompletableFuture<Integer>(); var home = owner("cancelled-urgent");
+        try (var runtime = new FrontierV3PekkoRuntime(2)) {
+            runtime.advice(home, ScheduledAdviceService.RESPONSIVE, result, () -> {
+                entered.countDown();
+                try { assertTrue(release.await(3, TimeUnit.SECONDS)); }
+                catch (InterruptedException failure) { throw new AssertionError(failure); }
+            }).orElseThrow();
+            assertTrue(entered.await(3, TimeUnit.SECONDS)); result.cancel(false);
+            assertFalse(runtime.adviceAvailable(home, ScheduledAdviceService.RESPONSIVE));
+            assertTrue(runtime.critical(new FutureTask<>(() -> { new CountDownLatch(1).await(); return 0; })));
+            assertFalse(runtime.critical(new FutureTask<>(() -> 0)), "cancel cannot oversubscribe a running reserve");
+            release.countDown();
+            var next = new FutureTask<>(() -> 7);
+            // The completion of a separately queued owner message proves the previous
+            // handler has returned; a cancelled future alone would not prove that.
+            var barrier = new FutureTask<>(() -> 1); runtime.advice(home, barrier).orElseThrow();
+            assertEquals(1, barrier.get(3, TimeUnit.SECONDS));
+            runtime.advice(home, ScheduledAdviceService.RESPONSIVE, next).orElseThrow();
+            assertEquals(7, next.get(3, TimeUnit.SECONDS));
+        } finally { release.countDown(); }
+    }
     @Test void sameOwnerIsSerialWhileAnotherOwnerProgressesAndAdmissionIsBounded() throws Exception {
         var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
         var secondRan = new AtomicBoolean();

@@ -105,7 +105,7 @@ public final class PedestrianPlanningContinuations {
                     io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPlanningService> demands = new java.util.LinkedHashMap<>();
         }
         var progress = new SliceReads();
-        return ScheduledAdvisory.sliced(advice.executionOwner(), () -> {
+        return ScheduledAdvisory.sliced(advice.executionOwner(), advice.executionService(), () -> {
             var slice = PedestrianRoutePlanning.prepare(view, progress.update.result(), snapshot::advance);
             if (slice.observation().result().isEmpty() && !slice.observation().requests().isEmpty())
                 throw new IllegalStateException("a CPU continuation must return its external route wait to the owner");

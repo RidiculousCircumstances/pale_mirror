@@ -14,6 +14,9 @@ final class GoodsParticipantOpportunityAdvice {
         var party = owner.party(); var bootstrap = state.bootstrap();
         var navigation = state.navigationGeometry();
         return new ScheduledAdvisory<>() {
+            @Override public io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdviceService executionService() {
+                return io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdviceService.ORDINARY;
+            }
             @Override public ScheduledExecutionOwner executionOwner() {
                 return new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.settlementId());
             }

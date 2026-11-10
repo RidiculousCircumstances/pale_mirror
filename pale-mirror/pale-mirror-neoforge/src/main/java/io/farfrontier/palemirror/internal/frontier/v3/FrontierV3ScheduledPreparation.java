@@ -119,14 +119,14 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
     @Override public Optional<ScheduledAdvisory<S>> advice(S state, ScheduledAction action, SimInstant instant) {
         return delegate.advice(state, action, instant);
     }
-    @Override public boolean adviceAvailable() { return workers.adviceAvailable(); }
+    @Override public boolean adviceAvailable() { return workers.anyAdviceAvailable(); }
     @Override public java.util.function.BooleanSupplier adviceCapacity(ScheduledAdvisory<S> advice) {
-        var owner = advice.executionOwner();
-        return () -> workers.adviceAvailable(owner);
+        var owner = advice.executionOwner(); var service = advice.executionService();
+        return () -> workers.adviceAvailable(owner, service);
     }
     @Override public Optional<ScheduledAdviceCalculation<S>> beginAdvice(ScheduledAdvisory<S> advice) {
         requireOpen();
-        var trace = FrontierV3DelayTrace.task("ADVICE", traceWorld, advice.executionOwner()); trace.mark("QUEUED");
+        var trace = FrontierV3DelayTrace.task("ADVICE", traceWorld, advice.executionOwner()); trace.mark("QUEUED", advice.executionService().name(), 0);
         var task = new CompletableFuture<ScheduledAdvisory.Completion<S>>();
         task.whenComplete((result, failure) -> {
             if (!task.isCancelled()) { trace.mark("READY"); trace.notifyReady(ready); }
@@ -148,7 +148,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 maxNanos.accumulateAndGet(accumulatedNanos.addAndGet(elapsed), Math::max);
             }
         });
-        if (workers.advice(advice.executionOwner(), task, slice).isEmpty()) {
+        if (workers.advice(advice.executionOwner(), advice.executionService(), task, slice).isEmpty()) {
             trace.mark("QUEUE_BUSY"); return Optional.empty();
         }
         return Optional.of(new ScheduledAdviceCalculation<>() {

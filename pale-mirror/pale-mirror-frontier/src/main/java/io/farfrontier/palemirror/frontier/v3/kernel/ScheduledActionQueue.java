@@ -92,13 +92,22 @@ public final class ScheduledActionQueue implements ScheduleReadView {
     }
 
     void holdForCalculation(ScheduledAction action, Optional<java.util.function.BooleanSupplier> capacity, SimInstant now) {
+        holdForCalculation(action, capacity, ScheduledAdviceService.ORDINARY, now);
+    }
+    void holdForCalculation(ScheduledAction action, Optional<java.util.function.BooleanSupplier> capacity,
+            ScheduledAdviceService service, SimInstant now) {
         if (!containsExact(action)) throw new IllegalArgumentException("cannot wait for an obsolete action generation");
-        execution.holdCalculation(action, capacity, now);
+        execution.holdCalculation(action, capacity, service, now);
     }
     ScheduledAction firstAdviceCapacityWait() { return execution.firstCapacityWait(); }
     ScheduledAction firstAvailableAdviceCapacityWait(SimInstant target, int maximumChecks) {
-        return execution.firstAvailableCapacityWait(target, maximumChecks);
+        return firstAvailableAdviceCapacityWait(target, maximumChecks, service -> true);
     }
+    ScheduledAction firstAvailableAdviceCapacityWait(SimInstant target, int maximumChecks,
+            java.util.function.Predicate<ScheduledAdviceService> eligible) {
+        return execution.firstAvailableCapacityWait(target, maximumChecks, eligible);
+    }
+    ScheduledAdviceService calculationService(ScheduledAction action) { return execution.calculationService(action); }
     Optional<SimInstant> adviceCapacityHeadSince() { return execution.capacityHeadSince(); }
     int adviceCapacityWaitCount() { return execution.capacityWaitCount(); }
     io.farfrontier.palemirror.frontier.v3.api.FrontierAdvisoryStatus.Readiness readiness(ScheduledAction action) {

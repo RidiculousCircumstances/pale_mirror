@@ -8,6 +8,37 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ScheduledAdvisoryKernelTest {
+    @Test void unfinishedOrdinaryAdviceCannotConsumeTheResponsiveKernelReserve() {
+        var owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:saturated"));
+        var ordinaryStarts = new AtomicInteger(); var urgentStarts = new AtomicInteger();
+        var actions = new ArrayList<ScheduledAction>();
+        for (int index = 0; index < 10; index++) actions.add(scheduled("schedule:ordinary-"+index,"resident:ordinary-"+index,1,1));
+        var urgent = scheduled("schedule:responsive", "resident:safety", 2, 1); actions.add(urgent);
+        var planner = new ScheduledActionPlanner<Counter>() {
+            public List<ProposedEvent> plan(Counter state, ScheduledAction action) { throw new AssertionError("advice bypass"); }
+            public Optional<ScheduledAdvisory<Counter>> advice(Counter state, ScheduledAction action, SimInstant at) {
+                var service = action.equals(urgent) ? ScheduledAdviceService.RESPONSIVE : ScheduledAdviceService.ORDINARY;
+                return Optional.of(ScheduledAdvisory.owned(owner, service, () -> (current, now) -> Optional.of(
+                        new ScheduledPreparation.Ready(() -> List.of(new ProposedEvent(action.subject(), new Delta(1)))))));
+            }
+            public Optional<ScheduledAdviceCalculation<Counter>> beginAdvice(ScheduledAdvisory<Counter> work) {
+                if (work.executionService() == ScheduledAdviceService.RESPONSIVE) {
+                    urgentStarts.incrementAndGet(); return ScheduledActionPlanner.super.beginAdvice(work);
+                }
+                ordinaryStarts.incrementAndGet(); return Optional.of(new ScheduledAdviceCalculation<>() {
+                    public Optional<ScheduledAdvisory.Completion<Counter>> poll() { return Optional.empty(); }
+                    public boolean ready() { return false; }
+                    public void cancel() { }
+                });
+            }
+        };
+        var engine = schedulingEngine(planner, actions);
+        engine.advanceTo(new SimInstant(2), new WorkBudget(64,64));
+        assertEquals(7, ordinaryStarts.get()); assertEquals(1, urgentStarts.get());
+        assertEquals(new Counter(1), engine.canonicalState().state());
+        assertFalse(engine.hasPendingCalculation()); assertEquals(7, engine.advisoryStatus().inFlight());
+        assertEquals(10, engine.scheduledActions().size());
+    }
     @Test void fullOwnerWithFreeGlobalCapacityStaysParkedWhileAnotherOwnerPublishes() {
         var full = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:full"));
         var foreign = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.HIVE, full.subject());

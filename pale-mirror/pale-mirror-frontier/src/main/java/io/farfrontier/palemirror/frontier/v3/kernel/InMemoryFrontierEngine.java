@@ -52,10 +52,19 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
     // Volatile, bounded advice only. Membership/deadline remain in the canonical queue.
     private static final int MAX_PENDING_ADVICE = 8;
     private record PendingAdvice<S>(ScheduledAction action, ScheduledAdviceCalculation<S> calculation,
-            java.util.function.BooleanSupplier capacity) { }
+            java.util.function.BooleanSupplier capacity, ScheduledAdviceService service) { }
     private final java.util.Map<io.farfrontier.palemirror.frontier.v3.api.ScheduleId, PendingAdvice<S>> pendingAdvice = new java.util.LinkedHashMap<>();
-    // One admitted capacity waiter prevents later passes from waking a herd for the same host slot.
-    private ScheduledAction adviceReservation;
+    // One ticket per admission service prevents a herd for the same host slot.
+    private final java.util.EnumMap<ScheduledAdviceService, ScheduledAction> adviceReservations =
+            new java.util.EnumMap<>(ScheduledAdviceService.class);
+    private ScheduledAction firstAdviceReservation() {
+        var urgent = adviceReservations.get(ScheduledAdviceService.RESPONSIVE);
+        return urgent != null ? urgent : adviceReservations.get(ScheduledAdviceService.ORDINARY);
+    }
+    private boolean adviceSpace(ScheduledAdviceService service) {
+        // Keep one responsive slot inside the unchanged eight-calculation bound.
+        return pendingAdvice.size() < (service == ScheduledAdviceService.RESPONSIVE ? MAX_PENDING_ADVICE : MAX_PENDING_ADVICE - 1);
+    }
     private record PendingCalculation<S>(S state, Revision revision, ScheduledAction action,
             SimInstant instant, ScheduledCalculation calculation) { }
     @Override public boolean hasPendingCalculation() { requireOwnerThread(); return pendingCalculation != null; }
@@ -66,8 +75,8 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
         requireOwnerThread();
         return new FrontierAdvisoryStatus(pendingAdvice.size(), (int) pendingAdvice.values().stream()
                 .filter(value -> value.calculation().ready()).count(), schedules.adviceCapacityWaitCount(), scheduledPlanner.adviceAvailable(),
-                Optional.ofNullable(adviceReservation), adviceReservation == null ? FrontierAdvisoryStatus.Readiness.NONE
-                    : schedules.readiness(adviceReservation), Optional.ofNullable(schedules.firstAdviceCapacityWait()), schedules.adviceCapacityHeadSince());
+                Optional.ofNullable(firstAdviceReservation()), firstAdviceReservation() == null ? FrontierAdvisoryStatus.Readiness.NONE
+                    : schedules.readiness(firstAdviceReservation()), Optional.ofNullable(schedules.firstAdviceCapacityWait()), schedules.adviceCapacityHeadSince());
     }
     @Override public void cancelPendingCalculation() {
         requireOwnerThread();
@@ -76,10 +85,10 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
         pendingAdvice.clear();
         ScheduledAction waiting;
         while ((waiting = schedules.firstAdviceCapacityWait()) != null) schedules.releaseCalculation(waiting, instant);
-        adviceReservation = null;
+        adviceReservations.clear();
     }
     private void discardAdvice(ScheduledAction action) {
-        if (action.equals(adviceReservation)) adviceReservation = null;
+        adviceReservations.values().removeIf(action::equals);
         var pending = pendingAdvice.remove(action.id());
         if (pending != null) pending.calculation().cancel();
     }
@@ -95,15 +104,16 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
         // a still-running computation or a full host lane into business-ready work.
         for (var value : pendingAdvice.values())
             if (value.calculation().ready()) schedules.signalReadiness(value.action(), target);
-        if (adviceReservation != null && (!schedules.containsExact(adviceReservation)
-                || adviceReservation.dueAt().compareTo(target) > 0)) adviceReservation = null;
-        // Reserving derived readiness neither starts advice nor releases the
-        // exact predecessor. A continuously refilled exact lane must not hide
-        // free advisory capacity between every pair of owner turns.
-        if (adviceReservation == null && pendingAdvice.size() < MAX_PENDING_ADVICE
-                && scheduledPlanner.adviceAvailable()) {
-            var waiting = schedules.firstAvailableAdviceCapacityWait(target, maximumCapacityChecks);
-            if (waiting != null) { adviceReservation = waiting; schedules.signalReadiness(waiting, target); }
+        adviceReservations.values().removeIf(value -> !schedules.containsExact(value) || value.dueAt().compareTo(target) > 0);
+        // Separate technical services reserve at most one readiness ticket each.
+        // An ordinary ticket cannot fence responsive admission or fill its reserve.
+        if (pendingAdvice.size() < MAX_PENDING_ADVICE && scheduledPlanner.adviceAvailable()) {
+            var waiting = schedules.firstAvailableAdviceCapacityWait(target, maximumCapacityChecks,
+                    service -> !adviceReservations.containsKey(service) && adviceSpace(service));
+            if (waiting != null) {
+                adviceReservations.put(schedules.calculationService(waiting), waiting);
+                schedules.signalReadiness(waiting, target);
+            }
         }
     }
     private final EventReducer<S> reducer;
@@ -397,7 +407,7 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                         // planning turn, even if shared host capacity has since
                         // disappeared. A parked action cannot keep that ticket
                         // and prevent every later capacity wake, including its own.
-                        if (action.equals(adviceReservation)) adviceReservation = null;
+                        adviceReservations.values().removeIf(action::equals);
                         var retainedAdvice = pendingAdvice.get(action.id());
                         if (retainedAdvice != null && !retainedAdvice.action().equals(action)) {
                             retainedAdvice.calculation().cancel(); pendingAdvice.remove(action.id()); retainedAdvice = null;
@@ -407,12 +417,14 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                         if (retainedAdvice != null || declared.isPresent()) {
                             var capacity = retainedAdvice == null ? scheduledPlanner.adviceCapacity(declared.orElseThrow())
                                     : retainedAdvice.capacity();
+                            var service = java.util.Objects.requireNonNull(retainedAdvice == null
+                                    ? declared.orElseThrow().executionService() : retainedAdvice.service());
                             boolean admittedAdvice = false;
-                            if (retainedAdvice == null && pendingAdvice.size() < MAX_PENDING_ADVICE
-                                    && capacity.getAsBoolean() && adviceReservation == null) {
+                            if (retainedAdvice == null && adviceSpace(service)
+                                    && capacity.getAsBoolean() && !adviceReservations.containsKey(service)) {
                                 var started = scheduledPlanner.beginAdvice(declared.orElseThrow());
                                 if (started.isPresent()) {
-                                    retainedAdvice = new PendingAdvice<>(action, started.orElseThrow(), capacity);
+                                    retainedAdvice = new PendingAdvice<>(action, started.orElseThrow(), capacity, service);
                                     pendingAdvice.put(action.id(), retainedAdvice); admittedAdvice = true;
                                 }
                             }
@@ -426,7 +438,7 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                                 // One initial attempt is charged. Subsequent host-capacity/result
                                 // waits leave runnable admission until that exact technical condition changes.
                                 schedules.holdForCalculation(action, pendingAdvice.containsKey(action.id())
-                                        ? Optional.empty() : Optional.of(capacity), instant);
+                                        ? Optional.empty() : Optional.of(capacity), service, instant);
                                 preparationAttempts++; weight = Math.addExact(weight, admittedAdvice ? cost : 1); continue;
                             }
                         }

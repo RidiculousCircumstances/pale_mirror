@@ -51,6 +51,15 @@ final class FrontierV3GenerationArtifactBaseline {
     }
 
     private static boolean neutral(String name) {
+        // Post-incident safety advice only. These ephemeral previews/choices
+        // never enter genesis or a codec. The existing catalog entry changes
+        // runtime preparation; module registration and initial schedules stay
+        // unchanged. No body, resource or execution authority moves to a worker.
+        if (List.of("process/EvasionProcess$ReviewPrefix.class", "process/EvasionProcess$TargetRequest.class",
+                "process/EvasionReviewAdvice.class", "process/EvasionReviewAdvice$1.class",
+                "process/EvasionReviewAdvice$1$1.class", "process/EvasionReviewAdvice$1$1$1.class",
+                "process/EvasionReviewAdvice$Search.class", "process/EvasionReviewAdvice$Target.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         // Post-genesis resumable cultivation/economic advice. Genesis still
         // calls the original ReachableSurfaceArea.select: its instructions and
         // those of the constructor are unchanged; only NestMembers gains Search.
@@ -76,6 +85,8 @@ final class FrontierV3GenerationArtifactBaseline {
                 "kernel/ScheduledActionPlanner.class",
                 "kernel/ScheduledActionPlanner$1.class",
                 "kernel/ScheduledDispatchTurn.class",
+                // Volatile admission metadata only; no codecs or genesis inputs.
+                "kernel/ScheduledAdviceService.class",
                 "kernel/ScheduledAdvisory.class",
                 "kernel/ScheduledAdvisory$1.class",
                 "kernel/ScheduledAdvisory$2.class",
@@ -147,6 +158,8 @@ final class FrontierV3GenerationArtifactBaseline {
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         if (List.of(
                 "FrontierV3PekkoRuntime.class",
+                // javap-reviewed enum switch table; no semantic/generation state.
+                "FrontierV3PekkoRuntime$1.class",
                 "FrontierV3RangedDiagnostic.class",
                 "FrontierV3PekkoRuntime$Address.class",
                 "FrontierV3PekkoRuntime$Auxiliary.class",
