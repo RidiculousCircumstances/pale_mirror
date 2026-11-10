@@ -120,6 +120,10 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
         return delegate.advice(state, action, instant);
     }
     @Override public boolean adviceAvailable() { return workers.adviceAvailable(); }
+    @Override public java.util.function.BooleanSupplier adviceCapacity(ScheduledAdvisory<S> advice) {
+        var owner = advice.executionOwner();
+        return () -> workers.adviceAvailable(owner);
+    }
     @Override public Optional<ScheduledAdviceCalculation<S>> beginAdvice(ScheduledAdvisory<S> advice) {
         requireOpen();
         var trace = FrontierV3DelayTrace.task("ADVICE", traceWorld, advice.executionOwner()); trace.mark("QUEUED");

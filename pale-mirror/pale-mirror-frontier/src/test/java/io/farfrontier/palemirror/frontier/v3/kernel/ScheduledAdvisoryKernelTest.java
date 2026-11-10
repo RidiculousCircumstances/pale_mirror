@@ -8,6 +8,46 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ScheduledAdvisoryKernelTest {
+    @Test void fullOwnerWithFreeGlobalCapacityStaysParkedWhileAnotherOwnerPublishes() {
+        var full = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:full"));
+        var foreign = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.HIVE, full.subject());
+        var local = scheduled("schedule:local-capacity", "resident:waiting", 1, 1);
+        var other = scheduled("schedule:foreign-capacity", "bioform:ready", 2, 1);
+        var freed = new AtomicBoolean(); var attempts = new ArrayList<ScheduledExecutionOwner>();
+        var planner = new ScheduledActionPlanner<Counter>() {
+            public List<ProposedEvent> plan(Counter state, ScheduledAction action) { throw new AssertionError("advice bypass"); }
+            public Optional<ScheduledAdvisory<Counter>> advice(Counter state, ScheduledAction action, SimInstant at) {
+                return Optional.of(ScheduledAdvisory.owned(action.equals(local) ? full : foreign,
+                        () -> (current, now) -> Optional.of(new ScheduledPreparation.Ready(
+                                () -> List.of(new ProposedEvent(action.subject(), new Delta(1)))))));
+            }
+            public java.util.function.BooleanSupplier adviceCapacity(ScheduledAdvisory<Counter> work) {
+                var owner = work.executionOwner();
+                return () -> !owner.equals(full) || freed.get();
+            }
+            public Optional<ScheduledAdviceCalculation<Counter>> beginAdvice(ScheduledAdvisory<Counter> work) {
+                attempts.add(work.executionOwner());
+                assertTrue(adviceCapacity(work).getAsBoolean(), "global room cannot admit a full owner");
+                return ScheduledActionPlanner.super.beginAdvice(work);
+            }
+        };
+        var engine = schedulingEngine(planner,List.of(local,other)); var budget = new WorkBudget(16,16);
+        engine.advanceTo(new SimInstant(2),budget);
+        assertEquals(new Counter(1),engine.canonicalState().state());
+        assertEquals(List.of(foreign),attempts,"the same subject text cannot merge HIVE and SETTLEMENT lanes");
+        for(int round=0;round<20;round++) {
+            var id=new CommandId("test:capacity-interference-"+round);
+            assertInstanceOf(CommandResult.Accepted.class,engine.submit(new FrontierCommand(FrontierCommand.SCHEMA_VERSION,
+                    id,WORLD,engine.checkpoint().revision(),engine.checkpoint().instant(),SUBJECT,CauseChain.root(id),new Delta(1))));
+            assertEquals(WorkConsumption.NONE,engine.advanceTo(new SimInstant(round+3),budget).consumed(),
+                    "world changes do not free the full execution owner");
+        }
+        assertEquals(List.of(foreign),attempts); assertEquals(List.of(local),engine.checkpoint().schedules());
+        assertTrue(engine.advisoryStatus().reservation().isEmpty());
+        freed.set(true); engine.advanceTo(new SimInstant(23),budget);
+        assertEquals(new Counter(22),engine.canonicalState().state());
+        assertEquals(List.of(foreign,full),attempts); assertTrue(engine.scheduledActions().isEmpty());
+    }
     @Test void capacityLostAfterReservationReleasesItsTicketAndRetriesWithoutBlockingOtherOwners() {
         var advice = scheduled("schedule:capacity-race", "settlement:advice", 1, 1);
         var exact = scheduled("schedule:capacity-predecessor", "settlement:exact", 2, 1);

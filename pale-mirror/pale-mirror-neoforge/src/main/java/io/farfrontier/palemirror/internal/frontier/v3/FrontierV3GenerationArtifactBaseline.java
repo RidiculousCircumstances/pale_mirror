@@ -55,6 +55,14 @@ final class FrontierV3GenerationArtifactBaseline {
         // initial schedules and all canonical codecs remain byte-identical.
         if (List.of(
                 "kernel/InMemoryFrontierEngine.class",
+                "kernel/InMemoryFrontierEngine$PendingAdvice.class",
+                // Unchanged signatures/instructions; enclosing source offsets moved.
+                "kernel/InMemoryFrontierEngine$PendingCalculation.class",
+                "kernel/InMemoryFrontierEngine$PreparedCommit.class",
+                "kernel/ScheduledActionQueue.class",
+                "kernel/ScheduledActionQueue$Mutation.class",
+                "kernel/ScheduleExecutionIndex.class",
+                "kernel/ScheduleExecutionIndex$CalculationWait.class",
                 "kernel/ScheduledActionPlanner.class",
                 "kernel/ScheduledActionPlanner$1.class",
                 "kernel/ScheduledDispatchTurn.class",

@@ -117,6 +117,9 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     }
 
     synchronized boolean adviceAvailable() { return !closed && adviceOutstanding < workers + 1 && commonOutstanding < workers + 1; }
+    synchronized boolean adviceAvailable(ScheduledExecutionOwner owner) {
+        return adviceAvailable() && ownerOutstanding.getOrDefault(Objects.requireNonNull(owner), 0) < 2;
+    }
     synchronized int outstanding() { return accepted.size(); }
     int running() { return running.get(); }
     int actors() { return actors.get(); }
@@ -138,14 +141,14 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     }
     synchronized <T> Optional<FutureTask<T>> advice(ScheduledExecutionOwner owner, FutureTask<T> task) {
         Objects.requireNonNull(owner);
-        if (!adviceAvailable() || ownerOutstanding.getOrDefault(owner, 0) >= 2) return Optional.empty();
+        if (!adviceAvailable(owner)) return Optional.empty();
         adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum);
         return send(new Owner(owner), task);
     }
     synchronized <T> Optional<CompletableFuture<T>> advice(ScheduledExecutionOwner owner,
             CompletableFuture<T> result, Runnable slice) {
         Objects.requireNonNull(owner); Objects.requireNonNull(result); Objects.requireNonNull(slice);
-        if (!adviceAvailable() || ownerOutstanding.getOrDefault(owner, 0) >= 2) return Optional.empty();
+        if (!adviceAvailable(owner)) return Optional.empty();
         adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum);
         send(new Owner(owner), result, slice);
         return Optional.of(result);

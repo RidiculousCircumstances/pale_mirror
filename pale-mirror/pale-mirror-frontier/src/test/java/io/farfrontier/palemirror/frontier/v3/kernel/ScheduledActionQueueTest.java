@@ -17,6 +17,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class ScheduledActionQueueTest {
+    @Test void boundedCapacityInspectionCannotHideAFreeLaneOrReserveWithdrawnFutureWork() {
+        var queue=new ScheduledActionQueue();var checks=new AtomicInteger();
+        var now=new SimInstant(10);
+        for(int index=0;index<5;index++) {
+            var value=action("schedule:full-owner-"+index,1,0,"resident:"+index,1);
+            queue.schedule(value);
+            queue.holdForCalculation(value,Optional.of(()->{checks.incrementAndGet();return false;}),now);
+        }
+        var future=action("schedule:previous-horizon",20,0,"resident:future",1);
+        queue.schedule(future);queue.holdForCalculation(future,Optional.of(()->{
+            throw new AssertionError("a withdrawn future action cannot reserve current capacity");
+        }),now);
+        var free=action("schedule:free-lane",2,0,"resident:free",1);
+        queue.schedule(free);queue.holdForCalculation(free,Optional.of(()->true),now);
+        ScheduledAction selected=null;
+        for(int round=0;round<7 && selected==null;round++) {
+            int before=checks.get();selected=queue.firstAvailableAdviceCapacityWait(now,1);
+            assertTrue(checks.get()-before<=1,"one check allowance cannot scan a saturated population");
+        }
+        assertEquals(free,selected,"blocked lanes and future work cannot starve another owner's free slot");
+        queue.cancel(free.id());
+        assertNull(queue.firstAvailableAdviceCapacityWait(now,16),"retired generations retain no capacity callback");
+        assertTrue(queue.containsExact(future));
+    }
     @Test void shorterExecutionHorizonCannotRunPreviouslyPromotedFutureWork() {
         var queue = new ScheduledActionQueue();
         var early = action("schedule:early", 10, 0, "resident:a", 1);

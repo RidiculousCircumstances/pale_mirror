@@ -14,7 +14,7 @@ final class ScheduleExecutionIndex {
     private final NavigableSet<ScheduledAction> future = new TreeSet<>();
     private final LinkedHashMap<ScheduleId, ScheduledAction> checking = new LinkedHashMap<>();
     private final NavigableSet<ScheduledAction> ready = new TreeSet<>();
-    private record CalculationWait(ScheduledAction action, boolean capacity, SimInstant enteredAt) { }
+    private record CalculationWait(ScheduledAction action, Optional<java.util.function.BooleanSupplier> capacity, SimInstant enteredAt) { }
     // Technical waits have no domain wake keys or polling round. Membership remains canonical.
     private final LinkedHashMap<ScheduleId, CalculationWait> calculations = new LinkedHashMap<>();
     private final Map<ScheduleId, Wait> waiting = new HashMap<>();
@@ -103,23 +103,37 @@ final class ScheduleExecutionIndex {
             audits.computeIfAbsent(auditAt, ignored -> new TreeSet<>()).add(action);
         }
     }
-    void holdCalculation(ScheduledAction action, boolean capacity, SimInstant now) {
+    void holdCalculation(ScheduledAction action, Optional<java.util.function.BooleanSupplier> capacity, SimInstant now) {
         ready.remove(action); checking.remove(action.id()); future.remove(action); removeWait(action.id());
         readySince.remove(action.id()); auditCandidates.remove(action.id());
         var prior = calculations.get(action.id());
-        SimInstant entered = prior != null && prior.action().equals(action) && prior.capacity() == capacity
+        SimInstant entered = prior != null && prior.action().equals(action) && prior.capacity().isPresent() == capacity.isPresent()
                 ? prior.enteredAt() : now;
         calculations.put(action.id(), new CalculationWait(action, capacity, entered));
     }
     ScheduledAction firstCapacityWait() {
-        for (var wait : calculations.values()) if (wait.capacity()) return wait.action();
+        for (var wait : calculations.values()) if (wait.capacity().isPresent()) return wait.action();
+        return null;
+    }
+    /** Fair bounded technical polling: a full owner cannot repeatedly consume
+     * execution allowance or hide a different owner's free slot. These tokens
+     * have no domain inputs and disappear with their exact queue generation. */
+    ScheduledAction firstAvailableCapacityWait(SimInstant target, int maximumChecks) {
+        int count = Math.min(maximumChecks, calculations.size());
+        for (int index = 0; index < count; index++) {
+            var entry = calculations.entrySet().iterator().next();
+            var id = entry.getKey(); var wait = entry.getValue();
+            calculations.remove(id); calculations.put(id, wait);
+            if (wait.capacity().isPresent() && wait.action().dueAt().compareTo(target) <= 0
+                    && wait.capacity().orElseThrow().getAsBoolean()) return wait.action();
+        }
         return null;
     }
     Optional<SimInstant> capacityHeadSince() {
-        for (var wait : calculations.values()) if (wait.capacity()) return Optional.of(wait.enteredAt());
+        for (var wait : calculations.values()) if (wait.capacity().isPresent()) return Optional.of(wait.enteredAt());
         return Optional.empty();
     }
-    int capacityWaitCount() { return (int) calculations.values().stream().filter(CalculationWait::capacity).count(); }
+    int capacityWaitCount() { return (int) calculations.values().stream().filter(wait -> wait.capacity().isPresent()).count(); }
     Readiness readiness(ScheduledAction action) {
         if (ready.contains(action)) return Readiness.READY;
         if (checking.containsKey(action.id())) return Readiness.CHECKING;

@@ -36,6 +36,12 @@ public interface ScheduledActionPlanner<S> {
     }
     /** Host capacity only, never business permission. False parks an advisory admission without spending repeated work. */
     default boolean adviceAvailable() { return true; }
+    /** Read-only technical capacity for this declared computation. Hosts may
+     * retain only the execution address, never its captured world/decision.
+     * A false result parks the action until that lane can admit it. */
+    default java.util.function.BooleanSupplier adviceCapacity(ScheduledAdvisory<S> advice) {
+        return this::adviceAvailable;
+    }
     /** Empty means bounded host capacity is busy; the original action remains due. */
     default java.util.Optional<ScheduledAdviceCalculation<S>> beginAdvice(ScheduledAdvisory<S> advice) {
         var result = advice.prepare();

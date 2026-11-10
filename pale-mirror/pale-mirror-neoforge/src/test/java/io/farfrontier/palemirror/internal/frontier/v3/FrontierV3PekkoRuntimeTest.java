@@ -22,6 +22,9 @@ class FrontierV3PekkoRuntimeTest {
             assertTrue(entered.await(3, TimeUnit.SECONDS));
             var second = new FutureTask<>(() -> { secondRan.set(true); return 2; });
             assertTrue(runtime.advice(owner("one"), second).isPresent());
+            assertTrue(runtime.adviceAvailable(), "global capacity can remain free while this owner is full");
+            assertFalse(runtime.adviceAvailable(owner("one")));
+            assertTrue(runtime.adviceAvailable(owner("two")));
             assertTrue(runtime.advice(owner("one"), new FutureTask<>(() -> 99)).isEmpty());
             var foreign = new FutureTask<>(() -> 3);
             assertTrue(runtime.advice(owner("two"), foreign).isPresent());

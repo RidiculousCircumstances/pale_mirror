@@ -279,3 +279,12 @@ site-capacity exhaustion defers a new declaration; it neither clears effects nor
 quarantines the settlement. Revalidation refusal labels and CPU/publication JFR
 spans are explanatory only. Resident/work/hive paths not yet converted and the
 global legacy exact predecessor remain migration work.
+
+Capacity waits retain a read-only technical predicate over the declared owner
+address, without its captured world. Global free capacity cannot wake a full
+settlement's queue. A bounded rotating inspection can select another available
+owner, including a HIVE with the same subject text; a withdrawn future horizon
+cannot reserve a current slot. Queue replacement/removal discards the predicate,
+and recovery reconstructs ordinary due actions without any technical tickets.
+The available-slot check remains a hint: admission rechecks capacity atomically,
+so losing a slot after reservation parks the original action again.
