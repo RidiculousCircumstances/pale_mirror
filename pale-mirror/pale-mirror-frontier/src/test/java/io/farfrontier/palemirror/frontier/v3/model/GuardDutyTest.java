@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.clinical.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
 import io.farfrontier.palemirror.frontier.v3.process.*;
@@ -78,6 +79,57 @@ class GuardDutyTest {
         assertTrue(events.contains(io.farfrontier.palemirror.frontier.v3.process.EvasionProcess.wake(actor,21002)));
         assertEquals(before.humanPopulation().clinical(),state.humanPopulation().clinical());assertEquals(before.inventory(),state.inventory());
         assertEquals(before.actorExecutions(),state.actorExecutions());assertEquals(before.strategicPlans(),state.strategicPlans());
+    }
+    @Test void hungryPatientResumesExactSuspendedCareWithoutFoodAfterPassivePresence() {
+        var state = armed(FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:guard-care-resume"), 41,
+                FrontierRulesets.installed("frontier-v3-clinical-care-r35"))));
+        var duty = state.strategicPlans().guards().values().iterator().next();
+        var actor = duty.execution().actorId();
+        var body = state.actorLocations().get(actor);
+        state = state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(ImmutableLookupMap.withEntry(state.actorLocations(),
+                actor, body.withObserved(body.body(), body.condition().withHealth(FixedScalar.whole(12))))));
+        state = ClinicalTransitions.apply(state, actor, new ClinicalEvent.Vitality(actor, Optional.empty(), 21_001), 21_001);
+        var taskId = new SubjectId("clinical:guard-care-resume");
+        var task = new ClinicalTask(taskId, duty.home(), actor, state.actorExecutions().next(actor, ActorActivityKind.CLINICAL_CARE, taskId),
+                ClinicalTask.Role.PATIENT, ClinicalTask.Phase.SELECT, 1, body.supportingSurface(), Optional.empty(), Optional.empty(), 21_001);
+        state = ClinicalTransitions.apply(state, taskId, new ClinicalEvent.Started(task), 21_001);
+        var presence = state.actorExecutions().next(actor, ActorActivityKind.PRESENCE, actor);
+        var executions = new ActorExecutionState(ImmutableLookupMap.withEntry(state.actorExecutions().actors(), actor,
+                new ActorExecution(actor, presence.generation(), Optional.of(presence), List.of(task.execution(), duty.execution()))));
+        state = state.withChanges(FrontierWorldStateUpdate.begin().actorExecutions(executions));
+        var stock = state.inventory().fungibleResources();
+        var originalLots = stock.lots();
+        for (var account : stock.accounts().values()) {
+            var bread = new HashMap<SubjectId, Integer>();
+            account.lotQuantities().forEach((lot, quantity) -> {
+                if (originalLots.get(lot).itemKind().equals(FoodCatalog.BREAD)) bread.put(lot, quantity);
+            });
+            if (!bread.isEmpty()) stock = stock.destroy(account.id(), bread, Map.of());
+        }
+        state = state.withInventory(state.inventory().withFungibleResources(stock));
+        long now = 100_000;
+        var review = ResidentActivityProcess.review(actor, now);
+        assertTrue(state.humanPopulation().nutrition(actor).accrueThrough(now,
+                state.bootstrap().ruleset().residentLife()).wantsFood(state.bootstrap().ruleset().residentLife()));
+        assertEquals(HumanAssignmentKind.GUARD, HumanAssignmentProjection.compile(state).assignment(actor).kind());
+        assertEquals(ResidentActivityChoice.Kind.CARE, ResidentActivityCoordinator.assess(state, actor, now).kind());
+        assertInstanceOf(ResidentActivityAdmission.Ready.class,
+                ResidentActivityProcess.admission(state, review),
+                "food admission cannot hold the independent return to retained care");
+        var plan = ResidentActivityProcess.plan(state, review, now);
+        var resumed = plan.stream().map(e -> e.payload()).filter(ActorExecutionResumed.class::isInstance)
+                .map(ActorExecutionResumed.class::cast).findFirst().orElseThrow();
+        assertEquals(task.execution(), resumed.suspended());
+        assertEquals(Optional.of(presence), resumed.releasing());
+        var following = ResidentRoutineProcessTest.apply(state, plan, now);
+        assertTrue(ClinicalAuthority.current(following, following.humanPopulation().clinical().tasks().get(task.id())));
+        assertEquals(state.actorLocations(), following.actorLocations());
+        assertEquals(state.inventory(), following.inventory());
+        assertEquals(List.of(duty.execution()), following.actorExecutions().actors().get(actor).continuations());
+        assertFalse(following.humanPopulation().meals().containsKey(actor));
+        var decoded = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(following));
+        assertEquals(following.actorExecutions(), decoded.actorExecutions());
+        assertEquals(following.humanPopulation().clinical(), decoded.humanPopulation().clinical());
     }
     @Test void clinicalMovementCanLeaveItsNativeBodyWhileGuardDutyRemainsSuspended() {
         var state=armed(FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:guard-care-unload"),41,

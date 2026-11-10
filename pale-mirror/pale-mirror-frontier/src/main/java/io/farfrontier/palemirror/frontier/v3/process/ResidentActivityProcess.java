@@ -7,6 +7,9 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecution;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -147,7 +150,7 @@ public final class ResidentActivityProcess {
         var people = state.humanPopulation();
         var plans = state.strategicPlans();
         return new Object[] { state.bootstrap(), people.resident(resident), people.nutrition().get(resident),
-                people.residents(), people.health(), people.households(), people.quarantines(), people.provisions(),
+                people.residents(), people.health(), people.clinical(), people.households(), people.quarantines(), people.provisions(),
                 people.birthJobs(), people.mealResourceObligations(), people.meals(), people.migrations(), people.medicalOperations(), people.schedules(),
                 state.combat().evasions().get(resident), state.actorLocations(), state.actorMovements(), state.actorExecutions(), state.inventory(),
                 state.sceneLeases(), state.ambientLeases(), state.resourceSites(), state.productionJobs(),
@@ -193,6 +196,13 @@ public final class ResidentActivityProcess {
                     ? new ResidentActivityAdmission.Ready()
                     : waiting(state, residentId, ResidentActivityAdmission.Reason.MOVEMENT_HANDOFF);
         var execution = state.actorExecutions().actors().get(residentId);
+        if (execution != null && execution.suspended()
+                .filter(owner -> owner.activityKind() == ActorActivityKind.CLINICAL_CARE).isPresent()
+                && canReleaseForResume(execution)
+                && ResidentActivityCoordinator.assessEligibility(state, residentId, now).kind() == ResidentActivityChoice.Kind.CARE)
+            // Resuming retained care is not admission of a new food visit. The
+            // execution lifecycle still checks its exact owner and effect fence.
+            return new ResidentActivityAdmission.Ready();
         if (execution != null && execution.suspended().isPresent()
                 && ActivityExecutionCapabilities.mayResumeWork(state, HumanAssignmentProjection.compile(state).assignment(residentId)))
             // Finished clearance permits one owner-controlled work resumption.
@@ -304,6 +314,11 @@ public final class ResidentActivityProcess {
         }
     }
 
+    private static boolean canReleaseForResume(ActorExecution execution) {
+        return execution.current().stream().allMatch(current -> ActorExecutionComposition.CAPABILITIES
+                .require(current.activityKind()).interruption() == ActorActivityCapability.Interruption.RELEASE);
+    }
+
     private static List<ProposedEvent> planReady(FrontierWorldState state, ScheduledAction action, long currentTick,
                                                 ActivityInterruptionPlanner interruptions) {
         if (!action.kind().equals(REVIEW) || !action.equals(review(action.subject(), action.dueAt().ticks())))
@@ -331,9 +346,7 @@ public final class ResidentActivityProcess {
                 && (choice.kind()==ResidentActivityChoice.Kind.EAT && execution.suspended().orElseThrow().activityKind()==io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL
                     || choice.kind()==ResidentActivityChoice.Kind.CARE && execution.suspended().orElseThrow().activityKind()==io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.CLINICAL_CARE
                     || choice.kind()==ResidentActivityChoice.Kind.WORK && ActivityExecutionCapabilities.mayResumeWork(state, HumanAssignmentProjection.compile(state).assignment(action.subject())))
-                && (execution.current().isEmpty() || ActorExecutionComposition.CAPABILITIES
-                    .require(execution.current().orElseThrow().activityKind()).interruption()
-                        == io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability.Interruption.RELEASE)) {
+                && canReleaseForResume(execution)) {
             var suspended = execution.suspended().orElseThrow();
             var successor = state.actorExecutions().next(action.subject(), suspended.activityKind(), suspended.activityOwnerId());
             var resumed = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionResumed(
