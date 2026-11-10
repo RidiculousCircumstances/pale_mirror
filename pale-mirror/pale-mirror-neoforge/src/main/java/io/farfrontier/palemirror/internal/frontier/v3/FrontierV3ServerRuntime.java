@@ -250,7 +250,14 @@ final class FrontierV3ServerRuntime<S, P extends FrontierProjection> {
         // invalidates unpublished preparation in the kernel; mere native reads do not.
         if (awaitingCanonicalPredecessor()) return Optional.of(new CommandResult.Pending(command.id(),
                 engine.canonicalState().revision(), CommandResult.Pending.Reason.PREDECESSOR));
-        if (!ensureTransactionHeadroom(1)) return Optional.empty();
+        if (!ensureTransactionHeadroom(1)) {
+            // A snapshot may still be encoding/publishing in this ordinary
+            // persistence turn. Capacity waiting has not admitted the command;
+            // it is not an inactive runtime or permission for its native effect.
+            return status.kind() == FrontierV3RuntimeStatus.Kind.ACTIVE
+                    ? Optional.of(new CommandResult.Pending(command.id(), engine.canonicalState().revision(),
+                            CommandResult.Pending.Reason.PREDECESSOR)) : Optional.empty();
+        }
         boolean prepared = engine.hasPendingCalculation();
         CommandResult result;
         try (DiagnosticCaptureScope ignored = DiagnosticCaptureScope.open(diagnosticRuntimeIdentity)) {
