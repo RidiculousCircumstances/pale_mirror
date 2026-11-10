@@ -707,3 +707,10 @@ normally before observation; the 24-resident read-only census retained in
 responsive-completion-deployment/current-residents-before-fixture.json proves
 these preconditions. This verifies working escape; production-specific native
 escape remains unproven rather than being manufactured by injecting a job.
+
+Run d310ec77 stopped at the neutral-before-hit assertion: reusing pmreactguard1
+correctly restored settlement hostility from its previous attack. The probe now
+uses an unused player identity; it does not clear or rewrite that memory.
+Fixture-only commits may be consumed by the existing runner as a separate
+checked-in absolute scenario path while the independently pinned clean native
+build remains unchanged. Receipts must retain both source refs and scenario hash.
