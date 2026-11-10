@@ -294,3 +294,9 @@ the identical immutable snapshot, home and tick, through the existing bounded
 weak snapshot view. A new dispatch or stock/custody/geometry state, or advancing
 time, requires a fresh query. It retains no route/claim permission and does not
 by itself migrate hauling's remaining exact preparation.
+
+The same bounded weak snapshot view shares the completed protected-land image
+between prospect alternatives on an identical world snapshot. Changed worlds
+still use the existing field/access/road/organ input proof. This avoids repeating
+worldwide key construction during a single mineral assessment; it grants no
+development or stock authority and does not bound cold route initialization.

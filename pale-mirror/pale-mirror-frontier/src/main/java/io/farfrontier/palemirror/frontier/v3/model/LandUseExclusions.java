@@ -8,11 +8,18 @@ public final class LandUseExclusions {
     private record AccessImage(List<ServiceAccessBoundary> boundaries) {
         private AccessImage { boundaries = List.copyOf(boundaries); }
     }
+    private static final ImmutableSnapshotView<Boolean,RegionalColumnSet> SNAPSHOTS = new ImmutableSnapshotView<>(4,1);
     private static final ImmutableResultView<AccessImage, RegionalColumnSet> VIEW = new ImmutableResultView<>(16);
     private static final ImmutableResultView<String, RegionalColumnSet> BASE = new ImmutableResultView<>(4), ROADS = new ImmutableResultView<>(4), ORGANS = new ImmutableResultView<>(4);
     private static final ImmutableRegistryView<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ResourceFieldLayout, RegionalColumnSet>
             FIELDS = new ImmutableRegistryView<>(ResourceSiteState.MAX_SITES);
     public static RegionalColumnSet columns(FrontierWorldState state) {
+        // Prospect alternatives all read the same protected-land image. Avoid
+        // rebuilding its field/access keys for each blueprint on one snapshot;
+        // every changed immutable state still passes the existing exact proof.
+        return SNAPSHOTS.get(state,Boolean.TRUE,()->compile(state));
+    }
+    private static RegionalColumnSet compile(FrontierWorldState state) {
         var base = BASE.get(List.of(state.bootstrap()), "initial", () -> {
             var positions = new HashSet<BlockPosition>();
             for (var settlement : state.bootstrap().settlements()) {
