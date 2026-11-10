@@ -162,10 +162,21 @@ public final class FrontierV3RouteNavigationGameTests {
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
             template = "bastion/treasure/big_air_full", timeoutTicks = 110)
     public static void acceptedTerminalDescentLeavesTheRaisedFarmlandLipBeforeClaimingArrival(GameTestHelper helper) {
+        terminalDescent(helper, Blocks.FARMLAND.defaultBlockState(), 1.9375D);
+    }
+
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 110)
+    public static void acceptedTerminalDescentUsesTheActualPartialSupportHeight(GameTestHelper helper) {
+        terminalDescent(helper, Blocks.STONE_SLAB.defaultBlockState(), 1.5D);
+    }
+
+    private static void terminalDescent(GameTestHelper helper, net.minecraft.world.level.block.state.BlockState upperLip,
+                                         double physicalFeetY) {
         floor(helper); var level = helper.getLevel(); var target = anchor(helper, 4, 4);
         level.setBlock(helper.absolutePos(new BlockPos(4, 0, 4)), Blocks.FARMLAND.defaultBlockState(), 3);
-        level.setBlock(helper.absolutePos(new BlockPos(4, 1, 5)), Blocks.FARMLAND.defaultBlockState(), 3);
-        var actor = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new Vec3(4.5D, 1.9375D, 4.83D));
+        level.setBlock(helper.absolutePos(new BlockPos(4, 1, 5)), upperLip, 3);
+        var actor = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new Vec3(4.5D, physicalFeetY, 4.83D));
         // A freshly spawned NoAI fixture has not acquired vanilla's footprint
         // support contact yet. Observe the real lip through native collision.
         actor.move(net.minecraft.world.entity.MoverType.SELF, new Vec3(0, -0.01D, 0));
@@ -196,7 +207,7 @@ public final class FrontierV3RouteNavigationGameTests {
             level.setBlock(lip, Blocks.AIR.defaultBlockState(), 3);
             helper.assertTrue(!FrontierV3NativeStationAlignment.safe(level, actor, target, accepted, scope, Optional.of(profile)),
                     "a body above a gap has no current supporting contact");
-            level.setBlock(lip, Blocks.FARMLAND.defaultBlockState(), 3);
+            level.setBlock(lip, upperLip, 3);
             level.setBlock(feet, Blocks.STONE.defaultBlockState(), 3);
             helper.assertTrue(!FrontierV3NativeStationAlignment.safe(level, actor, target, accepted, scope, Optional.of(profile)),
                     "actual endpoint obstruction still refuses descent");

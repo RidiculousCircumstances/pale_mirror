@@ -105,8 +105,13 @@ final class FrontierV3NativeStationAlignment {
         if (!declared.matchesDimensions(actor.getBbWidth(), actor.getBbHeight())) return false;
         var previous = accepted.getNode(accepted.getNodeCount() - 2);
         var end = accepted.getEndNode();
+        // The verified contact can be on any partial-height collision shape
+        // (a slab or a furniture seat), not only almost-full farmland. Its
+        // supporting layer maps to the native predecessor's nominal feet cell.
+        // hasDryContact above already proves the actual footprint and height.
+        double supportedFeetCell = Math.floor(actor.getY() - 0.000001D) + 1;
         return previous.y > end.y && declared.permitsGrade(previous.y, end.y)
-                && Math.abs(actor.getY() - previous.y) <= 0.125D
+                && supportedFeetCell == previous.y
                 && -deltaY <= declared.dropBlocks() + 0.125D;
     }
 
