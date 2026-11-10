@@ -18,11 +18,9 @@
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "diagnostic": {
-          "view": "actor",
-          "id": "resident:2-4",
-          "field": "position"
-        }
+        "x": 3506,
+        "y": 67,
+        "z": 2820
       },
       "settleMs": 500
     },
@@ -41,7 +39,8 @@
               "role": "NONE"
             },
             "activityKind": "GUARD",
-            "guardMethod": "MELEE"
+            "guardMethod": "MELEE",
+            "nutrition": "NOURISHED"
           }
         },
         {
@@ -71,6 +70,27 @@
       "maxDistance": 128,
       "timeoutMs": 40000,
       "standOff": 1.25
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 5000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:2-4",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE",
+            "clinical": {
+              "restPhase": "NONE",
+              "role": "NONE"
+            },
+            "activityKind": "GUARD",
+            "guardMethod": "MELEE",
+            "nutrition": "NOURISHED"
+          }
+        }
+      ]
     },
     {
       "type": "command",
@@ -171,7 +191,8 @@
       "activityKind": "GUARD",
       "clinical": {
         "role": "NONE"
-      }
+      },
+      "nutrition": "NOURISHED"
     }
   }
 }

@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'com.vibecraft'
-version = '0.1.0-pm.2'
+version = '0.1.0-pm.3'
 base { archivesName = 'vibecraft-neoforge-1.21.1' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
 repositories { mavenCentral() }

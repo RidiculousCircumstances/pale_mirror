@@ -71,8 +71,10 @@ final class CombatControl {
             throw new IllegalArgumentException("Unknown combat session");
         long sequence = request.get("sequence").getAsLong();
         long observed = request.get("observed_tick").getAsLong();
-        if (sequence <= s.sequence || observed > mc.player.tickCount || mc.player.tickCount - observed > 2)
-            throw new IllegalArgumentException("Stale or repeated combat input");
+        if (sequence <= s.sequence || observed < 0 || observed > mc.player.tickCount)
+            throw new IllegalArgumentException("Invalid combat sequence or future tick");
+        if (observed < (long) mc.player.tickCount - 2L)
+            throw new IllegalArgumentException("Expired combat observation");
         LivingEntity target = find(mc, s.target);
         if (target == null) throw new IllegalStateException("Target lost");
         s.sequence = sequence;

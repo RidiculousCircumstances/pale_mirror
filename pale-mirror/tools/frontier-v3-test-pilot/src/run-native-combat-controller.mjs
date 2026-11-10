@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { appendFile, mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { NativeCombatController } from './native-combat-controller.mjs';
+import { canRefreshExpiredCombatInput, NativeCombatController } from './native-combat-controller.mjs';
 
 const options = Object.fromEntries(process.argv.slice(2).map(arg => {
   const match = /^--([a-z-]+)=(.+)$/.exec(arg);
@@ -85,7 +85,7 @@ try {
   const start = await rpc('combat.begin', { player_uuid: initial.player.uuid, target_uuid: options['target-uuid'], dimension: initial.dimension, duration_ms: duration });
   session = start.session;
   await record('ready', { observation: initial, session });
-  let lastTick = -1;
+  let lastTick = -1, consecutiveExpiries = 0;
   const end = performance.now() + duration + 1000;
   while (!stopping && performance.now() < end) {
     const observation = await rpc('combat.observe', { target_uuid: options['target-uuid'] });
@@ -103,10 +103,17 @@ try {
       catch (error) {
         const terminal = await rpc('combat.observe', { target_uuid: options['target-uuid'] });
         if (terminal.target) minimumTargetHealth = Math.min(minimumTargetHealth, terminal.target.health);
+        if (canRefreshExpiredCombatInput(error, session, observation.tick, terminal, consecutiveExpiries)) {
+          consecutiveExpiries++;
+          lastTick = observation.tick;
+          await record('input_expired', { rejectedTick: observation.tick, currentTick: terminal.tick, consecutiveExpiries });
+          continue; // Read a new tick and recompute; never resend the rejected input.
+        }
         await record('native_stop', { observation: terminal });
         if (terminal.active || !normalStops.has(terminal.stop_reason)) throw error;
         break;
       }
+      consecutiveExpiries = 0;
       if (acknowledgement.attacked) acceptedAttacks++;
       await record('sample', { observation, input, acknowledgement });
       lastTick = observation.tick;

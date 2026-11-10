@@ -7,6 +7,14 @@ const { PVP } = require('mineflayer-pvp/lib/PVP.js');
 const { MaxDamageOffset } = require('mineflayer-pvp');
 const { Vec3 } = require('vec3');
 
+/** Only the bridge's explicit pre-input expiry may request a fresh decision.
+ * Never replay an input after ambiguous delivery, lease loss or a wrong session. */
+export function canRefreshExpiredCombatInput(error, session, observedTick, terminal, consecutiveExpiries) {
+  return error.message === 'Expired combat observation' && consecutiveExpiries < 2
+    && terminal.active && terminal.session === session
+    && Number.isSafeInteger(terminal.tick) && terminal.tick - observedTick > 2;
+}
+
 /** Reuses the upstream combat policy, without starting a Mineflayer network client.
  * Its GoalFollow is translated to bounded native forward input, not vanilla block A*.
  * Minecraft owns geometry, reach, cooldown, collision and actual player packets.

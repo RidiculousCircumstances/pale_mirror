@@ -226,6 +226,10 @@ node tools/frontier-v3-test-pilot/src/run-live-simulation-setup.mjs \
 
 The equipment scenario contributes actual swords, arrows and bandages through
 ordinary player/container actions. Staffing remains economic/canonical work.
+For a stocked economy basis, use `scenarios/live-native-economic-input-setup.json`
+in the same command. Its first managed click can reacquire a released store;
+the scenario verifies custody before adding the remaining inputs. Use the
+subsequent owner diagnostics to distinguish accepted stock from completed work.
 A `nativeCombat` declaration composes the ready policy and native pilot, requires
 both to succeed, and checks exact current activity, clinical role, health and
 entity UUID before connection. `--combat-actor=resident:2-22` explicitly binds
@@ -233,6 +237,10 @@ that template's exact actor identity; it does not select or alter an NPC.
 An active server trace must be acknowledged by the scenario before attacks.
 The generic controller scenario proves native input/damage, not every stronger
 retaliation, navigation or HOT/COLD claim. Use the matching semantic assertions.
+If the bridge explicitly rejects an expired observation, the controller can
+refresh the same active session twice consecutively. It makes a new decision
+from a fresh tick. A repeated sequence, lost session or uncertain delivery
+still fails the run.
 
 Optional `--capture` calls the **pack-owned**
 `scripts/frontier-v3-simulation-baseline.py` after client/permission cleanup.
