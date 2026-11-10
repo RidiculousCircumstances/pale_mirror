@@ -21,22 +21,32 @@ final class ServicePointGeometryCache {
     private record Entry(Request request, KnownPedestrianRouteKnowledge knowledge,
                          KnownPedestrianRouteKnowledge waitingKnowledge, Set<BlockPosition> noParking, Set<PedestrianGeometryRevision.Region> dependencies, ServiceAccessPoint point) { }
     private final Map<SubjectId, Entry> entries = new LinkedHashMap<>(16, .75f, true);
-    synchronized ServiceAccessPoint get(SubjectId id, Request request, KnownPedestrianRouteKnowledge knowledge,
+    ServiceAccessPoint get(SubjectId id, Request request, KnownPedestrianRouteKnowledge knowledge,
             KnownPedestrianRouteKnowledge waitingKnowledge, Set<BlockPosition> noParking) {
-        var previous = entries.get(id);
+        Entry previous;
+        synchronized (this) { previous = entries.get(id); }
+        // Complete immutable dependency comparison and terrain calculations run
+        // outside the directory monitor. Another settlement's cold geometry is
+        // not a lock on this owner's completed service point or CPU handler.
         if (previous != null && previous.request().equals(request) && previous.noParking() == noParking && compatible(previous.knowledge(), knowledge, previous.dependencies())
                 && compatible(previous.waitingKnowledge(), waitingKnowledge, previous.dependencies())) {
             if (previous.knowledge() != knowledge || previous.waitingKnowledge() != waitingKnowledge)
-                entries.put(id, new Entry(request, knowledge, waitingKnowledge, noParking, previous.dependencies(), previous.point()));
+                publish(id, previous, new Entry(request, knowledge, waitingKnowledge, noParking, previous.dependencies(), previous.point()));
             return previous.point();
         }
         var egress = ServiceClearanceTargets.egressRegion(request.boundary(), knowledge);
         var waiting = request.waiting() ? ServiceWaitingTargets.select(request.boundary(), waitingKnowledge, request.center(),
                 request.preferred(), egress, request.population(), noParking) : List.<SurfaceAnchor>of();
         var point = new ServiceAccessPoint(request.facility(), request.settlement(), request.station(), request.boundary(), waiting, egress);
-        entries.put(id, new Entry(request, knowledge, waitingKnowledge, noParking, dependencies(request), point));
-        if (entries.size() > 64) entries.remove(entries.keySet().iterator().next());
+        publish(id, previous, new Entry(request, knowledge, waitingKnowledge, noParking, dependencies(request), point));
         return point;
+    }
+    private synchronized void publish(SubjectId id, Entry expected, Entry next) {
+        // A late computation can return its own immutable result, but cannot
+        // replace a cache entry published since it read the directory.
+        if (entries.get(id) != expected) return;
+        entries.put(id, next);
+        if (entries.size() > 64) entries.remove(entries.keySet().iterator().next());
     }
     private static boolean compatible(KnownPedestrianRouteKnowledge previous, KnownPedestrianRouteKnowledge knowledge,
             Set<PedestrianGeometryRevision.Region> dependencies) {

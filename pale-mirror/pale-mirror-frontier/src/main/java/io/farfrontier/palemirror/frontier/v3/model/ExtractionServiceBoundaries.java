@@ -25,7 +25,7 @@ final class ExtractionServiceBoundaries implements ServiceBoundaryProvider {
         declaration.identity().validate(state.inventory());
         return KnownPedestrianRouteKnowledge.forFrontier(state);
     }
-    @Override public synchronized ServiceAccessPoint geometry(FrontierWorldState state, Declaration declaration) {
+    @Override public ServiceAccessPoint geometry(FrontierWorldState state, Declaration declaration) {
         return geometry.get(declaration.pointId(), request(state, declaration), knowledge(state, declaration), knowledge(state,declaration), FacilityPedestrianContacts.of(state.bootstrap()).noParking());
     }
     @Override public SearchFootprint searchFootprint(FrontierWorldState state, Declaration declaration) {

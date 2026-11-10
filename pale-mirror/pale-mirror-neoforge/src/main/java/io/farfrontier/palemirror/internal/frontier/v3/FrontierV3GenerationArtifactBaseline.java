@@ -70,6 +70,11 @@ final class FrontierV3GenerationArtifactBaseline {
                 "model/geometry/ReachableSurfaceArea.class", "model/geometry/ReachableSurfaceArea$Search.class",
                 "process/SettlementEconomicPlanPreparation.class", "process/SettlementEconomicPlanPreparation$Preparation.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
+        // Completed service geometry only: regional dependency policy and values
+        // are unchanged; pure calculation no longer owns a shared directory lock.
+        if (List.of("ServicePointGeometryCache.class", "StorageServiceBoundaries.class",
+                "ProductionServiceBoundaries.class", "ExtractionServiceBoundaries.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/" + owner))) return true;
         // Exact worker/conditional-planning consumers only. Factory bootstrap,
         // initial schedules and all canonical codecs remain byte-identical.
         if (List.of(

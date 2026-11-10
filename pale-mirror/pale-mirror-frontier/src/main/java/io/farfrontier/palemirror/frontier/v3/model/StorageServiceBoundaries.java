@@ -30,7 +30,7 @@ final class StorageServiceBoundaries implements ServiceBoundaryProvider {
         declaration.identity().validate(state.inventory());
         return ShipmentEndpointComposition.knowledge(state, List.of(endpoint(state, declaration.pointId())));
     }
-    @Override public synchronized ServiceAccessPoint geometry(FrontierWorldState state, Declaration declaration) {
+    @Override public ServiceAccessPoint geometry(FrontierWorldState state, Declaration declaration) {
         var contact = ShipmentEndpointComposition.interactionStation(state, endpoint(state, declaration.pointId()));
         return geometries.get(declaration.pointId(), request(state, declaration).atStation(contact), knowledge(state, declaration),
                 KnownPedestrianRouteKnowledge.forPublicJourney(state,declaration.settlementId(),List.of()),

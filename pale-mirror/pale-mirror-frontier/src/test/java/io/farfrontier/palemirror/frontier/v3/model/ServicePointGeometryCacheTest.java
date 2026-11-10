@@ -7,6 +7,73 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ServicePointGeometryCacheTest {
+    private static Set<BlockPosition> pausedEmptySet(java.util.concurrent.CountDownLatch entered,
+            java.util.concurrent.CountDownLatch release) {
+        var first = new java.util.concurrent.atomic.AtomicBoolean(true);
+        return java.util.Collections.unmodifiableSet(new AbstractSet<>() {
+            public int size() { return 0; }
+            public Iterator<BlockPosition> iterator() { return Collections.emptyIterator(); }
+            @Override public boolean contains(Object value) {
+                if (first.compareAndSet(true, false)) {
+                    entered.countDown();
+                    try { if (!release.await(3, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("geometry reader was not released"); }
+                    catch (InterruptedException failure) { Thread.currentThread().interrupt(); throw new AssertionError(failure); }
+                }
+                return false;
+            }
+        });
+    }
+    @Test @org.junit.jupiter.api.Timeout(10)
+    void anotherPointCanFinishWhileOneImmutableTerrainCalculationHasNotReturned() throws Exception {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:parallel-service-cache"),41));
+        var home = state.bootstrap().settlements().getFirst();
+        var depot = home.structures().stream().filter(s -> s.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
+        var point = SettlementServiceAccessPoints.forDepot(state,home,depot);
+        var request = new ServicePointGeometryCache.Request(depot.id(),home.id(),point.station(),point.boundary(),
+                point.station(),List.of(),home.residents().size(),true);
+        var knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(state,home.id(),List.of());
+        var cache = new ServicePointGeometryCache();
+        var entered = new java.util.concurrent.CountDownLatch(1); var release = new java.util.concurrent.CountDownLatch(1);
+        var paused = pausedEmptySet(entered,release);
+        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            try {
+                var slow = workers.submit(() -> cache.get(depot.id(),request,knowledge,knowledge,paused));
+                assertTrue(entered.await(3,java.util.concurrent.TimeUnit.SECONDS));
+                var independent = workers.submit(() -> cache.get(new io.farfrontier.palemirror.frontier.v3.api.SubjectId("service:other"),
+                        request,knowledge,knowledge,Set.of()));
+                assertNotNull(independent.get(3,java.util.concurrent.TimeUnit.SECONDS));
+                assertFalse(slow.isDone(),"one point's terrain calculation cannot lock a different owner's directory lookup");
+                release.countDown(); assertNotNull(slow.get(3,java.util.concurrent.TimeUnit.SECONDS));
+            } finally { release.countDown(); }
+        }
+    }
+    @Test @org.junit.jupiter.api.Timeout(10)
+    void lateOldComputationCannotReplaceANewerEntryForTheSameServicePoint() throws Exception {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:late-service-cache"),41));
+        var home = state.bootstrap().settlements().getFirst();
+        var depot = home.structures().stream().filter(s -> s.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
+        var point = SettlementServiceAccessPoints.forDepot(state,home,depot);
+        var oldRequest = new ServicePointGeometryCache.Request(depot.id(),home.id(),point.station(),point.boundary(),
+                point.station(),List.of(),home.residents().size(),true);
+        var newRequest = new ServicePointGeometryCache.Request(depot.id(),home.id(),point.station(),point.boundary(),
+                point.station(),List.of(),home.residents().size()+49,true);
+        var knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(state,home.id(),List.of());
+        var cache = new ServicePointGeometryCache();
+        var entered = new java.util.concurrent.CountDownLatch(1); var release = new java.util.concurrent.CountDownLatch(1);
+        var paused = pausedEmptySet(entered,release);
+        try (var workers = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            try {
+                var old = workers.submit(() -> cache.get(depot.id(),oldRequest,knowledge,knowledge,paused));
+                assertTrue(entered.await(3,java.util.concurrent.TimeUnit.SECONDS));
+                var newer = workers.submit(() -> cache.get(depot.id(),newRequest,knowledge,knowledge,paused))
+                        .get(3,java.util.concurrent.TimeUnit.SECONDS);
+                release.countDown(); var prior = old.get(3,java.util.concurrent.TimeUnit.SECONDS);
+                assertNotEquals(prior.waitingSurfaces(),newer.waitingSurfaces());
+                assertSame(newer,cache.get(depot.id(),newRequest,knowledge,knowledge,paused),
+                        "a late old result must not evict the freshly published current request");
+            } finally { release.countDown(); }
+        }
+    }
     @Test void preparationAndOwnerLanesShareTheSameImmutableFacilityContactsAndServicePoint() throws Exception {
         var state=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:service-lanes"),139));
         var home=state.bootstrap().settlements().getFirst();

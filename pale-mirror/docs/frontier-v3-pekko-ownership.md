@@ -459,3 +459,24 @@ Both indexes and reservations are reconstructible, never persisted authority.
 Saturation/cancellation tests challenge the host and kernel boundaries; they do
 not establish a latency SLA. Cold unsliced geometry initialization, unfinished
 legacy exact preparation and the production-specific native incident remain open.
+
+
+### Service geometry monitor boundary
+
+A 90s native capture on50ed recorded five application monitor waits, including
+48.775ms accumulated at StorageServiceBoundaries.geometry. Its shared geometry
+cache and three provider wrappers held global monitors across pure egress and
+waiting-area calculation. The cache now snapshots its entry under a short lock,
+checks immutable regional dependencies and computes outside it, then publishes
+only if the exact previously-read entry is still current. A late older result
+may serve its own immutable caller but cannot overwrite a newly published entry.
+The three wrappers own no other mutable fields requiring their old method lock.
+The existing64-entry bound and regional validity policy remain unchanged.
+
+Concurrent edge tests pause one real geometry calculation, require another point
+to finish, and publish a newer same-point request before the older one returns.
+Existing local-obstruction/remote-edit/pristine-snapshot tests remain applicable.
+This removes this shared serialization point; the separate depot geometry cache,
+cold geometry CPU cost and complete migration/scale acceptance remain open.
+The isolated authored-region map prototype gave only a small/noisy improvement;
+no product representation change was made from that experiment.
