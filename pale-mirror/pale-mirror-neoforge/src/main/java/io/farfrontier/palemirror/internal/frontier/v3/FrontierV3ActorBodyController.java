@@ -8,6 +8,7 @@ import io.farfrontier.palemirror.frontier.v3.model.FencedRecoveryDisposition;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState;
 import io.farfrontier.palemirror.frontier.v3.model.SceneLease;
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
+import io.farfrontier.palemirror.frontier.v3.model.BodyPosition;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
@@ -266,7 +267,7 @@ final class FrontierV3ActorBodyController {
                     : !receipt.current(state) ? "DEPARTURE_NOT_CURRENT"
                     : receipt.residenceGeneration() != actual.residenceGeneration() ? "RESIDENCE_MISMATCH"
                     : !receipt.identity().equals(actual.identity()) ? "IDENTITY_MISMATCH"
-                    : !receipt.observed().equals(actual.observed()) ? "OBSERVATION_MISMATCH"
+                    : !returnedObservationMatches(state, body, receipt, actual) ? "OBSERVATION_MISMATCH"
                     : !receipt.offhand().equals(actual.offhand()) || !receipt.mainhand().equals(actual.mainhand()) ? "HAND_MISMATCH"
                     : !ledger.resumeBodyDeparture(receipt) ? "LEDGER_RETURN_CONFLICT" : null;
             if (rejection != null) {
@@ -302,6 +303,26 @@ final class FrontierV3ActorBodyController {
     static java.util.Optional<FrontierV3ActorBodyDeparture> captureReturnedBody(
             ServerLevel level, FrontierWorldState state, Mob body) {
         return capture(level, state, body, false);
+    }
+
+    /** Pre-fix vehicle removal captured the already dismounted chair cell after
+     * the saved passenger had been serialized at its seated contact. Recognize
+     * only that retained case from the exact current native carrier/reservation;
+     * identity, residence, health and hands remain independently mandatory.
+     */
+    static boolean returnedObservationMatches(FrontierWorldState state, Mob body,
+            FrontierV3ActorBodyDeparture receipt, FrontierV3ActorBodyDeparture actual) {
+        if (receipt.observed().equals(actual.observed())) return true;
+        var use = state.humanPopulation().seats().uses().get(receipt.identity().actorId());
+        if (use == null || use.phase() != io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse.Phase.SEATED
+                || use.pendingBody().isPresent() || !receipt.executionAtCapture().equals(java.util.Optional.of(use.execution()))
+                || !receipt.observed().actorId().equals(actual.observed().actorId())
+                || !receipt.observed().health().equals(actual.observed().health())) return false;
+        var chair = use.place().chair();
+        return receipt.observed().body().equals(new BodyPosition(chair.x(), chair.y(), chair.z()))
+                && receipt.canonicalBody().equals(use.place().contact().standingBody())
+                && actual.observed().body().equals(use.place().contact().standingBody())
+                && FrontierV3SeatExecutor.seated(state, use, body);
     }
 
     private static java.util.Optional<FrontierV3ActorBodyDeparture> capture(ServerLevel level, FrontierWorldState state,
@@ -424,7 +445,7 @@ final class FrontierV3ActorBodyController {
         if (receipt == null || !receipt.current(state)) return false;
         var actual = captureReturnedBody(level, state, body).orElse(null);
         return actual != null && receipt.residenceGeneration() == actual.residenceGeneration()
-                && receipt.identity().equals(actual.identity()) && receipt.observed().equals(actual.observed())
+                && receipt.identity().equals(actual.identity()) && returnedObservationMatches(state, body, receipt, actual)
                 && receipt.offhand().equals(actual.offhand()) && receipt.mainhand().equals(actual.mainhand())
                 && receipt.attachedStorage().equals(actual.attachedStorage());
     }

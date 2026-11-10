@@ -12,6 +12,7 @@ import java.util.Optional;
 final class FrontierV3BodyObservation {
     /** Exact physical evidence only; neither a historical canonical pose nor a body owner. */
     private static final java.util.Map<Entity, DepartingContact> DEPARTING_CONTACTS = new java.util.WeakHashMap<>();
+    private static final java.util.Map<Entity, Observation> UNLOADING_CONTACTS = new java.util.WeakHashMap<>();
     private FrontierV3BodyObservation() { }
 
     static Observation capture(Entity body) {
@@ -35,6 +36,9 @@ final class FrontierV3BodyObservation {
 
     static Observation capture(Entity body, net.minecraft.world.level.BlockGetter geometry,
                                        net.minecraft.core.BlockPos support) {
+        // Terrain-unload callers also carry getOnPos, which points below a seated
+        // passenger's lowered feet. Its verified carrier owns the contact hint.
+        if (body.getVehicle() instanceof FrontierV3SeatCarrier) support = body.getVehicle().blockPosition();
         var result = contact(body, geometry, support);
         if (result.support().isPresent()) return result;
         // Minecraft's cached getOnPos is a hint, not a second coordinate authority.
@@ -98,11 +102,16 @@ final class FrontierV3BodyObservation {
         } else DEPARTING_CONTACTS.remove(body);
     }
 
-    /** Storage and final removal share the same witness, bound to the exact serialized pose.
+    /** Storage and final removal share the same pre-detachment observation.
      * A loaded column is always observed afresh: cached contact cannot hide changed terrain.
      * Motion after the terrain callback invalidates the witness, rather than rounding feet Y.
+     * Once native removal starts, its frozen tree observation excludes cleanup dismounts.
      */
     static Observation captureForDeparture(Entity body) {
+        if (body.getRemovalReason() == Entity.RemovalReason.UNLOADED_TO_CHUNK) {
+            var unloading = UNLOADING_CONTACTS.get(body);
+            if (unloading != null) return unloading;
+        }
         var support = body.getOnPos();
         var current = capture(body);
         if (current.support().isPresent()) return current;
@@ -122,7 +131,20 @@ final class FrontierV3BodyObservation {
                 ? retained.observation() : unsupported(body);
     }
 
-    static void forgetDeparture(Entity body) { DEPARTING_CONTACTS.remove(body); }
+    /** Vanilla saves a vehicle tree before removing its root. Root removal then
+     * dismounts and relocates living passengers before their own removal callback.
+     * Freeze that exact pre-detachment observation for this native unload only.
+     */
+    static void beforeRemoval(Entity root, Entity.RemovalReason reason) {
+        if (reason != Entity.RemovalReason.UNLOADED_TO_CHUNK || !(root.level() instanceof ServerLevel)) return;
+        root.getPassengersAndSelf().filter(entity -> entity instanceof net.minecraft.world.entity.Mob
+                && entity.getPersistentData().contains(FrontierV3ActorCarrierComposition.ACTOR_KEY, 8))
+                .forEach(entity -> {
+                    if (!UNLOADING_CONTACTS.containsKey(entity)) UNLOADING_CONTACTS.put(entity, captureForDeparture(entity));
+                });
+    }
+
+    static void forgetDeparture(Entity body) { DEPARTING_CONTACTS.remove(body); UNLOADING_CONTACTS.remove(body); }
 
     record DepartingContact(double x, double y, double z, Observation observation) {
         DepartingContact {

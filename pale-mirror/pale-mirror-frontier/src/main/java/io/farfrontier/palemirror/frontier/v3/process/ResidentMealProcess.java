@@ -508,6 +508,9 @@ public final class ResidentMealProcess {
     /** Eating owns the food effect, not an exact navigation station after access was cleared. */
     public static boolean atDiningDestination(FrontierWorldState state, ResidentMeal meal, BodyPosition body) {
         return ResidentDiningPlaces.contains(state, meal.settlementId(), meal.destination(), body.supportingSurface())
+                && ResidentMealSeating.use(state, meal).map(use ->
+                        use.phase() == io.farfrontier.palemirror.frontier.v3.model.seating.SeatUse.Phase.SEATED
+                                || body.supportingSurface().equals(use.place().approach())).orElse(true)
                 && (meal.portable() || port(state, meal).accessBoundary().cleared(body));
     }
     public static boolean mayConsumeAt(FrontierWorldState state, ResidentMeal meal, BodyPosition observedBody) {
@@ -517,7 +520,7 @@ public final class ResidentMealProcess {
 
     public static boolean requiresDining(FrontierWorldState state, ResidentMeal meal, BodyPosition body) {
         return meal.phase() == ResidentMeal.Phase.CONSUME
-                && !ResidentDiningPlaces.contains(state, meal.settlementId(), meal.destination(), body.supportingSurface())
+                && !atDiningDestination(state, meal, body)
                 && !requiresClearance(state, meal, body);
     }
 

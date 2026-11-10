@@ -18,6 +18,10 @@ public final class FrontierV3BodyObservationSave {
             java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private FrontierV3BodyObservationSave() { }
 
+    public static void beforeRemoval(Entity entity, Entity.RemovalReason reason) {
+        FrontierV3BodyObservation.beforeRemoval(entity, reason);
+    }
+
     public static void observe(Entity entity, CompoundTag saved) {
         if (!(entity instanceof Mob) || !(entity.level() instanceof ServerLevel)
                 || !entity.getPersistentData().contains(FrontierV3ActorCarrierComposition.ACTOR_KEY, Tag.TAG_STRING)) return;

@@ -20,6 +20,7 @@ abstract class FrontierV3EntityDepartureMixin {
         if (!FrontierV3ServerLifecycle.permitsBodyRemoval((Entity) (Object) this, reason)) { callback.cancel(); return; }
         if (!FrontierV3GroundItemDestruction.before((Entity) (Object) this, reason)) { callback.cancel(); return; }
         io.farfrontier.palemirror.internal.frontier.v3.FrontierV3RetiredEntityReceipts.beforeRemoval((Entity) (Object) this, reason);
+        FrontierV3BodyObservationSave.beforeRemoval((Entity) (Object) this, reason);
     }
     @Inject(method = "load", at = @At("RETURN"), require = 1)
     private void frontierV3$observeLoadedBody(CompoundTag tag, CallbackInfo callback) {

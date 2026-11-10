@@ -20,6 +20,47 @@ class SeatedMealProcessTest {
         var pantry = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), home.id());
         return AutomaticStationProductionTest.supply(state, state.inventory().containers().get(pantry), "minecraft:bread", 64, "seated-meal");
     }
+    @Test void reservedEaterDisplacedOntoChairReturnsToItsApproachAndConsumesTheSamePortion() {
+        var state = prepared(); var actor = state.bootstrap().settlements().getFirst().residents().getFirst().id();
+        state = state.withHumanPopulation(state.humanPopulation().accrueHunger(actor, START));
+        state = ResidentMealProcess.reduceStarted(state, actor, ResidentMealProcess.selectSourceAtYield(state, actor, START).orElseThrow());
+        var driver = new ModelEventDriver(); long tick = START;
+        for (int step = 0; step < 40 && state.humanPopulation().meals().get(actor).phase() != ResidentMeal.Phase.CONSUME; step++) {
+            var meal = state.humanPopulation().meals().get(actor);
+            tick = Math.max(tick + 1, meal.coldTravel().map(t -> t.arrivalTick()).orElse(tick + 1));
+            state = driver.apply(state, ResidentMealProcess.planProgress(state, ResidentMealProcess.progress(meal, tick)), tick);
+        }
+        var meal = state.humanPopulation().meals().get(actor);
+        assertEquals(ResidentMeal.Phase.CONSUME, meal.phase());
+        var use = ResidentMealSeating.use(state, meal).orElseThrow();
+        assertEquals(SeatUse.Phase.RESERVED, use.phase());
+        var inventory = state.inventory();
+        state = state.withActorBody(actor, use.place().contact().standingBody());
+        var codec = new FrontierWorldStateCodec(); state = codec.decode(codec.encode(state));
+        assertFalse(ResidentMealProcess.atDiningDestination(state, meal, state.actorLocations().get(actor).body()),
+                "an unmounted reserved chair is not its entrance");
+        assertTrue(ResidentMealProcess.requiresDining(state, meal, state.actorLocations().get(actor).body()));
+        assertFalse(ResidentMealProcess.requiresDining(state, meal, use.place().approach().standingBody()),
+                "the actual reserved approach can proceed to seat entry");
+        var events = ResidentMealProcess.planProgress(state, ResidentMealProcess.progress(meal, ++tick));
+        assertInstanceOf(ResidentMealDiningRequired.class, events.getFirst().payload());
+        state = driver.apply(state, events, tick);
+        assertEquals(inventory, state.inventory(), "returning to an entrance cannot consume or replace food");
+        assertEquals(meal.claimId(), state.humanPopulation().meals().get(actor).claimId());
+        boolean seated = false;
+        for (int step = 0; step < 40 && state.humanPopulation().meals().containsKey(actor); step++) {
+            var current = state.humanPopulation().meals().get(actor);
+            tick = Math.max(tick + 200, current.coldTravel().map(t -> t.arrivalTick()).orElse(tick + 200));
+            state = driver.apply(state, ResidentMealProcess.planProgress(state, ResidentMealProcess.progress(current, tick)), tick);
+            seated |= state.humanPopulation().seats().uses().containsKey(actor)
+                    && state.humanPopulation().seats().uses().get(actor).phase() == SeatUse.Phase.SEATED;
+        }
+        assertTrue(seated, "consumption must follow an actual shared seat transition");
+        assertFalse(state.humanPopulation().meals().containsKey(actor));
+        assertFalse(state.humanPopulation().seats().uses().containsKey(actor));
+        assertEquals(inventory.fungibleResources().totalQuantity(meal.settlementId(), FoodCatalog.BREAD) - meal.portion().quantity(),
+                state.inventory().fungibleResources().totalQuantity(meal.settlementId(), FoodCatalog.BREAD));
+    }
     @Test void retiredPassengerStandsBeforeDiningReturnAndConsumesItsOriginalPortionOnce() {
         var state = prepared(); var actor = state.bootstrap().settlements().getFirst().residents().getFirst().id();
         state = state.withHumanPopulation(state.humanPopulation().accrueHunger(actor, START));

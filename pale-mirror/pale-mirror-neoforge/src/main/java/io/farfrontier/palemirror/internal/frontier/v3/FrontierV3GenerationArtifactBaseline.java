@@ -35,6 +35,16 @@ final class FrontierV3GenerationArtifactBaseline {
 
     private static boolean neutral(String name) {
         if (name.equals("META-INF/pale-mirror-runtime-identity.properties")) return true;
+        // Native unload observation and exact retained seat-return recognition;
+        // these owners cannot run until a physical body exists after genesis.
+        if (List.of("FrontierV3ActorBodyController.class", "FrontierV3BodyObservation.class",
+                "FrontierV3BodyObservationSave.class", "FrontierV3SeatContactGameTests.class",
+                "mixin/FrontierV3EntityDepartureMixin.class").stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
+        // Exact unchanged companions: javap -p -c is identical to the prior artifact.
+        if (List.of("FrontierV3ActorBodyController$Admission.class", "FrontierV3ActorBodyController$BirthRequest.class",
+                "FrontierV3ActorBodyController$JoinedResidence.class", "FrontierV3ActorBodyController$Result.class",
+                "FrontierV3BodyObservation$DepartingContact.class", "FrontierV3BodyObservation$Observation.class",
+                "FrontierV3BodyObservationSave$LoadedPose.class").stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Post-genesis body presentation demand; no generation or terrain writer.
         // Exact companions have identical javap -p -c output; only source metadata moved.
         if (List.of("FrontierV3AmbientActorExecutor.class", "FrontierV3AmbientActorExecutor$JoinDisposition.class",

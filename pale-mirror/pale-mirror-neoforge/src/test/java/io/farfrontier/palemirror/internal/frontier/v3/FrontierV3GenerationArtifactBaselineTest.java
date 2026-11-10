@@ -8,6 +8,21 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void permitsOnlyExactReviewedSeatUnloadOwners() throws Exception {
+        for (String owner : List.of("FrontierV3ActorBodyController.class", "FrontierV3BodyObservation.class",
+                "FrontierV3BodyObservationSave.class", "FrontierV3SeatContactGameTests.class", "mixin/FrontierV3EntityDepartureMixin.class",
+                "FrontierV3ActorBodyController$Admission.class", "FrontierV3ActorBodyController$BirthRequest.class",
+                "FrontierV3ActorBodyController$JoinedResidence.class", "FrontierV3ActorBodyController$Result.class",
+                "FrontierV3BodyObservation$DepartingContact.class", "FrontierV3BodyObservation$Observation.class",
+                "FrontierV3BodyObservationSave$LoadedPose.class")) {
+            String entry = ROOT + owner;
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("seat-after.jar", Map.of(entry, "fixed")), jar("seat-before.jar", Map.of(entry, "old")).toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("seat-foreign.jar", Map.of(entry.replace(".class", "$Generator.class"), "foreign")),
+                    jar("seat-empty.jar", Map.of()).toString()));
+        }
+    }
     @Test void permitsExactProfiledEgressOwnersButRejectsUnknownCompanions() throws Exception {
         for (String entry : List.of("io/farfrontier/palemirror/frontier/v3/model/KnownServiceExitNavigation.class",
                 "io/farfrontier/palemirror/frontier/v3/model/ResourceAccessClearance.class",
