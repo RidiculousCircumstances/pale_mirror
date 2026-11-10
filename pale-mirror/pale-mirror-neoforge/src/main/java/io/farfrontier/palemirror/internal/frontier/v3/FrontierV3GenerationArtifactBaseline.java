@@ -53,7 +53,8 @@ final class FrontierV3GenerationArtifactBaseline {
     private static boolean neutral(String name) {
         // Post-start ready callbacks only: fair admission of the existing clock
         // and physical producers. No genesis caller, schedule, rule or codec.
-        if (name.equals(PREFIX + "FrontierV3CanonicalResumption.class")) return true;
+        if (name.equals(PREFIX + "FrontierV3CanonicalResumption.class")
+                || name.equals(PREFIX + "FrontierV3ServerLifecycle.class")) return true;
         // Post-genesis disposable melee recommendations and registered approach
         // permission only. No combat reducer, recipe, generation or codec changed.
         if (List.of("model/GuardCombatCapability.class", "model/combat/CombatCapability.class",

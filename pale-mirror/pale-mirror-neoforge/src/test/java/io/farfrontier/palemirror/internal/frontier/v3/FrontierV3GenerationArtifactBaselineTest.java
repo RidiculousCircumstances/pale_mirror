@@ -242,7 +242,8 @@ class FrontierV3GenerationArtifactBaselineTest {
     }
 
     @Test void permitsOnlyReviewedEnvironmentalRuntimeAdmissionOwners() throws Exception {
-        for (String owner : List.of("FrontierV3ServerRuntime.class", "FrontierV3CanonicalResumption.class", "FrontierV3EnvironmentalAdmission.class",
+        for (String owner : List.of("FrontierV3ServerRuntime.class", "FrontierV3CanonicalResumption.class",
+                "FrontierV3ServerLifecycle.class", "FrontierV3EnvironmentalAdmission.class",
                 "FrontierV3TerrainAdmissionGameTests.class", "FrontierV3TerrainAdmissionGameTests$1Producer.class")) {
             String entry = ROOT + owner;
             assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
