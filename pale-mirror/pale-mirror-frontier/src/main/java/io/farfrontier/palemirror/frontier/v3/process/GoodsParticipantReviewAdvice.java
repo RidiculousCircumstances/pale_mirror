@@ -17,6 +17,9 @@ final class GoodsParticipantReviewAdvice {
         var ownerInput = state.companies().goodsTrade().participants().economicState(action.subject());
         var navigation = state.navigationGeometry(); var physical = state.physicalDeltas();
         return new ScheduledAdvisory<>() {
+            @Override public ScheduledExecutionOwner executionOwner() {
+                return new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, participant.settlementId());
+            }
             private SettlementEconomicPlanPreparation.Review assessment;
             @Override public Completion<FrontierWorldState> prepare() {
                 if (assessment == null) assessment = SettlementEconomicPlanPreparation.review(state, action, at);

@@ -175,6 +175,17 @@ dependencies {
     implementation project(':pale-mirror-api')
     implementation project(':pale-mirror-domain')
     implementation project(':pale-mirror-frontier')
+    // Production actor runtime; Minecraft supplies the SLF4J API/backend.
+    ['org.apache.pekko:pekko-actor-typed_2.13:2.0.0',
+     'org.apache.pekko:pekko-actor_2.13:2.0.0',
+     'org.apache.pekko:pekko-slf4j_2.13:2.0.0',
+     'org.scala-lang:scala-library:2.13.18',
+     'com.typesafe:config:1.4.9'].each { coordinate ->
+        jarJar(implementation(coordinate)) {
+            transitive = false
+            version { strictly coordinate.split(':')[2] }
+        }
+    }
     pilotImplementation project(':pale-mirror-frontier')
     // Pilot-only crash rendezvous is unit-tested from the ordinary test source set, but never
     // participates in main compilation or the distributable JAR.

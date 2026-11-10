@@ -11,6 +11,17 @@ import java.util.Optional;
 @FunctionalInterface
 public interface ScheduledAdvisory<S> {
     Completion<S> prepare();
+    /** Hosts dispatch only explicitly addressed work; pure inline callers need no address. */
+    default ScheduledExecutionOwner executionOwner() {
+        throw new IllegalStateException("asynchronous preparation requires a declared execution owner");
+    }
+    static <S> ScheduledAdvisory<S> owned(ScheduledExecutionOwner owner, ScheduledAdvisory<S> work) {
+        java.util.Objects.requireNonNull(owner); java.util.Objects.requireNonNull(work);
+        return new ScheduledAdvisory<>() {
+            @Override public ScheduledExecutionOwner executionOwner() { return owner; }
+            @Override public Completion<S> prepare() { return work.prepare(); }
+        };
+    }
     @FunctionalInterface
     interface Completion<S> {
         /** Empty rejects obsolete advice without consuming the retained due action. */

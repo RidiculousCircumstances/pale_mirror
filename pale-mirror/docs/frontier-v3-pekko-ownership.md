@@ -1,0 +1,110 @@
+# Independent execution owners with Pekko Typed
+
+Accepted direction, 2026-11-10. This document defines the production migration;
+`frontier-v3-pekko-evaluation-results.md` is the narrower experimental receipt.
+The migration is not complete merely because its dispatcher runs Pekko.
+
+## Authority and partition
+
+One local ActorSystem belongs to one admitted runtime epoch. Settlements and the
+hive have explicit nominal execution-owner identities. Process producers declare
+that identity from their existing typed relationships; the host never classifies
+an ID prefix, guesses from position or scans candidate owners. Shared operation
+owners retain the exact participants of the existing custody/contract protocol.
+A process registry must reject missing or duplicate execution declarations.
+
+An owner actor owns its volatile inbox, due-work working set, calculated results
+and progress through a bounded batch. Canonical state remains immutable and the
+existing WAL-backed publication boundary remains its only writer during the
+migration. These working sets are not a second economic ledger. Settlement-local
+canonical partitioning may be introduced only with an explicit versioned
+recovery protocol; an in-memory actor field is not durable domain ownership.
+
+Resident IDs, bodies, jobs, individual equipment, food claims and cargo remain
+exact. Actors do not replace residents with aggregate representative units.
+Native effects still execute on the Minecraft server thread after their existing
+permissions and required durability acknowledgment.
+
+## Messages and bounded turns
+
+The owner consumes declared facts, due actions and exact calculation completions.
+Only already-declared coalescible reconsideration hints may merge. Commands,
+observations, stock transfers and physical receipts cannot silently disappear.
+Admission bounds total accepted work and owner backlog before sending into a
+mailbox; a full mailbox alone is not a producer acknowledgment protocol.
+
+An owner processes a bounded number/weight of ready actions and yields through a
+continuation message. Dispatcher throughput is a separate fairness setting.
+Elapsed wall time is telemetry, not an economic rule or canonical clock. Batch
+size and host concurrency cannot change a legal decision or its retained IDs.
+Competing assignments within a batch see the preceding accepted local decisions;
+parallel proposals never reserve the same chair or item independently.
+
+A waiting route, physical receipt, persistence operation or deadline retains an
+explicit continuation. It does not hold a worker thread. Heavy CPU and blocking
+I/O use bounded facilities; futures do not make blocking work safe on the actor
+CPU dispatcher. Runtime shutdown closes admission and resolves accepted work
+before terminating workers; an epoch change invalidates all old completions.
+
+## Preparation and acceptance
+
+The current global exact-predecessor pending calculation is a migration target.
+Independent owner calculations must not freeze unrelated ready actions. Existing
+`ScheduledAdvisory` supplies a useful conditional-preparation boundary, but its
+current opt-in scope does not complete the migration.
+
+A result carries its exact action generation, execution owner, runtime epoch,
+logical evaluation time and complete read dependencies, including absence and
+external geometry evidence. The owner validates those dependencies before
+publication. A different whole-world revision alone must not reject unrelated
+local work; an actual changed dependency must reject or explicitly revalidate it.
+A cached value is never current reservation, consent, custody or arrival.
+
+Canonical time cannot move backward. A result calculated for an older time must
+have an explicit owning-domain revalidation/rebase or be recalculated. The host
+must not edit event timestamps or infer time independence from payload shape.
+A slow calculation cannot impose a global preparation barrier. Cross-owner
+causal operations retain their exact predecessor/acknowledgment dependencies.
+Fair deterministic admission is distinct from worker completion order.
+
+The existing journal may serialize durable appends without serializing expensive
+preparation. Preparation never performs native writes. Publication does not wait
+for an unfinished unrelated preparation at the head of a global queue. Durable
+acknowledgment precedes any physical effect that requires it.
+
+## Wakeups and restart
+
+An impossible decision parks on exact owning input changes or a real deadline;
+it does not manufacture next-tick retries. The observed resident service-turnover
+counterexample remains a required production correction. Navigation UNKNOWN
+remains unknown and is not cached as a permanent refusal.
+
+Mailbox contents, worker results and wake indexes are disposable. Restart derives
+pending work from durable schedules, operations and existing receipts, rebuilding
+only read dependencies. It must not replay an uncertain native effect or infer
+that a missing acknowledgment permits a second transfer. Existing transaction,
+shipment and receipt identities prevent duplicate payment and stock ownership.
+Supervision may restart execution machinery; it cannot invent canonical recovery.
+
+## Integration sequence and acceptance
+
+1. Package Pekko with the mod, prove ModLauncher startup/classloading, bounded
+   owner admission, failure/continuation and epoch shutdown. Wire a real existing
+   production preparation consumer; do not leave an unused executor.
+2. Add closed producer execution declarations and independent conditional owner
+   preparations, with complete read/time validation and bounded batches. Remove
+   the global preparation dependency for migrated work.
+3. Complete resident/service/work wakeups and migrate the active settlement/hive
+   paths. Retain ordinary economic choice, current custody and native effects.
+4. Prove actual meal/work and inter-settlement shipment terminal/recovery paths,
+   combat response under concurrent work, then deploy the verified frozen build
+   to the current world and verify a fresh startup and runtime evidence.
+
+Each delivered increment names remaining migration work. Focused checks cover
+foreign/stale owner and epoch, changed/absent inputs, bounded admission, worker
+failure, no duplicate reservation/payment and shutdown/recovery. Native claims
+use checked-in declarative scenarios. Retained profiles identify repeated
+resident/workforce preparation as a larger CPU consumer than navigation; compare
+that work and ready age, canonical debt, combat latency, CPU/GC and memory.
+The offline two-town timings establish neither HOT capacity nor whole-simulation
+speed. Do not claim full migration or a performance gain from a packaged JAR.

@@ -22,7 +22,8 @@ class FrontierV3ScheduledPreparationTest {
             public List<ProposedEvent> plan(Integer state, ScheduledAction ignored) { throw new AssertionError("advice bypass"); }
             public List<ScheduledAction> reconsideredBy(Integer before, Integer after, SimInstant at) { return List.of(action); }
             public Optional<ScheduledAdvisory<Integer>> advice(Integer captured, ScheduledAction ignored, SimInstant at) {
-                return Optional.of(() -> {
+                return Optional.of(ScheduledAdvisory.owned(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,
+                        new SubjectId("settlement:advice-" + captured)), () -> {
                     computed.set(Thread.currentThread()); allEntered.countDown();
                     if (captured == 7) otherEntered.countDown(); else entered.countDown();
                     try { release.await(); } catch (InterruptedException failure) { throw new IllegalStateException(failure); }
@@ -31,7 +32,7 @@ class FrontierV3ScheduledPreparationTest {
                         return current.equals(captured) ? Optional.of(() -> () -> List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Consumed(action.id()))))
                                 : Optional.empty();
                     };
-                });
+                }));
             }
         };
         try (var host = new FrontierV3ScheduledPreparation<>(planner, "frontier:parallel-advice", workers)) {

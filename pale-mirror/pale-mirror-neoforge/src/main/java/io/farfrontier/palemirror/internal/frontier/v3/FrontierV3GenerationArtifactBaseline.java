@@ -13,6 +13,15 @@ final class FrontierV3GenerationArtifactBaseline {
     private static final long MAX_BYTES = 512L * 1024 * 1024;
     private static final int MAX_ENTRY_BYTES = 32 * 1024 * 1024;
     private static final String PREFIX = "io/farfrontier/palemirror/internal/frontier/v3/";
+    // Exact reviewed post-genesis execution dependencies. New versions/resources
+    // require a new review; a name alone cannot hide an altered embedded library.
+    private static final Map<String, String> EXECUTION_LIBRARIES = Map.ofEntries(
+            Map.entry("META-INF/jarjar/config-1.4.9.jar", "47d13e3196c84f2a8ccd014ae563738c3da5b7406b38e03505ec0601a2f4fc37"),
+            Map.entry("META-INF/jarjar/metadata.json", "abda9e7b0d68796e24a8b9930b9b6ca7a05b7d96151114c5e1d6d0108106c46b"),
+            Map.entry("META-INF/jarjar/pekko-actor-typed_2.13-2.0.0.jar", "da6e58e4b97a90728f8b90575c3c5b7162c5bc44151f33f8b1a1ff639f383379"),
+            Map.entry("META-INF/jarjar/pekko-actor_2.13-2.0.0.jar", "10c5a3f78e4879e6c647d7a4056d06816800330a66c10c6beaa6406ca76b0034"),
+            Map.entry("META-INF/jarjar/pekko-slf4j_2.13-2.0.0.jar", "57c1aa9483adf44dbaf86a8bce017caf0581592865491548d2f22b6d1a9c7695"),
+            Map.entry("META-INF/jarjar/scala-library-2.13.18.jar", "4e85d96ff7bc7dc627985523c3541b9917aaa08e956391380c42db21a2c4e5a0"));
     record Verified(Path path, String baselineSha256, String runtimeSha256, List<String> changedEntries) { }
     private FrontierV3GenerationArtifactBaseline() { }
 
@@ -27,13 +36,50 @@ final class FrontierV3GenerationArtifactBaseline {
         var changed = new ArrayList<String>();
         for (String name : names) {
             if (Objects.equals(before.get(name), after.get(name))) continue;
-            if (!neutral(name)) throw new IllegalStateException("generation baseline differs outside neutral adapters: " + name);
+            if (EXECUTION_LIBRARIES.containsKey(name)) {
+                if (!Objects.equals(after.get(name), EXECUTION_LIBRARIES.get(name))
+                        || before.containsKey(name) && !Objects.equals(before.get(name), EXECUTION_LIBRARIES.get(name)))
+                    throw new IllegalStateException("unreviewed execution dependency bytes: " + name);
+            } else if (!neutral(name)) throw new IllegalStateException("generation baseline differs outside neutral adapters: " + name);
             changed.add(name);
         }
         return new Verified(baseline, sha256(baseline), sha256(runtime), List.copyOf(changed));
     }
 
     private static boolean neutral(String name) {
+        // Exact worker/conditional-planning consumers only. Factory bootstrap,
+        // initial schedules and all canonical codecs remain byte-identical.
+        if (List.of(
+                "kernel/ScheduledAdvisory.class",
+                "kernel/ScheduledAdvisory$1.class",
+                "kernel/ScheduledAdvisory$Completion.class",
+                "kernel/ScheduledExecutionOwner.class",
+                "kernel/ScheduledExecutionOwner$Kind.class",
+                "process/GoodsParticipantOpportunityAdvice.class",
+                "process/GoodsParticipantOpportunityAdvice$1.class",
+                "process/GoodsParticipantOpportunityAdvice$1$1.class",
+                "process/GoodsParticipantReviewAdvice.class",
+                "process/GoodsParticipantReviewAdvice$1.class",
+                "process/GoodsParticipantReviewAdvice$1$1.class",
+                "process/PedestrianPlanningContinuations.class",
+                "process/ScheduledPlanningPreparation.class",
+                "runtime/FrontierWorldConfigurationFactory$1.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
+        if (List.of(
+                "FrontierV3PekkoRuntime.class",
+                "FrontierV3PekkoRuntime$Address.class",
+                "FrontierV3PekkoRuntime$Auxiliary.class",
+                "FrontierV3PekkoRuntime$Critical.class",
+                "FrontierV3PekkoRuntime$Dispatch.class",
+                "FrontierV3PekkoRuntime$Owner.class",
+                "FrontierV3PekkoRuntime$Work.class",
+                "FrontierV3ScheduledPreparation.class",
+                "FrontierV3ScheduledPreparation$1.class",
+                "FrontierV3ScheduledPreparation$2.class",
+                "FrontierV3ScheduledPreparation$3.class",
+                "FrontierV3ScheduledPreparation$4.class",
+                "FrontierV3ScheduledPreparation$5.class")
+                .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Post-genesis access arbitration only; WAITING is an ephemeral owner
         // declaration, never a persisted tag or a genesis/layout input.
         if (List.of("ResidentMealServiceAccess.class", "ServiceAccessCoordinator.class", "ServiceAccessDemand$Presence.class")

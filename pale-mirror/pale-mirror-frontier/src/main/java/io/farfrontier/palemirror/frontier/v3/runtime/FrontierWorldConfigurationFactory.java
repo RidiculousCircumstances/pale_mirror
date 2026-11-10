@@ -75,7 +75,7 @@ public final class FrontierWorldConfigurationFactory {
             }
             @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
                     FrontierWorldState state, ScheduledAction action, SimInstant instant) {
-                return FrontierWorldProcessCatalog.adviceScheduled(registry, state, action, instant).map(advice -> () -> {
+                return FrontierWorldProcessCatalog.adviceScheduled(registry, state, action, instant).map(advice -> ScheduledAdvisory.owned(advice.executionOwner(), () -> {
                     var completion = FrontierWorldState.duringUnpublishedTransition(() ->
                             io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(advice::prepare));
                     return new ScheduledAdvisory.Completion<FrontierWorldState>() {
@@ -91,7 +91,7 @@ public final class FrontierWorldConfigurationFactory {
                                     });
                         }
                     };
-                });
+                }));
             }
             @Override public boolean held(FrontierWorldState state, ScheduledAction action) {
                 return FrontierWorldRuntimeDefinition.scheduledHeld(state, action);

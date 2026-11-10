@@ -14,6 +14,9 @@ final class GoodsParticipantOpportunityAdvice {
         var party = owner.party(); var bootstrap = state.bootstrap();
         var navigation = state.navigationGeometry();
         return new ScheduledAdvisory<>() {
+            @Override public ScheduledExecutionOwner executionOwner() {
+                return new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.settlementId());
+            }
             private java.util.function.Supplier<GoodsParticipantProcess.PreparedDecision> calculation;
             @Override public Completion<FrontierWorldState> prepare() {
                 if (calculation == null) calculation = GoodsParticipantProcess.prepareDecisionCalculation(state, action, at,
@@ -27,7 +30,8 @@ final class GoodsParticipantOpportunityAdvice {
                     public Optional<ScheduledPreparation> revalidate(FrontierWorldState current, SimInstant now) {
                         var participant = current.companies().goodsTrade().participants().participants().get(party.id());
                         if (current.bootstrap() != bootstrap) return reject("BOOTSTRAP");
-                        if (participant == null || !participant.party().equals(party)) return reject("OWNER_IDENTITY");
+                        if (participant == null || !participant.party().equals(party)
+                                || !participant.settlementId().equals(owner.settlementId())) return reject("OWNER_IDENTITY");
                         if (now.compareTo(at) < 0) return reject("EXECUTION_TIME");
                         if (now.ticks() - at.ticks() >= bootstrap.ruleset().goodsTrade().reviewInterval()) return reject("EXPIRED");
                         // A resumed pending query must not keep asking its captured unknown

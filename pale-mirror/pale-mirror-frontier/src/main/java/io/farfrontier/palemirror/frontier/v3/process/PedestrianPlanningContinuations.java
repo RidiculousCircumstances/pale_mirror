@@ -98,7 +98,7 @@ public final class PedestrianPlanningContinuations {
         var index = current; var view = PedestrianRoutePlanning.readView();
         var reads = index == null ? PedestrianCalculationMemory.empty() : index.reads(action);
         var snapshot = index == null ? advice : index.advice(action).orElse(advice);
-        return () -> {
+        return ScheduledAdvisory.owned(advice.executionOwner(), () -> {
             var prepared = PedestrianRoutePlanning.prepare(view, reads, snapshot::prepare);
             return new ScheduledAdvisory.Completion<FrontierWorldState>() {
                 @Override public String rejectionReason() { return prepared.observation().result().rejectionReason(); }
@@ -129,7 +129,7 @@ public final class PedestrianPlanningContinuations {
                     });
                 }
             };
-        };
+        });
     }
     private static List<ProposedEvent> publish(PedestrianPlanningWakeIndex index, ScheduledAction action,
             PedestrianRoutePlanning.Observation<List<ProposedEvent>> observation, PedestrianCalculationMemory.Update reads) {

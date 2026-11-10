@@ -1,0 +1,161 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import com.typesafe.config.ConfigFactory;
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner;
+import org.apache.pekko.actor.BootstrapSetup;
+import org.apache.pekko.actor.setup.ActorSystemSetup;
+import org.apache.pekko.actor.typed.*;
+import org.apache.pekko.actor.typed.javadsl.Behaviors;
+
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+
+/** One runtime epoch. Pekko owns mailboxes and execution; admitted work is
+ * bounded before tell. No worker writes canonical state or accesses Minecraft. */
+final class FrontierV3PekkoRuntime implements AutoCloseable {
+    private sealed interface Address permits Owner, Critical, Auxiliary { }
+    private record Owner(ScheduledExecutionOwner declaration) implements Address { }
+    private record Critical() implements Address { }
+    private record Auxiliary() implements Address { }
+    private record Dispatch(Address address, Work work) { }
+    private static final AtomicLong EPOCHS = new AtomicLong();
+    private static final int MAX_OWNER_ACTORS = 4096;
+    private final ActorSystem<Dispatch> system;
+    private final int workers;
+    private final Set<Work> accepted = new HashSet<>();
+    private final Map<ScheduledExecutionOwner, Integer> ownerOutstanding = new HashMap<>();
+    private final AtomicInteger running = new AtomicInteger(), actors = new AtomicInteger();
+    private int commonOutstanding, adviceOutstanding, criticalOutstanding;
+    private boolean closed;
+
+    FrontierV3PekkoRuntime(int workers) {
+        if (workers < 1 || workers > 4) throw new IllegalArgumentException("preparation workers must be 1..4");
+        this.workers = workers;
+        var loader = FrontierV3PekkoRuntime.class.getClassLoader();
+        var config = ConfigFactory.parseString("""
+                pekko.actor.default-dispatcher {
+                  executor = "thread-pool-executor"
+                  thread-pool-executor.fixed-pool-size = 1
+                  throughput = 1
+                }
+                pm-owner-dispatcher {
+                  type = Dispatcher
+                  executor = "thread-pool-executor"
+                  thread-pool-executor.fixed-pool-size = %d
+                  throughput = 1
+                }
+                pm-critical-dispatcher {
+                  type = Dispatcher
+                  executor = "thread-pool-executor"
+                  thread-pool-executor.fixed-pool-size = 1
+                  throughput = 1
+                }
+                pm-work-mailbox {
+                  mailbox-type = "org.apache.pekko.dispatch.NonBlockingBoundedMailbox"
+                  mailbox-capacity = 16
+                }
+                pekko.loglevel = "WARNING"
+                """.formatted(workers)).withFallback(ConfigFactory.load(loader));
+        system = ActorSystem.create(Behaviors.setup(context -> {
+            var children = new HashMap<Address, ActorRef<Work>>();
+            return Behaviors.receiveMessage(dispatch -> {
+                var ref = children.get(dispatch.address());
+                if (ref == null) {
+                    // Admission bounds simultaneous work; the finite declared owner
+                    // directory is retained only for this runtime epoch.
+                    if (children.size() >= MAX_OWNER_ACTORS + 2) {
+                        dispatch.work().fail(new IllegalStateException("execution owner directory capacity exhausted"));
+                        return Behaviors.same();
+                    }
+                    Props props = MailboxSelector.fromConfig("pm-work-mailbox").withNext(
+                            DispatcherSelector.fromConfig(dispatch.address() instanceof Critical
+                                    ? "pm-critical-dispatcher" : "pm-owner-dispatcher"));
+                    ref = context.spawn(Behaviors.<Work>receiveMessage(work -> {
+                        work.run(); return Behaviors.same();
+                    }), "owner-" + children.size(), props);
+                    children.put(dispatch.address(), ref); actors.incrementAndGet();
+                }
+                ref.tell(dispatch.work());
+                return Behaviors.same();
+            });
+        }), "pm-preparation-" + EPOCHS.incrementAndGet(),
+                ActorSystemSetup.create(BootstrapSetup.create().withClassloader(loader).withConfig(config)));
+        system.getWhenTerminated().whenComplete((done, failure) -> {
+            List<Work> remaining;
+            synchronized (this) { closed = true; remaining = List.copyOf(accepted); }
+            remaining.forEach(work -> { work.task.cancel(true); work.release(); });
+        });
+    }
+
+    synchronized boolean adviceAvailable() { return !closed && adviceOutstanding < workers + 1 && commonOutstanding < workers + 1; }
+    synchronized int outstanding() { return accepted.size(); }
+    int running() { return running.get(); }
+    int actors() { return actors.get(); }
+    int workers() { return workers; }
+    synchronized <T> Optional<FutureTask<T>> advice(ScheduledExecutionOwner owner, FutureTask<T> task) {
+        Objects.requireNonNull(owner);
+        if (!adviceAvailable() || ownerOutstanding.getOrDefault(owner, 0) >= 2) return Optional.empty();
+        adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum);
+        return send(new Owner(owner), task);
+    }
+    synchronized <T> Optional<FutureTask<T>> auxiliary(FutureTask<T> task) {
+        if (closed || commonOutstanding >= workers + 2) return Optional.empty();
+        commonOutstanding++; return send(new Auxiliary(), task);
+    }
+    synchronized boolean critical(FutureTask<?> task) {
+        if (closed || criticalOutstanding >= 2) return false;
+        criticalOutstanding++; send(new Critical(), task); return true;
+    }
+    private <T> Optional<FutureTask<T>> send(Address address, FutureTask<T> task) {
+        if (closed || system.getWhenTerminated().toCompletableFuture().isDone())
+            throw new RejectedExecutionException("preparation runtime is stopped");
+        var work = new Work(address, task); accepted.add(work);
+        system.tell(new Dispatch(address, work)); return Optional.of(task);
+    }
+    private final class Work {
+        private final Address address;
+        private final FutureTask<?> task;
+        private final AtomicBoolean released = new AtomicBoolean();
+        Work(Address address, FutureTask<?> task) { this.address = address; this.task = Objects.requireNonNull(task); }
+        void run() {
+            running.incrementAndGet();
+            try { task.run(); }
+            finally { running.decrementAndGet(); release(); }
+        }
+        void fail(RuntimeException failure) {
+            // Failure is explicit to the owner; cancelling cannot fabricate a result.
+            task.cancel(false); release();
+            system.log().error("Preparation execution owner rejected: {}", failure.getMessage());
+        }
+        void release() {
+            if (!released.compareAndSet(false, true)) return;
+            synchronized (FrontierV3PekkoRuntime.this) {
+                accepted.remove(this);
+                if (address instanceof Critical) criticalOutstanding--;
+                else {
+                    commonOutstanding--;
+                    if (address instanceof Owner owner) {
+                        adviceOutstanding--;
+                        ownerOutstanding.compute(owner.declaration(), (key, value) -> value == 1 ? null : value - 1);
+                    }
+                }
+            }
+        }
+    }
+    @Override public void close() {
+        List<Work> pending;
+        synchronized (this) {
+            if (closed) return;
+            closed = true; pending = List.copyOf(accepted);
+        }
+        pending.forEach(work -> work.task.cancel(true));
+        system.terminate();
+        try { system.getWhenTerminated().toCompletableFuture().get(15, TimeUnit.SECONDS); }
+        catch (InterruptedException failure) {
+            Thread.currentThread().interrupt(); throw new IllegalStateException("preparation shutdown interrupted", failure);
+        } catch (ExecutionException | TimeoutException failure) {
+            throw new IllegalStateException("preparation actor system did not terminate", failure);
+        } finally { pending.forEach(Work::release); }
+    }
+}
