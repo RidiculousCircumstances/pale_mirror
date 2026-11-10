@@ -36,7 +36,10 @@ final class FrontierV3GenerationArtifactBaseline {
         var changed = new ArrayList<String>();
         for (String name : names) {
             if (Objects.equals(before.get(name), after.get(name))) continue;
-            if (EXECUTION_LIBRARIES.containsKey(name)) {
+            if (name.equals("io/farfrontier/palemirror/frontier/v3/model/navigation/KnownLocalAccess$Frontier.class")
+                    && before.containsKey(name) && !after.containsKey(name)) {
+                // Retired incomplete frontier carrier: deletion only, never authorize a new companion.
+            } else if (EXECUTION_LIBRARIES.containsKey(name)) {
                 if (!Objects.equals(after.get(name), EXECUTION_LIBRARIES.get(name))
                         || before.containsKey(name) && !Objects.equals(before.get(name), EXECUTION_LIBRARIES.get(name)))
                     throw new IllegalStateException("unreviewed execution dependency bytes: " + name);
@@ -88,6 +91,11 @@ final class FrontierV3GenerationArtifactBaseline {
         // declaration, never a persisted tag or a genesis/layout input.
         if (List.of("ResidentMealServiceAccess.class", "ServiceAccessCoordinator.class", "ServiceAccessDemand$Presence.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/" + owner))) return true;
+        // Runtime optional walking search only: resume its bounded frontier after
+        // slice exhaustion. No bootstrap, terrain capture, layout or codec changes.
+        if (List.of("KnownLocalAccess.class", "KnownLocalAccess$Query.class", "KnownLocalAccess$Opportunity.class", "LocalOpportunitySearch.class",
+                "LocalOpportunitySearch$Frontier.class", "LocalOpportunitySearch$Slice.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/navigation/" + owner))) return true;
         // Only pending runtime reservations use the held-allocation branch;
         // genesis has no slot claims and retains the identical ordinary projection.
         if (List.of("FungibleContainerLayout.class", "ReferenceContainerCustody.class")

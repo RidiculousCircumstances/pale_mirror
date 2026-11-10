@@ -130,5 +130,22 @@ aggregation of facts, physical effects or WAL transactions.
 
 The global exact calculation and unmigrated resident/work/hive preparations are
 still migration targets. These delivered host and batching increments do not
-establish the full independent owner architecture or cure the resident retry
-storm. No whole-simulation performance gain follows from the executor checks.
+establish the full independent owner architecture. No whole-simulation
+performance gain follows from the executor checks.
+
+The resident turnover investigation additionally found a lost walking frontier:
+`KnownLocalAccess.opportunity` retained its first 4096-edge prefix as though no
+further exploration remained. In the captured native state the first legal
+parking contacts appeared after 6384 and 9429 edge checks. The runtime search now
+retains its queue and exact edge cursor and advances another bounded slice on
+reconsideration. Current destination and permission predicates are rechecked;
+neither exhaustion nor unknown geometry becomes a NO_PATH fact. Retention stays
+bounded to 64 queries and at most 4096 discovered surfaces per query. Saturation
+remains explicitly incomplete and preserves discovered candidates. The same
+captured owner plan now emits movement for both residents after two/three calls.
+
+This correction is not an owner-continuation migration: the shared disposable
+cache can still evict a prefix. Required calculation progress must belong to its
+exact unfinished owner turn and use addressed continuation/wakeup, independently
+of shared cache residency. Complete wakeups, native acceptance and load evidence
+remain required; the captured-state correction alone does not discharge them.

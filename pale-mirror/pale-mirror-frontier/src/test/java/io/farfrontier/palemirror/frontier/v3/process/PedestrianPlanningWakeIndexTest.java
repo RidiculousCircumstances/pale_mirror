@@ -92,7 +92,8 @@ class PedestrianPlanningWakeIndexTest {
     @Test void advancedAdviceCursorRetiresItsPreviousAlternativeWhileKeepingCurrentDelivery() throws Exception {
         var index = new PedestrianPlanningWakeIndex(); var owner = action("cursor-checkpoint", 20);
         var first = request(3); var next = request(20); var cursor = new java.util.concurrent.atomic.AtomicInteger();
-        ScheduledAdvisory<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState> advice = () -> {
+        ScheduledAdvisory<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState> advice = ScheduledAdvisory.owned(
+                new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:1")), () -> {
             if (cursor.get() == 0) {
                 assertEquals(PedestrianRouteResult.Status.FOUND, PedestrianRoutePlanning.query(GROUND, first.start(), first.target()).status());
                 cursor.incrementAndGet(); PedestrianRoutePlanning.retireCompletedReadPhase();
@@ -101,7 +102,7 @@ class PedestrianPlanningWakeIndexTest {
             if (result.awaitable()) PedestrianRoutePlanning.await(next);
             return (state, at) -> java.util.Optional.of(() -> () -> List.of(new ProposedEvent(owner.subject(), result.awaitable()
                     ? new ScheduleEffect.Rescheduled(owner.id(), owner) : new ScheduleEffect.Cancelled(owner.id()))));
-        };
+        });
         try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner);
                 var waits = PedestrianPlanningContinuations.bind(index)) {
             index.replace(owner, List.of(first)); planner.query(GROUND, first.start(), first.target());
@@ -157,14 +158,15 @@ class PedestrianPlanningWakeIndexTest {
     private static ScheduledAdvisory<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState> snapshotAdvice(
             ScheduledAction owner, PedestrianRouteRequest request, java.util.concurrent.atomic.AtomicInteger calls,
             java.util.function.BooleanSupplier permitted) {
-        return () -> {
+        return ScheduledAdvisory.owned(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,
+                new SubjectId("settlement:1")), () -> {
             calls.incrementAndGet(); var result = PedestrianRoutePlanning.query(GROUND, request.start(), request.target());
             if (result.awaitable()) PedestrianRoutePlanning.await(request);
             return (state, at) -> permitted.getAsBoolean() ? java.util.Optional.of(() -> () -> result.awaitable()
                     ? List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Rescheduled(owner.id(),
                         new ScheduledAction(owner.id(), new SimInstant(at.ticks() + 1), owner.priority(), owner.subject(), owner.kind(), owner.weight()))))
                     : List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Cancelled(owner.id())))) : java.util.Optional.empty();
-        };
+        });
     }
     @Test void deliveryDuringDetachedPreparationSurvivesItsOlderCompletionAndSharedEviction() throws Exception {
         var index = new PedestrianPlanningWakeIndex(); var owner = action("in-flight-delivery", 20); var query = request(3);

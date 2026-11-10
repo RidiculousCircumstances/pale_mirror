@@ -8,6 +8,23 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void permitsOnlyReviewedRuntimeOpportunityCursorAndDeletionOfItsRetiredCarrier() throws Exception {
+        String prefix = "io/farfrontier/palemirror/frontier/v3/model/navigation/";
+        for (var owner : List.of("KnownLocalAccess.class", "KnownLocalAccess$Query.class", "KnownLocalAccess$Opportunity.class", "LocalOpportunitySearch.class",
+                "LocalOpportunitySearch$Frontier.class", "LocalOpportunitySearch$Slice.class")) {
+            var entry = prefix + owner;
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("opportunity-after.jar",Map.of(entry,"fixed")),jar("opportunity-before.jar",Map.of(entry,"old")).toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("opportunity-foreign.jar",Map.of(entry.replace(".class","$Generator.class"),"foreign")),
+                    jar("opportunity-empty.jar",Map.of()).toString()));
+        }
+        var retired = prefix + "KnownLocalAccess$Frontier.class";
+        var old = jar("opportunity-retired.jar",Map.of(retired,"old")); var empty = jar("opportunity-removed.jar",Map.of());
+        assertEquals(List.of(retired), FrontierV3GenerationArtifactBaseline.resolve(empty,old.toString()).changedEntries());
+        assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(old,empty.toString()));
+    }
+
     @Test void executionLibraryNamesCannotAuthorizeDifferentBytesOrUnknownCompanions() throws Exception {
         var empty = jar("execution-empty.jar", Map.of());
         for (String entry : List.of("META-INF/jarjar/pekko-actor-typed_2.13-2.0.0.jar",

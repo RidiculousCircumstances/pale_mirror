@@ -6,6 +6,60 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class KnownLocalAccessTest {
+    @Test void saturatedFrontierStaysBoundedAndRetainsDiscoveredCandidatesWithoutClaimingDisconnection() {
+        var geometry = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-32,-32,65,65); }
+            public SurfaceAnchor supportAt(int x,int z) { return SurfaceAnchor.at(x,63,z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var start = geometry.supportAt(0,0);
+        var frontier = LocalOpportunitySearch.Frontier.start(start);
+        for(int turn=0; turn<8 && !frontier.saturated(); turn++) {
+            var slice = LocalOpportunitySearch.advance(geometry,start,32,4096,frontier,ignored->false,ignored->true);
+            assertTrue(slice.result().isEmpty()); frontier = slice.frontier();
+            assertTrue(frontier.parents().size() <= 4096);
+        }
+        assertTrue(frontier.saturated(), "a memory-bound unfinished query remains explicitly incomplete");
+        assertEquals(frontier.parents().size(), frontier.visited().size(), "queued discovered candidates must survive saturation too");
+        var target = frontier.visited().getLast();
+        assertEquals(target, LocalOpportunitySearch.advance(geometry,start,32,4096,frontier,target::equals,ignored->true)
+                .result().orElseThrow().route().getLast(), "saturation must not become a cached negative destination answer");
+    }
+
+    @Test void unfinishedLayeredSearchResumesAfterItsEdgeBudgetAndRechecksCurrentPermissions() {
+        var edges = new java.util.concurrent.atomic.AtomicInteger();
+        var geometry = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-32, -32, 64, 64); }
+            public SurfaceAnchor supportAt(int x, int z) { return SurfaceAnchor.at(x, 63 + Math.floorDiv(x, 8), z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+            public List<SurfaceAnchor> surfacesAt(int x, int z) {
+                return new AbstractList<>() {
+                    public int size() { return 4; }
+                    public SurfaceAnchor get(int at) {
+                        edges.incrementAndGet(); return SurfaceAnchor.at(x, supportAt(x,z).y() + 8 * at, z);
+                    }
+                };
+            }
+        };
+        var start = geometry.supportAt(0,0); var target = geometry.supportAt(16,16);
+        assertTrue(KnownLocalAccess.opportunity(geometry, start, 32, target::equals, ignored -> true).isEmpty(),
+                "the legal goal is beyond the first slice, not disconnected");
+        assertEquals(4096, edges.get());
+        Optional<PedestrianRouteReceipt> found = Optional.empty();
+        for (int turn = 0; turn < 16 && found.isEmpty(); turn++) {
+            int before = edges.get();
+            found = KnownLocalAccess.opportunity(geometry, start, 32, target::equals, ignored -> true);
+            assertTrue(edges.get() - before <= 4096, "resumption must preserve the per-call edge budget");
+        }
+        var route = found.orElseThrow().route();
+        assertEquals(start, route.getFirst()); assertEquals(target, route.getLast());
+        assertTrue(route.stream().map(SurfaceAnchor::y).distinct().count() > 1, "the receipt traverses the ramp");
+        for (int i=1; i<route.size(); i++) assertTrue(geometry.canTraverse(route.get(i-1),route.get(i)));
+        assertTrue(KnownLocalAccess.opportunity(geometry, start, 32, target::equals, ignored -> false).isEmpty(),
+                "a retained positive walking prefix is not the next owner's permission");
+        assertEquals(route, KnownLocalAccess.opportunity(geometry, start, 32, target::equals, ignored -> true).orElseThrow().route());
+    }
+
     @Test void exhaustedOpportunityReusesOnlyWalkingFactsWhileRecheckingCurrentAvailabilityAndPermission() {
         var calls = new java.util.concurrent.atomic.AtomicInteger();
         var geometry = flat(calls, Set.of()); var start = SurfaceAnchor.at(2, 63, 2);

@@ -10,7 +10,7 @@ public final class KnownLocalAccess {
     // A miss (including exhausted work) falls through to cooperative routing.
     private static final int MAX_EDGE_CHECKS = 128;
     private static final ImmutableResultView<Query, Optional<PedestrianRouteReceipt>> CACHE = new ImmutableResultView<>(64);
-    private static final BoundedValueMemo<Opportunity, java.util.concurrent.atomic.AtomicReference<Frontier>> FRONTIERS =
+    private static final BoundedValueMemo<Opportunity, java.util.concurrent.atomic.AtomicReference<LocalOpportunitySearch.Frontier>> FRONTIERS =
             new BoundedValueMemo<>(64);
     /** Geometry identity captures the complete immutable permission/profile view, never merely its hash/version. */
     private record Opportunity(PedestrianRouteGeometry geometry, SurfaceAnchor start, int radius) {
@@ -19,9 +19,6 @@ public final class KnownLocalAccess {
                     && start.equals(value.start) && radius == value.radius;
         }
         @Override public int hashCode() { return 31 * (31 * System.identityHashCode(geometry) + start.hashCode()) + radius; }
-    }
-    private record Frontier(Map<SurfaceAnchor, SurfaceAnchor> parents, List<SurfaceAnchor> visited) {
-        Frontier { parents = Map.copyOf(parents); visited = List.copyOf(visited); }
     }
     private record Query(SurfaceAnchor start, Set<SurfaceAnchor> targets, int radius) {
         Query { targets = Set.copyOf(targets); }
@@ -41,44 +38,32 @@ public final class KnownLocalAccess {
 
     /** Optional local opportunity, with the same walking edges and a finite work
      * bound. Empty (including unknown/exhausted) is never a global NO_PATH proof;
-     * the owner keeps its ordinary reconsideration instead of acquiring a route wait. */
+     * the owner keeps its ordinary reconsideration instead of acquiring a route wait.
+     * A later invocation resumes an unfinished frontier within the same work bound. */
     public static Optional<PedestrianRouteReceipt> opportunity(PedestrianRouteGeometry geometry, SurfaceAnchor start,
             int radius, java.util.function.Predicate<SurfaceAnchor> suitable,
             java.util.function.Predicate<List<SurfaceAnchor>> allowed) {
         if (radius < 1 || radius > 32) throw new IllegalArgumentException("unbounded local opportunity");
-        var retained = FRONTIERS.get(new Opportunity(geometry, start, radius), java.util.concurrent.atomic.AtomicReference::new);
+        var retained = FRONTIERS.get(new Opportunity(geometry, start, radius),
+                () -> new java.util.concurrent.atomic.AtomicReference<>(LocalOpportunitySearch.Frontier.start(start)));
         var frontier = retained.get();
-        if (frontier != null) {
-            // Only walking facts are retained. Current occupancy, destinations and
-            // service/owner permissions are reconsidered in their original order.
-            for (var candidate : frontier.visited())
-                if (!candidate.equals(start) && suitable.test(candidate)) {
-                    var route = route(start, candidate, frontier.parents());
-                    if (allowed.test(route)) return Optional.of(new PedestrianRouteReceipt(route));
-                }
-            return Optional.empty();
-        }
-        return discover(geometry, start, radius, 4096, suitable, allowed,
-                explored -> retained.compareAndSet(null, explored));
+        var advanced = LocalOpportunitySearch.advance(geometry, start, radius, 4096, frontier, suitable, allowed);
+        // Shared walkers never hold a lock while evaluating another owner's predicates.
+        // A concurrent winner keeps its newer cursor; either positive receipt still
+        // proves walking geometry against this caller's current immutable predicates.
+        retained.compareAndSet(frontier, advanced.frontier());
+        return advanced.result();
     }
 
     private static Optional<PedestrianRouteReceipt> discover(PedestrianRouteGeometry geometry, SurfaceAnchor start,
             int radius, int maximumChecks, java.util.function.Predicate<SurfaceAnchor> suitable,
             java.util.function.Predicate<List<SurfaceAnchor>> allowed) {
-        return discover(geometry, start, radius, maximumChecks, suitable, allowed, ignored -> { });
-    }
-
-    private static Optional<PedestrianRouteReceipt> discover(PedestrianRouteGeometry geometry, SurfaceAnchor start,
-            int radius, int maximumChecks, java.util.function.Predicate<SurfaceAnchor> suitable,
-            java.util.function.Predicate<List<SurfaceAnchor>> allowed, java.util.function.Consumer<Frontier> completed) {
         if (!geometry.clearStation(start)) return Optional.empty();
         int checks = 0;
         var parents = new LinkedHashMap<SurfaceAnchor, SurfaceAnchor>();
-        var visited = new ArrayList<SurfaceAnchor>();
         var queue = new ArrayDeque<SurfaceAnchor>(); parents.put(start,start); queue.add(start);
         while (!queue.isEmpty()) {
             var current = queue.removeFirst();
-            visited.add(current);
             if (!current.equals(start) && suitable.test(current)) {
                 var route = route(start, current, parents);
                 if (allowed.test(route)) return Optional.of(new PedestrianRouteReceipt(route));
@@ -88,7 +73,6 @@ public final class KnownLocalAccess {
                 if (Math.abs(x-start.x()) > radius || Math.abs(z-start.z()) > radius) continue;
                 for (var next : geometry.surfacesAt(x,z)) {
                     if (++checks > maximumChecks) {
-                        completed.accept(new Frontier(parents, visited));
                         return Optional.empty();
                     }
                     if (Math.abs(next.y()-start.y()) > radius || parents.containsKey(next)
@@ -97,7 +81,6 @@ public final class KnownLocalAccess {
                 }
             }
         }
-        completed.accept(new Frontier(parents, visited));
         return Optional.empty();
     }
 
