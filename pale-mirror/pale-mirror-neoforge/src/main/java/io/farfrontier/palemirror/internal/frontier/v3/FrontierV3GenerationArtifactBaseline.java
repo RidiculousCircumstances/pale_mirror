@@ -67,6 +67,7 @@ final class FrontierV3GenerationArtifactBaseline {
                 "process/GoodsParticipantOpportunityAdvice.class",
                 "process/GoodsParticipantOpportunityAdvice$1.class",
                 "process/GoodsParticipantOpportunityAdvice$1$1.class",
+                "process/GoodsOpportunityInputs.class",
                 "process/GoodsParticipantReviewAdvice.class",
                 "process/GoodsParticipantReviewAdvice$1.class",
                 "process/GoodsParticipantReviewAdvice$1$1.class",
@@ -109,6 +110,11 @@ final class FrontierV3GenerationArtifactBaseline {
                 "FrontierV3ScheduledPreparation$2.class",
                 "FrontierV3ScheduledPreparation$3.class",
                 "FrontierV3ScheduledPreparation$4.class")
+                .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
+        // Read-only post-genesis JFR context/CPU evidence. State has identical
+        // javap instructions/signatures; only enclosing source line offsets moved.
+        if (List.of("FrontierV3DelayTrace.class", "FrontierV3DelayTrace$Task.class",
+                "FrontierV3DelayTrace$Point.class", "FrontierV3DelayTrace$State.class")
                 .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Post-genesis access arbitration only; WAITING is an ephemeral owner
         // declaration, never a persisted tag or a genesis/layout input.

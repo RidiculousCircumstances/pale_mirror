@@ -39,7 +39,7 @@ class GoodsParticipantOpportunityAdviceTest {
         assertTrue(completion.revalidate(state, new SimInstant(at.ticks() + state.bootstrap().ruleset().goodsTrade().reviewInterval())).isEmpty());
         assertEquals("EXPIRED", completion.rejectionReason());
     }
-    @Test void negativeInputProofTracksCrossingConsentAndGeometryWithoutSubscribingToOtherSellerProduction() {
+    @Test void marketAbsenceSurvivesGeometryButStillTracksCrossingConsent() {
         var state = withoutOffers(quoted()); var buyer = state.companies().goodsTrade().participants().participants().get(buyer(state));
         var seller = state.companies().goodsTrade().participants().participants().get(new SubjectId("settlement:1"));
         var limits = Map.of("minecraft:bread", FixedScalar.ONE);
@@ -63,7 +63,36 @@ class GoodsParticipantOpportunityAdviceTest {
         var completion = GoodsParticipantProcess.planner().advice(state, action, at).orElseThrow().prepare();
         var geometry = new NavigationGeometryObserved(state.navigationGeometry().revision(),
                 Map.of(new BlockPosition(0, 64, 0), NavigationObservation.known(NavigationCell.AIR))).apply(state, NavigationGeometryObserved.OWNER);
-        assertTrue(completion.revalidate(geometry, at).isEmpty()); assertEquals("GEOMETRY", completion.rejectionReason());
+        var publication = completion.revalidate(geometry, at).orElseThrow();
+        var events = publication.prepare().get();
+        assertTrue(events.stream().noneMatch(event -> event.payload() instanceof GoodsTradeReserved
+                || event.payload() instanceof TransportMissionStarted), "unrelated terrain cannot create missing seller consent");
+        assertTrue(completion.revalidate(offered, at).isEmpty());
+        assertEquals("EMPTY_MARKET_OFFERS", completion.rejectionReason());
+        assertTrue(completion.revalidate(geometry, new SimInstant(at.ticks()
+                + state.bootstrap().ruleset().goodsTrade().reviewInterval())).isEmpty(),
+                "geometry independence must not extend a dated refusal beyond its actual review deadline");
+        assertEquals("EXPIRED", completion.rejectionReason());
+    }
+    @Test void failedRouteWithLiveOffersStillRequiresCurrentGeometry() throws Exception {
+        var state = quoted(); var at = new SimInstant(401);
+        var action = GoodsParticipantWakeup.action(buyer(state), at.ticks());
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        PedestrianRoutePlanner blocked = (geometry, start, target) -> {
+            calls.incrementAndGet();
+            return new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 0, 0, "KNOWN_TEST_OBSTRUCTION");
+        };
+        try (var binding = PedestrianRoutePlanning.bind(blocked)) {
+            var completion = GoodsParticipantProcess.planner().advice(state, action, at).orElseThrow().prepare();
+            assertTrue(calls.get() > 0, "fixture must reach the actual selected trip route");
+            var events = completion.revalidate(state, at).orElseThrow().prepare().get();
+            assertTrue(events.stream().noneMatch(event -> event.payload() instanceof TransportMissionStarted));
+            var geometry = new NavigationGeometryObserved(state.navigationGeometry().revision(),
+                    Map.of(new BlockPosition(0, 64, 0), NavigationObservation.known(NavigationCell.AIR)))
+                    .apply(state, NavigationGeometryObserved.OWNER);
+            assertTrue(completion.revalidate(geometry, at).isEmpty(), "a cleared obstruction can reopen the live offers");
+            assertEquals("GEOMETRY", completion.rejectionReason());
+        }
     }
     private static FrontierWorldState withoutOffers(FrontierWorldState state) {
         var trade = state.companies().goodsTrade();

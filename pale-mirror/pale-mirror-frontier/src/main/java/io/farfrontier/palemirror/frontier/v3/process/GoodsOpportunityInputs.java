@@ -59,6 +59,10 @@ final class GoodsOpportunityInputs {
                 limits, offers, sellers, Capacity.capture(state));
     }
     boolean matches(FrontierWorldState state, long now) { return change(state, now).isEmpty(); }
+    /** Sufficient market-owned refusal, including the absence of an offer for
+     * every current purchase limit. No terrain change can create seller consent.
+     * Reuse still requires change() against current buyer inputs and offers. */
+    boolean noConsentedOffers() { return offers.isEmpty(); }
     Optional<Change> change(FrontierWorldState state, long now) {
         if (!capacity.equals(Capacity.capture(state))) return Optional.of(Change.RETENTION);
         var own = buyer.change(state); if (own.isPresent()) return own;

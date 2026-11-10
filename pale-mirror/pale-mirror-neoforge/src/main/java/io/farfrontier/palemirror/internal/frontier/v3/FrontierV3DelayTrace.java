@@ -28,7 +28,7 @@ final class FrontierV3DelayTrace {
     @Name("pale_mirror.DelayPoint") @Label("Simulation dependency lifecycle") @Category("Pale Mirror") @StackTrace(false)
     static final class Point extends Event {
         long sequence, monotonicNanos, cpuNanos, id, parent, observedBy, causedBy, turn, advance, observedTurn, observedAdvance, revision, tick, value;
-        String world, action, kind, subject, type, phase, reference, detail;
+        String world, action, kind, subject, type, phase, reference, detail, executionOwnerKind, executionOwnerSubject;
     }
     @Name("pale_mirror.ClockTurn") @Label("Simulation owner turn and following gate") @Category("Pale Mirror") @StackTrace(false)
     static final class Turn extends Event {
@@ -124,27 +124,36 @@ final class FrontierV3DelayTrace {
         };
     }
     static Task task(String type, String world) {
+        return task(type, world, null);
+    }
+    static Task task(String type, String world, ScheduledExecutionOwner executionOwner) {
         try { if (!POINTS.isEnabled()) return Task.OFF;
             var local = CURRENT.get();
-            return new Task(IDS.incrementAndGet(), type, local.action, world, local.cause, local.turn, local.advance); }
+            return new Task(IDS.incrementAndGet(), type, local.action, world, local.cause, local.turn, local.advance, executionOwner); }
         catch (RuntimeException ignored) { return Task.OFF; }
     }
     static final class Task {
-        static final Task OFF = new Task(0, "", null, "", 0, 0, 0);
+        static final Task OFF = new Task(0, "", null, "", 0, 0, 0, null);
         final long id;
         final String type, world;
         final Context context;
         final long parent, turn, advance;
-        Task(long id, String type, Context context, String world, long parent, long turn, long advance) {
+        final ScheduledExecutionOwner executionOwner;
+        Task(long id, String type, Context context, String world, long parent, long turn, long advance,
+                ScheduledExecutionOwner executionOwner) {
             this.id = id; this.type = type; this.context = context; this.world = world;
             this.parent = parent; this.turn = turn; this.advance = advance;
+            this.executionOwner = executionOwner;
         }
         void run(Runnable action) {
-            if (id == 0) { action.run(); return; }
+            call(() -> { action.run(); return null; });
+        }
+        <T> T call(java.util.function.Supplier<T> action) {
+            if (id == 0) return action.get();
             var local = CURRENT.get(); var oldAction = local.action;
             long oldCause = local.cause, oldTurn = local.turn, oldAdvance = local.advance;
             local.action = context; local.cause = id; local.turn = turn; local.advance = advance;
-            try { action.run(); }
+            try { return action.get(); }
             finally { local.action = oldAction; local.cause = oldCause; local.turn = oldTurn; local.advance = oldAdvance; }
         }
         void deliver(Runnable action) {
@@ -158,7 +167,7 @@ final class FrontierV3DelayTrace {
         void notifyReady(Runnable ready) { run(() -> { mark("NOTIFY_BEGIN"); ready.run(); }); }
         void mark(String phase) { mark(phase, "", 0); }
         void mark(String phase, String reference, long value) {
-            if (id != 0) point(context, id, parent, type, phase, reference, value, world, turn, advance);
+            if (id != 0) point(context, id, parent, type, phase, reference, value, world, turn, advance, executionOwner);
         }
         boolean matches(ScheduledAction action, long revision) {
             return context != null && context.action().equals(action) && context.revision() == revision;
@@ -173,15 +182,23 @@ final class FrontierV3DelayTrace {
         point(context, id, parent, type, phase, reference, value, world, local.turn, local.advance);
     }
     private static void point(Context context, long id, long parent, String type, String phase, String reference, long value, String world, long turn, long advance) {
+        point(context, id, parent, type, phase, reference, value, world, turn, advance, null);
+    }
+    private static void point(Context context, long id, long parent, String type, String phase, String reference,
+            long value, String world, long turn, long advance, ScheduledExecutionOwner executionOwner) {
         try {
             if (!POINTS.isEnabled()) return;
             var event = new Point(); event.sequence = EVENTS.incrementAndGet(); event.monotonicNanos = System.nanoTime();
-            event.cpuNanos = phase.equals("RUNNING") || phase.equals("COMPUTED") || phase.equals("FAILED")
+            event.cpuNanos = phase.equals("RUNNING") || phase.equals("COMPUTED") || phase.equals("FAILED") || phase.equals("YIELDED")
                     || phase.startsWith("OWNER_COMPLETION_") ? cpu() : -1;
             event.world = world; event.id = id; event.parent = parent; event.type = type; event.phase = phase; event.reference = reference; event.value = value;
             var local = CURRENT.get(); var observer = local.action;
             event.observedBy = observer == null ? 0 : observer.attempt(); event.causedBy = local.cause;
             event.turn = turn; event.advance = advance; event.observedTurn = local.turn; event.observedAdvance = local.advance;
+            if (executionOwner != null) {
+                event.executionOwnerKind = executionOwner.kind().name();
+                event.executionOwnerSubject = executionOwner.subject().value();
+            }
             if (context != null) {
                 event.world = context.world(); event.action = context.action().id().value(); event.kind = context.action().kind();
                 event.subject = context.action().subject().value(); event.revision = context.revision(); event.tick = context.tick();

@@ -8,6 +8,18 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void observerAndMarketAbsenceUpdatesCannotAuthorizeUnknownCompanions() throws Exception {
+        var entries = List.of(ROOT + "FrontierV3DelayTrace.class", ROOT + "FrontierV3DelayTrace$Task.class",
+                ROOT + "FrontierV3DelayTrace$Point.class", ROOT + "FrontierV3DelayTrace$State.class",
+                "io/farfrontier/palemirror/frontier/v3/process/GoodsOpportunityInputs.class");
+        var empty = jar("observer-absence-empty.jar", Map.of());
+        for (var entry : entries) {
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("observer-absence-reviewed.jar", Map.of(entry, "reviewed")), empty.toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("observer-absence-foreign.jar", Map.of(entry.replace(".class", "$Generator.class"), "foreign")), empty.toString()));
+        }
+    }
     @Test void permitsOnlyExactFoodEffectFenceConsumers() throws Exception {
         for (var entry : List.of("io/farfrontier/palemirror/frontier/v3/model/ResidentMealPhysicalAuthority.class",
                 ROOT + "FrontierV3ResidentMealPhysicalEffect.class")) {

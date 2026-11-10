@@ -34,16 +34,22 @@ final class GoodsParticipantOpportunityAdvice {
                                 || !participant.settlementId().equals(owner.settlementId())) return reject("OWNER_IDENTITY");
                         if (now.compareTo(at) < 0) return reject("EXECUTION_TIME");
                         if (now.ticks() - at.ticks() >= bootstrap.ruleset().goodsTrade().reviewInterval()) return reject("EXPIRED");
-                        // A resumed pending query must not keep asking its captured unknown
-                        // terrain after the observation owner has supplied newer knowledge.
-                        if ((choice == GoodsTripPlanning.Disposition.AWAITING_NAVIGATION || choice == GoodsTripPlanning.Disposition.NO_PURCHASE)
-                                && current.navigationGeometry() != navigation) return reject("GEOMETRY");
                         // An old absence must not erase a newly published opportunity.
                         // A selected dated quote still faces all current admission checks.
                         if (choice == GoodsTripPlanning.Disposition.NO_PURCHASE) {
-                            var changed = decision.negativeInputs().orElseThrow().change(current, now.ticks());
+                            var absence = decision.negativeInputs().orElseThrow();
+                            var changed = absence.change(current, now.ticks());
                             if (changed.isPresent()) return reject("EMPTY_MARKET_" + changed.orElseThrow().name());
+                            // A complete absence of matching seller consent is a
+                            // sufficient refusal independently of walking geometry.
+                            // With offers present, the refusal may follow a failed
+                            // route/admission and retains its conservative fence.
+                            if (!absence.noConsentedOffers() && current.navigationGeometry() != navigation)
+                                return reject("GEOMETRY");
                         }
+                        // A resumed pending query must observe newly known terrain.
+                        if (choice == GoodsTripPlanning.Disposition.AWAITING_NAVIGATION
+                                && current.navigationGeometry() != navigation) return reject("GEOMETRY");
                         rejection = "NONE";
                         var fresh = new SettlementEconomicPlanPreparation.Review(now.ticks(), participant.prices(), Optional.empty());
                         return Optional.of(() -> GoodsParticipantProcess.prepareDecision(current, action, now, fresh, Optional.of(choice)).completion());

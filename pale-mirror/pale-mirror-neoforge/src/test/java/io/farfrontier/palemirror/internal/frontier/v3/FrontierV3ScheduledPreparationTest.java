@@ -153,7 +153,9 @@ class FrontierV3ScheduledPreparationTest {
             public List<ProposedEvent> plan(Integer state, ScheduledAction action) { throw new AssertionError("preparation capability bypassed"); }
             public Optional<ScheduledPreparation> preparation(Integer state, ScheduledAction ignored, SimInstant at) {
                 return Optional.of(() -> {
-                    preparedOn.set(Thread.currentThread()); entered.countDown();
+                    preparedOn.set(Thread.currentThread());
+                    FrontierV3DelayTrace.task("EXACT_CHILD", "frontier:trace-test").mark("QUEUED");
+                    entered.countDown();
                     try { release.await(); } catch (InterruptedException error) { throw new IllegalStateException(error); }
                     return () -> { completedOn.set(Thread.currentThread()); return List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Consumed(action.id()))); };
                 });
@@ -175,13 +177,55 @@ class FrontierV3ScheduledPreparationTest {
             assertEquals(1, result.orElseThrow().size()); assertSame(owner, completedOn.get());
             }
             recording.stop(); recording.dump(path);
-            var points = jdk.jfr.consumer.RecordingFile.readAllEvents(path).stream()
-                    .filter(e -> e.getEventType().getName().equals("pale_mirror.DelayPoint") && "EXACT".equals(e.getString("type"))).toList();
+            var allPoints = jdk.jfr.consumer.RecordingFile.readAllEvents(path).stream()
+                    .filter(e -> e.getEventType().getName().equals("pale_mirror.DelayPoint")).toList();
+            var points = allPoints.stream().filter(e -> "EXACT".equals(e.getString("type"))).toList();
             assertEquals(Set.of("QUEUED", "RUNNING", "COMPUTED", "READY", "NOTIFY_BEGIN", "OWNER_COMPLETION_BEGIN", "OWNER_COMPLETION_END"),
                     points.stream().map(e -> e.getString("phase")).collect(java.util.stream.Collectors.toSet()));
             assertEquals(1, points.stream().map(e -> e.getLong("id")).distinct().count());
             assertTrue(points.stream().allMatch(e -> "frontier:trace-test".equals(e.getString("world"))
                     && action.id().value().equals(e.getString("action")) && e.getLong("revision") == 7 && e.getLong("parent") > 0));
+            var child = allPoints.stream().filter(e -> "EXACT_CHILD".equals(e.getString("type"))).findFirst().orElseThrow();
+            assertEquals(points.getFirst().getLong("id"), child.getLong("parent"),
+                    "nested route/calculation evidence must inherit the actual worker preparation");
         } finally { release.countDown(); java.nio.file.Files.deleteIfExists(path); }
+    }
+
+    @Test @Timeout(10) void slicedAdviceTracesEachCpuTurnAndItsDeclaredOwnerAndChildDependencies() throws Exception {
+        var world = new WorldId("frontier:sliced-trace");
+        var address = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:sliced-trace"));
+        var action = new ScheduledAction(new ScheduleId("schedule:sliced-trace"), new SimInstant(1), 0,
+                new SubjectId("resident:sliced-trace"), "sliced-trace", 1);
+        var steps = new AtomicInteger();
+        var path = java.nio.file.Files.createTempFile("pm-sliced-trace-", ".jfr");
+        try (var recording = new jdk.jfr.Recording();
+                var host = new FrontierV3ScheduledPreparation<Integer>((state, ignored) -> List.of(), world.value(), 1)) {
+            recording.enable("pale_mirror.DelayPoint"); recording.start();
+            var ready = new CountDownLatch(1); host.onReady(ready::countDown);
+            ScheduledAdviceCalculation<Integer> calculation;
+            try (var correlation = FrontierV3DelayTrace.action(world, action, new Revision(7), new SimInstant(1))) {
+                calculation = host.beginAdvice(ScheduledAdvisory.sliced(address, () -> {
+                    FrontierV3DelayTrace.task("ADVICE_CHILD", world.value()).mark("QUEUED");
+                    return steps.incrementAndGet() == 1 ? Optional.empty()
+                            : Optional.of((current, at) -> Optional.of(new ScheduledPreparation.Ready(List::of)));
+                })).orElseThrow();
+            }
+            assertTrue(ready.await(3, TimeUnit.SECONDS));
+            assertTrue(calculation.poll().orElseThrow().revalidate(1, new SimInstant(2)).isPresent());
+            recording.stop(); recording.dump(path);
+            var points = jdk.jfr.consumer.RecordingFile.readAllEvents(path).stream()
+                    .filter(e -> e.getEventType().getName().equals("pale_mirror.DelayPoint")).toList();
+            var advice = points.stream().filter(e -> "ADVICE".equals(e.getString("type"))).toList();
+            long id = advice.getFirst().getLong("id");
+            assertEquals(2, advice.stream().filter(e -> "RUNNING".equals(e.getString("phase"))).count());
+            assertTrue(advice.stream().allMatch(e -> address.kind().name().equals(e.getString("executionOwnerKind"))
+                    && address.subject().value().equals(e.getString("executionOwnerSubject"))));
+            assertTrue(advice.stream().filter(e -> Set.of("RUNNING", "YIELDED", "COMPUTED").contains(e.getString("phase")))
+                    .allMatch(e -> e.getLong("cpuNanos") >= 0), "yielded CPU work cannot disappear from its measured total");
+            var children = points.stream().filter(e -> "ADVICE_CHILD".equals(e.getString("type"))).toList();
+            assertEquals(2, children.size());
+            assertTrue(children.stream().allMatch(e -> e.getLong("parent") == id
+                    && action.id().value().equals(e.getString("action"))));
+        } finally { java.nio.file.Files.deleteIfExists(path); }
     }
 }

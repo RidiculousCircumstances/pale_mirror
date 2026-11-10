@@ -53,11 +53,11 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
     }
     <T> java.util.Optional<java.util.concurrent.Future<T>> prepareValue(Supplier<T> value) {
         var trace = FrontierV3DelayTrace.task("AUXILIARY", traceWorld); trace.mark("QUEUED");
-        var task = new FutureTask<T>(() -> {
+        var task = new FutureTask<T>(() -> trace.call(() -> {
             trace.mark("RUNNING");
             try { var result = value.get(); trace.mark("COMPUTED"); return result; }
             catch (RuntimeException | Error failure) { trace.mark("FAILED"); throw failure; }
-        }) {
+        })) {
             @Override protected void done() { if (!isCancelled()) { trace.mark("READY"); trace.notifyReady(ready); } }
         };
         var accepted = workers.auxiliary(task);
@@ -76,7 +76,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 requireOpen(); var result = publication.completion().get(); readyPublications++; return result;
             });
         var trace = FrontierV3DelayTrace.task("EXACT", traceWorld); exactTrace = trace; trace.mark("QUEUED");
-        var task = new FutureTask<Supplier<List<ProposedEvent>>>(() -> {
+        var task = new FutureTask<Supplier<List<ProposedEvent>>>(() -> trace.call(() -> {
             long began = System.nanoTime(); trace.mark("RUNNING");
             try { var result = preparation.prepare(); trace.mark("COMPUTED"); return result; }
             catch (RuntimeException | Error failure) { trace.mark("FAILED"); throw failure; }
@@ -84,7 +84,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 long elapsed = System.nanoTime() - began;
                 totalNanos.addAndGet(elapsed); maxNanos.accumulateAndGet(elapsed, Math::max); completed.incrementAndGet();
             }
-        }) {
+        })) {
             @Override protected void done() { if (!isCancelled()) { trace.mark("READY"); trace.notifyReady(ready); } }
         };
         final boolean initiallySubmitted = workers.critical(task);
@@ -118,13 +118,13 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
     @Override public boolean adviceAvailable() { return workers.adviceAvailable(); }
     @Override public Optional<ScheduledAdviceCalculation<S>> beginAdvice(ScheduledAdvisory<S> advice) {
         requireOpen();
-        var trace = FrontierV3DelayTrace.task("ADVICE", traceWorld); trace.mark("QUEUED");
+        var trace = FrontierV3DelayTrace.task("ADVICE", traceWorld, advice.executionOwner()); trace.mark("QUEUED");
         var task = new CompletableFuture<ScheduledAdvisory.Completion<S>>();
         task.whenComplete((result, failure) -> {
             if (!task.isCancelled()) { trace.mark("READY"); trace.notifyReady(ready); }
         });
         var accumulatedNanos = new AtomicLong();
-        Runnable slice = () -> {
+        Runnable slice = () -> trace.run(() -> {
             adviceSlices.incrementAndGet();
             long began = System.nanoTime(); trace.mark("RUNNING");
             try {
@@ -139,7 +139,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 adviceNanos.addAndGet(elapsed); totalNanos.addAndGet(elapsed);
                 maxNanos.accumulateAndGet(accumulatedNanos.addAndGet(elapsed), Math::max);
             }
-        };
+        });
         if (workers.advice(advice.executionOwner(), task, slice).isEmpty()) {
             trace.mark("QUEUE_BUSY"); return Optional.empty();
         }

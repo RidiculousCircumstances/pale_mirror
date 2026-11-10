@@ -226,3 +226,21 @@ This delivers the bounded CPU continuation and its real turnover consumer.
 General negative holds/deadlines, other resident/work/hive preparations and the
 legacy global exact predecessor remain open. Captured-state and focused tests
 are not a native HOT/capacity or complete migration claim.
+
+## Absence proofs and computation evidence
+
+A market-owned negative choice can survive a terrain update only when its
+complete addressed offer image proves no seller consent for any current purchase
+limit. Its current buyer terms, prices, accepted plan, hard economic inputs,
+retention capacities, offers and review deadline are still checked. A refusal
+with live offers may depend on a failed route and keeps its geometry fence;
+pending navigation also keeps that fence. The economic forecast's broader
+geometry dependency remains unchanged until its actual reads are accounted for.
+
+Optional JFR preparation tasks install and restore their causal context on the
+actual computing thread, including every resumed owner slice. Child route tasks
+therefore name the preparation that requested them. Advice points carry the
+producer-declared execution address, and YIELDED records the end CPU counter of
+that slice. Mailbox waiting and a different dispatcher's CPU counter cannot be
+counted as computation. These observations have no scheduling, reservation or
+recovery authority; disabled recordings retain no trace history.

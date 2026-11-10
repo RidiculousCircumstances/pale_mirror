@@ -94,6 +94,15 @@ class DelayAnalysisTest(unittest.TestCase):
         self.assertEqual(10,w["exclusiveWallNs"]["UNKNOWN_CLOCK_STATE"])
         self.assertEqual(10,w["exclusiveWallNs"]["UNKNOWN_CAPTURE_EDGE"])
 
+    def test_yielded_owner_cpu_excludes_wait_and_keeps_a_new_dispatcher_thread_counter(self):
+        rows=[turn(1,0,100),point(8,1,"RUNNING",kind="ADVICE",cpuNanos=100),
+              point(8,11,"YIELDED",kind="ADVICE",cpuNanos=107),
+              point(8,71,"RUNNING",kind="ADVICE",cpuNanos=5),
+              point(8,81,"COMPUTED",kind="ADVICE",cpuNanos=9)]
+        for e in rows[-2:]:e.update(tid=2,thread="other-worker")
+        node=next(n for n in build(Trace(rows))["graph"]["nodes"] if n["id"]=="8")
+        self.assertEqual(11,node["workerCpuNs"])
+
     def test_missing_dependency_on_a_stalled_clock_is_not_causally_complete(self):
         rows=[event("ClockState",at,world="w",tick=10,debt=1,gate="EXACT_CALCULATION",dependency=999) for at in (0,100)]
         result=build(Trace(rows))
