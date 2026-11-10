@@ -89,7 +89,7 @@ final class FrontierV3SceneBehaviorRegistry {
             String id = "scene-" + behavior.kind().name().toLowerCase(java.util.Locale.ROOT);
             result.add(new FrontierV3PhysicalExecutorRegistry.Definition(id, FrontierV3PhysicalExecutorRegistry.Stage.SCENE,
                     dependencies, java.util.Set.of("scene-leases/" + behavior.kind().name()), 1,
-                    FrontierV3PhysicalExecutorRegistry.Admission.REQUIRED,
+                    FrontierV3PhysicalService.ORDINARY, FrontierV3PhysicalExecutorRegistry.Admission.REQUIRED,
                     (level, runtime) -> behavior.tick().tick(level, runtime)));
             dependencies = java.util.Set.of(id); // Preserve the declared provider order.
         }

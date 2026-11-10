@@ -21,11 +21,29 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FrontierV3PhysicalExecutorsTest {
-    @Test void courtesyArbitratesBeforeOrdinaryActorGoalsAndBusinessEffects() {
+    @Test void independentlyServicedDefinitionsRejectUndeclaredServiceAndCrossLaneDependencies() {
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var stage = FrontierV3PhysicalExecutorRegistry.Stage.OBSERVATION;
+        var admission = FrontierV3PhysicalExecutorRegistry.Admission.REQUIRED;
+        FrontierV3PhysicalExecutorRegistry.Tick effect = (world, runtime) -> calls.incrementAndGet();
+        org.junit.jupiter.api.Assertions.assertThrows(NullPointerException.class, () ->
+                new FrontierV3PhysicalExecutorRegistry.Definition("unknown", stage, java.util.Set.of(), java.util.Set.of("unknown"), 1, null, admission, effect));
+        var ordinary = new FrontierV3PhysicalExecutorRegistry.Definition("custody", stage, java.util.Set.of(), java.util.Set.of("custody"),
+                1, FrontierV3PhysicalService.ORDINARY, admission, effect);
+        var response = new FrontierV3PhysicalExecutorRegistry.Definition("contact", stage, java.util.Set.of("custody"), java.util.Set.of("contact"),
+                1, FrontierV3PhysicalService.RESPONSIVE, admission, effect);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new FrontierV3PhysicalExecutorRegistry(List.of(ordinary, response)));
+        var competing = new FrontierV3PhysicalExecutorRegistry.Definition("competitor", stage, java.util.Set.of(), java.util.Set.of("custody"),
+                1, FrontierV3PhysicalService.RESPONSIVE, admission, effect);
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> new FrontierV3PhysicalExecutorRegistry(List.of(ordinary, competing)));
+        org.junit.jupiter.api.Assertions.assertEquals(0, calls.get(), "invalid service composition fails before any native effect");
+    }
+    @Test void courtesyArbitratesBeforeActorGoalsWithinIndependentResponsiveService() {
         var diagnostics = FrontierV3PhysicalExecutors.registry().diagnostics();
         var ids = diagnostics.stream().map(FrontierV3PhysicalExecutorRegistry.Diagnostic::id).toList();
         assertTrue(ids.indexOf("pedestrian-courtesy") < ids.indexOf("ambient-actors"));
-        assertTrue(ids.indexOf("pedestrian-courtesy") < ids.indexOf("shipment-resource-effects"));
         var sceneStages = diagnostics.stream().filter(value -> value.stage() == FrontierV3PhysicalExecutorRegistry.Stage.SCENE).toList();
         assertTrue(sceneStages.stream().allMatch(value -> ids.indexOf("pedestrian-courtesy") < ids.indexOf(value.id())));
         org.junit.jupiter.api.Assertions.assertEquals(io.farfrontier.palemirror.frontier.v3.model.SceneCauseKind.values().length,
@@ -33,6 +51,14 @@ class FrontierV3PhysicalExecutorsTest {
         assertFalse(ids.contains("scenes"), "an aggregate turn must not consume an unfinished scene-family suffix");
         assertTrue(diagnostics.stream().filter(value -> value.id().equals("ambient-actors")).findFirst().orElseThrow()
                 .dependencies().contains("pedestrian-courtesy"));
+        for (String id : List.of("confirmed-native-events", "pedestrian-courtesy", "ambient-actors", "security-perception",
+                "evasion-perception", "seat-contact", "resident-routines", "combat-ranged", "combat-melee"))
+            org.junit.jupiter.api.Assertions.assertEquals(FrontierV3PhysicalService.RESPONSIVE,
+                    diagnostics.stream().filter(value -> value.id().equals(id)).findFirst().orElseThrow().service());
+        for (var definition : diagnostics) for (var dependency : definition.dependencies())
+            org.junit.jupiter.api.Assertions.assertEquals(definition.service(), diagnostics.stream()
+                    .filter(value -> value.id().equals(dependency)).findFirst().orElseThrow().service(),
+                    "a custody predecessor cannot hide behind another independent service");
     }
     @Test
     void recoveredFungibleDepartureIsObservedBeforeTheGenericContainerAudit() {

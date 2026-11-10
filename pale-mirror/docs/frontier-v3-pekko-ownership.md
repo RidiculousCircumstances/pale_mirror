@@ -625,3 +625,43 @@ crossbow arbitration, general work/hive lifecycle and legacy global exact barrie
 remain separate migration work. Whole-simulation latency and population capacity
 require their own evidence. Deployment and native trace receipts below document
 the actual response for this cut.
+
+## Native responsive service
+
+The moving-player and civilian follow-up exposed a boundary the first contact
+probe did not cover. The shared physical round serviced combat/perception with
+gaps up to2.73seconds, while a disposable recommendation expires after8ticks.
+One completed strike also missed its finite native contact window. Independent
+Pekko calculation facilities alone do not provide independent native delivery.
+
+The physical composition now requires an explicit RESPONSIVE or ORDINARY service
+for every producer. Each has its own ordered continuation cursor; the same server
+thread alternates their first admission after the existing WAL/capacity gate.
+Readiness grants neither another native tick nor another invocation: each stage
+still runs at most once per observed native tick, and both services spend the
+original shared preparation allowance. Ordinary custody/recovery edges remain
+ordered. Cross-service dependencies, missing declarations and competing writers
+are rejected during composition before any native effect.
+
+RESPONSIVE contains confirmed native observations, courtesy, ordinary body
+maintenance, security/evasion perception, seat contact, resident routines and
+both weapon executors. Chest observation verifies actual marked blocks
+independently of body maintenance. Courtesy and body admission retain current
+execution/body/scene/physiology and saved-departure fences, including unreleased
+cocoon authority. Security validates current equipment and exact body ownership
+rather than awaiting the equipment-issue stage's next turn. Seat contact rechecks
+current activity, interaction fences, body inspection, furniture and its exact
+operation receipt; it cannot restore a stale seat after treatment or safety
+handoff. These are current authority boundaries, not dependencies on an earlier
+invocation in an economic round.
+
+Real-time results now signal the existing queued readiness owner on completion,
+including a failed computation. Physical application stays behind its original
+body, observation expiry, reach, windup and durable operation fences. The change
+does not increase observation lifetime, damage reach or actor/effect limits.
+
+Adversarial service tests retain a200-stage durable suffix while the other
+service continues across native ticks, exercise persistent demand in both
+directions, reject unpublished-predecessor bypass and reentrant/repeated effects,
+and check shared measured work without charging idle disk time. Native moving
+combat and production escape are separate required probes for this correction.

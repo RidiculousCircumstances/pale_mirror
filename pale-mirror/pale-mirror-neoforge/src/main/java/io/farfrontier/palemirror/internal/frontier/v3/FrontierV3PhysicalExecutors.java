@@ -7,8 +7,13 @@ import java.util.Set;
 final class FrontierV3PhysicalExecutors {
     private static final FrontierV3PhysicalExecutorRegistry REGISTRY = compose();
     private static FrontierV3PhysicalExecutorRegistry compose() {
+        // Native observation/body/pose service is independent of economic rounds.
+        // Its producers still require the exact current body, execution, equipment,
+        // interaction fences and operation receipts; an earlier projection/issue
+        // invocation is not authority. Chest custody observers independently verify
+        // actual marked blocks. Custody/effect recovery edges stay in ORDINARY.
         var stages = new java.util.ArrayList<>(List.of(
-            executor("confirmed-native-events", FrontierV3PhysicalExecutorRegistry.Stage.OBSERVATION, Set.of(), "confirmed-native-events", FrontierV3ConfirmedNativeEvent::tick),
+            responsive("confirmed-native-events", FrontierV3PhysicalExecutorRegistry.Stage.OBSERVATION, Set.of(), "confirmed-native-events", FrontierV3ConfirmedNativeEvent::tick),
             executor("meal-departure-recovery", FrontierV3PhysicalExecutorRegistry.Stage.OBSERVATION, Set.of(), "meal-departure-recovery", FrontierV3ResidentMealDepartureRecovery::tick),
             executor("field-equipment-recovery", FrontierV3PhysicalExecutorRegistry.Stage.OBSERVATION, Set.of(), "field-equipment-recovery", FrontierV3FieldEquipmentExecutor::recoverDeparture),
             executor("forest-generation", FrontierV3PhysicalExecutorRegistry.Stage.OBSERVATION, Set.of(), "forest-generation-observation", FrontierV3ForestryObservation::tick),
@@ -30,10 +35,10 @@ final class FrontierV3PhysicalExecutors {
             // graybox cell.
             executor("hive-cocoon-mobilization", FrontierV3PhysicalExecutorRegistry.Stage.RELEASE, Set.of("object-boards"), "hive-cocoon-mobilization", FrontierV3HiveMobilizationExecutor::tick),
 
-            executor("pedestrian-courtesy", FrontierV3PhysicalExecutorRegistry.Stage.ACTOR, Set.of("hive-cocoon-mobilization"), "pedestrian-courtesy", FrontierV3PedestrianCourtesy::tick),
-            executor("ambient-actors", FrontierV3PhysicalExecutorRegistry.Stage.ACTOR, Set.of("pedestrian-courtesy"), "ambient-actor-leases", FrontierV3AmbientActorExecutor::tick),
+            responsive("pedestrian-courtesy", FrontierV3PhysicalExecutorRegistry.Stage.ACTOR, Set.of("confirmed-native-events"), "pedestrian-courtesy", FrontierV3PedestrianCourtesy::tick),
+            responsive("ambient-actors", FrontierV3PhysicalExecutorRegistry.Stage.ACTOR, Set.of("pedestrian-courtesy"), "ambient-actor-leases", FrontierV3AmbientActorExecutor::tick),
 
-            executor("inventory-observation", FrontierV3PhysicalExecutorRegistry.Stage.CUSTODY, Set.of("ambient-actors"), "inventory-custody-observation", FrontierV3InventoryObservationExecutor::tick),
+            executor("inventory-observation", FrontierV3PhysicalExecutorRegistry.Stage.CUSTODY, Set.of(), "inventory-custody-observation", FrontierV3InventoryObservationExecutor::tick),
 
             // A RUNNING production transformation may have changed one exact owned chest slot
             // before a restart persisted its canonical receipt.  Reconcile that durable
@@ -82,17 +87,17 @@ final class FrontierV3PhysicalExecutors {
             executor("settlement-service-decontamination", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT,
                     Set.of("settlement-service-input-issue"), "settlement-service-decontamination-effect",
                     FrontierV3SettlementServiceDecontaminationExecutor::tick),
-            executor("security-perception", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("defender-equipment-issue"), "security-perception", FrontierV3SecurityExecutor::tick),
-            executor("evasion-perception", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("security-perception"), "evasion-perception", FrontierV3EvasionObserver::tick),
+            responsive("security-perception", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("ambient-actors"), "security-perception", FrontierV3SecurityExecutor::tick),
+            responsive("evasion-perception", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("security-perception"), "evasion-perception", FrontierV3EvasionObserver::tick),
             executor("rest-place",FrontierV3PhysicalExecutorRegistry.Stage.EFFECT,Set.of("clinical-healing"),"rest-place",FrontierV3RestPlaceExecutor::tick),
-            executor("seat-contact",FrontierV3PhysicalExecutorRegistry.Stage.EFFECT,Set.of("evasion-perception", "rest-place"),"seat-contact",FrontierV3SeatExecutor::tick),
-            executor("resident-routines",FrontierV3PhysicalExecutorRegistry.Stage.EFFECT,Set.of("seat-contact"),"resident-routine-admission",FrontierV3ResidentRoutineExecutor::tick),
+            responsive("seat-contact",FrontierV3PhysicalExecutorRegistry.Stage.EFFECT,Set.of("evasion-perception"),"seat-contact",FrontierV3SeatExecutor::tick),
+            responsive("resident-routines",FrontierV3PhysicalExecutorRegistry.Stage.EFFECT,Set.of("seat-contact"),"resident-routine-admission",FrontierV3ResidentRoutineExecutor::tick),
             executor("clinical-supply",FrontierV3PhysicalExecutorRegistry.Stage.EFFECT,Set.of("defender-equipment-issue"),"clinical-supply",FrontierV3ClinicalSupplyExecutor::tick),
             executor("clinical-treatment",FrontierV3PhysicalExecutorRegistry.Stage.EFFECT,Set.of("clinical-supply"),"clinical-treatment",FrontierV3ClinicalTreatmentExecutor::tick),
             executor("clinical-healing",FrontierV3PhysicalExecutorRegistry.Stage.EFFECT,Set.of("clinical-treatment"),"clinical-healing",FrontierV3ClinicalHealingExecutor::tick),
             executor("guard-ammunition", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("defender-equipment-issue"), "guard-ammunition", FrontierV3GuardAmmunitionExecutor::tick),
-            executor("combat-ranged", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("security-perception"), "combat-ranged", FrontierV3RangedCombatExecutor::tick),
-            executor("combat-melee", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("security-perception"), "combat-melee", FrontierV3CombatExecutor::tick),
+            responsive("combat-ranged", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("security-perception"), "combat-ranged", FrontierV3RangedCombatExecutor::tick),
+            responsive("combat-melee", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("security-perception"), "combat-melee", FrontierV3CombatExecutor::tick),
             executor("defender-equipment-return", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("settlement-service-decontamination"), "defender-equipment-return-effect", FrontierV3EquipmentReturnExecutor::tick),
             executor("exact-item-consumption", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("production-transformation", "hive-nutrient-endpoints"), "exact-item-consumption-effect", FrontierV3ExactItemConsumptionExecutor::tick),
             executor("player-native-inputs", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("navigation-geometry", "exact-item-consumption"), "player-native-inputs", FrontierV3PlayerNativeInputs::tick),
@@ -113,11 +118,16 @@ final class FrontierV3PhysicalExecutors {
                                                                             Set<String> dependencies, String writeKind,
                                                                             FrontierV3PhysicalExecutorRegistry.Tick tick) {
         return new FrontierV3PhysicalExecutorRegistry.Definition(id, stage, dependencies, Set.of(writeKind), 1,
-                FrontierV3PhysicalExecutorRegistry.Admission.REQUIRED, tick);
+                FrontierV3PhysicalService.ORDINARY, FrontierV3PhysicalExecutorRegistry.Admission.REQUIRED, tick);
     }
     private static FrontierV3PhysicalExecutorRegistry.Definition preparation(String id, FrontierV3PhysicalExecutorRegistry.Stage stage,
             Set<String> dependencies, String writeKind, FrontierV3PhysicalExecutorRegistry.Tick tick) {
         return new FrontierV3PhysicalExecutorRegistry.Definition(id, stage, dependencies, Set.of(writeKind), 1,
-                FrontierV3PhysicalExecutorRegistry.Admission.DEFERABLE_PREPARATION, tick);
+                FrontierV3PhysicalService.ORDINARY, FrontierV3PhysicalExecutorRegistry.Admission.DEFERABLE_PREPARATION, tick);
+    }
+    private static FrontierV3PhysicalExecutorRegistry.Definition responsive(String id, FrontierV3PhysicalExecutorRegistry.Stage stage,
+            Set<String> dependencies, String writeKind, FrontierV3PhysicalExecutorRegistry.Tick tick) {
+        return new FrontierV3PhysicalExecutorRegistry.Definition(id, stage, dependencies, Set.of(writeKind), 1,
+                FrontierV3PhysicalService.RESPONSIVE, FrontierV3PhysicalExecutorRegistry.Admission.REQUIRED, tick);
     }
 }

@@ -253,6 +253,19 @@ class FrontierV3GenerationArtifactBaselineTest {
                     jar("environment-empty.jar", Map.of()).toString()));
         }
     }
+    @Test void permitsExactNativeServiceCompositionButRejectsUnreviewedCompanions() throws Exception {
+        for (String owner : List.of("FrontierV3PhysicalService.class", "FrontierV3PhysicalLanes.class", "FrontierV3PhysicalExecutors.class",
+                "FrontierV3PhysicalExecutorRegistry.class", "FrontierV3PhysicalExecutorRegistry$Definition.class",
+                "FrontierV3PhysicalExecutorRegistry$Diagnostic.class", "FrontierV3PhysicalExecutorRegistry$Turn.class",
+                "FrontierV3SceneBehaviorRegistry.class")) {
+            String entry = ROOT + owner;
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("native-service-after.jar", Map.of(entry, "fixed")), jar("native-service-before.jar", Map.of(entry, "old")).toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("native-service-foreign.jar", Map.of(entry.replace(".class", "$Generator.class"), "foreign")),
+                    jar("native-service-empty.jar", Map.of()).toString()));
+        }
+    }
     @Test void permitsOnlyExactReviewedSeatUnloadOwners() throws Exception {
         for (String owner : List.of("FrontierV3ActorBodyController.class", "FrontierV3BodyObservation.class",
                 "FrontierV3BodyObservationSave.class", "FrontierV3SeatContactGameTests.class", "mixin/FrontierV3EntityDepartureMixin.class",

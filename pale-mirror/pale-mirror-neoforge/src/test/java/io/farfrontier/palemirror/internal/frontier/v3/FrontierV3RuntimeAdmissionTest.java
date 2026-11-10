@@ -17,6 +17,24 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Canonical/native producer fairness under actual asynchronous WAL admission. */
 class FrontierV3RuntimeAdmissionTest {
+    @org.junit.jupiter.api.Test
+    void realtimeCompletionWakesTheExistingOwnerWithoutGrantingTimeOrPublishingState(@TempDir Path directory) throws Exception {
+        var runtime = FrontierV3ServerRuntime.start(configuration(), new FrontierFileStore(directory, codecs()), 100);
+        var notifications = new java.util.concurrent.LinkedBlockingQueue<Boolean>();
+        runtime.onReady(() -> notifications.add(true));
+        var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.COMBAT, SUBJECT);
+        try {
+            var future = runtime.prepareRealtimeBatch(owner, List.of(() -> 42)).orElseThrow();
+            assertEquals(List.of(42), future.get(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(Boolean.TRUE, notifications.poll(2, java.util.concurrent.TimeUnit.SECONDS),
+                    "a computed combat result cannot wait for an unrelated WAL/host wake");
+            assertTrue(notifications.isEmpty());
+            assertEquals(0, runtime.pendingOrdinaryTicks());
+            assertEquals(0, runtime.canonicalState().orElseThrow().instant().ticks());
+            assertEquals(0, runtime.decodedState().orElseThrow().value());
+        } finally { runtime.shutdown(); }
+    }
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void continuousDurablePhysicalTrafficCannotStarveObservedTime(boolean scheduledWork, @TempDir Path directory) {

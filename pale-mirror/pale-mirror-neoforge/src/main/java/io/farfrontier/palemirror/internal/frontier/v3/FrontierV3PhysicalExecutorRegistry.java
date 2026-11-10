@@ -12,10 +12,10 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Closed, stable physical execution plan for one Frontier v3 server tick.
+ * Closed physical service composition for one Frontier v3 server tick.
  *
  * <p>Registration is explicit and deterministic.  It rejects missing dependencies, cycles,
- * duplicate IDs and competing writers before an executor can touch Minecraft.  The per-entry
+ * duplicate IDs and competing writers before an executor can touch Minecraft.  Each service
  * budget is the declared maximum number of executor invocations in a server tick; individual
  * executors retain their existing bounded domain work limits, while H0.6 timing attributes one
  * noncanonical measurement span to each staged invocation.</p>
@@ -46,7 +46,7 @@ final class FrontierV3PhysicalExecutorRegistry {
     enum Admission { REQUIRED, DEFERABLE_PREPARATION }
 
     record Definition(String id, Stage stage, Set<String> dependencies, Set<String> exclusiveWrites,
-                      int maxInvocationsPerTick, Admission admission, Tick tick) {
+                      int maxInvocationsPerTick, FrontierV3PhysicalService service, Admission admission, Tick tick) {
         Definition {
             id = requireId(id, "executor id");
             stage = Objects.requireNonNull(stage, "stage");
@@ -55,17 +55,19 @@ final class FrontierV3PhysicalExecutorRegistry {
             if (maxInvocationsPerTick < 1) throw new IllegalArgumentException("executor budget must be positive: " + id);
             tick = Objects.requireNonNull(tick, "tick");
             admission = Objects.requireNonNull(admission, "admission");
+            service = Objects.requireNonNull(service, "physical service");
         }
     }
 
-    record Diagnostic(String id, Stage stage, List<String> dependencies, List<String> exclusiveWrites, int maxInvocationsPerTick) { }
+    record Diagnostic(String id, Stage stage, List<String> dependencies, List<String> exclusiveWrites, int maxInvocationsPerTick, FrontierV3PhysicalService service) { }
 
     private final List<Definition> ordered;
+    private final List<Definition> responsive, ordinary;
     private final List<Diagnostic> diagnostics;
     private final java.util.Map<ServerLevel, FrontierV3PreparationAdmission> preparation = new java.util.WeakHashMap<>();
     private final java.util.Map<ServerLevel, FrontierV3PreparationAdmission.Turn> activePreparation = new java.util.IdentityHashMap<>();
     private static final class Turn {
-        final FrontierV3PhysicalPass pass = new FrontierV3PhysicalPass(System::nanoTime);
+        final FrontierV3PhysicalLanes pass = new FrontierV3PhysicalLanes(System::nanoTime);
         FrontierV3PreparationAdmission.Turn preparation;
     }
     private final java.util.Map<FrontierV3ServerRuntime<?, ?>, Turn> continuations = new java.util.WeakHashMap<>();
@@ -76,9 +78,15 @@ final class FrontierV3PhysicalExecutorRegistry {
                         definition.dependencies(), definition.exclusiveWrites(), definition))
                 .toList();
         ordered = new DeterministicStagePlan<>(staged).ordered().stream().map(DeterministicStagePlan.Definition::payload).toList();
+        var byId = ordered.stream().collect(java.util.stream.Collectors.toMap(Definition::id, value -> value));
+        for (var definition : ordered) for (var dependency : definition.dependencies())
+            if (definition.service() != byId.get(dependency).service())
+                throw new IllegalArgumentException("physical dependency crosses independently serviced lanes: " + definition.id() + " -> " + dependency);
+        responsive = ordered.stream().filter(value -> value.service() == FrontierV3PhysicalService.RESPONSIVE).toList();
+        ordinary = ordered.stream().filter(value -> value.service() == FrontierV3PhysicalService.ORDINARY).toList();
         diagnostics = ordered.stream().map(definition -> new Diagnostic(definition.id(), definition.stage(),
                 definition.dependencies().stream().sorted().toList(), definition.exclusiveWrites().stream().sorted().toList(),
-                definition.maxInvocationsPerTick())).toList();
+                definition.maxInvocationsPerTick(), definition.service())).toList();
     }
 
     void tick(ServerLevel world, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
@@ -97,21 +105,24 @@ final class FrontierV3PhysicalExecutorRegistry {
             Turn turn) {
         var admission = turn.preparation;
         activePreparation.put(world, admission);
-        try { turn.pass.run(ordered.size(), () -> {
+        try { turn.pass.run(responsive.size(), ordinary.size(), () -> {
             var capacity = runtime.commandAdmissionCapacity();
             // A predecessor can quarantine the runtime. Preserve that primary trace and
             // stop this turn instead of throwing a second missing-Optional exception.
             return capacity.isPresent() && capacity.orElseThrow().hasCausalHeadroom() && !runtime.awaitingCanonicalPredecessor();
-        }, index -> {
-            Definition definition = ordered.get(index);
-            // Definitions presently represent one invocation.  A future multi-slice executor must
-            // declare and consume its own bounded work units rather than adding a second tick call.
-            try (FrontierExecutionMetrics.Span ignored = FrontierExecutionMetrics.safelyBegin(runtime.executionMetrics(), FrontierExecutionMetrics.Stage.PHYSICAL,
-                    definition.id(), definition.stage().name().toLowerCase(java.util.Locale.ROOT))) {
-                definition.tick().run(world, runtime);
-            }
-            if (definition.admission() == Admission.DEFERABLE_PREPARATION) admission.completeCandidate(definition.id());
-        }); } finally { activePreparation.remove(world); }
+        }, index -> invoke(responsive.get(index), world, runtime, admission),
+                index -> invoke(ordinary.get(index), world, runtime, admission));
+        } finally { activePreparation.remove(world); }
+    }
+    private void invoke(Definition definition, ServerLevel world,
+            FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime,
+            FrontierV3PreparationAdmission.Turn admission) {
+        // One invocation per stage/native tick, shared by host and ready callbacks.
+        try (FrontierExecutionMetrics.Span ignored = FrontierExecutionMetrics.safelyBegin(runtime.executionMetrics(), FrontierExecutionMetrics.Stage.PHYSICAL,
+                definition.id(), definition.stage().name().toLowerCase(java.util.Locale.ROOT))) {
+            definition.tick().run(world, runtime);
+        }
+        if (definition.admission() == Admission.DEFERABLE_PREPARATION) admission.completeCandidate(definition.id());
     }
 
     boolean admitPreparation(ServerLevel world, String id) {

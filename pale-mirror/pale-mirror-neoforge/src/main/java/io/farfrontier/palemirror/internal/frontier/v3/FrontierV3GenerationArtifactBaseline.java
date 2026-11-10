@@ -51,6 +51,12 @@ final class FrontierV3GenerationArtifactBaseline {
     }
 
     private static boolean neutral(String name) {
+        // Post-start native service scheduling only; exact owner/effect checks,
+        // per-stage bounds, generation inputs and canonical codecs are unchanged.
+        if (List.of("FrontierV3PhysicalService.class", "FrontierV3PhysicalLanes.class", "FrontierV3PhysicalExecutors.class",
+                "FrontierV3PhysicalExecutorRegistry.class", "FrontierV3PhysicalExecutorRegistry$Definition.class",
+                "FrontierV3PhysicalExecutorRegistry$Diagnostic.class", "FrontierV3PhysicalExecutorRegistry$Turn.class",
+                "FrontierV3SceneBehaviorRegistry.class").stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Post-start ready callbacks only: fair admission of the existing clock
         // and physical producers. No genesis caller, schedule, rule or codec.
         if (name.equals(PREFIX + "FrontierV3CanonicalResumption.class")

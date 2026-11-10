@@ -81,7 +81,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
         })).toList();
         var result = workers.realtime(owner,inputs);
         if(result.isEmpty())trace.mark("QUEUE_BUSY");
-        else result.orElseThrow().whenComplete((done,failure) -> trace.mark(failure==null?"READY":"FAILED"));
+        else result.orElseThrow().whenComplete((done,failure) -> { trace.mark(failure==null?"READY":"FAILED"); if (!result.orElseThrow().isCancelled()) trace.notifyReady(ready); });
         return result;
     }
     @Override public ScheduledCalculation begin(S state, ScheduledAction action, SimInstant instant) {
