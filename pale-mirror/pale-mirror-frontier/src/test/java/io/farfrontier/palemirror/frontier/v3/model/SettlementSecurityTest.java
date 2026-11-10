@@ -564,6 +564,49 @@ class SettlementSecurityTest {
         assertTrue(end.strategicPlans().guards().get(duty.id()).mission().orElseThrow().response().isEmpty());
         assertTrue(end.security().contacts().isEmpty());assertTrue(end.security().responses().isEmpty());
     }
+    @Test void aNearThresholdCannotAuthorizeASearchConnectorBeyondTheLastSeenRadius() {
+        var r=ready();var state=r.state();var duty=r.duty();
+        var home=FrontierWorldStateSupport.settlement(state.bootstrap(),duty.home());
+        var port=home.structures().stream()
+                .flatMap(f->io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(f).publicEntrances().stream())
+                .filter(p->p.thresholdSurface().x()!=p.interiorConnector().x() || p.thresholdSurface().z()!=p.interiorConnector().z())
+                .findFirst().orElseThrow();
+        int dx=Integer.signum(port.thresholdSurface().x()-port.interiorConnector().x());
+        int dz=dx==0?Integer.signum(port.thresholdSurface().z()-port.interiorConnector().z()):0;
+        int radius=state.bootstrap().ruleset().security().searchRadius();
+        var lastSeen=port.thresholdSurface().offset(dx*radius,0,dz*radius);
+        assertEquals(radius,lastSeen.manhattanDistance(port.thresholdSurface()));
+        assertTrue(lastSeen.manhattanDistance(port.interiorConnector())>radius,"the fixture must exercise different threshold/destination distances");
+        state=state.withActorBody(duty.execution().actorId(),port.thresholdSurface().standingBody());
+        var sighting=new SecurityState.Contact(duty.home(),contact(r).target(),lastSeen.support(),21001,1);
+        state=apply(state,duty.home(),new SecurityEvent.Incident(duty.home(),r.body().body(),sighting.target(),
+                port.thresholdSurface().support(),Optional.empty(),1),21001);
+        state=apply(state,duty.home(),new SecurityEvent.Seen(r.body(),sighting,port.thresholdSurface().support()),21001);
+        state=allocated(state,21001);
+        var target=SecurityCoverage.posts(state,duty.home()).getFirst();
+        var patrol=new GuardMission(target.kind(),target.id(),target.observationAnchor().offset(3,0,0),0,0,GuardMission.Stage.PATROL);
+        state=new GuardMissionSelected(duty.id(),duty.revision(),patrol).apply(state,duty.id(),21001);
+        duty=state.strategicPlans().guards().get(duty.id());
+        var station=lastSeen.offset(-dx,0,-dz);
+        state=new GuardMissionSelected(duty.id(),duty.revision(),patrol.responding(station,sighting.target())).apply(state,duty.id(),21001);
+        state=state.withActorBody(duty.execution().actorId(),station.standingBody());
+        // Arrange the already arrived, paused search episode. Selection still uses
+        // the real known geometry; unavailable points may legally resume patrol.
+        duty=state.strategicPlans().guards().get(duty.id());
+        state=new GuardMissionSelected(duty.id(),duty.revision(),duty.mission().orElseThrow().searching(station,0,0,1)).apply(state,duty.id(),21062);
+        duty=state.strategicPlans().guards().get(duty.id());
+        state=new GuardMissionSelected(duty.id(),duty.revision(),duty.mission().orElseThrow().searching(station,0,21103,1)).apply(state,duty.id(),21063);
+        var events=GuardWorkProcess.progress(state,GuardContinuation.progress(duty.id(),21103),21103);
+        assertTrue(events.stream().anyMatch(e->e.payload() instanceof GuardMissionSelected),"the boundary fixture must actually select a destination");
+        for(var event:events)if(event.payload() instanceof GuardMissionSelected selected) {
+            if(selected.mission().response().isPresent())assertTrue(selected.mission().station().manhattanDistance(lastSeen)<=radius);
+            selected.apply(state,duty.id(),21103); // The real reducer must accept every selected destination.
+        }
+        var forbidden=state;var owner=state.strategicPlans().guards().get(duty.id());
+        assertThrows(IllegalArgumentException.class,()->new GuardMissionSelected(owner.id(),owner.revision(),
+                owner.mission().orElseThrow().searching(port.interiorConnector(),1,0,1)).apply(forbidden,owner.id(),21103),
+                "the fix must retain the reducer's hard search boundary");
+    }
     private static FrontierWorldState selectMission(FrontierWorldState state,SubjectId duty,long tick) {
         var selected=GuardWorkProcess.progress(state,GuardContinuation.progress(duty,tick),tick).stream()
                 .map(ProposedEvent::payload).filter(GuardMissionSelected.class::isInstance).map(GuardMissionSelected.class::cast).findFirst().orElseThrow();
@@ -600,6 +643,8 @@ class SettlementSecurityTest {
         var events=FrontierWorldRuntimeDefinition.processRegistry().validateEmissions("security",accepted.events());
         assertTrue(events.contains(GuardContinuation.wake(r.duty().id(),21002)),
                 "another hit must wake the existing responder even when allocation stays unchanged");
+        assertFalse(events.stream().anyMatch(event -> event.payload() instanceof EvasionEvent.Threatened),
+                "a current armed guard keeps self-defence rather than requesting civilian flight");
         assertFalse(events.stream().anyMatch(event -> event.payload() instanceof GuardDutyEvent),
                 "the harm ingress wakes the owner without replacing its appointment");
         var codec=new FrontierWorldStateCodec();assertEquals(state.security(),codec.decode(codec.encode(state)).security());

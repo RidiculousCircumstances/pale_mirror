@@ -40,6 +40,45 @@ class GuardDutyTest {
         state=state.withChanges(FrontierWorldStateUpdate.begin().security(state.security().retired(duty.id())));
         assertTrue(ActorExecutionComposition.LIFECYCLE.mayBegin(state,actor),"actual security withdrawal restores ordinary care admission");
     }
+    @Test void aSuspendedArmedPatientStillReceivesSafetyWithoutChangingCareOrEquipment() {
+        var state=armed(FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:guard-care-unload"),41,
+                FrontierRulesets.installed("frontier-v3-clinical-care-r35"))));
+        var duty=state.strategicPlans().guards().values().iterator().next();var actor=duty.execution().actorId();
+        var location=state.actorLocations().get(actor);
+        state=state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(ImmutableLookupMap.withEntry(state.actorLocations(),actor,
+                location.withObserved(location.body(),location.condition().withHealth(FixedScalar.whole(12))))));
+        state=io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalTransitions.apply(state,actor,
+                new io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalEvent.Vitality(actor,Optional.empty(),21001),21001);
+        var taskId=new SubjectId("clinical:guard-body-departure");
+        var execution=state.actorExecutions().next(actor,ActorActivityKind.CLINICAL_CARE,taskId);
+        var task=new io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalTask(taskId,duty.home(),actor,execution,
+                io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalTask.Role.PATIENT,
+                io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalTask.Phase.SELECT,1,location.supportingSurface(),Optional.empty(),Optional.empty(),21001);
+        state=io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalTransitions.apply(state,taskId,
+                new io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalEvent.Started(task),21001);
+        assertFalse(io.farfrontier.palemirror.frontier.v3.model.security.SecurityDispatch.eligible(state,duty));
+        assertEquals(GuardDuty.Phase.ON_DUTY,state.strategicPlans().guards().get(duty.id()).phase());
+        assertTrue(GuardEquipment.held(state,duty));
+        var before=state;
+        var enemy=new io.farfrontier.palemirror.frontier.v3.model.combat.CombatTarget(
+                io.farfrontier.palemirror.frontier.v3.model.combat.CombatTarget.Kind.PLAYER,new java.util.UUID(19,44),"pale_mirror:frontier_graybox");
+        state=ActorBodyAuthority.demand(state,actor);var body=ActorBodyAuthority.current(state,actor);state=ActorBodyAuthority.running(state,body);
+        var id=new io.farfrontier.palemirror.frontier.v3.api.CommandId("test:patient-harmed");
+        var incident=new io.farfrontier.palemirror.frontier.v3.model.security.SecurityEvent.Incident(
+                duty.home(),body,enemy,location.supportingSurface().support(),Optional.of(location.supportingSurface().offset(1,0,0).support()),1);
+        var command=new io.farfrontier.palemirror.frontier.v3.api.FrontierCommand(
+                io.farfrontier.palemirror.frontier.v3.api.FrontierCommand.SCHEMA_VERSION,id,state.bootstrap().worldId(),
+                io.farfrontier.palemirror.frontier.v3.api.Revision.ZERO,new io.farfrontier.palemirror.frontier.v3.api.SimInstant(21002),
+                io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR,
+                io.farfrontier.palemirror.frontier.v3.api.CauseChain.root(id),incident);
+        var accepted=assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.CommandPlan.Accepted.class,
+                io.farfrontier.palemirror.frontier.v3.process.FrontierWorldProcessCatalog.planCommand("security",state,command));
+        var events=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.processRegistry().validateEmissions("security",accepted.events());
+        assertTrue(events.stream().anyMatch(e->e.payload() instanceof io.farfrontier.palemirror.frontier.v3.model.combat.EvasionEvent.Threatened));
+        assertTrue(events.contains(io.farfrontier.palemirror.frontier.v3.process.EvasionProcess.wake(actor,21002)));
+        assertEquals(before.humanPopulation().clinical(),state.humanPopulation().clinical());assertEquals(before.inventory(),state.inventory());
+        assertEquals(before.actorExecutions(),state.actorExecutions());assertEquals(before.strategicPlans(),state.strategicPlans());
+    }
     @Test void clinicalMovementCanLeaveItsNativeBodyWhileGuardDutyRemainsSuspended() {
         var state=armed(FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:guard-care-unload"),41,
                 FrontierRulesets.installed("frontier-v3-clinical-care-r35"))));

@@ -23,7 +23,7 @@ final class SecurityProcessModule implements FrontierWorldProcessModule {
         if(event instanceof SecurityEvent.Incident incident){
             events.add(SecurityReview.wake(incident.home(),command.submittedAt().ticks()));
             var actor=incident.victim().actorId();
-            boolean armedGuard=GuardEquipment.in(state,incident.home()).stream().anyMatch(g->g.execution().actorId().equals(actor) && g.phase()==GuardDuty.Phase.ON_DUTY && GuardEquipment.held(state,g));
+            boolean armedGuard=GuardEquipment.in(state,incident.home()).stream().anyMatch(g->g.execution().actorId().equals(actor) && SecurityDispatch.eligible(state,g));
             if(!armedGuard && state.actorLocations().get(actor).condition().status()==ActorLifeStatus.ALIVE){
                 events.add(new ProposedEvent(actor,new EvasionEvent.Threatened(incident.home(),incident.victim(),incident.attacker(),new SurfaceAnchor(incident.victimPosition()),incident.visibleAttackerPosition().map(SurfaceAnchor::new))));
                 events.add(EvasionProcess.wake(actor,command.submittedAt().ticks()));

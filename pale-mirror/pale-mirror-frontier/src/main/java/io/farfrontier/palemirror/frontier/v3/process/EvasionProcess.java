@@ -21,7 +21,7 @@ public final class EvasionProcess {
         var safetyState=state;
         var candidates=PedestrianInteractionStations.within(knowledge.geometry(),origin,rules.searchRadius(),Set.of()).stream()
                 .filter(knowledge::clearStation).filter(p->!FacilityPedestrianContacts.of(safetyState.bootstrap()).noParking().contains(p.support()) && ServiceBoundaryComposition.turnoverPoint(safetyState,p).isEmpty()).toList();
-        var protection=GuardEquipment.in(state,value.scope()).stream().filter(g->g.phase()==GuardDuty.Phase.ON_DUTY)
+        var protection=GuardEquipment.in(state,value.scope()).stream().filter(g->io.farfrontier.palemirror.frontier.v3.model.security.SecurityDispatch.eligible(safetyState,g))
                 .map(g->safetyState.actorLocations().get(g.execution().actorId()).supportingSurface()).toList();
         var ranked=EvasionDestinations.rank(origin,value.threatPosition(),candidates,protection,rules);int requests=0;
         for(var point:ranked){

@@ -40,23 +40,20 @@ final class FrontierV3SettlementDiagnostic {
         int starving = (int) livingResidents.stream()
                 .filter(resident -> state.humanPopulation().nutrition(resident).status() == ResidentNutritionStatus.STARVING).count();
         var guards = io.farfrontier.palemirror.frontier.v3.model.GuardEquipment.in(state, subject);
-        var readyGuard=guards.stream().filter(duty->duty.phase()==io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.ON_DUTY
-                && state.actorLocations().get(duty.execution().actorId()).condition().status()==ActorLifeStatus.ALIVE
-                && io.farfrontier.palemirror.frontier.v3.model.GuardEquipment.held(state,duty)).findFirst();
+        var readyGuard=guards.stream().filter(duty->io.farfrontier.palemirror.frontier.v3.model.security.SecurityDispatch.eligible(state,duty)).findFirst();
         return base("settlement", id, checkpoint) + FrontierV3RangedDiagnostic.settlement(state,subject) + ",\"status\":\"ok\"" + FrontierV3SettlementStockDiagnosticJson.render(state, subject)
                 + ",\"guardTarget\":" + io.farfrontier.palemirror.frontier.v3.model.GuardEquipment.target(state, subject)
                 + ",\"hasArmedGuard\":"+readyGuard.isPresent()
                 + ",\"guardsApproved\":" + SettlementWorkPolicy.permissions(state,subject).workers(ResidentWorkKind.GUARD).size()
                 + ",\"security\":" + FrontierV3SecurityDiagnostic.read(state,subject,checkpoint.instant().ticks())
                 + ",\"guardsAssigned\":" + guards.size() + ",\"guardsReady\":" + guards.stream().filter(duty ->
-                    state.actorLocations().get(duty.execution().actorId()).condition().status() == ActorLifeStatus.ALIVE
-                    && io.farfrontier.palemirror.frontier.v3.model.GuardEquipment.held(state, duty)).count()
+                    io.farfrontier.palemirror.frontier.v3.model.security.SecurityDispatch.eligible(state,duty)).count()
                 + ",\"guardActors\":" + strings(guards.stream().map(duty -> duty.execution().actorId().value()).toList())
                 + ",\"guardNames\":" + strings(guards.stream().map(duty -> state.humanPopulation().resident(duty.execution().actorId()).name()).toList())
                 + ",\"firstGuardPosition\":" + readyGuard.map(duty->position(io.farfrontier.palemirror.frontier.v3.process.ActorMovementProcess.bodyAt(state,duty.execution().actorId(),checkpoint.instant().ticks()))).orElse("null")
                 + ",\"firstGuardName\":\"" + quote(readyGuard.map(duty->state.humanPopulation().resident(duty.execution().actorId()).name()).orElse("")) + "\""
                 + ",\"secondGuardName\":\"" + quote(guards.stream().filter(duty->readyGuard.filter(first->first.id().equals(duty.id())).isEmpty())
-                    .filter(duty->io.farfrontier.palemirror.frontier.v3.model.GuardEquipment.held(state,duty))
+                    .filter(duty->io.farfrontier.palemirror.frontier.v3.model.security.SecurityDispatch.eligible(state,duty))
                     .findFirst().map(duty->state.humanPopulation().resident(duty.execution().actorId()).name()).orElse("")) + "\""
                 + ",\"strategic\":" + lane(value.strategic())
                 + ",\"facility\":" + lane(value.facility()) + ",\"readySites\":" + strings(value.readySites())

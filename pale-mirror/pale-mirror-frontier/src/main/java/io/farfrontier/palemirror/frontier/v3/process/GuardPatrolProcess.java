@@ -87,7 +87,11 @@ final class GuardPatrolProcess {
             var entrances = FrontierWorldStateSupport.settlement(state.bootstrap(), duty.home()).structures().stream()
                     .flatMap(facility -> io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(facility).publicEntrances().stream())
                     .filter(port -> SecurityCoverage.distance(port.thresholdSurface(), new SurfaceAnchor(contact.position())) <= rules.searchRadius())
-                    .map(FacilityTraversalPort::interiorConnector).filter(station -> !excluded.contains(station))
+                    .map(FacilityTraversalPort::interiorConnector)
+                    // The actual destination owns the search radius; a nearby threshold
+                    // does not authorize its more distant (possibly raised) connector.
+                    .filter(station -> SecurityCoverage.distance(station, new SurfaceAnchor(contact.position())) <= rules.searchRadius())
+                    .filter(station -> !excluded.contains(station))
                     .filter(knowledge::clearStation)
                     .sorted(Comparator.comparingLong(station -> SecurityCoverage.distance(station, new SurfaceAnchor(contact.position())))).toList();
             var radial=PedestrianInteractionStations.within(knowledge.geometry(),new SurfaceAnchor(contact.position()),rules.searchRadius(),excluded)

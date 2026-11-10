@@ -14,7 +14,7 @@ final class FrontierV3RangedDiagnostic {
     }
     static String settlement(FrontierWorldState state,SubjectId subject){
         var crossbow=GuardEquipment.in(state,subject).stream().filter(g->g.method()==io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.CROSSBOW)
-                .filter(g->state.actorLocations().get(g.execution().actorId()).condition().status()==ActorLifeStatus.ALIVE && GuardEquipment.held(state,g)).findFirst();
+                .filter(g->io.farfrontier.palemirror.frontier.v3.model.security.SecurityDispatch.eligible(state,g)).findFirst();
         return ""
                 + ",\"hasArmedCrossbow\":"+crossbow.isPresent()
                 + ",\"crossbowActor\":\""+crossbow.map(g->g.execution().actorId().value()).orElse("")+"\""
@@ -28,7 +28,7 @@ final class FrontierV3RangedDiagnostic {
         if(home==null || state.bootstrap().settlements().stream().noneMatch(h->h.id().equals(home)))return unavailable("settlement_security",id,checkpoint,"not_found");
         var guards=GuardEquipment.in(state,home);
         return base("settlement_security",id,checkpoint)+",\"status\":\"ok\",\"guardsAssigned\":"+guards.size()
-                +",\"guardsReady\":"+guards.stream().filter(g->state.actorLocations().get(g.execution().actorId()).condition().status()==ActorLifeStatus.ALIVE && GuardEquipment.held(state,g)).count()+settlement(state,home)
+                +",\"guardsReady\":"+guards.stream().filter(g->io.farfrontier.palemirror.frontier.v3.model.security.SecurityDispatch.eligible(state,g)).count()+settlement(state,home)
                 +",\"security\":{\"contactCount\":"+state.security().contactsIn(home).size()
                 +",\"respondingGuards\":"+state.security().responses().values().stream().filter(response->response.contact().home().equals(home)).count()+"}"
                 +",\"guards\":"+guards.stream().map(g->"{\"actor\":\""+quote(g.execution().actorId().value())+"\",\"name\":\""+quote(state.humanPopulation().resident(g.execution().actorId()).name())

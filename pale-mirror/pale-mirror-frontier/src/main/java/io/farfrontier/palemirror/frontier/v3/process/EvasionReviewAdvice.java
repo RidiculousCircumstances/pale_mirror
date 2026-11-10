@@ -143,7 +143,7 @@ final class EvasionReviewAdvice {
                             && knowledge.clearStation(surface) && !FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(surface.support())
                             && ServiceBoundaryComposition.turnoverPoint(state,surface).isEmpty())candidates.add(surface);
                 } else if(dx>radius) {
-                    var protection=GuardEquipment.in(state,value.scope()).stream().filter(g->g.phase()==GuardDuty.Phase.ON_DUTY)
+                    var protection=GuardEquipment.in(state,value.scope()).stream().filter(g->io.farfrontier.palemirror.frontier.v3.model.security.SecurityDispatch.eligible(state,g))
                             .map(g->state.actorLocations().get(g.execution().actorId()).supportingSurface()).toList();
                     ranked=EvasionDestinations.rank(origin,value.threatPosition(),candidates,protection,state.bootstrap().ruleset().evasion());
                 } else {
