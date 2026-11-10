@@ -533,3 +533,29 @@ The existing performance diagnostic exposes process-wide scout-route queries and
 actual searches. Tests use those observational counters to require no repeated
 search during fresh planning/real reduction, including after80 intervening
 positive queries evict the small shared memo. Counters never affect policy.
+
+### Positive guard positioning
+
+A stationary, equipped MELEE guard with an allocated current threat prepares its
+next tactical contact on its declared settlement actor's RESPONSIVE service.
+The synchronous patrol and the advisory producer share the branch predicate.
+Current security eligibility, no movement and no unsettled maneuver/equipment/
+combat effect are required; other guard continuations retain their existing
+interruption, equipment and navigation owners.
+
+The worker retains a positive path, never a mission event, position reservation
+or body movement. Publication checks the exact current duty, a fresh current
+order against the same opponent, current actor origin/path, weapon reach,
+tactical sector/approach, rejected stations, competing spatial claims and service
+geometry. Preferences can change without invalidating a still legal positive
+candidate. The guard owner then constructs its mission revision and wake at the
+current kernel instant. Its existing reducer still admits the sole position
+claim; no cached result grants attack, body or custody authority.
+
+Missing positions and unresolved routes keep exact current planning and its
+existing route dependency acquisition. There is no new negative proof or retry
+cadence. This removes the exact-worker hop for the checked positive branch;
+crossbows, moving/equipping guards, negative decisions and the retained global
+exact predecessor remain migration work. The tactical search/cold geometry
+initializer is still a bounded one-shot calculation, not a cooperative CPU
+continuation. Native response and scale acceptance are separate gates.

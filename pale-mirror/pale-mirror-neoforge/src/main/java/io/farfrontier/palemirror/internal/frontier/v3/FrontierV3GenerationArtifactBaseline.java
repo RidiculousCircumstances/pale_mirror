@@ -51,6 +51,11 @@ final class FrontierV3GenerationArtifactBaseline {
     }
 
     private static boolean neutral(String name) {
+        // Runtime-only positive guard positioning. Initial schedules, guard
+        // staffing/equipment, combat reducers and canonical codecs are unchanged.
+        if (List.of("process/GuardProgressAdvice.class", "process/GuardProgressAdvice$1.class", "process/GuardProgressAdvice$1$1.class",
+                "process/GuardPatrolProcess.class", "process/GuardPatrolProcess$Inputs.class", "model/combat/MeleePositions.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         // Post-incident safety advice only. These ephemeral previews/choices
         // never enter genesis or a codec. The existing catalog entry changes
         // runtime preparation; module registration and initial schedules stay

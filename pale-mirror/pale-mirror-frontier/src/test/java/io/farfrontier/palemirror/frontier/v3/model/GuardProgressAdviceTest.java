@@ -1,0 +1,138 @@
+package io.farfrontier.palemirror.frontier.v3.model;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import io.farfrontier.palemirror.frontier.v3.model.combat.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.security.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
+import io.farfrontier.palemirror.frontier.v3.process.*;
+import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class GuardProgressAdviceTest {
+    private static final class Base { static final FrontierWorldState STATE=GuardDutyTest.armed(); }
+    private record Fixture(FrontierWorldState state,GuardDuty duty,ScheduledAction action,CombatTarget target) { }
+    private static Fixture fixture(boolean raised) {
+        var state=Base.STATE;var duty=state.strategicPlans().guards().values().iterator().next();
+        var actor=duty.execution().actorId();
+        // Establish the ordinary retained patrol post before any threat exists.
+        state=new ModelEventDriver().apply(state,GuardWorkProcess.progress(state,GuardContinuation.progress(duty.id(),21000),21000),21000);
+        duty=state.strategicPlans().guards().get(duty.id());assertTrue(duty.mission().isPresent());
+        var home=FrontierWorldStateSupport.settlement(state.bootstrap(),duty.home());
+        var origin=DeclaredRouteFixtures.openStreet(state,home);
+        state=state.withActorBody(actor,origin.standingBody());
+        if(raised) {
+            var cells=new ArrayList<Map.Entry<BlockPosition,NavigationObservation>>();
+            for(int x=1;x<=6;x++)for(int z=-5;z<=5;z++) {
+                cells.add(Map.entry(origin.support().offset(x,1,z),NavigationObservation.known(NavigationCell.SOLID)));
+                for(int y=2;y<=4;y++)cells.add(Map.entry(origin.support().offset(x,y,z),NavigationObservation.known(NavigationCell.AIR)));
+            }
+            for(int from=0;from<cells.size();from+=128) {
+                var batch=new HashMap<BlockPosition,NavigationObservation>();
+                cells.subList(from,Math.min(from+128,cells.size())).forEach(e->batch.put(e.getKey(),e.getValue()));
+                state=new NavigationGeometryObserved(state.navigationGeometry().revision(),batch).apply(state,NavigationGeometryObserved.OWNER);
+            }
+        }
+        state=ActorBodyAuthority.demand(state,actor);var body=ActorBodyAuthority.current(state,actor);state=ActorBodyAuthority.running(state,body);
+        var actuation=new ActorActuationId(body,duty.execution());
+        var target=new CombatTarget(CombatTarget.Kind.PLAYER,new UUID(66,19),"pale_mirror:frontier_graybox");
+        var point=origin.offset(3,raised?1:0,0);
+        state=SecurityTransitions.apply(state,duty.home(),new SecurityEvent.Incident(duty.home(),body,target,origin.support(),Optional.empty(),1),21001);
+        state=SecurityTransitions.apply(state,duty.home(),new SecurityEvent.Seen(actuation,new SecurityState.Contact(duty.home(),target,point.support(),21002,1),origin.support()),21002);
+        state=new SecurityResponsesAllocated(duty.home(),SecurityDispatch.plan(state,duty.home(),21002)).apply(state,duty.home(),21002);
+        state=CombatTransitions.apply(state,duty.id(),new CombatEvent.WeaponObserved(actuation,duty.weapon(),
+                new WeaponProfile("minecraft:iron_sword",6,13,3,1,CombatSkillId.SWORD)),21002,CombatComposition.CAPABILITIES);
+        return new Fixture(state,duty,GuardContinuation.progress(duty.id(),21003),target);
+    }
+    private static ScheduledAdvisory<FrontierWorldState> advice(Fixture f) {
+        var planner=FrontierWorldRuntimeDefinition.configuration(f.state().bootstrap()).scheduledPlanner();
+        var value=planner.advice(f.state(),f.action(),new SimInstant(21003)).orElseThrow();
+        assertEquals(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,f.duty().home()),value.executionOwner());
+        assertEquals(ScheduledAdviceService.RESPONSIVE,value.executionService());return value;
+    }
+    private static GuardMissionSelected selected(List<ProposedEvent> events) {
+        return events.stream().map(ProposedEvent::payload).filter(GuardMissionSelected.class::isInstance).map(GuardMissionSelected.class::cast).findFirst().orElseThrow();
+    }
+    @Test void unrelatedResidentMotionDoesNotDiscardThePositionAndFreshReductionCannotReuseTheOldAppointment() {
+        var f=fixture(false);var completed=advice(f).prepare();
+        var other=f.state().bootstrap().settlements().getLast().residents().getLast().id();
+        var changed=f.state().withActorBody(other,f.state().actorLocations().get(other).body().offset(1,0,0));
+        var publication=completed.revalidate(changed,new SimInstant(21004)).orElseThrow();assertInstanceOf(ScheduledPreparation.Ready.class,publication);
+        var events=publication.prepare().get();var selection=selected(events);
+        assertEquals(f.duty().revision(),selection.expectedRevision());
+        var reduced=new ModelEventDriver().apply(changed,events,21004);
+        assertEquals(Optional.of(f.target()),reduced.strategicPlans().guards().get(f.duty().id()).mission().orElseThrow().response());
+        assertEquals(changed.inventory(),reduced.inventory());assertEquals(changed.actorLocations(),reduced.actorLocations(),"a position choice never moves a body");
+        assertEquals(21004,reduced.combat().positions().get(f.duty().id()).atTick());
+        assertEquals(reduced,new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(reduced)));
+        assertTrue(completed.revalidate(reduced,new SimInstant(21005)).isEmpty());assertEquals("GUARD_CONTROL",completed.rejectionReason());
+    }
+    @Test void aPreparedThreeDimensionalContactCannotHideLaterDamageOrAWithdrawnWeapon() {
+        var f=fixture(true);var completion=advice(f).prepare();
+        var events=completion.revalidate(f.state(),new SimInstant(21004)).orElseThrow().prepare().get();var point=selected(events).mission().station();
+        var order=CombatComposition.CAPABILITIES.current(f.state(),f.duty().execution(),21004).orElseThrow();
+        var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(f.state(),f.duty().home(),List.of()).forActor(f.state(),f.duty().execution().actorId());
+        var route=knowledge.plannedBetween(order.actorPosition(),point);
+        assertTrue(route.stream().anyMatch(p->p.y()!=order.actorPosition().y()),"the positive choice must actually cross the observed step");
+        var damaged=f.state().recordPhysicalDelta(new PhysicalDelta(point.support().offset(0,1,0),PhysicalDeltaKind.UNKNOWN_SCAR,
+                Optional.empty(),Optional.empty(),"fixture:tactical-contact-damaged"));
+        assertTrue(completion.revalidate(damaged,new SimInstant(21004)).isEmpty());assertEquals("GUARD_POSITION_PATH",completion.rejectionReason());
+        var sword=f.state().inventory().items().get(f.duty().weapon());
+        var disarmed=f.state().withInventory(f.state().inventory().moveObservedItem(sword.id(),sword.custody(),new InventoryCustody.Player(new UUID(77,99))));
+        assertTrue(completion.revalidate(disarmed,new SimInstant(21004)).isEmpty());assertEquals("GUARD_CONTROL",completion.rejectionReason());
+        assertTrue(FrontierWorldRuntimeDefinition.configuration(disarmed.bootstrap()).scheduledPlanner().advice(disarmed,f.action(),new SimInstant(21004)).isEmpty());
+    }
+    @Test void laterSpaceClaimOrExpiredContactCannotBeOverwrittenByThePreparedChoice() {
+        var f=fixture(false);var completion=advice(f).prepare();
+        var point=selected(completion.revalidate(f.state(),new SimInstant(21004)).orElseThrow().prepare().get()).mission().station();
+        var peer=f.state().strategicPlans().guards().values().stream().filter(d->!d.id().equals(f.duty().id())).findFirst().orElseThrow();
+        var order=CombatComposition.CAPABILITIES.current(f.state(),peer.execution(),21004).orElseThrow();
+        var claimed=f.state().withChanges(FrontierWorldStateUpdate.begin().combat(f.state().combat().positioned(order,Optional.of(point),MeleePosition.Reason.RESERVED,21004,f.state().bootstrap().ruleset().melee())));
+        assertTrue(completion.revalidate(claimed,new SimInstant(21004)).isEmpty());assertEquals("GUARD_POSITION_PATH",completion.rejectionReason());
+        long expired=21002+f.state().bootstrap().ruleset().security().contactLifetime()+1;
+        assertTrue(completion.revalidate(f.state(),new SimInstant(expired)).isEmpty());assertEquals("GUARD_RESPONSE",completion.rejectionReason());
+    }
+    @Test void routeWaitingCannotBecomeAnAbsentPositionOrAReadyPublication() throws Exception {
+        var f=fixture(false);
+        try(var ignored=PedestrianRoutePlanning.bind((geometry,start,target)->new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,List.of(),0,0,"fixture:pending-tactical-route"))) {
+            var observations=PedestrianRoutePlanning.observe(()->advice(f).prepare());
+            assertFalse(observations.requests().isEmpty());
+            var publication=observations.result().revalidate(f.state(),new SimInstant(21004)).orElseThrow();
+            assertFalse(publication instanceof ScheduledPreparation.Ready);
+            assertTrue(publication.prepare().get().stream().noneMatch(e->e.payload() instanceof GuardMissionSelected));
+        }
+    }
+    @Test void forgedActionOrFutureExecutionFailsBeforeOwnerDispatch() {
+        var f=fixture(false);var planner=FrontierWorldRuntimeDefinition.configuration(f.state().bootstrap()).scheduledPlanner();
+        assertThrows(IllegalArgumentException.class,()->planner.advice(f.state(),f.action(),new SimInstant(21002)));
+        var forged=new ScheduledAction(new ScheduleId("schedule:forged-guard"),f.action().dueAt(),f.action().priority(),f.action().subject(),f.action().kind(),f.action().weight());
+        assertThrows(IllegalArgumentException.class,()->planner.advice(f.state(),forged,new SimInstant(21003)));
+    }
+    @Test void actualKernelPublishesTheCheckedPositionWithoutEnteringABusyExactWorker() {
+        var f=fixture(false);var base=FrontierWorldRuntimeDefinition.configuration(f.state().bootstrap());
+        var actual=base.scheduledPlanner();
+        var checked=new ScheduledActionPlanner<FrontierWorldState>() {
+            public List<ProposedEvent> plan(FrontierWorldState s,ScheduledAction a){return actual.plan(s,a);}
+            public Optional<ScheduledAdvisory<FrontierWorldState>> advice(FrontierWorldState s,ScheduledAction a,SimInstant t){return actual.advice(s,a,t);}
+            public ScheduledCalculation begin(FrontierWorldState s,ScheduledAction a,SimInstant t){throw new AssertionError("checked position entered the unavailable exact worker");}
+            public ScheduledCalculation beginPreparation(ScheduledPreparation preparation) {
+                assertInstanceOf(ScheduledPreparation.Ready.class,preparation);
+                return ScheduledActionPlanner.super.beginPreparation(preparation);
+            }
+        };
+        var engine=FrontierEngines.createCanonicalStateAccess(new FrontierEngineConfiguration<>(base.worldId(),f.state(),new SimInstant(21002),
+                base.commandPlanner(),checked,base.reducer(),base.stateCodec(),base.projectionMapper(),base.limits(),List.of(f.action()),
+                base.transactionCommitter(),base.stateValidator(),base.executionMetrics(),base.kernelQuarantineReporter()));
+        var result=engine.advanceTo(new SimInstant(21004),new WorkBudget(1,1000));
+        assertEquals(EngineStatus.Kind.ACTIVE,result.status().kind(),result.status().toString());
+        var after=engine.canonicalState().state();
+        assertEquals(Optional.of(f.target()),after.strategicPlans().guards().get(f.duty().id()).mission().orElseThrow().response());
+        assertEquals(21003,after.combat().positions().get(f.duty().id()).atTick(),"publication uses this action's fresh kernel instant");
+        assertEquals(f.state().inventory(),after.inventory());assertEquals(f.state().actorLocations(),after.actorLocations());
+    }
+}

@@ -151,4 +151,26 @@ public final class MeleePositions {
         return crowding;
     }
     private MeleePositions(){}
+
+    /** Current permission for an advisory positive candidate. Preferences may
+     * change while calculating; reach, tactics, custody, claims and geometry
+     * must still permit this exact standing contact at publication time. */
+    public static boolean acceptsPrepared(FrontierWorldState state,CombatOrder order,KnownPedestrianRouteKnowledge knowledge,
+                                           SurfaceAnchor station,long tick) {
+        var profile=weapon(state.combat(),order);var rules=state.bootstrap().ruleset().melee();
+        if(profile.isEmpty() || !order.current(tick) || !available(state,order,station,tick)
+                || state.combat().rejected(order,station,tick,rules) || !knowledge.clearStation(station))return false;
+        var weapon=profile.orElseThrow();var sector=MeleeTactics.sector(state.combat(),order,tick,rules);
+        if(!tactical(order,weapon,station,sector,rules.engagements()))return false;
+        if(order.station().equals(Optional.of(station)) && knowledge.geometry().traversalPenalty(station)==0
+                && !needsReplacement(state.combat(),order,tick,rules))return true;
+        boolean arc=CombatApproach.arc(order,sector,rules.engagements());
+        int radius=arc?rules.engagements().outerRadius()+1:Math.min(rules.maximumRadius(),Math.max(1,(int)Math.ceil(weapon.reach())));
+        return station.manhattanDistance(order.targetPosition())<=radius
+                && knowledge.geometry().bounds().contains(station.support()) && knowledge.geometry().clearanceKnown(station)
+                && knowledge.geometry().supportAvailable(station) && knowledge.geometry().clearStation(station)
+                && (!arc || CombatApproach.score(order,sector,station,rules.engagements())<CombatApproach.score(order,sector,order.actorPosition(),rules.engagements()))
+                && !FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(station.support())
+                && ServiceBoundaryComposition.turnoverPoint(state,station).isEmpty();
+    }
 }

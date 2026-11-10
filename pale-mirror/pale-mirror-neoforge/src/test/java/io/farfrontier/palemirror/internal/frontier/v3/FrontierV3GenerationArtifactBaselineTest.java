@@ -8,6 +8,22 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void tacticalPreparationDoesNotAuthorizeCombatEffectsOrUnknownGuardCompanions() throws Exception {
+        var empty=jar("guard-preparation-empty.jar",Map.of());
+        for(var owner:List.of("process/GuardProgressAdvice", "process/GuardProgressAdvice$1", "process/GuardProgressAdvice$1$1",
+                "process/GuardPatrolProcess", "process/GuardPatrolProcess$Inputs", "model/combat/MeleePositions")) {
+            var entry="io/farfrontier/palemirror/frontier/v3/"+owner+".class";
+            assertEquals(List.of(entry),FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("guard-preparation-reviewed.jar",Map.of(entry,"reviewed")),empty.toString()).changedEntries());
+            assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("guard-preparation-foreign.jar",Map.of(entry.replace(".class","$Effect.class"),"foreign")),empty.toString()));
+        }
+        for(var owner:List.of("model/combat/CombatTransitions", "model/GuardMissionSelected", "model/GuardEquipment")) {
+            var entry="io/farfrontier/palemirror/frontier/v3/"+owner+".class";
+            assertThrows(IllegalStateException.class,()->FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("guard-preparation-policy.jar",Map.of(entry,"foreign")),empty.toString()));
+        }
+    }
     @Test void scoutGeometryPreparationCannotAuthorizeUnknownLifecycleOrGenerationCompanions() throws Exception {
         var empty=jar("scout-preparation-empty.jar",Map.of());
         for (var owner : List.of("model/HiveGroundNavigation", "model/HiveGroundNavigation$ScoutRouteKey",

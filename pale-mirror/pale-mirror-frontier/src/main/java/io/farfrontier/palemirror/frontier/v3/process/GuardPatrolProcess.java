@@ -25,17 +25,11 @@ final class GuardPatrolProcess {
         return admit(action,duty,tick);
     }
     static List<ProposedEvent> progress(FrontierWorldState state, ScheduledAction action, GuardDuty duty, long tick) {
-        var mission = duty.mission();
-        if(mission.isPresent() && !GuardResponse.targetRetained(state,duty)) mission=Optional.empty();
-        var threat = GuardResponse.contact(state,duty,tick);
-        var combatOrder=CombatComposition.CAPABILITIES.current(state,duty.execution(),tick);
-        if(combatOrder.filter(order->state.combat().deferred(order,tick)).isPresent())threat=Optional.empty();
+        var input=inputs(state,duty,tick);var mission=input.mission();var threat=input.threat();var combatOrder=input.order();
         if(threat.isPresent() && combatOrder.filter(order->CombatPositioning.holding(state,order,tick)).isPresent())
             return List.of(scheduled(action,duty,tick+state.bootstrap().ruleset().melee().sensingInterval()));
         if(threat.isPresent() && mission.isPresent()) {
-            var contact=threat.orElseThrow();
-            if(mission.isPresent() && mission.orElseThrow().response().equals(Optional.of(contact.target()))
-                    && !GuardResponse.redirect(state,duty,tick)) {
+            if(!input.choosing(state,duty,tick)) {
                 if(!duty.missionOrder().arrivedAt(state.actorLocations().get(duty.execution().actorId()).supportingSurface())) return start(state,action,duty,tick);
                 return retainPosition(state,action,duty,combatOrder.orElseThrow(),tick);
             }
@@ -205,8 +199,7 @@ final class GuardPatrolProcess {
             return List.of(new ProposedEvent(duty.id(),new GuardMissionSelected(duty.id(),duty.revision(),resumed)),GuardContinuation.wake(duty.id(),tick));
         }
         var choice=CombatPositioning.plan(state,order,knowledge,CombatComposition.CAPABILITIES.orders(state,tick),tick,failed);
-        if(choice.station().isPresent())return List.of(new ProposedEvent(duty.id(),new GuardMissionSelected(duty.id(),duty.revision(),
-                duty.mission().orElseThrow().responding(choice.station().orElseThrow(),order.target()))),GuardContinuation.wake(duty.id(),tick));
+        if(choice.station().isPresent())return selectedTactical(duty,order,choice.station().orElseThrow(),tick);
         return List.of(new ProposedEvent(duty.id(),choice.event(order)),scheduled(action,duty,tick+state.bootstrap().ruleset().melee().sensingInterval()));
     }
     private static List<ProposedEvent> retainPosition(FrontierWorldState state,ScheduledAction action,GuardDuty duty,CombatOrder order,long tick){
@@ -225,4 +218,30 @@ final class GuardPatrolProcess {
         return new ProposedEvent(duty.id(), new ScheduleEffect.Rescheduled(action.id(), GuardContinuation.progress(duty.id(), tick)));
     }
     private GuardPatrolProcess() { }
+
+    /** One shared branch predicate for synchronous policy and conditional preparation. */
+    private record Inputs(Optional<GuardMission> mission,Optional<SecurityState.Contact> threat,Optional<CombatOrder> order) {
+        boolean choosing(FrontierWorldState state,GuardDuty duty,long tick) {
+            return threat.isPresent() && mission.isPresent()
+                    && order.filter(value->CombatPositioning.holding(state,value,tick)).isEmpty()
+                    && !(mission.orElseThrow().response().equals(Optional.of(threat.orElseThrow().target()))
+                            && !GuardResponse.redirect(state,duty,tick));
+        }
+    }
+    private static Inputs inputs(FrontierWorldState state,GuardDuty duty,long tick) {
+        var mission=duty.mission();
+        if(mission.isPresent() && !GuardResponse.targetRetained(state,duty))mission=Optional.empty();
+        var threat=GuardResponse.contact(state,duty,tick);
+        var order=CombatComposition.CAPABILITIES.current(state,duty.execution(),tick);
+        if(order.filter(value->state.combat().deferred(value,tick)).isPresent())threat=Optional.empty();
+        return new Inputs(mission,threat,order);
+    }
+    static Optional<CombatOrder> tacticalOrder(FrontierWorldState state,GuardDuty duty,long tick) {
+        var input=inputs(state,duty,tick);
+        return input.choosing(state,duty,tick)?Optional.of(input.order().orElseThrow()):Optional.empty();
+    }
+    static List<ProposedEvent> selectedTactical(GuardDuty duty,CombatOrder order,SurfaceAnchor station,long tick) {
+        return List.of(new ProposedEvent(duty.id(),new GuardMissionSelected(duty.id(),duty.revision(),
+                duty.mission().orElseThrow().responding(station,order.target()))),GuardContinuation.wake(duty.id(),tick));
+    }
 }

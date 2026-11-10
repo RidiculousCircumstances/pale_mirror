@@ -221,8 +221,8 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
                 instant)->ClinicalCareProcess.progress(state,action,instant.ticks()))))),
             Map.entry(GuardContinuation.REVIEW, coalescedReview(withPlanningRecovery(atExecutionTime(
                     (state, action, instant) -> GuardWorkProcess.review(state, action, instant.ticks()))))),
-            Map.entry(GuardContinuation.PROGRESS, ScheduledReviewAdmission.coalescedContinuation(withPlanningRecovery(atExecutionTime(
-                    (state, action, instant) -> GuardWorkProcess.progress(state, action, instant.ticks()))))),
+            Map.entry(GuardContinuation.PROGRESS, ScheduledReviewAdmission.coalescedContinuation(withPlanningRecovery(
+                    GuardProgressAdvice.planner()))),
             Map.entry(CultivationProcessModule.REVIEW, coalescedReview(CultivationProcessModule.planner())),
             Map.entry(ProductionStationProcessModule.REVIEW, ProductionStationProcessModule.planner()),
             Map.entry(ResourceHaulingPolicy.REVIEW, coalescedReview(withPlanningRecovery(atExecutionTime(ResourceHaulingPolicy::plan)))),
