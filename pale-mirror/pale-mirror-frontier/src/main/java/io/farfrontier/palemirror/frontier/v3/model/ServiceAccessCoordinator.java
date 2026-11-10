@@ -173,7 +173,8 @@ public final class ServiceAccessCoordinator {
     }
     /** A future request cannot hold the door ahead of a visitor already waiting
      * there. Preserve an explicitly committed shared journey or COLD entrance until its witnessed arrival; only
-     * uncommitted approaches compete by distance. This does not plan a route. */
+     * visitors already at a declared waiting pocket compete by request age,
+     * while distant uncommitted approaches compete by distance. No route is planned. */
     static Comparator<ServiceAccessDemand> approachOrder(FrontierWorldState state, ServiceAccessBoundary access) {
         return Comparator.<ServiceAccessDemand, Boolean>comparing(demand ->
                         demand.presence() != ServiceAccessDemand.Presence.OCCUPIED)
@@ -183,7 +184,9 @@ public final class ServiceAccessCoordinator {
                     return movement == null || movement.coldTravel().filter(travel ->
                             travel.route().size() > 1 && access.occupied(travel.route().get(1).standingBody())).isEmpty();
                 })
-                .thenComparingLong(demand -> access.distanceFrom(currentBody(state, demand.identity().actorId())))
+                .thenComparing(demand -> demand.presence() != ServiceAccessDemand.Presence.WAITING)
+                .thenComparingLong(demand -> demand.presence() == ServiceAccessDemand.Presence.WAITING
+                        ? demand.requestedAtTick() : access.distanceFrom(currentBody(state, demand.identity().actorId())))
                 .thenComparingLong(ServiceAccessDemand::requestedAtTick)
                 .thenComparing(demand -> demand.identity().ownerId());
     }

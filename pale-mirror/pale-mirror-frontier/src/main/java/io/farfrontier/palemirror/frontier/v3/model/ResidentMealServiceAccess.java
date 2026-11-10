@@ -14,17 +14,34 @@ public final class ResidentMealServiceAccess implements ServiceAccessCapability 
     }
 
     @Override public List<ServiceAccessDemand> demands(FrontierWorldState state, SubjectId pointId) {
-        var boundary = ServiceAccessCoordinator.boundary(state, pointId);
-        return candidates.keys(state.bootstrap(), state.humanPopulation().meals(),
+        var meals = candidates.keys(state.bootstrap(), state.humanPopulation().meals(),
                 meal -> meal.portable() ? java.util.Set.of() : java.util.Set.of(meal.depotId()), pointId).stream()
                 .map(state.humanPopulation().meals()::get).filter(meal -> !meal.portable() && meal.depotId().equals(pointId))
                 .filter(meal -> meal.phase() == ResidentMeal.Phase.MOVE || meal.phase() == ResidentMeal.Phase.TAKE
-                        || meal.phase() == ResidentMeal.Phase.CLEAR_ACCESS)
-                .map(meal -> new ServiceAccessDemand(identity(pointId, meal.residentId()), priority(),
+                        || meal.phase() == ResidentMeal.Phase.CLEAR_ACCESS).toList();
+        if (meals.isEmpty()) return List.of();
+        // Only an already admitted live visitor can retain a physical queue position.
+        // Resolve geometry once per point, never for COLD/prepared-only demand.
+        var waiting = meals.stream().anyMatch(meal -> mayWaitPhysically(state, meal))
+                ? ServiceBoundaryComposition.geometry(state, ServiceBoundaryComposition.declaration(state, pointId).identity()).waitingSurfaces()
+                : java.util.Set.<SurfaceAnchor>of();
+        var boundary = ServiceAccessCoordinator.boundary(state, pointId);
+        return meals.stream().map(meal -> new ServiceAccessDemand(identity(pointId, meal.residentId()), priority(),
                         ServiceAccessCoordinator.occupies(state, boundary, meal.residentId()) ? ServiceAccessDemand.Presence.OCCUPIED
                                 : committedEntrance(meal, boundary) ? ServiceAccessDemand.Presence.ENTERING
-                                : ServiceAccessDemand.Presence.APPROACH,
+                                : mayWaitPhysically(state, meal)
+                                    && waiting.contains(state.actorLocations().get(meal.residentId()).supportingSurface())
+                                    ? ServiceAccessDemand.Presence.WAITING : ServiceAccessDemand.Presence.APPROACH,
                         meal.startedAtTick(), physicallyAdmitted(state, meal.residentId()))).toList();
+    }
+
+    private static boolean mayWaitPhysically(FrontierWorldState state, ResidentMeal meal) {
+        var lease = state.ambientLeases().get(meal.residentId());
+        return meal.phase() == ResidentMeal.Phase.MOVE && meal.coldTravel().isEmpty()
+                && lease != null && lease.status() == AmbientLeaseStatus.HOT
+                && meal.executionId().equals(state.actorExecutions().current(
+                    io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL).get(meal.residentId()))
+                && state.actorLocations().get(meal.residentId()).condition().status() == ActorLifeStatus.ALIVE;
     }
 
     private static ServiceAccessDemand.Identity identity(SubjectId pointId, SubjectId residentId) {

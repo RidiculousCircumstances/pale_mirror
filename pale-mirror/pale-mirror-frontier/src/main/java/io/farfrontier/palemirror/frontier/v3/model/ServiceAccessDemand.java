@@ -8,7 +8,7 @@ public record ServiceAccessDemand(Identity identity, Priority priority, Presence
                                   boolean physicallyAdmitted, boolean readyToEnter) {
     public enum Kind { MEAL, PRODUCTION, FIELD_HARVEST, COURIER, EXPEDITION_SUPPLY, EXTRACTION, ENGINEERING_EQUIPMENT, DEFENDER_EQUIPMENT, FORESTRY, GUARD_EQUIPMENT, CLINICAL_SUPPLY }
     public enum Priority { SELF_CARE, WORK }
-    public enum Presence { OCCUPIED, ENTERING, APPROACH }
+    public enum Presence { OCCUPIED, ENTERING, APPROACH, WAITING }
     public record Identity(Kind kind, SubjectId ownerId, SubjectId actorId, SubjectId pointId) {
         public Identity {
             Objects.requireNonNull(kind, "declared service family");

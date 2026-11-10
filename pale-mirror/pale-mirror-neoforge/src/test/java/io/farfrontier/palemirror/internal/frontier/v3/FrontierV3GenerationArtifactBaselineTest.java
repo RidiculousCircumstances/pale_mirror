@@ -8,6 +8,17 @@ import java.util.zip.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3GenerationArtifactBaselineTest {
+    @Test void permitsOnlyReviewedRuntimeWaitingQueueOwners() throws Exception {
+        for (var owner : List.of("ResidentMealServiceAccess.class", "ServiceAccessCoordinator.class", "ServiceAccessDemand$Presence.class")) {
+            var entry = "io/farfrontier/palemirror/frontier/v3/model/" + owner;
+            assertEquals(List.of(entry), FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("queue-after.jar", Map.of(entry,"fixed")), jar("queue-before.jar",Map.of(entry,"old")).toString()).changedEntries());
+            assertThrows(IllegalStateException.class, () -> FrontierV3GenerationArtifactBaseline.resolve(
+                    jar("queue-foreign.jar",Map.of(entry.replace(".class","$Generator.class"),"foreign")),
+                    jar("queue-empty.jar",Map.of()).toString()));
+        }
+    }
+
     @Test void permitsOnlyExactReviewedSavedContactOwners() throws Exception {
         for (var owner : List.of("FungibleContainerLayout.class", "ReferenceContainerCustody.class",
                 "AmbientPlacementPolicy.class", "ResidentMealGrounded.class",

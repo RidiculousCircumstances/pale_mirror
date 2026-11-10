@@ -34,6 +34,10 @@ final class FrontierV3GenerationArtifactBaseline {
     }
 
     private static boolean neutral(String name) {
+        // Post-genesis access arbitration only; WAITING is an ephemeral owner
+        // declaration, never a persisted tag or a genesis/layout input.
+        if (List.of("ResidentMealServiceAccess.class", "ServiceAccessCoordinator.class", "ServiceAccessDemand$Presence.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/" + owner))) return true;
         // Only pending runtime reservations use the held-allocation branch;
         // genesis has no slot claims and retains the identical ordinary projection.
         if (List.of("FungibleContainerLayout.class", "ReferenceContainerCustody.class")
