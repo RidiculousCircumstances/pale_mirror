@@ -38,18 +38,11 @@
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "diagnostic": {
-          "view": "actor",
-          "id": "resident:2-15",
-          "field": "position"
-        }
+        "x": 3571,
+        "y": 67,
+        "z": 2843
       },
-      "settleMs": 500,
-      "offset": {
-        "x": 4,
-        "y": 0,
-        "z": 0
-      }
+      "settleMs": 500
     },
     {
       "type": "visit_nearest_entity",
