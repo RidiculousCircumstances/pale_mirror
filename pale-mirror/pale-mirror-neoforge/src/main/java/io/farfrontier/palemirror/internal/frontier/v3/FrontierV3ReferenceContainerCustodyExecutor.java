@@ -77,6 +77,8 @@ final class FrontierV3ReferenceContainerCustodyExecutor {
     private static final Map<ServerLevel, FrontierV3IndexedWorkWindow<SubjectId, PhysicalCustodyLease>> LEASE_WINDOWS = new WeakHashMap<>();
     private static final Map<ServerLevel, FrontierV3IndexedWorkWindow<SubjectId, ContainerSurface>> SURFACE_WINDOWS = new WeakHashMap<>();
     private static final Map<ServerLevel, FrontierV3ContainerServiceWindow> SERVICE_WINDOWS = new WeakHashMap<>();
+    /** One exact next phase from this owner's previous drain turn, never saved authority. */
+    private static final Map<ServerLevel, PhysicalCustodyLease> CHECKPOINT_CONTINUATIONS = new WeakHashMap<>();
 
     private FrontierV3ReferenceContainerCustodyExecutor() { }
 
@@ -118,6 +120,7 @@ final class FrontierV3ReferenceContainerCustodyExecutor {
             reconcileBatch(level, runtime, preferred);
             return;
         }
+        if (continueFixedRelease(level, runtime, state)) return;
         // An unloaded serialized chest is evidence, never a live custodian.  Drain one exact
         // scope per tick so unrelated containers keep progressing.
         for (PhysicalCustodyLease lease : LEASE_WINDOWS.computeIfAbsent(level, ignored -> new FrontierV3IndexedWorkWindow<>())
@@ -185,7 +188,7 @@ final class FrontierV3ReferenceContainerCustodyExecutor {
                 // naturally loaded recovery visit.  Retain only a current, same-epoch binding;
                 // stale or unbound scopes keep the ordinary bounded drain path.
                 if (retainsUnobservedRestartFungibleHot(level, state, lease)) continue;
-                drain(runtime, lease, "unloaded");
+                drain(level, runtime, lease, "unloaded");
                 return;
             }
             rememberCurrentProcessObservation(level, lease);
@@ -392,7 +395,7 @@ final class FrontierV3ReferenceContainerCustodyExecutor {
                 // its own projection fence through the released-scope branch above.
                 return;
             }
-            drain(runtime, lease, "renew");
+            drain(level, runtime, lease, "renew");
         } else if (lease.status() == PhysicalCustodyLeaseStatus.CHECKPOINTED) {
             // A loaded, unchanged chest does not cancel an already recorded drain.
             // Finish it even when an older transaction removed its resource bindings
@@ -637,15 +640,42 @@ final class FrontierV3ReferenceContainerCustodyExecutor {
     }
 
     /** Checkpoint then release; the next re-observation retains malformed/missing actual evidence. */
-    private static void drain(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, PhysicalCustodyLease lease, String reason) {
+    private static void drain(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
+                              PhysicalCustodyLease lease, String reason) {
         if (lease.status() == PhysicalCustodyLeaseStatus.ACQUIRED) {
-            submit(runtime, "checkpoint-" + reason, lease.objectId(), lease.authorityEpoch(), new CustodyCheckpointed(lease.scopeId(),
-                    lease.authorityEpoch(), lease.expectedCanonicalRevision(), lease.expectedReplicaRevision()));
+            var result = submitResult(runtime, "checkpoint-" + reason, lease.objectId(), lease.authorityEpoch(),
+                    new CustodyCheckpointed(lease.scopeId(), lease.authorityEpoch(),
+                            lease.expectedCanonicalRevision(), lease.expectedReplicaRevision()));
+            if (reason.equals("unloaded"))
+                runtime.afterCommand(result, () -> runtime.decodedState().ifPresent(current -> {
+                    var surface = current.inventory().surfaces().get(lease.objectId());
+                    if (surface != null && surface.fixed()) CHECKPOINT_CONTINUATIONS.put(level, lease);
+                }));
         } else if (lease.status() == PhysicalCustodyLeaseStatus.CHECKPOINTED) {
             release(runtime, lease);
         } else if (lease.status() == PhysicalCustodyLeaseStatus.UNRESOLVED) {
             // Retained unresolved custody is deliberately local and cannot be fabricated closed.
         }
+    }
+
+    private static boolean continueFixedRelease(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
+                                                FrontierWorldState state) {
+        var prior = CHECKPOINT_CONTINUATIONS.remove(level);
+        if (prior == null) return false;
+        var lease = state.replicaCustody().custodyByScope().get(prior.scopeId());
+        var surface = state.inventory().surfaces().get(prior.objectId());
+        // Recheck the same epoch and scope. Reloaded or uncertain providers keep
+        // their existing owner path; a stale hint cannot grant cold use.
+        if (lease == null || lease.authorityEpoch() != prior.authorityEpoch()
+                || !lease.objectId().equals(prior.objectId()) || !lease.providerId().equals(prior.providerId())
+                || lease.status() != PhysicalCustodyLeaseStatus.CHECKPOINTED
+                || surface == null || !surface.fixed() || surface.status() != ContainerSurfaceStatus.ACTIVE
+                || naturallyTicking(level, state, surface)
+                || FrontierV3ContainerEffectFence.pending(level, state, lease.objectId())
+                || retainsUnobservedRestartFungibleHot(level, state, lease)) return false;
+        // The normal release still checks the exact retained fingerprint and bindings.
+        release(runtime, lease);
+        return true;
     }
 
     private static boolean release(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, PhysicalCustodyLease lease) {
