@@ -11,7 +11,10 @@ final class FrontierV3TerrainDeparture {
     static void observe(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, LevelChunk chunk) {
         FrontierV3ForestryObservation.unloaded(level, chunk.getPos());
         if (!FrontierV3PhysicalWorld.isPhysical(level) || runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return;
-        runtime.decodedState().ifPresent(state -> FrontierV3ActorBodyController.observeTerrainDeparture(level, state, chunk));
+        runtime.decodedState().ifPresent(state -> {
+            FrontierV3ActorBodyController.observeTerrainDeparture(level, state, chunk);
+            FrontierV3ReferenceContainerCustodyExecutor.observeChunkDeparture(level, state, chunk.getPos());
+        });
         for (var owner : FrontierV3WorksiteRegistry.OWNERS) owner.departure(level, runtime, chunk);
     }
 }

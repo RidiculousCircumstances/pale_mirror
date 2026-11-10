@@ -41,6 +41,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 
@@ -77,6 +78,7 @@ final class FrontierV3ReferenceContainerCustodyExecutor {
     private static final Map<ServerLevel, FrontierV3IndexedWorkWindow<SubjectId, PhysicalCustodyLease>> LEASE_WINDOWS = new WeakHashMap<>();
     private static final Map<ServerLevel, FrontierV3IndexedWorkWindow<SubjectId, ContainerSurface>> SURFACE_WINDOWS = new WeakHashMap<>();
     private static final Map<ServerLevel, FrontierV3ContainerServiceWindow> SERVICE_WINDOWS = new WeakHashMap<>();
+    private static final Map<ServerLevel, FrontierV3ContainerServiceWindow> DEPARTURE_WINDOWS = new WeakHashMap<>();
     /** One exact next phase from this owner's previous drain turn, never saved authority. */
     private static final Map<ServerLevel, PhysicalCustodyLease> CHECKPOINT_CONTINUATIONS = new WeakHashMap<>();
 
@@ -86,6 +88,16 @@ final class FrontierV3ReferenceContainerCustodyExecutor {
     static void requestLoadedService(ServerLevel level, SubjectId container) {
         SERVICE_WINDOWS.computeIfAbsent(level, ignored -> new FrontierV3ContainerServiceWindow())
                 .request(container, level.getGameTime());
+    }
+
+    /** Native unload locates relevant owners; it cannot observe a durable release. */
+    static void observeChunkDeparture(ServerLevel level, FrontierWorldState state, ChunkPos chunk) {
+        for (var id : FrontierV3HandoffIndex.containers(level, state.inventory().surfaces(), chunk)) {
+            var lease = referenceDrainLease(state, id);
+            if (lease != null && Objects.equals(observedCustodyEpochs(level).get(lease.scopeId()), lease.authorityEpoch()))
+                DEPARTURE_WINDOWS.computeIfAbsent(level, ignored -> new FrontierV3ContainerServiceWindow())
+                        .request(id, level.getGameTime());
+        }
     }
 
     static void tick(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
@@ -120,7 +132,7 @@ final class FrontierV3ReferenceContainerCustodyExecutor {
             reconcileBatch(level, runtime, preferred);
             return;
         }
-        if (continueFixedRelease(level, runtime, state)) return;
+        if (continueFixedRelease(level, runtime, state) || drainDepartedStore(level, runtime, state)) return;
         // An unloaded serialized chest is evidence, never a live custodian.  Drain one exact
         // scope per tick so unrelated containers keep progressing.
         for (PhysicalCustodyLease lease : LEASE_WINDOWS.computeIfAbsent(level, ignored -> new FrontierV3IndexedWorkWindow<>())
@@ -658,6 +670,27 @@ final class FrontierV3ReferenceContainerCustodyExecutor {
         }
     }
 
+    private static boolean drainDepartedStore(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
+                                               FrontierWorldState state) {
+        var departures = DEPARTURE_WINDOWS.get(level);
+        var id = departures == null ? null : departures.next(level.getGameTime());
+        if (id == null) return false;
+        var lease = referenceDrainLease(state, id);
+        var surface = state.inventory().surfaces().get(id);
+        if (lease == null || !fixedReleaseReady(level, state, lease, surface)
+                || requiresLoadedMutationConfirmation(lease, state.replicaCustody().replicas().get(id),
+                        ReferenceContainerCustody.canonicalFingerprint(state, id))) return false;
+        drain(level, runtime, lease, "unloaded");
+        return true;
+    }
+
+    private static PhysicalCustodyLease referenceDrainLease(FrontierWorldState state, SubjectId id) {
+        var lease = state.replicaCustody().custodyByScope().get(ReferenceContainerCustody.scopeId(id));
+        return lease != null && lease.providerId().equals(ReferenceContainerCustody.PROVIDER_ID)
+                && (lease.status() == PhysicalCustodyLeaseStatus.ACQUIRED
+                    || lease.status() == PhysicalCustodyLeaseStatus.CHECKPOINTED) ? lease : null;
+    }
+
     private static boolean continueFixedRelease(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
                                                 FrontierWorldState state) {
         var prior = CHECKPOINT_CONTINUATIONS.remove(level);
@@ -669,13 +702,18 @@ final class FrontierV3ReferenceContainerCustodyExecutor {
         if (lease == null || lease.authorityEpoch() != prior.authorityEpoch()
                 || !lease.objectId().equals(prior.objectId()) || !lease.providerId().equals(prior.providerId())
                 || lease.status() != PhysicalCustodyLeaseStatus.CHECKPOINTED
-                || surface == null || !surface.fixed() || surface.status() != ContainerSurfaceStatus.ACTIVE
-                || naturallyTicking(level, state, surface)
-                || FrontierV3ContainerEffectFence.pending(level, state, lease.objectId())
-                || retainsUnobservedRestartFungibleHot(level, state, lease)) return false;
+                || !fixedReleaseReady(level, state, lease, surface)) return false;
         // The normal release still checks the exact retained fingerprint and bindings.
         release(runtime, lease);
         return true;
+    }
+
+    private static boolean fixedReleaseReady(ServerLevel level, FrontierWorldState state, PhysicalCustodyLease lease,
+                                             ContainerSurface surface) {
+        return surface != null && surface.fixed() && surface.status() == ContainerSurfaceStatus.ACTIVE
+                && !naturallyTicking(level, state, surface)
+                && !FrontierV3ContainerEffectFence.pending(level, state, lease.objectId())
+                && !retainsUnobservedRestartFungibleHot(level, state, lease);
     }
 
     private static boolean release(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, PhysicalCustodyLease lease) {

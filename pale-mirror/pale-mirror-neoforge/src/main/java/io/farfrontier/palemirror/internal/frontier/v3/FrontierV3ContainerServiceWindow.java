@@ -3,7 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import java.util.LinkedHashMap;
 
-/** Bounded, disposable hints from customers already at a loaded store. */
+/** Bounded, disposable hints about an exact store, alternating with ordinary discovery. */
 final class FrontierV3ContainerServiceWindow {
     private static final int MAX_STORES = 64;
     private static final long MAX_AGE_TICKS = 40L;
