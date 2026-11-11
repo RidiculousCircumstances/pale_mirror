@@ -19,7 +19,8 @@ public final class GuardWorkProcess {
                         .map(duty -> duty.execution().actorId()).collect(java.util.stream.Collectors.toSet()));
     }
     public static boolean availableWork(FrontierWorldState state, ResidentProfile resident, long tick) {
-        return GuardEquipment.in(state, resident.settlementId()).stream().filter(duty -> alive(state, duty)).count() < GuardEquipment.target(state, resident.settlementId())
+        long living=GuardEquipment.in(state,resident.settlementId()).stream().filter(duty->alive(state,duty)).count();
+        return living<GuardEquipment.staffingLimit(state.bootstrap().ruleset()) && living<GuardEquipment.target(state,resident.settlementId())
                 && GuardEquipment.vacancies(state, resident.settlementId()).stream().anyMatch(method -> WorkEquipmentSelection.hasAvailable(state, resident.settlementId(), GuardEquipment.requirements(method),
                         WorkEquipmentClaimComposition.reserved(state)));
     }
@@ -29,8 +30,9 @@ public final class GuardWorkProcess {
         // A full roster cannot appoint anyone. Do not discover other jobs or
         // routes for workers which this review will never examine.
         var appointedActors=GuardEquipment.in(initial,action.subject()).stream().map(duty->duty.execution().actorId()).collect(java.util.stream.Collectors.toSet());
+        long living=GuardEquipment.in(initial,action.subject()).stream().filter(duty->alive(initial,duty)).count();
         if(appointedActors.containsAll(SettlementWorkPolicy.permissions(initial,action.subject()).workers(ResidentWorkKind.GUARD))
-                || GuardEquipment.in(initial,action.subject()).stream().filter(duty->alive(initial,duty)).count()>=GuardEquipment.target(initial,action.subject())) {
+                || living>=GuardEquipment.staffingLimit(initial.bootstrap().ruleset()) || living>=GuardEquipment.target(initial,action.subject())) {
             events.add(nextReview(initial,action,tick));return List.copyOf(events);
         }
         var provider = new ResidentWorkProvider<GuardDuty>() {

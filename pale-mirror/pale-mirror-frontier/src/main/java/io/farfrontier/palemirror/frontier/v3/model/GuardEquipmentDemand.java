@@ -9,7 +9,7 @@ final class GuardEquipmentDemand implements EquipmentDemandPort {
     public Key key() { return Key.GUARD; }
     private final ImmutableKeyedInputView<SubjectId, List<EquipmentDemand>> views = new ImmutableKeyedInputView<>(256);
     public List<EquipmentDemand> read(FrontierWorldState state, SubjectId home) {
-        int target = SettlementWorkPolicy.permissions(state, home).workers(ResidentWorkKind.GUARD).size();
+        int target = Math.min(GuardEquipment.target(state,home),SettlementWorkPolicy.permissions(state, home).workers(ResidentWorkKind.GUARD).size());
         if (target == 0) return List.of();
         int ranged = GuardEquipment.rangedTarget(state, home, target);
         return views.get(state.bootstrap(), home, List.of(state.bootstrap().ruleset().labour(), target, ranged), () -> {

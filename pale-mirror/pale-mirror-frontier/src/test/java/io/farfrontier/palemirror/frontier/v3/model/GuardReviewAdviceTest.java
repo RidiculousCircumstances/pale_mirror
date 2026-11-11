@@ -117,6 +117,28 @@ class GuardReviewAdviceTest {
                 FrontierActorDeathConsequences.INSTANCE,21004);
         assertTrue(completed.revalidate(dead,new SimInstant(21005)).isEmpty(),"a living coverage count changes before its duty is retired");
     }
+    @Test void aLargerPermissionPoolCannotExceedFundedAppointmentsOrCreateExtraEquipmentDemand() throws Exception {
+        var state=Base.STATE;var home=state.bootstrap().settlements().getFirst().id();
+        var spare=state.humanPopulation().residentsIn(home).stream().filter(resident->resident.capability(HumanCapability.SECURITY)>0)
+                .filter(resident->HumanAssignmentProjection.compile(Base.STATE).idle(resident.id())).findFirst().orElseThrow();
+        var permissions=SettlementWorkPolicy.permissions(state,home);var priorities=new EnumMap<ResidentWorkKind,Map<SubjectId,Integer>>(ResidentWorkKind.class);
+        priorities.putAll(permissions.priorities());var approved=new HashMap<>(permissions.priorities().get(ResidentWorkKind.GUARD));approved.put(spare.id(),3);
+        priorities.put(ResidentWorkKind.GUARD,approved);
+        state=state.withStrategicPlans(state.strategicPlans().withWorkPermissions(home,new ResidentWorkPermissions(priorities,permissions.minimumLocalStaff())));
+        int cap=state.bootstrap().ruleset().labour().entries().get(ResidentWorkKind.GUARD).targetWorkers();
+        assertEquals(cap,GuardEquipment.in(state,home).size());assertTrue(approved.size()>cap);
+        assertTrue(io.farfrontier.palemirror.frontier.v3.model.security.SecurityCoverage.required(state,home)>cap,"territorial demand and the funded slots differ in this real fixture");
+        assertEquals(cap,GuardEquipment.target(state,home));assertTrue(GuardEquipment.vacancies(state,home).isEmpty());
+        assertFalse(GuardWorkProcess.availableWork(state,spare,5000));
+        assertEquals(cap,new GuardEquipmentDemand().read(state,home).stream().mapToInt(demand->demand.concurrentUnits()).sum());
+        var action=GuardContinuation.review(home,5000);var completed=advice(state,action,5000).prepare();
+        try(var forbidden=PedestrianRoutePlanning.bind((g,a,b)->{throw new AssertionError("a full funded roster searched for a seventh appointment");})) {
+            var preparation=completed.revalidate(state,new SimInstant(5001)).orElseThrow();assertInstanceOf(ScheduledPreparation.Ready.class,preparation);
+            var events=preparation.prepare().get();assertEquals(GuardWorkProcess.review(state,action,5001),events);
+            assertTrue(events.stream().noneMatch(event->event.payload() instanceof GuardDutyEvent.Appointed));
+            assertEquals(state,new ModelEventDriver().apply(state,events,5001));
+        }
+    }
     @Test void recoveryRebuildsTheFullRosterCapabilityAndKernelNeverEntersTheExactWorker() {
         var codec=new FrontierWorldStateCodec();var state=codec.decode(codec.encode(Base.STATE));var home=state.bootstrap().settlements().getFirst().id();
         var action=GuardContinuation.review(home,21000);var base=FrontierWorldRuntimeDefinition.configuration(state.bootstrap());var actual=base.scheduledPlanner();

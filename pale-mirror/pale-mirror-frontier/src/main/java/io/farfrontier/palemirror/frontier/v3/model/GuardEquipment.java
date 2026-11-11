@@ -47,7 +47,17 @@ public final class GuardEquipment {
                 && requirements(duty.method()).serviceable(state.bootstrap().ruleset().tools(), item);
     }
     public static int target(FrontierWorldState state, SubjectId home) {
-        return io.farfrontier.palemirror.frontier.v3.model.security.SecurityCoverage.required(state, home);
+        return target(state.bootstrap().ruleset(),io.farfrontier.palemirror.frontier.v3.model.security.SecurityCoverage.required(state,home));
+    }
+    /** Territorial demand may exceed funded simultaneous appointments. Permission
+     * pools can also retain workers busy in another family; neither raises this cap. */
+    public static int target(FrontierRuleset rules,int coverageDemand) {
+        if(coverageDemand<0)throw new IllegalArgumentException("negative guard coverage demand");
+        return Math.min(staffingLimit(rules),coverageDemand);
+    }
+    public static int staffingLimit(FrontierRuleset rules) {
+        var entry=rules.labour().entries().get(ResidentWorkKind.GUARD);
+        return entry==null?0:entry.targetWorkers();
     }
     private static final ImmutableGroupView<SubjectId,GuardDuty,SubjectId> DUTIES = new ImmutableGroupView<>();
     private static final ImmutableKeyedInputView<SubjectId,List<GuardDuty>> ORDERED_DUTIES = new ImmutableKeyedInputView<>(SimulationCapacity.MAX_SETTLEMENTS);

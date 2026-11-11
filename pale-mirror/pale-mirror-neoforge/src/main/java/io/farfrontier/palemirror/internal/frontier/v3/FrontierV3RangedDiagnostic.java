@@ -29,6 +29,7 @@ final class FrontierV3RangedDiagnostic {
         var guards=GuardEquipment.in(state,home);
         return base("settlement_security",id,checkpoint)+",\"status\":\"ok\",\"guardsAssigned\":"+guards.size()
                 +",\"guardTarget\":"+GuardEquipment.target(state,home)
+                +",\"coverageDemand\":"+io.farfrontier.palemirror.frontier.v3.model.security.SecurityCoverage.required(state,home)
                 +",\"guardsApproved\":"+SettlementWorkPolicy.permissions(state,home).workers(ResidentWorkKind.GUARD).size()
                 +",\"guardsReady\":"+guards.stream().filter(g->io.farfrontier.palemirror.frontier.v3.model.security.SecurityDispatch.eligible(state,g)).count()+settlement(state,home)
                 +",\"security\":{\"contactCount\":"+state.security().contactsIn(home).size()

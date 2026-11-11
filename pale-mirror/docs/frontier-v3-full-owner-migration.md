@@ -47,7 +47,7 @@ table, payload shape or collection membership.
 | `io.farfrontier.palemirror.frontier.v3.model.security.SecurityReview.KIND` | Conditional current-clock allocation; complete local knowledge and defender inputs |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW` | Open |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.PROGRESS` | Open |
-| `GuardContinuation.REVIEW` | Partial advice: satisfied coverage or an already appointed approved roster prepares only current guard wakes and the next review with local policy/coverage/appointment proofs; actual staffing and common higher-opportunity choice remain exact |
+| `GuardContinuation.REVIEW` | Partial advice: the funded appointment limit, satisfied coverage or an already appointed approved roster prepares only current guard wakes and the next review with local policy/coverage/appointment proofs; actual staffing and common higher-opportunity choice remain exact |
 | `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup and supplied ranged patrol/position choices use local current-clock choices and retained CPU/route cursors; equipment replacement source/receiver choices use shared CPU cursors and addressed route waits; stationary equipment issue/return/clearance and terminal death/withdrawn-unarmed-duty cleanup use local current-clock choices; equipment staffing-release interruption and common maneuver lifecycle use current checkpoints; retained ammunition approach, native-receipt wait, COLD load and cancellation use local supply/custody proofs; pending ranged effects use a local addressed wait and ammunition-source discovery uses shared CPU/route cursors, with actual no-stock patrol fallback; initial staffing remains exact |
 | `CultivationProcessModule.REVIEW` | Partial advice; exact fallback remains |
 | `ProductionStationProcessModule.REVIEW` | Conditional station admission/clock publication; exact operation and receipt/fuel/input waits |
@@ -239,6 +239,17 @@ another account of the same lot does not change a local source's quantity.
 An ON_DUTY guard's missing weapon and withdrawn staffing now enter the same
 source/return selection capability as the other equipment phases. These ports
 leave initial staffing and common higher-opportunity selection open.
+
+Guard coverage demand, the permission pool and simultaneous appointment capacity
+are distinct. The r41 native fixture exposed territorial demand14–15 and seven
+permitted candidates with a configured hard limit of six living guards. Permission
+rows can retain a resident busy in another family. `GuardEquipment.target` now
+bounds raw coverage demand by that configured limit; vacancies, ranged composition,
+admission and equipment quantities use this same appointment target. A larger
+permission pool cannot create a seventh appointment or its equipment demand.
+The full-limit review proof needs the exact local roster and living predicates,
+without surveying protection sites or other work. Raw territorial demand remains
+available separately to the coverage/security owner and diagnostics.
 
 ## Admission and calculation waits
 

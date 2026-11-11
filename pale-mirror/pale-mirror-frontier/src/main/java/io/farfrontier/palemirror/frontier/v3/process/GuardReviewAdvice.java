@@ -11,17 +11,20 @@ import java.util.*;
  * still use the explicit exact path until common preference selection is ported. */
 final class GuardReviewAdvice {
     private record Appointment(SubjectId duty,ActorExecutionId execution) { }
-    private record Coverage(List<ProtectedTarget> obligations,Map<SubjectId,ActorLifeStatus> lives) {
+    private record Coverage(boolean fundedLimitReached,List<ProtectedTarget> obligations,Map<SubjectId,ActorLifeStatus> lives) {
         static Coverage capture(FrontierWorldState state,SubjectId home,List<Appointment> appointments) {
             var lives=new HashMap<SubjectId,ActorLifeStatus>();
             for(var appointment:appointments)lives.put(appointment.execution().actorId(),state.actorLocations().get(appointment.execution().actorId()).condition().status());
-            return new Coverage(ProtectionObligations.read(state,home),Map.copyOf(lives));
+            boolean limit=lives.values().stream().filter(value->value==ActorLifeStatus.ALIVE).count()
+                    >=GuardEquipment.staffingLimit(state.bootstrap().ruleset());
+            return new Coverage(limit,limit?List.of():ProtectionObligations.read(state,home),Map.copyOf(lives));
         }
         boolean full(FrontierWorldState state,SubjectId home) {
+            if(fundedLimitReached)return true;
             int required=SecurityCoverage.required(state.bootstrap().ruleset().security(),state.bootstrap().ruleset().resourceHarvestColdTravelTicksPerEdge(),
                     state.bootstrap().ruleset().labour().entries().containsKey(ResidentWorkKind.GUARD),
                     new SurfaceAnchor(FrontierWorldStateSupport.settlement(state.bootstrap(),home).anchor()),obligations.stream().map(ProtectedTarget::observationAnchor).toList());
-            return lives.values().stream().filter(value->value==ActorLifeStatus.ALIVE).count()>=required;
+            return lives.values().stream().filter(value->value==ActorLifeStatus.ALIVE).count()>=GuardEquipment.target(state.bootstrap().ruleset(),required);
         }
     }
     private record Inputs(List<Appointment> appointments,Set<SubjectId> approved,Optional<Coverage> coverage) {
