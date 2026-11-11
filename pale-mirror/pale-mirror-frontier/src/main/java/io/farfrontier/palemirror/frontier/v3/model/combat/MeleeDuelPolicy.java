@@ -91,8 +91,10 @@ public final class MeleeDuelPolicy {
         }
         var lateral=lateral(combat,order,facts,tick,rules,harm,allowed);
         if(lateral.isPresent())return Choice.maneuver(lateral.orElseThrow());
-        // Footwork can use weapon recovery; another weapon attack cannot.
-        if(combat.recovering(order.owner(),tick))return Choice.of(Action.WAIT);
+        // A resolved strike's weapon cooldown does not immobilize its owner.
+        // Keep ordinary pursuit available; another attack and burst still wait.
+        // The pending-effect and busy-maneuver gates above remain authoritative.
+        if(combat.recovering(order.owner(),tick))return Choice.of(contact?Action.WAIT:Action.APPROACH);
         return styled(combat,order,facts,tick,rules,harm,allowed,attackReady,contact);
     }
     private record Weighted(Choice choice,int weight) { }

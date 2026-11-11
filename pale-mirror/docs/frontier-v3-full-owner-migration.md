@@ -434,3 +434,12 @@ movement and rechecks source permission/native/combat prefixes; unrelated body
 observations alone do not retire this bookkeeping. A restored source rejects
 old withdrawal. Staffing-release interruption still needs its separate real
 checkpoint protocol and is not admitted through this capability.
+
+The live moving-player pursuit check on the equipment increment exposed a
+separate combat-policy stop: after an OVERHEAD miss resolved, the guard kept
+waiting through weapon recovery even with the player 6–8 blocks away. The duel
+policy now permits ordinary APPROACH during that recovery, and position holding
+requires current physical contact instead of the weapon cooldown alone.
+Unsettled native strikes and busy maneuvers still gate new actions; the retained
+next-attack clock continues to reject another strike. This repairs a policy
+coupling, not a claim of completed owner migration or measured CPU improvement.

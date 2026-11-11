@@ -95,6 +95,29 @@ class GuardProgressAdviceTest {
                 FrontierWorldStateUpdate.begin().actorMovements(Map.of(actor,staleMove))),
                 "the complete declaration is already rejected at its first state boundary");
     }
+    @Test void postStrikeRecoveryCannotHoldAnOutdatedContactOrPreventTheNextIntercept(){
+        var f=fixture(false);var state=f.state();var duty=f.duty();
+        var order=CombatComposition.CAPABILITIES.current(state,duty.execution(),21003).orElseThrow();
+        var body=new ActorActuationId(ActorBodyAuthority.current(state,duty.execution().actorId()),duty.execution());
+        var armament=state.combat().armaments().get(duty.id());var rules=state.bootstrap().ruleset().melee();
+        var strike=new MeleeStrike(duty.id(),duty.revision(),body,f.target(),duty.weapon(),state.inventory().items().get(duty.weapon()).condition(),
+                armament.profile(),MeleeAttack.OVERHEAD,1,20981,20980,order.profile(),List.of());
+        var combat=state.combat().prepared(strike).completed(strike,21002,rules,MeleeOutcome.MISS)
+                .stance(new MeleeStance(body,f.target(),true,true,21003,Optional.empty(),CombatThreatObservation.none()));
+        state=state.withChanges(FrontierWorldStateUpdate.begin().combat(combat));
+        assertTrue(combat.recovering(duty.id(),21003));assertTrue(MeleePositions.holding(state,order,21003));
+        var released=combat.stance(new MeleeStance(body,f.target(),false,false,21003,Optional.empty(),CombatThreatObservation.none()));
+        state=state.withChanges(FrontierWorldStateUpdate.begin().combat(released));
+        assertFalse(MeleePositions.holding(state,order,21003),"a fresh loss of contact must release pursuit during weapon recovery");
+        var changed=new Fixture(state,duty,f.action(),f.target());
+        var events=advice(changed).prepare().revalidate(state,new SimInstant(21004)).orElseThrow().prepare().get();
+        assertEquals(Optional.of(f.target()),selected(events).mission().response(),"the real guard continuation must select its next intercept");
+        var following=new ModelEventDriver().apply(state,events,21004);
+        assertEquals(released.nextAttack(),following.combat().nextAttack());
+        assertEquals(state.actorLocations(),following.actorLocations(),"planning cannot move the body or grant arrival");
+        var expired=state.withChanges(FrontierWorldStateUpdate.begin().combat(combat));
+        assertFalse(MeleePositions.holding(expired,order,21003+3L*rules.sensingInterval()+1),"recovery cannot renew an expired observation");
+    }
     @Test void outsideReachRequiresAnOwnedInterceptWhileRealContactNeverRequiresANewRoute(){
         var f=fixture(false);var state=f.state();
         var order=CombatComposition.CAPABILITIES.current(state,f.duty().execution(),21003).orElseThrow();

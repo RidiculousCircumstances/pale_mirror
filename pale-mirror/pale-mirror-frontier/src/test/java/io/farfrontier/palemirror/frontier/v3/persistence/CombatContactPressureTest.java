@@ -31,6 +31,25 @@ class CombatContactPressureTest {
         assertThrows(IllegalArgumentException.class,()->CombatMotion.between(0,0,1,1,0));
         assertThrows(IllegalArgumentException.class,()->new CombatMotion(Double.NaN,0));
     }
+    @Test void resolvedMissAllowsPursuitDuringRecoveryWithoutAdvancingTheNextStrike()throws IOException{
+        var order=order(1);var body=new ActorActuationId(new ActorBodyId(order.execution().actorId(),1),order.execution());
+        var strike=new MeleeStrike(order.owner(),1,body,order.target(),order.weapon(),new ItemCondition(250,0),SWORD,
+                MeleeAttack.OVERHEAD,1,101,100,order.profile(),List.of());
+        var pending=CombatState.empty().prepared(strike);
+        var distant=new MeleeManeuvers.Facts(8,0);var contact=new MeleeManeuvers.Facts(2,0);
+        assertEquals(MeleeDuelPolicy.Action.WAIT,MeleeDuelPolicy.choose(pending,order,distant,120,RULES,OptionalLong.empty(),Set.of(),false).action(),
+                "an unresolved native attempt cannot be bypassed by pursuit");
+        var completed=pending.completed(strike,120,RULES,MeleeOutcome.MISS);
+        var bytes=new ByteArrayOutputStream();CombatStateCodec.write(new DataOutputStream(bytes),completed);
+        var recovered=CombatStateCodec.read(new DataInputStream(new ByteArrayInputStream(bytes.toByteArray())));
+        long next=recovered.nextAttack().get(order.owner());assertTrue(next>121);
+        assertEquals(MeleeDuelPolicy.Action.APPROACH,MeleeDuelPolicy.choose(recovered,order,distant,121,RULES,OptionalLong.empty(),Set.of(),false).action());
+        assertEquals(MeleeDuelPolicy.Action.WAIT,MeleeDuelPolicy.choose(recovered,order,contact,121,RULES,OptionalLong.empty(),Set.of(),true).action());
+        assertEquals(MeleeTactics.Decision.APPROACH,MeleeTactics.decide(order,new MeleeTactics.Facts(121,true,true,false,false,next,true)));
+        assertEquals(MeleeTactics.Decision.WAIT,MeleeTactics.decide(order,new MeleeTactics.Facts(121,true,true,true,false,next,true)));
+        assertEquals(MeleeDuelPolicy.Action.ATTACK,MeleeDuelPolicy.choose(recovered,order,contact,next,RULES,OptionalLong.empty(),Set.of(),true).action());
+        assertEquals(next,recovered.nextAttack().get(order.owner()),"movement cannot reset the committed weapon cadence");
+    }
     @Test void combatApproachIsBriskFlankIsFasterAndQuickRetainsBoundedContactGait(){
         var first=order(1);var second=order(2);var combat=CombatState.empty().enlisted(first,100,RULES).enlisted(second,100,RULES);
         var key=CombatEngagement.Key.of(first);
