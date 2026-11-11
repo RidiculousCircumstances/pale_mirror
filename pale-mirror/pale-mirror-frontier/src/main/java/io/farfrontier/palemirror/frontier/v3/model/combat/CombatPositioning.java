@@ -19,13 +19,22 @@ public final class CombatPositioning {
         if(!result.keySet().equals(EnumSet.allOf(CombatMethod.class)))throw new IllegalArgumentException("missing tactical method");return Map.copyOf(result);
     }
     public static Strategy require(CombatOrder order){return Objects.requireNonNull(ENTRIES.get(order.method()),"undeclared combat method");}
-    public static boolean holding(FrontierWorldState s,CombatOrder o,long t){return require(o).holding(s,o,t);}
+    public static boolean holding(FrontierWorldState s,CombatOrder o,long t){
+        return require(o).holding(s,o,t) && permitsClaim(s,o,o.actorPosition(),t)
+                && o.station().map(p->permitsClaim(s,o,p,t)).orElse(true);
+    }
     public static boolean legal(FrontierWorldState s,CombatOrder o,SurfaceAnchor p,long t){return require(o).legal(s,o,p,t);}
     public static boolean available(FrontierWorldState s,CombatOrder o,SurfaceAnchor p,long t){return MeleePositions.available(s,o,p,t);}
-    public static boolean needsReplacement(FrontierWorldState s,CombatOrder o,long t){return require(o).needsReplacement(s,o,t);}
+    public static boolean needsReplacement(FrontierWorldState s,CombatOrder o,long t){
+        return o.station().filter(p->permitsClaim(s,o,p,t)).isEmpty() || require(o).needsReplacement(s,o,t);
+    }
+    /** Retaining a goal renews the same spatial permission as admitting it. */
+    public static boolean permitsClaim(FrontierWorldState s,CombatOrder o,SurfaceAnchor p,long t){
+        return legal(s,o,p,t) && available(s,o,p,t)
+                && ServiceAccessCoordinator.transientDestinations(s,o.execution().actorId()).test(p);
+    }
     public static void requireClaim(FrontierWorldState s,CombatOrder o,SurfaceAnchor p,long t){
-        if(!legal(s,o,p,t)||!available(s,o,p,t)
-                ||!ServiceAccessCoordinator.transientDestinations(s,o.execution().actorId()).test(p))throw new IllegalArgumentException("foreign tactical reach or competing spatial claim");
+        if(!permitsClaim(s,o,p,t))throw new IllegalArgumentException("foreign tactical reach or competing spatial claim");
     }
     public static CombatPositionChoice plan(FrontierWorldState s,CombatOrder o,KnownPedestrianRouteKnowledge k,List<CombatOrder> peers,long t,Set<SurfaceAnchor> failed){return require(o).plan(s,o,k,peers,t,failed);}
     public static CombatState enlisted(CombatState s,CombatOrder o,long t,MeleeRules rules){return require(o).enlisted(s,o,t,rules);}

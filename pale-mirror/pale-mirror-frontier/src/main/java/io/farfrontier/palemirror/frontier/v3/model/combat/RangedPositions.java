@@ -27,7 +27,7 @@ final class RangedPositions implements CombatPositioning.Strategy {
     public CombatPositionChoice plan(FrontierWorldState s,CombatOrder o,KnownPedestrianRouteKnowledge k,List<CombatOrder> peers,long t,Set<SurfaceAnchor> failed){
         var r=s.bootstrap().ruleset().ranged();var candidates=new LinkedHashSet<SurfaceAnchor>();
         var access=ServiceAccessCoordinator.transientDestinations(s,o.execution().actorId());
-        if(holding(s,o,t))return new CombatPositionChoice(Optional.of(o.actorPosition()),MeleePosition.Reason.RESERVED);
+        if(CombatPositioning.holding(s,o,t))return new CombatPositionChoice(Optional.of(o.actorPosition()),MeleePosition.Reason.RESERVED);
         // Three rings and sixteen bearings bound work independently of world size.
         double heading=Math.atan2(o.actorPosition().z()-o.targetPosition().z(),o.actorPosition().x()-o.targetPosition().x());
         boolean unknown=false;var relocation=RangedTactics.followup(s.combat().ranged(),o,t).filter(v->RangedTactics.relocate(s.combat().ranged(),o,t));

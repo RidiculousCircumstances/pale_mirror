@@ -307,6 +307,10 @@ permission to chase back to the initially chosen arena. Use the exact-subject
 review to reject a crowded/obstructed local fixture; a failed fixture is not itself
 a diagnosis of navigation starvation.
 The setup runner automatically reviews the exact-subject capture before PASS.
+It checks the server's sixteen-file combat retention limit before launching the
+client. Archive completed captures with their identities and checksums before
+retrying a full directory; a new world does not clear this shared diagnostic
+directory. The runner never deletes prior evidence to make room.
 The disposable player declares full native knockback resistance during setup so
 residual combat motion cannot strand the terminal visit acknowledgement outside its point.
 Actual native damage, ordinary movement keys and both guard approach requirements remain mandatory.

@@ -145,6 +145,44 @@ class RangedGuardTest {
         assertTrue(RangedMechanics.inaccuracy(veteran,rules)<RangedMechanics.inaccuracy(novice,rules));
     }
     private record Aimed(FrontierWorldState state,GuardDuty duty,RangedShot shot){}
+    @Test void aNewServiceClaimInterruptsTheRetainedFiringApproachBeforeItsPositionIsRenewed(){
+        var r=guard();var s=r.state();var duty=r.duty();var actor=duty.execution().actorId();long tick=10002;
+        var home=FrontierWorldStateSupport.settlement(s.bootstrap(),duty.home());
+        var origin=DeclaredRouteFixtures.openStreet(s,home);s=s.withActorBody(actor,origin.standingBody());
+        s=ActorBodyAuthority.demand(s,actor);var incarnation=ActorBodyAuthority.current(s,actor);s=ActorBodyAuthority.running(s,incarnation);
+        var body=new ActorActuationId(incarnation,duty.execution());
+        var target=new CombatTarget(CombatTarget.Kind.PLAYER,new UUID(42,23),"pale_mirror:frontier_graybox");
+        s=SecurityTransitions.apply(s,duty.home(),new SecurityEvent.Incident(duty.home(),incarnation,target,origin.support(),Optional.empty(),1),tick-2);
+        s=SecurityTransitions.apply(s,duty.home(),new SecurityEvent.Seen(body,
+                new SecurityState.Contact(duty.home(),target,origin.offset(10,0,0).support(),tick-1,1),origin.support()),tick-1);
+        s=new SecurityResponsesAllocated(duty.home(),SecurityAllocation.prepare(SecurityAllocation.inputs(s,duty.home(),tick-1),tick-1),tick-1).apply(s,duty.home(),tick-1);
+        var initialOrder=CombatComposition.CAPABILITIES.current(s,duty.execution(),tick).orElseThrow();var before=s;
+        var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(s,duty.home(),List.of()).forActor(s,actor);
+        var station=io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianInteractionStations.within(knowledge.geometry(),origin,3,Set.of()).stream()
+                .filter(point->!point.equals(origin) && CombatPositioning.permitsClaim(before,initialOrder,point,tick)).findFirst().orElseThrow();
+        var protectedTarget=ProtectionObligations.read(s,duty.home()).getFirst();
+        var post=new GuardMission(protectedTarget.kind(),protectedTarget.id(),protectedTarget.observationAnchor(),0,0,GuardMission.Stage.PATROL);
+        duty=duty.withMission(post.responding(station,target));
+        s=s.withChanges(FrontierWorldStateUpdate.begin().strategicPlans(s.strategicPlans().withGuard(duty)));
+        var order=CombatComposition.CAPABILITIES.current(s,duty.execution(),tick).orElseThrow();
+        s=s.withChanges(FrontierWorldStateUpdate.begin().combat(s.combat().positioned(order,Optional.of(station),MeleePosition.Reason.RESERVED,tick,s.bootstrap().ruleset().melee())));
+        var movement=new io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovement(duty.missionOrder(),tick,
+                new io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementContext.GuardMissionLeg(duty.id(),duty.revision()),duty.execution());
+        s=s.withChanges(FrontierWorldStateUpdate.begin().actorMovements(Map.of(actor,movement)));
+        assertFalse(GuardResponse.redirect(s,duty,tick));
+        var other=s.actorLocations().keySet().stream().filter(id->!id.equals(actor)).findFirst().orElseThrow();
+        var blocked=s.withActorBody(other,station.standingBody());
+        assertTrue(CombatPositioning.legal(blocked,order,station,tick));
+        assertTrue(CombatPositioning.available(blocked,order,station,tick),"the competing claim belongs to the shared service owner, not combat");
+        assertFalse(ServiceAccessCoordinator.transientDestinations(blocked,actor).test(station));
+        assertTrue(CombatPositioning.needsReplacement(blocked,order,tick));assertTrue(GuardResponse.redirect(blocked,duty,tick));
+        assertThrows(IllegalArgumentException.class,()->CombatPositioning.requireClaim(blocked,order,station,tick),"publication keeps its strict claim fence");
+        var events=GuardWorkProcess.progress(blocked,GuardContinuation.progress(duty.id(),tick),tick);
+        assertTrue(events.stream().anyMatch(event->event.payload() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementInterrupted));
+        assertFalse(events.stream().anyMatch(event->event.payload() instanceof CombatEvent.PositionPlanned p && p.station().equals(Optional.of(station))));
+        var after=new ModelEventDriver().apply(blocked,events,tick);
+        assertFalse(after.actorMovements().containsKey(actor));assertEquals(blocked.actorLocations(),after.actorLocations(),"interruption cannot invent arrival at the rejected firing station");
+    }
     private static Aimed aimed(){
         var r=guard();var s=r.state();var duty=r.duty();var actor=duty.execution().actorId();
         s=ActorBodyAuthority.demand(s,actor);var body=ActorBodyAuthority.current(s,actor);s=ActorBodyAuthority.running(s,body);

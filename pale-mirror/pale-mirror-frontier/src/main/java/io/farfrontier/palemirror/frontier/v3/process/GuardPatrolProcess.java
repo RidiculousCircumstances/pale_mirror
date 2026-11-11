@@ -256,6 +256,9 @@ final class GuardPatrolProcess {
         return List.of(new ProposedEvent(duty.id(),choice.event(order)),scheduled(action,duty,Math.addExact(tick,interval)));
     }
     static List<ProposedEvent> retainPosition(FrontierWorldState state,ScheduledAction action,GuardDuty duty,CombatOrder order,long tick){
+        if(order.station().filter(station->!CombatPositioning.permitsClaim(state,order,station,tick)).isPresent())
+            return selectedFailure(action,duty,order,new CombatPositionChoice(Optional.empty(),MeleePosition.Reason.SPACE_OCCUPIED),tick,
+                    state.bootstrap().ruleset().melee().sensingInterval());
         var prior=state.combat().positions().get(order.owner());var rules=state.bootstrap().ruleset().melee();
         if(prior==null || !prior.matches(order) || tick-prior.atTick()>=rules.positionLeaseTicks()/2)
             return List.of(new ProposedEvent(duty.id(),new CombatEvent.PositionPlanned(order.execution(),order.target(),order.targetPosition(),order.station(),MeleePosition.Reason.RESERVED)),

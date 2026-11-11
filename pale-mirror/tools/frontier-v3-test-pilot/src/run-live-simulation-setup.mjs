@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, readFile, writeFile, stat, rm } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile, stat, rm } from 'node:fs/promises';
 import { dirname, join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadScenario, scenarioDeadlineMs } from './scenario.mjs';
@@ -124,6 +124,15 @@ export async function main(argv = process.argv.slice(2)) {
   let controller, controllerResult;
   const controllerAbort = new AbortController();
   try {
+    if (scenario.combatProgress) {
+      const directory = join(target.runtime, 'debug/pale-mirror/combat');
+      const entries = await readdir(directory).catch(error => {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+      });
+      if (entries.filter(name => /^combat-[0-9a-f-]{36}\.jsonl$/.test(name)).length >= 16)
+        throw new Error(`Combat trace retention is full; archive completed captures from ${directory} before launching a combat scenario`);
+    }
     receipt.before = await diagnostic(target.runtime, 'status');
     await serverCommand(propertiesFile, 'op ' + username);
     const ops = JSON.parse(await readFile(opsPath, 'utf8'));

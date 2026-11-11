@@ -497,3 +497,12 @@ admission uses the same actor lens. Anonymous profile geometry remains available
 for explicitly projected future port-to-port legs; it cannot replace an actual
 worker declaration. This common boundary is connected, while initial guard
 staffing and its higher-priority executable-opportunity proofs remain open.
+
+Retaining a tactical position now checks the same reach, combat-space and
+shared-service permission as its first admission. A later body, destination or
+service-exit claim retires a guard's firing approach through its movement-owner
+checkpoint; renewing the old position cannot bypass that claim. Holding and
+replacement use the common predicate for both combat methods. The reducer keeps
+its strict claim check, and a refused renewal publishes no positive station.
+This closes an observed legacy ranged renewal failure; ranged preparation and
+initial staffing remain migration work.
