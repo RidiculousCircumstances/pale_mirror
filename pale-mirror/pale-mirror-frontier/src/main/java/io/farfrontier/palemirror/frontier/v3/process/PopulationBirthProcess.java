@@ -85,25 +85,42 @@ public final class PopulationBirthProcess {
         return planReview(state, action, action.dueAt().ticks());
     }
     public static List<ProposedEvent> planReview(FrontierWorldState state, ScheduledAction action, long atTick) {
+        return reviewEvents(state.bootstrap(), action, prepareReview(state, action, atTick), atTick);
+    }
+
+    record BirthSelection(Household household, ColdResourceConsumption food, BlockPosition position) { }
+    record ReviewDecision(SubjectId home, int ordinal, Optional<BirthSelection> selection) { }
+
+    /** Selection and slot compilation belong to the home actor. No resources are
+     * consumed here, and the output's birth clock is established at publication. */
+    static ReviewDecision prepareReview(FrontierWorldState state, ScheduledAction action, long atTick) {
         Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), action.subject());
-        List<ProposedEvent> events = new java.util.ArrayList<>();
-        events.add(schedule(review(settlement.id(), nextOrdinal(action), atTick + state.bootstrap().ruleset().cadence().populationBirthReviewInterval())));
-        if (hasActiveJob(state, settlement.id()) || !hasHousing(state, settlement.id())) return List.copyOf(events);
-        // Growth is discretionary; the common food policy protects existing residents first.
-        if (!SettlementFoodPolicy.allowsPopulationGrowth(state, settlement.id(), atTick)) return List.copyOf(events);
-        Optional<ColdResourceConsumption> food = food(state, settlement);
-        if (food.isEmpty()) return List.copyOf(events);
-        Household household = household(state, settlement.id());
-        if (household == null) return List.copyOf(events);
         int ordinal = nextOrdinal(action);
+        var empty = new ReviewDecision(settlement.id(), ordinal, Optional.empty());
+        if (hasActiveJob(state, settlement.id()) || !hasHousing(state, settlement.id())
+                || !SettlementFoodPolicy.allowsPopulationGrowth(state, settlement.id(), atTick)) return empty;
+        var food = food(state, settlement); if (food.isEmpty()) return empty;
+        var household = household(state, settlement.id()); if (household == null) return empty;
         int placementOrdinal = Math.toIntExact(state.humanPopulation().residents().values().stream()
                 .filter(resident -> resident.settlementId().equals(settlement.id())).count());
-        ResidentBirthJob job = job(state.bootstrap().bounds(), state.bootstrap().terrain(), settlement,
-                Math.toIntExact(SettlementFacilityCapability.housingCapacity(state, settlement.id())), household, food.orElseThrow(), ordinal, placementOrdinal,
-                atTick + state.bootstrap().ruleset().cadence().populationBirthCompletionDelay(),
-                state.bootstrap().ruleset().residentLife(), state.bootstrap().seed());
-        events.add(new ProposedEvent(settlement.id(), new ResidentBirthStarted(job)));
-        events.add(schedule(complete(job, atTick + state.bootstrap().ruleset().cadence().populationBirthCompletionDelay())));
+        var position = FrontierSettlementActorSlots.residentSlot(state.bootstrap().bounds(), state.bootstrap().terrain(), settlement,
+                SettlementFacilityCapability.housingCapacity(state, settlement.id()), placementOrdinal);
+        return new ReviewDecision(settlement.id(), ordinal, Optional.of(new BirthSelection(household, food.orElseThrow(), position)));
+    }
+
+    static List<ProposedEvent> reviewEvents(FrontierBootstrap bootstrap, ScheduledAction action, ReviewDecision decision, long atTick) {
+        if (!decision.home().equals(action.subject()) || decision.ordinal() != nextOrdinal(action))
+            throw new IllegalArgumentException("birth decision has a foreign home or review ordinal");
+        var events = new java.util.ArrayList<ProposedEvent>();
+        events.add(schedule(review(decision.home(), decision.ordinal(), Math.addExact(atTick, bootstrap.ruleset().cadence().populationBirthReviewInterval()))));
+        decision.selection().ifPresent(selected -> {
+            var settlement = FrontierWorldStateSupport.settlement(bootstrap, decision.home());
+            long birthTick = Math.addExact(atTick, bootstrap.ruleset().cadence().populationBirthCompletionDelay());
+            var job = job(settlement, selected.household(), selected.food(), decision.ordinal(), selected.position(), birthTick,
+                    bootstrap.ruleset().residentLife(), bootstrap.seed());
+            events.add(new ProposedEvent(settlement.id(), new ResidentBirthStarted(job)));
+            events.add(schedule(complete(job, birthTick)));
+        });
         return List.copyOf(events);
     }
 
@@ -164,22 +181,24 @@ public final class PopulationBirthProcess {
                         .filter(resident -> resident.householdId().equals(value.id())).count()).thenComparing(Household::id)).orElse(null);
     }
 
-    private static ResidentBirthJob job(WorldBounds bounds, TerrainSurfacePlan terrain, Settlement settlement, int housingBeds,
-                                        Household household, ColdResourceConsumption food, int ordinal, int placementOrdinal, long birthTick,
+    private static ResidentBirthJob job(Settlement settlement, Household household, ColdResourceConsumption food,
+                                        int ordinal, BlockPosition position, long birthTick,
                                         FrontierRuleset.ResidentLife residentLife, long seed) {
         String suffix = suffix(settlement.id()) + "-" + ordinal;
-        SubjectId residentId = new SubjectId("resident:" + suffix(settlement.id()) + "-born-" + ordinal);
+        SubjectId residentId = residentId(settlement.id(), ordinal);
         ResidentProfile resident = new ResidentProfile(residentId, household.id(), settlement.id(), ResidentRole.FARMER,
                 ResidentNames.create(seed, residentId),
                 birthTick, HumanPopulation.birthSkills(ordinal),CombatStyleCatalog.standard().forBirth(seed,residentId),CombatProfileGeneration.create(seed,residentId.value().hashCode()))
                 .withCharacteristics(ResidentCharacteristics.initial(residentLife,
-                        new SubjectId("resident:" + suffix(settlement.id()) + "-born-" + ordinal)));
+                        residentId));
         return new ResidentBirthJob(new SubjectId("job:resident-birth-" + suffix), settlement.id(), household.id(), food,
                 new SubjectId("commitment:resident-birth-food-" + suffix), resident,
-                FrontierSettlementActorSlots.residentSlot(bounds, terrain, settlement, housingBeds, placementOrdinal));
+                position);
     }
 
-    private static int nextOrdinal(ScheduledAction action) {
+    static SubjectId residentId(SubjectId home, int ordinal) { return new SubjectId("resident:" + suffix(home) + "-born-" + ordinal); }
+
+    static int nextOrdinal(ScheduledAction action) {
         String prefix = "schedule:resident-birth-review-" + suffix(action.subject()) + "-";
         if (!action.id().value().startsWith(prefix)) throw new IllegalStateException("resident birth review has invalid stable identity");
         return Math.addExact(Integer.parseInt(action.id().value().substring(prefix.length())), 1);

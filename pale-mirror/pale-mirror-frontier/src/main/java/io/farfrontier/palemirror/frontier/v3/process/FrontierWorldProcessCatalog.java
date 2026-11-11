@@ -266,8 +266,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             Map.entry("frontier.hive.nutrient.transfer.progress", HiveNutrientTransferProcess.planner()),
             Map.entry("frontier.hive.mobilization.assembly_progress", (state, action) -> HiveMobilizationProcess.planAssemblyProgress(state, action)),
             Map.entry("frontier.hive.mobilization.return_progress", HiveReturnProgressAdvice.planner()),
-            Map.entry("frontier.population.birth.review", atExecutionTime(
-                    (state, action, instant) -> PopulationBirthProcess.planReview(state, action, instant.ticks()))),
+            Map.entry("frontier.population.birth.review", PopulationBirthReviewAdvice.planner()),
             Map.entry("frontier.population.birth.complete", PopulationBirthProcess.completionPlanner()),
             Map.entry("frontier.population.migration.review", (state, action) -> PopulationMigrationProcess.planReview(state, action)),
             Map.entry("frontier.population.migration.progress", withPlanningRecovery(PopulationMigrationProgressAdvice.planner())),

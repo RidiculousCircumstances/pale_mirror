@@ -28,7 +28,7 @@ revision does not discharge this task.
 
 ## Coverage at the active working tree
 
-There are 67 registered scheduled kinds. Seventeen now have complete conditional
+There are 67 registered scheduled kinds. Eighteen now have complete conditional
 producer paths in this working tree; the remainder include partial advice and
 legacy exact paths. `Conditional deadline` means the
 producer now declares local immutable inputs and preserves its original domain
@@ -63,7 +63,7 @@ table, payload shape or collection membership.
 | `frontier.hive.nutrient.transfer.progress` | Conditional deadline; retired transit cancels |
 | `frontier.hive.mobilization.assembly_progress` | Open |
 | `frontier.hive.mobilization.return_progress` | Conditional retained deadline; exact member custody, execution and next-edge checks |
-| `frontier.population.birth.review` | Open |
+| `frontier.population.birth.review` | Conditional current-clock choice; local family/housing/food and negative stock/custody/claim proofs |
 | `frontier.population.birth.complete` | Conditional permit; current housing wait |
 | `frontier.population.migration.review` | Open |
 | `frontier.population.migration.progress` | Conditional retained deadline; exact traveller/approach inputs, physical and route waits |
@@ -112,6 +112,18 @@ The deadline input image is built on the declared worker. Current revalidation
 still owns its exact input comparison; foreign snapshots are not predecessor
 requirements. These producers declare worker admission so missing capabilities
 cannot silently fall through to inline business policy.
+
+Birth review selects its household, exact food portion and declared birth slot
+on the settlement owner. Positive and negative results compare local family
+membership, living/hungry predicates, housing and the food reserve requirement,
+plus eligible food warehouses, exact stacks, linked lots/claims/bindings and
+custody/pending-effect fences. Neither ordinary local/foreign motion nor a
+world revision invalidates that choice. Publication creates the new permit,
+birth date and review/completion wakes at the current time, without selecting
+another source or compiling a slot on the writer. Recovery rebuilds disposable
+selection from canonical inputs; the committed ration still has one durable
+permit and no physical consumption effect. This is a source boundary; aggregate
+costs and native population acceptance remain separate obligations.
 
 Birth completion keeps the already-consumed ration and exact permit when local
 housing disappears. It waits for its current housing inputs, then completes the

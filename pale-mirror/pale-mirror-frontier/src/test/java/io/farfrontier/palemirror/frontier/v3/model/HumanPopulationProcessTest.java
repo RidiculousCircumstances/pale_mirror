@@ -150,7 +150,7 @@ class HumanPopulationProcessTest {
     void coldReferenceDepotStartsTheSameCanonicalBirthAsAnActiveReplicaAndKeepsTheRemainderProvisionable() {
         FrontierWorldState active = stateWithBread(FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:birth-reference"), 91L)),
                 new SubjectId("settlement:1"));
-        SubjectId depot = FrontierWorldState.depotId(new SubjectId("settlement:1"));
+        SubjectId depot = birthFoodStore(active, new SubjectId("settlement:1"));
         PhysicalReplicaRecord replica = PhysicalReplicaRecord.expected(depot, ReferenceContainerCustody.semanticKind(active, depot), 7L,
                 ReferenceContainerCustody.canonicalFingerprint(active, depot), ReferenceContainerCustody.provenance(depot));
         FrontierWorldState released = active.withChanges(FrontierWorldStateUpdate.begin().replicaCustody(PhysicalReplicaCustodyState.empty().declare(replica)));
@@ -189,7 +189,7 @@ class HumanPopulationProcessTest {
     void conflictedReferenceDepotRejectsOnlyItsBirthFoodWhileHiveScopeRemainsEligible() {
         FrontierWorldState stocked = stateWithBread(FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:birth-conflicted-reference"), 91L)),
                 new SubjectId("settlement:1"));
-        SubjectId depot = FrontierWorldState.depotId(new SubjectId("settlement:1"));
+        SubjectId depot = birthFoodStore(stocked, new SubjectId("settlement:1"));
         PhysicalReplicaRecord expected = PhysicalReplicaRecord.expected(depot, ReferenceContainerCustody.semanticKind(stocked, depot), 0L,
                 ReferenceContainerCustody.canonicalFingerprint(stocked, depot), ReferenceContainerCustody.provenance(depot));
         FrontierWorldState conflicted = stocked.withChanges(FrontierWorldStateUpdate.begin().replicaCustody(PhysicalReplicaCustodyState.empty().declare(expected)
@@ -201,6 +201,71 @@ class HumanPopulationProcessTest {
                 "the depot fence is not a hive-wide admission stop");
         assertTrue(conflicted.inventory().items().containsKey(new SubjectId("item:birth-test-bread")),
                 "conflict leaves the exact food claim intact for explicit reconciliation");
+    }
+
+    @Test
+    void ownerBirthAdmissionSurvivesUnrelatedMotionButCannotSpendChangedStockOrBackdateItsPermit() {
+        for (boolean fungible : new boolean[] { false, true }) {
+            var initial = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:birth-owner-" + fungible), 91L));
+            var home = initial.bootstrap().settlements().getFirst().id();
+            var action = PopulationBirthProcess.review(home, 1, 100L);
+            var planner = FrontierWorldRuntimeDefinition.configuration(initial.bootstrap()).scheduledPlanner();
+            assertTrue(planner.admissionInPreparation(action));
+            var negative = planner.advice(initial, action, new SimInstant(100)).orElseThrow().prepare();
+            var state = fungible ? stateWithBreadLots(initial, home) : stateWithBread(initial, home);
+            assertTrue(negative.revalidate(state, new SimInstant(140)).isEmpty(), "new local food invalidates the prepared no-food choice");
+            var advice = planner.advice(state, action, new SimInstant(100)).orElseThrow();
+            assertEquals(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                    io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, home), advice.executionOwner());
+            var prepared = advice.prepare();
+            var local = state.bootstrap().settlements().getFirst().residents().getFirst().id();
+            var foreign = state.bootstrap().settlements().getLast().residents().getFirst().id();
+            var moving = state.withActorBody(local, state.actorLocations().get(local).body().offset(1, 0, 0))
+                    .withActorBody(foreign, state.actorLocations().get(foreign).body().offset(1, 0, 0));
+            var events = prepared.revalidate(moving, new SimInstant(140)).orElseThrow().prepare().get();
+            var start = events.stream().map(io.farfrontier.palemirror.frontier.v3.api.ProposedEvent::payload)
+                    .filter(ResidentBirthStarted.class::isInstance).map(ResidentBirthStarted.class::cast).findFirst().orElseThrow();
+            assertEquals(140L + state.bootstrap().ruleset().cadence().populationBirthCompletionDelay(), start.job().resident().birthTick());
+            FrontierWorldState withdrawn;
+            if (start.job().food() instanceof ColdResourceConsumption.Fungible held) {
+                var account = held.lots().accountId();
+                var claimed = state.inventory().fungibleResources().reserve(new ClaimAllocation(new SubjectId("claim:birth-owner-competing"),
+                        new SubjectId("external:birth-owner"), home, PopulationBirthProcess.BREAD, 1, java.util.Map.of(), ClaimPurpose.EXTERNAL_RESERVATION), account);
+                assertTrue(prepared.revalidate(state.withInventory(state.inventory().withFungibleResources(claimed)), new SimInstant(140)).isEmpty(),
+                        "equal physical quantity cannot hide a competing resource claim");
+                withdrawn = state.withInventory(state.inventory().withFungibleResources(state.inventory().fungibleResources().destroy(
+                        account, held.lots().lotQuantities(), java.util.Map.of())));
+            } else {
+                var held = (ColdResourceConsumption.Exact) start.job().food();
+                withdrawn = state.withInventory(state.inventory().consume(held.itemId(), 1));
+            }
+            assertTrue(prepared.revalidate(withdrawn, new SimInstant(140)).isEmpty(), "the old exact ration cannot survive an intervening withdrawal");
+            var codec = new FrontierWorldStateCodec(); var restored = codec.decode(codec.encode(moving));
+            var recovered = FrontierWorldRuntimeDefinition.configuration(restored.bootstrap()).scheduledPlanner()
+                    .advice(restored, action, new SimInstant(140)).orElseThrow().prepare();
+            var admitted = new ModelEventDriver().apply(restored, recovered.revalidate(restored, new SimInstant(140)).orElseThrow().prepare().get(), 140L);
+            assertEquals(start.job(), admitted.humanPopulation().birthJobs().get(start.job().id()));
+            assertEquals(127, SettlementFoodPolicy.breadStock(admitted, home));
+            assertEquals(moving.actorLocations().get(local), admitted.actorLocations().get(local));
+            assertEquals(moving.actorLocations().get(foreign), admitted.actorLocations().get(foreign));
+            assertTrue(recovered.revalidate(admitted, new SimInstant(141)).isEmpty(), "the same prepared decision cannot consume a second ration");
+            assertEquals(admitted, codec.decode(codec.encode(admitted)));
+        }
+    }
+
+    private static FrontierWorldState stateWithBreadLots(FrontierWorldState state, SubjectId home) {
+        var container = birthFoodStore(state, home);
+        var account = FungibleResourceCustodySupport.accountAtContainer(state, container).orElse(null);
+        var resources = state.inventory().fungibleResources();
+        var bread = new ResourceLot(new SubjectId("lot:birth-owner-bread"), home, PopulationBirthProcess.BREAD, 128, "fixture:birth-food", java.util.List.of());
+        if (account == null) return state.withInventory(state.inventory().withFungibleResources(resources.issue(bread,
+                new CustodyAccount(new SubjectId("custody:birth-owner-bread"), new ResourceCustody.Container(container),
+                        java.util.Map.of(bread.id(), bread.quantity()), java.util.Map.of()))));
+        var lots = new java.util.HashMap<>(resources.lots()); lots.put(bread.id(), bread);
+        var quantities = new java.util.HashMap<>(account.lotQuantities()); quantities.put(bread.id(), bread.quantity());
+        var accounts = new java.util.HashMap<>(resources.accounts());
+        accounts.put(account.id(), new CustodyAccount(account.id(), account.custody(), quantities, account.claimQuantities()));
+        return state.withInventory(state.inventory().withFungibleResources(new FungibleResourceLedger(lots, resources.claims(), accounts, resources.bindings())));
     }
 
     @Test
@@ -287,12 +352,18 @@ class HumanPopulationProcessTest {
 
     private static FrontierWorldState stateWithActiveBread(FrontierWorldState state, SubjectId settlementId) {
         state = stateWithBread(state, settlementId);
-        SubjectId depot = FrontierWorldState.depotId(settlementId);
+        SubjectId depot = birthFoodStore(state, settlementId);
         return state.withInventory(state.inventory().withSurfaceStatus(depot, ContainerSurfaceStatus.PREPARED).withSurfaceStatus(depot, ContainerSurfaceStatus.ACTIVE));
     }
 
+    private static SubjectId birthFoodStore(FrontierWorldState state, SubjectId home) {
+        return ResourceStorageSelection.declaredCandidates(state, home, PopulationBirthProcess.BREAD,
+                new SurfaceAnchor(FrontierWorldStateSupport.settlement(state.bootstrap(), home).anchor()),
+                java.util.Set.of(ResourceStorageRole.WAREHOUSE)).getFirst().containerId();
+    }
+
     private static FrontierWorldState stateWithBread(FrontierWorldState state, SubjectId settlementId) {
-        SubjectId depot = FrontierWorldState.depotId(settlementId); SubjectId bread = new SubjectId("item:birth-test-bread");
+        SubjectId depot = birthFoodStore(state, settlementId); SubjectId bread = new SubjectId("item:birth-test-bread");
         ExactInventory inventory = state.inventory().store(new ExactItemStack(bread, settlementId, PopulationBirthProcess.BREAD, 64,
                 new InventoryCustody.ContainerSlot(depot, state.inventory().availableSlots(depot).getFirst())))
                 .store(new ExactItemStack(new SubjectId("item:birth-zreserve-bread"), settlementId,
