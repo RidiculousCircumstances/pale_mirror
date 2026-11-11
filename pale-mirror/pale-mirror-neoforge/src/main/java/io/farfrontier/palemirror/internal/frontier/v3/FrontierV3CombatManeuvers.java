@@ -33,10 +33,40 @@ final class FrontierV3CombatManeuvers {
             var rules=state.bootstrap().ruleset().melee().maneuvers();
             long start=FrontierV3CombatPresentation.begin(level,body,m.owner().value(),m.attemptOrdinal(),m.actor().body().physicalEpoch(),CombatGesture.maneuver(m.kind()),rules.preparation(m.kind()),
                 rules.travelTicks(m.kind()),rules.recovery(m.kind()),target);
-            if(level.getGameTime()-start>=rules.preparation(m.kind()) && runtime.executionView().orElseThrow().instant().ticks()>=m.selectedAt()+rules.preparation(m.kind()))
-                FrontierV3CommandSubmission.propose(runtime,"combat-maneuver-launch",m.owner().value(),new CombatEvent.ManeuverLaunched(m.actor(),m.attemptOrdinal()));
+            int targetRuntimeId=target.getId();
+            if(!launchReady(level,runtime,m,start,targetRuntimeId))
+                runtime.enqueueResponsive(m,()->launchReady(level,runtime,m,start,targetRuntimeId));
         }
         CURSOR.put(level,cursor);
+    }
+    /** A retained native warning is a clock wait, not a new sensing round. The
+     * existing bounded responsive owner revisits it on native ticks, including
+     * while ordinary physical passes await another calculation. */
+    private static boolean launchReady(ServerLevel level,
+            FrontierV3ServerRuntime<FrontierWorldState,FrontierWorldProjection> runtime,MeleeManeuver expected,long cueStartedAt,int targetRuntimeId){
+        var state=runtime.decodedState().orElseThrow();var m=state.combat().maneuvers().get(expected.owner());
+        if(m==null || !m.open() || m.launchedAt()>0 || !m.actor().equals(expected.actor())
+                || m.attemptOrdinal()!=expected.attemptOrdinal())return true;
+        long tick=runtime.executionView().orElseThrow().instant().ticks();
+        if(tick>=m.selectedAt()+80)return true; // The retained domain continuation owns expiry.
+        var entity=level.getEntity(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(
+                state.bootstrap().worldId(),m.actor().execution().actorId()));
+        if(!(entity instanceof Mob body) || !body.isAlive())return true;
+        try{ActorBodyAuthority.requireActuation(state,m.actor());}catch(IllegalArgumentException stale){return true;}
+        if(!FrontierV3ActorBodyController.readyForExecution(level,state,List.of(m.actor().body())))return false;
+        var order=CombatComposition.CAPABILITIES.current(state,m.actor().execution(),tick);
+        if(order.filter(m::matches).isEmpty())return true;
+        var opponent=level.getEntity(m.target().entity());
+        if(!(opponent instanceof LivingEntity target) || !target.isAlive() || target.getId()!=targetRuntimeId)return true;
+        if(!body.hasLineOfSight(target))return false;
+        if(!MeleeManeuvers.useful(state,order.orElseThrow(),m.kind(),m.station())){
+            FrontierV3CommandSubmission.propose(runtime,"combat-maneuver-obsolete",m.owner().value(),
+                    new CombatEvent.ManeuverClosed(m.owner(),m.attemptOrdinal()));return true;
+        }
+        int preparation=state.bootstrap().ruleset().melee().maneuvers().preparation(m.kind());
+        if(level.getGameTime()-cueStartedAt<preparation || tick<m.selectedAt()+preparation)return false;
+        FrontierV3CommandSubmission.propose(runtime,"combat-maneuver-launch",m.owner().value(),
+                new CombatEvent.ManeuverLaunched(m.actor(),m.attemptOrdinal()));return true;
     }
     private static void trace(FrontierWorldState state,FrontierV3ServerRuntime<FrontierWorldState,?> runtime,Mob body,MeleeManeuver m){
         if(!Boolean.getBoolean("pale_mirror.frontier_v3.combat_trace"))return;

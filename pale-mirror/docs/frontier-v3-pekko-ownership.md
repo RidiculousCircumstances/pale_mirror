@@ -955,3 +955,13 @@ transfer. The subsequent shared movement owner still requires current geometry.
 An unresolved or negative choice keeps the existing exact worker continuation
 and addressed route-read acquisition. This is deliberately narrower than moving
 every economic family to independently publishable state partitions.
+
+
+An accepted maneuver warning also retains its native-clock continuation on the
+same bounded responsive owner. Waiting for its warning deadline cannot depend
+on the next ordinary economic/physical pass. Each retry rechecks the exact
+maneuver attempt, fighter actuation and native target incarnation, current
+body admission, line of sight, usefulness and both existing preparation clocks.
+Closure, replacement, expiry or runtime shutdown retires the hint. This owner
+only proposes the existing launch transition; it never steers or awards arrival.
+The ordinary bounded maneuver pass remains recovery if hint admission is full.
