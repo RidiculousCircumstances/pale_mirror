@@ -305,6 +305,9 @@ permission to chase back to the initially chosen arena. Use the exact-subject
 review to reject a crowded/obstructed local fixture; a failed fixture is not itself
 a diagnosis of navigation starvation.
 The setup runner automatically reviews the exact-subject capture before PASS.
+After both evidence windows, spectator mode precedes the terminal dimension visit
+so residual combat knockback cannot strand the visit acknowledgement outside its point.
+Combat observations and positive damage assertions end before that cleanup action.
 Player Resistance IV is an explicit disposable fixture aid that still permits positive damage;
 NPC equipment, reach, tactical authority and damage ownership are unchanged.
 

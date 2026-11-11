@@ -252,6 +252,10 @@
       ]
     },
     {
+      "type": "command",
+      "command": "/gamemode spectator"
+    },
+    {
       "type": "visit",
       "dimension": "minecraft:overworld",
       "position": {
@@ -283,7 +287,7 @@
   ],
   "assertions": [
     {
-      "after": 9,
+      "after": 10,
       "view": "settlement_security",
       "id": "settlement:2",
       "expect": {
