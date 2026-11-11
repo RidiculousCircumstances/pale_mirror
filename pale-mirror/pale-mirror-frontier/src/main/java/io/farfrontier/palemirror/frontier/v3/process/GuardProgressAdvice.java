@@ -78,6 +78,8 @@ final class GuardProgressAdvice {
             @Override public Optional<ScheduledAdvisory<FrontierWorldState>> advice(FrontierWorldState snapshot,ScheduledAction action,SimInstant at) {
                 if(!action.equals(GuardContinuation.progress(action.subject(),action.dueAt().ticks())) || at.compareTo(action.dueAt())<0)
                     throw new IllegalArgumentException("foreign or future guard preparation");
+                var equipment=GuardEquipmentSelectionAdvice.capture(snapshot,action,at);
+                if(equipment.isPresent())return equipment;
                 var admitted=patrolDuty(snapshot,action.subject()); if(admitted.isEmpty())return Optional.empty();
                 var duty=admitted.orElseThrow();
                 var owner=CombatComposition.CAPABILITIES.require(duty.execution()).executionOwner(snapshot,duty.execution());

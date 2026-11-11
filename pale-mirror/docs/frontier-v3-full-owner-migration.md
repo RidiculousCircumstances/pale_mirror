@@ -48,7 +48,7 @@ table, payload shape or collection membership.
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW` | Open |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.PROGRESS` | Open |
 | `GuardContinuation.REVIEW` | Open |
-| `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup use local current-clock choices and retained CPU/route cursors; equipment/ranged/maneuver branches remain exact |
+| `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup use local current-clock choices and retained CPU/route cursors; equipment replacement source/receiver choices use shared CPU cursors and addressed route waits; transfers/staffing/ranged/maneuver branches remain exact |
 | `CultivationProcessModule.REVIEW` | Partial advice; exact fallback remains |
 | `ProductionStationProcessModule.REVIEW` | Conditional station admission/clock publication; exact operation and receipt/fuel/input waits |
 | `ResourceHaulingPolicy.REVIEW` | Open |
@@ -388,3 +388,22 @@ its reviewed-neutral class allowlist are retired. Their private allowlist tests
 are removed with that sole production path rather than extended for each owner
 port. This does not relax normal generation-input fingerprint checks or promise
 compatibility with existing worlds.
+
+## Equipment discovery cursor
+
+Guard equipment replacement declares a settlement owner. Source and receiver
+searches share one cursor over explicitly declared storage ports. Each CPU slice
+charges finite candidate attempts; a yielded search keeps its current candidate.
+An unfinished route returns an addressed external wait and resumes that same
+candidate after delivery. It does not consume an exact publication predecessor.
+The new receiver capability waits at its first unfinished eligible receiver,
+rather than speculatively asking every lower-ranked warehouse for a route.
+Synchronous legacy selectors retain their existing policy until their owners
+are migrated.
+
+A positive choice validates its selected exact item/receiver, current capacity,
+custody and walking path. A negative choice additionally validates the complete
+eligible local candidate set, surveyed contact geometry and each completed query
+under the port that actually issued it. Publication creates the selection and
+wake at the current logical clock; it grants neither item custody nor arrival.
+Native transfers, initial staffing and remaining guard branches are still open.

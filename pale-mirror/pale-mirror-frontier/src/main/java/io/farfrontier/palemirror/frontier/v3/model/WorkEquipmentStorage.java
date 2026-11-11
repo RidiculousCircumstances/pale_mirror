@@ -39,5 +39,38 @@ public final class WorkEquipmentStorage {
         if (waiting != null) throw waiting;
         return Optional.empty();
     }
+    /** Producer-retained discovery. An unfinished higher-ranked receiver waits
+     * on its addressed route rather than issuing speculative work at every port. */
+    public static final class Search {
+        private final ExactItemStack item;
+        private final SurfaceAnchor origin;
+        private final List<ResourceStorageRouteSearch.Candidate<ShipmentEndpoint>> candidates;
+        private final ResourceStorageRouteSearch<ShipmentEndpoint> routes;
+        private Search(FrontierWorldState state,ExactItemStack item,SurfaceAnchor origin,UnitNavigationProfile profile) {
+            this.item=item;this.origin=origin;candidates=candidates(state,item,origin);
+            routes=new ResourceStorageRouteSearch<>(state,origin,profile,candidates);
+        }
+        public boolean advance(int operations){return routes.advance(operations);}
+        public boolean waiting(){return routes.waiting();}
+        public Set<io.farfrontier.palemirror.frontier.v3.api.SubjectId> wakeKeys() {
+            var keys=new HashSet<io.farfrontier.palemirror.frontier.v3.api.SubjectId>();keys.add(item.id());
+            candidates.forEach(candidate->keys.add(candidate.endpoint().containerId()));return Set.copyOf(keys);
+        }
+        public Optional<ShipmentEndpoint> selection(){return routes.found().map(ResourceStorageRouteSearch.Found::endpoint);}
+        public java.util.function.Predicate<FrontierWorldState> proof() {
+            var selected=selection();var expected=candidates;var exactItem=item;var requestedOrigin=origin;var routeProof=routes.proof();
+            return state->exactItem.equals(state.inventory().items().get(exactItem.id()))
+                    && (selected.isPresent()?available(state,exactItem,selected.orElseThrow()):expected.equals(candidates(state,exactItem,requestedOrigin)))
+                    && routeProof.test(state);
+        }
+        public boolean current(FrontierWorldState state){return proof().test(state);}
+    }
+    public static Search search(FrontierWorldState state,ExactItemStack item,SurfaceAnchor origin,UnitNavigationProfile profile) {
+        return new Search(state,item,origin,profile);
+    }
+    private static List<ResourceStorageRouteSearch.Candidate<ShipmentEndpoint>> candidates(FrontierWorldState state,ExactItemStack item,SurfaceAnchor origin) {
+        return ResourceStorageSelection.candidates(state,item.economicOwnerId(),item.itemKind(),origin,Set.of(ResourceStorageRole.WAREHOUSE)).stream()
+                .filter(endpoint->available(state,item,endpoint)).map(endpoint->new ResourceStorageRouteSearch.Candidate<>(endpoint,endpoint)).toList();
+    }
     private WorkEquipmentStorage() { }
 }

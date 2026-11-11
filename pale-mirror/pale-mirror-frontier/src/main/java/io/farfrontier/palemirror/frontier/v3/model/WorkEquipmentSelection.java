@@ -42,6 +42,50 @@ public final class WorkEquipmentSelection {
         return Optional.empty();
     }
 
+    public static final class Search {
+        private final SubjectId owner;
+        private final SurfaceAnchor origin;
+        private final EquipmentRequirements requirements;
+        private final List<ResourceStorageRouteSearch.Candidate<ExactItemStack>> candidates;
+        private final ResourceStorageRouteSearch<ExactItemStack> routes;
+        private Search(FrontierWorldState state,SubjectId owner,SurfaceAnchor origin,UnitNavigationProfile profile,
+                EquipmentRequirements requirements,Set<SubjectId> unavailable) {
+            this.owner=owner;this.origin=origin;this.requirements=requirements;
+            candidates=candidates(state,owner,origin,requirements,unavailable);
+            routes=new ResourceStorageRouteSearch<>(state,origin,profile,candidates);
+        }
+        public boolean advance(int operations){return routes.advance(operations);}
+        public boolean waiting(){return routes.waiting();}
+        public Set<SubjectId> wakeKeys() {
+            var keys=new HashSet<SubjectId>();
+            candidates.forEach(candidate->{keys.add(candidate.value().id());keys.add(candidate.endpoint().containerId());});
+            return Set.copyOf(keys);
+        }
+        public Optional<Selection> selection(){return routes.found().map(found->new Selection(found.value(),found.endpoint(),found.route()));}
+        /** Positive choices need their own current exact stock and route. A
+         * negative choice also retains the full eligible local candidate set. */
+        public java.util.function.BiPredicate<FrontierWorldState,Set<SubjectId>> proof() {
+            var selected=selection();var expected=candidates;var requestedOwner=owner;var requestedOrigin=origin;
+            var requestedRequirements=requirements;var routeProof=routes.proof();
+            return (state,unavailable)->(selected.isPresent()?available(state,requestedOwner,selected.orElseThrow().item(),requestedRequirements,unavailable)
+                    :expected.equals(candidates(state,requestedOwner,requestedOrigin,requestedRequirements,unavailable))) && routeProof.test(state);
+        }
+        public boolean current(FrontierWorldState state,Set<SubjectId> unavailable){return proof().test(state,unavailable);}
+    }
+    public static Search search(FrontierWorldState state,SubjectId owner,SurfaceAnchor origin,UnitNavigationProfile profile,
+            EquipmentRequirements requirements,Set<SubjectId> unavailable) {
+        return new Search(state,owner,origin,profile,requirements,Set.copyOf(unavailable));
+    }
+    private static List<ResourceStorageRouteSearch.Candidate<ExactItemStack>> candidates(FrontierWorldState state,SubjectId owner,
+            SurfaceAnchor origin,EquipmentRequirements requirements,Set<SubjectId> unavailable) {
+        var stores=new HashSet<SubjectId>();
+        return ExactItemReadIndex.owned(state.inventory(),owner).stream()
+                .filter(item->available(state,owner,item,requirements,unavailable))
+                .sorted(Comparator.comparingLong((ExactItemStack item)->distance(origin,endpoint(state,item).station())).thenComparing(ExactItemStack::id))
+                .filter(item->stores.add(endpoint(state,item).containerId()))
+                .map(item->new ResourceStorageRouteSearch.Candidate<>(item,endpoint(state,item))).toList();
+    }
+
     public static boolean available(FrontierWorldState state, SubjectId owner, ExactItemStack item,
             EquipmentRequirements requirements, Set<SubjectId> unavailable) {
         if (item == null || !item.equals(state.inventory().items().get(item.id())) || !item.economicOwnerId().equals(owner)

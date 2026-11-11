@@ -51,8 +51,9 @@ public final class GuardDutyTransitions {
             var selection = changed.selection().orElseThrow(); var item = state.inventory().items().get(duty.weapon());
             if (!selection.item().equals(duty.weapon()) || item == null
                     || !item.custody().equals(new InventoryCustody.Actor(duty.execution().actorId()))
-                    || GuardEquipment.held(state, duty) && !GuardStaffingRelease.requested(state,duty) || !WorkEquipmentStorage.available(state, item, selection.source()))
-                throw new IllegalArgumentException("guard return requires its actual unserviceable held equipment and storage");
+                    || duty.phase()!=GuardDuty.Phase.RETURNING && GuardEquipment.held(state, duty) && !GuardStaffingRelease.requested(state,duty)
+                    || !WorkEquipmentStorage.available(state, item, selection.source()))
+                throw new IllegalArgumentException("guard return requires its current return obligation or unserviceable held equipment and storage");
             return state.withStrategicPlans(state.strategicPlans().withGuard(duty.returning(selection.source())));
         }
         if (changed.change() == GuardDutyEvent.Change.COLD_RETURNED) {
