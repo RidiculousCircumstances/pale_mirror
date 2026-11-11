@@ -10,7 +10,7 @@ import io.farfrontier.palemirror.frontier.v3.model.security.*;
 import java.util.*;
 
 /** Patrol, response, checkpoint and return choices share one owner-local preparation.
- * Equipment admission and ranged selection retain their separate migration work. */
+ * Initial staffing and ammunition-source selection retain their separate migration work. */
 final class GuardProgressAdvice {
     private GuardProgressAdvice() { }
     private record Clock(boolean watchingDone, boolean searchPauseDone, boolean searchSightingMatches, boolean beforeImpact) { }
@@ -134,7 +134,7 @@ final class GuardProgressAdvice {
                             if(prepared.position().isPresent()) {
                                 var position=prepared.position().orElseThrow();var order=CombatComposition.CAPABILITIES.current(state,duty.execution(),tick).orElseThrow();
                                 if(position.choice().station().isPresent()) {
-                                    if(!MeleePositions.acceptsPrepared(state,order,currentKnowledge,position.choice().station().orElseThrow(),tick)) {
+                                    if(!position.acceptsPositive(state,order,currentKnowledge,tick)) {
                                         rejection="GUARD_POSITION_PATH";return false;
                                     }
                                 } else if(!position.acceptsNegative(state,order,currentKnowledge,CombatComposition.CAPABILITIES.orders(state,tick),tick)) {
@@ -168,10 +168,11 @@ final class GuardProgressAdvice {
         return state.security().response(duty.id()).map(response->state.security().contacts().get(response.contact()));
     }
     /** Exact direct patrol/windup subset of GuardWorkProcess.progress. No equipment
-     * or ranged policy is silently admitted through this conditional capability. */
+     * or ammunition discovery is silently admitted through this conditional capability. */
     private static Optional<GuardDuty> patrolDuty(FrontierWorldState state,SubjectId id) {
         var duty=state.strategicPlans().guards().get(id);
-        if(duty==null || duty.method()!=CombatMethod.MELEE || state.combat().maneuverOpen(id))return Optional.empty();
+        if(duty==null || state.combat().maneuverOpen(id))return Optional.empty();
+        if(duty.method()==CombatMethod.CROSSBOW && Ammunition.available(state,duty.execution().actorId(),duty.home(),GuardAmmunition.ARROW)==0)return Optional.empty();
         if(state.combat().pending().containsKey(id))return Optional.of(duty);
         if(!SecurityDispatch.eligible(state,duty) || state.combat().ranged().unsettled(id) || GuardAuthority.equipmentPending(state,duty))return Optional.empty();
         var movement=state.actorMovements().get(duty.execution().actorId());

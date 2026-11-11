@@ -1,0 +1,262 @@
+{
+  "schema": 1,
+  "id": "live_guard_crossbow_position_continuation",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25565,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmcrossbow2"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode spectator"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:2-4",
+          "field": "position"
+        }
+      },
+      "settleMs": 500,
+      "offset": {
+        "x": 4,
+        "y": 1,
+        "z": 0
+      }
+    },
+    {
+      "type": "command",
+      "command": "/gamemode survival"
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 30000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:2-4",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE",
+            "clinical": {
+              "restPhase": "NONE",
+              "role": "NONE"
+            },
+            "activityKind": "GUARD",
+            "guardMethod": "CROSSBOW",
+            "nutrition": "NOURISHED",
+            "arrowsCarried": 32
+          }
+        },
+        {
+          "view": "settlement_security",
+          "id": "settlement:2",
+          "expect": {
+            "status": "ok",
+            "security": {
+              "contactCount": 0,
+              "respondingGuards": 0
+            },
+            "crossbowActor": "resident:2-4",
+            "crossbowHasFired": false
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:2-4",
+          "field": "name"
+        }
+      },
+      "workerId": "resident:2-4",
+      "maxDistance": 128,
+      "timeoutMs": 40000,
+      "standOff": 1.25
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 10000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:2-4",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE",
+            "clinical": {
+              "restPhase": "NONE",
+              "role": "NONE"
+            },
+            "activityKind": "GUARD",
+            "guardMethod": "CROSSBOW",
+            "nutrition": "NOURISHED",
+            "ambientLease": "HOT",
+            "physicalAdmission": {
+              "pending": false,
+              "bodyCustody": {
+                "phase": "RUNNING"
+              }
+            },
+            "arrowsCarried": 32
+          }
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:resistance 90 3 true"
+    },
+    {
+      "type": "command",
+      "command": "/attribute @s minecraft:generic.knockback_resistance base set 1"
+    },
+    {
+      "type": "command",
+      "command": "/pale_mirror v3 combat_trace start @s 1 90"
+    },
+    {
+      "type": "command",
+      "command": "/gamemode survival"
+    }
+  ],
+  "actions": [
+    {
+      "type": "wait_until_player_health",
+      "minimum": 7,
+      "maximum": 20,
+      "captureAs": "before-combat",
+      "timeoutMs": 30000
+    },
+    {
+      "type": "look_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:2-4",
+          "field": "name"
+        }
+      },
+      "workerId": "resident:2-4",
+      "maxDistance": 16,
+      "timeoutMs": 3000
+    },
+    {
+      "type": "attack_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:2-4",
+          "field": "name"
+        }
+      },
+      "workerId": "resident:2-4",
+      "maxDistance": 4,
+      "maxAttacks": 1,
+      "requireDamage": true,
+      "requireRemoval": false,
+      "timeoutMs": 5000,
+      "causalMilestone": "one_ordinary_player_hit_to_exact_guard"
+    },
+    {
+      "type": "observe_entity_motion",
+      "id": "exact_crossbow_repositions_out_of_contact",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:2-4",
+          "field": "name"
+        }
+      },
+      "workerId": "resident:2-4",
+      "maxDistance": 64,
+      "durationTicks": 80,
+      "sampleEveryTicks": 2,
+      "minimumTravelBlocks": 1.5,
+      "timeoutMs": 15000,
+      "causalMilestone": "exact_crossbow_repositions_out_of_contact"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "settlement_security",
+      "id": "settlement:2",
+      "expect": {
+        "crossbowActor": "resident:2-4",
+        "crossbowHasFired": true
+      },
+      "timeoutMs": 60000,
+      "causalMilestone": "original_crossbow_emitted_a_real_arrow_and_incurred_weapon_wear"
+    },
+    {
+      "type": "inspect",
+      "view": "settlement_security",
+      "id": "settlement:2"
+    },
+    {
+      "type": "visit",
+      "dimension": "minecraft:overworld",
+      "position": {
+        "x": 12,
+        "y": 64,
+        "z": -138
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "settlement_security",
+      "id": "settlement:2",
+      "expect": {
+        "status": "ok",
+        "security": {
+          "respondingGuards": 0,
+          "contactCount": 0
+        }
+      },
+      "timeoutMs": 60000,
+      "causalMilestone": "threat_cleared_and_guards_released_the_response"
+    },
+    {
+      "type": "inspect",
+      "view": "settlement_security",
+      "id": "settlement:2"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 6,
+      "view": "settlement_security",
+      "id": "settlement:2",
+      "expect": {
+        "crossbowActor": "resident:2-4",
+        "crossbowHasFired": true
+      }
+    },
+    {
+      "after": 9,
+      "view": "settlement_security",
+      "id": "settlement:2",
+      "expect": {
+        "security": {
+          "respondingGuards": 0,
+          "contactCount": 0
+        }
+      }
+    }
+  ],
+  "frames": []
+}

@@ -48,7 +48,7 @@ table, payload shape or collection membership.
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW` | Open |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.PROGRESS` | Open |
 | `GuardContinuation.REVIEW` | Open |
-| `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup use local current-clock choices and retained CPU/route cursors; equipment replacement source/receiver choices use shared CPU cursors and addressed route waits; stationary equipment issue/return/clearance use local current-clock choices; equipment staffing-release interruption and common maneuver lifecycle use current checkpoints; retained ammunition approach, native-receipt wait, COLD load and cancellation use local supply/custody proofs; initial staffing and ranged ammunition/position selection remain exact |
+| `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup and supplied ranged patrol/position choices use local current-clock choices and retained CPU/route cursors; equipment replacement source/receiver choices use shared CPU cursors and addressed route waits; stationary equipment issue/return/clearance use local current-clock choices; equipment staffing-release interruption and common maneuver lifecycle use current checkpoints; retained ammunition approach, native-receipt wait, COLD load and cancellation use local supply/custody proofs; initial staffing and ammunition-source selection remain exact |
 | `CultivationProcessModule.REVIEW` | Partial advice; exact fallback remains |
 | `ProductionStationProcessModule.REVIEW` | Conditional station admission/clock publication; exact operation and receipt/fuel/input waits |
 | `ResourceHaulingPolicy.REVIEW` | Open |
@@ -504,5 +504,15 @@ service-exit claim retires a guard's firing approach through its movement-owner
 checkpoint; renewing the old position cannot bypass that claim. Holding and
 replacement use the common predicate for both combat methods. The reducer keeps
 its strict claim check, and a refused renewal publishes no positive station.
-This closes an observed legacy ranged renewal failure; ranged preparation and
-initial staffing remain migration work.
+This closes an observed legacy ranged renewal failure. Supplied ranged guards
+now prepare patrol and response positions through the same conditional owner
+path as melee guards. Their three-ring search retains its bearing and route
+cursors across CPU slices. Completed negative choices retain the actual queried
+columns, spatial/service claims, rejected positions, peers, route facts and
+current relocation condition, including its time-only expiry. Publication checks
+those facts or the exact positive destination; it does not repeat candidate
+search. A completed route wait is reconsidered on delivered reads, while a CPU
+yield keeps the unfinished cursor. Ammunition exhaustion rejects old patrol
+advice and returns control to resupply. Initial staffing and ammunition-source
+discovery remain migration work. These are source boundaries, not native combat
+or full migration acceptance.

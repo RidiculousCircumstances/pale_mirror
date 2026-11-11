@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.combat;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
 import java.util.*;
 /** Bounded firing/retreat stations over shared multi-level geometry; never drives an actuator. */
 final class RangedPositions implements CombatPositioning.Strategy {
@@ -25,29 +26,83 @@ final class RangedPositions implements CombatPositioning.Strategy {
     public CombatState reconcile(FrontierWorldState s,CombatState combat,ExactInventory inventory,CombatOrder o,long t,CombatCapabilities capabilities){return combat;}
     public CombatState enlisted(CombatState s,CombatOrder o,long t,MeleeRules rules){return s;}
     public CombatPositionChoice plan(FrontierWorldState s,CombatOrder o,KnownPedestrianRouteKnowledge k,List<CombatOrder> peers,long t,Set<SurfaceAnchor> failed){
-        var r=s.bootstrap().ruleset().ranged();var candidates=new LinkedHashSet<SurfaceAnchor>();
-        var access=ServiceAccessCoordinator.transientDestinations(s,o.execution().actorId());
-        if(CombatPositioning.holding(s,o,t))return new CombatPositionChoice(Optional.of(o.actorPosition()),MeleePosition.Reason.RESERVED);
-        // Three rings and sixteen bearings bound work independently of world size.
-        double heading=Math.atan2(o.actorPosition().z()-o.targetPosition().z(),o.actorPosition().x()-o.targetPosition().x());
-        boolean unknown=false;var relocation=RangedTactics.followup(s.combat().ranged(),o,t).filter(v->RangedTactics.relocate(s.combat().ranged(),o,t));
-        int preferred=RangedTactics.preferredRange(o,r);
-        int outer=relocation.isPresent()?Math.max(preferred+3,(int)Math.ceil(distance(o.actorPosition(),o.targetPosition())+3)):preferred+3;
-        for(int radius:new int[]{r.minimumRange()+1,preferred,Math.min(r.maximumRange()-1,outer)})for(int i=0;i<16;i++){
-            double angle=heading+i*Math.PI/8;int x=o.targetPosition().x()+(int)Math.round(Math.cos(angle)*radius),z=o.targetPosition().z()+(int)Math.round(Math.sin(angle)*radius);
-            var levels=k.surfacesAt(x,z);if(levels.isEmpty())unknown=true;
-            for(var p:levels)if(legal(s,o,p,t)&&k.clearStation(p)&&!failed.contains(p)&&!p.equals(o.actorPosition())
-                    && !s.combat().rejected(o,p,t,s.bootstrap().ruleset().melee()) && CombatPositioning.available(s,o,p,t)
-                    && relocation.map(v->RangedTactics.relocationStation(v,o,p)).orElse(true)
-                    && access.test(p))candidates.add(p);
+        return new Search(s,o,k,peers,t,failed).advance(PreparationSliceBudget.inline()).orElseThrow();
+    }
+    /** Three rings, their bearings and route attempts keep their own cursors.
+     * A pending route completes this disposable attempt with its addressed wait;
+     * exhausting CPU alone preserves the cursor without publishing a refusal. */
+    static final class Search {
+        private final FrontierWorldState state;
+        private final CombatOrder order;
+        private final KnownPedestrianRouteKnowledge knowledge;
+        private final List<CombatOrder> peers;
+        private final Set<SurfaceAnchor> failed;
+        private final Optional<RangedFollowup> relocation;
+        private final long tick;
+        private final List<TerrainColumn> columns=new ArrayList<>();
+        private final Set<SurfaceAnchor> candidates=new LinkedHashSet<>();
+        private final Set<SurfaceAnchor> serviceStations=new HashSet<>();
+        private List<SurfaceAnchor> ranked;
+        private int column,route,pending;
+        private boolean unknown;
+        private CombatPositionChoice completed;
+        Search(FrontierWorldState state,CombatOrder order,KnownPedestrianRouteKnowledge knowledge,List<CombatOrder> peers,long tick,Set<SurfaceAnchor> failed) {
+            this.state=state;this.order=order;this.knowledge=knowledge;this.peers=List.copyOf(peers);this.tick=tick;this.failed=Set.copyOf(failed);
+            relocation=RangedTactics.followup(state.combat().ranged(),order,tick).filter(v->RangedTactics.relocate(state.combat().ranged(),order,tick));
+            if(CombatPositioning.holding(state,order,tick))completed=new CombatPositionChoice(Optional.of(order.actorPosition()),MeleePosition.Reason.RESERVED);
+            var rules=state.bootstrap().ruleset().ranged();int preferred=RangedTactics.preferredRange(order,rules);
+            int outer=relocation.isPresent()?Math.max(preferred+3,(int)Math.ceil(distance(order.actorPosition(),order.targetPosition())+3)):preferred+3;
+            double heading=Math.atan2(order.actorPosition().z()-order.targetPosition().z(),order.actorPosition().x()-order.targetPosition().x());
+            for(int radius:new int[]{rules.minimumRange()+1,preferred,Math.min(rules.maximumRange()-1,outer)})for(int i=0;i<16;i++) {
+                double angle=heading+i*Math.PI/8;
+                columns.add(new TerrainColumn(order.targetPosition().x()+(int)Math.round(Math.cos(angle)*radius),
+                        order.targetPosition().z()+(int)Math.round(Math.sin(angle)*radius)));
+            }
         }
-        var ranked=candidates.stream().sorted(Comparator.comparingInt(k.geometry()::traversalPenalty)
-                .thenComparingDouble(p->score(o,p,peers,r)).thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y)).toList();
-        try{var station=MeleePositions.reachable(ranked,s.bootstrap().ruleset().melee().routeRequestLimit(),p->k.plannedBetween(o.actorPosition(),p));
-            if(station.isPresent())return new CombatPositionChoice(station,MeleePosition.Reason.RESERVED);
-            if(unknown){try{k.plannedBetween(o.actorPosition(),o.targetPosition());}catch(KnownPedestrianNavigation.RouteUnavailable waiting){}return new CombatPositionChoice(Optional.empty(),MeleePosition.Reason.ROUTE_PENDING);}
-            return new CombatPositionChoice(Optional.empty(),MeleePosition.Reason.NO_PATH);
-        }catch(KnownPedestrianNavigation.RouteUnavailable waiting){if(waiting.status()==PedestrianRouteResult.Status.NO_PATH)throw waiting;return new CombatPositionChoice(Optional.empty(),MeleePosition.Reason.ROUTE_PENDING);}
+        Set<TerrainColumn> columns(){return Set.copyOf(columns);}
+        Set<SurfaceAnchor> serviceStations(){return Set.copyOf(serviceStations);}
+        Optional<CombatPositionChoice> advance(PreparationSliceBudget budget) {
+            if(completed!=null)return Optional.of(completed);
+            var access=ServiceAccessCoordinator.transientDestinations(state,order.execution().actorId());
+            while(column<columns.size()) {
+                if(!budget.tryAcquire())return Optional.empty();
+                var next=columns.get(column++);var levels=knowledge.surfacesAt(next.x(),next.z());if(levels.isEmpty())unknown=true;
+                serviceStations.addAll(levels);
+                for(var point:levels)if(new RangedPositions().legal(state,order,point,tick) && knowledge.clearStation(point)
+                        && !failed.contains(point) && !point.equals(order.actorPosition())
+                        && !state.combat().rejected(order,point,tick,state.bootstrap().ruleset().melee())
+                        && CombatPositioning.available(state,order,point,tick)
+                        && relocation.map(v->RangedTactics.relocationStation(v,order,point)).orElse(true) && access.test(point))candidates.add(point);
+            }
+            if(ranked==null)ranked=candidates.stream().sorted(Comparator.comparingInt(knowledge.geometry()::traversalPenalty)
+                    .thenComparingDouble(point->score(order,point,peers,state.bootstrap().ruleset().ranged()))
+                    .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y)).toList();
+            while(route<ranked.size()) {
+                if(!budget.tryAcquire())return pending>0?finish(Optional.empty(),MeleePosition.Reason.ROUTE_PENDING):Optional.empty();
+                var station=ranked.get(route++);
+                try {knowledge.plannedBetween(order.actorPosition(),station);return finish(Optional.of(station),MeleePosition.Reason.RESERVED);}
+                catch(KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                    if(unavailable.status()!=PedestrianRouteResult.Status.NO_PATH && ++pending>=state.bootstrap().ruleset().melee().routeRequestLimit())
+                        return finish(Optional.empty(),MeleePosition.Reason.ROUTE_PENDING);
+                }
+            }
+            if(pending>0)return finish(Optional.empty(),MeleePosition.Reason.ROUTE_PENDING);
+            if(unknown) {
+                if(!budget.tryAcquire())return Optional.empty();
+                try {knowledge.plannedBetween(order.actorPosition(),order.targetPosition());}catch(KnownPedestrianNavigation.RouteUnavailable waiting) { }
+                return finish(Optional.empty(),MeleePosition.Reason.ROUTE_PENDING);
+            }
+            return finish(Optional.empty(),MeleePosition.Reason.NO_PATH);
+        }
+        private Optional<CombatPositionChoice> finish(Optional<SurfaceAnchor> station,MeleePosition.Reason reason) {
+            completed=new CombatPositionChoice(station,reason);return Optional.of(completed);
+        }
+    }
+    static boolean acceptsPrepared(FrontierWorldState state,CombatOrder order,KnownPedestrianRouteKnowledge knowledge,SurfaceAnchor station,long tick) {
+        return order.current(tick) && CombatPositioning.permitsClaim(state,order,station,tick) && knowledge.clearStation(station)
+                && !state.combat().rejected(order,station,tick,state.bootstrap().ruleset().melee())
+                && RangedTactics.followup(state.combat().ranged(),order,tick).filter(v->RangedTactics.relocate(state.combat().ranged(),order,tick))
+                        .map(v->RangedTactics.relocationStation(v,order,station)).orElse(true);
     }
     private static double score(CombatOrder o,SurfaceAnchor p,List<CombatOrder> peers,RangedRules r){
         double cost=distance(p,o.actorPosition())+2*Math.abs(distance(p,o.targetPosition())-RangedTactics.preferredRange(o,r));

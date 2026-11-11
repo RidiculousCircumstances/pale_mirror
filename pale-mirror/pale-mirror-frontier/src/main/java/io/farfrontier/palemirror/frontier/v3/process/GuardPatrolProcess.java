@@ -243,11 +243,15 @@ final class GuardPatrolProcess {
             var resumed=duty.mission().orElseThrow().post().mission();
             return new GuardPatrolDecision.Select(resumed,false);
         }
-        CombatPositionChoice choice;
-        if(order.method()==CombatMethod.MELEE) {
-            prepared.position=PreparedMeleePosition.prepare(state,order,knowledge,CombatComposition.CAPABILITIES.orders(state,tick),tick,failed);
-            choice=prepared.position.choice();
-        } else choice=CombatPositioning.plan(state,order,knowledge,CombatComposition.CAPABILITIES.orders(state,tick),tick,failed);
+        // A route wait completes a disposable decision, not the retained action.
+        // Resume against newly delivered reads; a CPU yield alone keeps its cursor.
+        if(prepared.positionSearch==null || prepared.position!=null && prepared.position.awaitingRoutes()) {
+            prepared.positionSearch=new PreparedCombatPosition.Search(state,order,knowledge,CombatComposition.CAPABILITIES.orders(state,tick),tick,failed);
+            prepared.position=null;
+        }
+        var completed=prepared.positionSearch.advance(prepared.budget);
+        if(completed.isEmpty())throw CpuYield.INSTANCE;
+        prepared.position=completed.orElseThrow();var choice=prepared.position.choice();
         if(choice.station().isPresent())return new GuardPatrolDecision.Select(duty.mission().orElseThrow().responding(choice.station().orElseThrow(),order.target()),false);
         return new GuardPatrolDecision.PositionFailure(choice);
     }
@@ -288,7 +292,8 @@ final class GuardPatrolProcess {
     }
     static final class Preparation {
         private final Set<TerrainColumn> columns=new HashSet<>();
-        private PreparedMeleePosition position;
+        private PreparedCombatPosition position;
+        private PreparedCombatPosition.Search positionSearch;
         private GuardPatrolDecision decision;
         private Reachable approach; private Reachable probe; private PostSelection post;
         private PreparationSliceBudget budget=PreparationSliceBudget.inline();
@@ -300,7 +305,7 @@ final class GuardPatrolProcess {
             for(int dx=-radius;dx<=radius;dx++)for(int dz=-radius;dz<=radius;dz++)columns.add(new TerrainColumn(origin.x()+dx,origin.z()+dz));
         }
         Set<TerrainColumn> columns(){return Set.copyOf(columns);}
-        Optional<PreparedMeleePosition> position(){return Optional.ofNullable(position);}
+        Optional<PreparedCombatPosition> position(){return Optional.ofNullable(position);}
         GuardPatrolDecision decision(){return Objects.requireNonNull(decision);}
     }
     private static final class CpuYield extends RuntimeException {

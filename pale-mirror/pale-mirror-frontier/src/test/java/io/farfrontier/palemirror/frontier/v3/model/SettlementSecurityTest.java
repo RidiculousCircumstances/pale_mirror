@@ -156,7 +156,7 @@ class SettlementSecurityTest {
         var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,r.duty().home(),List.of()).forActor(state,actor);
         var failed=new HashSet<>(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianInteractionStations.within(
                 knowledge.geometry(),targetPosition,3,Set.of()));failed.remove(station);
-        var prepared=PreparedMeleePosition.prepare(state,order,knowledge,List.of(order),tick,failed);
+        var prepared=PreparedCombatPosition.prepare(state,order,knowledge,List.of(order),tick,failed);
         assertEquals(Optional.of(station),prepared.choice().station(),"an intercept may occupy an unclaimed service apron");
         assertTrue(MeleePositions.acceptsPrepared(state,order,knowledge,station,tick));
         var other=state.actorLocations().keySet().stream().filter(id->!id.equals(actor)).findFirst().orElseThrow();
@@ -164,7 +164,7 @@ class SettlementSecurityTest {
         state=state.withActorBody(other,station.standingBody());
         assertFalse(ServiceAccessCoordinator.transientDestinations(state,actor).test(station),"real body claims still exclude a landing");
         assertFalse(MeleePositions.acceptsPrepared(state,order,knowledge,station,tick),"a newly occupied apron retires the positive choice");
-        var occupied=PreparedMeleePosition.prepare(state,order,knowledge,List.of(order),tick,failed);
+        var occupied=PreparedCombatPosition.prepare(state,order,knowledge,List.of(order),tick,failed);
         assertTrue(occupied.choice().station().isEmpty());
         assertTrue(occupied.acceptsNegative(state,order,knowledge,List.of(order),tick));
         assertFalse(occupied.acceptsNegative(before,order,knowledge,List.of(order),tick),"a vacated local body claim retires the negative answer");

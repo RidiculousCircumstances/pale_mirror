@@ -6,6 +6,16 @@ simulation control plane: it sends ordinary client packets and read-only
 
 ## Native combat controller
 
+`scenarios/live-native-crossbow-position-continuation.json` checks the supplied
+Northwatch crossbow guard after the ordinary equipment setup. Its read-only
+fixture requires `resident:2-4` to be a healthy, nourished CROSSBOW guard with
+32 arrows and no earlier shot. One ordinary player hit must be followed by
+motion of that exact body away from contact, a real shot with weapon wear, and
+release of the response after the player leaves. A fixture mismatch is not a
+combat failure. This scenario does not use the melee progress oracle or infer
+projectile hits from another defender's damage; retain the ordinary combat
+capture for the exact shooter's emission and ammunition accounting.
+
 `src/run-native-combat-controller.mjs` connects the pinned, unmodified
 `mineflayer-pvp@1.3.2` combat policy to the existing VibeCraft NeoForge client
 bridge. It opens no additional Minecraft connection. The full-pack client owns

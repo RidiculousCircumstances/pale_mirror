@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.combat.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.security.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
 import io.farfrontier.palemirror.frontier.v3.process.*;
@@ -145,6 +146,103 @@ class RangedGuardTest {
         assertTrue(RangedMechanics.inaccuracy(veteran,rules)<RangedMechanics.inaccuracy(novice,rules));
     }
     private record Aimed(FrontierWorldState state,GuardDuty duty,RangedShot shot){}
+    private static Aimed positioning() {
+        var fixture=aimed();var state=fixture.state();var duty=fixture.duty();var actor=duty.execution().actorId();
+        var origin=DeclaredRouteFixtures.openStreet(state,FrontierWorldStateSupport.settlement(state.bootstrap(),duty.home()));
+        state=state.withActorBody(actor,origin.standingBody());
+        var actuation=new ActorActuationId(ActorBodyAuthority.current(state,actor),duty.execution());
+        state=SecurityTransitions.apply(state,duty.home(),new SecurityEvent.Seen(actuation,
+                new SecurityState.Contact(duty.home(),fixture.shot().target(),origin.offset(2,0,0).support(),10002,2),origin.support()),10002);
+        state=new SecurityResponsesAllocated(duty.home(),SecurityAllocation.prepare(SecurityAllocation.inputs(state,duty.home(),10002),10002),10002).apply(state,duty.home(),10002);
+        var protectedTarget=ProtectionObligations.read(state,duty.home()).getFirst();
+        duty=duty.withMission(new GuardMission(protectedTarget.kind(),protectedTarget.id(),protectedTarget.observationAnchor(),0,0,GuardMission.Stage.PATROL));
+        state=state.withStrategicPlans(state.strategicPlans().withGuard(duty));
+        return new Aimed(state,duty,fixture.shot());
+    }
+    @Test void rangedPositionResumesCpuSlicesAndPublicationRejectsLostArrowsOrANewServiceClaim() throws Exception {
+        var fixture=positioning();var state=fixture.state();var duty=fixture.duty();
+        var planner=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
+        var action=GuardContinuation.progress(duty.id(),10003);var work=planner.advice(state,action,new SimInstant(10003)).orElseThrow();
+        assertEquals(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,duty.home()),work.executionOwner());
+        assertEquals(ScheduledExecutionUrgency.COMBAT,work.executionUrgency());
+        ScheduledAdvisory.Completion<FrontierWorldState> completed=null;
+        try(var grant=PreparationSliceBudget.bind(()->false)) {
+            assertTrue(work.advance().isEmpty(),"ring discovery must yield on a revoked CPU grant");
+            for(int turn=0;turn<2000 && completed==null;turn++)completed=work.advance().orElse(null);
+        }
+        assertNotNull(completed,"retaining the same ring/bearing cursor must make progress");
+        var other=state.actorLocations().keySet().stream().filter(id->!id.equals(duty.execution().actorId())).findFirst().orElseThrow();
+        var changed=state.withActorBody(other,state.actorLocations().get(other).body().offset(1,0,0));
+        List<ProposedEvent> events;
+        try(var forbidden=PedestrianRoutePlanning.bind((g,a,b)->{throw new AssertionError("ranged publication searched again");})) {
+            events=completed.revalidate(changed,new SimInstant(10004)).orElseThrow().prepare().get();
+        }
+        var selected=events.stream().map(ProposedEvent::payload).filter(GuardMissionSelected.class::isInstance).map(GuardMissionSelected.class::cast).findFirst().orElseThrow();
+        var after=new ModelEventDriver().apply(changed,events,10004);
+        assertEquals(changed.actorLocations(),after.actorLocations(),"station selection cannot invent physical arrival");
+        assertEquals(changed.inventory(),after.inventory());
+        assertEquals(Optional.of(fixture.shot().target()),selected.mission().response());
+        var occupied=state.withActorBody(other,selected.mission().station().standingBody());
+        assertTrue(completed.revalidate(occupied,new SimInstant(10004)).isEmpty(),"a new service claim must veto the exact firing station");
+        var ledger=state.inventory().fungibleResources();var account=ledger.accounts().get(fixture.shot().ammunitionAccount());
+        var empty=state.withInventory(state.inventory().withFungibleResources(ledger.consumeUnclaimedObserved(account.id(),fixture.shot().binding().authorityEpoch(),account.lotQuantities(),List.of())));
+        assertTrue(completed.revalidate(empty,new SimInstant(10004)).isEmpty(),"empty ammunition returns control to resupply instead of publishing an old patrol choice");
+        assertTrue(completed.revalidate(after,new SimInstant(10005)).isEmpty(),"accepted station generation cannot be applied twice");
+    }
+    @Test void negativeRangedPositionKeepsLocalProofAndExpiresItsRelocationCondition() throws Exception {
+        var fixture=positioning();var state=fixture.state();var duty=fixture.duty();long tick=10003;
+        var order=CombatComposition.CAPABILITIES.current(state,duty.execution(),tick).orElseThrow();
+        var ranged=state.combat().ranged();
+        var followup=new RangedFollowup(duty.execution(),duty.weapon(),order.target(),order.actorPosition(),RangedTechnique.REPOSITIONING_SEQUENCE,tick);
+        state=state.withChanges(FrontierWorldStateUpdate.begin().combat(state.combat().withRanged(new RangedState(ranged.supplies(),ranged.pending(),ranged.nextAttack(),ranged.stances(),Map.of(duty.id(),followup)))));
+        var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,duty.home(),List.of()).forActor(state,duty.execution().actorId());
+        PreparedCombatPosition completed;
+        try(var routes=PedestrianRoutePlanning.bind((g,a,b)->new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH,List.of(),1,1,"fixture:completed-ranged-no-path"))) {
+            completed=PreparedCombatPosition.prepare(state,order,knowledge,List.of(order),tick);
+        }
+        assertTrue(completed.choice().station().isEmpty());
+        var other=state.bootstrap().settlements().getLast().residents().getLast().id();
+        var changed=state.withActorBody(other,state.actorLocations().get(other).body().offset(1,0,0));
+        try(var forbidden=PedestrianRoutePlanning.bind((g,a,b)->{throw new AssertionError("negative ranged validation searched again");})) {
+            var current=KnownPedestrianRouteKnowledge.forPublicJourney(changed,duty.home(),List.of()).forActor(changed,duty.execution().actorId());
+            assertTrue(completed.acceptsNegative(changed,order,current,List.of(order),tick+1));
+            assertFalse(completed.acceptsNegative(changed,order,current,List.of(order),tick+81),"expiry changes the admissible retreat rings without a world publication");
+        }
+    }
+    @Test void rangedRouteReadinessResumesTheRetainedActionWithoutEnteringExactPreparation() throws Exception {
+        var fixture=positioning();var state=new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(fixture.state()));
+        var duty=fixture.duty();var action=GuardContinuation.progress(duty.id(),10003);
+        var base=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(state.bootstrap());
+        var actual=base.scheduledPlanner();
+        var checked=new ScheduledActionPlanner<FrontierWorldState>() {
+            public List<ProposedEvent> plan(FrontierWorldState s,ScheduledAction a){return actual.plan(s,a);}
+            public Optional<ScheduledAdvisory<FrontierWorldState>> advice(FrontierWorldState s,ScheduledAction a,SimInstant t){return actual.advice(s,a,t);}
+            public ScheduledCalculation begin(FrontierWorldState s,ScheduledAction a,SimInstant t){throw new AssertionError("ranged wait entered the global exact lane");}
+            public ScheduledCalculation beginPreparation(ScheduledPreparation p){assertInstanceOf(ScheduledPreparation.Ready.class,p);return ScheduledActionPlanner.super.beginPreparation(p);}
+        };
+        var engine=FrontierEngines.createCanonicalStateAccess(new FrontierEngineConfiguration<>(base.worldId(),state,new SimInstant(10002),
+                base.commandPlanner(),checked,base.reducer(),base.stateCodec(),base.projectionMapper(),base.limits(),List.of(action),
+                base.transactionCommitter(),base.stateValidator(),base.executionMetrics(),base.kernelQuarantineReporter()));
+        var waits=new PedestrianPlanningWakeIndex();
+        try(var routes=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(routes);var wake=PedestrianPlanningContinuations.bind(waits)) {
+            var waiting=engine.advanceTo(new SimInstant(10004),new WorkBudget(1,1000));
+            assertEquals(EngineStatus.Kind.ACTIVE,waiting.status().kind(),waiting.status().toString());
+            assertEquals(state,engine.canonicalState().state(),"waiting cannot reserve a station or move a body");
+            assertTrue(engine.retainsScheduledAction(action));assertFalse(engine.hasPendingCalculation());
+            assertTrue(routes.pendingCount()>0);assertTrue(waits.waitingCount()>0);
+            for(int slice=0;slice<4000 && routes.pendingCount()>0;slice++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
+            assertEquals(0,routes.pendingCount());
+            waits.changed(routes.drainChanges(),PedestrianRoutePlanning::readFact);
+            assertTrue(waits.ready(new SimInstant(10004),engine::retainsScheduledAction).contains(action));
+            assertTrue(engine.signalScheduledReadiness(action));waits.resumed(action,action);
+            var resumed=engine.advanceTo(new SimInstant(10004),new WorkBudget(1,1000));
+            assertEquals(EngineStatus.Kind.ACTIVE,resumed.status().kind(),resumed.status().toString());
+            var mission=engine.canonicalState().state().strategicPlans().guards().get(duty.id()).mission().orElseThrow();
+            assertEquals(Optional.of(fixture.shot().target()),mission.response());
+            assertEquals(state.actorLocations(),engine.canonicalState().state().actorLocations());
+            assertFalse(engine.retainsScheduledAction(action),"publication must retire this exact due generation");
+        }
+    }
     @Test void aNewServiceClaimInterruptsTheRetainedFiringApproachBeforeItsPositionIsRenewed(){
         var r=guard();var s=r.state();var duty=r.duty();var actor=duty.execution().actorId();long tick=10002;
         var home=FrontierWorldStateSupport.settlement(s.bootstrap(),duty.home());
