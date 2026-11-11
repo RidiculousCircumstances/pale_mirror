@@ -10,6 +10,9 @@ public final class GuardEquipment {
     public static final String MELEE_WEAPON = "pale_mirror:melee_weapon";
     public static final EquipmentRequirement.Capability CAPABILITY = new EquipmentRequirement.Capability(MELEE_WEAPON, 0);
     public static final EquipmentRequirements REQUIREMENTS = EquipmentRequirements.all(Set.of(CAPABILITY));
+    public static final EquipmentRequirements RECRUITMENT_REQUIREMENTS = new EquipmentRequirements(List.of(
+            Set.of(capability(io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.MELEE)),
+            Set.of(capability(io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.CROSSBOW))));
     public static io.farfrontier.palemirror.frontier.v3.model.tooling.EquipmentRequirement.Capability capability(
             io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod method) {
         return switch (java.util.Objects.requireNonNull(method)) {

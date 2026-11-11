@@ -9,6 +9,8 @@ final class FrontierV3RangedDiagnostic {
         var guard=state.strategicPlans().guards().values().stream().filter(g->g.execution().actorId().equals(subject)).findFirst();
         return guard.map(g->",\"guardMethod\":\""+g.method()+"\",\"arrowsCarried\":"
                 +io.farfrontier.palemirror.frontier.v3.model.combat.Ammunition.available(state,subject,g.home(),"minecraft:arrow")
+                +java.util.Optional.ofNullable(state.inventory().items().get(g.weapon()))
+                    .map(item->",\"guardWeaponDamage\":"+item.condition().damage()+",\"guardWeaponUsed\":"+(item.condition().damage()>0)).orElse("")
                 +",\"shotPrepared\":"+state.combat().ranged().pending().containsKey(g.id())
                 +",\"nextShotAt\":"+state.combat().ranged().nextAttack().getOrDefault(g.id(),0L)).orElse("");
     }

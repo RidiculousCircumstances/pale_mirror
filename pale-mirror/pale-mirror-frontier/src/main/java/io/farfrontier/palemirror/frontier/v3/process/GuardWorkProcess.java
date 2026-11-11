@@ -32,7 +32,8 @@ public final class GuardWorkProcess {
         var appointedActors=GuardEquipment.in(initial,action.subject()).stream().map(duty->duty.execution().actorId()).collect(java.util.stream.Collectors.toSet());
         long living=GuardEquipment.in(initial,action.subject()).stream().filter(duty->alive(initial,duty)).count();
         if(appointedActors.containsAll(SettlementWorkPolicy.permissions(initial,action.subject()).workers(ResidentWorkKind.GUARD))
-                || living>=GuardEquipment.staffingLimit(initial.bootstrap().ruleset()) || living>=GuardEquipment.target(initial,action.subject())) {
+                || living>=GuardEquipment.staffingLimit(initial.bootstrap().ruleset()) || living>=GuardEquipment.target(initial,action.subject())
+                || WorkEquipmentSelection.storedAbsence(initial,action.subject(),GuardEquipment.RECRUITMENT_REQUIREMENTS).isPresent()) {
             events.add(nextReview(initial,action,tick));return List.copyOf(events);
         }
         var provider = new ResidentWorkProvider<GuardDuty>() {

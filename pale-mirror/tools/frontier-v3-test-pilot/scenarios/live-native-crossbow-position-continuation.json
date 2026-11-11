@@ -52,7 +52,8 @@
             "activityKind": "GUARD",
             "guardMethod": "CROSSBOW",
             "nutrition": "NOURISHED",
-            "arrowsCarried": 32
+            "arrowsCarried": 32,
+            "guardWeaponUsed": false
           }
         },
         {
@@ -63,9 +64,7 @@
             "security": {
               "contactCount": 0,
               "respondingGuards": 0
-            },
-            "crossbowActor": "resident:2-4",
-            "crossbowHasFired": false
+            }
           }
         }
       ]
@@ -109,7 +108,8 @@
                 "phase": "RUNNING"
               }
             },
-            "arrowsCarried": 32
+            "arrowsCarried": 32,
+            "guardWeaponUsed": false
           }
         }
       ]
@@ -191,19 +191,19 @@
     },
     {
       "type": "wait_until_diagnostic",
-      "view": "settlement_security",
-      "id": "settlement:2",
+      "view": "actor",
+      "id": "resident:2-4",
       "expect": {
-        "crossbowActor": "resident:2-4",
-        "crossbowHasFired": true
+        "guardMethod": "CROSSBOW",
+        "guardWeaponUsed": true
       },
       "timeoutMs": 60000,
       "causalMilestone": "original_crossbow_emitted_a_real_arrow_and_incurred_weapon_wear"
     },
     {
       "type": "inspect",
-      "view": "settlement_security",
-      "id": "settlement:2"
+      "view": "actor",
+      "id": "resident:2-4"
     },
     {
       "type": "visit",
@@ -238,11 +238,11 @@
   "assertions": [
     {
       "after": 6,
-      "view": "settlement_security",
-      "id": "settlement:2",
+      "view": "actor",
+      "id": "resident:2-4",
       "expect": {
-        "crossbowActor": "resident:2-4",
-        "crossbowHasFired": true
+        "guardMethod": "CROSSBOW",
+        "guardWeaponUsed": true
       }
     },
     {

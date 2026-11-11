@@ -12,7 +12,10 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GuardReviewAdviceTest {
-    private static final class Base { static final FrontierWorldState STATE=completeApprovedRoster(GuardDutyTest.armed()); }
+    private static final class Base {
+        static final FrontierWorldState PARTIAL=GuardDutyTest.armed();
+        static final FrontierWorldState STATE=completeApprovedRoster(PARTIAL);
+    }
     private static FrontierWorldState completeApprovedRoster(FrontierWorldState state) {
         var home=state.bootstrap().settlements().getFirst().id();
         for(var actor:SettlementWorkPolicy.permissions(state,home).workers(ResidentWorkKind.GUARD).stream().sorted().toList()) {
@@ -34,6 +37,54 @@ class GuardReviewAdviceTest {
     }
     private static ScheduledAdvisory<FrontierWorldState> advice(FrontierWorldState state,ScheduledAction action,long tick) {
         return FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner().advice(state,action,new SimInstant(tick)).orElseThrow();
+    }
+    @Test void noStoredWeaponAvoidsWorkerSearchDespiteHeldWearAndForeignSupply() throws Exception {
+        var state=Base.PARTIAL;var home=state.bootstrap().settlements().getFirst().id();var action=GuardContinuation.review(home,21000);
+        assertFalse(GuardEquipment.vacancies(state,home).isEmpty());
+        var absence=WorkEquipmentSelection.storedAbsence(state,home,GuardEquipment.RECRUITMENT_REQUIREMENTS).orElseThrow();
+        assertFalse(absence.current(state,state.bootstrap().settlements().getLast().id(),GuardEquipment.RECRUITMENT_REQUIREMENTS));
+        assertFalse(absence.current(state,home,GuardEquipment.REQUIREMENTS),"another declared capability set cannot borrow this proof");
+        var completed=advice(state,action,21000).prepare();var duty=GuardEquipment.in(state,home).getFirst();
+        var weapon=state.inventory().items().get(duty.weapon());
+        state=state.withInventory(state.inventory().changeCondition(weapon,weapon.condition().wear(1)));
+        var foreign=state.bootstrap().settlements().getLast().id();var foreignDepot=FrontierWorldState.depotId(foreign);
+        var stock=new ExactItemStack(new SubjectId("item:foreign-review-stock"),foreign,"minecraft:iron_sword",1,
+                new InventoryCustody.ContainerSlot(foreignDepot,state.inventory().firstFreeSlot(foreignDepot).orElseThrow()),new ItemCondition(250,0));
+        state=state.withInventory(state.inventory().store(stock));
+        try(var forbidden=PedestrianRoutePlanning.bind((g,a,b)->{throw new AssertionError("no recruitment weapon can justify worker route discovery");})) {
+            var ready=completed.revalidate(state,new SimInstant(21001)).orElseThrow();assertInstanceOf(ScheduledPreparation.Ready.class,ready);
+            var events=ready.prepare().get();assertEquals(GuardWorkProcess.review(state,action,21001),events);
+            assertEquals(GuardEquipment.in(state,home).size()+1,events.size());
+            assertEquals(state,new ModelEventDriver().apply(state,events,21001));
+        }
+        var codec=new FrontierWorldStateCodec();var restored=codec.decode(codec.encode(state));
+        assertEquals(state,restored);
+        assertInstanceOf(ScheduledPreparation.Ready.class,advice(restored,action,21002).prepare().revalidate(restored,new SimInstant(21002)).orElseThrow());
+    }
+    @Test void supplyingEitherWeaponOrRepairingStoredEquipmentInvalidatesTheAbsence() {
+        var state=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:guard-review-weapons"),139,
+                FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));
+        var home=state.bootstrap().settlements().getFirst().id();var depot=FrontierWorldState.depotId(home);
+        var staffing=SettlementStaffingComposition.change(state,home,1);
+        if(staffing.isPresent())state=SettlementStaffingComposition.reduce(state,home,staffing.orElseThrow());
+        assertFalse(SettlementWorkPolicy.permissions(state,home).workers(ResidentWorkKind.GUARD).isEmpty());
+        var action=GuardContinuation.review(home,21000);var completed=advice(state,action,21000).prepare();
+        for(var kind:List.of("minecraft:iron_sword","minecraft:crossbow")) {
+            var item=new ExactItemStack(new SubjectId("item:incoming-review-"+kind.replace(':','-')),home,kind,1,
+                    new InventoryCustody.ContainerSlot(depot,state.inventory().firstFreeSlot(depot).orElseThrow()),
+                    new ItemCondition(state.bootstrap().ruleset().tools().require(kind).durability(),0));
+            var supplied=state.withInventory(state.inventory().store(item));
+            assertTrue(completed.revalidate(supplied,new SimInstant(21001)).isEmpty(),"new locally stored capability requires reconsideration");
+            assertTrue(WorkEquipmentSelection.storedAbsence(supplied,home,GuardEquipment.RECRUITMENT_REQUIREMENTS).isEmpty());
+        }
+        var broken=new ExactItemStack(new SubjectId("item:broken-review-stock"),home,"minecraft:iron_sword",1,
+                new InventoryCustody.ContainerSlot(depot,state.inventory().firstFreeSlot(depot).orElseThrow()),new ItemCondition(250,250));
+        state=state.withInventory(state.inventory().store(broken));var repairable=advice(state,action,21000).prepare();
+        assertInstanceOf(ScheduledPreparation.Ready.class,repairable.revalidate(state,new SimInstant(21001)).orElseThrow());
+        var repaired=state.withInventory(state.inventory().changeCondition(broken,
+                broken.condition().restore(state.bootstrap().ruleset().tools().require(broken.itemKind()).maintenanceReserve()+1)));
+        assertTrue(repairable.revalidate(repaired,new SimInstant(21002)).isEmpty(),"repair adds a serviceable capability without changing item identity");
+        assertTrue(WorkEquipmentSelection.storedAbsence(repaired,home,GuardEquipment.RECRUITMENT_REQUIREMENTS).isEmpty());
     }
     @Test void aFullRosterPublishesOnlyCurrentWakesDespiteOwnAndForeignMotion() throws Exception {
         var state=Base.STATE;var home=state.bootstrap().settlements().getFirst().id();var action=GuardContinuation.review(home,21000);

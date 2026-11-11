@@ -9,6 +9,28 @@ import java.util.*;
 public final class WorkEquipmentSelection {
     public record Selection(ExactItemStack item, ShipmentEndpoint source, Optional<PedestrianRouteReceipt> route) { }
 
+    /** Sufficient negative evidence only: no owned container item supports the
+     * declared requirements. Claims, storage access and routes cannot make an
+     * absent capability available. Held items are not recruitment sources. */
+    public static final class StoredAbsence {
+        private final FrontierBootstrap bootstrap;
+        private final SubjectId owner;
+        private final EquipmentRequirements requirements;
+        private final List<ExactItemStack> items;
+        private StoredAbsence(FrontierWorldState state, SubjectId owner, EquipmentRequirements requirements, List<ExactItemStack> items) {
+            this.bootstrap=state.bootstrap();this.owner=owner;this.requirements=requirements;this.items=items;
+        }
+        public boolean current(FrontierWorldState state, SubjectId expectedOwner, EquipmentRequirements expectedRequirements) {
+            return state.bootstrap()==bootstrap && owner.equals(expectedOwner) && requirements.equals(expectedRequirements)
+                    && items.equals(ExactItemReadIndex.stored(state.inventory(),owner));
+        }
+    }
+    public static Optional<StoredAbsence> storedAbsence(FrontierWorldState state, SubjectId owner, EquipmentRequirements requirements) {
+        var items=ExactItemReadIndex.stored(state.inventory(),owner);
+        return items.stream().anyMatch(item->requirements.serviceable(state.bootstrap().ruleset().tools(),item))
+                ? Optional.empty():Optional.of(new StoredAbsence(state,owner,requirements,items));
+    }
+
     /** Cheap necessary admission, without choosing a worker route or evaluating market demand. */
     public static boolean hasAvailable(FrontierWorldState state, SubjectId owner,
             EquipmentRequirements requirements, Set<SubjectId> unavailable) {

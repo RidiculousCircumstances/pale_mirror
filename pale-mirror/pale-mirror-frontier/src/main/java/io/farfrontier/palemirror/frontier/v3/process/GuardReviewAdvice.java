@@ -7,7 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
 import io.farfrontier.palemirror.frontier.v3.model.security.*;
 import java.util.*;
 
-/** A complete roster has no worker-selection dependency. Actual appointments
+/** A full roster or absent recruitment weapons have no worker-selection dependency. Actual appointments
  * still use the explicit exact path until common preference selection is ported. */
 final class GuardReviewAdvice {
     private record Appointment(SubjectId duty,ActorExecutionId execution) { }
@@ -39,10 +39,13 @@ final class GuardReviewAdvice {
             return new Inputs(appointments,approved,assigned.containsAll(approved)?Optional.empty():Optional.of(Coverage.capture(state,home,appointments)));
         }
         boolean full(FrontierWorldState state,SubjectId home){return coverage.isEmpty() || coverage.orElseThrow().full(state,home);}
+        boolean rosterCurrent(FrontierWorldState state,SubjectId home) {
+            return approved.equals(SettlementWorkPolicy.permissions(state,home).workers(ResidentWorkKind.GUARD))
+                    && appointments.equals(appointments(state,home));
+        }
         boolean current(FrontierWorldState state,SubjectId home) {
-            if(!approved.equals(SettlementWorkPolicy.permissions(state,home).workers(ResidentWorkKind.GUARD))
-                    || !appointments.equals(appointments(state,home)))return false;
-            return coverage.isEmpty() || coverage.orElseThrow().equals(Coverage.capture(state,home,appointments));
+            return rosterCurrent(state,home)
+                    && (coverage.isEmpty() || coverage.orElseThrow().equals(Coverage.capture(state,home,appointments)));
         }
     }
     static FrontierScheduledPlanner planner() {
@@ -59,10 +62,14 @@ final class GuardReviewAdvice {
                 FrontierWorldStateSupport.settlement(snapshot.bootstrap(),action.subject());
                 return Optional.of(ScheduledAdvisory.owned(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,action.subject()),()->{
                     var inputs=Inputs.capture(snapshot,action.subject());boolean full=inputs.full(snapshot,action.subject());
+                    var absent=full?Optional.<WorkEquipmentSelection.StoredAbsence>empty()
+                            :WorkEquipmentSelection.storedAbsence(snapshot,action.subject(),GuardEquipment.RECRUITMENT_REQUIREMENTS);
                     return (current,now)->{
                         if(current.bootstrap()!=snapshot.bootstrap() || now.compareTo(at)<0)return Optional.empty();
-                        if(!full)return Optional.of(()->()->GuardWorkProcess.review(current,action,now.ticks()));
-                        if(!inputs.current(current,action.subject()))return Optional.empty();
+                        if(!full && absent.isEmpty())return Optional.of(()->()->GuardWorkProcess.review(current,action,now.ticks()));
+                        if(full?!inputs.current(current,action.subject())
+                                :!inputs.rosterCurrent(current,action.subject())
+                                || !absent.orElseThrow().current(current,action.subject(),GuardEquipment.RECRUITMENT_REQUIREMENTS))return Optional.empty();
                         return Optional.of(new ScheduledPreparation.Ready(()->{
                             var events=new ArrayList<ProposedEvent>();
                             for(var appointment:inputs.appointments())events.add(GuardContinuation.wake(appointment.duty(),now.ticks()));
