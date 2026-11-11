@@ -58,6 +58,42 @@ class GuardProgressAdviceTest {
     private static GuardMissionSelected selected(List<ProposedEvent> events) {
         return events.stream().map(ProposedEvent::payload).filter(GuardMissionSelected.class::isInstance).map(GuardMissionSelected.class::cast).findFirst().orElseThrow();
     }
+    @Test void realContactCheckpointsReversiblePatrolBeforePreparingOneStrike() {
+        var f=fixture(false);var state=f.state();var duty=f.duty();var actor=duty.execution().actorId();
+        var move=new ActorMovement(duty.missionOrder(),21003,
+                new ActorMovementContext.GuardMissionLeg(duty.id(),duty.revision()),duty.execution());
+        state=ActorMovementProcess.reduceStarted(state,actor,new ActorMovementStarted(move));
+        var body=ActorBodyAuthority.current(state,actor);var actuation=new ActorActuationId(body,duty.execution());
+        var order=CombatComposition.CAPABILITIES.current(state,duty.execution(),21003).orElseThrow();
+        state=state.withChanges(FrontierWorldStateUpdate.begin().combat(state.combat().enlisted(order,21003,state.bootstrap().ruleset().melee())));
+        state=CombatTransitions.apply(state,duty.id(),new CombatEvent.StanceObserved(
+                new MeleeStance(actuation,f.target(),true,true,21003,Optional.empty(),CombatThreatObservation.none())),
+                21003,CombatComposition.CAPABILITIES);
+        assertFalse(CombatComposition.CAPABILITIES.require(duty.execution()).permitsApproach(state,move),
+                "the patrol is not a combat route");
+        var weapon=state.inventory().items().get(duty.weapon());
+        var strike=new MeleeStrike(duty.id(),duty.revision(),actuation,f.target(),duty.weapon(),weapon.condition(),
+                state.combat().armaments().get(duty.id()).profile(),MeleeAttack.BASIC_CUT,1,21004,21003,order.profile(),List.of());
+        var id=new CommandId("test:patrol-contact");
+        var command=new FrontierCommand(FrontierCommand.SCHEMA_VERSION,id,state.bootstrap().worldId(),Revision.ZERO,
+                new SimInstant(21003),FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR,CauseChain.root(id),new CombatEvent.Prepared(strike));
+        var plan=FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).commandPlanner().plan(state,command);
+        var accepted=assertInstanceOf(CommandPlan.Accepted.class,plan,plan.toString());
+        assertInstanceOf(ActorMovementInterrupted.class,accepted.events().getFirst().payload());
+        var following=new ModelEventDriver().apply(state,accepted.events(),21003);
+        assertFalse(following.actorMovements().containsKey(actor));
+        assertEquals(strike,following.combat().pending().get(duty.id()));
+        assertEquals(state.actorLocations().get(actor).body(),following.actorLocations().get(actor).body(),
+                "checkpointing cannot teleport or claim patrol arrival");
+        var staleMove=new ActorMovement(move.order(),move.issuedAtTick(),
+                new ActorMovementContext.GuardMissionLeg(duty.id(),duty.revision()+1),duty.execution());
+        assertFalse(CombatComposition.CAPABILITIES.require(duty.execution()).permitsManeuverInterruption(state,staleMove,order),
+                "a stale provider revision cannot become a contact interruption");
+        var original=state;
+        assertThrows(IllegalArgumentException.class,()->original.withChanges(
+                FrontierWorldStateUpdate.begin().actorMovements(Map.of(actor,staleMove))),
+                "the complete declaration is already rejected at its first state boundary");
+    }
     @Test void outsideReachRequiresAnOwnedInterceptWhileRealContactNeverRequiresANewRoute(){
         var f=fixture(false);var state=f.state();
         var order=CombatComposition.CAPABILITIES.current(state,f.duty().execution(),21003).orElseThrow();

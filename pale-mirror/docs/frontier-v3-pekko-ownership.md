@@ -852,3 +852,9 @@ the original attempt is never repeated. Tactical advice retains semantic stance
 currency, opportunity and reaction checks. Fresh native technique selection and
 contact validation own holding/counter details; diagnostic stale reasons name
 the exact remaining stance condition.
+
+A current close-contact strike may checkpoint reversible travel only through
+the registered combat capability for the same execution and provider revision.
+The movement interruption, schedule cancellation and strike preparation publish
+atomically. A patrol bookmark never grants combat approach range, and another
+activity, mandatory clearance or an unavailable checkpoint still refuses it.

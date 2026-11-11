@@ -34,8 +34,20 @@ final class CombatProcessModule implements FrontierWorldProcessModule {
                 if(state.combat().maneuverOpen(owner))return CombatManeuverProcess.contactStrike(state,prepared,tick);
                 var move=state.actorMovements().get(execution.actorId());
                 if(move!=null){
-                    if(!move.executionId().equals(execution) || !capabilities.require(execution).permitsApproach(state,move))
-                        return FrontierWorldCommandPlanner.rejected("melee cannot interrupt another activity or mandatory clearance");
+                    if(!capabilities.require(execution).permitsApproach(state,move)) {
+                        if(!move.executionId().equals(execution)
+                                || !capabilities.require(execution).permitsManeuverInterruption(state,move,
+                                    CombatTransitions.requireOrder(state,capabilities,prepared.strike().attacker(),tick)))
+                            return FrontierWorldCommandPlanner.rejected("melee cannot interrupt another activity or mandatory clearance");
+                        var assessment=new ActorMovementInterruptionPlanner().assessForOwnerTransition(state,execution,tick);
+                        if(assessment instanceof ActivityInterruptionPlanner.Waiting)
+                            return FrontierWorldCommandPlanner.rejected("contact strike awaits exact movement checkpoint");
+                        var checkpoint=((ActivityInterruptionPlanner.Ready)assessment).validate(state,execution.actorId());
+                        var following=CombatTransitions.apply(checkpoint.following(),owner,event,tick,capabilities);
+                        events.addAll(checkpoint.events());events.add(new ProposedEvent(owner,event));
+                        events.addAll(capabilities.require(execution).wake(following,execution,tick));
+                        return new CommandPlan.Accepted(List.copyOf(events));
+                    }
                 }
             }
             CombatTransitions.apply(state,owner,event,tick,capabilities);

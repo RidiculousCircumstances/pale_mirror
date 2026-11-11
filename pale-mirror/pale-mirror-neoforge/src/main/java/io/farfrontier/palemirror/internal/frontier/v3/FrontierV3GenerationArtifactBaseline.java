@@ -76,7 +76,8 @@ final class FrontierV3GenerationArtifactBaseline {
         // wire fields, bootstrap data or generation consumer.
         if (List.of("FrontierV3ResponsiveWork.class", "FrontierV3ConfirmedNativeEvent.class",
                 "FrontierV3OperationLedger.class").stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
-        if (name.equals("io/farfrontier/palemirror/frontier/v3/model/security/SecurityReview.class")) return true;
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/model/security/SecurityReview.class")
+                || name.equals("io/farfrontier/palemirror/frontier/v3/process/CombatProcessModule.class")) return true;
         // Post-genesis disposable melee recommendations and registered approach
         // permission only. No combat reducer, recipe, generation or codec changed.
         if (List.of("model/GuardCombatCapability.class", "model/combat/CombatCapability.class",

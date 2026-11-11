@@ -191,7 +191,8 @@ public final class FrontierV3CombatExecutor {
             }
             if(!canSpend || decision!=MeleeTactics.Decision.ATTACK || !slotReady)continue;
             var approach=state.actorMovements().get(order.execution().actorId());
-            if(approach!=null && !contactHandoff && !capabilities.require(order.execution()).permitsApproach(state,approach)){
+            if(approach!=null && !contactHandoff && !capabilities.require(order.execution()).permitsApproach(state,approach)
+                    && !capabilities.require(order.execution()).permitsManeuverInterruption(state,approach,order)){
                 FrontierV3CombatTrace.decision(level,fighter,target,order,attack,"MOVEMENT_CHECKPOINT",distance,separating,motion.lateral(),motion.x(),motion.z(),canSpend);continue;
             }
             var additional=attack==MeleeAttack.CIRCLE?allowedTargets.stream().filter(t->!t.equals(primaryTarget))
