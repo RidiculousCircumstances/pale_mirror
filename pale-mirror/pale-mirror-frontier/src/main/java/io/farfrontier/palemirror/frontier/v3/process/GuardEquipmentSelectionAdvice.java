@@ -47,7 +47,8 @@ final class GuardEquipmentSelectionAdvice {
             }
         }
         var calculation=new Preparation();
-        return Optional.of(ScheduledAdvisory.sliced(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,duty.home()),()->{
+        return Optional.of(ScheduledAdvisory.sliced(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,duty.home()),
+                ScheduledAdviceService.ORDINARY,GuardContinuation.urgency(snapshot,duty),()->{
             if(!calculation.advance())return Optional.empty();
             boolean waiting=calculation.waiting();var wakeKeys=calculation.wakeKeys();var choice=calculation.choice();
             var sourceProof=calculation.source==null?null:calculation.source.proof();

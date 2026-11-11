@@ -10,19 +10,21 @@ import java.util.*;
 /** Finite equipment execution after source/receiver discovery. Preparations
  * retain choices and local facts; every event/native request gets its current clock. */
 final class GuardEquipmentProgressAdvice {
-    private enum Kind { UNSUPPORTED, RETRY, CANCEL, END, RELEASE, APPROACH, EQUIPPED, COLD_ISSUED, COLD_RETURNED, NATIVE, RETURN_CLEARANCE }
-    private record Control(ActorPreparationInputs actor,Optional<ExactItemStack> weapon) {
+    private enum Kind { UNSUPPORTED, RETRY, CANCEL, END, RELEASE, APPROACH, EQUIPPED, COLD_ISSUED, COLD_RETURNED, NATIVE, RETURN_CLEARANCE, AMMUNITION_CANCEL, AMMUNITION_COLD }
+    private record Control(ActorPreparationInputs actor,Optional<ExactItemStack> weapon,Optional<io.farfrontier.palemirror.frontier.v3.model.combat.RangedSupply> supply) {
         static Control capture(FrontierWorldState state,GuardDuty duty) {
-            return new Control(ActorPreparationInputs.capture(state,duty.execution().actorId()),Optional.ofNullable(state.inventory().items().get(duty.weapon())));
+            return new Control(ActorPreparationInputs.capture(state,duty.execution().actorId()),Optional.ofNullable(state.inventory().items().get(duty.weapon())),
+                    Optional.ofNullable(state.combat().ranged().supplies().get(duty.id())));
         }
     }
     static Optional<ScheduledAdvisory<FrontierWorldState>> capture(FrontierWorldState snapshot,ScheduledAction action,SimInstant at) {
         var duty=snapshot.strategicPlans().guards().get(action.subject());
-        if(duty==null || !(duty.phase()==GuardDuty.Phase.EQUIPPING || duty.phase()==GuardDuty.Phase.RETURNING))return Optional.empty();
+        if(duty==null || !(duty.phase()==GuardDuty.Phase.EQUIPPING || duty.phase()==GuardDuty.Phase.RETURNING || duty.phase()==GuardDuty.Phase.RESUPPLYING))return Optional.empty();
         var kind=kind(snapshot,duty);if(kind==Kind.UNSUPPORTED)return Optional.empty();
         if(!action.equals(GuardContinuation.progress(duty.id(),action.dueAt().ticks())) || at.compareTo(action.dueAt())<0)
             throw new IllegalArgumentException("foreign or future guard equipment progress");
-        return Optional.of(ScheduledAdvisory.owned(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,duty.home()),()->{
+        return Optional.of(ScheduledAdvisory.owned(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,duty.home()),
+                ScheduledAdviceService.ORDINARY,GuardContinuation.urgency(snapshot,duty),()->{
             var captured=Control.capture(snapshot,duty);
             var clearance=clearance(snapshot,duty,kind,at.ticks());var bootstrap=snapshot.bootstrap();
             return new ScheduledAdvisory.Completion<FrontierWorldState>() {
@@ -49,11 +51,18 @@ final class GuardEquipmentProgressAdvice {
     }
     private static Kind kind(FrontierWorldState state,GuardDuty duty) {
         var actor=duty.execution().actorId();
-        if(state.actorMovements().containsKey(actor) || state.combat().maneuverOpen(duty.id()) || state.combat().pending().containsKey(duty.id())
-                || state.combat().ranged().unsettled(duty.id()))return Kind.UNSUPPORTED;
+        if(state.actorMovements().containsKey(actor) || state.combat().maneuverOpen(duty.id()) || state.combat().pending().containsKey(duty.id()))return Kind.UNSUPPORTED;
+        if(state.combat().ranged().unsettled(duty.id()))return duty.phase()==GuardDuty.Phase.RESUPPLYING?Kind.RETRY:Kind.UNSUPPORTED;
         if(GuardAuthority.equipmentPending(state,duty))return Kind.RETRY;
         if(state.actorLocations().get(actor).condition().status()!=ActorLifeStatus.ALIVE)return Kind.END;
         if(!state.actorExecutions().actors().get(actor).current().equals(Optional.of(duty.execution())))return Kind.CANCEL;
+        if(duty.phase()==GuardDuty.Phase.RESUPPLYING) {
+            GuardAmmunition.require(state,duty);
+            if(!GuardAmmunition.sourceAvailable(state,duty) || GuardStaffingRelease.requested(state,duty))return Kind.AMMUNITION_CANCEL;
+            if(!duty.order().arrivedAt(state.actorLocations().get(actor).supportingSurface()))return Kind.APPROACH;
+            return ActorExecutionCoordinator.coldAvailable(state,actor) && !ReferenceContainerCustody.hasLiveCustody(state,duty.source().containerId())
+                    && ServiceAccessCoordinator.available(state,GuardAuthority.service(duty))?Kind.AMMUNITION_COLD:Kind.RETRY;
+        }
         boolean carried=GuardEquipment.carried(state,duty),release=GuardStaffingRelease.requested(state,duty);
         if(!carried && duty.phase()!=GuardDuty.Phase.RETURNING && release)return Kind.RELEASE;
         if(!carried && duty.phase()==GuardDuty.Phase.RETURNING)return Kind.RETURN_CLEARANCE;
@@ -97,6 +106,11 @@ final class GuardEquipmentProgressAdvice {
                 events.add(cancel);events.add(GuardContinuation.wake(duty.id(),tick));
             }
             case COLD_RETURNED -> {events.add(changed(duty,GuardDutyEvent.Change.COLD_RETURNED));events.add(cancel);events.add(GuardContinuation.wake(duty.id(),tick));}
+            case AMMUNITION_CANCEL,AMMUNITION_COLD -> {
+                GuardAmmunitionEvent event=kind==Kind.AMMUNITION_CANCEL?new GuardAmmunitionEvent.Cancelled(duty.id(),duty.revision())
+                        :new GuardAmmunitionEvent.Loaded(duty.id(),duty.revision(),Optional.empty(),List.of(),List.of());
+                events.add(new ProposedEvent(duty.id(),event));events.add(cancel);events.add(GuardContinuation.wake(duty.id(),tick));
+            }
             case NATIVE -> {
                 var intent=duty.phase()==GuardDuty.Phase.EQUIPPING?GuardEquipmentStateSupport.issue(state,duty,tick):GuardEquipmentStateSupport.returned(state,duty,tick);
                 events.add(new ProposedEvent(duty.home(),new PhysicalIntentPrepared(intent)));events.add(cancel);

@@ -1,7 +1,9 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.combat.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning;
 import io.farfrontier.palemirror.frontier.v3.model.security.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
 import io.farfrontier.palemirror.frontier.v3.process.*;
@@ -36,15 +38,32 @@ class RangedGuardTest {
         assertTrue(GuardAmmunition.select(s,r.duty()).isEmpty());assertEquals("Crossbow guard",ResidentPresentation.from(s,r.duty().execution().actorId()).role());
         var codec=new FrontierWorldStateCodec();assertEquals(s,codec.decode(codec.encode(s)));
     }
-    @Test void coldSupplyMovesOneRealLoadAndSurvivesRecoveryWithoutDuplicatingIt(){
+    @Test void coldSupplyMovesOneRealLoadAndSurvivesRecoveryWithoutDuplicatingIt() throws Exception {
         var r=selected(40);var s=r.state();var codec=new FrontierWorldStateCodec();s=codec.decode(codec.encode(s));
         var supply=GuardAmmunition.require(s,r.duty());assertEquals(32,supply.order().portion().quantity());
+        var config=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(s.bootstrap());
+        var action=GuardContinuation.progress(r.duty().id(),101);
+        var prepared=config.scheduledPlanner().advice(s,action,new SimInstant(101)).orElseThrow().prepare();
+        var nativeBody=ActorBodyAuthority.demand(s,r.duty().execution().actorId());
+        assertTrue(prepared.revalidate(nativeBody,new SimInstant(107)).isEmpty(),"native custody cannot receive an old COLD transfer");
+        var wait=config.scheduledPlanner().advice(nativeBody,action,new SimInstant(107)).orElseThrow().prepare();
+        assertTrue(wait.hold(nativeBody,new SimInstant(107)).orElseThrow().proof().stillHeld().test(nativeBody));
+        assertTrue(wait.revalidate(nativeBody,new SimInstant(107)).isEmpty());
+        var other=s.bootstrap().settlements().getLast().residents().getLast().id();
+        s=s.withActorBody(other,s.actorLocations().get(other).body().offset(1,0,0));
+        List<ProposedEvent> events;
+        try(var noSearch=PedestrianRoutePlanning.bind((geometry,from,to)->{throw new AssertionError("ammunition publication searched for a route");})) {
+            var current=prepared.revalidate(s,new SimInstant(109)).orElseThrow();assertInstanceOf(ScheduledPreparation.Ready.class,current);
+            events=current.prepare().get();
+        }
         var loaded=new GuardAmmunitionEvent.Loaded(r.duty().id(),r.duty().revision(),Optional.empty(),List.of(),List.of());
-        s=GuardAmmunition.apply(s,r.duty().id(),loaded,101);
+        assertTrue(events.stream().anyMatch(event->loaded.equals(event.payload())));
+        s=new ModelEventDriver().apply(s,events,109);
         assertEquals(32,Ammunition.available(s,r.duty().execution().actorId(),r.duty().home(),GuardAmmunition.ARROW));
         assertEquals(40,s.inventory().fungibleResources().totalQuantity(r.duty().home(),GuardAmmunition.ARROW));
         assertTrue(s.combat().ranged().supplies().isEmpty());assertEquals(GuardDuty.Phase.ON_DUTY,s.strategicPlans().guards().get(r.duty().id()).phase());
-        var after=s;assertThrows(IllegalArgumentException.class,()->GuardAmmunition.apply(after,r.duty().id(),loaded,102));
+        assertTrue(prepared.revalidate(s,new SimInstant(110)).isEmpty(),"the prepared load cannot be delivered twice");
+        var after=s;assertThrows(IllegalArgumentException.class,()->GuardAmmunition.apply(after,r.duty().id(),loaded,110));
         assertEquals(s,codec.decode(codec.encode(s)));
     }
     @Test void ammunitionWaitsForProjectionAndExactBindingThenCanBeAdmittedAfterRecovery(){
@@ -85,10 +104,16 @@ class RangedGuardTest {
     }
     @Test void playerTakingStockInvalidatesTheVisitWithoutInventingArrows(){
         var r=selected(8);var s=r.state();var supply=GuardAmmunition.require(s,r.duty());var p=(ActorContainerItemOrder.Portion.Fungible)supply.order().portion();
+        var config=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(s.bootstrap());
+        var action=GuardContinuation.progress(r.duty().id(),101);
+        var previous=config.scheduledPlanner().advice(s,action,new SimInstant(101)).orElseThrow().prepare();
         var ledger=s.inventory().fungibleResources().destroy(p.sourceAccountId(),p.lotQuantities(),Map.of());s=s.withInventory(s.inventory().withFungibleResources(ledger));
         assertFalse(GuardAmmunition.sourceAvailable(s,r.duty()));var before=s;
+        assertTrue(previous.revalidate(s,new SimInstant(102)).isEmpty(),"withdrawn stock rejects the prepared load before mutation");
         assertThrows(IllegalArgumentException.class,()->GuardAmmunition.apply(before,r.duty().id(),new GuardAmmunitionEvent.Loaded(r.duty().id(),r.duty().revision(),Optional.empty(),List.of(),List.of()),101));
-        s=GuardAmmunition.apply(s,r.duty().id(),new GuardAmmunitionEvent.Cancelled(r.duty().id(),r.duty().revision()),101);
+        var cancelled=config.scheduledPlanner().advice(s,action,new SimInstant(102)).orElseThrow().prepare()
+                .revalidate(s,new SimInstant(103)).orElseThrow();assertInstanceOf(ScheduledPreparation.Ready.class,cancelled);
+        s=new ModelEventDriver().apply(s,cancelled.prepare().get(),103);
         assertEquals(0,Ammunition.available(s,r.duty().execution().actorId(),r.duty().home(),GuardAmmunition.ARROW));assertTrue(s.combat().ranged().supplies().isEmpty());
     }
     @Test void selectedSupplyCannotChangeWeaponRoleOrEconomicOwner(){

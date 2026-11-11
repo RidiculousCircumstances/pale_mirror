@@ -48,7 +48,7 @@ table, payload shape or collection membership.
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW` | Open |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.PROGRESS` | Open |
 | `GuardContinuation.REVIEW` | Open |
-| `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup use local current-clock choices and retained CPU/route cursors; equipment replacement source/receiver choices use shared CPU cursors and addressed route waits; stationary equipment issue/return/clearance use local current-clock choices; equipment staffing-release interruption and common maneuver lifecycle use current checkpoints; initial staffing and ranged ammunition/position selection remain exact |
+| `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup use local current-clock choices and retained CPU/route cursors; equipment replacement source/receiver choices use shared CPU cursors and addressed route waits; stationary equipment issue/return/clearance use local current-clock choices; equipment staffing-release interruption and common maneuver lifecycle use current checkpoints; retained ammunition approach, native-receipt wait, COLD load and cancellation use local supply/custody proofs; initial staffing and ranged ammunition/position selection remain exact |
 | `CultivationProcessModule.REVIEW` | Partial advice; exact fallback remains |
 | `ProductionStationProcessModule.REVIEW` | Conditional station admission/clock publication; exact operation and receipt/fuel/input waits |
 | `ResourceHaulingPolicy.REVIEW` | Open |
