@@ -120,6 +120,53 @@ class FrontierV3ScheduledPreparationTest {
         } finally { release.countDown(); }
     }
 
+    @Test @Timeout(10) void combatResponseAndRoutineAdmissionRemainIndependentWhileSharingOneSerialOwner() throws Exception {
+        var home=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,new SubjectId("settlement:response-admission"));
+        var other=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,new SubjectId("settlement:other-admission"));
+        var third=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,new SubjectId("settlement:third-admission"));
+        var finishRoutine=new AtomicBoolean();var finishCombat=new AtomicBoolean();
+        var routineStarted=new CountDownLatch(1);var combatStarted=new CountDownLatch(1);var active=new AtomicInteger();
+        ScheduledActionPlanner<Integer> planner=(state,action)->List.of();
+        try(var host=new FrontierV3ScheduledPreparation<>(planner,"frontier:combat-admission",1)) {
+            java.util.function.BiFunction<ScheduledExecutionOwner,ScheduledExecutionUrgency,ScheduledAdvisory<Integer>> work=(owner,urgency)->
+                    ScheduledAdvisory.sliced(owner,ScheduledAdviceService.RESPONSIVE,urgency,()->{
+                        assertEquals(1,active.incrementAndGet(),"one combat executor never runs concurrent owner portions");
+                        try {
+                            boolean done;
+                            if(urgency==ScheduledExecutionUrgency.COMBAT){combatStarted.countDown();done=finishCombat.get();}
+                            else {routineStarted.countDown();done=finishRoutine.get();}
+                            return done?Optional.of((state,at)->Optional.of(new ScheduledPreparation.Ready(List::of))):Optional.empty();
+                        } finally {active.decrementAndGet();}
+                    });
+            ScheduledAdviceCalculation<Integer> routine,secondRoutine,combat,secondCombat;
+            var ready=new Semaphore(0);host.onReady(ready::release);
+            try(var batch=host.openDispatchTurn()) {
+                routine=host.beginAdvice(work.apply(home,ScheduledExecutionUrgency.ORDINARY)).orElseThrow();
+                secondRoutine=host.beginAdvice(work.apply(other,ScheduledExecutionUrgency.BACKGROUND)).orElseThrow();
+                assertFalse(host.adviceCapacity(work.apply(third,ScheduledExecutionUrgency.ORDINARY)).getAsBoolean());
+                assertTrue(host.adviceCapacity(work.apply(home,ScheduledExecutionUrgency.COMBAT)).getAsBoolean(),
+                        "the same home's ordinary post search cannot exclude its response before CPU arbitration");
+                combat=host.beginAdvice(work.apply(home,ScheduledExecutionUrgency.COMBAT)).orElseThrow();
+                secondCombat=host.beginAdvice(work.apply(other,ScheduledExecutionUrgency.COMBAT)).orElseThrow();
+                assertFalse(host.adviceCapacity(work.apply(home,ScheduledExecutionUrgency.COMBAT)).getAsBoolean());
+                assertFalse(host.adviceCapacity(work.apply(third,ScheduledExecutionUrgency.COMBAT)).getAsBoolean());
+                assertTrue(host.beginAdvice(work.apply(third,ScheduledExecutionUrgency.COMBAT)).isEmpty(),"urgent admission remains bounded");
+                assertTrue(host.beginAdvice(work.apply(home,ScheduledExecutionUrgency.ORDINARY)).isEmpty());
+            }
+            assertTrue(combatStarted.await(3,TimeUnit.SECONDS),"a response must execute before the routine search finishes");
+            assertTrue(routineStarted.await(3,TimeUnit.SECONDS),"routine preparation must progress while combat keeps yielding");
+            assertFalse(routine.ready());assertFalse(combat.ready());
+            finishCombat.set(true);
+            assertTrue(ready.tryAcquire(2,3,TimeUnit.SECONDS));
+            assertTrue(combat.ready());assertTrue(secondCombat.ready());assertFalse(routine.ready());
+            // Running urgent work did not take or release either routine reservation.
+            assertFalse(host.adviceCapacity(work.apply(third,ScheduledExecutionUrgency.ORDINARY)).getAsBoolean());
+            finishRoutine.set(true);assertTrue(ready.tryAcquire(2,3,TimeUnit.SECONDS));
+            assertTrue(routine.ready());assertTrue(secondRoutine.ready());
+            assertTrue(combat.poll().orElseThrow().revalidate(1,new SimInstant(2)).isPresent());
+        } finally {finishRoutine.set(true);finishCombat.set(true);}
+    }
+
     @Test @Timeout(10) void unfinishedOwnerSlicesYieldBehindTheOtherAdmittedMemberOfTheirBatch() throws Exception {
         var home = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,new SubjectId("settlement:cpu-slices"));
         var order = new java.util.concurrent.CopyOnWriteArrayList<String>(); var step = new AtomicInteger();

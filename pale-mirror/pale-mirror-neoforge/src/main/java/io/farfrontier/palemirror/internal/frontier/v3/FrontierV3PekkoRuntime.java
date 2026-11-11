@@ -54,6 +54,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private final Set<ScheduledExecutionOwner> responsiveOwners = new HashSet<>();
     private final Set<ScheduledExecutionOwner> realtimeOwners = new HashSet<>();
     private final Set<ScheduledExecutionOwner> combatPlanningOwners = new HashSet<>();
+    private final Set<ScheduledExecutionOwner> urgentCombatPlanningOwners = new HashSet<>();
     static final int MAX_WORKERS = 4, REALTIME_BATCH_SIZE = 32, REALTIME_SLICE_SIZE = 8;
     private final AtomicLong realtimeBatches = new AtomicLong(), realtimeCalculations = new AtomicLong(), realtimeSlices = new AtomicLong();
     private final AtomicInteger running = new AtomicInteger(), actors = new AtomicInteger();
@@ -225,21 +226,36 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     synchronized boolean adviceAvailable() { return !closed && adviceOutstanding < workers + 1 && commonOutstanding < workers + 1; }
     synchronized boolean adviceAvailable(ScheduledExecutionOwner owner) {
         if(Objects.requireNonNull(owner).kind()==ScheduledExecutionOwner.Kind.COMBAT)
-            return !closed && combatPlanningOwners.size()<2 && !combatPlanningOwners.contains(owner);
+            return combatPlanningAvailable(owner,ScheduledExecutionUrgency.ORDINARY);
         return adviceAvailable() && ownerOutstanding.getOrDefault(Objects.requireNonNull(owner), 0) < 2;
     }
-    synchronized boolean anyAdviceAvailable() { return adviceAvailable() || !closed && (criticalOutstanding < 2 || combatPlanningOwners.size()<2); }
+    synchronized boolean anyAdviceAvailable() {
+        return adviceAvailable() || !closed && (criticalOutstanding < 2 || combatPlanningOwners.size()<2 || urgentCombatPlanningOwners.size()<2);
+    }
     synchronized boolean adviceAvailable(ScheduledExecutionOwner owner, ScheduledAdviceService service) {
-        Objects.requireNonNull(owner); Objects.requireNonNull(service);
+        return adviceAvailable(owner,service,ScheduledExecutionUrgency.ORDINARY);
+    }
+    synchronized boolean adviceAvailable(ScheduledExecutionOwner owner, ScheduledAdviceService service,ScheduledExecutionUrgency urgency) {
+        Objects.requireNonNull(owner); Objects.requireNonNull(service);Objects.requireNonNull(urgency);
         if(owner.kind()==ScheduledExecutionOwner.Kind.COMBAT)
-            return !closed && combatPlanningOwners.size()<2 && !combatPlanningOwners.contains(owner);
+            return combatPlanningAvailable(owner,urgency);
         return switch (service) {
             case ORDINARY -> adviceAvailable(owner);
             case RESPONSIVE -> !closed && criticalOutstanding < 2 && !responsiveOwners.contains(owner);
         };
     }
-    private void admitAdvice(ScheduledExecutionOwner owner, ScheduledAdviceService service) {
-        if(owner.kind()==ScheduledExecutionOwner.Kind.COMBAT){combatPlanningOwners.add(owner);return;}
+    /** Reserve admission before CPU arbitration. Peaceful patrol cannot occupy
+     * the addressed response slot; sustained combat cannot consume routine slots.
+     * Both classes still share the same serial owner and bounded executor. */
+    private Set<ScheduledExecutionOwner> combatPlanningSlots(ScheduledExecutionUrgency urgency) {
+        return urgency==ScheduledExecutionUrgency.COMBAT?urgentCombatPlanningOwners:combatPlanningOwners;
+    }
+    private boolean combatPlanningAvailable(ScheduledExecutionOwner owner,ScheduledExecutionUrgency urgency) {
+        var slots=combatPlanningSlots(urgency);
+        return !closed && slots.size()<2 && !slots.contains(owner);
+    }
+    private void admitAdvice(ScheduledExecutionOwner owner, ScheduledAdviceService service,ScheduledExecutionUrgency urgency) {
+        if(owner.kind()==ScheduledExecutionOwner.Kind.COMBAT){combatPlanningSlots(urgency).add(owner);return;}
         switch (service) {
             case ORDINARY -> { adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum); }
             case RESPONSIVE -> { criticalOutstanding++; responsiveOwners.add(owner); }
@@ -265,7 +281,8 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     long realtimeCalculations() { return realtimeCalculations.get(); }
     long realtimeSlices() { return realtimeSlices.get(); }
     synchronized int realtimeOutstanding() { return realtimeOwners.size(); }
-    synchronized int combatPlanningOutstanding() { return combatPlanningOwners.size(); }
+    synchronized int combatPlanningOutstanding() { return combatPlanningOwners.size()+urgentCombatPlanningOwners.size(); }
+    synchronized int urgentCombatPlanningOutstanding() { return urgentCombatPlanningOwners.size(); }
     /** Separate bounded facility for short, immutable, producer-declared real-time batches.
      * It cannot borrow economic/legacy slots or execute behind their long handlers.
      * A cancelled running slice keeps its owner's slot until it actually returns. */
@@ -309,7 +326,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     synchronized <T> Optional<FutureTask<T>> advice(ScheduledExecutionOwner owner, ScheduledAdviceService service, FutureTask<T> task) {
         Objects.requireNonNull(task);
         if (!adviceAvailable(owner, service)) return Optional.empty();
-        admitAdvice(owner, service);
+        admitAdvice(owner, service,ScheduledExecutionUrgency.ORDINARY);
         send(new Owner(owner), task, task::run, service);
         return Optional.of(task);
     }
@@ -324,8 +341,8 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     synchronized <T> Optional<CompletableFuture<T>> advice(ScheduledExecutionOwner owner, ScheduledAdviceService service,
             ScheduledExecutionUrgency urgency,CompletableFuture<T> result,Runnable slice) {
         Objects.requireNonNull(result);Objects.requireNonNull(slice);Objects.requireNonNull(urgency);
-        if(!adviceAvailable(owner,service))return Optional.empty();
-        admitAdvice(owner,service);send(new Owner(owner),result,slice,service,urgency);
+        if(!adviceAvailable(owner,service,urgency))return Optional.empty();
+        admitAdvice(owner,service,urgency);send(new Owner(owner),result,slice,service,urgency);
         return Optional.of(result);
     }
     synchronized <T> Optional<FutureTask<T>> auxiliary(FutureTask<T> task) {
@@ -399,7 +416,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                 if (address instanceof Realtime owner) {
                     realtimeOwners.remove(owner.declaration());
                 } else if (address instanceof Owner owner && owner.declaration().kind()==ScheduledExecutionOwner.Kind.COMBAT) {
-                    combatPlanningOwners.remove(owner.declaration());
+                    combatPlanningSlots(urgency).remove(owner.declaration());
                 } else if (address instanceof Owner owner && service == ScheduledAdviceService.RESPONSIVE) {
                     criticalOutstanding--; responsiveOwners.remove(owner.declaration());
                 } else if (address instanceof Critical) criticalOutstanding--;

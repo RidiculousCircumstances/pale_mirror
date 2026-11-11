@@ -50,6 +50,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 + ",\"realtimeSlices\":" + workers.realtimeSlices()
                 + ",\"realtimeOutstanding\":" + workers.realtimeOutstanding()
                 + ",\"combatPlanningOutstanding\":" + workers.combatPlanningOutstanding()
+                + ",\"urgentCombatPlanningOutstanding\":" + workers.urgentCombatPlanningOutstanding()
                 + ",\"hiveScoutRouteProcessTotals\":" + new com.google.gson.Gson().toJson(
                     io.farfrontier.palemirror.frontier.v3.model.HiveGroundNavigation.scoutRouteStatistics())
                 + ",\"adviceWorkers\":" + workers.workers()
@@ -162,8 +163,8 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
     }
     @Override public boolean adviceAvailable() { return workers.anyAdviceAvailable(); }
     @Override public java.util.function.BooleanSupplier adviceCapacity(ScheduledAdvisory<S> advice) {
-        var owner = advice.executionOwner(); var service = advice.executionService();
-        return () -> workers.adviceAvailable(owner, service);
+        var owner = advice.executionOwner(); var service = advice.executionService();var urgency=advice.executionUrgency();
+        return () -> workers.adviceAvailable(owner, service,urgency);
     }
     @Override public Optional<ScheduledAdviceCalculation<S>> beginAdvice(ScheduledAdvisory<S> advice) {
         requireOpen();

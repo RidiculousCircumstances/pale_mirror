@@ -62,6 +62,18 @@ would reset fairness. Admission fairness before the bounded window is a separate
 migration/scale gate: fair service inside a window alone does not prove that all
 canonical owners can enter it.
 
+Combat-owner admission reserves two slots for declared COMBAT calculations and
+separately two for ordinary/background planning, at most one of each reserve per
+owner. This is host backpressure, not additional gameplay authority or workers.
+Peaceful post search cannot fill the same home's response slot, and continuous
+combat cannot consume the routine reserve. Both classes keep the same owner
+address and executor; only one portion of that owner executes at once. A running
+portion still must return cooperatively before another class can run. Cancellation
+retains its original reservation until actual handler return. Capacity-wait tokens
+retain owner, admission service and urgency, never the captured world. This closes
+the source-proven pre-admission exclusion between peaceful and urgent combat-owner
+work; fairness among all waiting owners and population-scale evidence remain open.
+
 ## Execution resources and continuations
 
 Every yielded Pekko owner batch returns to the coordinator. Only that coordinator

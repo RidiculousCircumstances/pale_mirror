@@ -4,6 +4,8 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -61,21 +63,23 @@ class FrontierV3PekkoRuntimeTest {
             assertTrue(position.get(3,TimeUnit.SECONDS).contains("pm-combat-planning-dispatcher"));
         }finally{release.countDown();}
     }
-    @Test void cancelledCombatPlanningRetainsItsOwnerAndFacilitySlotUntilReturning() throws Exception {
+    @ParameterizedTest @EnumSource(ScheduledExecutionUrgency.class)
+    void cancelledCombatPlanningRetainsItsOwnerAndFacilitySlotUntilReturning(ScheduledExecutionUrgency urgency) throws Exception {
         var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
         var home=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,owner("planning-cancelled").subject());
         var other=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,owner("planning-other").subject());
         var third=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,owner("planning-third").subject());
         try(var runtime=new FrontierV3PekkoRuntime(1)){
             var result=new CompletableFuture<Integer>();
-            runtime.advice(home,ScheduledAdviceService.RESPONSIVE,result,()->{
+            runtime.advice(home,ScheduledAdviceService.RESPONSIVE,urgency,result,()->{
                 entered.countDown();try{assertTrue(release.await(3,TimeUnit.SECONDS));}catch(InterruptedException failure){throw new AssertionError(failure);}
             }).orElseThrow();
             assertTrue(entered.await(3,TimeUnit.SECONDS));result.cancel(false);
-            var barrier=new FutureTask<>(()->1);runtime.advice(other,ScheduledAdviceService.RESPONSIVE,barrier).orElseThrow();
-            assertFalse(runtime.adviceAvailable(home));assertFalse(runtime.adviceAvailable(third));
+            var barrier=new CompletableFuture<Integer>();runtime.advice(other,ScheduledAdviceService.RESPONSIVE,urgency,barrier,()->barrier.complete(1)).orElseThrow();
+            assertFalse(runtime.adviceAvailable(home,ScheduledAdviceService.RESPONSIVE,urgency));
+            assertFalse(runtime.adviceAvailable(third,ScheduledAdviceService.RESPONSIVE,urgency));
             release.countDown();assertEquals(1,barrier.get(3,TimeUnit.SECONDS));
-            var next=new FutureTask<>(()->2);runtime.advice(home,ScheduledAdviceService.RESPONSIVE,next).orElseThrow();
+            var next=new CompletableFuture<Integer>();runtime.advice(home,ScheduledAdviceService.RESPONSIVE,urgency,next,()->next.complete(2)).orElseThrow();
             assertEquals(2,next.get(3,TimeUnit.SECONDS));
         }finally{release.countDown();}
     }
