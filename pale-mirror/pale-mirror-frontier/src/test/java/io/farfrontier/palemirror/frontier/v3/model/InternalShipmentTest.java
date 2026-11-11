@@ -10,6 +10,56 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class InternalShipmentTest {
+    @Test void receivedStockPublishesIndependentlyAndRebasesOnlyItsWakeWithoutDoubleAcceptance() {
+        var fixture = machineSupplyFixture(); var state = fixture.state(); var shipment = fixture.shipment();
+        var id = shipment.id(); var actor = shipment.execution().actorId();
+        state = state.withActorBody(actor, shipment.sender().station().standingBody());
+        state = ShipmentStateSupport.transferCold(state, id, id, 1, Shipment.Status.AWAITING_LOAD);
+        shipment = state.shipments().shipments().get(id);
+        state = state.withActorBody(actor, shipment.receiver().station().standingBody());
+        // The actual delivery owner produces the addressed acknowledgement.
+        var events = io.farfrontier.palemirror.frontier.v3.process.ShipmentProcess.plan(state,
+                io.farfrontier.palemirror.frontier.v3.process.ShipmentProcess.progress(id, 100), 100);
+        var due = events.stream().map(ProposedEvent::payload)
+                .filter(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created.class::isInstance)
+                .map(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created.class::cast)
+                .map(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created::action)
+                .filter(action -> action.kind().equals("frontier.internal_shipment_receive")).findFirst().orElseThrow();
+        state = ShipmentStateSupport.transferCold(state, id, id, shipment.revision(), Shipment.Status.CARRYING);
+        var runtime = io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.processRegistry();
+        var work = io.farfrontier.palemirror.frontier.v3.process.FrontierWorldProcessCatalog.adviceScheduled(runtime,
+                state, due, due.dueAt()).orElseThrow();
+        assertEquals(shipment.receiver().settlementId(), work.executionOwner().subject());
+        var result = work.prepare();
+        var foreign = state.bootstrap().settlements().get(1).id(); var store = FrontierWorldState.depotId(foreign);
+        var item = new ExactItemStack(new SubjectId("item:foreign-receipt-interference"), foreign, "minecraft:wooden_sword", 1,
+                new InventoryCustody.ContainerSlot(store, state.inventory().firstFreeSlot(store).orElseThrow()));
+        var changed = state.withInventory(state.inventory().store(item));
+        var at = new SimInstant(due.dueAt().ticks() + 50);
+        var ready = assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready.class,
+                result.revalidate(changed, at).orElseThrow());
+        var publication = ready.prepare().get();
+        var receipt = publication.stream().map(ProposedEvent::payload).filter(InternalShipmentReceived.class::isInstance)
+                .map(InternalShipmentReceived.class::cast).findFirst().orElseThrow();
+        var accepted = InternalShipmentStateSupport.receive(changed, id, receipt);
+        var delivered = accepted.shipments().shipments().get(id);
+        assertEquals(3, accepted.inventory().fungibleResources().unclaimedQuantity(
+                delivered.receivingAccountId(), delivered.receiver().settlementId(), delivered.itemKind()));
+        assertEquals(item, accepted.inventory().items().get(item.id()));
+        assertTrue(publication.stream().map(ProposedEvent::payload)
+                .filter(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Rescheduled.class::isInstance)
+                .map(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Rescheduled.class::cast)
+                .anyMatch(effect -> effect.replacement().dueAt().ticks() == at.ticks() + 1),
+                "fresh wake is constructed by the receipt owner, not by retimestamping old events");
+        var recovered = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(accepted));
+        assertTrue(result.revalidate(recovered, new SimInstant(at.ticks() + 1)).isEmpty(), "an acknowledged receipt cannot publish twice");
+        var allocation = state.shipments().shipments().get(id).reception().orElseThrow().claimId();
+        var predecessor = state;
+        var withdrawn = FrontierWorldState.duringUnpublishedTransition(() -> predecessor.withInventory(
+                predecessor.inventory().withFungibleResources(predecessor.inventory().fungibleResources().releaseClaims(Set.of(allocation)))));
+        assertTrue(result.revalidate(withdrawn, at).isEmpty(), "an unchanged shipment cannot hide a withdrawn resource claim");
+    }
+
     @Test void unchangedShipmentCannotReuseProofAfterItsClaimOrCargoCustodyChanges() {
         var fixture = machineSupplyFixture(); var state = fixture.state(); var shipment = fixture.shipment();
         var ledger = state.inventory().fungibleResources();

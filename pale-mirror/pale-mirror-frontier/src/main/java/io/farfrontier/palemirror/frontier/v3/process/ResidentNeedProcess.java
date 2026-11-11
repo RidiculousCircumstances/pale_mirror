@@ -15,6 +15,45 @@ public final class ResidentNeedProcess {
     public static final String REVIEW = "frontier.resident.need.review";
     private ResidentNeedProcess() { }
 
+    /** Exact nutrition/physiology reads; another resident's clock is independent. */
+    private record Inputs(ResidentProfile resident, ActorLifeStatus life,
+            ResidentNutrition nutrition, ResidentStarvation starvation, FrontierRuleset.ResidentLife rules) {
+        static Inputs capture(FrontierWorldState state, SubjectId actor) {
+            var resident = state.humanPopulation().resident(actor);
+            var body = state.actorLocations().get(actor);
+            return new Inputs(resident, body == null ? null : body.condition().status(),
+                    resident == null ? null : state.humanPopulation().nutrition(actor),
+                    resident == null ? null : state.humanPopulation().health(actor).starvation(),
+                    state.bootstrap().ruleset().residentLife());
+        }
+    }
+
+    static FrontierScheduledPlanner planner() {
+        return new FrontierScheduledPlanner() {
+            @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
+                return ResidentNeedProcess.plan(state, action);
+            }
+            @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+                    FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                var resident = state.humanPopulation().resident(action.subject());
+                if (resident == null) return java.util.Optional.empty();
+                var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT,
+                        resident.settlementId());
+                return java.util.Optional.of(DeadlineScheduledAdvice.capture(owner, state, action, at,
+                        current -> Inputs.capture(current, action.subject()), () -> ResidentNeedProcess.plan(state, action)));
+            }
+            @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation> preparation(
+                    FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                // Missing persons have no execution owner to dispatch to. Their
+                // already-retired clock has one bounded cancellation disposition.
+                if (state.humanPopulation().resident(action.subject()) != null) return java.util.Optional.empty();
+                return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready(
+                        () -> ResidentNeedProcess.plan(state, action)));
+            }
+        };
+    }
+
     public static ScheduledAction review(SubjectId residentId, long dueAt) {
         if (!residentId.value().startsWith("resident:") || dueAt < 1)
             throw new IllegalArgumentException("need review requires one exact living-person due instant");

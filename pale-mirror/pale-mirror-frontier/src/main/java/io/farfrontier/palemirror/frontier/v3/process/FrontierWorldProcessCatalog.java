@@ -248,7 +248,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
                     return HivePresenceProcess.planInitialization(state, action, currentInstant.ticks());
                 }
             }),
-            Map.entry("frontier.hive.infection.task", (state, action) -> HiveInfectionProcess.plan(state, action)),
+            Map.entry("frontier.hive.infection.task", HiveInfectionProcess.planner()),
             Map.entry("frontier.settlement.production.task.start", detached(withPlanningRecovery(atExecutionTime(
                     (state, action, instant) -> ProductionProcess.planStart(state, action, instant.ticks()))))),
             Map.entry("frontier.settlement.production.task.complete", withPlanningRecovery(new FrontierScheduledPlanner() {
@@ -268,8 +268,8 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
                     return ProductionProcess.completionWakeDependencies(state, action);
                 }
             })),
-            Map.entry("frontier.hive.growth.task.start", (state, action) -> HiveGrowthProcess.planStart(state, action)),
-            Map.entry("frontier.hive.growth.task.complete", (state, action) -> HiveGrowthProcess.planCompletion(state, action)),
+            Map.entry("frontier.hive.growth.task.start", HiveGrowthProcess.startPlanner()),
+            Map.entry("frontier.hive.growth.task.complete", HiveGrowthProcess.completionPlanner()),
             Map.entry("frontier.hive.nutrient.transfer.progress", (state, action) -> HiveNutrientTransferProcess.plan(state, action)),
             Map.entry("frontier.hive.mobilization.assembly_progress", (state, action) -> HiveMobilizationProcess.planAssemblyProgress(state, action)),
             Map.entry("frontier.hive.mobilization.return_progress", (state, action) -> HiveMobilizationProcess.planReturnProgress(state, action)),
@@ -280,7 +280,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             Map.entry("frontier.population.migration.progress", withPlanningRecovery((state, action) -> PopulationMigrationProcess.planProgress(state, action))),
             Map.entry(DefenderEquipmentProcess.REVIEW_ACTION, (state, action) -> DefenderEquipmentProcess.plan(state, action)),
             Map.entry(DefenderEquipmentReturnProcess.REVIEW_ACTION, (state, action) -> DefenderEquipmentReturnProcess.plan(state, action)),
-            Map.entry(ResidentNeedProcess.REVIEW, (state, action) -> ResidentNeedProcess.plan(state, action)),
+            Map.entry(ResidentNeedProcess.REVIEW, ResidentNeedProcess.planner()),
             Map.entry(ResidentActivityProcess.REVIEW, detached(withPlanningRecovery(new FrontierScheduledPlanner() {
                 @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
                     return ResidentActivityProcess.plan(state, action);
@@ -321,7 +321,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
                 }
             })),
             Map.entry(GoodsTradeReceiptProcess.REVIEW, atExecutionTime(GoodsTradeReceiptProcess::plan)),
-            Map.entry(InternalShipmentReceipts.RECEIVE, atExecutionTime(InternalShipmentReceipts::receive)),
+            Map.entry(InternalShipmentReceipts.RECEIVE, InternalShipmentReceipts.planner()),
             Map.entry(GoodsParticipantProcess.REVIEW, coalescedReview(withPlanningRecovery(GoodsParticipantProcess.planner()))),
             Map.entry(GoodsParticipantWakeup.OPPORTUNITY, ScheduledReviewAdmission.coalescedContinuation(withPlanningRecovery(GoodsParticipantProcess.planner()))),
             Map.entry(ShipmentProcess.PROGRESS, withPlanningRecovery(new FrontierScheduledPlanner() {
@@ -365,14 +365,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             }))),
             Map.entry("frontier.market.clear", withPlanningRecovery(atExecutionTime(
                     (state, action, instant) -> MarketClearingProcess.plan(state, action, instant.ticks())))),
-            Map.entry("frontier.resource_site.growth", new FrontierScheduledPlanner() {
-                @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
-                    return ResourceSiteProcess.planGrowth(state, action);
-                }
-                @Override public boolean held(FrontierWorldState state, ScheduledAction action) {
-                    return false;
-                }
-            }),
+            Map.entry("frontier.resource_site.growth", ResourceFieldGrowthProcess.planner()),
             Map.entry("frontier.resource_site.prepare", (state, action) -> ResourceSiteProcess.planPreparation(state, action)),
             Map.entry("frontier.resource_site.harvest", detached(withPlanningRecovery(atExecutionTime(
                     (state, action, instant) -> ResourceSiteHarvestProcess.plan(state, action, instant.ticks()))))),

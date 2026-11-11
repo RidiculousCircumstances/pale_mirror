@@ -1,0 +1,134 @@
+# Full independent-owner migration
+
+Active implementation cut, 2026-11-11; source baseline 602dfba28. This is the
+migration inventory and exit criteria, not a completion receipt. The accepted
+ownership contract remains [Pekko ownership](frontier-v3-pekko-ownership.md).
+
+## Required boundary
+
+A retained due action is still canonical work. Its producer declares an exact
+execution owner; the closed process composition must validate that declaration.
+The owner actor retains calculation progress and yields bounded CPU turns.
+No unfinished preparation may retain a whole-world publication predecessor.
+A result is conditional on its full read set, including absent subjects,
+capacity/consent, current geometry and its owning logical time. A world revision
+alone is not a read dependency. Validation must precede resource reservations
+and native permissions; it is not permission to replay a possibly applied effect.
+
+The single canonical writer, ordered WAL and required durable-before-effect
+acknowledgment remain. They serialize the short publication protocol. They must
+not serialize expensive preparation. Native block/entity reads and writes stay
+on the Minecraft thread; pure preparation consumes immutable evidence only.
+
+Current implementation has one global exact `PendingCalculation` in the kernel,
+a global critical worker lane, and host gates which treat that preparation as a
+canonical predecessor. All three are migration targets. Removing only the
+worker lane or replacing the field with a map which invalidates on every world
+revision does not discharge this task.
+
+## Coverage at the active working tree
+
+There are 67 registered scheduled kinds. Six now have complete conditional
+producer paths in this working tree; the remainder include partial advice and
+legacy exact paths. `Conditional deadline` means the
+producer now declares local immutable inputs and preserves its original domain
+deadline through a checked Ready publication. Focused verification is tracked
+separately in the continuity ledger. `Partial advice` includes exact fallback
+branches; it is not migrated. `Open` requires source audit and explicit owner,
+read/time and wait capabilities. No category is inferred at runtime from this
+table, payload shape or collection membership.
+
+| Registered kind or source constant | Independent preparation status |
+| --- | --- |
+| `ResidentRoutineProcess.PROGRESS` | Open |
+| `EvasionProcess.REVIEW` | Partial advice; exact fallback remains |
+| `io.farfrontier.palemirror.frontier.v3.model.security.SecurityReview.KIND` | Open |
+| `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW` | Open |
+| `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.PROGRESS` | Open |
+| `GuardContinuation.REVIEW` | Open |
+| `GuardContinuation.PROGRESS` | Partial advice; exact fallback remains |
+| `CultivationProcessModule.REVIEW` | Partial advice; exact fallback remains |
+| `ProductionStationProcessModule.REVIEW` | Open |
+| `ResourceHaulingPolicy.REVIEW` | Open |
+| `ForestryContinuation.REVIEW` | Open |
+| `ForestryContinuation.PROGRESS` | Open |
+| `ExtractionContinuation.REVIEW` | Partial advice; exact fallback remains |
+| `ExtractionContinuation.PROGRESS` | Open |
+| `HivePresenceProcess.INITIALIZE` | Open |
+| `frontier.hive.infection.task` | Conditional deadline |
+| `frontier.settlement.production.task.start` | Open |
+| `frontier.settlement.production.task.complete` | Open |
+| `frontier.hive.growth.task.start` | Conditional deadline |
+| `frontier.hive.growth.task.complete` | Conditional deadline |
+| `frontier.hive.nutrient.transfer.progress` | Open |
+| `frontier.hive.mobilization.assembly_progress` | Open |
+| `frontier.hive.mobilization.return_progress` | Open |
+| `frontier.population.birth.review` | Open |
+| `frontier.population.birth.complete` | Open |
+| `frontier.population.migration.review` | Open |
+| `frontier.population.migration.progress` | Open |
+| `DefenderEquipmentProcess.REVIEW_ACTION` | Open |
+| `DefenderEquipmentReturnProcess.REVIEW_ACTION` | Open |
+| `ResidentNeedProcess.REVIEW` | Conditional deadline |
+| `ResidentActivityProcess.REVIEW` | Partial advice; exact fallback remains |
+| `ResidentMealProcess.PROGRESS` | Open |
+| `GoodsTradeReceiptProcess.REVIEW` | Open |
+| `InternalShipmentReceipts.RECEIVE` | Conditional receipt; owner constructs current wake |
+| `GoodsParticipantProcess.REVIEW` | Partial advice; exact fallback remains |
+| `GoodsParticipantWakeup.OPPORTUNITY` | Partial advice; exact fallback remains |
+| `ShipmentProcess.PROGRESS` | Open |
+| `UnitGroupProcess.PROGRESS` | Open |
+| `TransportMissionProcess.PROGRESS` | Open |
+| `ActorMovementProcess.PROGRESS` | Open |
+| `frontier.market.clear` | Open |
+| `frontier.resource_site.growth` | Conditional deadline |
+| `frontier.resource_site.prepare` | Open |
+| `frontier.resource_site.harvest` | Open |
+| `frontier.resource_site.harvest.cold_progress` | Partial advice; exact fallback remains |
+| `frontier.objective.resource_harvest` | Open |
+| `frontier.structural_repair.scan` | Open |
+| `frontier.route_construction.scan` | Open |
+| `frontier.route_construction.start` | Open |
+| `frontier.route_construction.assembly_progress` | Open |
+| `frontier.route_construction.progress` | Open |
+| `frontier.route_construction.return_progress` | Open |
+| `frontier.route_maintenance.scan` | Open |
+| `frontier.route_maintenance.assembly_progress` | Open |
+| `frontier.route_maintenance.progress` | Open |
+| `frontier.route_maintenance.return_progress` | Open |
+| `frontier.route_patrol.start` | Open |
+| `frontier.route_patrol.progress` | Open |
+| `frontier.hive.scout.patrol` | Partial advice; exact fallback remains |
+| `frontier.decontamination.scan` | Open |
+| `frontier.objective.review` | Open |
+| `frontier.objective.stock_reconsider` | Open |
+| `frontier.objective.reconsider` | Open |
+| `frontier.objective.assault` | Open |
+| `frontier.settlement_assault.start` | Open |
+| `frontier.settlement_assault.progress` | Open |
+| `frontier.settlement_assault.combat` | Open |
+
+## Exit evidence
+
+- Every registered kind has exactly one producer-owned execution declaration;
+  missing, duplicate, foreign owner and obsolete generation fail before dispatch.
+- Every expensive path, including negative choices and recovery preparation,
+  advances without the global exact predecessor or an unbounded host handler.
+- A deliberately stalled settlement cannot stop another settlement, the hive,
+  native movement or ready combat publication. A stalled ordinary job cannot
+  consume the responsive reserve. Owner batches see preceding accepted choices.
+- Unrelated publications preserve useful work. Changed local and negative inputs,
+  expired evaluation windows, foreign body/epoch and geometry changes reject the
+  affected result. No generic event retimestamping or blanket trust in reducers.
+- Capacity and route waits retain exact continuations and wake conditions;
+  restart reconstructs them from schedules/operations/receipts, without duplicate
+  chair, resource, cargo, payment, damage or native transfer authority.
+- Relevant ordinary, negative and recovery tests pass; remaining baseline failures
+  are explicitly reproduced and classified. Registered native scenarios establish
+  terminal meal/work/shipment and combat under concurrent HOT/COLD and hive work.
+- A verified clean source ref is deployed to the current main server with fresh
+  startup, checksum and no-new-quarantine evidence. Profiles report preparation,
+  acceptance, ready age, canonical debt, combat latency, CPU/GC and memory.
+
+Population-scale capacity and universal latency need separate measurements;
+packaging Pekko and passing isolated executor tests establish neither.

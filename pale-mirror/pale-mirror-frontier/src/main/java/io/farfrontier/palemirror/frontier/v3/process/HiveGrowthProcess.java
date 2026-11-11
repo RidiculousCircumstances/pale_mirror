@@ -26,6 +26,56 @@ public final class HiveGrowthProcess {
     private static final String BIOMASS = "minecraft:rotten_flesh";
     private HiveGrowthProcess() { }
 
+    static FrontierScheduledPlanner startPlanner() {
+        return new FrontierScheduledPlanner() {
+            @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
+                return planStart(state, action);
+            }
+            @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+                    FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                var task = task(state, action.subject(), StrategicTaskStatus.PENDING);
+                if (!task.ownerId().equals(state.bootstrap().hive().id()))
+                    throw new IllegalArgumentException("growth admission has a foreign hive");
+                var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.HIVE, task.ownerId());
+                return Optional.of(DeadlineScheduledAdvice.capture(owner, state, action, at,
+                        current -> HiveGrowthStartInputs.capture(current, action.subject()), () -> planStart(state, action)));
+            }
+        };
+    }
+
+    /** The colony, exact task, consumption receipt and absent newborn are all
+     * inputs of completion. Unrelated settlement inventory is not an input. */
+    private record CompletionInputs(FrontierBootstrap bootstrap, HiveColony colony, StrategicTask task, PhysicalIntent consumption,
+            boolean exactBiomassPresent, boolean fungibleBiomassPresent, ActorLocation newborn) {
+        static CompletionInputs capture(FrontierWorldState state, SubjectId jobId) {
+            var job = state.hiveColony().growthJobs().get(jobId);
+            return new CompletionInputs(state.bootstrap(), state.hiveColony(), job == null ? null : state.strategicPlans().tasks().get(job.taskId()),
+                    job == null ? null : state.physicalIntents().get(job.consumptionIntentId()),
+                    job != null && state.inventory().items().containsKey(job.consumedItemId()),
+                    job != null && state.inventory().fungibleResources().lots().containsKey(job.consumedItemId()),
+                    job == null ? null : state.actorLocations().get(job.bioform().id()));
+        }
+    }
+
+    static FrontierScheduledPlanner completionPlanner() {
+        return new FrontierScheduledPlanner() {
+            @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
+                return planCompletion(state, action);
+            }
+            @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+                    FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                var job = java.util.Objects.requireNonNull(state.hiveColony().growthJobs().get(action.subject()), "retained hive growth");
+                if (!job.hiveId().equals(state.bootstrap().hive().id()))
+                    throw new IllegalArgumentException("growth completion has a foreign hive");
+                var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.HIVE, job.hiveId());
+                return Optional.of(DeadlineScheduledAdvice.capture(owner, state, action, at,
+                        current -> CompletionInputs.capture(current, action.subject()), () -> planCompletion(state, action)));
+            }
+        };
+    }
+
     public static ScheduledAction start(StrategicTask task, long dueAt) {
         if (task.kind() != StrategicTaskKind.GROW_HIVE_ORGANISM) throw new IllegalArgumentException("invalid hive growth task schedule");
         return new ScheduledAction(new ScheduleId("schedule:hive-growth-task-start-" + task.id().value().replace(':', '-')), new SimInstant(dueAt), 0,

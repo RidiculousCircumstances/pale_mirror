@@ -14,6 +14,30 @@ import java.util.List;
 public final class ResourceFieldGrowthProcess {
     private ResourceFieldGrowthProcess() { }
 
+    private record Inputs(FrontierBootstrap bootstrap, ResourceSite descriptor, ResourceSiteLifecycle lifecycle, ResourceFieldCycle cycle,
+            java.util.Set<ResourceFieldLayout.CellId> protectedCells) {
+        static Inputs capture(FrontierWorldState state, SubjectId site) {
+            return new Inputs(state.bootstrap(), state.resourceSite(site), state.resourceSites().site(site), state.resourceSites().cycle(site),
+                    state.resourceSites().growthProtectedCells(site));
+        }
+    }
+
+    static FrontierScheduledPlanner planner() {
+        return new FrontierScheduledPlanner() {
+            @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
+                return ResourceFieldGrowthProcess.plan(state, action);
+            }
+            @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+                    FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                var site = java.util.Objects.requireNonNull(state.resourceSite(action.subject()), "declared field clock");
+                var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, site.settlementId());
+                return java.util.Optional.of(DeadlineScheduledAdvice.capture(owner, state, action, at,
+                        current -> Inputs.capture(current, action.subject()), () -> ResourceFieldGrowthProcess.plan(state, action)));
+            }
+        };
+    }
+
     public static boolean eligible(ResourceSiteLifecycle site) {
         return site.phase() == ResourceSitePhase.GROWING || site.phase() == ResourceSitePhase.READY
                 || site.phase() == ResourceSitePhase.HARVESTING;
