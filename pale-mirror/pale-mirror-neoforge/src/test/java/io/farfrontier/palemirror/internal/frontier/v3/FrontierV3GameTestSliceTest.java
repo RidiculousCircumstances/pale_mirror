@@ -11,6 +11,9 @@ class FrontierV3GameTestSliceTest {
         assertTrue(FrontierV3GameTestSlice.includes("route-construction", "pm-frontier-v3-scene-route-construction"));
         assertFalse(FrontierV3GameTestSlice.includes("route-construction", "pm-frontier-v3-scene-local-navigation"));
         assertTrue(FrontierV3GameTestSlice.includes("local-navigation", "pm-frontier-v3-scene-local-navigation"));
+        assertTrue(FrontierV3GameTestSlice.includes("local-navigation", "pm-frontier-v3-scene-native-continuations"));
+        assertTrue(FrontierV3GameTestSlice.includes("native-continuations", "pm-frontier-v3-scene-native-continuations"));
+        assertFalse(FrontierV3GameTestSlice.includes("native-continuations", "pm-frontier-v3-scene-local-navigation"));
         assertTrue(FrontierV3GameTestSlice.includes("scene", "pm-frontier-v3-scene-local-navigation"));
         assertFalse(FrontierV3GameTestSlice.includes("local-navigation", "pm-frontier-v3-scene-cargo"));
     }

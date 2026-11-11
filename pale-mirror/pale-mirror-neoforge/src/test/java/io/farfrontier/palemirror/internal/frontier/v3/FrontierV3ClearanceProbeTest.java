@@ -8,6 +8,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ClearanceProbeTest {
+    @Test void unfinishedNativeReadDoesNotBecomeARejectedDestination() {
+        var actor=new SubjectId("resident:native-read");
+        var authority=new ActorActuationId(new ActorBodyId(actor,1),new ActorExecutionId(actor,ActorActivityKind.PRESENCE,actor,1));
+        var origin=SurfaceAnchor.at(0,63,0);var station=origin.offset(3,0,0);
+        var search=new FrontierV3ClearanceProbe(authority,origin,new Object());search.nextTurn(1);
+        assertThrows(FrontierV3ClearanceProbe.Pending.class,()->search.test(station,()->{throw new FrontierV3ClearanceProbe.Pending("native-path-planning");}));
+        assertFalse(search.rejected(station));assertEquals(0,search.rejectedCount());
+        search.nextTurn(2);assertTrue(search.test(station,()->true));
+    }
     @Test void acceptedButLaterStalledDestinationIsNotSelectedAgainInTheSamePass() {
         var actor = new SubjectId("resident:clearance");
         var execution = new ActorExecutionId(actor, ActorActivityKind.PRESENCE, actor, 1);

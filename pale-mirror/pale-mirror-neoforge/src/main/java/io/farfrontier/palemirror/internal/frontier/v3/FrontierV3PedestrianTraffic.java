@@ -95,7 +95,7 @@ final class FrontierV3PedestrianTraffic {
         NEAR.put(actor, result); return result;
     }
 
-    static void forget(Mob actor) { NEAR.remove(actor); }
+    static void forget(Mob actor) { NEAR.remove(actor); FrontierV3NativePathPreparations.forget(actor, FrontierV3NativePathPreparations.Purpose.MOVEMENT); }
 
     /** No new path search: only the requester's actual body and remaining accepted native path. */
     static java.util.Optional<Boolean> needsPassage(Mob requester, Path acceptedPath, AABB formerObstruction) {
@@ -168,8 +168,10 @@ final class FrontierV3PedestrianTraffic {
             io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile, List<AABB> ancestors) {
         actor.getNavigation().getNodeEvaluator().setCanOpenDoors(profile.operatesPassages());
         actor.getNavigation().getNodeEvaluator().setCanPassDoors(true);
-        return search(level, actor, target, scope, ancestors, java.util.Optional.of(profile), PedestrianTraversalPolicy.ORDINARY,
-                new FrontierV3PathClearance.Query(level, actor, profile.operatesPassages()));
+        var path = FrontierV3NativePathPreparations.search(level, actor, target, scope, ancestors,
+                java.util.Optional.of(profile), PedestrianTraversalPolicy.ORDINARY, FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE);
+        FrontierV3NativePathPreparations.completed(actor, target, FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE);
+        return occupied(actor, path, ancestors) ? null : path;
     }
 
     static Query query(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope) {
@@ -182,14 +184,36 @@ final class FrontierV3PedestrianTraffic {
     static Query query(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope,
             java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile,
             PedestrianTraversalPolicy traversal) {
+        return query(level, actor, target, scope, profile, traversal, false, FrontierV3NativePathPreparations.Purpose.MOVEMENT);
+    }
+    /** An unfinished native graph query is retained work, never a terrain refusal. */
+    static Query progressQuery(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile,
+            PedestrianTraversalPolicy traversal) {
+        var result = query(level, actor, target, scope, profile, traversal, true, FrontierV3NativePathPreparations.Purpose.MOVEMENT);
+        FrontierV3NativePathPreparations.completed(actor, target, FrontierV3NativePathPreparations.Purpose.MOVEMENT);
+        return result;
+    }
+    static Query progressProbe(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile,
+            PedestrianTraversalPolicy traversal, FrontierV3NativePathPreparations.Purpose purpose) {
+        if(purpose==FrontierV3NativePathPreparations.Purpose.MOVEMENT)throw new IllegalArgumentException("a feasibility probe cannot acquire movement preparation");
+        var result = query(level, actor, target, scope, profile, traversal, true, purpose);
+        FrontierV3NativePathPreparations.completed(actor, target, purpose);
+        return result;
+    }
+    private static Query query(ServerLevel level, Mob actor, BlockPos target, FrontierV3NavigationScope scope,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile,
+            PedestrianTraversalPolicy traversal, boolean cooperative, FrontierV3NativePathPreparations.Purpose purpose) {
         boolean manualPassages = profile.map(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile::operatesPassages).orElse(false);
         actor.getNavigation().getNodeEvaluator().setCanOpenDoors(manualPassages);
         actor.getNavigation().getNodeEvaluator().setCanPassDoors(true);
         var clearance = new FrontierV3PathClearance.Query(level, actor, manualPassages);
-        Path unconstrained = actor.getNavigation().createPath(target, 0);
+        Path unconstrained = cooperative ? null : actor.getNavigation().createPath(target, 0);
         // A rejected unconstrained shortest path does not prove no legal scoped detour.
         // Failed terrain evidence cannot, however, be attributed to other bodies.
-        Path ordinary = FrontierV3PhysicalPathPolicy.reject(level, unconstrained, scope).isPresent() || !permitsProfile(unconstrained, profile)
+        Path ordinary = cooperative ? FrontierV3NativePathPreparations.search(level, actor, target, scope, List.of(), profile, traversal, purpose)
+                : FrontierV3PhysicalPathPolicy.reject(level, unconstrained, scope).isPresent() || !permitsProfile(unconstrained, profile)
                 || !clearance.path(unconstrained) || penalized(unconstrained, traversal)
                 ? search(level, actor, target, scope, List.of(), profile, traversal, clearance) : unconstrained;
         if (FrontierV3PhysicalPathPolicy.reject(level, ordinary, scope).isPresent()
@@ -223,8 +247,21 @@ final class FrontierV3PedestrianTraffic {
                 other -> other != actor && other.isAlive() && !other.isSpectator() && !following(actor, other, ordinary))
                 .stream().limit(MAX_BODIES + 1L).map(LivingEntity::getBoundingBox).toList();
         if (bodies.size() > MAX_BODIES) return new Query(null, List.of(), List.of(), true);
-        var detour = search(level, actor, target, scope, bodies, profile, traversal, clearance);
+        var detour = cooperative ? FrontierV3NativePathPreparations.search(level, actor, target, scope, bodies, profile, traversal, purpose)
+                : search(level, actor, target, scope, bodies, profile, traversal, clearance);
+        if (cooperative && occupied(actor, detour, bodies)) detour = null;
         return new Query(detour, List.copyOf(blockers.values()), passage, false, null, clearance.path(detour));
+    }
+
+    private static boolean occupied(Mob actor, Path path, List<AABB> bodies) {
+        if (path == null || path.getNodeCount() > FrontierV3PhysicalPathPolicy.MAX_PATH_NODES) return true;
+        for (int i = path.getNextNodeIndex(); i < path.getNodeCount(); i++) {
+            var feet = path.getNode(i).asBlockPos();
+            if (feet.equals(actor.blockPosition())) continue;
+            var body = nativeNodeBodyAt(actor, feet);
+            if (bodies.stream().anyMatch(body::intersects)) return true;
+        }
+        return false;
     }
 
     private static boolean penalized(Path path, PedestrianTraversalPolicy traversal) {
@@ -250,16 +287,23 @@ final class FrontierV3PedestrianTraffic {
                 new PathNavigationRegion(level, origin.offset(-radius, -radius, -radius), origin.offset(radius, radius, radius)),
                 actor, Set.of(target), radius, 0, 1.0F);
     }
-    private static WalkNodeEvaluator evaluator(ServerLevel level, Mob actor, FrontierV3NavigationScope scope, List<AABB> bodies,
+    static WalkNodeEvaluator evaluator(ServerLevel level, Mob actor, FrontierV3NavigationScope scope, List<AABB> bodies,
             java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile,
             PedestrianTraversalPolicy traversal, FrontierV3PathClearance.Query clearance) {
         BlockPos origin = actor.blockPosition();
         WalkNodeEvaluator evaluator = new WalkNodeEvaluator() {
+            @Override protected boolean isDiagonalValid(net.minecraft.world.level.pathfinder.Node from,
+                    net.minecraft.world.level.pathfinder.Node first, net.minecraft.world.level.pathfinder.Node second) {
+                return super.isDiagonalValid(from, first, second)
+                        && scope.permits(new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(first.x,first.y-1,first.z))
+                        && scope.permits(new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(second.x,second.y-1,second.z));
+            }
             @Override public int getNeighbors(net.minecraft.world.level.pathfinder.Node[] neighbours, net.minecraft.world.level.pathfinder.Node from) {
                 int count = super.getNeighbors(neighbours, from), retained = 0;
                 for (int index = 0; index < count; index++) {
                     var next = neighbours[index];
-                    if ((profile.isEmpty() || profile.orElseThrow().permitsGrade(from.y, next.y))
+                    if (scope.permits(new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(next.x,next.y-1,next.z))
+                            && (profile.isEmpty() || profile.orElseThrow().permitsGrade(from.y, next.y))
                             && clearance.edge(from.asBlockPos(), next.asBlockPos()))
                     {
                         next.costMalus = Math.max(next.costMalus, traversal.penalty(
@@ -271,7 +315,9 @@ final class FrontierV3PedestrianTraffic {
             }
             @Override public PathType getPathTypeOfMob(PathfindingContext context, int x, int y, int z, Mob mob) {
                 BlockPos feet = new BlockPos(x, y, z);
-                if (!FrontierV3LoadedWorld.ready(level, feet) || !scope.permits(new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(x, y - 1, z)))
+                // Vanilla also asks this for headroom, not only standing nodes. Task
+                // permission fences expanded supports above, never hypothetical heads.
+                if (!FrontierV3LoadedWorld.ready(level, feet))
                     return PathType.BLOCKED;
                 if (!feet.equals(origin) && bodies.stream().anyMatch(body -> body.intersects(nativeNodeBodyAt(mob, feet))))
                     return PathType.BLOCKED;

@@ -102,6 +102,7 @@ final class FrontierV3PedestrianCourtesy {
     }
 
     private static void cancel(Mob body) {
+        FrontierV3NativePathPreparations.forget(body,FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE);
         SEARCHES.remove(body);
         var target = TARGETS.remove(body);
         if (target != null) FrontierV3GoalNavigation.stopCourtesy(body, target.authority());
@@ -159,7 +160,9 @@ final class FrontierV3PedestrianCourtesy {
             var start = observed.orElseThrow().supportingSurface();
             var clearance = ServiceClearanceRoutes.from(state, actor, start);
             var retainedSearch = SEARCHES.get(body);
-            if (retainedSearch == null || !retainedSearch.matches(actuation.id(), start, clearance.knowledge().geometry())) {
+            if (retainedSearch == null || !retainedSearch.matchesLocalGeometry(actuation.id(), start,
+                    clearance.knowledge().geometry(),FrontierV3PhysicalPathPolicy.MAX_PATH_NODES+2)) {
+                FrontierV3NativePathPreparations.forget(body,FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE);
                 retainedSearch = new FrontierV3ClearanceProbe(actuation.id(), start, clearance.knowledge().geometry());
                 SEARCHES.put(body, retainedSearch);
             }
@@ -178,6 +181,9 @@ final class FrontierV3PedestrianCourtesy {
                     station -> search.test(station, () -> FrontierV3GoalNavigation.canReachForCourtesy(level, body,
                             FrontierV3GoalNavigation.Goal.station(station, scope), actuation, request.orElseThrow()))); }
             catch (FrontierV3ClearanceProbe.Pending pending) {
+                var observer=new java.lang.ref.WeakReference<>(body);
+                FrontierV3NativePathPreparations.whenReady(body,FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE,
+                        ()->{var current=observer.get();if(current!=null)NEXT_QUERY.remove(current);});
                 FrontierV3PhysicalWaitTrace.actor(body, state, actor, "courtesy:SEARCH_PENDING:" + pending.getMessage());
                 return target != null;
             }

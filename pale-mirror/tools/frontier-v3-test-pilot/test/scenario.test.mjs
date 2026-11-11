@@ -620,7 +620,8 @@ test('player-only camera rendezvous stays bounded before and between semantic ob
   assert.doesNotThrow(()=>validateScenario({...camera,setup:[action]}));
   assert.doesNotThrow(()=>validateScenario({...camera,actions:[action]}));
   assert.throws(()=>validateScenario({...camera,setup:[{...action,maxDistance:129}]}));
-  assert.throws(()=>validateScenario({...camera,actions:[{...action,standOff:2.1}]}));
+  assert.doesNotThrow(()=>validateScenario({...camera,actions:[{...action,standOff:8}]}));
+  assert.throws(()=>validateScenario({...camera,actions:[{...action,standOff:16.1}]}));
   assert.throws(()=>validateScenario({...camera,actions:[{...action,workerId:'container:foreign'}]}));
 });
 

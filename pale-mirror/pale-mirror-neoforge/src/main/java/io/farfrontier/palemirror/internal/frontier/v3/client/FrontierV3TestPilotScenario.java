@@ -399,7 +399,7 @@ final class FrontierV3TestPilotScenario {
                 && action.get("entityType").getAsString().matches("[a-z0-9_.-]+:[a-z0-9_./-]+")
                 && validEntityName(action.get("nameContains")) && validWorkerSelector(action)
                 && timeout(action, 120_000L) && boundedOptionalNumber(action, "maxDistance", 1.0D, 128.0D)
-                && boundedOptionalNumber(action,"standOff",0,2);
+                && boundedOptionalNumber(action,"standOff",0,16);
     }
 
     /** A bounded ordinary right-click on one already-rendered semantic board. */

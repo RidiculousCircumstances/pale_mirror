@@ -48,7 +48,7 @@ class FrontierV3TestPilotScenarioTest {
         declaration.add("setup",new com.google.gson.JsonArray());declaration.add("actions",actions);declaration.add("frames",frames);
         var recovered=declaration.toString();
         assertEquals(17,FrontierV3TestPilotScenario.parse(recovered).actionCount());
-        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(recovered.replace("1.5","2.1")));
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(recovered.replace("1.5","16.1")));
         assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(recovered.replace("resident:1-11","container:foreign")));
     }
     @Test void acceptsReadOnlyPlayerHealthObservationButRejectsUnboundedOrInvertedPredicates() {
@@ -93,6 +93,12 @@ class FrontierV3TestPilotScenarioTest {
         assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(
                 "{\"schema\":1,\"actions\":[{\"type\":\"visit_nearest_entity\",\"entityType\":\"minecraft:villager\","
                         +"\"nameContains\":\"Guard\",\"workerId\":\"container:foreign\",\"maxDistance\":64,\"timeoutMs\":30000}]}"));
+    }
+    @Test void receivedGuardPursuitWaypointHasABoundedPlayerOnlyOffset() throws java.io.IOException {
+        var source=java.nio.file.Files.readString(java.nio.file.Path.of("..","tools","frontier-v3-test-pilot",
+                "scenarios","live-native-melee-pursuit-continuation.json"));
+        assertEquals(9,FrontierV3TestPilotScenario.parse(source).actionCount());
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(source.replace("\"standOff\": 8","\"standOff\": 16.1")));
     }
     @Test void ordinarySaplingGrowthDeclarationHasBoundedNativeItemUse() throws java.io.IOException {
         var source = java.nio.file.Files.readString(java.nio.file.Path.of("..", "tools", "frontier-v3-test-pilot",

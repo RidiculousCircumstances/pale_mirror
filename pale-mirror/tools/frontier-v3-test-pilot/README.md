@@ -292,8 +292,13 @@ correlate the exact guard UUID, strike attempt, damage source and complete trace
 
 `live-native-melee-pursuit-continuation.json` exercises the current seed140 main
 world with a declared resident (default Noel resident:2-4; `--combat-actor` may bind a fit guard).
-The player waypoints resolve from that actor's actual position after entering the
-world, eight blocks to either side. Fixed coordinates proved unsuitable: a guard
+The setup waits for the exact body to be RUNNING under a HOT lease. The first
+player waypoint is eight blocks from that received native body, with current
+client collision, support, a three-by-three open contact patch and line of sight;
+it awaits the actual player teleport acknowledgement. The second motion window uses
+ordinary movement keys around the current contact. The complete trace checks
+positive health damage from that actor, including damage followed by ordinary
+food regeneration, rather than requiring a low final health sample. Fixed coordinates proved unsuitable: a guard
 can resume a distant COLD patrol during client preparation and legitimately lack
 permission to chase back to the initially chosen arena. Use the exact-subject
 review to reject a crowded/obstructed local fixture; a failed fixture is not itself

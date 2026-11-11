@@ -38,6 +38,7 @@ final class FrontierV3ServicePointClearance {
         });
     }
     private static void clear(Mob body) {
+        FrontierV3NativePathPreparations.forget(body,FrontierV3NativePathPreparations.Purpose.SERVICE_PARKING_PROBE);
         var preparation=PREPARATIONS.remove(body);if(preparation!=null && preparation.future!=null)preparation.future.cancel(false);
         TARGETS.remove(body);SEARCHES.remove(body);
     }
@@ -132,7 +133,8 @@ final class FrontierV3ServicePointClearance {
             }
             var station=advice.destination().orElseThrow();
             var search=SEARCHES.get(body);
-            if(search==null || !search.matchesLocalGeometry(actuation.id(),observed.supportingSurface(),advice.clearance().knowledge().geometry(),34)) {
+            if(search==null || !search.matchesLocalGeometry(actuation.id(),observed.supportingSurface(),advice.clearance().knowledge().geometry(),FrontierV3PhysicalPathPolicy.MAX_PATH_NODES+2)) {
+                FrontierV3NativePathPreparations.forget(body,FrontierV3NativePathPreparations.Purpose.SERVICE_PARKING_PROBE);
                 search=new FrontierV3ClearanceProbe(actuation.id(),observed.supportingSurface(),advice.clearance().knowledge().geometry());SEARCHES.put(body,search);
             }
             search.nextTurn(level.getGameTime());
@@ -140,9 +142,17 @@ final class FrontierV3ServicePointClearance {
             try {
                 reachable=ServiceAreaDestinations.hasStandingClearance(station,ServiceDestinationClaims.excludedFor(state,lease.actorId()))
                         && FrontierV3SemanticMovement.targetIsNavigable(level,body,station)
-                        && search.test(station,()->FrontierV3GoalNavigation.canReach(level,body,FrontierV3GoalNavigation.Goal.station(station,
+                        && search.test(station,()->FrontierV3GoalNavigation.canReachForParking(level,body,FrontierV3GoalNavigation.Goal.station(station,
                             new FrontierV3NavigationScope.ObservedWorld(state.bootstrap().bounds())),actuation));
-            } catch(FrontierV3ClearanceProbe.Pending pending) {return true;}
+            } catch(FrontierV3ClearanceProbe.Pending pending) {
+                var observer=new java.lang.ref.WeakReference<>(body);var owner=new java.lang.ref.WeakReference<>(runtime);var actor=lease.actorId();
+                FrontierV3NativePathPreparations.whenReady(body,FrontierV3NativePathPreparations.Purpose.SERVICE_PARKING_PROBE,()->{
+                    var current=observer.get();var targetRuntime=owner.get();
+                    if(current!=null && targetRuntime!=null && current.level() instanceof ServerLevel currentLevel)
+                        targetRuntime.decodedState().ifPresent(fresh->FrontierV3ActorProbeSchedule.wake(targetRuntime,fresh,actor,currentLevel.getGameTime()));
+                });
+                return true;
+            }
             if(!reachable) {
                 var rejected=new java.util.HashSet<>(preparation.rejected);rejected.add(station);
                 if(rejected.size()>FrontierV3ClearanceProbe.MAX_RETAINED_REJECTIONS) {clear(body);return true;}

@@ -10,7 +10,8 @@ final class FrontierV3PilotEntityVisit {
     private static int targetId=-1;
     private static boolean sent;
     private static long retryAt;
-    static void reset(){targetId=-1;sent=false;retryAt=0;}
+    private static net.minecraft.world.phys.Vec3 requestedPoint;
+    static void reset(){targetId=-1;sent=false;retryAt=0;requestedPoint=null;}
     static boolean ready(Minecraft minecraft,JsonObject action){
         var expectedType=ResourceLocation.parse(action.get("entityType").getAsString());
         var expectedName=FrontierV3PilotPresentationName.resolve(minecraft,action);
@@ -22,7 +23,10 @@ final class FrontierV3PilotEntityVisit {
                 .min(Comparator.comparingDouble((Entity entity)->entity.distanceToSqr(minecraft.player)).thenComparing(Entity::getUUID)).orElse(null)
                 :minecraft.level.getEntity(targetId);
         if(target==null){leaveBlockedPlacement(minecraft,action);return false;}
-        boolean arrived=minecraft.player.onGround() && minecraft.player.distanceToSqr(target)<=6.25 && minecraft.player.hasLineOfSight(target)
+        double distance=action.has("standOff")?action.get("standOff").getAsDouble():0;
+        double arrivalRange=distance>2?distance+1:2.5;
+        boolean arrived=minecraft.player.onGround() && minecraft.player.distanceToSqr(target)<=arrivalRange*arrivalRange && minecraft.player.hasLineOfSight(target)
+                && (distance<=2 || requestedPoint!=null && minecraft.player.position().distanceToSqr(requestedPoint)<=1)
                 && FrontierV3ClientChunkReadiness.received(minecraft.level,minecraft.player.blockPosition());
         if(sent && arrived)return true;
         // The body can keep walking while the player's ordinary teleport/chunk packets settle.
@@ -32,6 +36,7 @@ final class FrontierV3PilotEntityVisit {
             targetId=target.getId();minecraft.options.keyUp.setDown(false);minecraft.options.keyJump.setDown(false);
             double[] offset=standOff(minecraft,target,action.has("standOff")?action.get("standOff").getAsDouble():0);
             if(offset==null)return false;
+            requestedPoint=target.position().add(offset[0],offset[1],offset[2]);
             minecraft.player.connection.sendCommand("execute at "+target.getUUID()+" run tp @s ~"+offset[0]+" ~"+offset[1]+" ~"+offset[2]);sent=true;retryAt=minecraft.level.getGameTime()+20;return false;
         }
         return false;
@@ -66,6 +71,9 @@ final class FrontierV3PilotEntityVisit {
             var point=target.position().add(dx,dy,dz);var box=minecraft.player.getBoundingBox().move(point.subtract(minecraft.player.position()));
             if(!FrontierV3ClientChunkReadiness.received(minecraft.level,net.minecraft.core.BlockPos.containing(point))
                     || !minecraft.level.noCollision(minecraft.player,box) || minecraft.level.noCollision(minecraft.player,box.move(0,-0.1,0)))continue;
+            // A distant player waypoint explicitly needs a real open contact patch,
+            // not a blind offset inside a house, chair, hole or unseen chunk.
+            if(distance>2 && !openPatch(minecraft,box))continue;
             // A supported contact behind a wall can never satisfy arrived's LOS.
             // Match vanilla's eye-to-eye ray from the proposed player position.
             var eye=point.add(0,minecraft.player.getEyeHeight(),0);
@@ -74,6 +82,15 @@ final class FrontierV3PilotEntityVisit {
             if(sight.getType()==net.minecraft.world.phys.HitResult.Type.MISS)return new double[]{dx,dy,dz};
         }
         return null;
+    }
+    private static boolean openPatch(Minecraft minecraft,net.minecraft.world.phys.AABB box){
+        for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++){
+            var shifted=box.move(x,0,z);
+            var point=net.minecraft.core.BlockPos.containing(shifted.getCenter());
+            if(!FrontierV3ClientChunkReadiness.received(minecraft.level,point) || !minecraft.level.noCollision(minecraft.player,shifted)
+                    || minecraft.level.noCollision(minecraft.player,shifted.move(0,-.1,0)))return false;
+        }
+        return true;
     }
     private FrontierV3PilotEntityVisit(){}
 }

@@ -47,9 +47,11 @@ final class FrontierV3CombatManeuverPreparations {
         if (prior != null) {
             if (prior.result == null || prior.result.command().isPresent()) return true;
             var state = runtime.decodedState().orElseThrow();
-            if (prior.snapshot.navigationGeometry() == state.navigationGeometry()
+            if ((prior.result.disposition()==CombatManeuverPreparation.Disposition.CHECKPOINT_WAIT
+                    || prior.snapshot.navigationGeometry() == state.navigationGeometry())
                     && prior.initial.targetPosition().equals(order.targetPosition()) && prior.request.origin().equals(origin)
-                    && prior.initial.weapon().equals(order.weapon()) && prior.request.facts().equals(facts)) return false;
+                    && prior.initial.weapon().equals(order.weapon()) && prior.request.facts().equals(facts)
+                    && !checkpointChanged(prior,state,runtime.executionView().orElseThrow().instant().ticks())) return false;
             remove(runtime, prior);
         }
         if (tasks.size() >= MAX_PENDING) {
@@ -102,11 +104,18 @@ final class FrontierV3CombatManeuverPreparations {
                     || !ActorBodyAuthority.current(state,actor.execution().actorId()).equals(actor.body())
                     || !(target instanceof LivingEntity living) || !living.isAlive()
                     || FrontierV3CombatExecutor.targetPort(living).identity().incarnation()!=task.targetIncarnation)remove(runtime,task);
-            else if(!task.publishing && (task.future!=null && task.future.isDone()
+            else if(checkpointChanged(task,state,tick)) {
+                task.result=null;task.search=null;task.snapshot=state;task.tick=tick;
+                wake(level,runtime,task);
+            } else if(!task.publishing && (task.future!=null && task.future.isDone()
                     || task.future==null && (task.waiting?FrontierV3PedestrianPlanning.nativeReady(task.key)
                         :task.result==null || task.result.command().isPresent() && task.evasion==null)))
                 wake(level,runtime,task); // A saturated disposable hint queue cannot strand the owning intention.
         }
+    }
+    private static boolean checkpointChanged(Task task,FrontierWorldState state,long tick) {
+        return task.result!=null && task.result.disposition()==CombatManeuverPreparation.Disposition.CHECKPOINT_WAIT
+                && !task.search.checkpointCurrent(state,tick);
     }
     static List<Map<String,Object>> diagnostic(FrontierV3ServerRuntime<?,?> runtime) {
         var tasks=TASKS.get(runtime);if(tasks==null)return List.of();
@@ -171,6 +180,11 @@ final class FrontierV3CombatManeuverPreparations {
                 trace(level, task, fighter, target, order, "ROUTE_WAIT:" + step.observation().requests().size());
                 return true;
             } else task.result = step.observation().result().orElseThrow();
+        }
+        if (task.result != null) {
+            if(checkpointChanged(task,state,tick)) {
+                task.result=null;task.search=null;task.snapshot=state;task.tick=tick;
+            }
         }
         if (task.result != null) {
             if (task.result.command().isEmpty()) {

@@ -29,13 +29,13 @@ import java.util.Optional;
 public final class FrontierV3RouteNavigationGameTests {
     private FrontierV3RouteNavigationGameTests() { }
 
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+    @GameTest(batch = "pm-frontier-v3-scene-native-continuations", templateNamespace = "minecraft",
             template = "bastion/treasure/big_air_full", timeoutTicks = 500)
     public static void crowdedPassagePropagatesAnAcyclicYieldUntilTheOriginalBodyActuallyPasses(GameTestHelper helper) {
         cooperativePassage(helper, false);
     }
 
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+    @GameTest(batch = "pm-frontier-v3-scene-native-continuations", templateNamespace = "minecraft",
             template = "bastion/treasure/big_air_full", timeoutTicks = 500)
     public static void retiringTheOriginalCommandRevokesEveryDependentYield(GameTestHelper helper) {
         cooperativePassage(helper, true);
@@ -100,6 +100,9 @@ public final class FrontierV3RouteNavigationGameTests {
         var demand = FrontierV3GoalNavigation.Goal.station(goal, new FrontierV3NavigationScope.ObservedWorld(state.bootstrap().bounds()));
         var chained = new java.util.concurrent.atomic.AtomicBoolean();
         var freshPassage = new java.util.concurrent.atomic.AtomicBoolean();
+        helper.runAtTickTime(460,()->{if(!chained.get())helper.fail("no chained passage: "+workers.stream()
+                .map(worker->worker.position()+" "+FrontierV3MinecraftGoalNavigation.observation(worker)
+                        +" "+FrontierV3NativePathPreparations.describe(worker)).toList());});
         helper.onEachTick(() -> {
             FrontierV3GoalNavigation.pursue(level, workers.getFirst(), demand, permissions.getFirst());
             FrontierV3PedestrianCourtesy.tick(level, runtime);
@@ -223,7 +226,7 @@ public final class FrontierV3RouteNavigationGameTests {
         });
     }
 
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "pale_mirror_visuals",
+    @GameTest(batch = "pm-frontier-v3-scene-native-continuations", templateNamespace = "pale_mirror_visuals",
             template = "test/navigation_frontier", timeoutTicks = 900)
     public static void ownedDistantWaitingDirectiveRefinesWithoutEnteringTheServiceBoundary(GameTestHelper helper) {
         var level = helper.getLevel(); var zero = helper.absolutePos(BlockPos.ZERO);
@@ -268,6 +271,9 @@ public final class FrontierV3RouteNavigationGameTests {
                 TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.ANY_DECLARED_STATION);
         var goal = FrontierV3ServiceApproachNavigation.waitingGoal(point, List.of(target), state.bootstrap().bounds(), order);
         var directive = new FrontierV3ServiceApproachNavigation.WaitingDirective(pointId, goal);
+        helper.runAtTickTime(860,()->{if(!FrontierV3SemanticMovement.arrived(level,worker,target))helper.fail(
+                "unfinished owned wait: "+worker.position()+" target="+target+" "+FrontierV3MinecraftGoalNavigation.observation(worker)
+                        +" "+FrontierV3NativePathPreparations.describe(worker));});
         helper.onEachTick(() -> {
             var result = FrontierV3GoalNavigation.pursueWaiting(level, worker, directive, actuation);
             helper.assertTrue(!result.reason().equals("route-knowledge-unavailable"), "distant staging retains explicit shared knowledge");

@@ -235,6 +235,32 @@ class GuardProgressAdviceTest {
         assertInstanceOf(CommandPlan.Rejected.class,planner.plan(changed,command),"a prepared proof never authorizes a newly blocked endpoint");
         assertFalse(search.geometryCurrent(changed));
     }
+    @Test void bodyAdmissionReleasesTheExactPatrolCheckpointWaitWithoutAWorldGeometryChange() {
+        var f=fixture(false);var duty=f.duty();long tick=21003;var actor=duty.execution().actorId();
+        var movement=new ActorMovement(duty.missionOrder(),21000,new ActorMovementContext.GuardMissionLeg(duty.id(),duty.revision()),duty.execution());
+        var state=f.state().withChanges(FrontierWorldStateUpdate.begin().actorMovements(Map.of(actor,movement)));
+        var lease=new AmbientActorLease(actor,state.actorLocations().get(actor).body(),new SimInstant(tick),1,AmbientLeaseStatus.PREPARED,
+                AmbientGoalKind.ACTOR_MOVEMENT,movement.order().legalStations().getFirst().standingBody());
+        var leases=new LinkedHashMap<>(state.ambientLeases());leases.put(actor,lease);
+        state=state.withChanges(FrontierWorldStateUpdate.begin().ambientLeases(leases));
+        var order=CombatComposition.CAPABILITIES.current(state,duty.execution(),tick).orElseThrow();
+        var request=new CombatEvent.ManeuverRequested(new ActorActuationId(ActorBodyAuthority.current(state,actor),duty.execution()),
+                order.target(),order.actorPosition(),new MeleeManeuvers.Facts(8.8,0.2,false));
+        var search=new CombatManeuverPreparation.Search(state,request,tick);
+        assertEquals(CombatManeuverPreparation.Disposition.CHECKPOINT_WAIT,search.advance(1).orElseThrow().disposition());
+        assertTrue(search.checkpointCurrent(state,tick+1));
+        var other=state.actorLocations().keySet().stream().filter(id->!id.equals(actor)).findFirst().orElseThrow();
+        var unrelated=new LinkedHashMap<>(leases);unrelated.put(other,new AmbientActorLease(other,state.actorLocations().get(other).body(),
+                new SimInstant(tick),1,AmbientLeaseStatus.CLOSED,AmbientGoalKind.PATROL,state.actorLocations().get(other).body()));
+        assertTrue(search.checkpointCurrent(state.withChanges(FrontierWorldStateUpdate.begin().ambientLeases(unrelated)),tick+1),"another actor's admission is not this checkpoint dependency");
+        leases.put(actor,new AmbientActorLease(actor,lease.handoffBody(),lease.handoffInstant(),lease.revision(),AmbientLeaseStatus.HOT,lease.goal(),lease.goalBody()));
+        var admitted=state.withChanges(FrontierWorldStateUpdate.begin().ambientLeases(leases));
+        assertSame(state.navigationGeometry(),admitted.navigationGeometry());
+        assertFalse(search.checkpointCurrent(admitted,tick+1),"the exact HOT receipt must wake a parked maneuver even with identical geometry");
+        var resumed=new CombatManeuverPreparation.Search(admitted,request,tick+1);
+        assertNotEquals(CombatManeuverPreparation.Disposition.CHECKPOINT_WAIT,resumed.advance(1).map(CombatManeuverPreparation.Result::disposition).orElse(null));
+        assertEquals(state.actorLocations(),admitted.actorLocations(),"readiness does not manufacture movement or arrival");
+    }
     private static String resultReason(CombatManeuverPreparation.Search search) { return search.advance(1).map(CombatManeuverPreparation.Result::reason).orElse("unfinished"); }
 
 }

@@ -903,3 +903,35 @@ that search is now detached from `FrontierV3ServicePointClearance.pursue`.
 This narrows the connected native hot path. The global durable writer, its WAL
 barrier and remaining exact kernel preparations still exist; this is not a claim
 that every economic family has independent canonical publication.
+
+
+## Native graph CPU continuations
+
+The remaining native graph adapter also retains unfinished work. Captured resident
+permissions explicitly select cooperative native preparation. Its per-level fair
+queue advances small expansion slices under the existing host soft budget, from
+the existing owned entity boundary. The weighted frontier survives turns; every
+slice prepares and closes a fresh Minecraft node evaluator and collision cache.
+The frontier retains neither evaluator nor live world/entity references. Native
+world access stays on the Minecraft thread. The physical-only unmodeled immediate
+API preserves its declared inline mode.
+
+The exact native demand retains its candidate index, best prepared candidate and
+original opaque permission. CPU waiting is PLANNING, with an addressed entity
+continuation; it is neither a terrain refusal nor actual motion. Changed body,
+native start cell, goal or permission retires that work. Residual motion inside
+that same cell does not restart the frontier; current full-path clearance still
+starts from the actual physical pose. Periodic permissions are renewed by
+the owner, never by their own waiting callback. Current native path, scope,
+profile, collision and occupants are checked before steering. A sampled moving
+obstacle does not cancel the frontier on every frame; a completed detour may not
+cross its current body. Courtesy ancestors remain hard native obstacles. Movement, service parking
+probes and courtesy probes carry separate explicit preparation purposes.
+Quiescing a mover cannot cancel an independent feasibility read. Completion
+hints release the matching owner retry gate; retirement cleans its own purpose.
+
+A maneuver awaiting its movement checkpoint retains exact movement, ambient lease,
+scene and timing dependencies. In particular, the same actor's PREPARED-to-HOT
+admission wakes it without requiring a geometry publication. Another actor's
+lease does not wake that intention. This changes no durable event, native effect
+journal, movement ownership or single canonical writer.

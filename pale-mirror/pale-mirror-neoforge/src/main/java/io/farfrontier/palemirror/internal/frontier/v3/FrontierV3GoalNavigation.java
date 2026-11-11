@@ -21,6 +21,7 @@ final class FrontierV3GoalNavigation {
         private ProviderPermission() { }
         abstract boolean current(Mob actor);
         abstract boolean nativePlanningOnly();
+        abstract NativePreparationMode nativePreparationMode();
         abstract Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> navigationProfile();
         io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianTraversalPolicy traversalPolicy() {
             return io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianTraversalPolicy.ORDINARY;
@@ -32,8 +33,10 @@ final class FrontierV3GoalNavigation {
             return Optional.empty();
         }
     }
+    enum NativePreparationMode { INLINE, COOPERATIVE }
     private static final class CapturedPermission extends ProviderPermission {
         @Override boolean nativePlanningOnly() { return false; }
+        @Override NativePreparationMode nativePreparationMode() { return NativePreparationMode.COOPERATIVE; }
         private final io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianTraversalPolicy traversal;
         private final java.lang.ref.WeakReference<Mob> actor;
         private final FrontierV3ActorActuation actuation;
@@ -98,6 +101,8 @@ final class FrontierV3GoalNavigation {
     /** Unmodeled physical fixtures have no canonical identity and cannot acquire one through this permission. */
     private static final class UnmodeledPermission extends ProviderPermission {
         @Override boolean nativePlanningOnly() { return true; }
+        // Preserve this immediate physical-only API; it owns no resident continuation.
+        @Override NativePreparationMode nativePreparationMode() { return NativePreparationMode.INLINE; }
         private final java.lang.ref.WeakReference<Mob> actor;
         private final Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile;
         private UnmodeledPermission(Mob actor, Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile> profile) {
@@ -315,7 +320,10 @@ final class FrontierV3GoalNavigation {
     }
 
     static boolean advanceAtEntityBoundary(Mob actor) {
-        if (actor.level() instanceof ServerLevel level) FrontierV3PassageNavigation.tick(level);
+        if (actor.level() instanceof ServerLevel level) {
+            FrontierV3PassageNavigation.tick(level);
+            FrontierV3NativePathPreparations.advance(level); // Read-only work has no steering authority to validate here.
+        }
         if (!validateRetainedActuation(actor)) return false;
         return FrontierV3MinecraftGoalNavigation.advanceAtEntityBoundary(actor);
     }
@@ -324,9 +332,9 @@ final class FrontierV3GoalNavigation {
         return goal.capability() == TraversalCapability.PEDESTRIAN
                 && FrontierV3MinecraftGoalNavigation.canReach(level, actor, goal.legalStations(), goal.scope());
     }
-    static boolean canReach(ServerLevel level, Mob actor, Goal goal, FrontierV3ActorActuation actuation) {
+    static boolean canReachForParking(ServerLevel level, Mob actor, Goal goal, FrontierV3ActorActuation actuation) {
         return actuation.current(actor) && goal.capability() == TraversalCapability.PEDESTRIAN
-                && FrontierV3MinecraftGoalNavigation.canReach(level, actor, goal.legalStations(), goal.scope(),
+                && FrontierV3MinecraftGoalNavigation.canReachForParking(level, actor, goal.legalStations(), goal.scope(),
                     actuation.navigationProfile());
     }
     /** Planning a yield may wait for another eligible pedestrian, never cross an ancestor or a solid. */
@@ -391,6 +399,7 @@ final class FrontierV3GoalNavigation {
         var retained = ACTUATIONS.get(actor);
         if (retained != null && !retained.id().body().equals(body)) return false;
         clearProvider(actor);
+        FrontierV3NativePathPreparations.forget(actor);
         FrontierV3ControlledMobMotion.retireLocalActuation(actor);
         ACTUATIONS.remove(actor);
         return true;

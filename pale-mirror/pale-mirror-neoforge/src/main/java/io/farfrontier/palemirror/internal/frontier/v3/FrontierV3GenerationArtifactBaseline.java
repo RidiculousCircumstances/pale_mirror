@@ -53,6 +53,23 @@ final class FrontierV3GenerationArtifactBaseline {
     private static boolean neutral(String name) {
         // Local optional parking retains rejected native candidates; no genesis/format consumer.
         if(name.equals(PREFIX+"FrontierV3ClearanceProbe.class") || name.equals(PREFIX+"FrontierV3ClearanceProbe$Pending.class"))return true;
+        // Volatile post-genesis native graph/checkpoint continuations. No new retained
+        // grammar, producer, generation input or physical write authority is admitted.
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/process/CombatManeuverPreparation$Disposition.class")
+                || List.of("FrontierV3NativePathPreparationGameTests.class",
+                    "FrontierV3NativePathSearch.class", "FrontierV3NativePathSearch$Graph.class",
+                    "FrontierV3NativePathPreparations.class", "FrontierV3NativePathPreparations$Key.class",
+                    "FrontierV3NativePathPreparations$Task.class", "FrontierV3NativePathPreparations$Turn.class",
+                    "FrontierV3NativePathPreparations$Purpose.class",
+                    "FrontierV3NativePathPreparations$1.class", "FrontierV3GoalNavigation$NativePreparationMode.class",
+                    "FrontierV3GoalNavigation$ProviderPermission.class", "FrontierV3GameTestSlice.class",
+                    "FrontierV3MinecraftGoalNavigation$Preparation.class",
+                    // Same javap -p -c instruction listings against deployed e993;
+                    // only source offsets move around the new private continuation.
+                    "FrontierV3MinecraftGoalNavigation$Control.class", "FrontierV3MinecraftGoalNavigation$CrossingWait.class",
+                    "FrontierV3MinecraftGoalNavigation$Demand.class", "FrontierV3MinecraftGoalNavigation$Failure.class",
+                    "FrontierV3MinecraftGoalNavigation$FollowingWait.class", "FrontierV3MinecraftGoalNavigation$Observation.class")
+                    .stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         // Owned post-genesis maneuver/optional-placement preparation only. The additive
         // maneuver_prepared codec is command ingress; reduction retains existing events.
         // Existing event/codec layouts are unchanged. Value companions were checked with

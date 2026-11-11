@@ -28,7 +28,7 @@ final class FrontierV3ClearanceProbe {
     /** Local service parking may retain negative probes across unrelated immutable publications. */
     boolean matchesLocalGeometry(ActorActuationId authority,SurfaceAnchor origin,
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry geometry,int radius) {
-        if(radius<1 || radius>34)throw new IllegalArgumentException("unbounded clearance evidence region");
+        if(radius<1 || radius>FrontierV3PhysicalPathPolicy.MAX_PATH_NODES+2)throw new IllegalArgumentException("unbounded clearance evidence region");
         if(!this.authority.equals(authority) || !this.origin.equals(origin))return false;
         if(this.geometry==geometry)return true;
         if(!(this.geometry instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry before))return false;

@@ -357,7 +357,7 @@ export function validateScenario(scenario) {
           || (action.maxDistance !== undefined && (!Number.isFinite(action.maxDistance) || action.maxDistance < 1 || action.maxDistance > 128)))) {
         throw new Error('observe_settlement_population needs one settlement and bounded first-ingress sampling');
       }
-      if (action.standOff !== undefined && (action.type !== 'visit_nearest_entity' || !Number.isFinite(action.standOff) || action.standOff < 0 || action.standOff > 2)) throw new Error('standOff requires a bounded setup player contact');
+      if (action.standOff !== undefined && (action.type !== 'visit_nearest_entity' || !Number.isFinite(action.standOff) || action.standOff < 0 || action.standOff > 16)) throw new Error('standOff requires a bounded player contact or open waypoint');
       if ((action.type === 'look_nearest_entity' || action.type === 'visit_nearest_entity') && (!validItemKind(action.entityType) || !validEntityName(action.nameContains)
           || !Number.isInteger(action.timeoutMs) || action.timeoutMs < 0 || action.timeoutMs > 120_000
           || (action.maxDistance !== undefined && (!Number.isFinite(action.maxDistance) || action.maxDistance < 1 || action.maxDistance > 128)))) {

@@ -8,8 +8,10 @@ import java.util.*;
 
 /** Private CPU cursor for one maneuver intention. It owns no movement or publication. */
 public final class CombatManeuverPreparation {
-    public record Result(Optional<CombatEvent.ManeuverPrepared> command, String reason) {
-        public Result { Objects.requireNonNull(command); Objects.requireNonNull(reason); }
+    public enum Disposition { PREPARED, BLOCKED, CHECKPOINT_WAIT }
+    public record Result(Optional<CombatEvent.ManeuverPrepared> command, String reason, Disposition disposition) {
+        public Result { Objects.requireNonNull(command); Objects.requireNonNull(reason); Objects.requireNonNull(disposition);
+            if(command.isPresent() != (disposition==Disposition.PREPARED))throw new IllegalArgumentException("inconsistent maneuver preparation result"); }
     }
     public static final class Search {
         private FrontierWorldState state;
@@ -22,11 +24,18 @@ public final class CombatManeuverPreparation {
         private List<SurfaceAnchor> candidates;
         private int kindIndex, candidateIndex;
         private Result completed;
+        private final ActorMovement checkpointMovement;
+        private final AmbientActorLease checkpointLease;
+        private final boolean checkpointScene;
+        private final long checkpointTick;
         public Search(FrontierWorldState snapshot, CombatEvent.ManeuverRequested request, long tick) {
             this(snapshot,request,tick,false);
         }
         public Search(FrontierWorldState snapshot,CombatEvent.ManeuverRequested request,long tick,boolean evasionPreview) {
             this.request=Objects.requireNonNull(request); this.tick=tick;
+            var actor=request.observer().execution().actorId();
+            checkpointMovement=snapshot.actorMovements().get(actor);checkpointLease=snapshot.ambientLeases().get(actor);
+            checkpointScene=ActorExecutionCoordinator.sceneOwns(snapshot,actor);checkpointTick=tick;
             var ports=CombatComposition.CAPABILITIES;
             var original=CombatTransitions.requireOrder(snapshot,ports,request.observer(),tick);
             if(!original.target().equals(request.target()) || !original.engagement().contains(request.origin()))
@@ -34,22 +43,31 @@ public final class CombatManeuverPreparation {
             var capability=ports.require(original.execution());
             var move=snapshot.actorMovements().get(original.execution().actorId());
             if(move!=null && !capability.permitsManeuverInterruption(snapshot,move,original)) {
-                state=snapshot; order=original; completed=new Result(Optional.empty(),"MOVEMENT_OWNER"); return;
+                state=snapshot; order=original; completed=new Result(Optional.empty(),"MOVEMENT_OWNER",Disposition.BLOCKED); return;
             }
             var checkpoint=new ActorMovementInterruptionPlanner().assessForOwnerTransition(snapshot,original.execution(),tick);
             if(!(checkpoint instanceof ActivityInterruptionPlanner.Ready ready)) {
-                state=snapshot; order=original; completed=new Result(Optional.empty(),"MOVEMENT_CHECKPOINT"); return;
+                state=snapshot; order=original; completed=new Result(Optional.empty(),"MOVEMENT_CHECKPOINT",Disposition.CHECKPOINT_WAIT); return;
             }
             state=ready.validate(snapshot,original.execution().actorId()).following();
             order=CombatTransitions.requireOrder(state,ports,request.observer(),tick).atActorObservation(request.origin());
             knowledge=capability.maneuverKnowledge(state,order.execution());
             var preferred=evasionPreview?MeleeDuelPolicy.lateral(state,order,request.facts(),tick,capability)
                     :MeleeManeuvers.preference(state,order,request.facts(),tick,capability);
-            if(preferred.isEmpty()) { kinds=List.of(); completed=new Result(Optional.empty(),"NO_CURRENT_OPPORTUNITY"); }
+            if(preferred.isEmpty()) { kinds=List.of(); completed=new Result(Optional.empty(),"NO_CURRENT_OPPORTUNITY",Disposition.BLOCKED); }
             else {
                 var first=preferred.orElseThrow();
                 kinds=first.lateral() && capability.maneuvers().contains(first.opposite()) ? List.of(first,first.opposite()) : List.of(first);
             }
+        }
+        /** The wait owns these exact checkpoint dependencies, not a global geometry revision. */
+        public boolean checkpointCurrent(FrontierWorldState current,long atTick) {
+            var actor=request.observer().execution().actorId();
+            if(!Objects.equals(checkpointMovement,current.actorMovements().get(actor))
+                    || !Objects.equals(checkpointLease,current.ambientLeases().get(actor))
+                    || checkpointScene!=ActorExecutionCoordinator.sceneOwns(current,actor))return false;
+            return checkpointMovement==null || (checkpointTick<checkpointMovement.issuedAtTick())==(atTick<checkpointMovement.issuedAtTick())
+                    && checkpointMovement.coldTravel().map(travel->(checkpointTick<travel.departedAtTick())==(atTick<travel.departedAtTick())).orElse(true);
         }
         /** Retain CPU/candidate progress across unrelated publications. Actual local changes restart the scan.
          * Query requests are still readdressed to current immutable geometry before owner acquisition. */
@@ -108,10 +126,10 @@ public final class CombatManeuverPreparation {
             }
             if(candidateIndex<candidates.size())return Optional.empty();
             if(++kindIndex<kinds.size()) { scan=null; candidates=null; candidateIndex=0; return Optional.empty(); }
-            completed=new Result(Optional.empty(),"NO_SUPPORTED_MANEUVER_DESTINATION"); return Optional.of(completed);
+            completed=new Result(Optional.empty(),"NO_SUPPORTED_MANEUVER_DESTINATION",Disposition.BLOCKED); return Optional.of(completed);
         }
         private Optional<Result> finish(CombatEvent.ManeuverPrepared command) {
-            completed=new Result(Optional.of(command),"PREPARED"); return Optional.of(completed);
+            completed=new Result(Optional.of(command),"PREPARED",Disposition.PREPARED); return Optional.of(completed);
         }
     }
     private CombatManeuverPreparation() { }

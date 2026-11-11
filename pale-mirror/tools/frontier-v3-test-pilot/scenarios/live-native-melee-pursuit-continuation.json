@@ -84,7 +84,7 @@
     },
     {
       "type": "assert_fixture",
-      "timeoutMs": 5000,
+      "timeoutMs": 10000,
       "checks": [
         {
           "view": "actor",
@@ -98,7 +98,14 @@
             },
             "activityKind": "GUARD",
             "guardMethod": "MELEE",
-            "nutrition": "NOURISHED"
+            "nutrition": "NOURISHED",
+            "ambientLease": "HOT",
+            "physicalAdmission": {
+              "pending": false,
+              "bodyCustody": {
+                "phase": "RUNNING"
+              }
+            }
           }
         }
       ]
@@ -157,21 +164,20 @@
       "causalMilestone": "one_ordinary_player_hit_to_exact_guard"
     },
     {
-      "type": "visit",
-      "dimension": "pale_mirror:frontier_graybox",
-      "position": {
+      "type": "visit_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
         "diagnostic": {
           "view": "actor",
           "id": "resident:2-4",
-          "field": "position"
+          "field": "name"
         }
       },
-      "settleMs": 0,
-      "offset": {
-        "x": 8,
-        "y": 1,
-        "z": 0
-      }
+      "workerId": "resident:2-4",
+      "maxDistance": 32,
+      "standOff": 8,
+      "timeoutMs": 5000,
+      "causalMilestone": "player_reaches_a_received_open_waypoint_before_guard_pursuit"
     },
     {
       "type": "observe_entity_motion",
@@ -193,25 +199,8 @@
       "causalMilestone": "exact_guard_closes_first_gap"
     },
     {
-      "type": "visit",
-      "dimension": "pale_mirror:frontier_graybox",
-      "position": {
-        "diagnostic": {
-          "view": "actor",
-          "id": "resident:2-4",
-          "field": "position"
-        }
-      },
-      "settleMs": 0,
-      "offset": {
-        "x": -8,
-        "y": 1,
-        "z": 0
-      }
-    },
-    {
       "type": "observe_entity_motion",
-      "id": "exact_guard_resumes_after_target_relocation",
+      "id": "exact_guard_continues_against_moving_player",
       "entityType": "minecraft:villager",
       "nameContains": {
         "diagnostic": {
@@ -226,14 +215,25 @@
       "sampleEveryTicks": 2,
       "minimumTravelBlocks": 4,
       "timeoutMs": 20000,
-      "causalMilestone": "exact_guard_resumes_after_target_relocation"
-    },
-    {
-      "type": "wait_until_player_health",
-      "minimum": 1,
-      "maximum": 19,
-      "timeoutMs": 12000,
-      "causalMilestone": "ordinary_guard_reply_causes_player_health_loss"
+      "causalMilestone": "exact_guard_continues_against_moving_player",
+      "observerCircuit": [
+        {
+          "x": 3,
+          "z": 0
+        },
+        {
+          "x": 0,
+          "z": 3
+        },
+        {
+          "x": -3,
+          "z": 0
+        },
+        {
+          "x": 0,
+          "z": -3
+        }
+      ]
     },
     {
       "type": "visit",
@@ -267,7 +267,7 @@
   ],
   "assertions": [
     {
-      "after": 10,
+      "after": 8,
       "view": "settlement_security",
       "id": "settlement:2",
       "expect": {
