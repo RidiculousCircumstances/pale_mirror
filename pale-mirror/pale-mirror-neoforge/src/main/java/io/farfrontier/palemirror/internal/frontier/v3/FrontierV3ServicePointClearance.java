@@ -100,7 +100,9 @@ final class FrontierV3ServicePointClearance {
             }
             if(preparation==null || preparation.future==null) {
                 if(PREPARATIONS.size()>=32)return true;
-                var pending=preparation==null?new Preparation(runtime,state,lease,actuation.id(),observed.supportingSurface(),java.util.Set.of()):preparation;
+                var priorSearch=SEARCHES.get(body);
+                var rejected=priorSearch==null?java.util.Set.<SurfaceAnchor>of():priorSearch.rejections();
+                var pending=preparation==null?new Preparation(runtime,state,lease,actuation.id(),observed.supportingSurface(),rejected):preparation;
                 var current=pending;
                 runtime.prepareReadOnly(()->{
                     var declared=ServiceBoundaryComposition.turnoverPoint(current.state,current.origin).orElse(null);
@@ -130,7 +132,7 @@ final class FrontierV3ServicePointClearance {
             }
             var station=advice.destination().orElseThrow();
             var search=SEARCHES.get(body);
-            if(search==null || !search.matches(actuation.id(),observed.supportingSurface(),advice.clearance().knowledge().geometry())) {
+            if(search==null || !search.matchesLocalGeometry(actuation.id(),observed.supportingSurface(),advice.clearance().knowledge().geometry(),34)) {
                 search=new FrontierV3ClearanceProbe(actuation.id(),observed.supportingSurface(),advice.clearance().knowledge().geometry());SEARCHES.put(body,search);
             }
             search.nextTurn(level.getGameTime());

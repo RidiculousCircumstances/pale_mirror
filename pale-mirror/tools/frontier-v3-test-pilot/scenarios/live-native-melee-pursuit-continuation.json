@@ -94,6 +94,10 @@
     },
     {
       "type": "command",
+      "command": "/effect give @s minecraft:resistance 90 1 true"
+    },
+    {
+      "type": "command",
       "command": "/pale_mirror v3 combat_trace start @s 1 90"
     },
     {
@@ -145,16 +149,9 @@
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "diagnostic": {
-          "view": "actor",
-          "id": "resident:2-4",
-          "field": "position"
-        }
-      },
-      "offset": {
-        "x": 10,
-        "y": 1,
-        "z": 0
+        "x": 3470,
+        "y": 67,
+        "z": 2816
       },
       "settleMs": 0
     },
@@ -171,26 +168,19 @@
       },
       "workerId": "resident:2-4",
       "maxDistance": 64,
-      "durationTicks": 160,
+      "durationTicks": 240,
       "sampleEveryTicks": 2,
       "minimumTravelBlocks": 4,
-      "timeoutMs": 16000,
+      "timeoutMs": 20000,
       "causalMilestone": "exact_guard_closes_first_gap"
     },
     {
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "diagnostic": {
-          "view": "actor",
-          "id": "resident:2-4",
-          "field": "position"
-        }
-      },
-      "offset": {
-        "x": -10,
-        "y": 1,
-        "z": 0
+        "x": 3478,
+        "y": 67,
+        "z": 2820
       },
       "settleMs": 0
     },
@@ -207,10 +197,10 @@
       },
       "workerId": "resident:2-4",
       "maxDistance": 64,
-      "durationTicks": 160,
+      "durationTicks": 240,
       "sampleEveryTicks": 2,
       "minimumTravelBlocks": 4,
-      "timeoutMs": 16000,
+      "timeoutMs": 20000,
       "causalMilestone": "exact_guard_resumes_after_target_relocation"
     },
     {

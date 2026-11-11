@@ -46,4 +46,26 @@ class FrontierV3ClearanceProbeTest {
         assertFalse(search.matches(new ActorActuationId(new ActorBodyId(actor, 2), execution), origin, geometry));
         assertFalse(search.matches(new ActorActuationId(authority.body(), new ActorExecutionId(actor, ActorActivityKind.PRESENCE, actor, 2)), origin, geometry));
     }
+    @Test void detachedRejectionsRemainImmutableAndOnlyRelevantGeometryChangesRetireTheirPass() {
+        var actor=new SubjectId("resident:local-clearance");
+        var authority=new ActorActuationId(new ActorBodyId(actor,1),new ActorExecutionId(actor,ActorActivityKind.PRESENCE,actor,1));
+        var origin=SurfaceAnchor.at(0,63,0);
+        var revision=io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.initial();
+        java.util.function.Function<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry> geometry=r->new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry() {
+            public java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision> regionalRevision(){return java.util.Optional.of(r);}
+            public io.farfrontier.palemirror.frontier.v3.model.WorldBounds bounds(){return new io.farfrontier.palemirror.frontier.v3.model.WorldBounds(-64,-64,512,512);}
+            public SurfaceAnchor supportAt(int x,int z){return SurfaceAnchor.at(x,63,z);}
+            public boolean blocked(SurfaceAnchor p){return false;}
+        };
+        var search=new FrontierV3ClearanceProbe(authority,origin,geometry.apply(revision));
+        var rejected=origin.offset(1,0,0);search.reject(rejected);var detached=search.rejections();search.reject(origin.offset(2,0,0));
+        assertEquals(java.util.Set.of(rejected),detached);assertThrows(UnsupportedOperationException.class,()->detached.clear());
+        var remote=revision.changed(java.util.Set.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(12,12)));
+        assertTrue(search.matchesLocalGeometry(authority,origin,geometry.apply(remote),34));
+        var local=remote.changed(java.util.Set.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(0,0)));
+        assertFalse(search.matchesLocalGeometry(authority,origin,geometry.apply(local),34));
+        assertFalse(search.matchesLocalGeometry(new ActorActuationId(new ActorBodyId(actor,2),authority.execution()),origin,geometry.apply(remote),34));
+    }
+
 }

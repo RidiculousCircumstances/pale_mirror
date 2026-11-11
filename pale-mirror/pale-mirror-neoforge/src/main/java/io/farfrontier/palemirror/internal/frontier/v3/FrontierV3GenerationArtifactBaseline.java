@@ -51,6 +51,8 @@ final class FrontierV3GenerationArtifactBaseline {
     }
 
     private static boolean neutral(String name) {
+        // Local optional parking retains rejected native candidates; no genesis/format consumer.
+        if(name.equals(PREFIX+"FrontierV3ClearanceProbe.class") || name.equals(PREFIX+"FrontierV3ClearanceProbe$Pending.class"))return true;
         // Owned post-genesis maneuver/optional-placement preparation only. The additive
         // maneuver_prepared codec is command ingress; reduction retains existing events.
         // Existing event/codec layouts are unchanged. Value companions were checked with

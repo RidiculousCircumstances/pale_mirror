@@ -286,3 +286,26 @@ with `tools/performance/simulation-delay.jfc` when attributing latency; use the
 existing bounded JFR procedure and stop the recorder/client after the case.
 A successful health predicate alone does not identify the replying combatant:
 correlate the exact guard UUID, strike attempt, damage source and complete trace.
+
+
+### Exact-subject pursuit review
+
+`live-native-melee-pursuit-continuation.json` exercises the current seed140 main
+world with Noel resident:2-4. Its two outdoor contacts were selected from known
+geometry with24 and21 public attack contacts, rather than the one-contact
+bottleneck at3500/2808. Player resistance is an explicit disposable fixture aid;
+NPC equipment, reach, tactical authority and damage ownership are unchanged.
+
+After the existing setup runner, review the complete server combat capture:
+
+```bash
+node tools/frontier-v3-test-pilot/src/review-native-melee-progress.mjs   /absolute/combat-capture.jsonl resident:2-4 /absolute/progress-receipt.json
+```
+
+This read-only check requires two positive native replies from the exact attacked
+actor, paired movement evidence and no outside-contact stop over3seconds. A peer's
+reply cannot satisfy that actor's obligation. Use this threshold for the declared
+open fixture; `SPACE_OCCUPIED` in a narrow room needs causal review of geometry
+and claims, not a diagnosis of worker starvation. Incomplete/dropped captures
+cannot establish acceptance. Preserve the runner receipt, capture and bounded JFR;
+this check establishes neither a scale result nor full product acceptance.
