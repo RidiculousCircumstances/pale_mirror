@@ -28,7 +28,7 @@ revision does not discharge this task.
 
 ## Coverage at the active working tree
 
-There are 67 registered scheduled kinds. Sixteen now have complete conditional
+There are 67 registered scheduled kinds. Seventeen now have complete conditional
 producer paths in this working tree; the remainder include partial advice and
 legacy exact paths. `Conditional deadline` means the
 producer now declares local immutable inputs and preserves its original domain
@@ -96,7 +96,7 @@ table, payload shape or collection membership.
 | `frontier.route_maintenance.assembly_progress` | Open |
 | `frontier.route_maintenance.progress` | Open |
 | `frontier.route_maintenance.return_progress` | Open |
-| `frontier.route_patrol.start` | Open |
+| `frontier.route_patrol.start` | Conditional current-clock admission; exact local roster, release eligibility, task/authority and declared route inputs |
 | `frontier.route_patrol.progress` | Conditional retained deadline; exact crew/authority/geometry and route-obstruction reads, physical and planning waits |
 | `frontier.hive.scout.patrol` | Partial advice; exact fallback remains |
 | `frontier.decontamination.scan` | Open |
@@ -137,6 +137,14 @@ HOT and COLD share the patrol's bounded inspection selection. Replay requires
 the exact reported road loss within a current member's physical interaction
 envelope, so the patrol can confirm a nearby hole before entering its unsafe
 approach but cannot award itself inspection of a distant reported loss.
+Patrol admission prepares positive and negative choices on the declared home
+owner, yielding between resident-pair trials. Current publication compares the
+local roster, assignment/release eligibility, execution generations, task,
+authority and declared route facts, without rerunning ingress search. It dates
+the new first movement from publication, while progress keeps its retained
+deadline. Inner single-pair BFS and formation simulation still need their own
+CPU-slicing/profile acceptance; the conditional-producer count does not claim
+that performance obligation complete.
 
 Routine continuation uses one shared typed decision path for synchronous domain
 planning and owner preparation. Its current proof compares the exact local

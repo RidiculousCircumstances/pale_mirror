@@ -26,6 +26,81 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RoutePatrolProcessTest {
     @Test
+    void ownerAdmissionKeepsItsSelectionAcrossForeignWorkButStartsItsClockAtPublication() {
+        var basis = pendingPatrol("frontier:patrol-admission-owner", true);
+        var state = basis.state(); var action = basis.action(); var task = basis.task();
+        var planner = FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
+        assertTrue(planner.admissionInPreparation(action));
+        var advice = planner.advice(state, action, action.dueAt()).orElseThrow();
+        assertEquals(task.ownerId(), advice.executionOwner().subject());
+        var prepared = advice.prepare();
+        var peer = state.bootstrap().settlements().stream().filter(home -> !home.id().equals(task.ownerId()))
+                .findFirst().orElseThrow().residents().getFirst().id();
+        var foreign = state.withActorBody(peer, state.actorLocations().get(peer).body().offset(1, 0, 0));
+        var now = new SimInstant(action.dueAt().ticks() + 100);
+        var events = prepared.revalidate(foreign, now).orElseThrow().prepare().get();
+        var started = events.stream().map(io.farfrontier.palemirror.frontier.v3.api.ProposedEvent::payload)
+                .filter(RoutePatrolStarted.class::isInstance).map(RoutePatrolStarted.class::cast).findFirst().orElseThrow();
+        var first = events.stream().map(io.farfrontier.palemirror.frontier.v3.api.ProposedEvent::payload)
+                .filter(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created.class::isInstance)
+                .map(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created.class::cast).findFirst().orElseThrow();
+        assertEquals(now.ticks() + state.bootstrap().ruleset().cadence().routePatrolStepInterval(), first.action().dueAt().ticks());
+        var actor = started.patrol().guardId();
+        var changed = foreign.withActorBody(actor, foreign.actorLocations().get(actor).body().offset(1, 0, 0));
+        assertTrue(prepared.revalidate(changed, now).isEmpty(), "selected ingress cannot use a stale crew origin");
+        var codec = new FrontierWorldStateCodec(); var restored = codec.decode(codec.encode(foreign));
+        var recovered = FrontierWorldRuntimeDefinition.configuration(restored.bootstrap()).scheduledPlanner()
+                .advice(restored, action, now).orElseThrow().prepare();
+        var accepted = recovered.revalidate(restored, now).orElseThrow().prepare().get();
+        var admitted = new ModelEventDriver().apply(restored, accepted, now.ticks());
+        assertEquals(StrategicTaskStatus.ACTIVE, admitted.strategicPlans().tasks().get(task.id()).status());
+        assertEquals(started.patrol(), admitted.strategicPlans().routePatrols().get(task.id()));
+        assertEquals(foreign.actorLocations().get(peer), admitted.actorLocations().get(peer));
+        assertTrue(recovered.revalidate(admitted, now).isEmpty(), "the same admission cannot acquire its crew twice");
+    }
+
+    @Test
+    void passableRouteRefusalBecomesStaleWhenItsOwnRoadIsDamaged() {
+        var basis = pendingPatrol("frontier:patrol-admission-negative", false);
+        var state = basis.state(); var action = basis.action();
+        var planner = FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
+        var prepared = planner.advice(state, action, action.dueAt()).orElseThrow().prepare();
+        var loss = DeclaredRouteFixtures.networkSurface(state.bootstrap(), state.routeTopology(), basis.task().ownerId());
+        var changed = state.recordPhysicalDelta(new PhysicalDelta(loss, PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS,
+                Optional.of(new PhysicalDeltaSemanticTarget(PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK, FrontierRouteNetwork.OWNER)),
+                Optional.of(GrayboxSemanticPart.ROUTE_SURFACE), "fixture:changed-admission-road"));
+        assertTrue(prepared.revalidate(changed, action.dueAt()).isEmpty(), "a no-patrol result proves the absence of its own route loss");
+        var events = prepared.revalidate(state, action.dueAt()).orElseThrow().prepare().get();
+        var refused = new ModelEventDriver().apply(state, events, action.dueAt().ticks());
+        assertEquals(StrategicTaskStatus.BLOCKED, refused.strategicPlans().tasks().get(basis.task().id()).status());
+        assertFalse(refused.strategicPlans().routePatrols().containsKey(basis.task().id()));
+        assertEquals(state.actorExecutions(), refused.actorExecutions(), "a refusal acquires no participant");
+    }
+
+    private record PendingPatrol(FrontierWorldState state, StrategicTask task,
+            io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction action) { }
+    private static PendingPatrol pendingPatrol(String world, boolean damage) {
+        var state = FrontierWorldRuntimeDefinition.configuration(new WorldId(world), 712L).initialState();
+        var home = state.bootstrap().settlements().getFirst();
+        var objective = new StrategicObjective(new SubjectId("objective:owner-admission"), home.id(),
+                StrategicObjectiveKind.SETTLEMENT_PATROL_OBSTRUCTED_ROUTE, Optional.empty(), 1, StrategicObjectiveStatus.ACTIVE);
+        var task = new StrategicTask(new SubjectId("task:owner-admission"), objective.id(), home.id(), StrategicTaskKind.PATROL_OBSTRUCTED_ROUTE,
+                Optional.empty(), java.util.List.of(StrategicTaskRequirement.AVAILABLE_GUARD), java.util.List.of(), StrategicTaskStatus.PENDING);
+        var guards = FrontierWorldStateSupport.availableRouteResidents(state, home.id(), HumanCapability.SECURITY);
+        state = DeclaredRouteFixtures.stagedPatrol(state, home, task.id(), guards.getFirst().id(), guards.get(1).id()).state();
+        state = state.withStrategicPlans(state.strategicPlans().addObjective(objective).addTask(task));
+        if (damage) {
+            var loss = DeclaredRouteFixtures.networkSurface(state.bootstrap(), state.routeTopology(), home.id());
+            state = state.recordPhysicalDelta(new PhysicalDelta(loss, PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS,
+                    Optional.of(new PhysicalDeltaSemanticTarget(PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK, FrontierRouteNetwork.OWNER)),
+                    Optional.of(GrayboxSemanticPart.ROUTE_SURFACE), "fixture:admission-road-loss"));
+        }
+        var action = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction(new io.farfrontier.palemirror.frontier.v3.api.ScheduleId(
+                "schedule:route-patrol-start-" + task.id().value().replace(':', '-')), new SimInstant(10), 100, task.id(), "frontier.route_patrol.start", 1);
+        return new PendingPatrol(state, task, action);
+    }
+
+    @Test
     void reportedRoadLossRequiresTheExactCrewToApproachBeforeItCanBeConfirmed() {
         var fixture = FrontierDevelopmentScenarios.routePatrolFixture(new WorldId("frontier:patrol-inspection-range"), 713L);
         var state = fixture.state(); var patrol = state.strategicPlans().routePatrols().get(fixture.taskId());

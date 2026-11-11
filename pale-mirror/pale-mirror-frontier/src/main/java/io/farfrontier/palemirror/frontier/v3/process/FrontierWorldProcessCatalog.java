@@ -398,7 +398,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             Map.entry("frontier.route_maintenance.assembly_progress", withPlanningRecovery((state, action) -> RouteMaintenanceProcess.planAssemblyProgress(state, action))),
             Map.entry("frontier.route_maintenance.progress", withPlanningRecovery((state, action) -> RouteMaintenanceProcess.planProgress(state, action))),
             Map.entry("frontier.route_maintenance.return_progress", withPlanningRecovery((state, action) -> RouteMaintenanceProcess.planReturnProgress(state, action))),
-            Map.entry("frontier.route_patrol.start", (state, action) -> RoutePatrolProcess.planStart(state, action)),
+            Map.entry("frontier.route_patrol.start", RoutePatrolStartAdvice.planner()),
             Map.entry("frontier.route_patrol.progress", RoutePatrolProgressAdvice.planner()),
             Map.entry("frontier.hive.scout.patrol", HiveScoutPatrolProcess.planner()),
             Map.entry("frontier.decontamination.scan", withPlanningRecovery((state, action) -> SettlementServiceWorkProcess.planDecontamination(state, action))),

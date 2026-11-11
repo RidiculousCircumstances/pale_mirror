@@ -14,6 +14,7 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRes
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Objects;
 
 /** COLD guard movement which turns existing physical deltas into bounded route evidence. */
 public final class RoutePatrolProcess {
@@ -28,20 +29,77 @@ public final class RoutePatrolProcess {
     }
 
     static List<ProposedEvent> planStart(FrontierWorldState state, ScheduledAction action) {
-        StrategicTask task = task(state, action.subject(), StrategicTaskStatus.PENDING);
-        Settlement settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), task.ownerId());
-        List<ResidentProfile> candidates = FrontierWorldStateSupport.availableRouteResidents(state, settlement.id(), HumanCapability.SECURITY);
-        if (state.routeTopology().routePassable(state.bootstrap(), settlement.id())) {
-            return List.of(transition(task, StrategicTaskStatus.BLOCKED));
+        return planStart(state, action, action.dueAt().ticks());
+    }
+    static List<ProposedEvent> planStart(FrontierWorldState state, ScheduledAction action, long now) {
+        if (now < action.dueAt().ticks()) throw new IllegalArgumentException("patrol admission precedes its due instant");
+        var preparation = new StartPreparation(state, action);
+        java.util.Optional<StartDecision> selected;
+        do { selected = preparation.advance(); } while (selected.isEmpty());
+        return startEvents(selected.orElseThrow(), now, state.bootstrap().ruleset().cadence().routePatrolStepInterval());
+    }
+    record StartDecision(StrategicTask task, Optional<RoutePatrol> patrol,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionGroup> executions) {
+        StartDecision {
+            Objects.requireNonNull(task); Objects.requireNonNull(patrol); Objects.requireNonNull(executions);
+            if (task.kind() != StrategicTaskKind.PATROL_OBSTRUCTED_ROUTE || task.status() != StrategicTaskStatus.PENDING)
+                throw new IllegalArgumentException("patrol admission requires its pending exact task");
+            if (patrol.isPresent() != executions.isPresent()) throw new IllegalArgumentException("incomplete patrol admission decision");
+            if (patrol.isPresent()) {
+                var selected = patrol.orElseThrow();
+                if (!selected.taskId().equals(task.id()) || !selected.settlementId().equals(task.ownerId()))
+                    throw new IllegalArgumentException("patrol selection has a foreign task or home");
+                executions.orElseThrow().requireDeclaration(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.ROUTE_PATROL,
+                        task.id(), selected.memberIds());
+            }
         }
-        if (candidates.size() < 2) {
-            return List.of(transition(task, StrategicTaskStatus.BLOCKED));
+    }
+    static List<ProposedEvent> startEvents(StartDecision selected, long now, long interval) {
+        var task = selected.task();
+        if (selected.patrol().isEmpty()) return List.of(transition(task, StrategicTaskStatus.BLOCKED));
+        var patrol = selected.patrol().orElseThrow();
+        return List.of(transition(task, StrategicTaskStatus.ACTIVE), new ProposedEvent(patrol.settlementId(),
+                new RoutePatrolStarted(patrol, selected.executions().orElseThrow())),
+                schedule(progress(patrol, Math.addExact(now, interval))));
+    }
+    /** A pair is one disposable selection turn. No whole roster-pair loop
+     * runs in admission or publication. Its inner ingress solver remains an
+     * explicitly measured CPU-slicing obligation. */
+    static final class StartPreparation {
+        private final FrontierWorldState state;
+        private final StrategicTask task;
+        private final Settlement settlement;
+        private final List<ResidentProfile> candidates;
+        private final TraversalTopology inspection;
+        private int leaderIndex, scoutIndex;
+        private Optional<StartDecision> completed = Optional.empty();
+        StartPreparation(FrontierWorldState state, ScheduledAction action) {
+            this.state = state; task = task(state, action.subject(), StrategicTaskStatus.PENDING);
+            settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), task.ownerId());
+            if (state.routeTopology().routePassable(state.bootstrap(), settlement.id())) {
+                candidates = List.of(); inspection = null;
+            } else {
+                candidates = FrontierWorldStateSupport.availableRouteResidents(state, settlement.id(), HumanCapability.SECURITY).stream()
+                        .filter(resident -> ActorExecutionComposition.LIFECYCLE
+                                .mayAdmitVacant(state, resident.id())).toList();
+                inspection = candidates.size() < 2 ? null : RoutePatrol.inspectionTopology(state, task, settlement);
+            }
         }
-        RoutePatrol patrol = selectIngressCapablePatrol(state, task, settlement, candidates);
-        if (patrol == null) return List.of(transition(task, StrategicTaskStatus.BLOCKED));
-        return List.of(transition(task, StrategicTaskStatus.ACTIVE), new ProposedEvent(settlement.id(), new RoutePatrolStarted(patrol,
-                RoutePatrolExecutionAuthority.admission(state, patrol))),
-                schedule(progress(patrol, Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().routePatrolStepInterval()))));
+        Optional<StartDecision> advance() {
+            if (completed.isPresent()) return completed;
+            if (candidates.size() < 2 || leaderIndex >= candidates.size()) return finish(Optional.empty());
+            var leader = candidates.get(leaderIndex); var scout = candidates.get(scoutIndex);
+            if (++scoutIndex == candidates.size()) { scoutIndex = 0; leaderIndex++; }
+            if (leader.id().equals(scout.id())) return Optional.empty();
+            var unit = RouteUnitManifest.patrol(task.id(), leader.id(), List.of(scout.id()));
+            if (!PatrolAssemblyCorridor.canCompile(state, settlement, unit, inspection)) return Optional.empty();
+            var patrol = RoutePatrol.planned(state, task, settlement, unit);
+            return patrol.assemblyCanReachFormation() ? finish(Optional.of(patrol)) : Optional.empty();
+        }
+        private Optional<StartDecision> finish(Optional<RoutePatrol> patrol) {
+            completed = Optional.of(new StartDecision(task, patrol, patrol.map(value -> RoutePatrolExecutionAuthority.admission(state, value))));
+            return completed;
+        }
     }
 
     record ProgressPlan(List<ProposedEvent> events, boolean waitingForRoute) {
@@ -227,18 +285,6 @@ public final class RoutePatrolProcess {
 
     public static ScheduledAction progress(RoutePatrol patrol, long due) { return new ScheduledAction(new ScheduleId("schedule:route-patrol-progress-" + patrol.taskId().value().replace(':', '-')),
             new SimInstant(due), REACTIVE_INSPECTION_PRIORITY, patrol.taskId(), "frontier.route_patrol.progress", 1); }
-    private static RoutePatrol selectIngressCapablePatrol(FrontierWorldState state, StrategicTask task, Settlement settlement,
-                                                           List<ResidentProfile> candidates) {
-        TraversalTopology inspection = RoutePatrol.inspectionTopology(state, task, settlement);
-        for (ResidentProfile leader : candidates) for (ResidentProfile scout : candidates) {
-            if (leader.id().equals(scout.id())) continue;
-            RouteUnitManifest unit = RouteUnitManifest.patrol(task.id(), leader.id(), List.of(scout.id()));
-            if (!PatrolAssemblyCorridor.canCompile(state, settlement, unit, inspection)) continue;
-            RoutePatrol patrol = RoutePatrol.planned(state, task, settlement, unit);
-            if (patrol.assemblyCanReachFormation()) return patrol;
-        }
-        return null;
-    }
     private static ProposedEvent transition(StrategicTask task, StrategicTaskStatus status) { return new ProposedEvent(task.ownerId(), new StrategicTaskTransition(task.id(), status)); }
     private static ProposedEvent schedule(ScheduledAction action) { return new ProposedEvent(action.subject(), new ScheduleEffect.Created(action)); }
     private static StrategicTask task(FrontierWorldState state, SubjectId id, StrategicTaskStatus status) {
