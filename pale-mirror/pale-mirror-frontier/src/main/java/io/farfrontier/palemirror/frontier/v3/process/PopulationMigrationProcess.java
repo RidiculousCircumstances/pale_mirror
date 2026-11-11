@@ -174,7 +174,7 @@ public final class PopulationMigrationProcess {
         route.addAll(reverse);
         return FrontierRouteNetwork.isPassable(state.bootstrap(), route, state.physicalDeltas());
     }
-    private static boolean coldAvailable(FrontierWorldState state, SubjectId residentId) {
+    static boolean coldAvailable(FrontierWorldState state, SubjectId residentId) {
         return ActorExecutionCoordinator.coldAvailable(state, residentId)
                 && !FrontierWorldStateSupport.activePatrolClaim(state, residentId)
                 && !FrontierWorldStateSupport.activeEmploymentClaim(state, residentId);
@@ -200,7 +200,7 @@ public final class PopulationMigrationProcess {
         if (index == settlements.size()) throw new IllegalArgumentException("migration references unknown settlement");
         return Math.floorMod(index - Math.floorMod(ordinal, settlements.size()), settlements.size());
     }
-    private static ScheduledAction progress(ResidentMigrationJourney journey, long dueAt) {
+    static ScheduledAction progress(ResidentMigrationJourney journey, long dueAt) {
         return new ScheduledAction(new ScheduleId("schedule:resident-migration-progress-"
                 + journey.residentId().value().substring("resident:".length()) + "-execution-" + journey.executionId().generation()),
                 new SimInstant(dueAt), 0, journey.residentId(), "frontier.population.migration.progress", 1);

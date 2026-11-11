@@ -28,7 +28,7 @@ revision does not discharge this task.
 
 ## Coverage at the active working tree
 
-There are 67 registered scheduled kinds. Fourteen now have complete conditional
+There are 67 registered scheduled kinds. Fifteen now have complete conditional
 producer paths in this working tree; the remainder include partial advice and
 legacy exact paths. `Conditional deadline` means the
 producer now declares local immutable inputs and preserves its original domain
@@ -66,7 +66,7 @@ table, payload shape or collection membership.
 | `frontier.population.birth.review` | Open |
 | `frontier.population.birth.complete` | Conditional permit; current housing wait |
 | `frontier.population.migration.review` | Open |
-| `frontier.population.migration.progress` | Open |
+| `frontier.population.migration.progress` | Conditional retained deadline; exact traveller/approach inputs, physical and route waits |
 | `DefenderEquipmentProcess.REVIEW_ACTION` | Open |
 | `DefenderEquipmentReturnProcess.REVIEW_ACTION` | Open |
 | `ResidentNeedProcess.REVIEW` | Conditional deadline |
@@ -228,6 +228,23 @@ positions, knowledge or an elapsed observation lifetime require a fresh decision
 Schema358 rejects older disposable worlds. Ordinary guard progression, native
 ingress and the remaining exact kernel predecessor still require migration;
 this is not a combat-latency or population-scale acceptance claim.
+
+## Retained resident transit
+
+Migration progression prepares on the admitted journey's explicit origin owner.
+Its proof compares the exact traveller, journey/cursor, execution, destination
+household, custody, current blocker and, for a detached approach, the complete
+query geometry revision. No canonical world revision is a predecessor. The
+original corridor deadline remains authoritative; ready publication does not
+reconstruct a route. Missing journeys receive a checked cancellation.
+
+Physical ownership and actual pending route dependencies retain the original
+action as an addressed wait. The registered route bridge acquires the exact
+calculation only after proof acceptance and reconstructs overdue dependencies
+on recovery. Ordinary migration review and capacity selection are still open.
+Canonical migration/birth body updates now change one persistent-map entry;
+route passability builds its operation envelope once per read instead of once
+for each observed loss. Remaining path-proof/fact-read costs require profiling.
 
 ## Exit evidence
 

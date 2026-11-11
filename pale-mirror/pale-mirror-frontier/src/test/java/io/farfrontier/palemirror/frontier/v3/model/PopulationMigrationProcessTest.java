@@ -33,6 +33,46 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PopulationMigrationProcessTest {
+    @Test void ownerPreparedWaypointSurvivesForeignMotionAndRejectsItsConsumedCursorOrBrokenCorridor() throws Exception {
+        var state = displaced();
+        var review = PopulationMigrationProcess.planReview(state, PopulationMigrationProcess.review(1, 100L));
+        var started = payload(review, ResidentMigrationStarted.class);
+        state = HumanPopulationStateSupport.startMigration(state, started.journey());
+        var journey = started.journey();
+        var action = scheduled(review, "frontier.population.migration.progress");
+        var planner = FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
+        assertTrue(planner.admissionInPreparation(action));
+        var advice = planner.advice(state, action, action.dueAt()).orElseThrow();
+        assertEquals(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, journey.originSettlementId()), advice.executionOwner());
+        var prepared = advice.prepare();
+        var resident = state.bootstrap().settlements().getLast().residents().getFirst().id();
+        var foreign = state.withActorBody(resident, state.actorLocations().get(resident).body().offset(1, 0, 0));
+        var later = new SimInstant(action.dueAt().ticks() + 1L);
+        var events = prepared.revalidate(foreign, later).orElseThrow().prepare().get();
+        var edge = payload(events, ResidentMigrationAdvanced.class);
+        var obstructed = foreign.recordPhysicalDelta(new PhysicalDelta(journey.nextColdPosition(), PhysicalDeltaKind.UNKNOWN_SCAR,
+                Optional.empty(), Optional.empty(), "fixture:migration-support-withdrawn"));
+        assertTrue(prepared.revalidate(obstructed, later).isEmpty());
+        var physical = ActorBodyAuthority.demand(foreign, journey.residentId());
+        assertTrue(prepared.revalidate(physical, later).isEmpty());
+        var physicalWait = planner.advice(physical, action, later).orElseThrow().prepare().hold(physical, later).orElseThrow();
+        assertEquals(action, physicalWait.proof().action());
+        assertTrue(physicalWait.proof().stillHeld().test(physical));
+        assertFalse(physicalWait.proof().stillHeld().test(foreign));
+        var codec = new FrontierWorldStateCodec();
+        var recovered = codec.decode(codec.encode(foreign));
+        try (var binding = PedestrianRoutePlanning.bind((geometry, from, to) -> {
+            throw new AssertionError("prepared waypoint acceptance and replay cannot discover a route");
+        })) {
+            var advanced = new ModelEventDriver().apply(recovered, events, later.ticks());
+            assertEquals(journey.route().get(edge.nextRouteIndex()), advanced.actorLocations().get(journey.residentId()).supportingSurface().support());
+            assertEquals(foreign.actorLocations().get(resident), advanced.actorLocations().get(resident));
+            assertTrue(prepared.revalidate(advanced, later).isEmpty());
+            assertEquals(advanced, codec.decode(codec.encode(advanced)));
+        }
+    }
+
     @Test void aForeignGenerationCannotAdvanceTheSameResidentAndCursor() {
         var state = displaced();
         var started = payload(PopulationMigrationProcess.planReview(state,
@@ -176,6 +216,19 @@ class PopulationMigrationProcessTest {
                     assertEquals(1, waits.waitingCount(), "due migration still restores its pending calculation");
                 }
             }
+        }
+        var ownerWaits = new PedestrianPlanningWakeIndex();
+        try (var binding = PedestrianRoutePlanning.bind((geometry, from, to) ->
+                new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING, List.of(), 1, 1, "pending owner transit approach"));
+             var continuation = PedestrianPlanningContinuations.bind(ownerWaits)) {
+            var planner = FrontierWorldRuntimeDefinition.configuration(unloaded.bootstrap()).scheduledPlanner();
+            var preparation = planner.advice(unloaded, due, due.dueAt()).orElseThrow().prepare();
+            var waiting = preparation.hold(unloaded, due.dueAt()).orElseThrow();
+            assertEquals(due, waiting.proof().action(), "calculation readiness retains the original deadline and generation without a retry transaction");
+            assertTrue(waiting.proof().stillHeld().test(unloaded));
+            waiting.activate().run();
+            assertEquals(1, ownerWaits.waitingCount());
+            assertEquals(rebased, unloaded.humanPopulation().migration(actor));
         }
         var coldEvents = PopulationMigrationProcess.planProgress(unloaded, due);
         var rejoin = payload(coldEvents, ResidentMigrationRejoinAdvanced.class);

@@ -270,7 +270,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
                     (state, action, instant) -> PopulationBirthProcess.planReview(state, action, instant.ticks()))),
             Map.entry("frontier.population.birth.complete", PopulationBirthProcess.completionPlanner()),
             Map.entry("frontier.population.migration.review", (state, action) -> PopulationMigrationProcess.planReview(state, action)),
-            Map.entry("frontier.population.migration.progress", withPlanningRecovery((state, action) -> PopulationMigrationProcess.planProgress(state, action))),
+            Map.entry("frontier.population.migration.progress", withPlanningRecovery(PopulationMigrationProgressAdvice.planner())),
             Map.entry(DefenderEquipmentProcess.REVIEW_ACTION, (state, action) -> DefenderEquipmentProcess.plan(state, action)),
             Map.entry(DefenderEquipmentReturnProcess.REVIEW_ACTION, (state, action) -> DefenderEquipmentReturnProcess.plan(state, action)),
             Map.entry(ResidentNeedProcess.REVIEW, ResidentNeedProcess.planner()),

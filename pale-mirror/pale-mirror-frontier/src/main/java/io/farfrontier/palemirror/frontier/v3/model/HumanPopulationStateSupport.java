@@ -4,8 +4,6 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProf
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Objects;
 
 /** Pure atomic transitions that couple the exact-person register to the actor index. */
@@ -68,8 +66,8 @@ public final class HumanPopulationStateSupport {
                     .subList(journey.routeIndex(), advanced.nextRouteIndex() + 1).stream().map(SurfaceAnchor::new).toList())) {
             throw new IllegalArgumentException("migration advancement lacks its exact COLD hand-off");
         }
-        Map<SubjectId, ActorLocation> actors = new LinkedHashMap<>(state.actorLocations());
-        actors.put(advanced.residentId(), actor.withBody(BodyPosition.above(new SurfaceAnchor(journey.route().get(advanced.nextRouteIndex())))));
+        var actors = ImmutableLookupMap.withEntry(state.actorLocations(), advanced.residentId(),
+                actor.withBody(BodyPosition.above(new SurfaceAnchor(journey.route().get(advanced.nextRouteIndex())))));
         return copy(state, actors, state.humanPopulation().advanceMigration(advanced.residentId(), advanced.nextRouteIndex()));
     }
 
@@ -84,8 +82,8 @@ public final class HumanPopulationStateSupport {
         StationApproachNavigation.requireSelected(KnownPedestrianRouteKnowledge.forFrontier(state), journey.spatial(),
                 ResidentMigrationJourneyKnowledge.order(journey, journey.routeRevision()), approach);
         var replacement = journey.advanceRejoin(approach, advanced.nextRejoinCursor());
-        var actors = new LinkedHashMap<>(state.actorLocations());
-        actors.put(advanced.residentId(), actor.withBody(BodyPosition.aboveSupportCell(replacement.currentPosition())));
+        var actors = ImmutableLookupMap.withEntry(state.actorLocations(), advanced.residentId(),
+                actor.withBody(BodyPosition.aboveSupportCell(replacement.currentPosition())));
         return copy(state, actors, state.humanPopulation().replaceMigration(journey, replacement));
     }
 
@@ -139,7 +137,8 @@ public final class HumanPopulationStateSupport {
         if (SettlementFacilityCapability.livingResidents(state, job.settlementId()) >= SettlementFacilityCapability.housingCapacity(state, job.settlementId())) {
             throw new IllegalArgumentException("resident birth lost required housing before completion");
         }
-        var actors = new LinkedHashMap<>(state.actorLocations()); actors.put(job.resident().id(), ActorLocation.standingOn(new SurfaceAnchor(job.position()), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER));
+        var actors = ImmutableLookupMap.withEntry(state.actorLocations(), job.resident().id(),
+                ActorLocation.standingOn(new SurfaceAnchor(job.position()), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER));
         return copy(state, actors, state.humanPopulation().completeBirth(job.id(), state.bootstrap().ruleset().residentLife()));
     }
 

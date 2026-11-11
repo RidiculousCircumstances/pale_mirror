@@ -299,7 +299,11 @@ public final class FrontierRouteNetwork {
     public static boolean isPassable(FrontierBootstrap bootstrap, List<BlockPosition> waypoints,
                               Map<BlockPosition, PhysicalDelta> deltas) {
         Objects.requireNonNull(bootstrap, "bootstrap"); Objects.requireNonNull(waypoints, "waypoints"); Objects.requireNonNull(deltas, "physical deltas");
-        return deltas.keySet().stream().noneMatch(position -> containsOperationSurfaceCell(waypoints, position));
+        if (deltas.isEmpty()) return true;
+        // One exact operation envelope for this read, not another full corridor
+        // compilation for every unrelated observed loss in the world.
+        var surfaces = operationSurfaceCells(waypoints);
+        return deltas.keySet().stream().noneMatch(surfaces::contains);
     }
 
     public static boolean containsOperationSurfaceCell(List<BlockPosition> waypoints, BlockPosition position) {
