@@ -116,6 +116,10 @@
     },
     {
       "type": "command",
+      "command": "/attribute @s minecraft:generic.knockback_resistance base set 1"
+    },
+    {
+      "type": "command",
       "command": "/pale_mirror v3 combat_trace start @s 1 90"
     },
     {
@@ -252,10 +256,6 @@
       ]
     },
     {
-      "type": "command",
-      "command": "/gamemode spectator"
-    },
-    {
       "type": "visit",
       "dimension": "minecraft:overworld",
       "position": {
@@ -287,7 +287,7 @@
   ],
   "assertions": [
     {
-      "after": 10,
+      "after": 9,
       "view": "settlement_security",
       "id": "settlement:2",
       "expect": {
