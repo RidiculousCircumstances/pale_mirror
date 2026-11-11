@@ -149,9 +149,9 @@
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "x": 3470,
+        "x": 3474,
         "y": 67,
-        "z": 2816
+        "z": 2776
       },
       "settleMs": 0
     },
@@ -178,9 +178,9 @@
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "x": 3478,
+        "x": 3482,
         "y": 67,
-        "z": 2820
+        "z": 2760
       },
       "settleMs": 0
     },
@@ -254,5 +254,10 @@
       }
     }
   ],
-  "frames": []
+  "frames": [],
+  "combatProgress": {
+    "actorId": "resident:2-4",
+    "minimumReplies": 2,
+    "maximumStopMs": 3000
+  }
 }

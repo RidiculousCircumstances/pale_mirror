@@ -291,9 +291,12 @@ correlate the exact guard UUID, strike attempt, damage source and complete trace
 ### Exact-subject pursuit review
 
 `live-native-melee-pursuit-continuation.json` exercises the current seed140 main
-world with Noel resident:2-4. Its two outdoor contacts were selected from known
-geometry with24 and21 public attack contacts, rather than the one-contact
-bottleneck at3500/2808. Player resistance is an explicit disposable fixture aid;
+world with a declared resident (default Noel resident:2-4; `--combat-actor` may bind a fit guard).
+Its northern outdoor contacts were selected from known geometry with24 and20
+public attack contacts, rather than the one-contact bottleneck at3500/2808.
+Ensure the chosen guard starts near this northern area; the earlier distant
+central waypoints could leave a northern guard outside its permitted response area.
+The setup runner automatically reviews the exact-subject capture before PASS. Player resistance is an explicit disposable fixture aid;
 NPC equipment, reach, tactical authority and damage ownership are unchanged.
 
 After the existing setup runner, review the complete server combat capture:

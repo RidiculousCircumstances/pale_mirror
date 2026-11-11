@@ -30,3 +30,10 @@ test('fixture rebinding changes the exact actor and preserves a different witnes
   assert.equal(template.setup[0].id, 'resident:2-4');
   assert.throws(() => bindCombatActor(template, 'other:2-22'), /exact resident/);
 });
+
+test('open-fixture reply binding does not enable a combat controller or replace peer identities', () => {
+  const template={combatProgress:{actorId:'resident:2-4',minimumReplies:2,maximumStopMs:3000},setup:[{id:'resident:2-4'}],actions:[{workerId:'resident:2-4',peer:'resident:2-22'}]};
+  const rebound=bindCombatActor(template,'resident:2-8');
+  assert.equal(rebound.nativeCombat,undefined);assert.equal(rebound.combatProgress.actorId,'resident:2-8');
+  assert.equal(rebound.actions[0].workerId,'resident:2-8');assert.equal(rebound.actions[0].peer,'resident:2-22');
+});

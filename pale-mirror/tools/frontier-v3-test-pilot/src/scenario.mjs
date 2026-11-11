@@ -91,6 +91,13 @@ export function validateScenario(scenario) {
   if (!scenario || scenario.schema !== SCHEMA || typeof scenario.id !== 'string' || !scenario.id) {
     throw new Error(`scenario must contain schema=${SCHEMA} and nonempty id`);
   }
+  if (scenario.combatProgress !== undefined) {
+    const progress = scenario.combatProgress;
+    if (!progress || !/^resident:[a-z0-9_-]+$/.test(progress.actorId ?? '')
+        || !Number.isInteger(progress.minimumReplies) || progress.minimumReplies < 1 || progress.minimumReplies > 32
+        || !Number.isInteger(progress.maximumStopMs) || progress.maximumStopMs < 100 || progress.maximumStopMs > 30000)
+      throw new Error('combatProgress needs one exact actor and bounded reply/stop obligations');
+  }
   if (scenario.nativeCombat !== undefined) {
     const combat = scenario.nativeCombat;
     if (!combat || !/^resident:[a-z0-9_-]+$/.test(combat.actorId ?? '')

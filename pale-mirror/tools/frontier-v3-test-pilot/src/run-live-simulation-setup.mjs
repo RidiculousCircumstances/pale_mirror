@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { loadScenario, scenarioDeadlineMs } from './scenario.mjs';
 import { serverCommand, parseServerDiagnostic } from './live-server-rcon.mjs';
 import { matches } from './diagnostic-matcher.mjs';
+import { reviewNativeMeleeProgress } from './review-native-melee-progress.mjs';
 
 const exec = promisify(execFile);
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -22,9 +23,9 @@ export function validateTarget(target) {
 
 /** Explicit fixture identity binding, never substring replacement or NPC state mutation. */
 export function bindCombatActor(template, actorId) {
-  if (!template.nativeCombat || !/^resident:[a-z0-9_-]+$/.test(actorId))
+  if (!(template.nativeCombat || template.combatProgress) || !/^resident:[a-z0-9_-]+$/.test(actorId))
     throw new Error('Combat binding needs a declared combat template and an exact resident id');
-  const previous = template.nativeCombat.actorId;
+  const previous = (template.nativeCombat ?? template.combatProgress).actorId;
   function bind(value) {
     if (typeof value === 'string') return value === previous ? actorId : value;
     if (Array.isArray(value)) return value.map(bind);
@@ -156,6 +157,24 @@ export async function main(argv = process.argv.slice(2)) {
     receipt.after = await diagnostic(target.runtime, 'status');
     if (createHash('sha256').update(await readFile(backend)).digest('hex') !== installedSha)
       throw new Error('Server artifact changed during the scenario');
+    if (scenario.combatProgress) {
+      let capture;
+      for (let attempt = 0; attempt < 10 && !capture; attempt++) {
+        const status = await serverCommand(propertiesFile, 'pale_mirror v3 combat_trace status');
+        capture = /^SAVED capture=[a-f0-9-]+ events=\d+ json=(debug\/pale-mirror\/combat\/combat-[a-f0-9-]+\.jsonl)\s*$/.exec(status)?.[1];
+        if (!capture) await new Promise(resolveWait => setTimeout(resolveWait, 250));
+      }
+      if (!capture) throw new Error('The ordinary combat capture did not finish exporting');
+      const capturePath = join(target.runtime, capture);
+      if ((await stat(capturePath)).size > 128 * 1024 * 1024) throw new Error('Combat capture exceeds review bound');
+      const rows = (await readFile(capturePath, 'utf8')).trimEnd().split('\n').map(line => JSON.parse(line));
+      if (rows[0]?.playerName !== username) throw new Error('Combat capture belongs to another player/run');
+      await writeFile(join(output, 'combat.jsonl'), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+      receipt.combatProgress = reviewNativeMeleeProgress(rows, { actor: scenario.combatProgress.actorId,
+        minimumReplies: scenario.combatProgress.minimumReplies, maximumStopMs: scenario.combatProgress.maximumStopMs });
+      await writeFile(join(output, 'combat-progress.json'), JSON.stringify(receipt.combatProgress, null, 2) + '\n');
+      if (receipt.combatProgress.status !== 'PASS') throw new Error('Exact combat subject failed its open-fixture progress obligation');
+    }
     receipt.status = 'PASS';
   } catch (error) {
     receipt.error = error.message; throw error;
