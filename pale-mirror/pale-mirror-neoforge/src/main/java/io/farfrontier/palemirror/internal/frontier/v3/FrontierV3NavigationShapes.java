@@ -68,8 +68,12 @@ final class FrontierV3NavigationShapes extends net.minecraft.world.level.pathfin
     private static NavigationObservation capture(Reader reader) {
         try {
             var origin = reader.origin; var state = reader.getBlockState(origin);
-            if (!state.getFluidState().isEmpty()) return NavigationObservation.known(new NavigationCell(
-                    NavigationShape.FULL, false, Optional.of(FrontierV3BlockStates.describe(state))));
+            // Ordinary water/lava are wholly excluded pedestrian media. Their
+            // entity-dependent fluid-standing collision supplies no admitted
+            // support; do not ask a context-free shape query to invent one.
+            if(state.is(net.minecraft.world.level.block.Blocks.WATER) || state.is(net.minecraft.world.level.block.Blocks.LAVA))
+                return NavigationObservation.known(new NavigationCell(NavigationShape.EMPTY,false,
+                        Optional.of(FrontierV3BlockStates.describe(state)),Optional.empty(),false));
             // Contextual blocks can branch on the concrete CollisionContext class
             // without calling any of its methods (e.g. powder snow). A synthetic
             // context therefore cannot establish a universal dynamic shape.
@@ -96,8 +100,8 @@ final class FrontierV3NavigationShapes extends net.minecraft.world.level.pathfin
                         .map(box -> new NavigationShape.Box(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ)).toList();
                 return new NavigationShape(openBoxes);
             });
-            return NavigationObservation.known(new NavigationCell(new NavigationShape(boxes), safe,
-                    Optional.of(FrontierV3BlockStates.describe(state)), passage), reader.dependencies);
+            return NavigationObservation.known(new NavigationCell(new NavigationShape(boxes), safe && state.getFluidState().isEmpty(),
+                    Optional.of(FrontierV3BlockStates.describe(state)), passage, safe), reader.dependencies);
         } catch (Unavailable missing) {
             return NavigationObservation.unavailable(missing.kind, reader.dependencies);
         }

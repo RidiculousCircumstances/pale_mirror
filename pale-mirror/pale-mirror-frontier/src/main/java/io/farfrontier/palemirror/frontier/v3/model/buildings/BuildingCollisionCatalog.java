@@ -60,7 +60,9 @@ public final class BuildingCollisionCatalog {
             var kind = NavigationObservation.Kind.requireWireTag(Integer.parseInt(fields[1]));
             NavigationObservation observation;
             if (kind == NavigationObservation.Kind.KNOWN) {
-                if (!fields[2].equals("true") && !fields[2].equals("false"))
+                var safety=fields[2].split(",",-1);
+                if (safety.length!=2 || (!safety[0].equals("true") && !safety[0].equals("false"))
+                        || (!safety[1].equals("true") && !safety[1].equals("false")))
                     throw new IllegalArgumentException("invalid authored medium");
                 var boxes = new ArrayList<NavigationShape.Box>();
                 if (!fields[3].isEmpty())
@@ -81,8 +83,8 @@ public final class BuildingCollisionCatalog {
                         NavigationObservation.known(
                                 new NavigationCell(
                                         new NavigationShape(boxes),
-                                        Boolean.parseBoolean(fields[2]),
-                                        Optional.of(material.block()), fields.length == 5 ? Optional.of(passageShape(fields[4])) : Optional.empty()));
+                                        Boolean.parseBoolean(safety[0]),
+                                        Optional.of(material.block()), fields.length == 5 ? Optional.of(passageShape(fields[4])) : Optional.empty(), Boolean.parseBoolean(safety[1])));
             } else {
                 if (!fields[2].isEmpty() || !fields[3].isEmpty())
                     throw new IllegalArgumentException("unknown collision has fabricated facts");
@@ -114,7 +116,7 @@ public final class BuildingCollisionCatalog {
                 + '\t'
                 + observation.kind().wireTag()
                 + '\t'
-                + observation.cell().map(cell -> Boolean.toString(cell.dry())).orElse("")
+                + observation.cell().map(cell -> cell.dry()+","+cell.supportSafe()).orElse("")
                 + '\t'
                 + boxes
                 + observation.cell().flatMap(NavigationCell::passageShape).map(shape -> "\tmanual:" + shape.boxes().stream()

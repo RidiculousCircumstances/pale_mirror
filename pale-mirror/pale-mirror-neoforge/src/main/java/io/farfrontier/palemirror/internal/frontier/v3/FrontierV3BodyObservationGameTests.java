@@ -43,6 +43,19 @@ public final class FrontierV3BodyObservationGameTests {
         helper.getLevel().setBlock(support.above(), Blocks.STONE.defaultBlockState(), 3);
         helper.assertFalse(FrontierV3ProductionWorkSceneExecutor.observedHandoffSurfaceIsCurrent(helper.getLevel(), worker, observed),
                 "real block intersection still prevents adoption");
+        helper.getLevel().setBlock(support.above(),Blocks.AIR.defaultBlockState(),2);
+        helper.getLevel().setBlock(support,Blocks.IRON_TRAPDOOR.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HALF,net.minecraft.world.level.block.state.properties.Half.TOP)
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED,true),2);
+        worker.setPos(worker.getX(),support.getY()+1.0D,worker.getZ());
+        helper.assertValueEqual(FrontierV3SupportedBodyCapture.observe(helper.getLevel(),worker),java.util.Optional.of(observed),
+                "the recorded pursuit stop stood above the water inside a closed top trapdoor");
+        helper.getLevel().setBlock(support,Blocks.STONE_SLAB.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED,true),2);
+        worker.setPos(worker.getX(),support.getY()+.5D,worker.getZ());
+        helper.assertTrue(FrontierV3SupportedBodyCapture.observe(helper.getLevel(),worker).isEmpty(),
+                "a waterlogged lower slab does not provide a dry body below the fluid plane");
+        helper.getLevel().setBlock(support,Blocks.STONE_SLAB.defaultBlockState(),2);
         helper.succeed();
     }
 

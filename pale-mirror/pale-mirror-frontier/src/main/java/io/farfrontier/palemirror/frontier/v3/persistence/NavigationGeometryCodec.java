@@ -63,7 +63,7 @@ final class NavigationGeometryCodec {
     static void writeCell(DataOutputStream out, Optional<NavigationCell> value) throws IOException {
             out.writeBoolean(value.isPresent());
             if (value.isEmpty()) return;
-            out.writeBoolean(value.orElseThrow().dry()); var boxes = value.orElseThrow().shape().boxes();
+            out.writeBoolean(value.orElseThrow().dry()); out.writeBoolean(value.orElseThrow().supportSafe()); var boxes = value.orElseThrow().shape().boxes();
             var state = value.orElseThrow().observedState(); out.writeBoolean(state.isPresent());
             if (state.isPresent()) {
                 out.writeUTF(state.orElseThrow().kind()); out.writeInt(state.orElseThrow().properties().size());
@@ -98,7 +98,7 @@ final class NavigationGeometryCodec {
     static Optional<NavigationCell> readCell(DataInputStream in) throws IOException {
             Optional<NavigationCell> cell = Optional.empty();
             if (in.readBoolean()) {
-                boolean dry = in.readBoolean(); Optional<NavigationBlockState> state = Optional.empty();
+                boolean dry = in.readBoolean(); boolean supportSafe = in.readBoolean(); Optional<NavigationBlockState> state = Optional.empty();
                 if (in.readBoolean()) {
                     String kind = in.readUTF(); int properties = in.readInt();
                     if (properties < 0 || properties > 32) throw new IllegalArgumentException("unbounded state properties");
@@ -121,7 +121,7 @@ final class NavigationGeometryCodec {
                 var boxes = new ArrayList<NavigationShape.Box>();
                 for (int j = 0; j < size; j++) boxes.add(new NavigationShape.Box(in.readDouble(), in.readDouble(), in.readDouble(),
                         in.readDouble(), in.readDouble(), in.readDouble()));
-                cell = Optional.of(new NavigationCell(new NavigationShape(boxes), dry, state, passage));
+                cell = Optional.of(new NavigationCell(new NavigationShape(boxes), dry, state, passage, supportSafe));
             }
             return cell;
     }

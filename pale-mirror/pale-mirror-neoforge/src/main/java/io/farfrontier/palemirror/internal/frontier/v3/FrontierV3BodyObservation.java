@@ -71,7 +71,11 @@ final class FrontierV3BodyObservation {
                 .filter(box -> bounds.maxX > support.getX() + box.minX && bounds.minX < support.getX() + box.maxX
                         && bounds.maxZ > support.getZ() + box.minZ && bounds.minZ < support.getZ() + box.maxZ)
                 .mapToDouble(box -> support.getY() + box.maxY).max();
-        if (!collision.isEmpty() && geometry.getFluidState(support).isEmpty()
+        // Fluid inside a supporting block is not immersion above its top.
+        // Keep the whole fluid cell excluded below that plane, matching the
+        // retained navigation medium; a submerged lower slab grants no dry pose.
+        boolean dryFeet=geometry.getFluidState(support).isEmpty() || bounds.minY>=support.getY()+1.0D-1e-7;
+        if (!collision.isEmpty() && dryFeet
                 && geometry.getFluidState(support.above()).isEmpty()
                 && contactTop.isPresent() && Math.abs(bounds.minY - contactTop.orElseThrow()) <= 0.1D) {
             var surface = SurfaceAnchor.at(support.getX(), support.getY(), support.getZ());

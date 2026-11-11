@@ -185,6 +185,16 @@ public final class FrontierV3NavigationShapeGameTests {
         helper.assertTrue(lava.cell().isPresent() && !lava.cell().orElseThrow().dry(), "fluid is a known hazard, not unknown geometry");
         var water = FrontierV3NavigationShapes.declared(Blocks.WATER.defaultBlockState(), point, level.getHeight(), level.getMinBuildHeight());
         helper.assertTrue(water.cell().isPresent() && !water.cell().orElseThrow().dry(), "irrigation must not poison neighbouring dry contacts");
+        helper.assertTrue(water.cell().orElseThrow().shape().boxes().isEmpty(),"water is an excluded medium, never an invented solid support");
+        var trapdoor=Blocks.IRON_TRAPDOOR.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HALF,net.minecraft.world.level.block.state.properties.Half.TOP)
+                .setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED,true);
+        var wetTop=FrontierV3NavigationShapes.declared(trapdoor,point,level.getHeight(),level.getMinBuildHeight()).cell().orElseThrow();
+        helper.assertTrue(!wetTop.dry() && wetTop.supportSafe(),"fluid volume and safety of the real top are separate facts");
+        helper.assertTrue(wetTop.shape().boxes().size()==1 && wetTop.shape().boxes().getFirst().minY()==.8125D,
+                "the waterlogged top retains its native collision rather than a fabricated full cube");
+        var magma=FrontierV3NavigationShapes.declared(Blocks.MAGMA_BLOCK.defaultBlockState(),point,level.getHeight(),level.getMinBuildHeight()).cell().orElseThrow();
+        helper.assertTrue(!magma.supportSafe(),"contact damage cannot be waived by empty space above a full block");
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
         helper.succeed();
     }

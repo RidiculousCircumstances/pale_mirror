@@ -30,7 +30,7 @@ public final class KnownBlockCollision {
         return definition == null ? Optional.of(KnownBlockClearance.navigationCell(block.kind())) : definition.cell().map(KnownBlockCollision::coarse);
     }
     public static boolean potentialSupport(NavigationGeometryState knowledge, NavigationBlockState block) {
-        return resolve(knowledge, block).filter(cell -> cell.dry() && !cell.shape().boxes().isEmpty()).isPresent();
+        return resolve(knowledge, block).filter(cell -> cell.supportSafe() && !cell.shape().boxes().isEmpty()).isPresent();
     }
     /** Reference contact on an immutable declared block view, including unpublished candidate sites.
      * Bootstrap's authored cube view is explicit; registered shapes use the shared fractional policy. */

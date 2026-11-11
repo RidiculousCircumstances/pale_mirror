@@ -43,13 +43,13 @@ public final class KnownBlockSurfaceOverlay {
                 var levels = new TreeSet<SurfaceAnchor>(Comparator.comparingInt(SurfaceAnchor::y)); levels.addAll(base.surfacesAt(x, z));
                 for (var position : positions) {
                     var surface = new SurfaceAnchor(position); levels.remove(surface);
-                    if (current(position).filter(cell -> cell.dry() && !cell.shape().boxes().isEmpty()).isPresent()) levels.add(surface);
+                    if (current(position).filter(cell -> cell.supportSafe() && !cell.shape().boxes().isEmpty()).isPresent()) levels.add(surface);
                 }
                 return List.copyOf(levels);
             }
             @Override public boolean excluded(SurfaceAnchor surface) {
                 if (facts.apply(surface.support()).isEmpty()) return base.excluded(surface);
-                return current(surface.support()).filter(cell -> !cell.dry() || cell.shape().boxes().isEmpty()).isPresent();
+                return current(surface.support()).filter(cell -> !cell.supportSafe() || cell.shape().boxes().isEmpty()).isPresent();
             }
             @Override public boolean blockKnown(BlockPosition position) { return known.test(position); }
             @Override public boolean clearanceKnown(SurfaceAnchor surface) {

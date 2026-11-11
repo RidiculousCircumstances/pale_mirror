@@ -50,7 +50,7 @@ public final class NavigationBodyGeometry {
     private static List<NavigationContact> contacts(NavigationCollisionView view, SurfaceAnchor support,
             UnitNavigationProfile profile, double offsetX, double offsetZ, boolean footprintSupport) {
         var cell = view.cell(support.support());
-        if (cell.isEmpty() || !cell.orElseThrow().dry()) return List.of();
+        if (cell.isEmpty() || !cell.orElseThrow().supportSafe()) return List.of();
         var levels = new TreeSet<Double>(Comparator.reverseOrder());
         for (var box : cell.orElseThrow().shape().boxes())
             if (footprintSupport ? footprintOverlaps(box, offsetX, offsetZ, profile.width() / 2) : box.covers(offsetX, offsetZ))

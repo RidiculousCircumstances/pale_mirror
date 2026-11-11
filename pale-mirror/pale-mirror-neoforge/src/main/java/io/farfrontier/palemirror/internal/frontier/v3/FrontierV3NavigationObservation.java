@@ -289,11 +289,13 @@ final class FrontierV3NavigationObservation {
             }
         }
         if (!dependentChanged && before.isPresent() && after.isPresent() && before.orElseThrow().shape().equals(after.orElseThrow().shape())
-                && before.orElseThrow().dry() == after.orElseThrow().dry()) return;
+                && before.orElseThrow().dry() == after.orElseThrow().dry()
+                && before.orElseThrow().supportSafe() == after.orElseThrow().supportSafe()) return;
         if (!dependentChanged && !state.navigationGeometry().cells().containsKey(position) && after.isPresent()) {
             var planned = KnownPedestrianRouteKnowledge.forFrontier(state).geometry().collisions().orElseThrow().cell(position);
             if (planned.isPresent() && planned.orElseThrow().shape().equals(after.orElseThrow().shape())
-                    && planned.orElseThrow().dry() == after.orElseThrow().dry()) return;
+                    && planned.orElseThrow().dry() == after.orElseThrow().dry()
+                    && planned.orElseThrow().supportSafe() == after.orElseThrow().supportSafe()) return;
         }
         changes.put(position, writePending(state.navigationGeometry().cells().get(position)));
     }
@@ -324,7 +326,8 @@ final class FrontierV3NavigationObservation {
                     || entry.getValue().cell().isEmpty()) return false;
             var expected = known.cell(entry.getKey()); var actual = entry.getValue().cell();
             return expected.isPresent() && actual.isPresent() && expected.orElseThrow().shape().equals(actual.orElseThrow().shape())
-                    && expected.orElseThrow().dry() == actual.orElseThrow().dry();
+                    && expected.orElseThrow().dry() == actual.orElseThrow().dry()
+                    && expected.orElseThrow().supportSafe() == actual.orElseThrow().supportSafe();
         });
         observations.entrySet().removeIf(entry -> Objects.equals(state.navigationGeometry().cells().get(entry.getKey()), entry.getValue()));
         // A worker on an older immutable view may finish AFTER the publication

@@ -10,6 +10,35 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NavigationShapeIntegrationTest {
+    @Test void wetCellAllowsOnlyRealDryTopContactAndRetainsSurfaceHazardsThroughRecovery() {
+        var from=SurfaceAnchor.at(20,63,20);var to=SurfaceAnchor.at(21,63,20);
+        var top=new NavigationShape(List.of(new NavigationShape.Box(0,.8125,0,1,1,1)));
+        var wetTop=new NavigationCell(top,false,Optional.of(new NavigationBlockState("minecraft:iron_trapdoor",Map.of(
+                "waterlogged","true","half","top","open","false","powered","false","facing","east"))),Optional.empty(),true);
+        var bottom=new NavigationCell(new NavigationShape(List.of(new NavigationShape.Box(0,0,0,1,.5,1))),false,Optional.empty(),Optional.empty(),true);
+        var damaging=new NavigationCell(NavigationShape.FULL,false,Optional.empty(),Optional.empty(),false);
+        for(var cell:List.of(wetTop,bottom,damaging,new NavigationCell(NavigationShape.EMPTY,false))) {
+            PedestrianRouteGeometry raw=new PedestrianRouteGeometry() {
+                public WorldBounds bounds(){return new WorldBounds(18,18,8,8);}
+                public SurfaceAnchor supportAt(int x,int z){return SurfaceAnchor.at(x,63,z);}
+                public boolean blocked(SurfaceAnchor surface){return false;}
+                public Optional<NavigationCollisionView> collisions(){return Optional.of(p->Optional.of(p.equals(to.support())?cell:p.y()<=63?NavigationCell.SOLID:NavigationCell.AIR));}
+            };
+            var geometry=new ProfiledPedestrianGeometry(raw,UnitNavigationProfile.VILLAGER,ignored->false);
+            assertEquals(cell==wetTop,geometry.canTraverse(from,to),"only the real top above the excluded medium permits arrival");
+            assertEquals(cell==wetTop,geometry.canTraverse(to,from),"the recorded guard must be able to leave the waterlogged top");
+        }
+        var state=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:wet-support"),41));
+        state=new NavigationGeometryObserved(0,Map.of(to.support(),NavigationObservation.known(wetTop))).apply(state,NavigationGeometryObserved.OWNER);
+        var codec=new FrontierWorldStateCodec();var after=codec.decode(codec.encode(state));
+        assertEquals(wetTop,after.navigationGeometry().cells().get(to.support()).cell().orElseThrow());
+        var material=new StructureMaterial.Authored(wetTop.observedState().orElseThrow(),"minecraft:iron_trapdoor",Optional.empty());
+        var row=io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingCollisionCatalog.row(material,NavigationObservation.known(wetTop));
+        assertEquals(wetTop,io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingCollisionCatalog.decode(row.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .get(material.block()).cell().orElseThrow());
+        assertThrows(IllegalArgumentException.class,()->io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingCollisionCatalog.decode(
+                row.replace("false,true","false").getBytes(java.nio.charset.StandardCharsets.UTF_8)),"missing contact safety is not an old-world default");
+    }
     @Test void recessedPathEntersTheLowEdgeOfAStairWithoutCrossingAHeadObstacle() {
         var stair=new NavigationCell(new NavigationShape(List.of(
                 new NavigationShape.Box(0,0,0,1,.5,1),new NavigationShape.Box(.5,.5,0,1,1,1))),true);

@@ -60,7 +60,7 @@ final class RetainedNavigationGeometry {
                 for (var position : positions) {
                     var surface = new SurfaceAnchor(position); levels.remove(surface);
                     var cell = cells.get(position);
-                    if (cell.isPresent() && cell.orElseThrow().dry() && !cell.orElseThrow().shape().boxes().isEmpty()) levels.add(surface);
+                    if (cell.isPresent() && cell.orElseThrow().supportSafe() && !cell.orElseThrow().shape().boxes().isEmpty()) levels.add(surface);
                 }
                 return List.copyOf(levels);
             }
@@ -68,7 +68,7 @@ final class RetainedNavigationGeometry {
                 var cell = cells.get(surface.support());
                 if (cell == null && sourceBlocks.containsKey(surface.support())) cell = collisionAt(surface.support());
                 return cell == null ? base.excluded(surface)
-                        : cell.isPresent() && (!cell.orElseThrow().dry() || cell.orElseThrow().shape().boxes().isEmpty());
+                        : cell.isPresent() && (!cell.orElseThrow().supportSafe() || cell.orElseThrow().shape().boxes().isEmpty());
             }
             @Override public boolean blockKnown(BlockPosition position) {
                 var cell = cells.get(position);

@@ -40,7 +40,8 @@ final class FrontierStateSchema {
     // Accepted crop intentions are keyed; the last bounded review retains its exact crop.
     // Automatic station admissions retain their complete selected operation and allocations.
     // Security allocations retain their complete local decision inputs and publication clock.
-    static final int VERSION = 358;
+    // Navigation retains independent medium and support-contact safety; old cells reject.
+    static final int VERSION = 359;
     private static final int MAGIC = 0x4656334D;
     private FrontierStateSchema() { }
     static void write(DataOutputStream output) throws IOException {

@@ -298,7 +298,7 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
     }
     private boolean contactHeightsMayJoin(NavigationCollisionView view,SurfaceAnchor from,SurfaceAnchor to) {
         var origin=view.cell(from.support());var target=view.cell(to.support());
-        if(origin.isEmpty() || target.isEmpty() || !origin.orElseThrow().dry() || !target.orElseThrow().dry())return false;
+        if(origin.isEmpty() || target.isEmpty() || !origin.orElseThrow().supportSafe() || !target.orElseThrow().supportSafe())return false;
         for(var first:origin.orElseThrow().shape().boxes())for(var second:target.orElseThrow().shape().boxes()) {
             double rise=(to.y()+second.maxY())-(from.y()+first.maxY());
             if(rise<=profile.stepUpBlocks()+1e-7 && -rise<=profile.dropBlocks()+1e-7)return true;
