@@ -935,3 +935,23 @@ scene and timing dependencies. In particular, the same actor's PREPARED-to-HOT
 admission wakes it without requiring a geometry publication. Another actor's
 lease does not wake that intention. This changes no durable event, native effect
 journal, movement ownership or single canonical writer.
+
+
+## COLD field equipment return
+
+A live JFR counterexample retained a 286.92 ms host-side COLD harvest planner
+inside `FieldEquipment.selectReturn`. The same search was already detached in
+the HOT adapter. The registered COLD continuation now declares detached exact
+preparation as well, preserving its hold, wake, route-read recovery and event
+semantics. Positive equipment-return selection additionally uses the existing
+settlement-owner advisory lane: it does not retain the global exact publication
+predecessor while enumerating storage contacts and preparing reachability.
+
+Current admission checks the exact job, worker location/execution, tool and
+selected storage capacity/policy, then runs the current owner's checkpoints and
+creates fresh schedule clocks without repeating alternative search. That choice
+only selects a storage port; it does not grant a path, movement, arrival or item
+transfer. The subsequent shared movement owner still requires current geometry.
+An unresolved or negative choice keeps the existing exact worker continuation
+and addressed route-read acquisition. This is deliberately narrower than moving
+every economic family to independently publishable state partitions.

@@ -376,7 +376,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             Map.entry("frontier.resource_site.prepare", (state, action) -> ResourceSiteProcess.planPreparation(state, action)),
             Map.entry("frontier.resource_site.harvest", detached(withPlanningRecovery(atExecutionTime(
                     (state, action, instant) -> ResourceSiteHarvestProcess.plan(state, action, instant.ticks()))))),
-            Map.entry("frontier.resource_site.harvest.cold_progress", withPlanningRecovery(new FrontierScheduledPlanner() {
+            Map.entry("frontier.resource_site.harvest.cold_progress", detached(withPlanningRecovery(new FrontierScheduledPlanner() {
                 @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
                     return ResourceSiteHarvestProcess.planColdProgress(state, action);
                 }
@@ -389,7 +389,11 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
                 @Override public Set<SubjectId> wakeDependencies(FrontierWorldState state, ScheduledAction action) {
                     return ResourceSiteHarvestProcess.coldProgressWakeKeys(state, action);
                 }
-            })),
+                @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+                        FrontierWorldState state, ScheduledAction action, io.farfrontier.palemirror.frontier.v3.api.SimInstant at) {
+                    return HarvestEquipmentReturnAdvice.capture(state, action, at);
+                }
+            }))),
             Map.entry("frontier.objective.resource_harvest", atExecutionTime((state, action, instant) ->
                     StrategicObjectiveProcess.planResourceHarvestOpportunity(state, action, instant.ticks()))),
             Map.entry("frontier.structural_repair.scan", (state, action) -> StructuralRepairProcess.plan(state, action)),

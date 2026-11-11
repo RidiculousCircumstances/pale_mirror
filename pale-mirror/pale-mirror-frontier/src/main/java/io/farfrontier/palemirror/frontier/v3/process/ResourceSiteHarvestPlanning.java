@@ -269,6 +269,10 @@ final class ResourceSiteHarvestPlanning {
      * reads or writes an unloaded Minecraft crop or depot surface.
      */
     public static List<ProposedEvent> planColdProgress(FrontierWorldState state, ScheduledAction action, long currentTick) {
+        return planColdProgress(state, action, currentTick, java.util.Optional.empty());
+    }
+    static List<ProposedEvent> planColdProgress(FrontierWorldState state, ScheduledAction action, long currentTick,
+            java.util.Optional<HarvestEquipmentReturnAdvice.Choice> returnChoice) {
         ResourceSiteHarvestJob job = jobForContinuation(state, action);
         // A terminal receipt retires its recurrent continuation by stable schedule identity.
         // Recovery can still encounter that exact, already-retired action in a pre-transition
@@ -382,7 +386,8 @@ final class ResourceSiteHarvestPlanning {
         }
         if (FieldEquipment.needsReturnStorage(state, job)) {
             try {
-                var selected = FieldEquipment.selectReturn(state, job);
+                var selected = returnChoice.isPresent() ? java.util.Optional.of(returnChoice.orElseThrow().selection())
+                        : FieldEquipment.selectReturn(state, job);
                 if (selected.isPresent()) return List.of(new ProposedEvent(job.siteId(), selected.orElseThrow()),
                         reschedule(action, coldProgress(job, nextDue)));
             } catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable pending) { }

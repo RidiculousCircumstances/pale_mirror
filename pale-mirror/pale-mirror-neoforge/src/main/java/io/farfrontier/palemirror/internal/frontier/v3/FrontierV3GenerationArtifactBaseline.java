@@ -369,6 +369,10 @@ final class FrontierV3GenerationArtifactBaseline {
         // The diagnostic producer adds a stable unused tag; no genesis/recipe/terrain input changes.
         if (List.of("HarvestActivityCapability.class", "ResourceSiteDiagnosticProducer.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/model/" + owner))) return true;
+        // COLD field continuation prepares a discardable equipment-return choice.
+        // Only the runtime planning overload changed; genesis, schemas and field layouts do not.
+        if (List.of("ResourceSiteHarvestPlanning.class", "HarvestEquipmentReturnAdvice.class", "HarvestEquipmentReturnAdvice$Choice.class")
+                .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/process/" + owner))) return true;
         // Existing switch companion is javap-identical; only line metadata moved.
         if (List.of("AmbientActorProcess.class", "ResourceSiteProcess.class", "ResourceSiteProcess$1.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/process/" + owner))) return true;

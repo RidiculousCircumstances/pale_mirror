@@ -295,8 +295,9 @@ world with a declared resident (default Noel resident:2-4; `--combat-actor` may 
 The setup waits for the exact body to be RUNNING under a HOT lease. The first
 player waypoint is eight blocks from that received native body, with current
 client collision, support, a three-by-three open contact patch and line of sight;
-it awaits the actual player teleport acknowledgement. The second motion window uses
-ordinary movement keys around the current contact. The complete trace checks
+it awaits the actual player teleport acknowledgement. A second received-body waypoint
+opens another eight-block gap before the moving-player window. Ordinary movement keys
+then move the player around that waypoint; the guard must actually close this new gap. The complete trace checks
 positive health damage from that actor, including damage followed by ordinary
 food regeneration, rather than requiring a low final health sample. Fixed coordinates proved unsuitable: a guard
 can resume a distant COLD patrol during client preparation and legitimately lack
@@ -304,7 +305,7 @@ permission to chase back to the initially chosen arena. Use the exact-subject
 review to reject a crowded/obstructed local fixture; a failed fixture is not itself
 a diagnosis of navigation starvation.
 The setup runner automatically reviews the exact-subject capture before PASS.
-Player resistance is an explicit disposable fixture aid;
+Player Resistance IV is an explicit disposable fixture aid that still permits positive damage;
 NPC equipment, reach, tactical authority and damage ownership are unchanged.
 
 After the existing setup runner, review the complete server combat capture:

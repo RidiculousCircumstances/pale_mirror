@@ -112,7 +112,7 @@
     },
     {
       "type": "command",
-      "command": "/effect give @s minecraft:resistance 90 1 true"
+      "command": "/effect give @s minecraft:resistance 90 3 true"
     },
     {
       "type": "command",
@@ -199,6 +199,22 @@
       "causalMilestone": "exact_guard_closes_first_gap"
     },
     {
+      "type": "visit_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:2-4",
+          "field": "name"
+        }
+      },
+      "workerId": "resident:2-4",
+      "maxDistance": 32,
+      "standOff": 8,
+      "timeoutMs": 5000,
+      "causalMilestone": "player_reaches_second_open_waypoint"
+    },
+    {
       "type": "observe_entity_motion",
       "id": "exact_guard_continues_against_moving_player",
       "entityType": "minecraft:villager",
@@ -267,7 +283,7 @@
   ],
   "assertions": [
     {
-      "after": 8,
+      "after": 9,
       "view": "settlement_security",
       "id": "settlement:2",
       "expect": {
