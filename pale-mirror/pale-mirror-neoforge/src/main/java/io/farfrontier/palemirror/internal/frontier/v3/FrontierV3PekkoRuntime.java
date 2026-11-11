@@ -4,6 +4,9 @@ import com.typesafe.config.ConfigFactory;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdviceService;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledDispatchTurn;
+import io.farfrontier.palemirror.frontier.v3.kernel.CpuServiceScheduler;
+import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
+import org.apache.pekko.actor.typed.javadsl.ActorContext;
 import io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope;
 import org.apache.pekko.actor.BootstrapSetup;
 import org.apache.pekko.actor.setup.ActorSystemSetup;
@@ -22,16 +25,27 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private record Realtime(ScheduledExecutionOwner declaration) implements Address { }
     private record Critical() implements Address { }
     private record Auxiliary() implements Address { }
-    private record Dispatch(Address address, List<Work> work) {
+    private sealed interface Message permits Dispatch, Finished { }
+    private record Dispatch(Address address, List<Work> work) implements Message {
         Dispatch { work = List.copyOf(work); }
+    }
+    private record Run(Dispatch dispatch,CpuServiceScheduler.Lease<Address> lease) { }
+    private record Finished(Address address,List<Work> continuing,CpuServiceScheduler.Lease<Address> lease,long cpu) implements Message { }
+    private enum Resource { OWNER, COMBAT, CRITICAL, REALTIME }
+    private static Resource resource(Address address) {
+        if(address instanceof Realtime)return Resource.REALTIME;
+        if(address instanceof Critical)return Resource.CRITICAL;
+        if(address instanceof Owner owner && owner.declaration().kind()==ScheduledExecutionOwner.Kind.COMBAT)return Resource.COMBAT;
+        return Resource.OWNER;
     }
     private static final AtomicLong EPOCHS = new AtomicLong();
     private static final int MAX_OWNER_ACTORS = 4096;
-    private final ActorSystem<Dispatch> system;
+    private final ActorSystem<Message> system;
     private final Map<Address, List<Work>> staged = new LinkedHashMap<>();
     private boolean dispatchOpen;
     private long dispatchGeneration;
     private final AtomicLong batches = new AtomicLong(), batchedCalculations = new AtomicLong();
+    private final AtomicLong cpuServiceNanos=new AtomicLong(),cpuServiceSlices=new AtomicLong();
     private final int workers;
     private final Set<Work> accepted = new HashSet<>();
     private final Map<ScheduledExecutionOwner, Integer> ownerOutstanding = new HashMap<>();
@@ -95,49 +109,106 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                 }
                 pekko.loglevel = "WARNING"
                 """.formatted(workers)).withFallback(defaults).resolve();
-        system = ActorSystem.create(Behaviors.setup(context -> {
-            var children = new HashMap<Address, ActorRef<Dispatch>>();
-            return Behaviors.receiveMessage(dispatch -> {
-                var ref = children.get(dispatch.address());
-                if (ref == null) {
-                    // Admission bounds simultaneous work; the finite declared owner
-                    // directory is retained only for this runtime epoch.
-                    if (children.size() >= MAX_OWNER_ACTORS + 2) {
-                        dispatch.work().forEach(work -> work.fail(new IllegalStateException("execution owner directory capacity exhausted")));
-                        return Behaviors.same();
-                    }
-                    Props props = MailboxSelector.fromConfig("pm-work-mailbox").withNext(
-                            DispatcherSelector.fromConfig(dispatch.address() instanceof Realtime ? "pm-realtime-dispatcher"
-                                    : dispatch.address() instanceof Owner owner && owner.declaration().kind()==ScheduledExecutionOwner.Kind.COMBAT
-                                        ? "pm-combat-planning-dispatcher"
-                                    : dispatch.address() instanceof Critical ? "pm-critical-dispatcher" : "pm-owner-dispatcher"));
-                    ref = context.spawn(Behaviors.<Dispatch>setup(ownerContext -> Behaviors.<Dispatch>receiveMessage(batch -> {
-                        if (batch.address() instanceof Owner) {
-                            batches.incrementAndGet(); batchedCalculations.addAndGet(batch.work().stream().filter(work -> !work.started).count());
-                        }
-                        var continuing = ImmutablePlanningScope.within(() -> {
-                            var unfinished = new ArrayList<Work>();
-                            // Priority is within one owner, never a second actor for the same settlement.
-                            var ordered = new ArrayList<>(batch.work());
-                            ordered.sort(Comparator.comparingInt(work -> work.service == ScheduledAdviceService.RESPONSIVE ? 0 : 1));
-                            for (var work : ordered) if (work.run()) unfinished.add(work);
-                            return List.copyOf(unfinished);
-                        });
-                        if (!continuing.isEmpty()) ownerContext.getSelf().tell(new Dispatch(batch.address(), continuing));
-                        return Behaviors.same();
-                    })), "owner-" + children.size(), props);
-                    children.put(dispatch.address(), ref); actors.incrementAndGet();
-                }
-                ref.tell(dispatch);
-                return Behaviors.same();
-            });
-        }), "pm-preparation-" + EPOCHS.incrementAndGet(),
+        FrontierV3CpuTime.read();
+        system = ActorSystem.create(Behaviors.setup(context -> new Coordinator(context).behavior()),
+                "pm-preparation-" + EPOCHS.incrementAndGet(),
                 ActorSystemSetup.create(BootstrapSetup.create().withClassloader(loader).withConfig(config)));
         system.getWhenTerminated().whenComplete((done, failure) -> {
             List<Work> remaining;
             synchronized (this) { closed = true; remaining = List.copyOf(accepted); staged.clear(); }
             remaining.forEach(work -> { work.task.cancel(true); work.release(); });
         });
+    }
+
+    /** Only this control actor chooses runnable owner heads. Owner actors return
+     * every yielded batch here, so self-messaging cannot bypass CPU accounting.
+     * Legacy and real-time bulkheads remain separate until their callers are all
+     * cooperative; each actual executor resource has its own service ledger. */
+    private final class Coordinator {
+        private final ActorContext<Message> context;
+        private final Map<Address,ActorRef<Run>> children=new HashMap<>();
+        private final Map<Address,ArrayDeque<Dispatch>> ready=new LinkedHashMap<>();
+        private final Set<Address> inFlight=new HashSet<>();
+        private final EnumMap<Resource,CpuServiceScheduler<Address>> schedulers=new EnumMap<>(Resource.class);
+        Coordinator(ActorContext<Message> context) {
+            this.context=context;
+            for(var resource:Resource.values())schedulers.put(resource,new CpuServiceScheduler<>(32,MAX_OWNER_ACTORS*3+6));
+        }
+        Behavior<Message> behavior() {
+            return Behaviors.receiveMessage(message->{
+                if(message instanceof Dispatch dispatch) {
+                    var queue=ready.computeIfAbsent(dispatch.address(),ignored->new ArrayDeque<>());
+                    // Charge each producer's declared class. Same-class members
+                    // retain batching/memoization without promoting ordinary CPU
+                    // into a responsive class merely by sharing an address.
+                    var classes=new LinkedHashMap<ScheduledAdviceService,List<Work>>();
+                    for(var work:dispatch.work())classes.computeIfAbsent(work.service,ignored->new ArrayList<>()).add(work);
+                    classes.values().forEach(work->queue.addLast(new Dispatch(dispatch.address(),work)));
+                    if(dispatch.address() instanceof Owner)batchedCalculations.addAndGet(dispatch.work().size());
+                } else if(message instanceof Finished done) {
+                    schedulers.get(resource(done.address())).complete(done.lease(),done.cpu());
+                    cpuServiceNanos.addAndGet(done.cpu());cpuServiceSlices.incrementAndGet();
+                    inFlight.remove(done.address());
+                    if(!done.continuing().isEmpty())ready.computeIfAbsent(done.address(),ignored->new ArrayDeque<>())
+                            .addLast(new Dispatch(done.address(),done.continuing()));
+                }
+                pump();return Behaviors.same();
+            });
+        }
+        private CpuServiceScheduler.Service service(Dispatch batch) {
+            if(batch.address() instanceof Realtime || batch.address() instanceof Critical)return CpuServiceScheduler.Service.COMBAT;
+            if(batch.address() instanceof Auxiliary)return CpuServiceScheduler.Service.BACKGROUND;
+            if(batch.work().stream().anyMatch(work->work.service==ScheduledAdviceService.RESPONSIVE))return CpuServiceScheduler.Service.COMBAT;
+            return batch.work().stream().anyMatch(work->work.service==ScheduledAdviceService.ORDINARY)
+                    ?CpuServiceScheduler.Service.ORDINARY:CpuServiceScheduler.Service.BACKGROUND;
+        }
+        private void pump() {
+            for(var resource:Resource.values()) {
+                int limit=resource==Resource.OWNER?workers:1;
+                while(inFlight.stream().filter(address->resource(address)==resource).count()<limit) {
+                    var heads=ready.entrySet().stream().filter(entry->resource(entry.getKey())==resource && !inFlight.contains(entry.getKey()))
+                            .flatMap(entry->entry.getValue().stream().map(batch->new CpuServiceScheduler.Request<>(entry.getKey(),service(batch),1)).distinct()).toList();
+                    var selected=schedulers.get(resource).select(heads);
+                    if(selected.isEmpty())break;
+                    var lease=selected.orElseThrow();var address=lease.request().owner();
+                    var queue=ready.get(address);
+                    var batch=queue.stream().filter(value->service(value)==lease.request().service()).findFirst().orElseThrow();
+                    queue.removeFirstOccurrence(batch);if(queue.isEmpty())ready.remove(address);
+                    var ref=children.get(address);
+                    if(ref==null) {
+                        if(children.size()>=MAX_OWNER_ACTORS+2) {
+                            batch.work().forEach(work->work.fail(new IllegalStateException("execution owner directory capacity exhausted")));
+                            schedulers.get(resource).complete(lease,0);continue;
+                        }
+                        String dispatcher=switch(resource) {
+                            case REALTIME->"pm-realtime-dispatcher";
+                            case COMBAT->"pm-combat-planning-dispatcher";
+                            case CRITICAL->"pm-critical-dispatcher";
+                            case OWNER->"pm-owner-dispatcher";
+                        };
+                        var props=MailboxSelector.fromConfig("pm-work-mailbox").withNext(DispatcherSelector.fromConfig(dispatcher));
+                        ref=context.spawn(Behaviors.<Run>receiveMessage(run->{
+                            if(run.dispatch().address() instanceof Owner)batches.incrementAndGet();
+                            long began=FrontierV3CpuTime.read();
+                            var unfinished=new ArrayList<Work>();
+                            try(var grant=PreparationSliceBudget.bind(()->FrontierV3CpuTime.read()-began<run.lease().request().service().sliceNanos())) {
+                                ImmutablePlanningScope.within(()->{
+                                    var ordered=new ArrayList<>(run.dispatch().work());
+                                    ordered.sort(Comparator.comparingInt(work->work.service==ScheduledAdviceService.RESPONSIVE?0:1));
+                                    for(var work:ordered)if(work.run())unfinished.add(work);
+                                    return true;
+                                });
+                            } finally {
+                                context.getSelf().tell(new Finished(run.dispatch().address(),List.copyOf(unfinished),run.lease(),FrontierV3CpuTime.read()-began));
+                            }
+                            return Behaviors.same();
+                        }),"owner-"+children.size(),props);
+                        children.put(address,ref);actors.incrementAndGet();
+                    }
+                    inFlight.add(address);ref.tell(new Run(batch,lease));
+                }
+            }
+        }
     }
 
     synchronized boolean adviceAvailable() { return !closed && adviceOutstanding < workers + 1 && commonOutstanding < workers + 1; }
@@ -152,14 +223,14 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         if(owner.kind()==ScheduledExecutionOwner.Kind.COMBAT)
             return !closed && combatPlanningOwners.size()<2 && !combatPlanningOwners.contains(owner);
         return switch (service) {
-            case ORDINARY -> adviceAvailable(owner);
+            case ORDINARY, BACKGROUND -> adviceAvailable(owner);
             case RESPONSIVE -> !closed && criticalOutstanding < 2 && !responsiveOwners.contains(owner);
         };
     }
     private void admitAdvice(ScheduledExecutionOwner owner, ScheduledAdviceService service) {
         if(owner.kind()==ScheduledExecutionOwner.Kind.COMBAT){combatPlanningOwners.add(owner);return;}
         switch (service) {
-            case ORDINARY -> { adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum); }
+            case ORDINARY, BACKGROUND -> { adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum); }
             case RESPONSIVE -> { criticalOutstanding++; responsiveOwners.add(owner); }
         }
     }
@@ -169,6 +240,8 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     int workers() { return workers; }
     long batches() { return batches.get(); }
     long batchedCalculations() { return batchedCalculations.get(); }
+    long cpuServiceNanos() { return cpuServiceNanos.get(); }
+    long cpuServiceSlices() { return cpuServiceSlices.get(); }
     long realtimeBatches() { return realtimeBatches.get(); }
     long realtimeCalculations() { return realtimeCalculations.get(); }
     long realtimeSlices() { return realtimeSlices.get(); }
@@ -264,13 +337,11 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         private final Runnable slice;
         private final ScheduledAdviceService service;
         private final AtomicBoolean released = new AtomicBoolean();
-        private boolean started;
         Work(Address address, Future<?> task, Runnable slice, ScheduledAdviceService service) {
             this.service = Objects.requireNonNull(service);
             this.address = address; this.task = Objects.requireNonNull(task); this.slice = Objects.requireNonNull(slice);
         }
         boolean run() {
-            started = true;
             if (task.isDone()) { release(); return false; }
             running.incrementAndGet();
             try { slice.run(); }

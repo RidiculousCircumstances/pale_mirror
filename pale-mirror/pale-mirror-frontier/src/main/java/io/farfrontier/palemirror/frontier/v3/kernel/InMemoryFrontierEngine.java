@@ -52,18 +52,33 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
     // Volatile, bounded advice only. Membership/deadline remain in the canonical queue.
     private static final int MAX_PENDING_ADVICE = 8;
     private record PendingAdvice<S>(ScheduledAction action, ScheduledAdviceCalculation<S> calculation,
-            java.util.function.BooleanSupplier capacity, ScheduledAdviceService service) { }
+            java.util.function.BooleanSupplier capacity, ScheduledAdviceService service, Optional<ScheduledExecutionOwner> owner) { }
     private final java.util.Map<io.farfrontier.palemirror.frontier.v3.api.ScheduleId, PendingAdvice<S>> pendingAdvice = new java.util.LinkedHashMap<>();
     // One ticket per admission service prevents a herd for the same host slot.
     private final java.util.EnumMap<ScheduledAdviceService, ScheduledAction> adviceReservations =
             new java.util.EnumMap<>(ScheduledAdviceService.class);
     private ScheduledAction firstAdviceReservation() {
         var urgent = adviceReservations.get(ScheduledAdviceService.RESPONSIVE);
-        return urgent != null ? urgent : adviceReservations.get(ScheduledAdviceService.ORDINARY);
+        if(urgent!=null)return urgent;
+        var ordinary=adviceReservations.get(ScheduledAdviceService.ORDINARY);
+        return ordinary!=null?ordinary:adviceReservations.get(ScheduledAdviceService.BACKGROUND);
     }
     private boolean adviceSpace(ScheduledAdviceService service) {
         // Keep one responsive slot inside the unchanged eight-calculation bound.
         return pendingAdvice.size() < (service == ScheduledAdviceService.RESPONSIVE ? MAX_PENDING_ADVICE : MAX_PENDING_ADVICE - 1);
+    }
+    private List<ScheduledApplicationTurn.Candidate> applicationCandidates(ScheduledAction first,SimInstant target) {
+        if(!scheduledPlanner.arbitratesApplications())return List.of(new ScheduledApplicationTurn.Admission(first));
+        var result=new ArrayList<ScheduledApplicationTurn.Candidate>();
+        var retained=pendingAdvice.get(first.id());
+        if(retained!=null && retained.calculation().ready())
+            result.add(new ScheduledApplicationTurn.Prepared(first,retained.owner().orElseThrow(),retained.service()));
+        else result.add(new ScheduledApplicationTurn.Admission(first));
+        for(var value:pendingAdvice.values())if(!value.action().equals(first) && value.calculation().ready()
+                && value.action().dueAt().compareTo(target)<=0
+                && schedules.readiness(value.action())==FrontierAdvisoryStatus.Readiness.READY)
+            result.add(new ScheduledApplicationTurn.Prepared(value.action(),value.owner().orElseThrow(),value.service()));
+        return List.copyOf(result);
     }
     private record PendingCalculation<S>(S state, Revision revision, ScheduledAction action,
             SimInstant instant, ScheduledCalculation calculation) { }
@@ -351,6 +366,7 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
         ScheduledAction blocked = null;
         while (completed.size() + preparationAttempts < budget.maxActions()) {
             ScheduledAction action;
+            ScheduledApplicationTurn application=null;
             try (FrontierExecutionMetrics.Span ignored = measure(FrontierExecutionMetrics.Stage.SCHEDULE_ALLOCATION, "due-actions", worldId.value())) {
                 if (pendingCalculation == null) {
                     schedules.refreshReadiness(target, admissionIndex.remainingChecks(),
@@ -359,7 +375,16 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                                 if (decision == ScheduleAdmissionIndex.Decision.HELD) discardAdvice(candidate);
                                 return decision;
                             }, candidate -> admissionIndex.wakeKeys(state, candidate));
-                    action = schedules.firstReady();
+                    var first=schedules.firstReady();
+                    if(first==null)action=null;
+                    else {
+                        var candidates=applicationCandidates(first,target);
+                        application=scheduledPlanner.applicationTurn(candidates);
+                        if(!candidates.contains(application.selected())) {
+                            application.close();throw new IllegalStateException("application arbitration selected a foreign action");
+                        }
+                        action=application.selected().action();
+                    }
                 } else action = pendingCalculation.action();
             } catch (RuntimeException error) {
                 quarantine(CauseChain.root(new CommandId("scheduler:allocation")),
@@ -367,7 +392,7 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                 return advanceResult(completed, Optional.empty(), consumption(budget, completed.size() + preparationAttempts, weight));
             }
             if (action == null) break;
-            try {
+            try (var applying=application) {
                 if (!schedules.containsExact(action) || action.dueAt().compareTo(target) > 0)
                     throw new IllegalStateException("ready index returned an obsolete or future action: id=" + action.id().value()
                             + " due=" + action.dueAt().ticks() + " target=" + target.ticks()
@@ -424,7 +449,7 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                                     && capacity.getAsBoolean() && !adviceReservations.containsKey(service)) {
                                 var started = scheduledPlanner.beginAdvice(declared.orElseThrow());
                                 if (started.isPresent()) {
-                                    retainedAdvice = new PendingAdvice<>(action, started.orElseThrow(), capacity, service);
+                                    retainedAdvice = new PendingAdvice<>(action, started.orElseThrow(), capacity, service, scheduledPlanner.arbitratesApplications()?Optional.of(declared.orElseThrow().executionOwner()):Optional.empty());
                                     pendingAdvice.put(action.id(), retainedAdvice); admittedAdvice = true;
                                 }
                             }

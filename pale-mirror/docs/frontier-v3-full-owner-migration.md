@@ -3,6 +3,8 @@
 Active implementation cut, 2026-11-11; source baseline 602dfba28. This is the
 migration inventory and exit criteria, not a completion receipt. The accepted
 ownership contract remains [Pekko ownership](frontier-v3-pekko-ownership.md).
+The worker/writer CPU policy and its remaining scale gates are recorded in
+[cooperative scheduling](frontier-v3-cooperative-scheduling.md).
 
 ## Required boundary
 
@@ -46,7 +48,7 @@ table, payload shape or collection membership.
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW` | Open |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.PROGRESS` | Open |
 | `GuardContinuation.REVIEW` | Open |
-| `GuardContinuation.PROGRESS` | Partial advice; exact fallback remains |
+| `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup use local current-clock choices and retained CPU/route cursors; equipment/ranged/maneuver branches remain exact |
 | `CultivationProcessModule.REVIEW` | Partial advice; exact fallback remains |
 | `ProductionStationProcessModule.REVIEW` | Conditional station admission/clock publication; exact operation and receipt/fuel/input waits |
 | `ResourceHaulingPolicy.REVIEW` | Open |

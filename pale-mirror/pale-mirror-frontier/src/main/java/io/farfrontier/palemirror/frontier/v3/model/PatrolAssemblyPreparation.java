@@ -142,7 +142,8 @@ public final class PatrolAssemblyPreparation {
         }
         Optional<Boolean> advance(int allowance) {
             if (completed != null) return Optional.of(completed);
-            while (allowance-- > 0) {
+            var budget = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(allowance);
+            while (budget.tryAcquire()) {
                 if (current.complete()) { completed = true; return Optional.of(true); }
                 if (advanced > limit) throw new IllegalStateException("bounded patrol ingress exceeded its retained transition count");
                 var safe = current.safeAdvances();
@@ -169,7 +170,8 @@ public final class PatrolAssemblyPreparation {
         private GraphBuilder(TraversalTopology topology) { this.topology = topology; nodes = topology.nodes().entrySet().iterator(); edges = topology.edges().iterator(); }
         Optional<Graph> advance(int allowance) {
             if (completed != null) return Optional.of(completed);
-            while (allowance-- > 0) {
+            var budget = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(allowance);
+            while (budget.tryAcquire()) {
                 if (nodes.hasNext()) { var node = nodes.next(); first.putIfAbsent(node.getValue(), node.getKey()); }
                 else if (edges.hasNext()) {
                     var edge = edges.next();
@@ -202,7 +204,8 @@ public final class PatrolAssemblyPreparation {
         }
         Optional<Optional<List<SurfaceAnchor>>> advance(int allowance) {
             if (completed != null) return Optional.of(completed);
-            while (allowance-- > 0) {
+            var budget = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(allowance);
+            while (budget.tryAcquire()) {
                 if (reconstruct != null) {
                     route.addFirst(graph.nodes().get(reconstruct));
                     if (reconstruct.equals(start)) { completed = Optional.of(List.copyOf(route)); return Optional.of(completed); }

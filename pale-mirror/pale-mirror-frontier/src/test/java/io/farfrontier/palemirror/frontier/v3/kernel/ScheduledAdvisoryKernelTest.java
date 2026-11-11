@@ -8,6 +8,50 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ScheduledAdvisoryKernelTest {
+    @Test void writerArbitrationMayChooseAReadyUrgentOwnerButCannotBypassFreshnessOrLoseAnotherAction() {
+        var older=scheduled("schedule:older",SUBJECT.value(),1,1);
+        var urgent=scheduled("schedule:urgent","subject:guard",2,1);
+        var ready=new AtomicBoolean();var returns=new AtomicInteger();var readyHeads=new AtomicInteger();
+        var planner=new ScheduledActionPlanner<Counter>() {
+            public boolean arbitratesApplications(){return true;}
+            public ScheduledApplicationTurn applicationTurn(List<ScheduledApplicationTurn.Candidate> candidates) {
+                readyHeads.set((int)candidates.stream().filter(ScheduledApplicationTurn.Prepared.class::isInstance).count());
+                var selected=candidates.stream().filter(value->value instanceof ScheduledApplicationTurn.Prepared prepared
+                        && prepared.service()==ScheduledAdviceService.RESPONSIVE).findFirst().orElse(candidates.getFirst());
+                return new ScheduledApplicationTurn() {
+                    public Candidate selected(){return selected;}
+                    public void close(){returns.incrementAndGet();}
+                };
+            }
+            public List<ProposedEvent> plan(Counter state,ScheduledAction action){throw new AssertionError("owner bypass");}
+            public Optional<ScheduledAdvisory<Counter>> advice(Counter state,ScheduledAction action,SimInstant at) {
+                var owner=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,action.subject());
+                return Optional.of(ScheduledAdvisory.owned(owner,action.equals(urgent)?ScheduledAdviceService.RESPONSIVE:ScheduledAdviceService.ORDINARY,
+                        ()->(current,now)->current.equals(state)?Optional.of(new ScheduledPreparation.Ready(()->List.of(
+                                new ProposedEvent(action.subject(),new Delta(action.equals(urgent)?100:1))))):Optional.empty()));
+            }
+            public Optional<ScheduledAdviceCalculation<Counter>> beginAdvice(ScheduledAdvisory<Counter> advice) {
+                var result=advice.prepare();
+                return Optional.of(new ScheduledAdviceCalculation<>() {
+                    public boolean ready(){return ready.get();}
+                    public Optional<ScheduledAdvisory.Completion<Counter>> poll(){return ready.get()?Optional.of(result):Optional.empty();}
+                });
+            }
+        };
+        var engine=schedulingEngine(planner,List.of(older,urgent));
+        engine.advanceTo(new SimInstant(2),new WorkBudget(2,2));
+        assertEquals(2,returns.get());assertEquals(new Counter(0),engine.canonicalState().state());
+        ready.set(true);var published=engine.advanceTo(new SimInstant(3),new WorkBudget(1,1));
+        assertEquals(EngineStatus.Kind.ACTIVE,published.status().kind());assertEquals(2,readyHeads.get());
+        assertEquals(new Counter(100),engine.canonicalState().state());assertEquals(List.of(older),engine.scheduledActions());
+        assertEquals(3,returns.get());
+        engine.advanceTo(new SimInstant(4),new WorkBudget(1,1));
+        assertEquals(new Counter(100),engine.canonicalState().state(),"the older result must fail its original dependency proof");
+        assertEquals(List.of(older),engine.scheduledActions());assertEquals(4,returns.get());
+        engine.advanceTo(new SimInstant(5),new WorkBudget(2,2));
+        assertEquals(new Counter(101),engine.canonicalState().state());assertTrue(engine.scheduledActions().isEmpty());
+    }
+
     @Test void workerWaitParksWithoutHostBusinessAdmissionOrWalAndWakesOnItsActualInput() {
         var waiting = scheduled("schedule:owner-wait", SUBJECT.value(), 1, 1);
         var other = scheduled("schedule:other-owner-ready", "subject:other-owner", 2, 1);

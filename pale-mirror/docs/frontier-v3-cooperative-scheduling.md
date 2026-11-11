@@ -1,0 +1,102 @@
+# Cooperative CPU service during independent-owner migration
+
+Status: implementation in progress. This is not evidence of full migration,
+production latency, or the 20-settlement acceptance run. Hive migration remains deferred.
+
+## Basis and boundaries
+
+The pack pins Apache Pekko **2.0.0**. Its dispatcher `throughput` counts messages,
+not CPU service. A fixed executor bounds threads; an actor mailbox preserves
+serialization. Neither supplies application CPU fairness. Blocking operations must
+be isolated from computational actors. These constraints follow the
+[version-matched dispatcher documentation](https://pekko.apache.org/docs/pekko/2.0/typed/dispatchers.html).
+A full nonblocking bounded mailbox discards excess messages into dead letters;
+therefore application admission, rather than mailbox overflow, must implement
+backpressure ([Pekko mailboxes](https://pekko.apache.org/docs/pekko/2.0/typed/mailboxes.html)).
+
+[EEVDF](https://docs.kernel.org/scheduler/sched-eevdf.html) selects eligible entities
+with nonnegative service lag, then the earliest virtual deadline. Sleeping must
+not erase excess service. Our cooperative application policy uses those ideas;
+it is not the Linux scheduler, has no kernel preemption, and does not claim its
+exact sleeper placement, multiprocessor balancing or latency guarantees. No Linux
+implementation code is copied.
+
+## Policy implemented by CpuServiceScheduler
+
+A resource has independent weighted class accounts and owner accounts inside
+each class. Classes are COMBAT, ORDINARY and BACKGROUND. Initial service weights
+are **8:3:1**; requested slices are **0.25/0.75/1.5 ms**. These are explicit initial
+configuration choices, not measured optimal settings. Producer declarations,
+not message cost or ID spelling, select urgency. An expensive combat calculation
+keeps its class after yielding.
+
+Virtual runtime advances by actual thread CPU / weight. At each level an account
+is eligible when its runtime does not exceed the weighted mean of the ready
+accounts. Among eligible accounts, the earliest runtime + requested slice /
+weight wins. Weighted means use an offset from the minimum to avoid rounding
+below every candidate. Ready order breaks exact ties. A dispatch lease reserves
+a requested slice; completion reconciles that reservation to measured CPU,
+including failure and cancellation. A lease from another resource or a duplicate
+return is rejected. Reservations prevent simultaneous workers spending the same
+apparent credit.
+
+Only readiness consumes scheduling capacity. Waiting for routes or WAL is a
+retained continuation and external wake, not a worker sleeping on a future.
+Owner/class history survives CPU yields and new operations. Reappearing accounts
+retain service debt and are placed no earlier than the group's monotonic floor:
+idle time cannot accumulate unlimited credit. Long-run weighted shares are an
+objective for continuously runnable cooperative work, not a hard real-time bound.
+One indivisible slow primitive can still overrun a slice.
+
+The scheduler scans **bounded admitted heads**, not all residents/settlements.
+Its complexity is linear in this small explicit capacity; accounts are hash
+lookups. Retained history is bounded separately. Current runtime directories are
+limited to 4096 actor addresses per epoch; this is not an unlimited-cardinality
+scheduler. Directory exhaustion is explicit, never silent account eviction that
+would reset fairness. Admission fairness before the bounded window is a separate
+migration/scale gate: fair service inside a window alone does not prove that all
+canonical owners can enter it.
+
+## Execution resources and continuations
+
+Every yielded Pekko owner batch returns to the coordinator. Only that coordinator
+selects another batch; a self-message cannot bypass service accounting. One batch
+per address is in flight. Existing bounded same-owner immutable memoization is
+retained inside a batch. Thread count does not grow with owner count.
+
+Legacy exact preparation, combat planning and short real-time work currently keep
+their separate executor bulkheads. Each bulkhead has its own ledger and capacity;
+CPU fairness cannot preempt a surviving unbounded legacy handler. Consolidating
+cooperative owner workloads and finishing remaining legacy ports are still open.
+
+The Minecraft writer uses a **different scheduler instance** with the same policy.
+It arbitrates the bounded completed-advice set and an explicitly declared kernel
+admission head. Undeclared preparation is not assigned a guessed business owner.
+The selected action still passes exact membership/deadline, admission, local
+freshness, canonical predecessor and WAL checks. An outstanding global exact
+predecessor or commit remains a barrier until its migration is complete. Inline
+pure hosts retain existing canonical ready order.
+
+CPU uses ThreadMXBean current-thread accounting. Elapsed latency remains separate;
+there is no silent wall-time-as-CPU fallback. Scheduling history is volatile host
+state, not persisted economic state or a basis for gameplay resource costs.
+
+PreparationSliceBudget combines a deterministic operation bound with a lexical
+host grant. Domain algorithms retain their cursors. A renewed slice allows one
+checkpoint even after an expensive prefix; otherwise a prefix could consume every
+grant forever. This ensures progress, not a hard upper bound on one primitive.
+Guard post/search selection and patrol graph/path/capacity exploration consume
+this contract. Remaining algorithms require explicit integration; binding a grant
+does not magically preempt uncooperative code.
+
+## Required acceptance still open
+
+Verify unequal-cost and weighted owners, sustained urgent traffic, sleeper debt,
+parallel reservations, cancellation while running, capacity exhaustion and
+cross-resource isolation. Verify actual kernel ready-result selection and stale
+proof rejection, then live guard equipment/patrol/response/pursuit/return in a new
+world. Finally measure queue and ready age, CPU service, coordination overhead,
+main-thread overruns, WAL/GC/RAM and end-to-end latency under 20 towns x 5 residents,
+including concurrent HOT/COLD/combat and a stalled owner. Report transient
+bulkheads and remaining exact-predecessor gates rather than calling the scheduler
+a completed migration.

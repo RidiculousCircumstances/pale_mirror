@@ -12,6 +12,11 @@ import java.util.function.Supplier;
  * independent forecasts/checkpoints; the kernel alone owns publication. */
 final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<S>, AutoCloseable {
     private final ScheduledActionPlanner<S> delegate;
+    private final FrontierV3ApplicationScheduler applications=new FrontierV3ApplicationScheduler();
+    @Override public boolean arbitratesApplications() { return true; }
+    @Override public ScheduledApplicationTurn applicationTurn(List<ScheduledApplicationTurn.Candidate> ready) {
+        requireOpen();return applications.select(ready);
+    }
     private final String traceWorld;
     private final java.util.concurrent.atomic.AtomicLong completed = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.atomic.AtomicLong totalNanos = new java.util.concurrent.atomic.AtomicLong();
@@ -35,6 +40,9 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 + ",\"cancelled\":" + cancelled + ",\"cancelledReady\":" + cancelledReady + ",\"totalNanos\":" + totalNanos.get() + ",\"maxNanos\":" + maxNanos.get()
                 + ",\"ownerActors\":" + workers.actors()
                 + ",\"ownerBatches\":" + workers.batches()
+                + ",\"workerCpuServiceNanos\":" + workers.cpuServiceNanos()
+                + ",\"workerCpuServiceSlices\":" + workers.cpuServiceSlices()
+                + ",\"applicationCpuService\":" + new com.google.gson.Gson().toJson(applications.snapshot())
                 + ",\"batchedCalculations\":" + workers.batchedCalculations()
                 + ",\"realtimeBatches\":" + workers.realtimeBatches()
                 + ",\"realtimeCalculations\":" + workers.realtimeCalculations()

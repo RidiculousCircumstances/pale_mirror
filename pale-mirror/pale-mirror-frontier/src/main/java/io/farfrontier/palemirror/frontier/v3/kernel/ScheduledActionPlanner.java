@@ -21,6 +21,14 @@ public interface ScheduledActionPlanner<S> {
     /** Batches host dispatch only. Canonical action order and admission are unchanged. */
     default ScheduledDispatchTurn openDispatchTurn() { return () -> { }; }
 
+    /** Pure hosts retain canonical ready order. Native hosts may arbitrate the
+     * bounded ready heads by CPU service, independently of worker accounting. */
+    default ScheduledApplicationTurn applicationTurn(List<ScheduledApplicationTurn.Candidate> ready) {
+        return ScheduledApplicationTurn.inline(ready.getFirst());
+    }
+    /** Inline deterministic hosts need no asynchronous execution address. */
+    default boolean arbitratesApplications() { return false; }
+
     /** A held action may become runnable after its original due instant. */
     default List<ProposedEvent> plan(S state, ScheduledAction action, SimInstant currentInstant) {
         return plan(state, action);
