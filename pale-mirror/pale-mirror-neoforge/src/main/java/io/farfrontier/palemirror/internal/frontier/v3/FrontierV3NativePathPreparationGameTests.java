@@ -69,19 +69,31 @@ public final class FrontierV3NativePathPreparationGameTests {
         }
         var scope=new FrontierV3NavigationScope.Restricted(new LocalNavigationEnvelope(supports));
         var actor=helper.spawnWithNoFreeWill(EntityType.VILLAGER,new Vec3(4.5,31,5.5));actor.setNoGravity(true);
-        var peer=helper.spawnWithNoFreeWill(EntityType.VILLAGER,new Vec3(7.5,31,5.5));peer.setNoGravity(true);
-        var target=helper.absolutePos(new BlockPos(14,31,5));var origin=actor.position();var turns=new java.util.concurrent.atomic.AtomicInteger();
+        var peer=helper.spawnWithNoFreeWill(EntityType.VILLAGER,new Vec3(14.5,31,5.5));peer.setNoGravity(true);
+        var target=helper.absolutePos(new BlockPos(14,31,5));var origin=actor.position();var phase=new java.util.concurrent.atomic.AtomicInteger();
+        var detourTurns=new java.util.concurrent.atomic.AtomicInteger();
         helper.onEachTick(()->{
-            if(turns.getAndIncrement()==1){var p=helper.absolutePos(new BlockPos(10,31,5));peer.setPos(p.getX()+.5,p.getY(),p.getZ()+.5);}
+            if(phase.get()==2 && detourTurns.getAndIncrement()==1){var p=helper.absolutePos(new BlockPos(10,31,5));peer.setPos(p.getX()+.5,p.getY(),p.getZ()+.5);}
             try{
-                var query=FrontierV3PedestrianTraffic.progressQuery(level,actor,target,scope,Optional.of(
+                var requested=phase.get()==1?target.offset(-1,0,1):target;
+                var query=FrontierV3PedestrianTraffic.progressQuery(level,actor,requested,scope,Optional.of(
                         io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER),
                         io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianTraversalPolicy.ORDINARY);
                 helper.assertTrue(actor.position().equals(origin),"a native query cannot steer the requester");
+                if(phase.get()==0) {
+                    helper.assertTrue(query.path()==null && query.trafficBlocked(level,scope) && !query.budgetExhausted(),
+                            "a currently occupied endpoint is a traffic refusal, never an admitted path or exhausted terrain budget");
+                    helper.assertTrue(query.blockers().stream().anyMatch(body->body.id().equals(peer.getUUID())),"refusal retains the actual blocking body");
+                    phase.incrementAndGet();return;
+                }
                 helper.assertTrue(FrontierV3PhysicalPathPolicy.reject(level,query.path(),scope).isEmpty() && query.clearanceVerified(),"the pedestrian has an open detour");
                 for(int i=1;i<query.path().getNodeCount();i++){
                     var n=query.path().getNode(i);var box=actor.getBoundingBox().move(n.x+.5-actor.getX(),n.y-actor.getY(),n.z+.5-actor.getZ());
                     helper.assertTrue(!box.intersects(peer.getBoundingBox()),"completed advice cannot cross the peer's CURRENT body");
+                }
+                if(phase.get()==1) {
+                    helper.assertTrue(query.path().getEndNode().asBlockPos().equals(requested),"the next free declared station remains reachable beside an occupied endpoint");
+                    var p=helper.absolutePos(new BlockPos(7,31,5));peer.setPos(p.getX()+.5,p.getY(),p.getZ()+.5);phase.incrementAndGet();return;
                 }
                 FrontierV3PedestrianTraffic.forget(actor);actor.discard();peer.discard();helper.succeed();
             }catch(FrontierV3ClearanceProbe.Pending waiting){ }

@@ -85,6 +85,9 @@ class SettlementLayoutTest {
                                         .flatMap(port -> port.ingressSurfaces().stream()).anyMatch(surface -> surface.support().equals(p))));
             SettlementLayoutValidation.validate(
                     new SettlementLayoutPlanner.Result(home.structures(), home.layout()));
+            for (var paving : home.layout().paving())
+                assertTrue(SettlementLandIndex.reservesColumn(BOOTSTRAP,paving.offset(0,128,0)),
+                        "a compiled public street reserves its whole horizontal column");
         }
     }
 

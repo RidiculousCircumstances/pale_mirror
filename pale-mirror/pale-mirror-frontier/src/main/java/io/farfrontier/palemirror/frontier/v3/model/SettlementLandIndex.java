@@ -61,7 +61,9 @@ final class SettlementLandIndex {
         }
         var frozen = new HashMap<Region, List<BuildingVolume>>();
         plots.forEach((key, value) -> frozen.put(key, List.copyOf(value)));
-        return new Index(Set.copyOf(paving), Map.copyOf(frozen));
+        // Adjacent coordinate hashes cluster in Set.copyOf's flat probe table.
+        // This fresh local set has no other owner or mutator after publication.
+        return new Index(Collections.unmodifiableSet(paving), Map.copyOf(frozen));
     }
 
     private SettlementLandIndex() {}

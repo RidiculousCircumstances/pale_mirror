@@ -247,6 +247,12 @@ final class FrontierV3PedestrianTraffic {
                 other -> other != actor && other.isAlive() && !other.isSpectator() && !following(actor, other, ordinary))
                 .stream().limit(MAX_BODIES + 1L).map(LivingEntity::getBoundingBox).toList();
         if (bodies.size() > MAX_BODIES) return new Query(null, List.of(), List.of(), true);
+        // The native graph excludes occupied nodes. No detour can reach an
+        // occupied endpoint; report the current traffic refusal immediately so
+        // the goal owner can consider its next declared station. The start node
+        // retains the evaluator's explicit exception for an already present body.
+        if (!target.equals(origin) && bodies.stream().anyMatch(nativeNodeBodyAt(actor, target)::intersects))
+            return new Query(null, List.copyOf(blockers.values()), passage);
         var detour = cooperative ? FrontierV3NativePathPreparations.search(level, actor, target, scope, bodies, profile, traversal, purpose)
                 : search(level, actor, target, scope, bodies, profile, traversal, clearance);
         if (cooperative && occupied(actor, detour, bodies)) detour = null;

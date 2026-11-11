@@ -8,10 +8,12 @@ import java.util.List;
 
 /** Building annotations contribute spatial meaning; the navigator owns how it affects a route. */
 public final class KnownPedestrianPreferences {
-    private static final ImmutableInputView<PedestrianTraversalPolicy> VIEWS = new ImmutableInputView<>();
+    // Complete immutable bootstrap facts can be shared between owner workers
+    // and physical observation without rebuilding the whole building catalogue.
+    private static final ImmutableResultView<String,PedestrianTraversalPolicy> VIEWS = new ImmutableResultView<>(4);
     private KnownPedestrianPreferences() { }
     public static PedestrianTraversalPolicy of(FrontierBootstrap bootstrap) {
-        return VIEWS.get(List.of(bootstrap), () -> {
+        return VIEWS.get(List.of(bootstrap), "spatial-preferences", () -> {
             var obstacles = new HashSet<BlockPosition>();
             for (var settlement : bootstrap.settlements()) for (var structure : settlement.structures()) {
                 if (structure.definition().representation() != BuildingDefinition.Representation.AUTHORED) continue;

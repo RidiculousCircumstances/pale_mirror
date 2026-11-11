@@ -26,9 +26,11 @@ public record BuildingSpatialPlan(
         columns = Collections.unmodifiableMap(immutableColumns);
         palette = Set.copyOf(palette);
         entrances = Collections.unmodifiableMap(new LinkedHashMap<>(entrances));
-        circulation = Set.copyOf(circulation);
-        workstations = Set.copyOf(workstations);
-        authoredFloors = Set.copyOf(authoredFloors);
+        // Dense surface coordinates cluster in flat immutable probe tables;
+        // the standard hash table avoids that probe scan on negative spatial reads.
+        circulation = Collections.unmodifiableSet(new HashSet<>(circulation));
+        workstations = Collections.unmodifiableSet(new HashSet<>(workstations));
+        authoredFloors = Collections.unmodifiableSet(new HashSet<>(authoredFloors));
     }
 
     public static synchronized BuildingSpatialPlan of(SettlementStructure structure) {
