@@ -295,7 +295,9 @@ world with a declared resident (default Noel resident:2-4; `--combat-actor` may 
 The setup waits for the exact body to be RUNNING under a HOT lease. The first
 player waypoint is eight blocks from that received native body, with current
 client collision, support, a three-by-three open contact patch and line of sight;
-it awaits the actual player teleport acknowledgement. A second received-body waypoint
+it awaits the actual player teleport acknowledgement. Distant waypoint selection checks
+64 bounded angles around the received body so a narrow street between compass rays
+is eligible under the same collision, support and line-of-sight checks. A second received-body waypoint
 opens another eight-block gap before the moving-player window. Ordinary movement keys
 then move the player around that waypoint; the guard must actually close this new gap. The complete trace checks
 positive health damage from that actor, including damage followed by ordinary

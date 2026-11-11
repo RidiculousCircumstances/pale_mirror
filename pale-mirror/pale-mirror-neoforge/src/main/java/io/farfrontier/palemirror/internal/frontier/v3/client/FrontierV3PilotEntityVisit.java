@@ -66,8 +66,11 @@ final class FrontierV3PilotEntityVisit {
     /** Setup chooses a real collision-supported player contact, never a resident pose or canonical result. */
     private static double[] standOff(Minecraft minecraft,Entity target,double distance){
         if(distance==0)return new double[]{0,0,0};
-        for(int direction=0;direction<8;direction++)for(int dy:new int[]{0,-1,1}){
-            double dx=Math.cos(direction*Math.PI/4)*distance,dz=Math.sin(direction*Math.PI/4)*distance;
+        // A narrow outdoor lane need not intersect one of eight compass rays.
+        // Keep the contact contract; sample the distant ring at bounded finer angles.
+        int directions=distance>2?64:8;
+        for(int direction=0;direction<directions;direction++)for(int dy:new int[]{0,-1,1}){
+            double dx=Math.cos(direction*2*Math.PI/directions)*distance,dz=Math.sin(direction*2*Math.PI/directions)*distance;
             var point=target.position().add(dx,dy,dz);var box=minecraft.player.getBoundingBox().move(point.subtract(minecraft.player.position()));
             if(!FrontierV3ClientChunkReadiness.received(minecraft.level,net.minecraft.core.BlockPos.containing(point))
                     || !minecraft.level.noCollision(minecraft.player,box) || minecraft.level.noCollision(minecraft.player,box.move(0,-0.1,0)))continue;
