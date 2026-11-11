@@ -13,6 +13,7 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRes
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /** COLD guard movement which turns existing physical deltas into bounded route evidence. */
 public final class RoutePatrolProcess {
@@ -43,17 +44,23 @@ public final class RoutePatrolProcess {
                 schedule(progress(patrol, Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().routePatrolStepInterval()))));
     }
 
+    record ProgressPlan(List<ProposedEvent> events, boolean waitingForRoute) {
+        ProgressPlan { events = List.copyOf(events); }
+    }
     static List<ProposedEvent> planProgress(FrontierWorldState state, ScheduledAction action) {
+        return prepareProgress(state, action).events();
+    }
+    static ProgressPlan prepareProgress(FrontierWorldState state, ScheduledAction action) {
         RoutePatrol patrol = state.strategicPlans().routePatrols().get(action.subject());
-        if (patrol == null || !patrol.active()) return List.of();
+        if (patrol == null || !patrol.active()) return new ProgressPlan(List.of(), false);
         requireCurrentPlan(state, patrol);
         RoutePatrolExecutionAuthority.current(state, patrol);
         if (state.sceneLeases().values().stream().anyMatch(lease -> lease.status() != SceneLeaseStatus.CLOSED
                 && FrontierSceneBehaviors.isRoutePatrol(lease)
-                && FrontierSceneBehaviors.routePatrol(lease).taskId().equals(patrol.taskId()))) return List.of();
+                && FrontierSceneBehaviors.routePatrol(lease).taskId().equals(patrol.taskId()))) return new ProgressPlan(List.of(), false);
         if (!ActorExecutionCoordinator.coldAvailable(state, patrol.memberIds()))
-            return List.of(schedule(progress(patrol, Math.addExact(action.dueAt().ticks(),
-                    state.bootstrap().ruleset().cadence().routePatrolStepInterval()))));
+            return new ProgressPlan(List.of(schedule(progress(patrol, Math.addExact(action.dueAt().ticks(),
+                    state.bootstrap().ruleset().cadence().routePatrolStepInterval())))), false);
         StrategicTask task = task(state, patrol.taskId(), StrategicTaskStatus.ACTIVE);
         RoutePatrol current = patrol;
         List<ProposedEvent> events = new ArrayList<>();
@@ -64,12 +71,12 @@ public final class RoutePatrolProcess {
                 events.add(new ProposedEvent(patrol.settlementId(), selected));
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH)
-                    return List.of(schedule(progress(patrol, Math.addExact(action.dueAt().ticks(),
-                            state.bootstrap().ruleset().cadence().routePatrolStepInterval()))));
+                    return new ProgressPlan(List.of(schedule(progress(patrol, Math.addExact(action.dueAt().ticks(),
+                            state.bootstrap().ruleset().cadence().routePatrolStepInterval())))), true);
                 events.add(new ProposedEvent(patrol.settlementId(), RoutePatrolDiagnosticProducer.NO_OPEN_RETAINED_EDGE.create(
                         patrol.taskId(), RoutePatrolExecutionAuthority.current(state, patrol))));
                 events.add(transition(task, StrategicTaskStatus.BLOCKED));
-                return List.copyOf(events);
+                return new ProgressPlan(events, false);
             }
         }
         // A COLD turn records a bounded sequence of the same one-cell formation receipts that
@@ -78,14 +85,15 @@ public final class RoutePatrolProcess {
         // Batching only prevents a distributed, already-canonical home layout from turning an
         // ordinary route inspection into hours of scheduler latency before it can inspect a
         // known loss.
+        var inspectionRoute = patrol.route();
         for (int advance = 0; advance < PatrolAssembly.MAX_COLD_ADVANCES; advance++) {
             if (current.memberIds().stream().anyMatch(member -> state.actorLocations().get(member).condition().status() != ActorLifeStatus.ALIVE)) {
                 events.add(new ProposedEvent(current.settlementId(), RoutePatrolFailureDiagnosticProducer.memberLost(current.taskId(),
                         RoutePatrolExecutionAuthority.current(state, patrol))));
                 events.add(transition(task, StrategicTaskStatus.BLOCKED));
-                return List.copyOf(events);
+                return new ProgressPlan(events, false);
             }
-            java.util.Optional<BlockPosition> obstruction = FrontierRouteNetwork.firstObstructionOnCarriagewaySegment(current.route(), current.routeIndex(), state.physicalDeltas());
+            java.util.Optional<BlockPosition> obstruction = RoutePatrolInspection.retained(state, current, inspectionRoute);
             if (obstruction.isPresent()) {
                 BlockPosition confirmed = obstruction.orElseThrow();
                 ScheduledAction reconsideration = StrategicObjectiveProcess.routeReconsideration(current.settlementId(), confirmed, "confirmed",
@@ -94,7 +102,7 @@ public final class RoutePatrolProcess {
                         RoutePatrolExecutionAuthority.current(state, patrol))));
                 events.add(transition(task, StrategicTaskStatus.COMPLETED));
                 events.add(new ProposedEvent(current.settlementId(), new ScheduleEffect.Created(reconsideration)));
-                return List.copyOf(events);
+                return new ProgressPlan(events, false);
             }
             if (current.active()) {
                 RoutePatrol next;
@@ -104,23 +112,23 @@ public final class RoutePatrolProcess {
                     events.add(new ProposedEvent(current.settlementId(), RoutePatrolDiagnosticProducer.NO_OPEN_RETAINED_EDGE.create(current.taskId(),
                             RoutePatrolExecutionAuthority.current(state, patrol))));
                     events.add(transition(task, StrategicTaskStatus.BLOCKED));
-                    return List.copyOf(events);
+                    return new ProgressPlan(events, false);
                 }
                 // COLD owns the same retained formation edge; no actor/body coordinate is selected here.
                 if (!PatrolSpatialContinuation.openFormation(state, current, next)) {
                     events.add(new ProposedEvent(current.settlementId(), RoutePatrolDiagnosticProducer.NO_OPEN_RETAINED_EDGE.create(current.taskId(),
                             RoutePatrolExecutionAuthority.current(state, patrol))));
                     events.add(transition(task, StrategicTaskStatus.BLOCKED));
-                    return List.copyOf(events);
+                    return new ProgressPlan(events, false);
                 }
                 events.add(new ProposedEvent(current.settlementId(), new RoutePatrolFormationAdvanced(current.taskId(), PatrolFormationStep.capture(current),
                         RoutePatrolExecutionAuthority.current(state, patrol))));
                 current = next;
-                if (current.status() == RoutePatrolStatus.ROUTE_CLEAR) { events.add(transition(task, StrategicTaskStatus.COMPLETED)); return List.copyOf(events); }
+                if (current.status() == RoutePatrolStatus.ROUTE_CLEAR) { events.add(transition(task, StrategicTaskStatus.COMPLETED)); return new ProgressPlan(events, false); }
             }
         }
         events.add(schedule(progress(current, Math.addExact(action.dueAt().ticks(), state.bootstrap().ruleset().cadence().routePatrolStepInterval()))));
-        return List.copyOf(events);
+        return new ProgressPlan(events, false);
     }
 
     public static FrontierWorldState reduceStarted(FrontierWorldState state, SubjectId subject, RoutePatrolStarted started) {
@@ -166,13 +174,14 @@ public final class RoutePatrolProcess {
             throw new IllegalArgumentException("COLD patrol cannot advance physically held participants");
         if (!PatrolSpatialContinuation.openFormation(state, patrol, next))
             throw new IllegalArgumentException("COLD patrol lacks known open geometry for its formation edge");
-        java.util.Map<SubjectId, ActorLocation> locations = new java.util.LinkedHashMap<>(state.actorLocations());
+        java.util.Map<SubjectId, ActorLocation> locations = state.actorLocations();
         for (var entry : FrontierRoutePatrolSceneSupport.bodies(patrol).entrySet()) {
             ActorLocation current = locations.get(entry.getKey());
             if (current == null || !current.body().equals(entry.getValue())) {
                 throw new IllegalArgumentException("route-patrol formation advance has a stale resident body");
             }
-            locations.put(entry.getKey(), current.withBody(FrontierRoutePatrolSceneSupport.bodies(next).get(entry.getKey())));
+            locations = ImmutableLookupMap.withEntry(locations, entry.getKey(),
+                    current.withBody(FrontierRoutePatrolSceneSupport.bodies(next).get(entry.getKey())));
         }
         var update = FrontierWorldStateUpdate.begin().actorLocations(locations)
                 .strategicPlans(state.strategicPlans().advancePatrolFormation(advanced.taskId()));
@@ -187,6 +196,8 @@ public final class RoutePatrolProcess {
         }
         requireCurrentPlan(state, patrol);
         RoutePatrolExecutionAuthority.requireCurrent(state, patrol, confirmed.executions());
+        if (!RoutePatrolInspection.observed(state, patrol).equals(Optional.of(confirmed.position())))
+            throw new IllegalArgumentException("route patrol observation is outside its current crew inspection reach");
         return state.withChanges(FrontierWorldStateUpdate.begin()
                 .strategicPlans(state.strategicPlans().confirmPatrolObstruction(confirmed.taskId(), confirmed.position()))
                 .actorExecutions(RoutePatrolExecutionAuthority.retired(state, patrol)));
@@ -214,14 +225,14 @@ public final class RoutePatrolProcess {
                 .actorExecutions(RoutePatrolExecutionAuthority.retired(state, patrol)));
     }
 
-    static ScheduledAction progress(RoutePatrol patrol, long due) { return new ScheduledAction(new ScheduleId("schedule:route-patrol-progress-" + patrol.taskId().value().replace(':', '-')),
+    public static ScheduledAction progress(RoutePatrol patrol, long due) { return new ScheduledAction(new ScheduleId("schedule:route-patrol-progress-" + patrol.taskId().value().replace(':', '-')),
             new SimInstant(due), REACTIVE_INSPECTION_PRIORITY, patrol.taskId(), "frontier.route_patrol.progress", 1); }
     private static RoutePatrol selectIngressCapablePatrol(FrontierWorldState state, StrategicTask task, Settlement settlement,
                                                            List<ResidentProfile> candidates) {
+        TraversalTopology inspection = RoutePatrol.inspectionTopology(state, task, settlement);
         for (ResidentProfile leader : candidates) for (ResidentProfile scout : candidates) {
             if (leader.id().equals(scout.id())) continue;
             RouteUnitManifest unit = RouteUnitManifest.patrol(task.id(), leader.id(), List.of(scout.id()));
-            TraversalTopology inspection = RoutePatrol.inspectionTopology(state, task, settlement);
             if (!PatrolAssemblyCorridor.canCompile(state, settlement, unit, inspection)) continue;
             RoutePatrol patrol = RoutePatrol.planned(state, task, settlement, unit);
             if (patrol.assemblyCanReachFormation()) return patrol;

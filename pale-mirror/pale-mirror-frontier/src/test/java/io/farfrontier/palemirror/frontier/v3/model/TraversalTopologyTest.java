@@ -48,6 +48,15 @@ class TraversalTopologyTest {
         assertEquals(5, topology.nodes().size(), "each retained plan visit has its own stable node identity");
         assertEquals(List.of(start, SurfaceAnchor.at(1, 64, 0), SurfaceAnchor.at(2, 64, 0), SurfaceAnchor.at(1, 64, 0), start),
                 topology.linearCorridorSurfaces(), "a return does not collapse the final semantic visit into its initial body position");
+        var altered = TraversalTopology.corridor(topology.id(), topology.revision(), topology.provenance(), TraversalKind.PEDESTRIAN,
+                Set.of(TraversalCapability.PEDESTRIAN), List.of(start, SurfaceAnchor.at(0, 65, 1)));
+        assertEquals(List.of(start, SurfaceAnchor.at(0, 65, 1)), altered.linearCorridorSurfaces(),
+                "the same nominal ID and revision cannot substitute a different graph's cached path");
+        var reversedEdges = new java.util.ArrayList<>(topology.edges()); java.util.Collections.reverse(reversedEdges);
+        var nonCorridor = new TraversalTopology(topology.id(), topology.revision(), topology.provenance(), topology.nodes(), reversedEdges);
+        assertThrows(IllegalStateException.class, nonCorridor::linearCorridorSurfaces,
+                "an invalid edge order cannot borrow a previous valid corridor");
+        assertEquals(5, topology.linearCorridorSurfaces().size(), "a rejected graph must not poison the valid declaration");
     }
 
     @Test void blockedOrUnknownEdgeNeverBecomesAnImplicitTraversalFallback() {

@@ -137,7 +137,7 @@ final class FrontierV3RoutePatrolSceneExecutor {
         if (FrontierV3SceneExecutor.drainAfterDemandHysteresis(runtime, lease.id(), level.getGameTime(), demanded,
                 FrontierV3SceneExecutor.playerWithinSafeRadius(level, lease))) { drain(runtime, lease); return; }
         if (!demanded.active()) return;
-        Optional<BlockPosition> obstruction = FrontierRouteNetwork.firstObstructionOnCarriagewaySegment(retained.route(), retained.routeIndex(), state.physicalDeltas());
+        Optional<BlockPosition> obstruction = RoutePatrolInspection.observed(state, retained);
         if (obstruction.isPresent()) {
             submit(runtime, "route-patrol-obstruction", lease.id().value(), new RoutePatrolObstructionConfirmed(retained.taskId(), obstruction.orElseThrow(),
                     io.farfrontier.palemirror.frontier.v3.model.RoutePatrolExecutionAuthority.current(state, retained)));

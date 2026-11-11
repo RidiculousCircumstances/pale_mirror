@@ -24,6 +24,9 @@ public record TraversalTopology(TraversalTopologyId id, long revision, SubjectId
     // A declared distant-world road may be longer than one old 4096-node corridor.
     public static final int MAX_NODES = 16_384;
     public static final int MAX_EDGES = 32_768;
+    /** Geometry-only rows per computing thread, with no world or cursor history.
+     * An ID/revision is never evidence that two graph declarations are equal. */
+    private static final ImmutableKeyedInputView<TraversalTopologyId, List<SurfaceAnchor>> CORRIDORS = new ImmutableKeyedInputView<>(16);
 
     public TraversalTopology {
         id = Objects.requireNonNull(id, "traversal topology id");
@@ -113,6 +116,9 @@ public record TraversalTopology(TraversalTopologyId id, long revision, SubjectId
      * Branching terrain graphs require a separately retained route and may not be flattened here.
      */
     public List<SurfaceAnchor> linearCorridorSurfaces() {
+        return CORRIDORS.get(TraversalTopology.class, id, List.of(nodes, edges), this::compileLinearCorridor);
+    }
+    private List<SurfaceAnchor> compileLinearCorridor() {
         if (edges.size() != nodes.size() - 1) throw new IllegalStateException("traversal topology is not a linear corridor");
         if (edges.isEmpty()) return List.of(nodes.values().iterator().next());
         List<SurfaceAnchor> result = new ArrayList<>();

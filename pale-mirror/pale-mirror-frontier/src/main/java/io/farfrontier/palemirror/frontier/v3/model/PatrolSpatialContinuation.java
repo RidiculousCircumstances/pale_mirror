@@ -55,7 +55,7 @@ public final class PatrolSpatialContinuation {
             var spatial = spatial(patrol, actor);
             if (spatial.waitingOrigin().isEmpty()) continue;
             var order = order(patrol, actor, executions.requireMember(actor).generation());
-            selected.put(actor, StationApproachNavigation.plan(knowledge, spatial, order).orElseThrow());
+            selected.put(actor, StationApproachNavigation.plan(knowledge.forActor(state, actor), spatial, order).orElseThrow());
         }
         return new RoutePatrolSpatialPlanned(patrol.taskId(), PatrolFormationStep.capture(patrol), selected, executions);
     }
@@ -69,7 +69,7 @@ public final class PatrolSpatialContinuation {
         if (!waiting.equals(planned.approaches().keySet()))
             throw new IllegalArgumentException("patrol selection must cover exactly its waiting cohort");
         var knowledge = view(state, patrol);
-        planned.approaches().forEach((actor, selected) -> StationApproachNavigation.requireSelected(knowledge,
+        planned.approaches().forEach((actor, selected) -> StationApproachNavigation.requireSelected(knowledge.forActor(state, actor),
                 spatial(patrol, actor), order(patrol, actor, planned.executions().requireMember(actor).generation()), selected));
         if (patrol.status() == RoutePatrolStatus.ASSEMBLING) {
             var members = new LinkedHashMap<>(patrol.assembly().members());
@@ -98,11 +98,55 @@ public final class PatrolSpatialContinuation {
         return KnownPedestrianRouteKnowledge.forSettlement(state, settlement.id(),
                 List.of(new KnownPedestrianRouteKnowledge.Passage(hall, KnownPedestrianRouteKnowledge.Passage.Reach.PUBLIC_ACCESS)));
     }
+    /** Retained edges read only their bounded collision footprint. Unfinished
+     * approaches retain complete search geometry, including origin refinement. */
+    public static List<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision> preparationGeometry(
+            FrontierWorldState state, RoutePatrol patrol) {
+        var knowledge = view(state, patrol);
+        var result = new java.util.ArrayList<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision>();
+        boolean planning = planningRequired(patrol);
+        var regions = new java.util.HashSet<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region>();
+        if (!planning) {
+            var current = patrol;
+            for (int count = 0; count <= PatrolAssembly.MAX_COLD_ADVANCES; count++) {
+                FrontierRoutePatrolSceneSupport.bodies(current).values().forEach(body -> regions.add(
+                        io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region.at(body.supportingSurface().support())));
+                if (count == PatrolAssembly.MAX_COLD_ADVANCES || !current.active()) break;
+                try { current = current.advanceFormation(); }
+                catch (IllegalArgumentException unavailable) { break; }
+            }
+        }
+        for (var actor : patrol.memberIds().stream().sorted().toList()) {
+            var actorKnowledge = knowledge.forActor(state, actor);
+            var revision = actorKnowledge.geometry().regionalRevision().orElseThrow();
+            // Profile tokens already include the neighbouring collision halo.
+            result.add(planning ? revision : revision.restrictedTo(regions));
+            var spatial = spatial(patrol, actor);
+            if (spatial.waitingOrigin().isEmpty()) continue;
+            var origin = spatial.waitingOrigin().orElseThrow();
+            var target = patrol.status() == RoutePatrolStatus.ASSEMBLING ? patrol.assembly().members().get(actor).checkpointSurface()
+                    : patrol.travel().members().get(actor).checkpointSurface();
+            try {
+                result.add(actorKnowledge.routeRequest(origin, target,
+                        io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent.COMPLETE)
+                        .geometry().regionalRevision().orElseThrow());
+            } catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                // The complete unrefined image above includes the absent/blocked
+                // origin facts. Let the owning planner classify that failure;
+                // input capture creates neither a query nor an empty route.
+            }
+        }
+        return List.copyOf(result);
+    }
     public static boolean openFormation(FrontierWorldState state, RoutePatrol current, RoutePatrol next) {
         var knowledge = view(state, current);
         var before = FrontierRoutePatrolSceneSupport.bodies(current);
         var after = FrontierRoutePatrolSceneSupport.bodies(next);
-        return current.memberIds().stream().allMatch(actor -> knowledge.traversable(
-                List.of(before.get(actor).supportingSurface(), after.get(actor).supportingSurface())));
+        return current.memberIds().stream().allMatch(actor -> {
+            var actorKnowledge = knowledge.forActor(state, actor);
+            var from = before.get(actor).supportingSurface(); var to = after.get(actor).supportingSurface();
+            return actorKnowledge.traversable(List.of(from, to))
+                    && (from.equals(to) || actorKnowledge.geometry().canTraverse(from, to));
+        });
     }
 }

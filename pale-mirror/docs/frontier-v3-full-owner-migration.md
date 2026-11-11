@@ -28,7 +28,7 @@ revision does not discharge this task.
 
 ## Coverage at the active working tree
 
-There are 67 registered scheduled kinds. Fifteen now have complete conditional
+There are 67 registered scheduled kinds. Sixteen now have complete conditional
 producer paths in this working tree; the remainder include partial advice and
 legacy exact paths. `Conditional deadline` means the
 producer now declares local immutable inputs and preserves its original domain
@@ -97,7 +97,7 @@ table, payload shape or collection membership.
 | `frontier.route_maintenance.progress` | Open |
 | `frontier.route_maintenance.return_progress` | Open |
 | `frontier.route_patrol.start` | Open |
-| `frontier.route_patrol.progress` | Open |
+| `frontier.route_patrol.progress` | Conditional retained deadline; exact crew/authority/geometry and route-obstruction reads, physical and planning waits |
 | `frontier.hive.scout.patrol` | Partial advice; exact fallback remains |
 | `frontier.decontamination.scan` | Open |
 | `frontier.objective.review` | Open |
@@ -121,6 +121,22 @@ custody/capacity, exact cargo item or all cargo accounts/lots/claims/bindings.
 An independently blocked, completed or endpoint-owned transfer retires its old
 transit wake without transferring cargo. Preparation of a field reads only its
 declared lifecycle/layout; preparing another field preserves useful work.
+
+Route-patrol progress retains its exact task, authority, crew bodies/executions,
+collective physical availability and patrol scene. Geometry uses each member's
+actual navigation profile, including partial stair contacts and swept edges.
+Retained formation reads use their bounded regional footprint; unfinished
+approaches also retain their complete search and refined-origin inputs. Negative
+obstruction reads cover every segment reachable in the existing bounded batch
+and its inspection reach; foreign resident motion and terrain outside that
+footprint are not inputs. A physical handoff or pending route
+calculation parks the same due action. Recovery rebuilds disposable preparation
+from its retained patrol; canonical movement still validates every formation
+predecessor and current participant before updating only those bodies.
+HOT and COLD share the patrol's bounded inspection selection. Replay requires
+the exact reported road loss within a current member's physical interaction
+envelope, so the patrol can confirm a nearby hole before entering its unsafe
+approach but cannot award itself inspection of a distant reported loss.
 
 Routine continuation uses one shared typed decision path for synchronous domain
 planning and owner preparation. Its current proof compares the exact local

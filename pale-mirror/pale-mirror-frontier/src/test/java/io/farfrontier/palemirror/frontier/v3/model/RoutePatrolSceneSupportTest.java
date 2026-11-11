@@ -98,6 +98,14 @@ class RoutePatrolSceneSupportTest {
                 var progress = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction(
                         new io.farfrontier.palemirror.frontier.v3.api.ScheduleId("schedule:route-patrol-progress-" + retained.taskId().value().replace(':', '-')),
                         new SimInstant(1), 100, retained.taskId(), "frontier.route_patrol.progress", 1);
+                var unknownOrigin = recovered.recordPhysicalDelta(new PhysicalDelta(
+                        recovered.actorLocations().get(displaced).supportingSurface().support(), PhysicalDeltaKind.UNKNOWN_SCAR,
+                        java.util.Optional.empty(), java.util.Optional.empty(), "fixture:unknown-patrol-departure"));
+                var owner = FrontierWorldRuntimeDefinition.configuration(unknownOrigin.bootstrap()).scheduledPlanner();
+                var missingFacts = owner.advice(unknownOrigin, progress, progress.dueAt()).orElseThrow().prepare()
+                        .hold(unknownOrigin, progress.dueAt()).orElseThrow();
+                assertEquals(progress, missingFacts.proof().action(), "missing departure geometry retains its original deadline");
+                assertFalse(missingFacts.proof().stillHeld().test(recovered), "known departure facts reopen the same operation");
                 for (var status : List.of(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING,
                         io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.UNKNOWN_GEOMETRY,
                         io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.SAFETY_LIMIT)) {
@@ -126,7 +134,13 @@ class RoutePatrolSceneSupportTest {
                                     FrontierWorldRuntimeDefinition.processRegistry(), recovered,
                                     new io.farfrontier.palemirror.frontier.v3.api.FrontierExecutionView(recovered.bootstrap().worldId(),
                                             new io.farfrontier.palemirror.frontier.v3.api.Revision(0), retry.action().dueAt(), List.of(retry.action())));
-                            assertEquals(1, waits.waitingCount(), "due patrol restores its exact calculation dependency");
+                            assertEquals(0, waits.waitingCount(), "owner preparation replaces synchronous recovery preview");
+                            var planner = FrontierWorldRuntimeDefinition.configuration(recovered.bootstrap()).scheduledPlanner();
+                            var prepared = planner.advice(recovered, progress, progress.dueAt()).orElseThrow().prepare();
+                            var waiting = prepared.hold(recovered, progress.dueAt()).orElseThrow();
+                            assertEquals(progress, waiting.proof().action(), "the original due action owns the unresolved approach");
+                            waiting.activate().run();
+                            assertEquals(1, waits.waitingCount(), "the owner reacquires its exact calculation dependency on activation");
                         }
                     }
                 }
