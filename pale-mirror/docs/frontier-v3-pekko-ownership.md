@@ -831,3 +831,24 @@ The extraction rendezvous uses a one-block player offset, matching adjacent
 standing-cell centres in the narrow room. The unchanged success condition still
 requires a received physical subject, supported player and real line of sight;
 actual survival damage and escape/retirement remain mandatory.
+
+
+### Native combat readiness
+
+Ready melee advice and exact native-operation receipts enqueue disposable work
+on the existing host readiness turn. The host services that work before ordinary
+simulation. One shared per-native-tick count and time allowance spans native and
+ready callbacks; closed epochs and duplicate keys cannot grant another action.
+A closed publication/custody barrier retains the work for a later admitted turn.
+The producer revalidates its exact execution, body, target, weapon and operation;
+the queue has no mutation, replay or recovery authority. Ordinary scanning
+remains the recovery path if a readiness hint cannot be retained.
+
+A durable canonical strike and native operation start one complete native
+warning. Logical impact time is a canonical completion deadline, not a second
+pre-warning timer. If native damage is observed while simulation time lags, the
+same positive operation receipt holds the result until canonical confirmation;
+the original attempt is never repeated. Tactical advice retains semantic stance
+currency, opportunity and reaction checks. Fresh native technique selection and
+contact validation own holding/counter details; diagnostic stale reasons name
+the exact remaining stance condition.

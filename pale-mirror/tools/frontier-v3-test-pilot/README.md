@@ -276,3 +276,13 @@ retain setup changes separately from the ensuing behavior. First verify that
 the basis actually restores, then run the relevant HOT/COLD, intervention and
 recovery scenario. A PASS setup or byte-exact restore alone proves none of those
 behaviors. Failed runs remain failed and retain fresh output directories.
+
+
+The checked-in `scenarios/live-native-melee-single-hit.json` isolates one
+ordinary player hit to the declared on-duty guard, waits for native reply damage,
+then leaves and verifies release of the threat. Run it through the same live
+setup runner against an exact prepared full-pack client. Pair the combat capture
+with `tools/performance/simulation-delay.jfc` when attributing latency; use the
+existing bounded JFR procedure and stop the recorder/client after the case.
+A successful health predicate alone does not identify the replying combatant:
+correlate the exact guard UUID, strike attempt, damage source and complete trace.

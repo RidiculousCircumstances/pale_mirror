@@ -51,7 +51,12 @@ final class FrontierV3CombatDecisions {
         var result=ready.remove(input.order().execution());
         if(result==null){gate="NOT_READY";return Optional.empty();}
         var invalid=result.invalidation(input);
-        if(invalid.isPresent()){gate="STALE_"+invalid.orElseThrow();return Optional.empty();}
+        if(invalid.isPresent()){
+            gate="STALE_"+invalid.orElseThrow();
+            if(invalid.orElseThrow()==MeleeDecisionAdvice.Invalidation.STANCE)
+                gate+="_"+result.input().stanceChange(input).orElseThrow();
+            return Optional.empty();
+        }
         gate="READY";return Optional.of(result);
     }
     void flush(Submit submit){

@@ -376,6 +376,19 @@ final class FrontierV3ServerRuntime<S, P extends FrontierProjection> {
     }
     /** Worker notification only; the listener queues and rechecks the owner. */
     void signalCalculationReady() { readiness.run(); }
+    private final FrontierV3ResponsiveWork responsiveWork = new FrontierV3ResponsiveWork();
+    /** Derived opaque keys deduplicate notifications only, never select domain behavior. */
+    void enqueueResponsive(Object key, java.util.function.BooleanSupplier work) {
+        if (responsiveWork.offer(key, work)) readiness.run();
+    }
+    void runResponsiveWork(long nativeTick) {
+        if (status.kind() != FrontierV3RuntimeStatus.Kind.ACTIVE || !publishDurability()) return;
+        responsiveWork.drain(nativeTick, (long)
+                (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D),
+                System::nanoTime, () -> status.kind() == FrontierV3RuntimeStatus.Kind.ACTIVE
+                    && !awaitingCanonicalPredecessor()
+                    && commandAdmissionCapacity().map(value -> value.hasCausalHeadroom()).orElse(false));
+    }
     private volatile Runnable readiness = () -> { };
     private java.util.function.Supplier<String> readyDeliveryDiagnostic = () -> "null";
     private Optional<WorkBudget> ordinaryTurnBudget = Optional.empty();
@@ -771,6 +784,7 @@ final class FrontierV3ServerRuntime<S, P extends FrontierProjection> {
                 if (status.kind() == FrontierV3RuntimeStatus.Kind.ACTIVE) status = FrontierV3RuntimeStatus.stopped();
             }
         } finally {
+            responsiveWork.close();
             preparations.close();
             if (store instanceof FrontierFileStore files) files.close();
         }
@@ -779,6 +793,7 @@ final class FrontierV3ServerRuntime<S, P extends FrontierProjection> {
     void quarantine(RuntimeException error) {
         if (status.kind() == FrontierV3RuntimeStatus.Kind.QUARANTINED) return;
         if (engine != null) engine.cancelPendingCalculation();
+        responsiveWork.close();
         preparations.close();
         status = FrontierV3RuntimeStatus.quarantined(error);
     }

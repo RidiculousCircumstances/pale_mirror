@@ -134,9 +134,9 @@ public final class FrontierV3MeleeBoundaryGameTests {
             long canonical=strike.preparedAt()+Math.max(0,level.getGameTime()-admissionSince.get()-30);
             if(retreat&&visibleSince.get()>=0&&level.getGameTime()>visibleSince.get())target.setPos(fighter.getX()+4,fighter.getY(),fighter.getZ());
             var admission=FrontierV3CombatExecutor.prepareImpact(level,fighter,target,strike,rules,canonical);
-            if(canonical<strike.impactAt(rules))helper.assertFalse(fighter.getPersistentData().contains("pm_v3_combat_windup"),
-                    "canonical waiting cannot expose a warning whose contact window will expire before admission");
-            else visibleSince.compareAndSet(-1,fighter.getPersistentData().getCompound("pm_v3_combat_windup").getLong("startedAtTick"));
+            helper.assertTrue(fighter.getPersistentData().contains("pm_v3_combat_windup"),
+                    "a durable admitted intent starts its one warning even while canonical time lags");
+            visibleSince.compareAndSet(-1,fighter.getPersistentData().getCompound("pm_v3_combat_windup").getLong("startedAtTick"));
             if(!retreat&&visibleSince.get()>=0&&level.getGameTime()-visibleSince.get()==strike.timing(rules).preparationTicks())
                 helper.assertTrue(admission.ready(),"a full native warning reaches its still-live contact window after canonical admission");
             return admission;

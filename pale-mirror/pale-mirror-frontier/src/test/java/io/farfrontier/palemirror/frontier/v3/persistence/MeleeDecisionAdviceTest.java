@@ -70,7 +70,28 @@ class MeleeDecisionAdviceTest {
         var renewed=state.stance(new MeleeStance(request.observer(),order.target(),true,true,101,Optional.empty(),CombatThreatObservation.none()));
         assertTrue(result.currentFor(input(renewed,order,1,1,101,2.81)));
         var swing=renewed.stance(new MeleeStance(request.observer(),order.target(),true,true,101,Optional.empty(),new CombatThreatObservation(101,-1,1)));
-        assertFalse(result.currentFor(input(swing,order,1,1,101,2.81)));
+        assertTrue(result.currentFor(input(swing,order,1,1,101,2.81)),
+                "a dated swing before its reaction threshold does not alter the chosen tactic; actual swing/range is rechecked");
+        long reactsAt=101+CombatMechanics.reactionTicks(order.profile());
+        var active=input(swing,order,1,1,reactsAt,2.81);
+        assertEquals(Optional.of(MeleeDecisionAdvice.StanceChange.REACTION_TIME),result.input().stanceChange(active));
+        assertFalse(result.currentFor(active),"crossing the defensive reaction threshold requires a fresh tactic");
+    }
+    @Test void techniqueOnlyObservationChangesDoNotDiscardTacticsButLostOpportunityDoes() {
+        var order=order(1);var request=input(CombatState.empty(),order,1,1,100,2.8);
+        var state=CombatState.empty().stance(new MeleeStance(request.observer(),order.target(),true,true,100,
+                Optional.empty(),new CombatThreatObservation(-1,99,1)));
+        var result=input(state,order,1,1,100,2.8).calculate();
+        var refreshed=state.stance(new MeleeStance(request.observer(),order.target(),false,true,101,
+                Optional.empty(),new CombatThreatObservation(-1,101,2)));
+        assertTrue(result.currentFor(input(refreshed,order,1,1,101,2.8)),
+                "holding and counter dates select the fresh weapon technique, not the cached tactical action");
+        var revoked=refreshed.stance(new MeleeStance(request.observer(),order.target(),false,false,101,
+                Optional.empty(),new CombatThreatObservation(-1,101,2)));
+        assertEquals(Optional.of(MeleeDecisionAdvice.StanceChange.OPPORTUNITY),
+                result.input().stanceChange(input(revoked,order,1,1,101,2.8)));
+        assertFalse(result.currentFor(input(revoked,order,1,1,101,2.8)),
+                "a changed opportunity still needs a new tactical calculation");
     }
     @Test void aDifferentObservedWeaponCannotReuseAnEarlierDuelRecommendation(){
         var request=input(CombatState.empty(),order(1),1,1,100,2.8);

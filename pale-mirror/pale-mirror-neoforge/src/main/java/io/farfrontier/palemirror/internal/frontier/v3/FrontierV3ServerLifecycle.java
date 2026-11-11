@@ -390,7 +390,7 @@ public final class FrontierV3ServerLifecycle {
                 FrontierV3PedestrianPlanning.beginTurn(runtime);
             runtime.runPersistenceTurn(() -> io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(() -> {
                 boolean active = runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE;
-                if (active) FrontierV3PedestrianPlanning.resume(runtime);
+                if (active) { runtime.runResponsiveWork(FrontierV3PhysicalWorld.require(server).getGameTime()); FrontierV3PedestrianPlanning.resume(runtime); }
                 // Restore route waits before producers; native time remains queued.
                 if (active && !FrontierV3PedestrianPlanning.recovered(runtime)) return null;
                 boolean initialHold = INITIAL_CANONICAL_HOLDS.containsKey(server);

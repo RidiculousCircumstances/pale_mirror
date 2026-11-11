@@ -49,13 +49,10 @@ public record MeleeDecisionAdvice(ScheduledExecutionOwner owner,CombatState comb
         if(MeleeTactics.sector(combat,order,tick,rules).role()!=MeleeTactics.sector(fresh,now.order,now.tick,rules).role()
                 || CombatFormation.pressureNeeded(combat,order,tick,rules)!=CombatFormation.pressureNeeded(fresh,now.order,now.tick,rules))
             return Invalidation.FORMATION;
-        // A newer observation may renew its timestamp, but may not erase a new threat.
-        var before=combat.stances().get(id);var after=fresh.stances().get(id);
-        if((before==null)!=(after==null) || before!=null && (!before.threat().equals(after.threat())
-                || !before.observer().equals(after.observer()) || before.attackReady()!=after.attackReady() || before.holding()!=after.holding()
-                || before.current(order,tick,rules)!=after.current(now.order,now.tick,rules)
-                || before.threat().reacts(order.profile(),tick)!=after.threat().reacts(now.order.profile(),now.tick)
-                || before.threat().counter(tick,rules)!=after.threat().counter(now.tick,rules)))return Invalidation.STANCE;
+        // Advice selects a tactical action, not the concrete weapon technique.
+        // Holding, exact swing dates and counter-window timing are read afresh by the
+        // native technique/contact checks. Only actual policy inputs invalidate advice.
+        if(stanceChange(now).isPresent())return Invalidation.STANCE;
         if(combat.recovering(id,tick)!=fresh.recovering(id,now.tick))return Invalidation.RECOVERY;
         var maneuver=combat.maneuvers().get(id);
         if(maneuver!=null && maneuver.busy(tick,rules.maneuvers())!=maneuver.busy(now.tick,rules.maneuvers()))return Invalidation.MANEUVER_TIME;
@@ -70,6 +67,19 @@ public record MeleeDecisionAdvice(ScheduledExecutionOwner owner,CombatState comb
                 rules.maneuvers().distantGapMicros()/1_000_000.0})
             if(Double.compare(facts.distance(),boundary)!=Double.compare(now.facts.distance(),boundary))return Invalidation.RANGE;
         return null;
+    }
+    public enum StanceChange { PRESENCE, OBSERVER, OPPORTUNITY, CURRENCY, REACTION_TIME }
+    /** Exact diagnostic cause; no persisted tag or independent permission. */
+    public Optional<StanceChange> stanceChange(MeleeDecisionAdvice now) {
+        var before=combat.stances().get(order.owner());var after=now.combat.stances().get(now.order.owner());
+        if((before==null)!=(after==null))return Optional.of(StanceChange.PRESENCE);
+        if(before==null)return Optional.empty();
+        if(!before.observer().equals(after.observer()))return Optional.of(StanceChange.OBSERVER);
+        if(before.attackReady()!=after.attackReady())return Optional.of(StanceChange.OPPORTUNITY);
+        if(before.current(order,tick,rules)!=after.current(now.order,now.tick,rules))return Optional.of(StanceChange.CURRENCY);
+        if(before.threat().reacts(order.profile(),tick)!=after.threat().reacts(now.order.profile(),now.tick))
+            return Optional.of(StanceChange.REACTION_TIME);
+        return Optional.empty();
     }
     public boolean expired(long logicalTick,long physicalTick){
         return logicalTick<tick || logicalTick-tick>2L*rules.sensingInterval()

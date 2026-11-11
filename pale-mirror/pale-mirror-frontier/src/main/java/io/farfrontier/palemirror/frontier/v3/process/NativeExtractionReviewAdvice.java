@@ -51,11 +51,13 @@ final class NativeExtractionReviewAdvice {
                                             rejection="EXTRACTION_OPENING_INPUT";return Optional.empty();
                                         }
                                         rejection="NONE";
-                                        if(opening.isPresent()) {
-                                            var idle=ExtractionWorkProcess.idleReview(current,action,now.ticks(),opening.orElseThrow());
-                                            if(idle.isPresent())return Optional.of(new ScheduledPreparation.Ready(idle::orElseThrow));
-                                        }
-                                        return Optional.of(()->()->ExtractionWorkProcess.review(current,action,now.ticks(),selected));
+                                        // The exact immutable predecessor is retained by the kernel.
+                                        // Economic policy belongs on its worker; owner completion only publishes.
+                                        return Optional.of(()->{
+                                            var idle=opening.flatMap(value->ExtractionWorkProcess.idleReview(current,action,now.ticks(),value));
+                                            var events=idle.orElseGet(()->ExtractionWorkProcess.review(current,action,now.ticks(),selected));
+                                            return ()->events;
+                                        });
                                     }
                                 };
                             }

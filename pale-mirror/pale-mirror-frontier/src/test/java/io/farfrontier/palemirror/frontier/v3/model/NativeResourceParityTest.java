@@ -143,8 +143,6 @@ class NativeResourceParityTest {
         var action=ExtractionContinuation.review(home,0);
         var completion=planner.advice(initial,action,new SimInstant(0)).orElseThrow().prepare();
         var idle=completion.revalidate(initial,new SimInstant(1)).orElseThrow();
-        assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready.class,idle,
-                "verified absence must not reserve the global exact preparation lane");
         var events=idle.prepare().get();assertEquals(1,events.size());
         var next=assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Rescheduled.class,events.getFirst().payload());
         assertEquals(ExtractionContinuation.review(home,1+initial.bootstrap().ruleset().extraction().reviewTicks()),next.replacement());

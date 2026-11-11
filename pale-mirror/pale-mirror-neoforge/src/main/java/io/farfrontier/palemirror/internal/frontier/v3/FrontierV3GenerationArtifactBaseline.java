@@ -72,10 +72,15 @@ final class FrontierV3GenerationArtifactBaseline {
         // and physical producers. No genesis caller, schedule, rule or codec.
         if (name.equals(PREFIX + "FrontierV3CanonicalResumption.class")
                 || name.equals(PREFIX + "FrontierV3ServerLifecycle.class")) return true;
+        // Exact post-genesis receipt/notification owners. These changes add no
+        // wire fields, bootstrap data or generation consumer.
+        if (List.of("FrontierV3ResponsiveWork.class", "FrontierV3ConfirmedNativeEvent.class",
+                "FrontierV3OperationLedger.class").stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
+        if (name.equals("io/farfrontier/palemirror/frontier/v3/model/security/SecurityReview.class")) return true;
         // Post-genesis disposable melee recommendations and registered approach
         // permission only. No combat reducer, recipe, generation or codec changed.
         if (List.of("model/GuardCombatCapability.class", "model/combat/CombatCapability.class",
-                "model/combat/MeleeDecisionAdvice.class", "model/combat/MeleeDecisionAdvice$Invalidation.class", "model/combat/MeleeDecisionAdvice$Recommendation.class",
+                "model/combat/MeleeDecisionAdvice.class", "model/combat/MeleeDecisionAdvice$Invalidation.class", "model/combat/MeleeDecisionAdvice$StanceChange.class", "model/combat/MeleeDecisionAdvice$Recommendation.class",
                 "model/combat/MeleeApproach.class")
                 .stream().anyMatch(owner -> name.equals("io/farfrontier/palemirror/frontier/v3/" + owner))) return true;
         if (List.of("FrontierV3PekkoRuntime$Realtime.class", "FrontierV3CombatDecisions.class", "FrontierV3CombatDecisions$Submit.class",

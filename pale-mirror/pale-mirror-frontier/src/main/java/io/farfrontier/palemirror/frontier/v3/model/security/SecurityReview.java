@@ -9,7 +9,7 @@ public final class SecurityReview {
                 new SimInstant(tick),2,home,KIND,1);
     }
     public static ProposedEvent wake(SubjectId home,long tick) {
-        return new ProposedEvent(home,new ScheduleEffect.ReconsiderationRequested(at(home,tick+1)));
+        return new ProposedEvent(home,new ScheduleEffect.ReconsiderationRequested(at(home,tick)));
     }
     private SecurityReview() { }
 }

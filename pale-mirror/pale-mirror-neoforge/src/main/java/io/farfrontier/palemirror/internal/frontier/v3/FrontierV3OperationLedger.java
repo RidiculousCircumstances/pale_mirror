@@ -182,6 +182,15 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
         unattempted.remove(ticket);
         attempting.add(ticket); return true;
     }
+    private final Map<UUID, java.util.concurrent.CompletableFuture<Long>> readySignals = new HashMap<>();
+    /** Notification only; the producer revalidates the exact retained operation on the host. */
+    void notifyWhenDurable(UUID ticket, Runnable ready) {
+        var receipt = writeReceipts.get(ticket);
+        if (receipt != null && readySignals.get(ticket) != receipt) {
+            readySignals.put(ticket, receipt);
+            receipt.whenComplete((ignored, failure) -> ready.run());
+        }
+    }
     boolean durableOperation(UUID ticket) {
         require(ticket);
         if (changedOperations.contains(ticket)) return false;
@@ -354,6 +363,7 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
         currentNative.remove(ticket);
         observedSince.remove(ticket);
         pendingParticipants -= value.declaration().participants().size();
+        readySignals.remove(ticket);
         operations.remove(ticket); byOwner.remove(Key.of(value.declaration()), ticket);
         var ownerKey=new ProtocolOwner(value.declaration().protocol(),value.declaration().owner());
         var owned=byProtocolOwner.get(ownerKey);owned.remove(ticket);if(owned.isEmpty())byProtocolOwner.remove(ownerKey);

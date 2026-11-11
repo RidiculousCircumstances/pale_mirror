@@ -25,18 +25,25 @@ public final class FrontierV3CombatExecutor {
     }
     /** Disposable sighting pairs; no future input, hidden tracking or recovered motion is invented. */
     static void tick(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,FrontierWorldProjection> runtime){
-        FrontierV3CombatManeuvers.tick(level,runtime);
+        tick(level,runtime,false);
+    }
+    /** Ready work has its own bounded host admission; it never starts a population sensing round. */
+    private static void tick(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,FrontierWorldProjection> runtime,boolean deliveryOnly){
+        if(!deliveryOnly)FrontierV3CombatManeuvers.tick(level,runtime);
         var state=runtime.decodedState().orElseThrow();
         var decisions=decisions(level,runtime);
         decisions.poll(runtime.executionView().orElseThrow().instant().ticks(),level.getGameTime());
         for(var strike:state.combat().pending().values().stream().limit(MAX_PER_PASS).toList())execute(level,runtime,strike);
-        boolean sensing=level.getGameTime()>=NEXT.getOrDefault(level,0L);
+        boolean sensing=!deliveryOnly && level.getGameTime()>=NEXT.getOrDefault(level,0L);
         if(sensing)NEXT.put(level,level.getGameTime()+state.bootstrap().ruleset().melee().sensingInterval());
         // Completed work is delivery, not another sensing round. Waiting for
         // the next capture interval invalidates moving-target recommendations.
         if(!sensing && decisions.readyExecutions().isEmpty())return;
         var capabilities=CombatComposition.CAPABILITIES;
-        var orders=capabilities.orders(state,runtime.executionView().orElseThrow().instant().ticks());
+        var readyState=state;long readyTick=runtime.executionView().orElseThrow().instant().ticks();
+        var orders=deliveryOnly?decisions.readyExecutions().stream()
+                .map(execution->capabilities.current(readyState,execution,readyTick)).flatMap(Optional::stream).toList()
+                :capabilities.orders(state,readyTick);
         if(orders.isEmpty()){CURSOR.remove(level);return;}
         var available=new HashSet<>(decisions.readyExecutions());
         var completed=orders.stream().filter(order->available.contains(order.execution())).limit(MAX_PER_PASS).toList();
@@ -50,6 +57,8 @@ public final class FrontierV3CombatExecutor {
         for(int i=0;i<window.size() && visited<MAX_PER_PASS;i++){
             var nominated=window.get(cursor);cursor=(cursor+1)%window.size();if(phase==1)CURSOR.put(level,cursor);
             if(handled.contains(nominated.execution()))continue;
+            if(runtime.awaitingCanonicalPredecessor())break;
+            boolean waitForStancePublication=false;
             try{
             state=runtime.decodedState().orElseThrow();long tick=runtime.executionView().orElseThrow().instant().ticks();
             var order=capabilities.current(state,nominated.execution(),tick).orElse(null);
@@ -112,7 +121,13 @@ public final class FrontierV3CombatExecutor {
                 var observed=FrontierV3CommandSubmission.submit(runtime,"combat-stance",order.owner().value(),new CombatEvent.StanceObserved(new MeleeStance(actuation,order.target(),holding,attackReady,tick,targetFacing,threat)));
                 // The future observation is not yet authority for a worker
                 // snapshot. Its publication wakes this same bounded owner.
-                if(observed instanceof io.farfrontier.palemirror.frontier.v3.api.CommandResult.Pending)continue;
+                if(observed instanceof io.farfrontier.palemirror.frontier.v3.api.CommandResult.Pending) {
+                    waitForStancePublication=true;
+                    runtime.afterCommand(observed,()->runtime.enqueueResponsive(decisions,()->{
+                        tick(level,runtime,true);return decisions.readyExecutions().isEmpty();
+                    }));
+                    continue;
+                }
                 state=runtime.decodedState().orElseThrow();
                 order=capabilities.current(state,order.execution(),tick).orElse(null);if(order==null || order.method()!=CombatMethod.MELEE)continue;
             }
@@ -194,10 +209,15 @@ public final class FrontierV3CombatExecutor {
                         :result instanceof io.farfrontier.palemirror.frontier.v3.api.CommandResult.Rejected rejected?rejected.toString()
                         :contactHandoff?"CONTACT_HANDOFF_"+result.getClass().getSimpleName():result.getClass().getSimpleName());
             trace(order,"PREPARE",result);
-            }finally{if(phase==0)decisions.discard(nominated.execution());}
+            }finally{if(phase==0 && !waitForStancePublication)decisions.discard(nominated.execution());}
         }
         }
-        decisions.flush(runtime::prepareRealtimeBatch);
+        decisions.flush((owner,values)->runtime.prepareRealtimeBatch(owner,values).map(future->{
+            future.whenComplete((value,failure)->runtime.enqueueResponsive(decisions,()->{
+                tick(level,runtime,true);return decisions.readyExecutions().isEmpty();
+            }));
+            return future;
+        }));
     }
     private static boolean contactDefence(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,FrontierWorldProjection> runtime,
             FrontierWorldState state,CombatOrder order,long tick){
@@ -237,6 +257,8 @@ public final class FrontierV3CombatExecutor {
     }
     private static void execute(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,FrontierWorldProjection> runtime,MeleeStrike strike) {
         var state=runtime.decodedState().orElseThrow();
+        // Completion notifications may outlive normal retirement or a newer strike.
+        if(!strike.equals(state.combat().pending().get(strike.owner())))return;
         CombatComposition.CAPABILITIES.require(strike.attacker().execution()).requirePending(state,strike);
         var actor=level.getEntity(ActorBodyId.entityId(state.bootstrap().worldId(),strike.attacker().body().actorId()));
         var opponent=level.getEntity(strike.target().entity());
@@ -247,6 +269,7 @@ public final class FrontierV3CombatExecutor {
             if(command.isPresent()) { FrontierV3OperationConfirmation.submitRequired(level,runtime,prior.ticket(),command.orElseThrow().consequence()); return; }
             if(prior.cancelled()) { confirmMiss(level,runtime,strike,prior.ticket()); return; }
             if(actor instanceof Mob fighter && attempt(fighter,strike)) {
+                if(runtime.executionView().orElseThrow().instant().ticks()<strike.impactAt(state.bootstrap().ruleset().melee()))return;
                 boolean hit=fighter.getPersistentData().getCompound(ATTEMPT).getBoolean("hit");
                 FrontierV3OperationConfirmation.submitRequired(level,runtime,prior.ticket(),new CombatEvent.Completed(strike.owner(),strike.attemptOrdinal(),hit?MeleeOutcome.HIT:MeleeOutcome.MISS,
                         hit&&strike.wear()>0?strike.before().wear(strike.wear()):strike.before()));return;
@@ -327,7 +350,18 @@ public final class FrontierV3CombatExecutor {
                     return FrontierV3NativeEffect.Outcome.APPLIED;
                 }),()->attempt(fighter,strike));
         FrontierV3CombatTrace.strike(level,fighter,target,strike,"OPERATION",result.status().name());
+        if(result.status()==FrontierV3MinecraftOperation.Status.WAITING_DURABILITY) {
+            ledger.find(declaration).ifPresent(operation->ledger.notifyWhenDurable(operation.ticket(),
+                    ()->runtime.enqueueResponsive(strike,()->{
+                        execute(level,runtime,strike);
+                        return !strike.equals(runtime.decodedState().orElseThrow().combat().pending().get(strike.owner()));
+                    })));
+        }
         if(result.pending())return;
+        // A native outcome can precede a lagging logical deadline. Its positive operation
+        // receipt remains authoritative and prevents another attempt while confirmation waits.
+        if(result.complete() && runtime.executionView().orElseThrow().instant().ticks()<strike.impactAt(
+                runtime.decodedState().orElseThrow().bootstrap().ruleset().melee()))return;
         trace(strike,"RESULT",result.status());
         if(result.complete()) {
             boolean hit=fighter.getPersistentData().getCompound(ATTEMPT).getBoolean("hit");
@@ -389,9 +423,9 @@ public final class FrontierV3CombatExecutor {
     static FrontierV3NativeEffect.Admission prepareImpact(ServerLevel level,Mob fighter,LivingEntity target,
             MeleeStrike strike,MeleeRules rules,long canonicalTick){
         fighter.getLookControl().setLookAt(target,30,30);
-        // Canonical admission and journal latency must not spend the visible
-        // warning or its finite active window. A retained cue is never restarted.
-        if(canonicalTick<strike.impactAt(rules))return FrontierV3NativeEffect.Admission.waiting("MELEE_CANONICAL_ADMISSION");
+        // Canonical intent and native operation are durable before this callback.
+        // One native warning owns preparation; logical clock catch-up is not a second windup.
+        // A retained cue is never restarted.
         long started=FrontierV3CombatPresentation.start(level,fighter,strike,rules,target);
         FrontierV3CombatPresentation.track(level,fighter,strike,rules,target);
         // Journal admission cannot consume the visible contact window.

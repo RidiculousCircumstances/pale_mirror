@@ -35,6 +35,7 @@ final class FrontierV3CanonicalResumption {
                 || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return;
         try (var turn = FrontierV3HostTiming.beginReadyTurn(runtime.executionMetrics())) {
             runtime.runPersistenceTurn(() -> ImmutablePlanningScope.within(() -> {
+                runtime.runResponsiveWork(FrontierV3PhysicalWorld.require(server).getGameTime());
                 FrontierV3PedestrianPlanning.resume(runtime);
                 if (ordinaryTime.getAsBoolean() && FrontierV3PedestrianPlanning.recovered(runtime)) {
                     runtime.resumeOrdinaryAndPhysical(physicalContinuation);

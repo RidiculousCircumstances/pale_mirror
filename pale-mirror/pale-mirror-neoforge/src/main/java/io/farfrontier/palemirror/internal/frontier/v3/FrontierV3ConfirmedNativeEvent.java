@@ -22,7 +22,15 @@ final class FrontierV3ConfirmedNativeEvent {
     }
     static UUID capture(ServerLevel level, SubjectId owner, FrontierPayload fact) {
         if(!level.getServer().isSameThread())throw new IllegalStateException("native fact outside its server thread");
-        var ledger=FrontierV3OperationLedger.get(level);var operation=record(ledger,owner,fact);ledger.persistAsync(level);
+        var ledger=FrontierV3OperationLedger.get(level);var operation=record(ledger,owner,fact);
+        var runtime=FrontierV3ServerLifecycle.runtimeFor(level.getServer());
+        ledger.persistAsync(level).whenComplete((ignored,failure)->{
+            if(runtime!=null)runtime.enqueueResponsive(operation.ticket(),()->{
+                var retained=ledger.find(operation.ticket());
+                if(retained.isEmpty() || retained.orElseThrow().ownerClosed())return true;
+                return FrontierV3OperationConfirmation.submitRequired(level,runtime,operation.ticket(),fact);
+            });
+        });
         io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_NATIVE_FACT_CAPTURED ticket={} owner={} type={} nativeTick={}",
                 operation.ticket(),owner.value(),fact.type(),level.getGameTime());
         return operation.ticket();
