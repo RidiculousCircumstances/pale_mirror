@@ -62,44 +62,58 @@ public final class RoutePatrolProcess {
                 new RoutePatrolStarted(patrol, selected.executions().orElseThrow())),
                 schedule(progress(patrol, Math.addExact(now, interval))));
     }
-    /** A pair is one disposable selection turn. No whole roster-pair loop
-     * runs in admission or publication. Its inner ingress solver remains an
-     * explicitly measured CPU-slicing obligation. */
+    /** Graph discovery, each ingress search and formation simulation retain
+     * their own bounded CPU cursor. Publication does none of those searches. */
     static final class StartPreparation {
         private final FrontierWorldState state;
         private final StrategicTask task;
         private final Settlement settlement;
         private final List<ResidentProfile> candidates;
         private final TraversalTopology inspection;
+        private final PatrolAssemblyPreparation assemblySearch;
+        private PatrolAssemblyPreparation.Pair pair;
+        private final java.util.Map<SubjectId, BodyPosition> readOrigins = new java.util.HashMap<>();
         private int leaderIndex, scoutIndex;
         private Optional<StartDecision> completed = Optional.empty();
         StartPreparation(FrontierWorldState state, ScheduledAction action) {
             this.state = state; task = task(state, action.subject(), StrategicTaskStatus.PENDING);
             settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), task.ownerId());
             if (state.routeTopology().routePassable(state.bootstrap(), settlement.id())) {
-                candidates = List.of(); inspection = null;
+                candidates = List.of(); inspection = null; assemblySearch = null;
             } else {
                 candidates = FrontierWorldStateSupport.availableRouteResidents(state, settlement.id(), HumanCapability.SECURITY).stream()
                         .filter(resident -> ActorExecutionComposition.LIFECYCLE
                                 .mayAdmitVacant(state, resident.id())).toList();
                 inspection = candidates.size() < 2 ? null : RoutePatrol.inspectionTopology(state, task, settlement);
+                assemblySearch = inspection == null ? null : new PatrolAssemblyPreparation(state, task.id(), settlement, inspection);
             }
         }
         Optional<StartDecision> advance() {
             if (completed.isPresent()) return completed;
-            if (candidates.size() < 2 || leaderIndex >= candidates.size()) return finish(Optional.empty());
-            var leader = candidates.get(leaderIndex); var scout = candidates.get(scoutIndex);
-            if (++scoutIndex == candidates.size()) { scoutIndex = 0; leaderIndex++; }
-            if (leader.id().equals(scout.id())) return Optional.empty();
-            var unit = RouteUnitManifest.patrol(task.id(), leader.id(), List.of(scout.id()));
-            if (!PatrolAssemblyCorridor.canCompile(state, settlement, unit, inspection)) return Optional.empty();
-            var patrol = RoutePatrol.planned(state, task, settlement, unit);
-            return patrol.assemblyCanReachFormation() ? finish(Optional.of(patrol)) : Optional.empty();
+            if (pair == null) {
+                if (candidates.size() < 2 || leaderIndex >= candidates.size()) return finish(Optional.empty());
+                var leader = candidates.get(leaderIndex); var scout = candidates.get(scoutIndex);
+                if (++scoutIndex == candidates.size()) { scoutIndex = 0; leaderIndex++; }
+                if (leader.id().equals(scout.id())) return Optional.empty();
+                readOrigins.put(leader.id(), state.actorLocations().get(leader.id()).body());
+                readOrigins.put(scout.id(), state.actorLocations().get(scout.id()).body());
+                pair = assemblySearch.pair(RouteUnitManifest.patrol(task.id(), leader.id(), List.of(scout.id())));
+            }
+            var result = pair.advance(512);
+            if (result.isEmpty()) return Optional.empty();
+            pair = null;
+            var selected = result.orElseThrow().selected();
+            if (selected.isEmpty() || !inspection.edgeAfterCursor(0).traversableBy(TraversalCapability.PEDESTRIAN)) return Optional.empty();
+            // Capacity already proved every ingress edge with an open first
+            // inspection edge. That one retained availability is the only
+            // difference in the selected assembly; never simulate it again.
+            return finish(Optional.of(RoutePatrol.selected(state, task, settlement, selected.orElseThrow())));
         }
         private Optional<StartDecision> finish(Optional<RoutePatrol> patrol) {
             completed = Optional.of(new StartDecision(task, patrol, patrol.map(value -> RoutePatrolExecutionAuthority.admission(state, value))));
             return completed;
         }
+        java.util.Map<SubjectId, BodyPosition> origins() { return java.util.Map.copyOf(readOrigins); }
     }
 
     record ProgressPlan(List<ProposedEvent> events, boolean waitingForRoute) {

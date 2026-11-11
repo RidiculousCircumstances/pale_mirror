@@ -39,6 +39,12 @@ class PatrolAssemblyTest {
         PatrolAssembly blockedAssembly = new PatrolAssembly(Map.of(
                 LEADER, new PatrolAssembly.Member(blocked, 0), SCOUT, new PatrolAssembly.Member(corridor("scout-blocked", 2, 3), 0)));
         assertThrows(IllegalArgumentException.class, () -> blockedAssembly.advanceOne(LEADER));
+        var rail = TraversalTopology.corridor(shared.id(), shared.revision(), shared.provenance(), TraversalKind.RAIL,
+                Set.of(TraversalCapability.RAIL_VEHICLE), shared.linearCorridorSurfaces());
+        assertThrows(IllegalArgumentException.class, () -> new PatrolAssembly.Member(rail, 0),
+                "a changed graph cannot borrow an earlier pedestrian declaration's validation");
+        assertThrows(IllegalArgumentException.class, () -> new PatrolAssembly.Member(shared, shared.linearCorridorSurfaces().size()),
+                "an unchanged graph still requires a current valid cursor");
     }
 
     @Test

@@ -46,9 +46,13 @@ class RoutePatrolProcessTest {
                 .map(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Created.class::cast).findFirst().orElseThrow();
         assertEquals(now.ticks() + state.bootstrap().ruleset().cadence().routePatrolStepInterval(), first.action().dueAt().ticks());
         var actor = started.patrol().guardId();
+        var unused = FrontierWorldStateSupport.availableRouteResidents(state, task.ownerId(), HumanCapability.SECURITY).stream()
+                .filter(resident -> !started.patrol().memberIds().contains(resident.id())).findFirst().orElseThrow().id();
+        var sameTown = foreign.withActorBody(unused, foreign.actorLocations().get(unused).body().offset(1, 0, 0));
+        assertTrue(prepared.revalidate(sameTown, now).isPresent(), "an untried local candidate's motion cannot starve a completed selection");
         var changed = foreign.withActorBody(actor, foreign.actorLocations().get(actor).body().offset(1, 0, 0));
         assertTrue(prepared.revalidate(changed, now).isEmpty(), "selected ingress cannot use a stale crew origin");
-        var codec = new FrontierWorldStateCodec(); var restored = codec.decode(codec.encode(foreign));
+        var codec = new FrontierWorldStateCodec(); var restored = codec.decode(codec.encode(sameTown));
         var recovered = FrontierWorldRuntimeDefinition.configuration(restored.bootstrap()).scheduledPlanner()
                 .advice(restored, action, now).orElseThrow().prepare();
         var accepted = recovered.revalidate(restored, now).orElseThrow().prepare().get();
@@ -56,6 +60,7 @@ class RoutePatrolProcessTest {
         assertEquals(StrategicTaskStatus.ACTIVE, admitted.strategicPlans().tasks().get(task.id()).status());
         assertEquals(started.patrol(), admitted.strategicPlans().routePatrols().get(task.id()));
         assertEquals(foreign.actorLocations().get(peer), admitted.actorLocations().get(peer));
+        assertEquals(sameTown.actorLocations().get(unused), admitted.actorLocations().get(unused));
         assertTrue(recovered.revalidate(admitted, now).isEmpty(), "the same admission cannot acquire its crew twice");
     }
 
@@ -65,6 +70,9 @@ class RoutePatrolProcessTest {
         var state = basis.state(); var action = basis.action();
         var planner = FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
         var prepared = planner.advice(state, action, action.dueAt()).orElseThrow().prepare();
+        var local = state.bootstrap().settlements().getFirst().residents().getFirst().id();
+        var localMotion = state.withActorBody(local, state.actorLocations().get(local).body().offset(1, 0, 0));
+        assertTrue(prepared.revalidate(localMotion, action.dueAt()).isPresent(), "a passable-road refusal reads no crew origins");
         var loss = DeclaredRouteFixtures.networkSurface(state.bootstrap(), state.routeTopology(), basis.task().ownerId());
         var changed = state.recordPhysicalDelta(new PhysicalDelta(loss, PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS,
                 Optional.of(new PhysicalDeltaSemanticTarget(PhysicalDeltaSemanticTargetKind.ROUTE_NETWORK, FrontierRouteNetwork.OWNER)),

@@ -11,6 +11,9 @@ public final class ImmutableResultView<K, V> {
     public V get(List<Object> inputs, K query, Supplier<V> compute) {
         return results.get(new Key<>(inputs, query), compute);
     }
+    /** In-progress owner work can reuse a completed immutable image without
+     * turning the lookup itself into a synchronous calculation. */
+    public Optional<V> find(List<Object> inputs, K query) { return results.find(new Key<>(inputs, query)); }
     private record Key<K>(List<Object> inputs, K query) {
         private Key { inputs = List.copyOf(inputs); Objects.requireNonNull(query); }
         @Override public boolean equals(Object other) {

@@ -8,6 +8,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class PatrolAssemblyCorridorTest {
     @Test
@@ -30,6 +31,23 @@ class PatrolAssemblyCorridorTest {
         assertTrue(leader.topology().edges().stream().allMatch(edge -> edge.grade() <= 1 && edge.clearance() >= 2),
                 "the compiler retains only declared pedestrian edges; it does not infer a bypass through terrain");
         assertTrue(completes(assembly));
+        var search = new PatrolAssemblyPreparation(state, unit.ownerId(), settlement, route);
+        var foreign = RouteUnitManifest.patrol(new SubjectId("task:foreign-patrol"), unit.leaderId(), List.of(scoutId));
+        assertThrows(IllegalArgumentException.class, () -> search.pair(foreign),
+                "another task cannot borrow this preparation's declared unit scope");
+        var fragmented = search.pair(unit);
+        var ingress = SettlementResidentIngressPlan.compile(state.bootstrap().bounds(), state.bootstrap().terrain(), settlement,
+                SettlementBeds.declaredCapacity(settlement)).topology();
+        long bound = 64L * (ingress.nodes().size() + ingress.edges().size() + route.nodes().size() + 1);
+        java.util.Optional<PatrolAssemblyPreparation.Outcome> result = java.util.Optional.empty();
+        for (long turn = 0; turn < bound && result.isEmpty(); turn++) result = fragmented.advance(1);
+        assertTrue(result.isPresent(), "every unfinished search has a finite graph/cursor continuation");
+        assertEquals(assembly, result.orElseThrow().selected().orElseThrow().assembly(),
+                "yielding at every work unit cannot change the selected ingress or invent a negative answer");
+        var next = PatrolAssemblyCorridor.compile(state, foreign.ownerId(), settlement, foreign, route);
+        assertEquals(assembly.bodies(), next.bodies());
+        assertTrue(next.members().values().stream().allMatch(member -> member.topology().provenance().equals(foreign.ownerId())),
+                "a shared completed street graph grants no previous task's unit or corridor provenance");
     }
 
     @Test

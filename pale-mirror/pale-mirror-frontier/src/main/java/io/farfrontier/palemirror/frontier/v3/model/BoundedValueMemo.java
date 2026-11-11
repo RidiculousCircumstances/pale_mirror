@@ -43,4 +43,10 @@ public final class BoundedValueMemo<K, V> {
             return result;
         }
     }
+    /** A completed pure result only; a miss starts no work and installs no value. */
+    public Optional<V> find(K input) {
+        Objects.requireNonNull(input);
+        if (insertionOrder != null) return Optional.ofNullable(values.get(input));
+        synchronized (values) { return Optional.ofNullable(values.get(input)); }
+    }
 }

@@ -49,7 +49,20 @@ public record RoutePatrol(SubjectId taskId, SubjectId settlementId, RouteUnitMan
         }
         SubjectId taskId = task.id();
         TraversalTopology inspection = inspectionTopology(state, task, settlement);
-        PatrolAssembly assembly = PatrolAssemblyCorridor.compile(state, taskId, settlement, unit, inspection);
+        var work = new PatrolAssemblyPreparation(state, taskId, settlement, inspection).pair(unit);
+        Optional<PatrolAssemblyPreparation.Outcome> result;
+        do { result = work.advance(512); } while (result.isEmpty());
+        return selected(state, task, settlement, result.orElseThrow().selected().orElseThrow(() ->
+                new IllegalArgumentException("patrol assembly pair has no non-overlapping retained ingress")));
+    }
+    /** Only the producer's complete assembly selection crosses into admission. */
+    public static RoutePatrol selected(FrontierWorldState state, StrategicTask task, Settlement settlement,
+            PatrolAssemblyPreparation.Selection selected) {
+        selected.require(task, settlement);
+        var inspection = selected.inspection(); var unit = selected.unit(); var assembly = selected.assembly();
+        if (!inspection.equals(inspectionTopology(state, task, settlement)))
+            throw new IllegalArgumentException("patrol selection has a stale declared inspection route");
+        var taskId = task.id();
         TraversalTopology leaderRoute = inspection.linearSegment(new TraversalTopologyId("topology:patrol-travel:" + taskId.value() + ":leader"),
                 1, inspection.linearCorridorSurfaces().size() - 1);
         SubjectId scout = unit.memberIds().stream().filter(member -> !member.equals(unit.leaderId())).findFirst()
@@ -134,15 +147,7 @@ public record RoutePatrol(SubjectId taskId, SubjectId settlementId, RouteUnitMan
      * It is evaluated over immutable topology, never a loaded Minecraft world.
      */
     public boolean assemblyCanReachFormation() {
-        PatrolAssembly current = assembly;
-        int maximumTransitions = current.members().values().stream().mapToInt(member -> member.corridor().size() - 1).sum();
-        for (int transition = 0; transition <= maximumTransitions; transition++) {
-            if (current.complete()) return true;
-            List<SubjectId> safe = current.safeAdvances();
-            if (safe.isEmpty()) return false;
-            current = current.advanceOne(safe.getFirst());
-        }
-        throw new IllegalStateException("bounded patrol ingress exceeded its retained transition count");
+        return PatrolAssemblyPreparation.canReachFormation(assembly);
     }
     public RoutePatrol advance(SubjectId actorId) {
         SubjectId actor = Objects.requireNonNull(actorId, "patrol advancing actor");

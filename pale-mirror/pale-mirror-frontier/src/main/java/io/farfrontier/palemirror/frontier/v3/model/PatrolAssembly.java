@@ -101,14 +101,15 @@ public record PatrolAssembly(Map<SubjectId, Member> members) {
 
     /** One resident's immutable ingress topology and cursor. */
     public record Member(TraversalTopology topology, int cursor, StationApproachState spatial) {
+        private static final ImmutableKeyedInputView<TraversalTopologyId, Boolean> TOPOLOGIES = new ImmutableKeyedInputView<>(16);
         public Member(TraversalTopology topology, int cursor) { this(topology, cursor, StationApproachState.initial()); }
         public Member {
             topology = Objects.requireNonNull(topology, "patrol assembly topology");
-            if (topology.edges().stream().anyMatch(edge -> edge.kind() != TraversalKind.PEDESTRIAN
-                    || !edge.capabilities().contains(TraversalCapability.PEDESTRIAN)) || topology.linearCorridorSurfaces().size() < 2
-                    || topology.linearCorridorSurfaces().size() > TraversalTopology.MAX_NODES) {
-                throw new IllegalArgumentException("patrol assembly requires bounded pedestrian topology");
-            }
+            var declared = topology;
+            // Cursor advances do not change graph structure. Revalidate every
+            // changed declaration, including another graph with the same ID.
+            if (ImmutableInvariantCheck.fullAudit()) requireTopology(topology);
+            else TOPOLOGIES.get(Member.class, topology.id(), List.of(topology.nodes(), topology.edges()), () -> requireTopology(declared));
             if (cursor < 0 || cursor >= topology.linearCorridorSurfaces().size()) {
                 throw new IllegalArgumentException("patrol assembly cursor is outside topology");
             }
@@ -117,6 +118,13 @@ public record PatrolAssembly(Map<SubjectId, Member> members) {
             var target = surfaces.get(Math.min(cursor + 1, surfaces.size() - 1));
             if (spatial.approach().isPresent() && !spatial.approach().orElseThrow().target().equals(target))
                 throw new IllegalArgumentException("patrol assembly rejoin changes its retained checkpoint");
+        }
+        private static boolean requireTopology(TraversalTopology topology) {
+            if (topology.edges().stream().anyMatch(edge -> edge.kind() != TraversalKind.PEDESTRIAN
+                    || !edge.capabilities().contains(TraversalCapability.PEDESTRIAN)) || topology.linearCorridorSurfaces().size() < 2
+                    || topology.linearCorridorSurfaces().size() > TraversalTopology.MAX_NODES)
+                throw new IllegalArgumentException("patrol assembly requires bounded pedestrian topology");
+            return true;
         }
         public List<SurfaceAnchor> corridor() { return topology.linearCorridorSurfaces(); }
         public long routeRevision() { return spatial.revision(); }

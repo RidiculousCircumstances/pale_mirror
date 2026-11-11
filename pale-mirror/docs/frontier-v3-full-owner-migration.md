@@ -138,13 +138,18 @@ the exact reported road loss within a current member's physical interaction
 envelope, so the patrol can confirm a nearby hole before entering its unsafe
 approach but cannot award itself inspection of a distant reported loss.
 Patrol admission prepares positive and negative choices on the declared home
-owner, yielding between resident-pair trials. Current publication compares the
-local roster, assignment/release eligibility, execution generations, task,
-authority and declared route facts, without rerunning ingress search. It dates
-the new first movement from publication, while progress keeps its retained
-deadline. Inner single-pair BFS and formation simulation still need their own
-CPU-slicing/profile acceptance; the conditional-producer count does not claim
-that performance obligation complete.
+owner. Street indexing, each BFS and predecessor reconstruction, and actual
+immutable formation simulation retain bounded cursors within each pair trial.
+Only completed immutable street graphs are shared through an exact-input,
+16-entry memo; unfinished searches and selections remain private to their owner.
+Current publication compares candidate capability/release eligibility, the body
+positions actually read by tried pairs, selected execution generations, task,
+authority and declared route facts, without rerunning ingress search. Motion of
+an untried local resident does not invalidate a completed pair. It dates the new
+first movement from publication, while progress keeps its retained deadline.
+Atomic immutable corridor/result construction and aggregate preparation costs
+still require profile/load acceptance; the conditional-producer count does not
+claim that performance obligation complete.
 
 Routine continuation uses one shared typed decision path for synchronous domain
 planning and owner preparation. Its current proof compares the exact local
