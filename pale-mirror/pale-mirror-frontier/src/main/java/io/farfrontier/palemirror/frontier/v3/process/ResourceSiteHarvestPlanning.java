@@ -172,7 +172,7 @@ final class ResourceSiteHarvestPlanning {
         ActorLocation worker = state.actorLocations().get(farmer.id());
         if (worker == null) throw new IllegalArgumentException("resource-site harvest worker has no canonical body");
         java.util.Optional<WorkEquipmentSelection.Selection> equipment;
-        try { equipment = WorkEquipmentSelection.select(state, farmer.settlementId(), worker.supportingSurface(), worker.navigationProfile(),
+        try { equipment = WorkEquipmentSelection.select(state, farmer.settlementId(), farmer.id(),
                 FieldEquipment.requirements(site.kind()), WorkEquipmentClaimComposition.reserved(state)); }
         catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable waiting) {
             return java.util.Optional.empty();

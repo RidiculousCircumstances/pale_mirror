@@ -34,8 +34,7 @@ final class ForestryWorkAdmission implements ResidentWorkProvider<ForestryWorkSt
             String output = rules.requireHarvest(tree.declaration().species(), tree.declaration().logs().block(0).kind()).outputItem();
             if (!ForestryStockDemand.requested(state, resident.settlementId(), output, Optional.empty())) continue;
             var requirement = new ToolRequirement(rules.tool().ability(), rules.tool().minimumGrade(), Math.multiplyExact(rules.tool().wear(), tree.remaining()));
-            var tool = WorkEquipmentSelection.select(state, resident.settlementId(), origin,
-                    state.actorLocations().get(resident.id()).navigationProfile(),
+            var tool = WorkEquipmentSelection.select(state, resident.settlementId(), resident.id(),
                     EquipmentRequirements.allOf(Set.of(requirement)), WorkEquipmentClaimComposition.reserved(state));
             if (tool.isEmpty()) continue;
             var selected = tool.orElseThrow(); var knowledge = ResourceStorageNavigation.forEndpoint(state, selected.source()).forActor(state, resident.id());
@@ -110,7 +109,7 @@ final class ForestryWorkAdmission implements ResidentWorkProvider<ForestryWorkSt
         if (!knowledge.interactionStations(lowest(source), BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN).contains(target.station())
                 || !ResourceStorageSelection.receivingCandidates(state, job.home(), job.outputKind(), source.remaining(), target.station(), STORAGE, Optional.empty()).contains(job.storageTarget()))
             throw new IllegalArgumentException("forestry admission lacks actual reachable work/storage capacity");
-        ResourceStorageNavigation.requireAcceptedDestination(state, state.actorLocations().get(resident.id()).supportingSurface(), state.actorLocations().get(resident.id()).navigationProfile(), job.toolSource(), start.toolRoute());
+        ResourceStorageNavigation.requireAcceptedDestination(state, resident.id(), state.actorLocations().get(resident.id()).supportingSurface(), job.toolSource(), start.toolRoute());
         var route = start.sourceRoute().map(PedestrianRouteReceipt::route).orElseGet(() -> List.of(job.toolSource().station()));
         if (!route.getFirst().equals(job.toolSource().station()) || !route.getLast().equals(target.station()))
             throw new IllegalArgumentException("forestry source route endpoints changed");

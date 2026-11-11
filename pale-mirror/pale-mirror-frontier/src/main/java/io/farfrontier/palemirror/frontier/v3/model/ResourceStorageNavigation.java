@@ -3,6 +3,20 @@ package io.farfrontier.palemirror.frontier.v3.model;
 /** Read-only access admission. It acquires no actor, service slot, movement or resource reservation. */
 public final class ResourceStorageNavigation {
     private ResourceStorageNavigation() { }
+    /** An actual worker supplies its nominal identity, including any observed departure component. */
+    public static java.util.Optional<ShipmentEndpoint> selectApproach(FrontierWorldState state,
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId actor, SurfaceAnchor origin, ShipmentEndpoint target) {
+        return ActorStorageApproach.selectForProfile(state, target, origin, forDeparture(state, origin, target).forActor(state, actor));
+    }
+    public static java.util.List<SurfaceAnchor> plannedPath(FrontierWorldState state,
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId actor, SurfaceAnchor origin, ShipmentEndpoint target) {
+        return forDeparture(state, origin, target).forActor(state, actor).plannedBetween(origin, target.station());
+    }
+    public static void requireAcceptedDestination(FrontierWorldState state,
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId actor, SurfaceAnchor origin, ShipmentEndpoint target,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteReceipt> receipt) {
+        requireAcceptedDestination(forDeparture(state, origin, target).forActor(state, actor), origin, target, receipt);
+    }
     /** The stored station is a preferred contact, not a requirement to climb onto another container. */
     public static java.util.Optional<ShipmentEndpoint> selectApproach(FrontierWorldState state, SurfaceAnchor origin,
             io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile, ShipmentEndpoint target) {
@@ -14,11 +28,15 @@ public final class ResourceStorageNavigation {
     }
     public static void requireAcceptedDestination(FrontierWorldState state, SurfaceAnchor origin, io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile, ShipmentEndpoint target,
             java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteReceipt> receipt) {
+        requireAcceptedDestination(forDeparture(state, origin, target).forProfile(profile), origin, target, receipt);
+    }
+    private static void requireAcceptedDestination(KnownPedestrianRouteKnowledge knowledge, SurfaceAnchor origin, ShipmentEndpoint target,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteReceipt> receipt) {
         var route = receipt.map(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteReceipt::route)
                 .orElseGet(() -> java.util.List.of(origin));
         if (!route.getFirst().equals(origin) || !route.getLast().equals(target.station()))
             throw new IllegalArgumentException("storage admission route has foreign endpoints");
-        forDeparture(state, origin, target).forProfile(profile).requireRoute(route);
+        knowledge.requireRoute(route);
     }
     public static KnownPedestrianRouteKnowledge forDeparture(FrontierWorldState state, SurfaceAnchor origin, ShipmentEndpoint target) {
         var passages = new java.util.ArrayList<>(ShipmentEndpointComposition.passages(state, target));

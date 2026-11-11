@@ -63,8 +63,7 @@ public final class GuardWorkProcess {
     }
     private static Optional<WorkEquipmentSelection.Selection> selection(FrontierWorldState state, SubjectId home, SubjectId actor, Set<SubjectId> own, io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod method) {
         var reserved = new HashSet<>(WorkEquipmentClaimComposition.reserved(state)); reserved.removeAll(own);
-        return WorkEquipmentSelection.select(state, home, state.actorLocations().get(actor).supportingSurface(),
-                state.actorLocations().get(actor).navigationProfile(), GuardEquipment.requirements(method), reserved);
+        return WorkEquipmentSelection.select(state, home, actor, GuardEquipment.requirements(method), reserved);
     }
     public static List<ProposedEvent> progress(FrontierWorldState state, ScheduledAction action, long tick) {
         var duty = state.strategicPlans().guards().get(action.subject());
@@ -145,8 +144,7 @@ public final class GuardWorkProcess {
             return completedIssue(state, action, duty, tick, GuardDutyEvent.Change.EQUIPPED);
         }
         if (carried && (duty.phase() != GuardDuty.Phase.RETURNING || !WorkEquipmentStorage.available(state, item, duty.source()))) {
-            var destination = WorkEquipmentStorage.select(state, item, state.actorLocations().get(duty.execution().actorId()).supportingSurface(),
-                    state.actorLocations().get(duty.execution().actorId()).navigationProfile());
+            var destination = WorkEquipmentStorage.select(state, item, duty.execution().actorId());
             if (destination.isEmpty()) return retry(state, action, tick);
             return List.of(new ProposedEvent(duty.id(), new GuardDutyEvent.Changed(duty.id(), duty.revision(), GuardDutyEvent.Change.RETURN_SELECTED,
                     Optional.of(new GuardDutyEvent.Selection(duty.weapon(), destination.orElseThrow())))), GuardContinuation.wake(duty.id(), tick));

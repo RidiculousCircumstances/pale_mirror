@@ -122,7 +122,7 @@ final class ExtractionWorkAdmission implements ResidentWorkProvider<ExtractionWo
                 || !ResourceStorageSelection.receivingCandidates(state, resident.settlementId(), job.outputKind(),
                     cell.definition().coldOutput().getFirst().quantity(), cell.workstation(), STORAGE, Optional.empty()).contains(job.storageTarget()))
             throw new IllegalArgumentException("mining start has a foreign output or unavailable declared storage");
-        ResourceStorageNavigation.requireAcceptedDestination(state, state.actorLocations().get(resident.id()).supportingSurface(), state.actorLocations().get(resident.id()).navigationProfile(),
+        ResourceStorageNavigation.requireAcceptedDestination(state, resident.id(), state.actorLocations().get(resident.id()).supportingSurface(),
                 job.toolSource(), event.toolRoute());
         var route = event.sourceRoute().map(PedestrianRouteReceipt::route).orElseGet(() -> List.of(job.toolSource().station()));
         if (!route.getFirst().equals(job.toolSource().station()) || !route.getLast().equals(cell.workstation()))

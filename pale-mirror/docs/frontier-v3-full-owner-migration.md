@@ -486,3 +486,14 @@ the deadline or body custody changes. HOT motion continues through the native
 executor; COLD departure bookkeeping uses the registered combat capability and
 common movement advice, granting no physical maneuver to an absent body. The
 owner continuation closes that maneuver and releases its exact movement.
+
+Equipment source and return discovery now require the nominal actor identity;
+origin, envelope and witnessed departure come from that actor's declaration.
+This shared path is used by guards, field workers, extraction and forestry.
+The retained storage-route cursor validates its actor/body/custody inputs before
+both positive and negative publication, and its wake addresses include the
+actor. A same-cell contact change cannot inherit an older route wait. Tool-route
+admission uses the same actor lens. Anonymous profile geometry remains available
+for explicitly projected future port-to-port legs; it cannot replace an actual
+worker declaration. This common boundary is connected, while initial guard
+staffing and its higher-priority executable-opportunity proofs remain open.

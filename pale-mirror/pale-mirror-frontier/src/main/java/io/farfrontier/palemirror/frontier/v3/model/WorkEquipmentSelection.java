@@ -16,8 +16,9 @@ public final class WorkEquipmentSelection {
                 .anyMatch(item -> available(state, owner, item, requirements, unavailable));
     }
 
-    public static Optional<Selection> select(FrontierWorldState state, SubjectId owner, SurfaceAnchor origin, UnitNavigationProfile profile,
+    public static Optional<Selection> select(FrontierWorldState state, SubjectId owner, SubjectId actor,
             EquipmentRequirements requirements, Set<SubjectId> unavailable) {
+        var origin=Objects.requireNonNull(state.actorLocations().get(actor),"equipment worker").supportingSurface();
         var triedStores = new HashSet<SubjectId>();
         KnownPedestrianNavigation.RouteUnavailable waiting = null;
         for (var item : ExactItemReadIndex.owned(state.inventory(), owner).stream()
@@ -27,10 +28,10 @@ public final class WorkEquipmentSelection {
             var source = endpoint(state, item);
             if (!triedStores.add(source.containerId())) continue;
             try {
-                var approach = ResourceStorageNavigation.selectApproach(state, origin, profile, source);
+                var approach = ResourceStorageNavigation.selectApproach(state, actor, origin, source);
                 if (approach.isEmpty()) continue;
                 source = approach.orElseThrow();
-                var route = ResourceStorageNavigation.plannedPath(state, origin, profile, source);
+                var route = ResourceStorageNavigation.plannedPath(state, actor, origin, source);
                 return Optional.of(new Selection(item, source, route.size() > 1
                         ? Optional.of(new PedestrianRouteReceipt(route)) : Optional.empty()));
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailableRoute) {
@@ -44,20 +45,22 @@ public final class WorkEquipmentSelection {
 
     public static final class Search {
         private final SubjectId owner;
+        private final SubjectId actor;
         private final SurfaceAnchor origin;
         private final EquipmentRequirements requirements;
         private final List<ResourceStorageRouteSearch.Candidate<ExactItemStack>> candidates;
         private final ResourceStorageRouteSearch<ExactItemStack> routes;
-        private Search(FrontierWorldState state,SubjectId owner,SurfaceAnchor origin,UnitNavigationProfile profile,
+        private Search(FrontierWorldState state,SubjectId owner,SubjectId actor,
                 EquipmentRequirements requirements,Set<SubjectId> unavailable) {
-            this.owner=owner;this.origin=origin;this.requirements=requirements;
-            candidates=candidates(state,owner,origin,requirements,unavailable);
-            routes=new ResourceStorageRouteSearch<>(state,origin,profile,candidates);
+            this.owner=owner;this.actor=actor;
+            this.origin=Objects.requireNonNull(state.actorLocations().get(actor),"equipment worker").supportingSurface();this.requirements=requirements;
+            candidates=candidates(state,owner,this.origin,requirements,unavailable);
+            routes=new ResourceStorageRouteSearch<>(state,actor,candidates);
         }
         public boolean advance(int operations){return routes.advance(operations);}
         public boolean waiting(){return routes.waiting();}
         public Set<SubjectId> wakeKeys() {
-            var keys=new HashSet<SubjectId>();
+            var keys=new HashSet<SubjectId>(List.of(actor,owner));
             candidates.forEach(candidate->{keys.add(candidate.value().id());keys.add(candidate.endpoint().containerId());});
             return Set.copyOf(keys);
         }
@@ -72,9 +75,9 @@ public final class WorkEquipmentSelection {
         }
         public boolean current(FrontierWorldState state,Set<SubjectId> unavailable){return proof().test(state,unavailable);}
     }
-    public static Search search(FrontierWorldState state,SubjectId owner,SurfaceAnchor origin,UnitNavigationProfile profile,
+    public static Search search(FrontierWorldState state,SubjectId owner,SubjectId actor,
             EquipmentRequirements requirements,Set<SubjectId> unavailable) {
-        return new Search(state,owner,origin,profile,requirements,Set.copyOf(unavailable));
+        return new Search(state,owner,actor,requirements,Set.copyOf(unavailable));
     }
     private static List<ResourceStorageRouteSearch.Candidate<ExactItemStack>> candidates(FrontierWorldState state,SubjectId owner,
             SurfaceAnchor origin,EquipmentRequirements requirements,Set<SubjectId> unavailable) {

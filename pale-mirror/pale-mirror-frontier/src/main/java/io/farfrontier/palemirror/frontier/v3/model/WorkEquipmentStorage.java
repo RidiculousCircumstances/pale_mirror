@@ -21,15 +21,17 @@ public final class WorkEquipmentStorage {
                     item.itemKind(), Set.of(ResourceStorageRole.WAREHOUSE))
                 && ContainerStorageAdmission.first(state, endpoint.containerId(), Optional.empty(), slot -> false).isPresent();
     }
-    public static Optional<ShipmentEndpoint> select(FrontierWorldState state, ExactItemStack item, SurfaceAnchor origin, UnitNavigationProfile profile) {
+    public static Optional<ShipmentEndpoint> select(FrontierWorldState state, ExactItemStack item,
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
+        var origin=Objects.requireNonNull(state.actorLocations().get(actor),"equipment return worker").supportingSurface();
         KnownPedestrianNavigation.RouteUnavailable waiting = null;
         for (var endpoint : ResourceStorageSelection.candidates(state, item.economicOwnerId(), item.itemKind(), origin,
                 Set.of(ResourceStorageRole.WAREHOUSE))) {
             if (!available(state, item, endpoint)) continue;
             try {
-                var selected = ResourceStorageNavigation.selectApproach(state, origin, profile, endpoint);
+                var selected = ResourceStorageNavigation.selectApproach(state, actor, origin, endpoint);
                 if (selected.isEmpty()) continue;
-                ResourceStorageNavigation.plannedPath(state, origin, profile, selected.orElseThrow());
+                ResourceStorageNavigation.plannedPath(state, actor, origin, selected.orElseThrow());
                 return selected;
             }
             catch (KnownPedestrianNavigation.RouteUnavailable pending) {
@@ -43,17 +45,19 @@ public final class WorkEquipmentStorage {
      * on its addressed route rather than issuing speculative work at every port. */
     public static final class Search {
         private final ExactItemStack item;
+        private final io.farfrontier.palemirror.frontier.v3.api.SubjectId actor;
         private final SurfaceAnchor origin;
         private final List<ResourceStorageRouteSearch.Candidate<ShipmentEndpoint>> candidates;
         private final ResourceStorageRouteSearch<ShipmentEndpoint> routes;
-        private Search(FrontierWorldState state,ExactItemStack item,SurfaceAnchor origin,UnitNavigationProfile profile) {
-            this.item=item;this.origin=origin;candidates=candidates(state,item,origin);
-            routes=new ResourceStorageRouteSearch<>(state,origin,profile,candidates);
+        private Search(FrontierWorldState state,ExactItemStack item,io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
+            this.item=item;this.actor=actor;
+            this.origin=Objects.requireNonNull(state.actorLocations().get(actor),"equipment return worker").supportingSurface();candidates=candidates(state,item,this.origin);
+            routes=new ResourceStorageRouteSearch<>(state,actor,candidates);
         }
         public boolean advance(int operations){return routes.advance(operations);}
         public boolean waiting(){return routes.waiting();}
         public Set<io.farfrontier.palemirror.frontier.v3.api.SubjectId> wakeKeys() {
-            var keys=new HashSet<io.farfrontier.palemirror.frontier.v3.api.SubjectId>();keys.add(item.id());
+            var keys=new HashSet<>(List.of(actor,item.economicOwnerId(),item.id()));
             candidates.forEach(candidate->keys.add(candidate.endpoint().containerId()));return Set.copyOf(keys);
         }
         public Optional<ShipmentEndpoint> selection(){return routes.found().map(ResourceStorageRouteSearch.Found::endpoint);}
@@ -65,8 +69,8 @@ public final class WorkEquipmentStorage {
         }
         public boolean current(FrontierWorldState state){return proof().test(state);}
     }
-    public static Search search(FrontierWorldState state,ExactItemStack item,SurfaceAnchor origin,UnitNavigationProfile profile) {
-        return new Search(state,item,origin,profile);
+    public static Search search(FrontierWorldState state,ExactItemStack item,io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
+        return new Search(state,item,actor);
     }
     private static List<ResourceStorageRouteSearch.Candidate<ShipmentEndpoint>> candidates(FrontierWorldState state,ExactItemStack item,SurfaceAnchor origin) {
         return ResourceStorageSelection.candidates(state,item.economicOwnerId(),item.itemKind(),origin,Set.of(ResourceStorageRole.WAREHOUSE)).stream()

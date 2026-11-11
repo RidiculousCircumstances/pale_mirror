@@ -13,6 +13,32 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class GuardEquipmentSelectionAdviceTest {
+    @Test void equipmentSourceCanBeSelectedFromTheObservedSideOfAFenceWithoutCentredArrival() {
+        var f=fixture(false,true);var id=f.duty().execution().actorId();var state=f.state();
+        var location=state.actorLocations().get(id);var origin=location.supportingSurface();
+        var observations=new HashMap<BlockPosition,io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation>();
+        for(int dx=-1;dx<=2;dx++)for(int dz=-1;dz<=1;dz++)for(int dy=0;dy<=3;dy++)
+            observations.put(origin.support().offset(dx,dy,dz),io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.known(dy==0
+                    ?io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID:io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.AIR));
+        var fence=new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell(
+                new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape(List.of(
+                        new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape.Box(.375,0,0,.625,1.5,1))),true);
+        observations.put(origin.support().offset(0,1,0),io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.known(fence));
+        var point=new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(origin,origin.x()+.925000011921,origin.y()+1,origin.z()+.5);
+        var pose=new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(id,1),point);
+        state=state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(
+                state.navigationGeometry().observe(state.navigationGeometry().revision(),observations)).actorLocations(
+                ImmutableLookupMap.withEntry(state.actorLocations(),id,location.withPhysicalObservation(location.body(),location.condition(),Optional.of(pose)))));
+        var generic=ResourceStorageNavigation.forDeparture(state,origin,f.replacement()).forProfile(location.navigationProfile());
+        assertTrue(generic.geometry().blocked(origin));
+        var knowledge=generic.forActor(state,id);
+        assertFalse(knowledge.geometry().blocked(origin));assertFalse(knowledge.clearStation(origin));
+        var selected=WorkEquipmentSelection.select(state,f.duty().home(),id,GuardEquipment.requirements(f.duty().method()),Set.of()).orElseThrow();
+        assertEquals(f.duty().weapon(),selected.item().id());
+        var route=selected.route().orElseThrow().route();assertEquals(origin,route.getFirst());
+        assertTrue(route.size()>1);knowledge.requireRoute(route);
+    }
     private static final class Base { static final FrontierWorldState STATE=GuardDutyTest.armed(); }
     record Fixture(FrontierWorldState state,GuardDuty duty,ScheduledAction action,ShipmentEndpoint replacement) { }
     static Fixture fixture(boolean returning,boolean distant) {
@@ -138,7 +164,7 @@ class GuardEquipmentSelectionAdviceTest {
     @Test void revokingTheCpuGrantAdvancesOneCandidateAndRetainsTheNextWithoutReplayingThePrefix() throws Exception {
         var f=fixture(false,true);var origin=f.state().actorLocations().get(f.duty().execution().actorId()).supportingSurface();
         var queryCounts=new java.util.concurrent.atomic.AtomicInteger();
-        var search=new ResourceStorageRouteSearch<>(f.state(),origin,UnitNavigationProfile.VILLAGER,List.of(
+        var search=new ResourceStorageRouteSearch<>(f.state(),f.duty().execution().actorId(),List.of(
                 new ResourceStorageRouteSearch.Candidate<>("first",f.replacement()),
                 new ResourceStorageRouteSearch.Candidate<>("second",f.duty().source())));
         try(var noPath=PedestrianRoutePlanning.bind((geometry,from,to)->{
@@ -170,11 +196,19 @@ class GuardEquipmentSelectionAdviceTest {
     }
     @Test void aWaitingProofDoesNotChangeWhenItsCursorContinuesOnAnotherWorker() throws Exception {
         var f=fixture(false,true);var actor=f.state().actorLocations().get(f.duty().execution().actorId());var origin=actor.supportingSurface();
-        var search=WorkEquipmentSelection.search(f.state(),f.duty().home(),origin,actor.navigationProfile(),GuardEquipment.requirements(f.duty().method()),Set.of());
+        var search=WorkEquipmentSelection.search(f.state(),f.duty().home(),f.duty().execution().actorId(),GuardEquipment.requirements(f.duty().method()),Set.of());
         java.util.function.BiPredicate<FrontierWorldState,Set<SubjectId>> waitingProof;
         try(var pending=PedestrianRoutePlanning.bind((geometry,from,to)->new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,List.of(),0,0,"test:immutable-wait"))) {
             assertTrue(search.advance(8));assertTrue(search.waiting());waitingProof=search.proof();assertTrue(waitingProof.test(f.state(),Set.of()));
         }
+        var id=f.duty().execution().actorId();var location=f.state().actorLocations().get(id);
+        var contact=new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(origin,origin.x()+.925,origin.y()+1,origin.z()+.5);
+        var changedPose=location.withPhysicalObservation(location.body(),location.condition(),Optional.of(
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(
+                        new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(id,1),contact)));
+        var sameCell=f.state().withChanges(FrontierWorldStateUpdate.begin().actorLocations(
+                ImmutableLookupMap.withEntry(f.state().actorLocations(),id,changedPose)));
+        assertFalse(waitingProof.test(sameCell,Set.of()),"a route wait cannot inherit another sub-cell departure in the same body cell");
         assertTrue(search.advance(8));assertFalse(search.waiting());var selected=search.selection().orElseThrow();
         var path=selected.route().orElseThrow().route();
         var away=java.util.stream.Stream.of(origin.offset(8,0,0),origin.offset(-8,0,0),origin.offset(0,0,8),origin.offset(0,0,-8))

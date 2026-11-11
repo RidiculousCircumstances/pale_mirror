@@ -29,10 +29,8 @@ final class GuardEquipmentSelectionAdvice {
             boolean advance() {
                 if(captured==null) {
                     captured=Control.capture(snapshot,duty);
-                    var actor=snapshot.actorLocations().get(duty.execution().actorId());
-                    if(branch==Branch.SOURCE)source=WorkEquipmentSelection.search(snapshot,duty.home(),actor.supportingSurface(),
-                            actor.navigationProfile(),GuardEquipment.requirements(duty.method()),unavailable(snapshot,duty));
-                    else destination=WorkEquipmentStorage.search(snapshot,snapshot.inventory().items().get(duty.weapon()),actor.supportingSurface(),actor.navigationProfile());
+                    if(branch==Branch.SOURCE)source=WorkEquipmentSelection.search(snapshot,duty.home(),duty.execution().actorId(),GuardEquipment.requirements(duty.method()),unavailable(snapshot,duty));
+                    else destination=WorkEquipmentStorage.search(snapshot,snapshot.inventory().items().get(duty.weapon()),duty.execution().actorId());
                 }
                 return source!=null?source.advance(8):destination.advance(8);
             }
