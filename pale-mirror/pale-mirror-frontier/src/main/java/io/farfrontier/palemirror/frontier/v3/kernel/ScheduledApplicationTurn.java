@@ -11,8 +11,8 @@ public interface ScheduledApplicationTurn extends AutoCloseable {
     record Admission(ScheduledAction action) implements Candidate {
         public Admission { Objects.requireNonNull(action); }
     }
-    record Prepared(ScheduledAction action,ScheduledExecutionOwner owner,ScheduledAdviceService service) implements Candidate {
-        public Prepared { Objects.requireNonNull(action);Objects.requireNonNull(owner);Objects.requireNonNull(service); }
+    record Prepared(ScheduledAction action,ScheduledExecutionOwner owner,ScheduledAdviceService service,ScheduledExecutionUrgency urgency) implements Candidate {
+        public Prepared { Objects.requireNonNull(action);Objects.requireNonNull(owner);Objects.requireNonNull(service);Objects.requireNonNull(urgency); }
     }
     Candidate selected();
     @Override void close();

@@ -53,7 +53,8 @@ class GuardProgressAdviceTest {
         var planner=FrontierWorldRuntimeDefinition.configuration(f.state().bootstrap()).scheduledPlanner();
         var value=planner.advice(f.state(),f.action(),new SimInstant(21003)).orElseThrow();
         assertEquals(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,f.duty().home()),value.executionOwner());
-        assertEquals(ScheduledAdviceService.RESPONSIVE,value.executionService());return value;
+        assertEquals(ScheduledAdviceService.RESPONSIVE,value.executionService());
+        assertEquals(ScheduledExecutionUrgency.COMBAT,value.executionUrgency());return value;
     }
     private static GuardMissionSelected selected(List<ProposedEvent> events) {
         return events.stream().map(ProposedEvent::payload).filter(GuardMissionSelected.class::isInstance).map(GuardMissionSelected.class::cast).findFirst().orElseThrow();
@@ -372,6 +373,8 @@ class GuardProgressAdviceTest {
         var planner=FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
         var action=GuardContinuation.progress(duty.id(),21000);
         var work=planner.advice(state,action,new SimInstant(21000)).orElseThrow();
+        assertEquals(ScheduledAdviceService.RESPONSIVE,work.executionService(),"ordinary patrol retains its independent reserve rights");
+        assertEquals(ScheduledExecutionUrgency.ORDINARY,work.executionUrgency(),"peaceful post search is not a combat response");
         assertTrue(work.advance().isEmpty(),"actual post geometry must yield before finishing its whole search");
         ScheduledAdvisory.Completion<FrontierWorldState> completed=null;
         for(int turn=0;turn<2000 && completed==null;turn++)completed=work.advance().orElse(null);

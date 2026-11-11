@@ -27,7 +27,12 @@ A resource has independent weighted class accounts and owner accounts inside
 each class. Classes are COMBAT, ORDINARY and BACKGROUND. Initial service weights
 are **8:3:1**; requested slices are **0.25/0.75/1.5 ms**. These are explicit initial
 configuration choices, not measured optimal settings. Producer declarations,
-not message cost or ID spelling, select urgency. An expensive combat calculation
+not message cost or ID spelling, select urgency. `ScheduledExecutionUrgency`
+is independent of `ScheduledAdviceService`: a responsive admission reserve is
+not a declaration of combat urgency. Peaceful guard post/watch work is ordinary
+while retaining its reserve; assigned response, pending strikes, security
+allocation, evasion and maneuver preparation explicitly declare combat urgency.
+All advisory, route-wait and publication wrappers preserve this field. An expensive combat calculation
 keeps its class after yielding.
 
 Virtual runtime advances by actual thread CPU / weight. At each level an account
@@ -85,8 +90,8 @@ PreparationSliceBudget combines a deterministic operation bound with a lexical
 host grant. Domain algorithms retain their cursors. A renewed slice allows one
 checkpoint even after an expensive prefix; otherwise a prefix could consume every
 grant forever. This ensures progress, not a hard upper bound on one primitive.
-Guard post/search selection and patrol graph/path/capacity exploration consume
-this contract. Remaining algorithms require explicit integration; binding a grant
+Guard post/search selection, patrol graph/path/capacity exploration, evasion
+search, interaction-station enumeration and maneuver candidates consume this contract. Remaining algorithms require explicit integration; binding a grant
 does not magically preempt uncooperative code.
 
 ## Required acceptance still open
@@ -100,3 +105,14 @@ main-thread overruns, WAL/GC/RAM and end-to-end latency under 20 towns x 5 resid
 including concurrent HOT/COLD/combat and a stalled owner. Report transient
 bulkheads and remaining exact-predecessor gates rather than calling the scheduler
 a completed migration.
+
+## Evidence scope at this increment
+
+The first policy/guard increment passed 157 affected local checks and static
+constraints. Its clean f20288a40 JAR was deployed through the pack scripts into
+a new seed140 natural world. An ordinary player deposited equipment; the exact
+armed guard then completed both pursuit approaches and terminal threat release
+with ten replies. This is bounded open-ground integration evidence, not a
+controlled speedup, acceptable latency in every fight, or the final load gate.
+The subsequent urgency/reserve separation has its own local checks and must not
+borrow that earlier native result as proof of its changed scheduling policy.

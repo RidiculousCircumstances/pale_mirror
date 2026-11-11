@@ -24,7 +24,8 @@ public final class PedestrianInteractionStations {
         public Optional<List<SurfaceAnchor>> advance(int budget) {
             if (budget < 1) throw new IllegalArgumentException("empty interaction scan slice");
             if (complete != null) return Optional.of(complete);
-            while (budget-- > 0) {
+            var slice=io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(budget);
+            while (slice.tryAcquire()) {
                 if (surfaces.hasNext()) {
                     var surface = surfaces.next();
                     if (surface.manhattanDistance(target) <= radius && geometry.bounds().contains(surface.support())

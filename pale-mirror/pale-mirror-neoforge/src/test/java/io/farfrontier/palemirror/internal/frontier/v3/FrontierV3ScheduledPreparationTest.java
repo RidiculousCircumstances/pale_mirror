@@ -285,13 +285,13 @@ class FrontierV3ScheduledPreparationTest {
         var owner=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,new SubjectId("settlement:prepared-owner"));
         var entered=new CountDownLatch(1);var release=new CountDownLatch(1);var calls=new AtomicInteger();
         try(var host=new FrontierV3ScheduledPreparation<Integer>((state,action)->List.of(),"frontier:prepared-owner",1)) {
-            var preparation=host.prepareOwnerSlices(owner,()->{
+            var preparation=host.prepareOwnerSlices(owner,ScheduledExecutionUrgency.COMBAT,()->{
                 calls.incrementAndGet();entered.countDown();
                 try { release.await(); } catch(InterruptedException failure){throw new AssertionError(failure);}
                 return Optional.<Integer>empty();
             }).orElseThrow();
             assertTrue(entered.await(3,TimeUnit.SECONDS));assertTrue(preparation.cancel(false));release.countDown();
-            var unrelated=host.prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,new SubjectId("settlement:other")),
+            var unrelated=host.prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,new SubjectId("settlement:other")),ScheduledExecutionUrgency.COMBAT,
                     ()->Optional.of(7)).orElseThrow();
             assertEquals(7,unrelated.get(3,TimeUnit.SECONDS));
             assertThrows(CancellationException.class,preparation::join);

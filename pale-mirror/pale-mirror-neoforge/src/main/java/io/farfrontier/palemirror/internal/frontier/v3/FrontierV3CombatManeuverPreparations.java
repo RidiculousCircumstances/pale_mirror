@@ -209,7 +209,7 @@ final class FrontierV3CombatManeuverPreparations {
         var view = PedestrianRoutePlanning.readView();
         var reads = FrontierV3PedestrianPlanning.nativeReads(task.key);
         var snapshot = state;
-        var submitted = runtime.prepareOwnerSlices(task.key.owner(), () -> {
+        var submitted = runtime.prepareOwnerSlices(task.key.owner(),io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.COMBAT, () -> {
             if (task.search == null) task.search = new CombatManeuverPreparation.Search(snapshot, task.request, tick,task.evasion!=null);
             else task.search.refresh(snapshot, tick);
             var step = PedestrianRoutePlanning.prepare(view, reads, () -> task.search.advance(CPU_SLICE));

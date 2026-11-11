@@ -28,7 +28,7 @@ final class ScheduledPlanningPreparation {
         java.util.Objects.requireNonNull(planner, "registered advisory planner");
         return planner.advice(state, action, instant)
                 .map(value -> PedestrianPlanningContinuations.advisory(action, value))
-                .map(advice -> ScheduledAdvisory.sliced(advice.executionOwner(), advice.executionService(), () -> advice.advance().map(completion ->
+                .map(advice -> ScheduledAdvisory.sliced(advice.executionOwner(), advice.executionService(), advice.executionUrgency(), () -> advice.advance().map(completion ->
             new ScheduledAdvisory.Completion<FrontierWorldState>() {
                 @Override public String rejectionReason() { return completion.rejectionReason(); }
                 @Override public java.util.Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState current, SimInstant at) {

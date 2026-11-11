@@ -17,7 +17,7 @@ class ScheduledAdvisoryKernelTest {
             public ScheduledApplicationTurn applicationTurn(List<ScheduledApplicationTurn.Candidate> candidates) {
                 readyHeads.set((int)candidates.stream().filter(ScheduledApplicationTurn.Prepared.class::isInstance).count());
                 var selected=candidates.stream().filter(value->value instanceof ScheduledApplicationTurn.Prepared prepared
-                        && prepared.service()==ScheduledAdviceService.RESPONSIVE).findFirst().orElse(candidates.getFirst());
+                        && prepared.urgency()==ScheduledExecutionUrgency.COMBAT).findFirst().orElse(candidates.getFirst());
                 return new ScheduledApplicationTurn() {
                     public Candidate selected(){return selected;}
                     public void close(){returns.incrementAndGet();}
@@ -27,6 +27,7 @@ class ScheduledAdvisoryKernelTest {
             public Optional<ScheduledAdvisory<Counter>> advice(Counter state,ScheduledAction action,SimInstant at) {
                 var owner=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,action.subject());
                 return Optional.of(ScheduledAdvisory.owned(owner,action.equals(urgent)?ScheduledAdviceService.RESPONSIVE:ScheduledAdviceService.ORDINARY,
+                        action.equals(urgent)?ScheduledExecutionUrgency.COMBAT:ScheduledExecutionUrgency.ORDINARY,
                         ()->(current,now)->current.equals(state)?Optional.of(new ScheduledPreparation.Ready(()->List.of(
                                 new ProposedEvent(action.subject(),new Delta(action.equals(urgent)?100:1))))):Optional.empty()));
             }

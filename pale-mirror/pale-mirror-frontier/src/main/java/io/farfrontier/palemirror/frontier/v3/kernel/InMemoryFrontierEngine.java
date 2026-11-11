@@ -52,16 +52,14 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
     // Volatile, bounded advice only. Membership/deadline remain in the canonical queue.
     private static final int MAX_PENDING_ADVICE = 8;
     private record PendingAdvice<S>(ScheduledAction action, ScheduledAdviceCalculation<S> calculation,
-            java.util.function.BooleanSupplier capacity, ScheduledAdviceService service, Optional<ScheduledExecutionOwner> owner) { }
+            java.util.function.BooleanSupplier capacity, ScheduledAdviceService service, Optional<ScheduledExecutionOwner> owner, ScheduledExecutionUrgency urgency) { }
     private final java.util.Map<io.farfrontier.palemirror.frontier.v3.api.ScheduleId, PendingAdvice<S>> pendingAdvice = new java.util.LinkedHashMap<>();
     // One ticket per admission service prevents a herd for the same host slot.
     private final java.util.EnumMap<ScheduledAdviceService, ScheduledAction> adviceReservations =
             new java.util.EnumMap<>(ScheduledAdviceService.class);
     private ScheduledAction firstAdviceReservation() {
         var urgent = adviceReservations.get(ScheduledAdviceService.RESPONSIVE);
-        if(urgent!=null)return urgent;
-        var ordinary=adviceReservations.get(ScheduledAdviceService.ORDINARY);
-        return ordinary!=null?ordinary:adviceReservations.get(ScheduledAdviceService.BACKGROUND);
+        return urgent!=null?urgent:adviceReservations.get(ScheduledAdviceService.ORDINARY);
     }
     private boolean adviceSpace(ScheduledAdviceService service) {
         // Keep one responsive slot inside the unchanged eight-calculation bound.
@@ -72,12 +70,12 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
         var result=new ArrayList<ScheduledApplicationTurn.Candidate>();
         var retained=pendingAdvice.get(first.id());
         if(retained!=null && retained.calculation().ready())
-            result.add(new ScheduledApplicationTurn.Prepared(first,retained.owner().orElseThrow(),retained.service()));
+            result.add(new ScheduledApplicationTurn.Prepared(first,retained.owner().orElseThrow(),retained.service(),retained.urgency()));
         else result.add(new ScheduledApplicationTurn.Admission(first));
         for(var value:pendingAdvice.values())if(!value.action().equals(first) && value.calculation().ready()
                 && value.action().dueAt().compareTo(target)<=0
                 && schedules.readiness(value.action())==FrontierAdvisoryStatus.Readiness.READY)
-            result.add(new ScheduledApplicationTurn.Prepared(value.action(),value.owner().orElseThrow(),value.service()));
+            result.add(new ScheduledApplicationTurn.Prepared(value.action(),value.owner().orElseThrow(),value.service(),value.urgency()));
         return List.copyOf(result);
     }
     private record PendingCalculation<S>(S state, Revision revision, ScheduledAction action,
@@ -449,7 +447,9 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                                     && capacity.getAsBoolean() && !adviceReservations.containsKey(service)) {
                                 var started = scheduledPlanner.beginAdvice(declared.orElseThrow());
                                 if (started.isPresent()) {
-                                    retainedAdvice = new PendingAdvice<>(action, started.orElseThrow(), capacity, service, scheduledPlanner.arbitratesApplications()?Optional.of(declared.orElseThrow().executionOwner()):Optional.empty());
+                                    retainedAdvice = new PendingAdvice<>(action, started.orElseThrow(), capacity, service,
+                                            scheduledPlanner.arbitratesApplications()?Optional.of(declared.orElseThrow().executionOwner()):Optional.empty(),
+                                            declared.orElseThrow().executionUrgency());
                                     pendingAdvice.put(action.id(), retainedAdvice); admittedAdvice = true;
                                 }
                             }

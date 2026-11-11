@@ -23,7 +23,9 @@ public final class CpuServiceScheduler<K> {
         }
     }
     public record Lease<K>(long sequence,Request<K> request) { }
-    public record Snapshot(int retainedAccounts,int outstandingLeases,long slices,long cpuNanos) { }
+    public record Snapshot(int retainedAccounts,int outstandingLeases,long slices,long cpuNanos,Map<Service,Long> cpuByService) {
+        public Snapshot { cpuByService=Map.copyOf(cpuByService); }
+    }
     private record Key<K>(K owner,Service service) { }
     private static final class Account {
         double runtime;
@@ -32,6 +34,7 @@ public final class CpuServiceScheduler<K> {
     }
     private static final class Group {
         double runtime,floor;
+        long cpuNanos;
     }
     private final int maximumReady,maximumAccounts;
     private final Map<Key<K>,Account> accounts=new HashMap<>();
@@ -119,6 +122,7 @@ public final class CpuServiceScheduler<K> {
         outstanding.remove(lease.sequence());
         debit(lease.request(),measuredCpuNanos-lease.request().service().slice);
         advanceFloors(lease.request());
+        var group=groups.get(lease.request().service());group.cpuNanos=Math.addExact(group.cpuNanos,measuredCpuNanos);
         slices++;cpuNanos=Math.addExact(cpuNanos,measuredCpuNanos);
     }
     private void advanceFloors(Request<K> completed) {
@@ -141,5 +145,8 @@ public final class CpuServiceScheduler<K> {
         accounts.get(new Key<>(request.owner(),request.service())).runtime+=(double)cpu/request.weight();
         groups.get(request.service()).runtime+=(double)cpu/request.service().weight;
     }
-    public Snapshot snapshot() { return new Snapshot(accounts.size(),outstanding.size(),slices,cpuNanos); }
+    public Snapshot snapshot() {
+        var cpu=new EnumMap<Service,Long>(Service.class);groups.forEach((service,group)->cpu.put(service,group.cpuNanos));
+        return new Snapshot(accounts.size(),outstanding.size(),slices,cpuNanos,cpu);
+    }
 }

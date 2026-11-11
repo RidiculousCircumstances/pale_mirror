@@ -39,6 +39,13 @@ class PedestrianInteractionStationsTest {
         assertEquals(expected,result.orElseThrow());assertEquals(visits,columns.get());
         assertTrue(result.orElseThrow().stream().anyMatch(p->p.y()==64));
         assertEquals(result,scan.advance(1));assertEquals(visits,columns.get());
+        columns.set(0);var revoked=new PedestrianInteractionStations.Search(geometry,origin,2,reserved);
+        Optional<List<SurfaceAnchor>> resumed=Optional.empty();int turns=0;
+        try(var grant=io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(()->false)) {
+            while(resumed.isEmpty() && turns++<200)resumed=revoked.advance(512);
+        }
+        assertTrue(turns>1,"a revoked host grant yields even with a large operation allowance");
+        assertEquals(expected,resumed.orElseThrow());assertEquals(visits,columns.get(),"host yields preserve the exact scan cursor");
     }
 
 }

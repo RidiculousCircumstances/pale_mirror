@@ -111,7 +111,8 @@ public final class CombatManeuverPreparation {
                         knowledge,tick,request.facts()).stations();
                 return Optional.empty();
             }
-            for(int n=0;n<workBudget && candidateIndex<candidates.size();n++) {
+            var slice=io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(workBudget);
+            while(candidateIndex<candidates.size() && slice.tryAcquire()) {
                 var station=candidates.get(candidateIndex);
                 try {
                     var route=knowledge.plannedPath(request.origin(),new MovementOrder(order.owner(),order.execution().actorId(),1,1,

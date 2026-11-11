@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import com.typesafe.config.ConfigFactory;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdviceService;
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledDispatchTurn;
 import io.farfrontier.palemirror.frontier.v3.kernel.CpuServiceScheduler;
 import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
@@ -46,6 +47,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     private long dispatchGeneration;
     private final AtomicLong batches = new AtomicLong(), batchedCalculations = new AtomicLong();
     private final AtomicLong cpuServiceNanos=new AtomicLong(),cpuServiceSlices=new AtomicLong();
+    private final Map<Resource,Map<CpuServiceScheduler.Service,AtomicLong>> cpuByResource=new EnumMap<>(Resource.class);
     private final int workers;
     private final Set<Work> accepted = new HashSet<>();
     private final Map<ScheduledExecutionOwner, Integer> ownerOutstanding = new HashMap<>();
@@ -64,6 +66,11 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     FrontierV3PekkoRuntime(int workers, ClassLoader loader) {
         if (workers < 1 || workers > MAX_WORKERS) throw new IllegalArgumentException("preparation workers must be 1..4");
         this.workers = workers;
+        for(var resource:Resource.values()) {
+            var classes=new EnumMap<CpuServiceScheduler.Service,AtomicLong>(CpuServiceScheduler.Service.class);
+            for(var service:CpuServiceScheduler.Service.values())classes.put(service,new AtomicLong());
+            cpuByResource.put(resource,classes);
+        }
         Objects.requireNonNull(loader);
         // NeoForge puts libraries in PLUGIN and mod classes in TRANSFORMER.
         // The mod loader can load library classes without enumerating their
@@ -140,14 +147,15 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                     var queue=ready.computeIfAbsent(dispatch.address(),ignored->new ArrayDeque<>());
                     // Charge each producer's declared class. Same-class members
                     // retain batching/memoization without promoting ordinary CPU
-                    // into a responsive class merely by sharing an address.
-                    var classes=new LinkedHashMap<ScheduledAdviceService,List<Work>>();
-                    for(var work:dispatch.work())classes.computeIfAbsent(work.service,ignored->new ArrayList<>()).add(work);
+                    // into combat merely by sharing admission rights or an address.
+                    var classes=new LinkedHashMap<ScheduledExecutionUrgency,List<Work>>();
+                    for(var work:dispatch.work())classes.computeIfAbsent(work.urgency,ignored->new ArrayList<>()).add(work);
                     classes.values().forEach(work->queue.addLast(new Dispatch(dispatch.address(),work)));
                     if(dispatch.address() instanceof Owner)batchedCalculations.addAndGet(dispatch.work().size());
                 } else if(message instanceof Finished done) {
                     schedulers.get(resource(done.address())).complete(done.lease(),done.cpu());
                     cpuServiceNanos.addAndGet(done.cpu());cpuServiceSlices.incrementAndGet();
+                    cpuByResource.get(resource(done.address())).get(done.lease().request().service()).addAndGet(done.cpu());
                     inFlight.remove(done.address());
                     if(!done.continuing().isEmpty())ready.computeIfAbsent(done.address(),ignored->new ArrayDeque<>())
                             .addLast(new Dispatch(done.address(),done.continuing()));
@@ -158,9 +166,11 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         private CpuServiceScheduler.Service service(Dispatch batch) {
             if(batch.address() instanceof Realtime || batch.address() instanceof Critical)return CpuServiceScheduler.Service.COMBAT;
             if(batch.address() instanceof Auxiliary)return CpuServiceScheduler.Service.BACKGROUND;
-            if(batch.work().stream().anyMatch(work->work.service==ScheduledAdviceService.RESPONSIVE))return CpuServiceScheduler.Service.COMBAT;
-            return batch.work().stream().anyMatch(work->work.service==ScheduledAdviceService.ORDINARY)
-                    ?CpuServiceScheduler.Service.ORDINARY:CpuServiceScheduler.Service.BACKGROUND;
+            return switch(batch.work().getFirst().urgency) {
+                case COMBAT->CpuServiceScheduler.Service.COMBAT;
+                case ORDINARY->CpuServiceScheduler.Service.ORDINARY;
+                case BACKGROUND->CpuServiceScheduler.Service.BACKGROUND;
+            };
         }
         private void pump() {
             for(var resource:Resource.values()) {
@@ -194,7 +204,8 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
                             try(var grant=PreparationSliceBudget.bind(()->FrontierV3CpuTime.read()-began<run.lease().request().service().sliceNanos())) {
                                 ImmutablePlanningScope.within(()->{
                                     var ordered=new ArrayList<>(run.dispatch().work());
-                                    ordered.sort(Comparator.comparingInt(work->work.service==ScheduledAdviceService.RESPONSIVE?0:1));
+                                    // Each batch has one declared CPU urgency; reserve rights
+                                    // do not change its CPU class or owner serialization.
                                     for(var work:ordered)if(work.run())unfinished.add(work);
                                     return true;
                                 });
@@ -223,14 +234,14 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         if(owner.kind()==ScheduledExecutionOwner.Kind.COMBAT)
             return !closed && combatPlanningOwners.size()<2 && !combatPlanningOwners.contains(owner);
         return switch (service) {
-            case ORDINARY, BACKGROUND -> adviceAvailable(owner);
+            case ORDINARY -> adviceAvailable(owner);
             case RESPONSIVE -> !closed && criticalOutstanding < 2 && !responsiveOwners.contains(owner);
         };
     }
     private void admitAdvice(ScheduledExecutionOwner owner, ScheduledAdviceService service) {
         if(owner.kind()==ScheduledExecutionOwner.Kind.COMBAT){combatPlanningOwners.add(owner);return;}
         switch (service) {
-            case ORDINARY, BACKGROUND -> { adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum); }
+            case ORDINARY -> { adviceOutstanding++; commonOutstanding++; ownerOutstanding.merge(owner, 1, Integer::sum); }
             case RESPONSIVE -> { criticalOutstanding++; responsiveOwners.add(owner); }
         }
     }
@@ -242,6 +253,14 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     long batchedCalculations() { return batchedCalculations.get(); }
     long cpuServiceNanos() { return cpuServiceNanos.get(); }
     long cpuServiceSlices() { return cpuServiceSlices.get(); }
+    Map<String,Map<String,Long>> cpuServiceByResource() {
+        var result=new TreeMap<String,Map<String,Long>>();
+        cpuByResource.forEach((resource,classes)->{
+            var values=new TreeMap<String,Long>();classes.forEach((service,cpu)->values.put(service.name(),cpu.get()));
+            result.put(resource.name(),Map.copyOf(values));
+        });
+        return Map.copyOf(result);
+    }
     long realtimeBatches() { return realtimeBatches.get(); }
     long realtimeCalculations() { return realtimeCalculations.get(); }
     long realtimeSlices() { return realtimeSlices.get(); }
@@ -300,10 +319,13 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
     }
     synchronized <T> Optional<CompletableFuture<T>> advice(ScheduledExecutionOwner owner, ScheduledAdviceService service,
             CompletableFuture<T> result, Runnable slice) {
-        Objects.requireNonNull(result); Objects.requireNonNull(slice);
-        if (!adviceAvailable(owner, service)) return Optional.empty();
-        admitAdvice(owner, service);
-        send(new Owner(owner), result, slice, service);
+        return advice(owner,service,ScheduledExecutionUrgency.ORDINARY,result,slice);
+    }
+    synchronized <T> Optional<CompletableFuture<T>> advice(ScheduledExecutionOwner owner, ScheduledAdviceService service,
+            ScheduledExecutionUrgency urgency,CompletableFuture<T> result,Runnable slice) {
+        Objects.requireNonNull(result);Objects.requireNonNull(slice);Objects.requireNonNull(urgency);
+        if(!adviceAvailable(owner,service))return Optional.empty();
+        admitAdvice(owner,service);send(new Owner(owner),result,slice,service,urgency);
         return Optional.of(result);
     }
     synchronized <T> Optional<FutureTask<T>> auxiliary(FutureTask<T> task) {
@@ -324,9 +346,12 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         send(address, task, slice, ScheduledAdviceService.ORDINARY);
     }
     private void send(Address address, Future<?> task, Runnable slice, ScheduledAdviceService service) {
+        send(address,task,slice,service,ScheduledExecutionUrgency.ORDINARY);
+    }
+    private void send(Address address, Future<?> task, Runnable slice, ScheduledAdviceService service,ScheduledExecutionUrgency urgency) {
         if (closed || system.getWhenTerminated().toCompletableFuture().isDone())
             throw new RejectedExecutionException("preparation runtime is stopped");
-        var work = new Work(address, task, slice, service); accepted.add(work);
+        var work = new Work(address, task, slice, service, urgency); accepted.add(work);
         if (dispatchOpen && address instanceof Owner)
             staged.computeIfAbsent(address, ignored -> new ArrayList<>()).add(work);
         else system.tell(new Dispatch(address, List.of(work)));
@@ -336,8 +361,10 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         private final Future<?> task;
         private final Runnable slice;
         private final ScheduledAdviceService service;
+        private final ScheduledExecutionUrgency urgency;
         private final AtomicBoolean released = new AtomicBoolean();
-        Work(Address address, Future<?> task, Runnable slice, ScheduledAdviceService service) {
+        Work(Address address, Future<?> task, Runnable slice, ScheduledAdviceService service,ScheduledExecutionUrgency urgency) {
+            this.urgency=Objects.requireNonNull(urgency);
             this.service = Objects.requireNonNull(service);
             this.address = address; this.task = Objects.requireNonNull(task); this.slice = Objects.requireNonNull(slice);
         }

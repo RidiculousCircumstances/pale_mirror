@@ -30,7 +30,7 @@ final class EvasionReviewAdvice {
                 // migration cannot silently reclassify that unfinished owner.
                 FrontierWorldStateSupport.settlement(snapshot.bootstrap(),episode.scope());
                 var owner=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,episode.scope());
-                return Optional.of(ScheduledAdvisory.sliced(owner,ScheduledAdviceService.RESPONSIVE,new java.util.function.Supplier<>() {
+                return Optional.of(ScheduledAdvisory.sliced(owner,ScheduledAdviceService.RESPONSIVE,ScheduledExecutionUrgency.COMBAT,new java.util.function.Supplier<>() {
                     private Search search;
                     private ScheduledAdvisory.Completion<FrontierWorldState> completed;
                     @Override public Optional<ScheduledAdvisory.Completion<FrontierWorldState>> get() {
@@ -118,7 +118,8 @@ final class EvasionReviewAdvice {
         }
         Optional<Optional<Target>> advance(int allowance) {
             awaitingRoute=false;
-            while(allowance-- >0) {
+            var budget=PreparationSliceBudget.bounded(allowance);
+            while(budget.tryAcquire()) {
                 if(ranked!=null) {
                     if(index>=ranked.size())return Optional.of(Optional.empty());
                     var point=ranked.get(index++);

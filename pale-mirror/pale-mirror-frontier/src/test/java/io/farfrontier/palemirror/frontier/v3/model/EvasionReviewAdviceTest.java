@@ -43,6 +43,7 @@ class EvasionReviewAdviceTest {
         var planner=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(f.state().bootstrap()).scheduledPlanner();
         var advice=planner.advice(f.state(),action,new SimInstant(102)).orElseThrow();
         assertEquals(ScheduledAdviceService.RESPONSIVE, advice.executionService());
+        assertEquals(ScheduledExecutionUrgency.COMBAT,advice.executionUrgency());
         assertEquals(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,f.state().humanPopulation().resident(f.actor()).settlementId()),advice.executionOwner());
         assertTrue(advice.advance().isEmpty(),"a complete interaction diamond must yield before it becomes a movement choice");
         for(int turn=0;turn<1000;turn++) {

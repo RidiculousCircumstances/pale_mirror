@@ -202,9 +202,10 @@ final class FrontierV3ServerRuntime<S, P extends FrontierProjection> {
 
     <T> Optional<java.util.concurrent.CompletableFuture<T>> prepareOwnerSlices(
             io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner owner,
+            io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency urgency,
             java.util.function.Supplier<Optional<T>> slice) {
         if(status.kind()!=FrontierV3RuntimeStatus.Kind.ACTIVE)return Optional.empty();
-        return preparations.prepareOwnerSlices(owner,slice);
+        return preparations.prepareOwnerSlices(owner,urgency,slice);
     }
 
     Optional<io.farfrontier.palemirror.frontier.v3.api.CommandAdmissionCapacity> commandAdmissionCapacity() {

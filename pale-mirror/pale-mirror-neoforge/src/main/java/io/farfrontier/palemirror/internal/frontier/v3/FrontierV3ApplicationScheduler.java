@@ -22,8 +22,8 @@ final class FrontierV3ApplicationScheduler {
                 case ScheduledApplicationTurn.Admission admission -> { owner=Admission.INSTANCE;service=CpuServiceScheduler.Service.ORDINARY; }
                 case ScheduledApplicationTurn.Prepared prepared -> {
                     owner=new Prepared(prepared.owner());
-                    service=switch(prepared.service()) {
-                        case RESPONSIVE->CpuServiceScheduler.Service.COMBAT;
+                    service=switch(prepared.urgency()) {
+                        case COMBAT->CpuServiceScheduler.Service.COMBAT;
                         case ORDINARY->CpuServiceScheduler.Service.ORDINARY;
                         case BACKGROUND->CpuServiceScheduler.Service.BACKGROUND;
                     };

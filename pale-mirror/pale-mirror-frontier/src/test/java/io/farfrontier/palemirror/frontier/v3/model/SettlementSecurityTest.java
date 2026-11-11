@@ -644,6 +644,7 @@ class SettlementSecurityTest {
         var advice = planner.advice(state, action, new SimInstant(21001)).orElseThrow();
         assertEquals(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
                 io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, r.duty().home()), advice.executionOwner());
+        assertEquals(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.COMBAT,advice.executionUrgency());
         var prepared = advice.prepare();
         var foreignActor = state.bootstrap().settlements().get(1).residents().getFirst().id();
         var foreign = state.withActorBody(foreignActor, state.actorLocations().get(foreignActor).body().offset(1, 0, 0));

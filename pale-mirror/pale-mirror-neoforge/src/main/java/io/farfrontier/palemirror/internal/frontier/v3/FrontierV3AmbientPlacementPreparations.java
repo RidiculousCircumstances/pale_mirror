@@ -61,7 +61,7 @@ final class FrontierV3AmbientPlacementPreparations {
             return Optional.empty();
         }
         var current=task;var view=PedestrianRoutePlanning.readView();var reads=FrontierV3PedestrianPlanning.nativeReads(task.key);
-        runtime.prepareOwnerSlices(task.key.owner(),()->{
+        runtime.prepareOwnerSlices(task.key.owner(),io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY,()->{
             if(current.preparation==null)current.preparation=new AmbientPlacementPolicy.Preparation(current.snapshot,current.lease);
             var step=PedestrianRoutePlanning.prepare(view,reads,()->{
                 try{return current.preparation.advance();}

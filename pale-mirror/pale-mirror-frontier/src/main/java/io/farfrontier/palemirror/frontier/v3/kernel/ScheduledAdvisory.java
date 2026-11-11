@@ -21,14 +21,21 @@ public interface ScheduledAdvisory<S> {
     /** Ordinary service has no special admission rights. Producers must explicitly
      * declare responsive work; wrappers preserve that declaration. */
     default ScheduledAdviceService executionService() { return ScheduledAdviceService.ORDINARY; }
+    default ScheduledExecutionUrgency executionUrgency() { return ScheduledExecutionUrgency.ORDINARY; }
     static <S> ScheduledAdvisory<S> owned(ScheduledExecutionOwner owner, ScheduledAdvisory<S> work) {
         return owned(owner, ScheduledAdviceService.ORDINARY, work);
     }
     static <S> ScheduledAdvisory<S> owned(ScheduledExecutionOwner owner, ScheduledAdviceService service, ScheduledAdvisory<S> work) {
+        return owned(owner,service,work.executionUrgency(),work);
+    }
+    static <S> ScheduledAdvisory<S> owned(ScheduledExecutionOwner owner, ScheduledAdviceService service,
+            ScheduledExecutionUrgency urgency,ScheduledAdvisory<S> work) {
         java.util.Objects.requireNonNull(owner); java.util.Objects.requireNonNull(service); java.util.Objects.requireNonNull(work);
+        java.util.Objects.requireNonNull(urgency);
         return new ScheduledAdvisory<>() {
             @Override public ScheduledExecutionOwner executionOwner() { return owner; }
             @Override public ScheduledAdviceService executionService() { return service; }
+            @Override public ScheduledExecutionUrgency executionUrgency() { return urgency; }
             @Override public Completion<S> prepare() { return work.prepare(); }
             @Override public Optional<Completion<S>> advance() { return work.advance(); }
         };
@@ -39,10 +46,16 @@ public interface ScheduledAdvisory<S> {
     }
     static <S> ScheduledAdvisory<S> sliced(ScheduledExecutionOwner owner, ScheduledAdviceService service,
             java.util.function.Supplier<Optional<Completion<S>>> slice) {
+        return sliced(owner,service,ScheduledExecutionUrgency.ORDINARY,slice);
+    }
+    static <S> ScheduledAdvisory<S> sliced(ScheduledExecutionOwner owner, ScheduledAdviceService service,
+            ScheduledExecutionUrgency urgency,java.util.function.Supplier<Optional<Completion<S>>> slice) {
         java.util.Objects.requireNonNull(owner); java.util.Objects.requireNonNull(service); java.util.Objects.requireNonNull(slice);
+        java.util.Objects.requireNonNull(urgency);
         return new ScheduledAdvisory<>() {
             @Override public ScheduledExecutionOwner executionOwner() { return owner; }
             @Override public ScheduledAdviceService executionService() { return service; }
+            @Override public ScheduledExecutionUrgency executionUrgency() { return urgency; }
             @Override public Optional<Completion<S>> advance() { return slice.get(); }
             /** Pure inline hosts finish the same finite CPU computation. Native
              * hosts call advance and yield the owner mailbox between slices. */

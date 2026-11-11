@@ -23,7 +23,7 @@ final class SecurityReviewAdvice {
                     throw new IllegalArgumentException("foreign or future security review");
                 FrontierWorldStateSupport.settlement(state.bootstrap(), action.subject());
                 var owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, action.subject());
-                return Optional.of(ScheduledAdvisory.owned(owner, ScheduledAdviceService.RESPONSIVE, () -> {
+                return Optional.of(ScheduledAdvisory.owned(owner, ScheduledAdviceService.RESPONSIVE, ScheduledExecutionUrgency.COMBAT, () -> {
                     var selected = SecurityAllocation.prepare(SecurityAllocation.inputs(state, action.subject(), at.ticks()), at.ticks());
                     return new ScheduledAdvisory.Completion<>() {
                         private String rejection = "NONE";

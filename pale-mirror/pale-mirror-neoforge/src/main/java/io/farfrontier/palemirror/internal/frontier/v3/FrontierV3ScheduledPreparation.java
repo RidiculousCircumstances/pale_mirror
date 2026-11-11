@@ -42,6 +42,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 + ",\"ownerBatches\":" + workers.batches()
                 + ",\"workerCpuServiceNanos\":" + workers.cpuServiceNanos()
                 + ",\"workerCpuServiceSlices\":" + workers.cpuServiceSlices()
+                + ",\"workerCpuServiceByResource\":" + new com.google.gson.Gson().toJson(workers.cpuServiceByResource())
                 + ",\"applicationCpuService\":" + new com.google.gson.Gson().toJson(applications.snapshot())
                 + ",\"batchedCalculations\":" + workers.batchedCalculations()
                 + ",\"realtimeBatches\":" + workers.realtimeBatches()
@@ -93,11 +94,12 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
         else result.orElseThrow().whenComplete((done,failure) -> { trace.mark(failure==null?"READY":"FAILED"); if (!result.orElseThrow().isCancelled()) trace.notifyReady(ready); });
         return result;
     }
-    <T> Optional<CompletableFuture<T>> prepareOwnerSlices(ScheduledExecutionOwner owner,Supplier<Optional<T>> slice) {
+    <T> Optional<CompletableFuture<T>> prepareOwnerSlices(ScheduledExecutionOwner owner,ScheduledExecutionUrgency urgency,Supplier<Optional<T>> slice) {
         requireOpen();var result=new CompletableFuture<T>();
         var trace=FrontierV3DelayTrace.task("OWNER_PREPARATION",traceWorld,owner);trace.mark("QUEUED");
+        trace.mark("URGENCY",urgency.name(),0);
         result.whenComplete((done,failure)->{trace.mark(failure==null?"READY":"FAILED");trace.notifyReady(ready);});
-        return workers.advice(owner,ScheduledAdviceService.RESPONSIVE,result,()->trace.run(()->{
+        return workers.advice(owner,ScheduledAdviceService.RESPONSIVE,urgency,result,()->trace.run(()->{
             trace.mark("RUNNING");
             try{slice.get().ifPresent(result::complete);trace.mark("SLICE_END");}
             catch(RuntimeException | Error failure){result.completeExceptionally(failure);}
@@ -166,6 +168,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
     @Override public Optional<ScheduledAdviceCalculation<S>> beginAdvice(ScheduledAdvisory<S> advice) {
         requireOpen();
         var trace = FrontierV3DelayTrace.task("ADVICE", traceWorld, advice.executionOwner()); trace.mark("QUEUED", advice.executionService().name(), 0);
+        trace.mark("URGENCY",advice.executionUrgency().name(),0);
         var task = new CompletableFuture<ScheduledAdvisory.Completion<S>>();
         task.whenComplete((result, failure) -> {
             if (!task.isCancelled()) { trace.mark("READY"); trace.notifyReady(ready); }
@@ -187,7 +190,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 maxNanos.accumulateAndGet(accumulatedNanos.addAndGet(elapsed), Math::max);
             }
         });
-        if (workers.advice(advice.executionOwner(), advice.executionService(), task, slice).isEmpty()) {
+        if (workers.advice(advice.executionOwner(), advice.executionService(), advice.executionUrgency(), task, slice).isEmpty()) {
             trace.mark("QUEUE_BUSY"); return Optional.empty();
         }
         return Optional.of(new ScheduledAdviceCalculation<>() {
