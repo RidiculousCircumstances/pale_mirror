@@ -191,6 +191,26 @@ kernel regression rejects an exact-worker fallback and verifies this wake path.
 Equipment, patrol/search and other GuardProgress branches remain explicitly
 partial; this is not whole-family migration or native latency acceptance.
 
+The shared pedestrian scheduler isolates `REGIONAL_ESTIMATE` work from concrete
+movement. Nearby endpoints may still require an expensive regional detour;
+coordinate distance alone therefore cannot place an estimate in the protected
+local movement queue. The existing eight retained slots and bounded workers are
+unchanged: clearance/local/distant/estimate retain quotas2/3/2/1, weighted
+rotation and work-conserving borrowing. Borrowed searches yield only at slice
+boundaries; estimates keep their age, saved search and guaranteed progress.
+
+This follows the first guard-chain native diagnostic: a short guard continuation
+was parked while77 requests shared LOCAL, including regional estimates. The
+whole moving-player scenario failed its two-second client stall check, despite
+11 exact-actor damage replies and the looser complete-capture three-second
+review passing (maximum outside-contact stop2868ms). These are distinct gates;
+this source change still needs native revalidation. The detour regression uses
+nearby goals separated by a long wall. With identical two-turn work grants,
+prior scheduling leaves concrete movement PLANNING; current scheduling returns
+a validated two-edge path and subsequently finishes every retained estimate.
+The first flat-ground probe completed under both versions and was replaced;
+it was not accepted as regression coverage.
+
 ## Admission and calculation waits
 
 Resident activity now declares admission in its settlement preparation. The host

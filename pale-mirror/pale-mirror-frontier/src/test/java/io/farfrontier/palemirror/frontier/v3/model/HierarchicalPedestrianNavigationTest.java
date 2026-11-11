@@ -132,6 +132,32 @@ class HierarchicalPedestrianNavigationTest {
         assertEquals(PedestrianRouteResult.Status.FOUND, route.status());
         KnownPedestrianNavigation.requireRoute(open, route.route());
     }
+    @Test void nearbyEconomicEstimatesCannotOccupyTheMovementLaneOrLoseTheirOwnProgress() {
+        // Nearby endpoints across a long wall need a real regional detour;
+        // their coordinate distance does not make the estimate cheap.
+        var ground = geometry(new WorldBounds(0, 0, 64, 512), (x, z) -> SurfaceAnchor.at(x, 63, z),
+                s -> s.x() == 8 && s.z() < 480);
+        var start = SurfaceAnchor.at(1, 63, 1); var near = SurfaceAnchor.at(3, 63, 1);
+        try (var planner = new CooperativePedestrianPlanner()) {
+            for (int i = 0; i < 24; i++) planner.query(ground, start, SurfaceAnchor.at(40 + i, 63, 1), PedestrianRouteExtent.ESTIMATE);
+            assertEquals(8, planner.pendingCount());
+            planner.query(ground, start, near, PedestrianRouteExtent.MOVEMENT_SEGMENT);
+            for (int turn = 0; turn < 2 && planner.peek(ground, start, near, PedestrianRouteExtent.MOVEMENT_SEGMENT)
+                    .orElseThrow().status() == PedestrianRouteResult.Status.PLANNING; turn++)
+                planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            var movement = planner.peek(ground, start, near, PedestrianRouteExtent.MOVEMENT_SEGMENT).orElseThrow();
+            assertEquals(PedestrianRouteResult.Status.FOUND, movement.status(), "a two-edge movement cannot wait behind speculative regional surveys");
+            KnownPedestrianNavigation.requireRoute(ground, movement.route());
+            for (int turn = 0; turn < 1000 && planner.completedCount() < 25; turn++) {
+                planner.query(ground, start, SurfaceAnchor.at(2 + turn % 4, 63, 2));
+                planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            }
+            for (int i = 0; i < 24; i++) assertEquals(PedestrianRouteResult.Status.ESTIMATED,
+                    finishQuery(planner, ground, start, SurfaceAnchor.at(40 + i, 63, 1), PedestrianRouteExtent.ESTIMATE).status(),
+                    "foreground traffic must not erase or starve an estimate");
+            assertTrue(planner.pendingCount() <= 8, "separate service does not add executor capacity");
+        }
+    }
     @Test void longDistanceCapacityCannotExcludeAShortGoalAndYieldStillPreservesAllLongSearches() {
         var ground = geometry(new WorldBounds(0, 0, 3_200, 32), (x, z) -> SurfaceAnchor.at(x, 63, z), s -> false);
         var start = SurfaceAnchor.at(1, 63, 1); var near = SurfaceAnchor.at(3, 63, 1);

@@ -4,9 +4,9 @@ import java.util.*;
 
 /** Bounded, work-conserving admission and weighted rotation; no resident or job knowledge. */
 final class PedestrianPlanningFairness {
-    enum Lane { CLEARANCE, LOCAL, DISTANT }
+    enum Lane { CLEARANCE, LOCAL, DISTANT, ESTIMATE }
     private static final List<Lane> ROTATION = List.of(Lane.CLEARANCE, Lane.LOCAL, Lane.LOCAL, Lane.DISTANT,
-            Lane.CLEARANCE, Lane.LOCAL, Lane.LOCAL, Lane.DISTANT);
+            Lane.CLEARANCE, Lane.LOCAL, Lane.LOCAL, Lane.DISTANT, Lane.ESTIMATE);
     private final Map<PedestrianRouteRequest, Lane> lanes = new HashMap<>();
     private final Map<PedestrianRouteRequest, Long> arrivalOrder = new HashMap<>();
     private final Map<PedestrianRouteRequest, Long> waitingOrder = new HashMap<>();
@@ -21,6 +21,7 @@ final class PedestrianPlanningFairness {
 
     void requested(PedestrianRouteRequest request, PedestrianPlanningService service) {
         var lane = service == PedestrianPlanningService.PASSAGE_CLEARANCE ? Lane.CLEARANCE
+                : request.extent().estimateOnly() ? Lane.ESTIMATE
                 : PedestrianLocalSearch.nearby(request.start(), request.target()) ? Lane.LOCAL : Lane.DISTANT;
         var old = lanes.get(request);
         if (old != null && old.compareTo(lane) <= 0) return;
@@ -30,7 +31,11 @@ final class PedestrianPlanningFairness {
         if (order != null) waiting.get(lane).put(order, request);
     }
     Lane lane(PedestrianRouteRequest request) { return Objects.requireNonNull(lanes.get(request)); }
-    private int quota(Lane lane) { return lane == Lane.LOCAL ? 4 : 2; }
+    private int quota(Lane lane) {
+        // Eight retained searches: estimates keep progress but cannot occupy the
+        // movement lane merely because their endpoints are spatially nearby.
+        return switch (lane) { case CLEARANCE, DISTANT -> 2; case LOCAL -> 3; case ESTIMATE -> 1; };
+    }
     private long count(Collection<PedestrianRouteRequest> active, Lane lane) {
         return active.stream().filter(request -> lane(request) == lane).count();
     }
