@@ -350,6 +350,14 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
                 }
             })),
             Map.entry(ActorMovementProcess.PROGRESS, detached(withPlanningRecovery(new FrontierScheduledPlanner() {
+                @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+                        FrontierWorldState state, ScheduledAction action, io.farfrontier.palemirror.frontier.v3.api.SimInstant at) {
+                    var movement = state.actorMovements().get(action.subject());
+                    var actor = state.actorLocations().get(action.subject());
+                    if (movement == null || actor == null || actor.condition().status() != ActorLifeStatus.ALIVE
+                            || ActorMovementProcess.held(state, action)) return java.util.Optional.empty();
+                    return ActorMovementProviders.require(movement).advice(state, movement, action, at);
+                }
                 @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
                     return ActorMovementProcess.plan(state, action, action.dueAt().ticks());
                 }

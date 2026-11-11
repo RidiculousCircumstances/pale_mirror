@@ -11,10 +11,17 @@ public final class ServiceDepartureSegments {
         if (route.isEmpty()) throw new IllegalArgumentException("service departure requires a current surface");
         var start = route.getFirst();
         int end = route.size();
-        for (var point : ServiceBoundaryComposition.nearbyDeclarations(state, new TerrainColumn(start.x(), start.z()))) {
-            int exit = point.boundary().firstExit(route);
+        for (var boundary : boundaries(state, start)) {
+            int exit = boundary.firstExit(route);
             if (exit >= 0) end = Math.min(end, exit + 1);
         }
         return end == route.size() ? route : List.copyOf(route.subList(0, end));
     }
+    /** Negative absence of a newly declared source footprint is a dependency too. */
+    public static java.util.Set<ServiceAccessBoundary> boundaries(FrontierWorldState state, SurfaceAnchor start) {
+        return ServiceBoundaryComposition.nearbyDeclarations(state, new TerrainColumn(start.x(), start.z())).stream()
+                .map(ServiceBoundaryProvider.Declaration::boundary).filter(boundary -> boundary.occupied(start.standingBody()))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
 }

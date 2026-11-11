@@ -16,6 +16,15 @@ public final class GuardMissionMovementProvider implements ActorMovementProvider
                 || !work.missionOrder().equals(movement.order())) throw new IllegalArgumentException("stale guard mission move/goal");
         state.actorExecutions().requireCurrent(work.execution()); return work;
     }
+    @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+            FrontierWorldState state, ActorMovement movement, io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction action,
+            io.farfrontier.palemirror.frontier.v3.api.SimInstant at) {
+        var duty = work(state, movement);
+        var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.COMBAT, duty.home());
+        return Optional.of(ActorMovementAdvice.owned(owner, state, movement, action, at,
+                current -> duty.equals(work(current, movement))));
+    }
     @Override public void validate(FrontierWorldState state, ActorMovement movement) { work(state, movement); }
     @Override public FrontierWorldState start(FrontierWorldState state, ActorMovement movement, FrontierWorldStateUpdate update) {
         validate(state, movement); return state.withChanges(update);

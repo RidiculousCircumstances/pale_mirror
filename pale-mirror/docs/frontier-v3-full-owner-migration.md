@@ -79,7 +79,7 @@ table, payload shape or collection membership.
 | `ShipmentProcess.PROGRESS` | Open |
 | `UnitGroupProcess.PROGRESS` | Open |
 | `TransportMissionProcess.PROGRESS` | Open |
-| `ActorMovementProcess.PROGRESS` | Open |
+| `ActorMovementProcess.PROGRESS` | Partial advice; guard equipment and mission COLD legs use explicit producer owners and local route/authority proofs; other families remain exact |
 | `frontier.market.clear` | Open |
 | `frontier.resource_site.growth` | Conditional deadline |
 | `frontier.resource_site.prepare` | Conditional deadline |
@@ -112,6 +112,18 @@ The deadline input image is built on the declared worker. Current revalidation
 still owns its exact input comparison; foreign snapshots are not predecessor
 requirements. These producers declare worker admission so missing capabilities
 cannot silently fall through to inline business policy.
+
+Guard equipment and mission movement providers explicitly address their existing
+settlement and combat owners. Common COLD mechanics prepare a closed mechanical
+decision with completed route reads, exact goal/execution/body and physical
+availability, local geometry, service arbitration and departure boundaries.
+Publication validates these facts without discovering another route. A new
+departure uses the current publication clock; a retained arrival keeps its
+original deadline and an early wait expires at that boundary. Unfinished route
+work parks the same due generation through the existing planning continuation.
+Recovery rebuilds disposable advice from the retained movement and route clock.
+This is a partial common-movement port; other providers and guard selection,
+interruption and equipment effects still require their remaining family work.
 
 Birth review selects its household, exact food portion and declared birth slot
 on the settlement owner. Positive and negative results compare local family

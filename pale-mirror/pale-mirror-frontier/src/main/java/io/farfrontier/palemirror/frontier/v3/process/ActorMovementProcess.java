@@ -95,44 +95,75 @@ public final class ActorMovementProcess {
     }
 
     public static List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action, long currentTick) {
+        long now = Math.max(currentTick, action.dueAt().ticks());
+        return choose(state, action, now).events(state, action, now);
+    }
+
+    /** A mechanical decision contains no old mutation clock. Route departures
+     * are dated by their current publication; an existing arrival keeps its deadline. */
+    sealed interface Decision {
+        List<ProposedEvent> events(FrontierWorldState state, ScheduledAction action, long tick);
+        default boolean validAt(long tick) { return true; }
+    }
+    record CancelDecision() implements Decision {
+        public List<ProposedEvent> events(FrontierWorldState state, ScheduledAction action, long tick) {
+            return List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Cancelled(action.id())));
+        }
+    }
+    record GroundDecision(BodyPosition from, SurfaceAnchor landing) implements Decision {
+        public List<ProposedEvent> events(FrontierWorldState state, ScheduledAction action, long tick) {
+            var movement = state.actorMovements().get(action.subject());
+            return List.of(new ProposedEvent(action.subject(), new ActorMovementGrounded(movement.executionId(),
+                    movement.order().goalRevision(), tick, from, landing)),
+                    rescheduled(action, movement, Math.addExact(tick, 1L)));
+        }
+    }
+    record WaitDecision(java.util.OptionalLong arrival) implements Decision {
+        public boolean validAt(long tick) { return arrival.isEmpty() || tick < arrival.getAsLong(); }
+        public List<ProposedEvent> events(FrontierWorldState state, ScheduledAction action, long tick) {
+            if (!validAt(tick)) throw new IllegalArgumentException("movement wait crossed its retained arrival");
+            return List.of(rescheduled(action, state.actorMovements().get(action.subject()),
+                    arrival.orElseGet(() -> Math.addExact(tick, 20L))));
+        }
+    }
+    record AdvanceDecision(Optional<SurfaceAnchor> arrived, Optional<PedestrianRouteReceipt> route,
+            boolean terminal, long nextDelay) implements Decision {
+        public List<ProposedEvent> events(FrontierWorldState state, ScheduledAction action, long tick) {
+            var movement = state.actorMovements().get(action.subject());
+            var events = new ArrayList<ProposedEvent>();
+            events.add(new ProposedEvent(action.subject(), new ActorMovementColdAdvanced(action.subject(),
+                    movement.order().goalRevision(), tick, arrived, movement.executionId(), route)));
+            if (terminal) {
+                events.addAll(ActorMovementProviders.require(movement).arrived(state, movement, tick));
+                events.add(new ProposedEvent(action.subject(), new ScheduleEffect.Cancelled(action.id())));
+            } else events.add(rescheduled(action, movement, Math.addExact(tick, nextDelay)));
+            return List.copyOf(events);
+        }
+    }
+    private static ProposedEvent rescheduled(ScheduledAction action, ActorMovement movement, long due) {
+        return new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(), progress(movement, due)));
+    }
+    static Decision choose(FrontierWorldState state, ScheduledAction action, long now) {
         ActorMovement movement = state.actorMovements().get(action.subject());
         if (!PROGRESS.equals(action.kind())) throw new IllegalArgumentException("movement owner rejects a foreign schedule kind");
-        if (movement == null || !action.id().equals(progress(movement, action.dueAt().ticks()).id()))
-            return List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Cancelled(action.id())));
-        long now = Math.max(currentTick, action.dueAt().ticks());
+        if (movement == null || !action.id().equals(progress(movement, action.dueAt().ticks()).id())) return new CancelDecision();
         var grounding = ActorMovementGrounding.plan(state, movement, now);
-        if (grounding.isPresent()) return List.of(new ProposedEvent(action.subject(), grounding.orElseThrow()),
-                new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(),
-                        progress(movement, Math.addExact(now, 1L)))));
-        Optional<ActorMovementColdAdvanced> candidate = coldStep(state, movement, now);
+        if (grounding.isPresent()) return new GroundDecision(grounding.orElseThrow().from(), grounding.orElseThrow().landing());
+        var candidate = coldStep(state, movement, now);
         if (candidate.isEmpty()) {
             if (held(state, action)) throw new IllegalArgumentException("movement has no current COLD boundary");
-            // No known legal route is presently available. Retain the exact order and retry
-            // without falsely completing or quarantining an otherwise healthy settlement.
-            long retryAt = movement.coldTravel().filter(travel -> firstKnownBarrier(state, movement, travel) < 0
-                            && !travel.arrivedBy(now))
-                    .map(TimedKnownRoute::arrivalTick).orElse(Math.addExact(now, 20L));
-            return List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(),
-                    progress(movement, retryAt))));
+            var arrival = movement.coldTravel().filter(travel -> firstKnownBarrier(state, movement, travel) < 0 && !travel.arrivedBy(now))
+                    .map(travel -> java.util.OptionalLong.of(travel.arrivalTick())).orElseGet(java.util.OptionalLong::empty);
+            return new WaitDecision(arrival);
         }
-        ActorMovementColdAdvanced step = candidate.orElseThrow();
-        List<ProposedEvent> events = new ArrayList<>();
-        events.add(new ProposedEvent(action.subject(), step));
+        var step = candidate.orElseThrow();
         boolean dead = state.actorLocations().get(action.subject()).condition().status() != ActorLifeStatus.ALIVE;
         boolean terminal = dead || movement.coldTravel().isEmpty()
                 && movement.order().arrivedAt(state.actorLocations().get(action.subject()).supportingSurface())
                 || step.arrivedSurface().filter(movement.order()::arrivedAt).isPresent();
-        if (terminal) {
-            events.addAll(ActorMovementProviders.require(movement).arrived(state, movement, now));
-            events.add(new ProposedEvent(action.subject(), new ScheduleEffect.Cancelled(action.id())));
-        } else {
-            long nextDue = step.plannedRoute().isPresent()
-                    ? timedSegment(state, movement, step.plannedRoute().orElseThrow().route(), now).arrivalTick()
-                    : Math.addExact(now, 1L);
-            events.add(new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(),
-                    progress(movement, nextDue))));
-        }
-        return List.copyOf(events);
+        long delay = terminal ? 0L : step.plannedRoute().isPresent()
+                ? Math.subtractExact(timedSegment(state, movement, step.plannedRoute().orElseThrow().route(), now).arrivalTick(), now) : 1L;
+        return new AdvanceDecision(step.arrivedSurface(), step.plannedRoute(), terminal, delay);
     }
 
     private static Optional<ActorMovementColdAdvanced> coldStep(FrontierWorldState state,

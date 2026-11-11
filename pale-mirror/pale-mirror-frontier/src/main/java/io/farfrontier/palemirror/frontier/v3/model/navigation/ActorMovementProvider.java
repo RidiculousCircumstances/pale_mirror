@@ -8,6 +8,11 @@ import java.util.List;
 /** Purpose owns admission/arrival; common movement owns the route clock and actual pose. */
 public interface ActorMovementProvider {
     ActorMovementContext.Provider key();
+    /** Explicit producer opt-in. Other families keep their existing preparation
+     * until they declare their own nominal owner and complete goal proof. */
+    default java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+            FrontierWorldState state, ActorMovement movement, io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction action,
+            io.farfrontier.palemirror.frontier.v3.api.SimInstant at) { return java.util.Optional.empty(); }
     void validate(FrontierWorldState state, ActorMovement movement);
     FrontierWorldState start(FrontierWorldState state, ActorMovement movement, FrontierWorldStateUpdate movementUpdate);
     /** The owner declares passages; shared placement alone selects a connected local birth surface. */

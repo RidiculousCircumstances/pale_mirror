@@ -72,7 +72,7 @@ class ActorMovementProcessTest {
         var home = initial.bootstrap().settlements().getFirst();
         var actor = home.residents().getFirst().id();
         var point = ServiceBoundaryComposition.geometry(initial, ServiceBoundaryComposition.declaration(initial, FrontierWorldState.depotId(home.id())).identity());
-        var state = initial.withActorBody(actor, point.waitingSurfaces().getFirst().standingBody());
+        var state = initial.withActorBody(actor, point.station().standingBody());
         try (var binding = PedestrianRoutePlanning.bind((geometry, from, to) -> {
             throw new AssertionError("queue readiness cannot choose a parking route");
         })) {
@@ -92,7 +92,7 @@ class ActorMovementProcessTest {
         var occupied = ServiceAccessCoordinator.turnoverPoint(state, actor).orElseThrow();
         assertEquals(point, ServiceBoundaryComposition.geometry(state, occupied.identity()));
         var movement = ResidentServiceTurnover.select(state, actor, 1L).orElseThrow();
-        assertEquals(new ActorMovementContext.ServiceExit(host.id(), FrontierWorldState.depotId(host.id())), movement.context());
+        assertEquals(new ActorMovementContext.ServiceExit(occupied.identity()), movement.context());
         ActorMovementProviders.require(movement).validate(state, movement);
         assertFalse(ServiceAreaDestinations.temporary(point, movement.order().legalStations().getFirst()));
         var retained = retainMovement(state, movement);
@@ -101,15 +101,20 @@ class ActorMovementProcessTest {
         assertEquals(retained, codec.decode(codec.encode(retained)));
     }
 
-    @Test void idleOccupantLeavesTemporaryBufferThroughPersistedInterruptibleMovement() {
+    @ParameterizedTest @ValueSource(booleans = {false, true})
+    void idleOccupantLeavesServiceFootprintThroughPersistedInterruptibleMovement(boolean apron) {
         FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(
                 new WorldId("frontier:service-buffer-turnover"), 421L));
         Settlement settlement = state.bootstrap().settlements().getFirst();
         SubjectId actor = settlement.residents().getFirst().id();
         ServiceAccessPoint point = ServiceBoundaryComposition.geometry(state, ServiceBoundaryComposition.declaration(state, FrontierWorldState.depotId(settlement.id())).identity());
-        state = state.withActorBody(actor, point.waitingSurfaces().getFirst().standingBody());
+        var origin = apron ? point.egressSurfaces().stream().findFirst().orElseThrow() : point.station();
+        assertTrue(ServiceAreaDestinations.temporary(point, origin));
+        state = state.withActorBody(actor, origin.standingBody());
         ActorMovement movement = ResidentServiceTurnover.select(state, actor, 1L).orElseThrow();
-        assertTrue(point.waitingSurfaces().stream().noneMatch(movement.order()::arrivedAt));
+        var declaredExit = assertInstanceOf(ActorMovementContext.ServiceExit.class, movement.context());
+        var sourceBoundary = ServiceBoundaryComposition.require(state, declaredExit.point()).boundary();
+        assertFalse(ServiceAreaDestinations.temporary(point, movement.order().legalStations().getFirst()));
         assertTrue(point.boundary().cleared(movement.order().legalStations().getFirst().standingBody()));
         var planned = ResidentActivityProcess.plan(state, ResidentActivityProcess.review(actor, 1L));
         ActorMovementStarted started = assertInstanceOf(ActorMovementStarted.class, planned.getFirst().payload());
@@ -125,9 +130,13 @@ class ActorMovementProcessTest {
         assertEquals(state, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state)));
         FrontierWorldState retained = state;
         assertThrows(IllegalArgumentException.class, () -> ActorMovementProcess.reduceStarted(retained, actor, started));
-        for (int leg = 0; leg < 4 && state.actorMovements().containsKey(actor); leg++) {
+        long clock = 2L;
+        // Source storage and its enclosing facility can have separate exit
+        // checkpoints. Drive the semantic arrival with a finite hang bound,
+        // rather than assuming exactly two route intervals.
+        for (int leg = 0; leg < 16 && state.actorMovements().containsKey(actor); leg++) {
             var order = state.actorMovements().get(actor);
-            long due = order.coldTravel().map(value -> value.arrivalTick()).orElse(2L);
+            long due = Math.max(clock, order.coldTravel().map(value -> value.arrivalTick()).orElse(clock));
             var advanced = assertInstanceOf(ActorMovementColdAdvanced.class,
                     ActorMovementProcess.plan(state, ActorMovementProcess.progress(order, due), due).getFirst().payload());
             var wire = FrontierWorldRuntimeDefinition.payloadCodecs();
@@ -141,13 +150,19 @@ class ActorMovementProcessTest {
             if (state.actorMovements().get(actor) != null
                     && state.actorMovements().get(actor).coldTravel().isPresent()) {
                 assertInstanceOf(ActivityInterruptionPlanner.Waiting.class,
-                        new ActorMovementInterruptionPlanner().assess(state, actor, 1L));
+                        new ActorMovementInterruptionPlanner().assess(state, actor, 1L),
+                        "a historical wake cannot interrupt a newer route departure");
+                var checkpoint = new ActorMovementInterruptionPlanner().assess(state, actor, due);
+                assertEquals(sourceBoundary.cleared(ActorMovementProcess.bodyAt(state, actor, due)),
+                        checkpoint instanceof ActivityInterruptionPlanner.Ready,
+                        "only the optional journey after clearing the source is interruptible");
                 FrontierWorldState travelling = state;
                 assertDoesNotThrow(() -> ResidentActivityProcess.admission(travelling,
-                        ResidentActivityProcess.review(actor, 1L)));
+                        ResidentActivityProcess.review(actor, due)));
             }
+            clock = due + 1L;
         }
-        assertFalse(state.actorMovements().containsKey(actor));
+        assertFalse(state.actorMovements().containsKey(actor), "uncompleted movement=" + state.actorMovements().get(actor));
         assertEquals(movement.order().legalStations().getFirst(), state.actorLocations().get(actor).supportingSurface());
         assertTrue(ResidentServiceTurnover.select(state, actor, 100L).isEmpty(),
                 "resting outside the temporary area must not start an endless idle journey");
@@ -157,15 +172,13 @@ class ActorMovementProcessTest {
                 new WorldId("frontier:actor-movement-route-wait"), 421L));
         Settlement settlement = initial.bootstrap().settlements().getFirst();
         SubjectId actorId = settlement.residents().getFirst().id();
-        SettlementStructure depot = settlement.structures().stream()
-                .filter(structure -> structure.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
         FrontierWorldState state = initial.withActorBody(actorId,
-                SettlementDepotServicePort.forDepot(depot).serviceSurface().standingBody());
-        SurfaceAnchor destination = ServiceAccessCoordinator.mealClearingSurface(state, actorId, FrontierWorldState.depotId(settlement.id())).orElseThrow();
+                ServiceBoundaryComposition.geometry(initial, ServiceBoundaryComposition.declaration(initial, FrontierWorldState.depotId(settlement.id())).identity()).station().standingBody());
+        SurfaceAnchor destination = clearingSurface(state, actorId, FrontierWorldState.depotId(settlement.id()));
         MovementOrder order = new MovementOrder(actorId, actorId, 0L, 1L, List.of(destination),
                 TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
         ActorMovement movement = new ActorMovement(order, 27_000L,
-                new ActorMovementContext.ServiceExit(settlement.id(), FrontierWorldState.depotId(settlement.id())),
+                new ActorMovementContext.ServiceExit(ServiceBoundaryComposition.declaration(initial, FrontierWorldState.depotId(settlement.id())).identity()),
                 state.actorExecutions().next(actorId, ActorActivityKind.SERVICE_EXIT, actorId));
         state = retainMovement(state, movement);
         state = state.recordPhysicalDelta(new PhysicalDelta(destination.support(), PhysicalDeltaKind.UNKNOWN_SCAR,
@@ -187,11 +200,11 @@ class ActorMovementProcessTest {
         Settlement settlement = state.bootstrap().settlements().getFirst();
         SubjectId actorId = settlement.residents().getFirst().id();
         ResidentProfile resident = state.humanPopulation().resident(actorId);
-        SurfaceAnchor destination = ServiceAccessCoordinator.mealClearingSurface(state, actorId, FrontierWorldState.depotId(settlement.id())).orElseThrow();
+        SurfaceAnchor destination = clearingSurface(state, actorId, FrontierWorldState.depotId(settlement.id()));
         MovementOrder order = new MovementOrder(actorId, actorId, 0L, 1L, List.of(destination),
                 TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
         ActorMovement movement = new ActorMovement(order, 27_000L,
-                new ActorMovementContext.ServiceExit(settlement.id(), FrontierWorldState.depotId(settlement.id())),
+                new ActorMovementContext.ServiceExit(ServiceBoundaryComposition.declaration(state, FrontierWorldState.depotId(settlement.id())).identity()),
                 state.actorExecutions().next(actorId, ActorActivityKind.SERVICE_EXIT, actorId));
         assertTrue(FrontierWorldStateSupport.availableForNewAssignment(state, resident));
         state = retainMovement(state, movement);
@@ -211,15 +224,13 @@ class ActorMovementProcessTest {
         Settlement settlement = initial.bootstrap().settlements().getFirst();
         SubjectId actorId = settlement.residents().getFirst().id();
         SubjectId depotId = FrontierWorldState.depotId(settlement.id());
-        SettlementStructure depot = settlement.structures().stream()
-                .filter(structure -> structure.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
-        SurfaceAnchor station = SettlementDepotServicePort.forDepot(depot).serviceSurface();
+        SurfaceAnchor station = ServiceBoundaryComposition.geometry(initial, ServiceBoundaryComposition.declaration(initial, FrontierWorldState.depotId(settlement.id())).identity()).station();
         FrontierWorldState state = initial.withActorBody(actorId, station.standingBody());
-        SurfaceAnchor destination = ServiceAccessCoordinator.mealClearingSurface(state, actorId, FrontierWorldState.depotId(settlement.id())).orElseThrow();
+        SurfaceAnchor destination = clearingSurface(state, actorId, FrontierWorldState.depotId(settlement.id()));
         MovementOrder order = new MovementOrder(actorId, actorId, 0L, 1L, List.of(destination),
                 TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
         ActorMovement movement = new ActorMovement(order, 27_000L,
-                new ActorMovementContext.ServiceExit(settlement.id(), depotId),
+                new ActorMovementContext.ServiceExit(ServiceBoundaryComposition.declaration(initial, depotId).identity()),
                 state.actorExecutions().next(actorId, ActorActivityKind.SERVICE_EXIT, actorId));
         SubjectId foreignSettlement = initial.bootstrap().settlements().get(1).id();
         FrontierWorldState beforeOrder = state;
@@ -238,7 +249,16 @@ class ActorMovementProcessTest {
                 assertInstanceOf(ActorMovementColdAdvanced.class, started.getFirst().payload()));
         state = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state));
         var route = state.actorMovements().get(actorId).coldTravel().orElseThrow();
-        assertTrue(route.route().size() > 2);
+        if (route.route().size() <= 2) {
+            long exitAt = route.arrivalTick();
+            state = ActorMovementProcess.reduceColdAdvanced(state, actorId, assertInstanceOf(ActorMovementColdAdvanced.class,
+                    ActorMovementProcess.plan(state, ActorMovementProcess.progress(state.actorMovements().get(actorId), exitAt), exitAt).getFirst().payload()));
+            var nextLeg = state.actorMovements().get(actorId);
+            state = ActorMovementProcess.reduceColdAdvanced(state, actorId, assertInstanceOf(ActorMovementColdAdvanced.class,
+                    ActorMovementProcess.plan(state, ActorMovementProcess.progress(nextLeg, exitAt + 1), exitAt + 1).getFirst().payload()));
+            route = state.actorMovements().get(actorId).coldTravel().orElseThrow();
+        }
+        assertTrue(route.route().size() > 2, "the obstruction fixture requires a real intermediate support");
         var premature = ActorMovementProcess.progress(state.actorMovements().get(actorId),
                 route.departedAtTick() + 1L);
         assertFalse(ActorMovementProcess.held(state, premature));
@@ -247,7 +267,7 @@ class ActorMovementProcessTest {
         assertEquals(route.arrivalTick(), corrected.replacement().dueAt().ticks());
         long midpoint = route.departedAtTick() + route.ticksPerEdge();
         BodyPosition asOf = ActorMovementProcess.bodyAt(state, actorId, midpoint);
-        assertNotEquals(station.standingBody(), asOf);
+        assertNotEquals(route.route().getFirst().standingBody(), asOf);
         assertNotEquals(destination.standingBody(), asOf);
         PhysicalDelta changed = new PhysicalDelta(route.route().get(2).support(), PhysicalDeltaKind.UNKNOWN_SCAR,
                 Optional.empty(), Optional.empty(), "test:movement-route-obstruction");
@@ -293,7 +313,7 @@ class ActorMovementProcessTest {
         var order = new MovementOrder(actor, actor, 0L, 1L, List.of(body), TraversalCapability.PEDESTRIAN,
                 MovementOrder.ArrivalPolicy.EXACT_STATION);
         var old = new ActorMovement(order, 1L,
-                new ActorMovementContext.ServiceExit(settlement.id(), FrontierWorldState.depotId(settlement.id())),
+                new ActorMovementContext.ServiceExit(ServiceBoundaryComposition.declaration(initial, FrontierWorldState.depotId(settlement.id())).identity()),
                 initial.actorExecutions().next(actor, ActorActivityKind.SERVICE_EXIT, actor));
         var first = retainMovement(initial, old);
         var oldEvent = new ActorMovementColdAdvanced(actor, 1L, 2L, old.executionId());
@@ -315,12 +335,12 @@ class ActorMovementProcessTest {
         var settlement = initial.bootstrap().settlements().getFirst();
         var actor = settlement.residents().getFirst().id();
         var depot = FrontierWorldState.depotId(settlement.id());
-        var station = SettlementServiceAccessPoints.depotPort(initial, settlement.id()).serviceSurface();
+        var station = ServiceBoundaryComposition.geometry(initial, ServiceBoundaryComposition.declaration(initial, depot).identity()).station();
         var state = initial.withActorBody(actor, station.standingBody());
-        var destination = ServiceAccessCoordinator.mealClearingSurface(state, actor, depot).orElseThrow();
+        var destination = clearingSurface(state, actor, depot);
         var order = new MovementOrder(actor, actor, 0L, 1L, List.of(destination), TraversalCapability.PEDESTRIAN,
                 MovementOrder.ArrivalPolicy.EXACT_STATION);
-        var movement = new ActorMovement(order, 1L, new ActorMovementContext.ServiceExit(settlement.id(), depot),
+        var movement = new ActorMovement(order, 1L, new ActorMovementContext.ServiceExit(ServiceBoundaryComposition.declaration(initial, depot).identity()),
                 state.actorExecutions().next(actor, ActorActivityKind.SERVICE_EXIT, actor));
         state = retainMovement(state, movement);
         var lease = AmbientActorProcess.nextLease(state, actor, new io.farfrontier.palemirror.frontier.v3.api.SimInstant(2L));
@@ -357,6 +377,14 @@ class ActorMovementProcessTest {
         assertEquals(inspected.inventory(), after.inventory());
         assertEquals(after, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(after)));
         assertThrows(IllegalArgumentException.class, () -> ActorMovementProcess.reduceHotObserved(after, actor, arrived, 3L));
+    }
+
+    private static SurfaceAnchor clearingSurface(FrontierWorldState state, SubjectId actor, SubjectId point) {
+        var origin = state.actorLocations().get(actor).supportingSurface();
+        var clearance = ServiceClearanceRoutes.fromService(state, actor, origin,
+                ServiceBoundaryComposition.declaration(state, point).identity());
+        return ServiceAreaDestinations.select(clearance, actor, origin, java.util.Set.of(),
+                surface -> surface.manhattanDistance(origin) >= 8, surface -> true).orElseThrow();
     }
 
     private static FrontierWorldState retainMovement(FrontierWorldState state, ActorMovement movement) {

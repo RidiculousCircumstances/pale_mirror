@@ -103,6 +103,32 @@ public final class ServiceAccessCoordinator {
     public static List<ServiceAccessDemand> currentDemands(FrontierWorldState state, SubjectId point) {
         return ServiceAccessCapabilities.current(state, point);
     }
+    /** Exact inputs of availability arbitration, without choosing or sorting a
+     * winner again. Used by an already prepared COLD movement at publication. */
+    public record AvailabilityInputs(ServiceAccessBoundary boundary, List<ServiceAccessDemand> demands,
+            java.util.Map<SubjectId, Visitor> visitors, java.util.Set<SubjectId> departing, boolean requestedCold) {
+        public AvailabilityInputs { demands = List.copyOf(demands); visitors = java.util.Map.copyOf(visitors); departing = java.util.Set.copyOf(departing); }
+    }
+    public record Visitor(BodyPosition body, boolean committedEntrance, boolean committedColdEntrance) { }
+    public static AvailabilityInputs availabilityInputs(FrontierWorldState state, ServiceAccessDemand.Identity requested) {
+        var access = boundary(state, requested.pointId()); var demands = ServiceAccessCapabilities.current(state, requested.pointId());
+        var visitors = new java.util.HashMap<SubjectId, Visitor>();
+        for (var demand : demands) {
+            var actor = demand.identity().actorId(); var move = state.actorMovements().get(actor);
+            visitors.put(actor, new Visitor(currentBody(state, actor), committedEntrance(state, demand), move != null
+                    && move.coldTravel().filter(travel -> travel.route().size() > 1 && access.occupied(travel.route().get(1).standingBody())).isPresent()));
+        }
+        var departing = new java.util.HashSet<SubjectId>();
+        for (var actor : EXIT_CANDIDATES.keys(state.bootstrap(), state.actorMovements(), movement ->
+                movement.context().clearancePoint().map(java.util.Set::of).orElseGet(java.util.Set::of), requested.pointId())) {
+            var move = state.actorMovements().get(actor);
+            if (move.context().clearancePoint().equals(Optional.of(requested.pointId())) && !awaitingBody(state, actor)
+                    && access.occupied(currentBody(state, actor))
+                    && (ServiceAccessCapabilities.priority(requested) != ServiceAccessDemand.Priority.SELF_CARE || !actor.equals(requested.actorId())))
+                departing.add(actor);
+        }
+        return new AvailabilityInputs(access, demands, visitors, departing, ActorExecutionCoordinator.coldAvailable(state, requested.actorId()));
+    }
     public static boolean available(FrontierWorldState state, ServiceAccessDemand.Identity requested) {
         return decision(state, requested).allowed();
     }
