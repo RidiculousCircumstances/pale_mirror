@@ -23,8 +23,11 @@ final class DepotShipmentEndpointPort implements ShipmentEndpointPort {
     }
     @Override public void validate(FrontierWorldState state, ShipmentEndpoint endpoint) {
         var depot = facility(state, endpoint);
+        var container = state.inventory().containers().get(endpoint.containerId());
         if (!FrontierWorldState.depotId(endpoint.settlementId()).equals(endpoint.containerId())
-                || !state.inventory().containers().containsKey(endpoint.containerId())
+                || container == null || container.purpose() != ContainerPurpose.SETTLEMENT_DEPOT
+                || container.storage().isEmpty()
+                || !container.storage().orElseThrow().endpoint().withStation(endpoint.station()).equals(endpoint)
                 || !SettlementDepotServicePort.forDepot(depot).ownedAccessSurfaces().contains(endpoint.station()))
             throw new IllegalArgumentException("shipment endpoint is not a declared depot service station");
     }

@@ -5,11 +5,28 @@ import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldPayloadCodecs;
 import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
 import io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*; // Canonical ledger boundary, not native/visual acceptance.
 class GoodsTradeTest {
+    @Test void aDepotDeclarationCannotBorrowTheSameIdsOfAnOrdinaryStoragePoint() {
+        var state = reserved(); var home = state.bootstrap().settlements().getFirst();
+        var depot = home.structures().stream().filter(f -> f.kind() == StructureKind.DEPOT).findFirst().orElseThrow();
+        assertEquals(ContainerPurpose.RESOURCE_STORAGE, state.inventory().containers().get(SOURCE).purpose());
+        var forged = new ShipmentEndpoint.Depot(home.id(), depot.id(), SOURCE, SettlementDepotServicePort.forDepot(depot).serviceSurface());
+        assertThrows(IllegalArgumentException.class, () -> ShipmentEndpointComposition.validate(state, forged));
+        assertThrows(IllegalArgumentException.class, () -> ResourceStorageAccess.at(state, forged));
+        var actual = ResourceStorageAccess.at(state, SOURCE);
+        ShipmentEndpointComposition.validate(state, actual.endpoint());
+        assertTrue(actual.accessBoundary().occupied(actual.endpoint().station().standingBody()));
+        var codec = new FrontierWorldStateCodec();
+        var recovered = codec.decode(codec.encode(state));
+        assertThrows(IllegalArgumentException.class, () -> ShipmentEndpointComposition.validate(recovered, forged));
+        assertEquals(actual, ResourceStorageAccess.at(recovered, SOURCE));
+    }
+
     @Test void loadedCourierCanYieldSpatiallyWithoutChangingCargoOrItsRetainedExecution() {
         var state = reserved(); var shipment = shipment(state); var actor = shipment.execution().actorId();
         state = shipmentFact(state, SELLER, new ShipmentDispatched(shipment));
@@ -415,10 +432,10 @@ class GoodsTradeTest {
                     shipment.id(), new ShipmentHotPrepared(shipment.id(), step)));
             assertTrue(blocked.shipments().shipments().get(shipment.id()).pendingPhysicalStep().isEmpty());
             assertEquals(state.inventory(), blocked.inventory(), "waiting cannot move or lose cargo");
-            var port = SettlementDepotServicePort.forDepot(FrontierWorldStateSupport.settlement(blocked.bootstrap(),
-                    shipment.sender().settlementId()).structures().stream()
-                    .filter(structure -> structure.kind() == StructureKind.DEPOT).findFirst().orElseThrow());
-            var waitingCourier = atStation(blocked, actor, port.exteriorApproach());
+            var boundary = ResourceStorageAccess.at(blocked, SOURCE).accessBoundary();
+            var entryRoute = serviceEntry(blocked, shipment);
+            var remote = entryRoute.get(0); var outside = entryRoute.get(1);
+            var waitingCourier = atStation(blocked, actor, outside);
             var movement = new io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovement(
                     shipment.movementOrder(), 1L,
                     new io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementContext.ShipmentLeg(
@@ -430,20 +447,22 @@ class GoodsTradeTest {
             assertFalse(ServiceAccessCoordinator.available(waitingCourier, approach),
                     "the same declared service permit gates physical approach, not only item transfer");
             var heldRoute = provider.coldSegment(waitingCourier, movement,
-                    List.of(port.exteriorApproach(), shipment.sender().station()));
-            assertEquals(List.of(port.exteriorApproach()), heldRoute,
+                    entryRoute.subList(1, entryRoute.size()));
+            assertEquals(List.of(outside), heldRoute,
                     "COLD approach cannot enter another visitor's occupied service station");
             state = atStation(blocked, visitor, unprepared.actorLocations().get(visitor).supportingSurface());
-            assertTrue(port.accessBoundary().cleared(state.actorLocations().get(visitor).body()));
-            var outside = port.facing().step(port.exteriorApproach(), 1);
-            var remote = port.facing().step(outside, 1);
+            assertTrue(boundary.cleared(state.actorLocations().get(visitor).body()));
+            assertEquals(ResidentMeal.Phase.CLEAR_ACCESS, state.humanPopulation().meals().get(visitor).phase());
+            assertTrue(ServiceAccessCoordinator.currentDemands(state, SOURCE).stream()
+                    .noneMatch(demand -> demand.identity().actorId().equals(visitor)),
+                    "an unacknowledged meal exit cannot reserve a second entrance");
             var incoming = atStation(state, actor, remote);
-            var distantRoute = List.of(remote, outside, port.exteriorApproach(), shipment.sender().station());
-            assertEquals(List.of(remote, outside), provider.coldSegment(incoming, movement, distantRoute),
+            assertEquals(List.of(remote, outside), provider.coldSegment(incoming, movement, entryRoute),
                     "even a free door is reserved only after the visitor reaches its exterior boundary");
             var atEntrance = atStation(state, actor, outside);
-            assertEquals(List.of(outside, port.exteriorApproach(), shipment.sender().station()), provider.coldSegment(atEntrance, movement,
-                    List.of(outside, port.exteriorApproach(), shipment.sender().station())), "the selected local visitor can enter");
+            assertEquals(entryRoute.subList(1, entryRoute.size()), provider.coldSegment(atEntrance, movement,
+                    entryRoute.subList(1, entryRoute.size())), () -> "the selected local visitor can enter: "
+                            + ServiceAccessCoordinator.decision(atEntrance, approach));
             assertEquals(ShipmentPhysicalStateSupport.PreparationAdmission.READY,
                     ShipmentPhysicalStateSupport.preparationAdmission(state, shipment));
             // Continue the existing fully valid receipt/recovery fixture; the isolated
@@ -893,18 +912,13 @@ class GoodsTradeTest {
                 state.actorExecutions().generation(actor) + 1);
         return new Shipment(shipment, new ResourceClaimDelegation(ResourceClaimDelegation.Kind.GOODS_CONTRACT_SHIPMENT,
                 CLAIM, CONTRACT, shipment, 0), execution,
-                new ShipmentEndpoint.Depot(SELLER, depotStructure(state, SELLER), SOURCE, station(state, SELLER)),
-                new ShipmentEndpoint.Depot(BUYER, depotStructure(state, BUYER), RECEIVER, station(state, BUYER)),
+                ResourceStorageAccess.at(state, SOURCE).endpoint(), ResourceStorageAccess.at(state, RECEIVER).endpoint(),
                 SOURCE_ACCOUNT, id("custody:shipment-carried"), RECEIVER_ACCOUNT, "minecraft:wheat", Map.of(LOT, 60),
                 Shipment.Status.AWAITING_LOAD, 1);
     }
     static FrontierWorldState shipmentFact(FrontierWorldState state, SubjectId subject, FrontierPayload payload) {
         if (payload instanceof ShipmentHotTransferred transferred) return ShipmentConfirmationFixture.apply(state, transferred);
         return factForFamily(state, subject, payload, 0, "shipments");
-    }
-    private static SubjectId depotStructure(FrontierWorldState state, SubjectId settlementId) {
-        return state.bootstrap().settlements().stream().filter(s -> s.id().equals(settlementId)).findFirst().orElseThrow()
-                .structures().stream().filter(s -> s.kind() == StructureKind.DEPOT).findFirst().orElseThrow().id();
     }
     static GoodsTradeOrder sellOrder() {
         return new GoodsTradeOrder(SELL_ORDER, SELLER_PARTY, GoodsTradeOrder.Side.SELL, SOURCE,
@@ -950,9 +964,24 @@ class GoodsTradeTest {
         FrontierReferenceClosure.validateTransition(loaded, arrived, List.of()); return arrived;
     }
     private static SurfaceAnchor station(FrontierWorldState state, SubjectId settlementId) {
-        var settlement = state.bootstrap().settlements().stream().filter(s -> s.id().equals(settlementId)).findFirst().orElseThrow();
-        return SettlementDepotServicePort.forDepot(settlement.structures().stream().filter(s -> s.kind() == StructureKind.DEPOT)
-                .findFirst().orElseThrow()).serviceSurface();
+        return ResourceStorageAccess.at(state, FrontierWorldState.depotId(settlementId)).endpoint().station();
+    }
+    private static List<SurfaceAnchor> serviceEntry(FrontierWorldState state, Shipment shipment) {
+        var endpoint = ResourceSourceComposition.requireContainer(shipment.sender());
+        var knowledge = ShipmentEndpointComposition.knowledge(state, List.of(endpoint)).forActor(state, shipment.execution().actorId());
+        var boundary = ServiceAccessCoordinator.boundary(state, endpoint.containerId());
+        var exterior = ShipmentEndpointComposition.exteriorApproach(state, endpoint);
+        var starts = knowledge.localMovementRoutes(exterior).keySet().stream()
+                .sorted(java.util.Comparator.comparingLong((SurfaceAnchor point) -> point.manhattanDistance(endpoint.station())).reversed()
+                        .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z)).toList();
+        for (var start : starts) {
+            try {
+                var route = knowledge.plannedBetween(start, endpoint.station());
+                int entry = boundary.firstEntry(route);
+                if (entry >= 2) return List.copyOf(route.subList(entry - 2, route.size()));
+            } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { /* another known exterior contact may connect */ }
+        }
+        throw new IllegalArgumentException("storage fixture has no known two-edge service entrance");
     }
     private static FrontierWorldState atStation(FrontierWorldState state, SubjectId actor, SurfaceAnchor station) {
         var actors = new java.util.HashMap<>(state.actorLocations());

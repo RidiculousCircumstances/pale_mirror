@@ -20,12 +20,18 @@ public final class ResidentMealServiceAccess implements ServiceAccessCapability 
                 .filter(meal -> meal.phase() == ResidentMeal.Phase.MOVE || meal.phase() == ResidentMeal.Phase.TAKE
                         || meal.phase() == ResidentMeal.Phase.CLEAR_ACCESS).toList();
         if (meals.isEmpty()) return List.of();
+        var boundary = ServiceAccessCoordinator.boundary(state, pointId);
+        // Clearance retains an occupied passage, never a new entrance turn.
+        // Body departure and the meal's stage acknowledgment are separate
+        // publications; a delayed acknowledgment must not close a free point.
+        meals = meals.stream().filter(meal -> meal.phase() != ResidentMeal.Phase.CLEAR_ACCESS
+                || ServiceAccessCoordinator.occupies(state, boundary, meal.residentId())).toList();
+        if (meals.isEmpty()) return List.of();
         // Only an already admitted live visitor can retain a physical queue position.
         // Resolve geometry once per point, never for COLD/prepared-only demand.
         var waiting = meals.stream().anyMatch(meal -> mayWaitPhysically(state, meal))
                 ? ServiceBoundaryComposition.geometry(state, ServiceBoundaryComposition.declaration(state, pointId).identity()).waitingSurfaces()
                 : java.util.Set.<SurfaceAnchor>of();
-        var boundary = ServiceAccessCoordinator.boundary(state, pointId);
         return meals.stream().map(meal -> new ServiceAccessDemand(identity(pointId, meal.residentId()), priority(),
                         ServiceAccessCoordinator.occupies(state, boundary, meal.residentId()) ? ServiceAccessDemand.Presence.OCCUPIED
                                 : committedEntrance(meal, boundary) ? ServiceAccessDemand.Presence.ENTERING
