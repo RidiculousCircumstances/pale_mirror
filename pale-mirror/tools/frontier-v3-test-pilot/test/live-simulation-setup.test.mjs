@@ -37,3 +37,14 @@ test('open-fixture reply binding does not enable a combat controller or replace 
   assert.equal(rebound.nativeCombat,undefined);assert.equal(rebound.combatProgress.actorId,'resident:2-8');
   assert.equal(rebound.actions[0].workerId,'resident:2-8');assert.equal(rebound.actions[0].peer,'resident:2-22');
 });
+
+test('ranged progress binds one exact actor and rejects mixed or vacuous progress contracts', () => {
+  const rangedProgress={actorId:'resident:2-4',minimumEmissions:1,minimumOwnedTravelBlocks:1};
+  const template={schema:1,id:'ranged',server:{host:'127.0.0.1',port:25565},pilot:{username:'Pilot'},
+    setup:[],actions:[],assertions:[],frames:[],rangedProgress};
+  const rebound=bindCombatActor(template,'resident:2-8');
+  assert.equal(rebound.rangedProgress.actorId,'resident:2-8');assert.equal(rebound.nativeCombat,undefined);
+  assert.doesNotThrow(()=>validateScenario(rebound));
+  assert.throws(()=>validateScenario({...template,combatProgress:{actorId:'resident:2-4',minimumReplies:1,maximumStopMs:3000}}),/rangedProgress/);
+  assert.throws(()=>validateScenario({...template,rangedProgress:{...rangedProgress,minimumOwnedTravelBlocks:0}}),/rangedProgress/);
+});

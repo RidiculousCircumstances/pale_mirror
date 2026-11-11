@@ -186,9 +186,8 @@
       "maxDistance": 64,
       "durationTicks": 80,
       "sampleEveryTicks": 2,
-      "minimumTravelBlocks": 1.5,
       "timeoutMs": 15000,
-      "causalMilestone": "exact_crossbow_repositions_out_of_contact"
+      "causalMilestone": "sample_exact_crossbow_motion_before_emission"
     },
     {
       "type": "wait_until_diagnostic",
@@ -258,5 +257,10 @@
       }
     }
   ],
-  "frames": []
+  "frames": [],
+  "rangedProgress": {
+    "actorId": "resident:2-4",
+    "minimumEmissions": 1,
+    "minimumOwnedTravelBlocks": 1
+  }
 }

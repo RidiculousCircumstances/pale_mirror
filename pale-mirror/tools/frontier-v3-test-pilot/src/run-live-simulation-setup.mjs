@@ -8,6 +8,7 @@ import { loadScenario, scenarioDeadlineMs } from './scenario.mjs';
 import { serverCommand, parseServerDiagnostic } from './live-server-rcon.mjs';
 import { matches } from './diagnostic-matcher.mjs';
 import { reviewNativeMeleeProgress } from './review-native-melee-progress.mjs';
+import { reviewNativeRangedProgress } from './review-native-ranged-progress.mjs';
 
 const exec = promisify(execFile);
 const project = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -23,9 +24,9 @@ export function validateTarget(target) {
 
 /** Explicit fixture identity binding, never substring replacement or NPC state mutation. */
 export function bindCombatActor(template, actorId) {
-  if (!(template.nativeCombat || template.combatProgress) || !/^resident:[a-z0-9_-]+$/.test(actorId))
+  if (!(template.nativeCombat || template.combatProgress || template.rangedProgress) || !/^resident:[a-z0-9_-]+$/.test(actorId))
     throw new Error('Combat binding needs a declared combat template and an exact resident id');
-  const previous = (template.nativeCombat ?? template.combatProgress).actorId;
+  const previous = (template.nativeCombat ?? template.combatProgress ?? template.rangedProgress).actorId;
   function bind(value) {
     if (typeof value === 'string') return value === previous ? actorId : value;
     if (Array.isArray(value)) return value.map(bind);
@@ -124,7 +125,7 @@ export async function main(argv = process.argv.slice(2)) {
   let controller, controllerResult;
   const controllerAbort = new AbortController();
   try {
-    if (scenario.combatProgress) {
+    if (scenario.combatProgress || scenario.rangedProgress) {
       const directory = join(target.runtime, 'debug/pale-mirror/combat');
       const entries = await readdir(directory).catch(error => {
         if (error.code === 'ENOENT') return [];
@@ -166,7 +167,7 @@ export async function main(argv = process.argv.slice(2)) {
     receipt.after = await diagnostic(target.runtime, 'status');
     if (createHash('sha256').update(await readFile(backend)).digest('hex') !== installedSha)
       throw new Error('Server artifact changed during the scenario');
-    if (scenario.combatProgress) {
+    if (scenario.combatProgress || scenario.rangedProgress) {
       let capture;
       for (let attempt = 0; attempt < 10 && !capture; attempt++) {
         const status = await serverCommand(propertiesFile, 'pale_mirror v3 combat_trace status');
@@ -179,10 +180,13 @@ export async function main(argv = process.argv.slice(2)) {
       const rows = (await readFile(capturePath, 'utf8')).trimEnd().split('\n').map(line => JSON.parse(line));
       if (rows[0]?.playerName !== username) throw new Error('Combat capture belongs to another player/run');
       await writeFile(join(output, 'combat.jsonl'), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
-      receipt.combatProgress = reviewNativeMeleeProgress(rows, { actor: scenario.combatProgress.actorId,
-        minimumReplies: scenario.combatProgress.minimumReplies, maximumStopMs: scenario.combatProgress.maximumStopMs });
+      receipt.combatProgress = scenario.rangedProgress
+        ? reviewNativeRangedProgress(rows, { actor: scenario.rangedProgress.actorId,
+          minimumEmissions: scenario.rangedProgress.minimumEmissions, minimumOwnedTravelBlocks: scenario.rangedProgress.minimumOwnedTravelBlocks })
+        : reviewNativeMeleeProgress(rows, { actor: scenario.combatProgress.actorId,
+          minimumReplies: scenario.combatProgress.minimumReplies, maximumStopMs: scenario.combatProgress.maximumStopMs });
       await writeFile(join(output, 'combat-progress.json'), JSON.stringify(receipt.combatProgress, null, 2) + '\n');
-      if (receipt.combatProgress.status !== 'PASS') throw new Error('Exact combat subject failed its open-fixture progress obligation');
+      if (receipt.combatProgress.status !== 'PASS') throw new Error('Exact combat subject failed its declared progress obligation');
     }
     receipt.status = 'PASS';
   } catch (error) {

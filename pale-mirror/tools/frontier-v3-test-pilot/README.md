@@ -14,7 +14,11 @@ motion of that exact body away from contact, a real shot with weapon wear, and
 release of the response after the player leaves. A fixture mismatch is not a
 combat failure. This scenario does not use the melee progress oracle or infer
 projectile hits from another defender's damage; retain the ordinary combat
-capture for the exact shooter's emission and ammunition accounting.
+capture for the exact shooter's emission and ammunition accounting. Its
+`rangedProgress` review counts displacement only within a single combat movement
+issued after that player's hit, on the same physical body and owner, before the
+first confirmed emission. Knockback and an older patrol leg cannot satisfy it.
+The review reports first-emission time; passing progress does not accept latency.
 
 `src/run-native-combat-controller.mjs` connects the pinned, unmodified
 `mineflayer-pvp@1.3.2` combat policy to the existing VibeCraft NeoForge client

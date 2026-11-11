@@ -98,6 +98,13 @@ export function validateScenario(scenario) {
         || !Number.isInteger(progress.maximumStopMs) || progress.maximumStopMs < 100 || progress.maximumStopMs > 30000)
       throw new Error('combatProgress needs one exact actor and bounded reply/stop obligations');
   }
+  if (scenario.rangedProgress !== undefined) {
+    const progress = scenario.rangedProgress;
+    if (!progress || scenario.combatProgress !== undefined || !/^resident:[a-z0-9_-]+$/.test(progress.actorId ?? '')
+        || !Number.isInteger(progress.minimumEmissions) || progress.minimumEmissions < 1 || progress.minimumEmissions > 32
+        || !Number.isFinite(progress.minimumOwnedTravelBlocks) || progress.minimumOwnedTravelBlocks < 0.25 || progress.minimumOwnedTravelBlocks > 128)
+      throw new Error('rangedProgress needs one exact actor, bounded emission and owned movement obligations');
+  }
   if (scenario.nativeCombat !== undefined) {
     const combat = scenario.nativeCombat;
     if (!combat || !/^resident:[a-z0-9_-]+$/.test(combat.actorId ?? '')
