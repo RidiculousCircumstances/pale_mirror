@@ -9,6 +9,7 @@ import java.util.*;
 /** Private equipment discovery cursor. A candidate carries its declared port;
  * coordinates never discover a permission lens or a resource owner. */
 final class ResourceStorageRouteSearch<T> {
+    enum ContactPolicy { DISCOVER_APPROACH, RETAIN_DECLARED_STATION }
     record Candidate<T>(T value, ShipmentEndpoint endpoint) { }
     record Found<T>(T value, ShipmentEndpoint endpoint, Optional<PedestrianRouteReceipt> route) { }
     private record Lens(ShipmentEndpoint endpoint,List<PedestrianCalculationMemory.Read> reads) {
@@ -52,25 +53,33 @@ final class ResourceStorageRouteSearch<T> {
     private final SurfaceAnchor origin;
     private final UnitNavigationProfile profile;
     private final List<Candidate<T>> candidates;
+    private final ContactPolicy contacts;
     private final List<Attempt> attempts=new ArrayList<>();
     private int cursor;
     private Found<T> found;
     private boolean done,waiting;
     ResourceStorageRouteSearch(FrontierWorldState snapshot,SubjectId actor,List<Candidate<T>> candidates) {
+        this(snapshot,actor,candidates,ContactPolicy.DISCOVER_APPROACH);
+    }
+    ResourceStorageRouteSearch(FrontierWorldState snapshot,SubjectId actor,List<Candidate<T>> candidates,ContactPolicy contacts) {
         this.snapshot=snapshot;this.actor=ActorPreparationInputs.capture(snapshot,actor);
         this.origin=this.actor.body().supportingSurface();this.profile=this.actor.profile();this.candidates=List.copyOf(candidates);
+        this.contacts=Objects.requireNonNull(contacts);
     }
     /** False is CPU exhaustion. True includes an explicit external wait; that
      * wait leaves the cursor on this candidate and acquires no worker capacity. */
     boolean advance(int operations) {
+        return advance(PreparationSliceBudget.bounded(operations));
+    }
+    boolean advance(PreparationSliceBudget budget) {
         if(done)return true;
         waiting=false;
-        var budget=PreparationSliceBudget.bounded(operations);
         while(cursor<candidates.size()) {
             if(!budget.tryAcquire())return false;
             var candidate=candidates.get(cursor);
             var reads=new ArrayList<Lens>();
-            var approach=probe(candidate.endpoint(),reads,()->ResourceStorageNavigation.selectApproach(snapshot,actor.actorId(),origin,candidate.endpoint()));
+            var approach=contacts==ContactPolicy.RETAIN_DECLARED_STATION?Optional.of(candidate.endpoint())
+                    :probe(candidate.endpoint(),reads,()->ResourceStorageNavigation.selectApproach(snapshot,actor.actorId(),origin,candidate.endpoint()));
             if(approach.isPresent()) {
                 var endpoint=approach.orElseThrow();
                 var route=probe(endpoint,reads,()->Optional.of(ResourceStorageNavigation.plannedPath(snapshot,actor.actorId(),origin,endpoint)));

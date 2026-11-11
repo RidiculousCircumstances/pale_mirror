@@ -317,6 +317,150 @@ class RangedGuardTest {
         var after=s;assertThrows(IllegalArgumentException.class,()->RangedTransitions.apply(after,r.duty().id(),receipt,10041,CombatComposition.CAPABILITIES));
         assertEquals(s,codec.decode(codec.encode(s)));
     }
+    @Test void pendingRangedEffectWaitIsLocalRestartableAndSurvivesDeathUntilCancellation() {
+        var fixture=aimed();var duty=fixture.duty();var actor=duty.execution().actorId();
+        var state=RangedTransitions.apply(fixture.state(),duty.id(),new RangedEvent.Prepared(fixture.shot()),10001,CombatComposition.CAPABILITIES);
+        var action=GuardContinuation.progress(duty.id(),10002);
+        var planner=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
+        var advice=planner.advice(state,action,new SimInstant(10002)).orElseThrow();
+        assertEquals(ScheduledExecutionUrgency.COMBAT,advice.executionUrgency());
+        var completed=advice.prepare();var proof=completed.hold(state,new SimInstant(10002)).orElseThrow().proof();
+        assertTrue(proof.wakeKeys().contains(duty.id()));assertTrue(proof.wakeKeys().contains(actor));
+        assertTrue(completed.revalidate(state,new SimInstant(10003)).isEmpty());
+        var other=state.bootstrap().settlements().getLast().residents().getLast().id();
+        var moved=state.withActorBody(other,state.actorLocations().get(other).body().offset(1,0,0));
+        assertTrue(proof.stillHeld().test(moved),"foreign motion cannot restart an unchanged pending shot");
+        state=new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(moved));
+        var restarted=planner.advice(state,action,new SimInstant(10003)).orElseThrow().prepare();
+        var body=state.actorLocations().get(actor);
+        state=ActorBodyAuthority.died(state,new ActorBodyDied(ActorBodyAuthority.current(state,actor),body.body(),body.condition().health(),Optional.empty(),Optional.of(duty.execution()),"environment"),
+                FrontierActorDeathConsequences.INSTANCE,10004);
+        assertTrue(restarted.hold(state,new SimInstant(10004)).orElseThrow().proof().stillHeld().test(state),"death does not abandon a possibly-applied effect");
+        assertFalse(GuardWorkProcess.progress(state,action,10004).stream().anyMatch(e->e.payload() instanceof GuardDutyEvent.Changed c && c.change()==GuardDutyEvent.Change.ENDED));
+        var cancelled=RangedTransitions.apply(state,duty.id(),new RangedEvent.Completed(duty.id(),fixture.shot().attemptOrdinal(),false,List.of()),10005,CombatComposition.CAPABILITIES);
+        assertTrue(restarted.hold(cancelled,new SimInstant(10005)).isEmpty());
+        assertEquals(state.inventory(),cancelled.inventory(),"unused cancellation spends no ammunition or weapon wear");
+        assertTrue(GuardWorkProcess.progress(cancelled,action,10005).stream().anyMatch(e->e.payload() instanceof GuardDutyEvent.Changed c && c.change()==GuardDutyEvent.Change.ENDED));
+    }
+    @Test void pendingShotParksItsCanonicalActionAndNativeReceiptReleasesItWithoutExactPreparation() {
+        var fixture=aimed();var duty=fixture.duty();
+        var state=RangedTransitions.apply(fixture.state(),duty.id(),new RangedEvent.Prepared(fixture.shot()),10001,CombatComposition.CAPABILITIES);
+        var base=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(state.bootstrap());var actual=base.scheduledPlanner();
+        var checked=new ScheduledActionPlanner<FrontierWorldState>() {
+            public List<ProposedEvent> plan(FrontierWorldState s,ScheduledAction a){return actual.plan(s,a);}
+            public Optional<ScheduledAdvisory<FrontierWorldState>> advice(FrontierWorldState s,ScheduledAction a,SimInstant t){return actual.advice(s,a,t);}
+            public ScheduledCalculation begin(FrontierWorldState s,ScheduledAction a,SimInstant t){
+                if(a.kind().equals(GuardContinuation.PROGRESS))throw new AssertionError("pending shot entered exact preparation");
+                return actual.begin(s,a,t);
+            }
+            public Set<SubjectId> wakeKeys(FrontierWorldState previous,FrontierWorldState next,FrontierEvent event){return actual.wakeKeys(previous,next,event);}
+        };
+        var action=GuardContinuation.progress(duty.id(),10002);
+        var engine=FrontierEngines.createCanonicalStateAccess(new FrontierEngineConfiguration<>(base.worldId(),state,new SimInstant(10001),base.commandPlanner(),checked,
+                base.reducer(),base.stateCodec(),base.projectionMapper(),base.limits(),List.of(action),base.transactionCommitter(),base.stateValidator(),base.executionMetrics(),base.kernelQuarantineReporter()));
+        var result=engine.advanceTo(new SimInstant(10003),new WorkBudget(1,1000));
+        assertEquals(EngineStatus.Kind.ACTIVE,result.status().kind(),result.status().toString());
+        assertTrue(engine.retainsScheduledAction(action));assertFalse(engine.hasPendingCalculation());assertEquals(state,engine.canonicalState().state());
+        var id=new CommandId("test:ranged-unused-receipt");
+        assertInstanceOf(CommandResult.Accepted.class,engine.submit(new FrontierCommand(FrontierCommand.SCHEMA_VERSION,id,base.worldId(),engine.canonicalState().revision(),
+                engine.canonicalState().instant(),io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR,CauseChain.root(id),
+                new RangedEvent.Completed(duty.id(),fixture.shot().attemptOrdinal(),false,List.of()))));
+        assertFalse(engine.canonicalState().state().combat().ranged().unsettled(duty.id()));
+        for(int turn=0;turn<20 && engine.retainsScheduledAction(action);turn++)result=engine.advanceTo(new SimInstant(10005),new WorkBudget(2,1000));
+        assertEquals(EngineStatus.Kind.ACTIVE,result.status().kind(),result.status().toString());
+        assertFalse(engine.retainsScheduledAction(action));assertEquals(state.inventory(),engine.canonicalState().state().inventory());
+    }
+    @Test void ownAmmunitionLoadSurvivesForeignConsumptionOfTheSameLotButRejectsLocalWithdrawal() throws Exception {
+        var fixture=guard();var duty=fixture.duty();var state=AutomaticStationProductionTest.supply(fixture.state(),
+                fixture.state().inventory().containers().get(duty.source().containerId()),GuardAmmunition.ARROW,48,"owner-source");
+        var resources=state.inventory().fungibleResources();var source=FungibleResourceCustodySupport.accountAtContainer(state,duty.source().containerId()).orElseThrow();
+        var admittedResources=resources;
+        var lot=source.lotQuantities().keySet().stream().filter(id->admittedResources.lots().get(id).itemKind().equals(GuardAmmunition.ARROW)).findFirst().orElseThrow();
+        var foreignHome=state.bootstrap().settlements().getLast().id();assertNotEquals(duty.home(),foreignHome);
+        var foreign=FungibleResourceCustodySupport.accountAtContainer(state,FrontierWorldState.depotId(foreignHome));
+        SubjectId foreignAccount;
+        if(foreign.isPresent()) {
+            foreignAccount=foreign.orElseThrow().id();resources=resources.transfer(source.id(),foreignAccount,Map.of(lot,8),Map.of());
+        } else {
+            var holder=new ResourceCustody.Container(FrontierWorldState.depotId(foreignHome));foreignAccount=ContainerResourceAccounts.id(holder);
+            resources=resources.transferToNewAccount(source.id(),new CustodyAccount(foreignAccount,holder,Map.of(lot,8),Map.of()));
+        }
+        state=state.withInventory(state.inventory().withFungibleResources(resources));
+        var planner=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
+        var action=GuardContinuation.progress(duty.id(),101);var work=planner.advice(state,action,new SimInstant(101)).orElseThrow();
+        ScheduledAdvisory.Completion<FrontierWorldState> completed=null;
+        try(var grant=PreparationSliceBudget.bind(()->false)) {
+            assertTrue(work.advance().isEmpty(),"store and route discovery must yield before exhausting all candidates");
+            for(int turn=0;turn<2000 && completed==null;turn++)completed=work.advance().orElse(null);
+        }
+        assertNotNull(completed);
+        resources=state.inventory().fungibleResources().destroy(foreignAccount,Map.of(lot,8),Map.of());
+        var changed=state.withInventory(state.inventory().withFungibleResources(resources));
+        List<ProposedEvent> events;
+        try(var forbidden=PedestrianRoutePlanning.bind((g,a,b)->{throw new AssertionError("ammunition publication rediscovered a route");})) {
+            events=completed.revalidate(changed,new SimInstant(109)).orElseThrow().prepare().get();
+        }
+        var selected=events.stream().map(ProposedEvent::payload).filter(GuardAmmunitionEvent.Selected.class::isInstance).map(GuardAmmunitionEvent.Selected.class::cast).findFirst().orElseThrow();
+        assertEquals(32,selected.supply().order().portion().quantity());
+        var after=new ModelEventDriver().apply(changed,events,109);assertEquals(changed.inventory(),after.inventory());assertEquals(changed.actorLocations(),after.actorLocations());
+        assertEquals(GuardDuty.Phase.RESUPPLYING,after.strategicPlans().guards().get(duty.id()).phase());
+        var withdrawn=changed.withInventory(changed.inventory().withFungibleResources(resources.destroy(source.id(),Map.of(lot,40),Map.of())));
+        assertTrue(completed.revalidate(withdrawn,new SimInstant(109)).isEmpty());
+        assertThrows(IllegalArgumentException.class,()->GuardAmmunition.apply(withdrawn,duty.id(),selected,109));
+    }
+    @Test void anEmptySourceChoiceStillPatrolsButNewStockRetiresThatChoice() throws Exception {
+        var fixture=guard();var state=fixture.state();var duty=fixture.duty();var action=GuardContinuation.progress(duty.id(),101);
+        var planner=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
+        var completed=planner.advice(state,action,new SimInstant(101)).orElseThrow().prepare();
+        List<ProposedEvent> events;
+        try(var forbidden=PedestrianRoutePlanning.bind((g,a,b)->{throw new AssertionError("empty-stock publication searched again");})) {
+            events=completed.revalidate(state,new SimInstant(109)).orElseThrow().prepare().get();
+        }
+        assertTrue(events.stream().anyMatch(event->event.payload() instanceof GuardMissionSelected),"no arrows must not immobilize an otherwise ready patrol");
+        var patrolling=new ModelEventDriver().apply(state,events,109);
+        assertEquals(state.inventory(),patrolling.inventory());assertEquals(state.actorLocations(),patrolling.actorLocations());
+        var supplied=AutomaticStationProductionTest.supply(state,state.inventory().containers().get(duty.source().containerId()),GuardAmmunition.ARROW,40,"new-arrows");
+        assertTrue(completed.revalidate(supplied,new SimInstant(109)).isEmpty(),"new usable stock must replace the old negative source choice");
+        var ready=planner.advice(supplied,action,new SimInstant(109)).orElseThrow().prepare().revalidate(supplied,new SimInstant(109)).orElseThrow().prepare().get();
+        var after=new ModelEventDriver().apply(supplied,ready,109);
+        assertEquals(GuardDuty.Phase.RESUPPLYING,after.strategicPlans().guards().get(duty.id()).phase());
+        assertEquals(supplied.inventory(),after.inventory());
+    }
+    @Test void ammunitionRouteReadinessResumesTheRetainedActionWithoutExactPreparation() throws Exception {
+        var fixture=guard();var duty=fixture.duty();
+        var stocked=AutomaticStationProductionTest.supply(fixture.state(),fixture.state().inventory().containers().get(duty.source().containerId()),GuardAmmunition.ARROW,40,"route-arrows");
+        var ground=DeclaredRouteFixtures.openStreet(stocked,FrontierWorldStateSupport.settlement(stocked.bootstrap(),duty.home()));
+        var knowledge=ResourceStorageNavigation.forDeparture(stocked,ground,duty.source()).forActor(stocked,duty.execution().actorId());
+        var origin=java.util.stream.IntStream.range(24,64).mapToObj(dx->KnownPedestrianGround.forFrontier(stocked).at(ground.x()+dx,ground.z()))
+                .filter(knowledge::clearStation).findFirst().orElseThrow();
+        var state=stocked.withActorBody(duty.execution().actorId(),origin.standingBody());var action=GuardContinuation.progress(duty.id(),101);
+        var base=io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.configuration(state.bootstrap());var actual=base.scheduledPlanner();
+        var checked=new ScheduledActionPlanner<FrontierWorldState>() {
+            public List<ProposedEvent> plan(FrontierWorldState s,ScheduledAction a){return actual.plan(s,a);}
+            public Optional<ScheduledAdvisory<FrontierWorldState>> advice(FrontierWorldState s,ScheduledAction a,SimInstant t){return actual.advice(s,a,t);}
+            public ScheduledCalculation begin(FrontierWorldState s,ScheduledAction a,SimInstant t){throw new AssertionError("ammunition selection entered exact preparation");}
+        };
+        var engine=FrontierEngines.createCanonicalStateAccess(new FrontierEngineConfiguration<>(base.worldId(),state,new SimInstant(100),base.commandPlanner(),checked,
+                base.reducer(),base.stateCodec(),base.projectionMapper(),base.limits(),List.of(action),base.transactionCommitter(),base.stateValidator(),base.executionMetrics(),base.kernelQuarantineReporter()));
+        var waits=new PedestrianPlanningWakeIndex();
+        try(var routes=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(routes);var wake=PedestrianPlanningContinuations.bind(waits)) {
+            var pending=engine.advanceTo(new SimInstant(101),new WorkBudget(1,1000));
+            assertEquals(EngineStatus.Kind.ACTIVE,pending.status().kind(),pending.status().toString());
+            assertTrue(routes.pendingCount()>0);assertTrue(waits.waitingCount()>0);assertFalse(engine.hasPendingCalculation());
+            assertTrue(engine.retainsScheduledAction(action));assertEquals(state,engine.canonicalState().state(),"a route wait cannot become an empty-stock patrol or reserve resources");
+            for(int turn=0;turn<16 && engine.retainsScheduledAction(action);turn++) {
+                for(int slice=0;slice<4000 && routes.pendingCount()>0;slice++)routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
+                assertEquals(0,routes.pendingCount());waits.changed(routes.drainChanges(),PedestrianRoutePlanning::readFact);
+                assertTrue(waits.ready(new SimInstant(101),engine::retainsScheduledAction).contains(action));
+                assertTrue(engine.signalScheduledReadiness(action));waits.resumed(action,action);
+                var resumed=engine.advanceTo(new SimInstant(101),new WorkBudget(1,1000));
+                assertEquals(EngineStatus.Kind.ACTIVE,resumed.status().kind(),resumed.status().toString());
+            }
+            assertFalse(engine.retainsScheduledAction(action));
+            assertEquals(GuardDuty.Phase.RESUPPLYING,engine.canonicalState().state().strategicPlans().guards().get(duty.id()).phase());
+            assertEquals(state.inventory(),engine.canonicalState().state().inventory());assertEquals(state.actorLocations(),engine.canonicalState().state().actorLocations());
+        }
+    }
     @Test void crossbowKickUsesCommonContactReceiptCooldownAndRecoveryWithoutSpendingArrows(){
         var r=aimed();var s=r.state();var duty=r.duty();var tick=10001L;
         var order=CombatComposition.CAPABILITIES.current(s,duty.execution(),tick).orElseThrow();

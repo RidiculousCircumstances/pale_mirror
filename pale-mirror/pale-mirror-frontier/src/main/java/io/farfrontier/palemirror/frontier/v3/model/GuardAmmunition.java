@@ -7,35 +7,130 @@ import java.util.*;
 public final class GuardAmmunition {
     public static final String ARROW="minecraft:arrow";
     private static final Set<ResourceStorageRole> ROLES=Set.of(ResourceStorageRole.WAREHOUSE,ResourceStorageRole.LOCAL_BUFFER);
+    public static boolean needsSupply(FrontierWorldState state,GuardDuty duty) {
+        return duty.method()==CombatMethod.CROSSBOW && duty.phase()==GuardDuty.Phase.ON_DUTY && GuardEquipment.held(state,duty)
+                && !state.combat().ranged().unsettled(duty.id()) && Ammunition.available(state,duty.execution().actorId(),duty.home(),ARROW)==0;
+    }
     public static Optional<GuardAmmunitionEvent.Selected> select(FrontierWorldState state,GuardDuty duty) {
-        if(duty.method()!=CombatMethod.CROSSBOW || duty.phase()!=GuardDuty.Phase.ON_DUTY || !GuardEquipment.held(state,duty)
-                || state.combat().ranged().unsettled(duty.id()) || Ammunition.available(state,duty.execution().actorId(),duty.home(),ARROW)>0)return Optional.empty();
-        var pocket=Ammunition.freePocket(state,duty.execution().actorId());if(pocket.isEmpty())return Optional.empty();
-        var resources=state.inventory().fungibleResources();var origin=state.actorLocations().get(duty.execution().actorId()).supportingSurface();
-        for(var source:ResourceStorageSelection.withdrawalSources(state,resources,duty.home(),ARROW,origin,ROLES)) {
-            int count=Math.min(source.quantity(),state.bootstrap().ruleset().ranged().loadSize());
-            var lots=FungibleResourceCustodySupport.selectAtAccount(resources,source.accountId(),duty.home(),ARROW,count);
-            // Discovery includes PREPARING stores for wake indexing. A real count is
-            // not yet usable while projection/binding is incomplete; admission must
-            // use the same custody fence as the reducer and the eventual transfer.
-            if(lots.isEmpty() || !FungibleResourceCustodySupport.canReserve(state,lots.orElseThrow()))continue;
-            var target=new SubjectId("custody:guard-ammo/"+UUID.nameUUIDFromBytes((duty.id().value()+"|"+duty.revision()).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-            if(!ActorCarriedResources.canAddAccount(resources,duty.execution().actorId(),target))return Optional.empty();
-            var endpoint=ResourceStorageAccess.at(state,source.endpoint().containerId()).stations().stream()
-                    .sorted(Comparator.comparingLong(s->s.manhattanDistance(origin))).findFirst();if(endpoint.isEmpty())continue;
-            var chosen=source.endpoint().withStation(endpoint.orElseThrow());
-            var knowledge=ResourceStorageNavigation.forEndpoint(state,chosen).forActor(state,duty.execution().actorId());
-            try{knowledge.plannedBetween(origin,chosen.station());}
-            catch(io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable waiting){
-                if(waiting.status()!=io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH)throw waiting;continue;}
-            var order=new ActorContainerItemOrder(duty.id(),duty.execution().actorId(),ActorContainerItemOrder.Direction.TAKE,
-                    new ActorContainerItemOrder.Portion.Fungible(source.accountId(),resources.accounts().get(source.accountId()).custody(),target,
-                        new ResourceCustody.Actor(duty.execution().actorId()),Optional.empty(),ARROW,lots.orElseThrow().lotQuantities()),
-                    new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(chosen.containerId()),chosen.station(),pocket.orElseThrow(),
-                    GuardDuty.Phase.RESUPPLYING.wireTag(),duty.revision()+1);
-            return Optional.of(new GuardAmmunitionEvent.Selected(duty.id(),duty.revision(),new RangedSupply(duty.execution(),duty.method(),duty.home(),order,Optional.empty())));
+        if(!needsSupply(state,duty))return Optional.empty();
+        var search=new Search(state,duty);search.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline());
+        if(search.waiting())throw new io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable(
+                io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING,"guard ammunition awaits its declared route");
+        return search.selection();
+    }
+    private static SubjectId accountId(GuardDuty duty) {
+        return new SubjectId("custody:guard-ammo/"+UUID.nameUUIDFromBytes((duty.id().value()+"|"+duty.revision()).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+    private record Personal(Optional<ActorItemSlot.Pocket> pocket,boolean capacity) {
+        static Personal capture(FrontierWorldState state,GuardDuty duty) {
+            return new Personal(Ammunition.freePocket(state,duty.execution().actorId()),
+                    ActorCarriedResources.canAddAccount(state.inventory().fungibleResources(),duty.execution().actorId(),accountId(duty)));
         }
-        return Optional.empty();
+        boolean ready(){return pocket.isPresent() && capacity;}
+    }
+    private record LotIdentity(SubjectId owner,String kind) { }
+    private record ClaimInputs(SubjectId owner,String kind,Map<SubjectId,Integer> pinned) { }
+    private record AccountInputs(CustodyAccount account,Map<SubjectId,LotIdentity> lots,
+            Map<SubjectId,ClaimInputs> claims,List<PhysicalStackBinding> bindings) {
+        static AccountInputs capture(FungibleResourceLedger resources,CustodyAccount account) {
+            var lots=new HashMap<SubjectId,LotIdentity>();var claims=new HashMap<SubjectId,ClaimInputs>();
+            account.lotQuantities().keySet().forEach(id->{var lot=resources.lots().get(id);lots.put(id,new LotIdentity(lot.economicOwnerId(),lot.itemKind()));});
+            account.claimQuantities().keySet().forEach(id->{var claim=resources.claims().get(id);claims.put(id,new ClaimInputs(claim.economicOwnerId(),claim.itemKind(),claim.lotQuantities()));});
+            return new AccountInputs(account,Map.copyOf(lots),Map.copyOf(claims),List.copyOf(resources.bindingsAtAccount(account.id())));
+        }
+    }
+    /** Read declared data/authority only. Validation never discovers or ranks sources. */
+    private record StoreInputs(ContainerRecord declaration,ContainerSurface surface,Optional<BodyPosition> mobileBody,
+            Optional<ServiceBoundaryProvider.Declaration> service,boolean blocked,boolean live,boolean operational,long epoch,
+            Map<SubjectId,AccountInputs> accounts) {
+        static StoreInputs capture(FrontierWorldState state,SubjectId id) {
+            var surface=state.inventory().surfaces().get(id);var resources=state.inventory().fungibleResources();
+            var accounts=new HashMap<SubjectId,AccountInputs>();
+            for(var account:FungibleResourceReadIndex.containerAccounts(resources,id))accounts.put(account.id(),AccountInputs.capture(resources,account));
+            var lease=state.replicaCustody().custodyByScope().get(ReferenceContainerCustody.scopeId(id));
+            return new StoreInputs(state.inventory().containers().get(id),surface,
+                    surface!=null && surface.location() instanceof ContainerLocation.Mobile mobile
+                            ?Optional.of(state.actorLocations().get(mobile.actorId()).body()):Optional.empty(),
+                    ServiceBoundaryComposition.operational(state,id),ReferenceContainerCustody.blocksCanonicalUse(state,id),
+                    ReferenceContainerCustody.hasLiveCustody(state,id),ReferenceContainerCustody.hasOperationalCustody(state,id),
+                    lease==null?0:lease.authorityEpoch(),Map.copyOf(accounts));
+        }
+    }
+    private record Load(ResourceStorageSelection.Source source,FungibleResourceCustodySupport.LotSelection lots,ResourceCustody custody) { }
+    /** Private discovery and common route cursors. No resource reservation occurs here. */
+    public static final class Search {
+        private final FrontierWorldState snapshot;
+        private final GuardDuty duty;
+        private final ActorPreparationInputs actor;
+        private final Personal personal;
+        private final List<SubjectId> stores;
+        private final Map<SubjectId,StoreInputs> inputs=new HashMap<>();
+        private final List<ResourceStorageRouteSearch.Candidate<Load>> candidates=new ArrayList<>();
+        private ResourceStorageRouteSearch<Load> routes;
+        private int next;
+        public Search(FrontierWorldState snapshot,GuardDuty duty) {
+            if(!needsSupply(snapshot,duty))throw new IllegalArgumentException("ammunition search lacks a supply need");
+            this.snapshot=snapshot;this.duty=duty;actor=ActorPreparationInputs.capture(snapshot,duty.execution().actorId());
+            personal=Personal.capture(snapshot,duty);
+            stores=personal.ready()?ResourceStorageSelection.declaredContainers(snapshot.inventory(),duty.home(),ROLES).stream().sorted().toList():List.of();
+        }
+        public boolean advance(int operations){return advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(operations));}
+        private boolean advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+            var resources=snapshot.inventory().fungibleResources();
+            while(next<stores.size()) {
+                if(!budget.tryAcquire())return false;
+                var id=stores.get(next++);inputs.put(id,StoreInputs.capture(snapshot,id));
+                var source=ResourceStorageSelection.withdrawalSource(snapshot,resources,id,duty.home(),ARROW,ROLES);
+                if(source.isEmpty())continue;var value=source.orElseThrow();
+                var lots=FungibleResourceCustodySupport.selectAtAccount(resources,value.accountId(),duty.home(),ARROW,
+                        Math.min(value.quantity(),snapshot.bootstrap().ruleset().ranged().loadSize()));
+                if(lots.isPresent() && FungibleResourceCustodySupport.canReserve(snapshot,lots.orElseThrow())) {
+                    var load=new Load(value,lots.orElseThrow(),resources.accounts().get(value.accountId()).custody());
+                    ResourceStorageAccess.at(snapshot,id).stations().stream().sorted(Comparator.comparingLong(point->point.manhattanDistance(actor.body().supportingSurface())))
+                            .forEach(point->candidates.add(new ResourceStorageRouteSearch.Candidate<>(load,value.endpoint().withStation(point))));
+                }
+            }
+            if(routes==null) {
+                candidates.sort(Comparator.comparing(candidate->candidate.value().source(),ResourceStorageSelection.withdrawalOrder(snapshot,actor.body().supportingSurface())));
+                routes=new ResourceStorageRouteSearch<>(snapshot,duty.execution().actorId(),candidates,ResourceStorageRouteSearch.ContactPolicy.RETAIN_DECLARED_STATION);
+            }
+            return routes.advance(budget);
+        }
+        public boolean waiting(){return routes!=null && routes.waiting();}
+        public Optional<GuardAmmunitionEvent.Selected> selection() {
+            if(routes==null)return Optional.empty();
+            return routes.found().map(found->{
+                var load=found.value();var endpoint=found.endpoint();
+                var order=new ActorContainerItemOrder(duty.id(),duty.execution().actorId(),ActorContainerItemOrder.Direction.TAKE,
+                        new ActorContainerItemOrder.Portion.Fungible(load.source().accountId(),load.custody(),accountId(duty),
+                                new ResourceCustody.Actor(duty.execution().actorId()),Optional.empty(),ARROW,load.lots().lotQuantities()),
+                        new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(endpoint.containerId()),endpoint.station(),personal.pocket().orElseThrow(),
+                        GuardDuty.Phase.RESUPPLYING.wireTag(),duty.revision()+1);
+                return new GuardAmmunitionEvent.Selected(duty.id(),duty.revision(),new RangedSupply(duty.execution(),duty.method(),duty.home(),order,Optional.empty()));
+            });
+        }
+        public Set<SubjectId> wakeKeys() {
+            var keys=new HashSet<>(stores);keys.add(duty.home());keys.add(duty.execution().actorId());keys.add(accountId(duty));
+            for(var store:inputs.values())for(var account:store.accounts().values()) {
+                keys.add(account.account().id());keys.addAll(account.lots().keySet());keys.addAll(account.claims().keySet());
+            }
+            return Set.copyOf(keys);
+        }
+        public java.util.function.Predicate<FrontierWorldState> proof() {
+            if(routes==null)throw new IllegalStateException("unfinished ammunition discovery has no proof");
+            var expected=Map.copyOf(inputs);var declared=Set.copyOf(stores);var bootstrap=snapshot.bootstrap();
+            var expectedActor=actor;var expectedPersonal=personal;var expectedDuty=duty;var routeProof=routes.proof();
+            return state->{
+                if(state.bootstrap()!=bootstrap || !expectedDuty.equals(state.strategicPlans().guards().get(expectedDuty.id())) || !needsSupply(state,expectedDuty)
+                        || !expectedActor.equals(ActorPreparationInputs.capture(state,expectedDuty.execution().actorId()))
+                        || !expectedPersonal.equals(Personal.capture(state,expectedDuty)))return false;
+                if(expectedPersonal.ready()) {
+                    if(!declared.equals(ResourceStorageSelection.declaredContainers(state.inventory(),expectedDuty.home(),ROLES)))return false;
+                    for(var entry:expected.entrySet())if(!entry.getValue().equals(StoreInputs.capture(state,entry.getKey())))return false;
+                }
+                return routeProof.test(state);
+            };
+        }
     }
     public static RangedSupply require(FrontierWorldState state,GuardDuty duty) {
         var supply=state.combat().ranged().supplies().get(duty.id());

@@ -17,7 +17,7 @@ final class GuardEquipmentSelectionAdvice {
     }
     static Optional<ScheduledAdvisory<FrontierWorldState>> capture(FrontierWorldState snapshot,ScheduledAction action,SimInstant at) {
         var duty=snapshot.strategicPlans().guards().get(action.subject());
-        if(duty==null || !(duty.phase()==GuardDuty.Phase.EQUIPPING || duty.phase()==GuardDuty.Phase.RETURNING))return Optional.empty();
+        if(duty==null || !(duty.phase()==GuardDuty.Phase.EQUIPPING || duty.phase()==GuardDuty.Phase.RETURNING || duty.phase()==GuardDuty.Phase.ON_DUTY))return Optional.empty();
         var branch=branch(snapshot,duty);
         if(branch==Branch.NONE)return Optional.empty();
         if(!action.equals(GuardContinuation.progress(duty.id(),action.dueAt().ticks())) || at.compareTo(action.dueAt())<0)

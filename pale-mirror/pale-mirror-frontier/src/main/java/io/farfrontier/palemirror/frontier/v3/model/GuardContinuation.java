@@ -7,7 +7,8 @@ public final class GuardContinuation {
     /** The same declared response keeps its urgency through goal choice, route
      * preparation, external waits and publication. Peaceful patrol is ordinary. */
     public static ScheduledExecutionUrgency urgency(FrontierWorldState state,GuardDuty duty) {
-        return state.combat().pending().containsKey(duty.id()) || state.combat().maneuverOpen(duty.id()) || state.security().response(duty.id()).isPresent()
+        return state.combat().pending().containsKey(duty.id()) || state.combat().ranged().pending().containsKey(duty.id())
+                || state.combat().maneuverOpen(duty.id()) || state.security().response(duty.id()).isPresent()
                 || duty.mission().flatMap(io.farfrontier.palemirror.frontier.v3.model.security.GuardMission::response).isPresent()
                 ?ScheduledExecutionUrgency.COMBAT:ScheduledExecutionUrgency.ORDINARY;
     }

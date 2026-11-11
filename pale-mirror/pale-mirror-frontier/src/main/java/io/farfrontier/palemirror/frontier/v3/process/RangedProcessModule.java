@@ -19,4 +19,14 @@ final class RangedProcessModule implements FrontierWorldProcessModule {
         result.addAll(CombatComposition.CAPABILITIES.require(execution).wake(state,execution,command.submittedAt().ticks()));return new CommandPlan.Accepted(List.copyOf(result));
     }
     public FrontierWorldState reduce(FrontierWorldState state,FrontierEvent event){return RangedTransitions.apply(state,event.subject(),(RangedEvent)event.payload(),event.instant().ticks(),CombatComposition.CAPABILITIES);}
+    /** A refused shot and an unused supply cancellation may change no inventory.
+     * Wake their retained operation from its declared combat owner nonetheless. */
+    static Set<SubjectId> wakeKeys(FrontierWorldState previous,FrontierWorldState next) {
+        var before=previous.combat().ranged();var after=next.combat().ranged();
+        if(before==after)return Set.of();
+        var keys=new HashSet<SubjectId>();
+        ImmutableMapChanges.forEach(before.pending(),after.pending(),change->keys.add(change.key()));
+        ImmutableMapChanges.forEach(before.supplies(),after.supplies(),change->keys.add(change.key()));
+        return Set.copyOf(keys);
+    }
 }

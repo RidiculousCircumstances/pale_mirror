@@ -10,7 +10,7 @@ import io.farfrontier.palemirror.frontier.v3.model.security.*;
 import java.util.*;
 
 /** Patrol, response, checkpoint and return choices share one owner-local preparation.
- * Initial staffing and ammunition-source selection retain their separate migration work. */
+ * Initial staffing retains its separate migration work. */
 final class GuardProgressAdvice {
     private GuardProgressAdvice() { }
     private record Clock(boolean watchingDone, boolean searchPauseDone, boolean searchSightingMatches, boolean beforeImpact) { }
@@ -31,7 +31,7 @@ final class GuardProgressAdvice {
             Optional<Role> role, Optional<CombatTarget> preparingTarget, boolean contact, boolean investigating,
             boolean retainedTarget, boolean redirect, boolean holding, boolean deferred, boolean blocked,
             Optional<MeleePosition> position, Clock clock, List<ProtectedTarget> obligations, List<GuardDuty> peers,
-            Optional<ActorDeparturePose> departurePose) {
+            Optional<ActorDeparturePose> departurePose,boolean needsAmmunition) {
         static Control capture(FrontierWorldState state, GuardDuty duty, long tick) {
             var actor=duty.execution().actorId(); var location=state.actorLocations().get(actor);
             var movement=Optional.ofNullable(state.actorMovements().get(actor));
@@ -57,7 +57,8 @@ final class GuardProgressAdvice {
                             patrol && mission.flatMap(GuardMission::search).filter(search->search.pauseUntil()>0 && tick>=search.pauseUntil()).isPresent(),
                             patrol && mission.flatMap(GuardMission::search).filter(search->sighting(state,duty).filter(contact->contact.revision()==search.sightingRevision()).isPresent()).isPresent(),
                             strike.filter(value->tick<value.impactAt(state.bootstrap().ruleset().melee())).isPresent()),
-                    patrol?ProtectionObligations.read(state,duty.home()):List.of(),patrol?GuardEquipment.in(state,duty.home()):List.of(),location.departurePose());
+                    patrol?ProtectionObligations.read(state,duty.home()):List.of(),patrol?GuardEquipment.in(state,duty.home()):List.of(),location.departurePose(),
+                    GuardAmmunition.needsSupply(state,duty));
         }
     }
     private record Geometry(Optional<PedestrianGeometryRevision> revision, ServiceBoundaryComposition.RestrictionInputs restrictions) {
@@ -85,94 +86,128 @@ final class GuardProgressAdvice {
                     return Optional.of(CombatManeuverProcess.advice(owner,ScheduledAdviceService.RESPONSIVE,GuardContinuation.urgency(snapshot,maneuverDuty),
                             snapshot,action,maneuverDuty.execution(),at,state->maneuverDuty.equals(state.strategicPlans().guards().get(maneuverDuty.id()))));
                 }
+                var pending=rangedWait(snapshot,action,at);
+                if(pending.isPresent())return pending;
                 var delegated=GuardEquipmentMovementAdvice.capture(snapshot,action,at);
                 if(delegated.isPresent())return delegated;
                 var equipment=GuardEquipmentSelectionAdvice.capture(snapshot,action,at);
                 if(equipment.isPresent())return equipment;
                 var execution=GuardEquipmentProgressAdvice.capture(snapshot,action,at);
                 if(execution.isPresent())return execution;
+                var ammunition=GuardAmmunitionSelectionAdvice.capture(snapshot,action,at);
+                if(ammunition.isPresent())return ammunition;
                 var admitted=patrolDuty(snapshot,action.subject()); if(admitted.isEmpty())return Optional.empty();
-                var duty=admitted.orElseThrow();
-                var owner=CombatComposition.CAPABILITIES.require(duty.execution()).executionOwner(snapshot,duty.execution());
-                var calculation=new GuardPatrolProcess.Preparation();
-                var urgency=GuardContinuation.urgency(snapshot,duty);
-                return Optional.of(ScheduledAdvisory.sliced(owner,ScheduledAdviceService.RESPONSIVE,urgency,()-> {
-                    var observed=PedestrianRoutePlanning.observe(calculation.reads(),()->GuardPatrolProcess.advance(snapshot,action,duty,at.ticks(),calculation));
-                    calculation.reads(observed.reads());
-                    if(observed.result().isEmpty())return Optional.empty();
-                    var prepared=observed.result().orElseThrow(); var decision=prepared.decision();
-                    var sight=decision.requiresSighting()?sighting(snapshot,duty):Optional.<SecurityState.Contact>empty();
-                    var columns=prepared.columns(); var regions=new HashSet<PedestrianGeometryRevision.Region>();
-                    for(var column:columns)for(int dx:new int[]{-4,0,4})for(int dz:new int[]{-4,0,4})
-                        regions.add(new PedestrianGeometryRevision.Region((column.x()+dx)>>4,(column.z()+dz)>>4));
-                    var footprint=Set.copyOf(regions);
-                    boolean needsKnowledge=!columns.isEmpty() || !observed.reads().completedReads().isEmpty() || prepared.position().isPresent();
-                    var knowledge=needsKnowledge?KnownPedestrianRouteKnowledge.forPublicJourney(snapshot,duty.home(),List.of()).forActor(snapshot,duty.execution().actorId()):null;
-                    var captured=Control.capture(snapshot,duty,at.ticks()); var terrain=Geometry.capture(snapshot,knowledge,columns,footprint);
-                    var reads=observed.reads().completedReads(); boolean pending=!observed.requests().isEmpty();
-                    return Optional.of(new ScheduledAdvisory.Completion<FrontierWorldState>() {
-                        private String rejection="NONE";
-                        @Override public String rejectionReason(){return rejection;}
-                        private Optional<ScheduledPreparation> reject(String reason){rejection=reason;return Optional.empty();}
-                        private boolean current(FrontierWorldState state,long tick) {
-                            if(state.bootstrap()!=snapshot.bootstrap() || patrolDuty(state,duty.id()).filter(duty::equals).isEmpty()) {
-                                rejection="GUARD_CONTROL"; return false;
-                            }
-                            var control=Control.capture(state,duty,tick);
-                            if(!captured.equals(control)) {
-                                rejection=captured.contact()!=control.contact() || !captured.response().equals(control.response())
-                                        || captured.investigating()!=control.investigating()?"GUARD_RESPONSE":"GUARD_INPUTS";
-                                return false;
-                            }
-                            if(decision.requiresSighting() && !sight.equals(sighting(state,duty))) {rejection="GUARD_RESPONSE";return false;}
-                            var currentKnowledge=needsKnowledge?KnownPedestrianRouteKnowledge.forPublicJourney(state,duty.home(),List.of()).forActor(state,duty.execution().actorId()):null;
-                            if(!terrain.equals(Geometry.capture(state,currentKnowledge,columns,footprint))) {rejection="GUARD_POSITION_PATH";return false;}
-                            for(var read:reads) {
-                                var query=read.query();
-                                if(!read.matches(currentKnowledge.routeRequest(query.start(),query.target(),query.extent()))) {rejection="GUARD_POSITION_PATH";return false;}
-                            }
-                            if(prepared.position().isPresent()) {
-                                var position=prepared.position().orElseThrow();var order=CombatComposition.CAPABILITIES.current(state,duty.execution(),tick).orElseThrow();
-                                if(position.choice().station().isPresent()) {
-                                    if(!position.acceptsPositive(state,order,currentKnowledge,tick)) {
-                                        rejection="GUARD_POSITION_PATH";return false;
-                                    }
-                                } else if(!position.acceptsNegative(state,order,currentKnowledge,CombatComposition.CAPABILITIES.orders(state,tick),tick)) {
-                                    rejection="GUARD_NEGATIVE_INPUTS";return false;
-                                }
-                            }
-                            return true;
-                        }
-                        @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState state,SimInstant now) {
-                            if(!pending || now.compareTo(at)<0 || !current(state,now.ticks()))return Optional.empty();
-                            long checkedAt=now.ticks();
-                            // Contact expiry is owned by SecurityReview. Movement arrival,
-                            // body/goal changes and the addressed route result wake this same action.
-                            return Optional.of(ScheduledWait.passive(new ScheduledHold<>(action,Set.of(duty.id(),duty.home(),duty.execution().actorId()),
-                                    later->current(later,checkedAt))));
-                        }
-                        @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState state,SimInstant now) {
-                            if(state.bootstrap()!=snapshot.bootstrap() || now.compareTo(at)<0)return reject("GUARD_BOOTSTRAP_TIME");
-                            if(!decision.validAt(now.ticks()))return reject("GUARD_CLOCK");
-                            if(!current(state,now.ticks()))return Optional.empty();
-                            if(pending)return reject("GUARD_ROUTE_WAIT");
-                            rejection="NONE";
-                            return Optional.of(new ScheduledPreparation.Ready(()->decision.events(state,action,duty,now.ticks())));
-                        }
-                    });
-                }));
+                return Optional.of(patrolAdvice(snapshot,action,at,admitted.orElseThrow(),state->true));
             }
         };
     }
+    static ScheduledAdvisory<FrontierWorldState> patrolAdvice(FrontierWorldState snapshot,ScheduledAction action,SimInstant at,
+            GuardDuty duty,java.util.function.Predicate<FrontierWorldState> admission) {
+        var owner=CombatComposition.CAPABILITIES.require(duty.execution()).executionOwner(snapshot,duty.execution());
+        var calculation=new GuardPatrolProcess.Preparation();
+        var urgency=GuardContinuation.urgency(snapshot,duty);
+        return ScheduledAdvisory.sliced(owner,ScheduledAdviceService.RESPONSIVE,urgency,()-> {
+            var observed=PedestrianRoutePlanning.observe(calculation.reads(),()->GuardPatrolProcess.advance(snapshot,action,duty,at.ticks(),calculation));
+            calculation.reads(observed.reads());
+            if(observed.result().isEmpty())return Optional.empty();
+            var prepared=observed.result().orElseThrow(); var decision=prepared.decision();
+            var sight=decision.requiresSighting()?sighting(snapshot,duty):Optional.<SecurityState.Contact>empty();
+            var columns=prepared.columns(); var regions=new HashSet<PedestrianGeometryRevision.Region>();
+            for(var column:columns)for(int dx:new int[]{-4,0,4})for(int dz:new int[]{-4,0,4})
+                regions.add(new PedestrianGeometryRevision.Region((column.x()+dx)>>4,(column.z()+dz)>>4));
+            var footprint=Set.copyOf(regions);
+            boolean needsKnowledge=!columns.isEmpty() || !observed.reads().completedReads().isEmpty() || prepared.position().isPresent();
+            var knowledge=needsKnowledge?KnownPedestrianRouteKnowledge.forPublicJourney(snapshot,duty.home(),List.of()).forActor(snapshot,duty.execution().actorId()):null;
+            var captured=Control.capture(snapshot,duty,at.ticks()); var terrain=Geometry.capture(snapshot,knowledge,columns,footprint);
+            var reads=observed.reads().completedReads(); boolean pending=!observed.requests().isEmpty();
+            return Optional.of(new ScheduledAdvisory.Completion<FrontierWorldState>() {
+                private String rejection="NONE";
+                @Override public String rejectionReason(){return rejection;}
+                private Optional<ScheduledPreparation> reject(String reason){rejection=reason;return Optional.empty();}
+                private boolean current(FrontierWorldState state,long tick) {
+                    if(state.bootstrap()!=snapshot.bootstrap() || patrolDuty(state,duty.id()).filter(duty::equals).isEmpty()) {
+                        rejection="GUARD_CONTROL"; return false;
+                    }
+                    if(!admission.test(state)) {rejection="GUARD_AMMUNITION_INPUTS";return false;}
+                    var control=Control.capture(state,duty,tick);
+                    if(!captured.equals(control)) {
+                        rejection=captured.contact()!=control.contact() || !captured.response().equals(control.response())
+                                || captured.investigating()!=control.investigating()?"GUARD_RESPONSE":"GUARD_INPUTS";
+                        return false;
+                    }
+                    if(decision.requiresSighting() && !sight.equals(sighting(state,duty))) {rejection="GUARD_RESPONSE";return false;}
+                    var currentKnowledge=needsKnowledge?KnownPedestrianRouteKnowledge.forPublicJourney(state,duty.home(),List.of()).forActor(state,duty.execution().actorId()):null;
+                    if(!terrain.equals(Geometry.capture(state,currentKnowledge,columns,footprint))) {rejection="GUARD_POSITION_PATH";return false;}
+                    for(var read:reads) {
+                        var query=read.query();
+                        if(!read.matches(currentKnowledge.routeRequest(query.start(),query.target(),query.extent()))) {rejection="GUARD_POSITION_PATH";return false;}
+                    }
+                    if(prepared.position().isPresent()) {
+                        var position=prepared.position().orElseThrow();var order=CombatComposition.CAPABILITIES.current(state,duty.execution(),tick).orElseThrow();
+                        if(position.choice().station().isPresent()) {
+                            if(!position.acceptsPositive(state,order,currentKnowledge,tick)) {
+                                rejection="GUARD_POSITION_PATH";return false;
+                            }
+                        } else if(!position.acceptsNegative(state,order,currentKnowledge,CombatComposition.CAPABILITIES.orders(state,tick),tick)) {
+                            rejection="GUARD_NEGATIVE_INPUTS";return false;
+                        }
+                    }
+                    return true;
+                }
+                @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState state,SimInstant now) {
+                    if(!pending || now.compareTo(at)<0 || !current(state,now.ticks()))return Optional.empty();
+                    long checkedAt=now.ticks();
+                    // Contact expiry is owned by SecurityReview. Movement arrival,
+                    // body/goal changes and the addressed route result wake this same action.
+                    return Optional.of(ScheduledWait.passive(new ScheduledHold<>(action,Set.of(duty.id(),duty.home(),duty.execution().actorId()),
+                            later->current(later,checkedAt))));
+                }
+                @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState state,SimInstant now) {
+                    if(state.bootstrap()!=snapshot.bootstrap() || now.compareTo(at)<0)return reject("GUARD_BOOTSTRAP_TIME");
+                    if(!decision.validAt(now.ticks()))return reject("GUARD_CLOCK");
+                    if(!current(state,now.ticks()))return Optional.empty();
+                    if(pending)return reject("GUARD_ROUTE_WAIT");
+                    rejection="NONE";
+                    return Optional.of(new ScheduledPreparation.Ready(()->decision.events(state,action,duty,now.ticks())));
+                }
+            });
+        });
+    }
     private static Optional<SecurityState.Contact> sighting(FrontierWorldState state,GuardDuty duty) {
         return state.security().response(duty.id()).map(response->state.security().contacts().get(response.contact()));
+    }
+    private record RangedWait(GuardDuty duty,Optional<RangedShot> shot,Optional<RangedSupply> supply) {
+        static Optional<RangedWait> capture(FrontierWorldState state,SubjectId id) {
+            var duty=state.strategicPlans().guards().get(id);
+            // Match the progress prefix before consulting vitality or releasing
+            // custody. A possibly-applied native effect still owns settlement.
+            if(duty==null || state.combat().maneuverOpen(id) || state.combat().pending().containsKey(id)
+                    || !state.combat().ranged().unsettled(id))return Optional.empty();
+            return Optional.of(new RangedWait(duty,Optional.ofNullable(state.combat().ranged().pending().get(id)),
+                    Optional.ofNullable(state.combat().ranged().supplies().get(id))));
+        }
+    }
+    private static Optional<ScheduledAdvisory<FrontierWorldState>> rangedWait(FrontierWorldState snapshot,ScheduledAction action,SimInstant at) {
+        var selected=RangedWait.capture(snapshot,action.subject());if(selected.isEmpty())return Optional.empty();
+        var duty=selected.orElseThrow().duty();var owner=CombatComposition.CAPABILITIES.require(duty.execution()).executionOwner(snapshot,duty.execution());
+        return Optional.of(ScheduledAdvisory.owned(owner,ScheduledAdviceService.RESPONSIVE,GuardContinuation.urgency(snapshot,duty),()->{
+            var control=RangedWait.capture(snapshot,duty.id());
+            var proof=new ScheduledHold<FrontierWorldState>(action,Set.of(duty.id(),duty.execution().actorId(),duty.home()),
+                    state->state.bootstrap()==snapshot.bootstrap() && control.equals(RangedWait.capture(state,duty.id())));
+            return new ScheduledAdvisory.Completion<FrontierWorldState>() {
+                @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState state,SimInstant now) {
+                    return now.compareTo(at)>=0 && proof.stillHeld().test(state)?Optional.of(ScheduledWait.passive(proof)):Optional.empty();
+                }
+                @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState state,SimInstant now) {return Optional.empty();}
+                @Override public String rejectionReason(){return "GUARD_RANGED_EFFECT_WAIT";}
+            };
+        }));
     }
     /** Exact direct patrol/windup subset of GuardWorkProcess.progress. No equipment
      * or ammunition discovery is silently admitted through this conditional capability. */
     private static Optional<GuardDuty> patrolDuty(FrontierWorldState state,SubjectId id) {
         var duty=state.strategicPlans().guards().get(id);
         if(duty==null || state.combat().maneuverOpen(id))return Optional.empty();
-        if(duty.method()==CombatMethod.CROSSBOW && Ammunition.available(state,duty.execution().actorId(),duty.home(),GuardAmmunition.ARROW)==0)return Optional.empty();
         if(state.combat().pending().containsKey(id))return Optional.of(duty);
         if(!SecurityDispatch.eligible(state,duty) || state.combat().ranged().unsettled(id) || GuardAuthority.equipmentPending(state,duty))return Optional.empty();
         var movement=state.actorMovements().get(duty.execution().actorId());

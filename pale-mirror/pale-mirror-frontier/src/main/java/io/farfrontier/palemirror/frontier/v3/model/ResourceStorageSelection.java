@@ -45,15 +45,23 @@ public final class ResourceStorageSelection {
             SubjectId owner,String itemKind,SurfaceAnchor origin,Set<ResourceStorageRole> roles) {
         var result=new ArrayList<Source>();
         for(var id:declaredContainers(state.inventory(),owner,roles)) {
-            if(ReferenceContainerCustody.blocksCanonicalUse(state,id) || ServiceBoundaryComposition.operational(state,id).isEmpty())continue;
-            var account=FungibleResourceCustodySupport.accountAtContainer(state,id).orElse(null);if(account==null)continue;
-            int quantity=resources.unclaimedQuantity(account.id(),owner,itemKind);if(quantity<1)continue;
-            var access=ResourceStorageAccess.at(state,id);
-            result.add(new Source(access.endpoint(),account.id(),quantity));
+            withdrawalSource(state,resources,id,owner,itemKind,roles).ifPresent(result::add);
         }
-        result.sort(Comparator.<Source>comparingInt(source->-state.inventory().containers().get(source.endpoint().containerId()).storage().orElseThrow().priority())
-                .thenComparingLong(source->source.endpoint().station().manhattanDistance(origin)).thenComparing(source->source.endpoint().containerId()));
+        result.sort(withdrawalOrder(state,origin));
         return List.copyOf(result);
+    }
+    /** One declared store, so a selection cursor can yield between stores. */
+    static Optional<Source> withdrawalSource(FrontierWorldState state,FungibleResourceLedger resources,SubjectId id,
+            SubjectId owner,String itemKind,Set<ResourceStorageRole> roles) {
+        if(!permitsWithdrawal(state.inventory(),id,owner,roles) || ReferenceContainerCustody.blocksCanonicalUse(state,id)
+                || ServiceBoundaryComposition.operational(state,id).isEmpty())return Optional.empty();
+        var account=FungibleResourceCustodySupport.accountAtContainer(state,id).orElse(null);if(account==null)return Optional.empty();
+        int quantity=resources.unclaimedQuantity(account.id(),owner,itemKind);if(quantity<1)return Optional.empty();
+        return Optional.of(new Source(ResourceStorageAccess.at(state,id).endpoint(),account.id(),quantity));
+    }
+    static Comparator<Source> withdrawalOrder(FrontierWorldState state,SurfaceAnchor origin) {
+        return Comparator.<Source>comparingInt(source->-state.inventory().containers().get(source.endpoint().containerId()).storage().orElseThrow().priority())
+                .thenComparingLong(source->source.endpoint().station().manhattanDistance(origin)).thenComparing(source->source.endpoint().containerId());
     }
     public static List<Source> sources(FrontierWorldState state, FungibleResourceLedger resources,
             SubjectId owner, String itemKind, SurfaceAnchor origin, Set<ResourceStorageRole> roles) {

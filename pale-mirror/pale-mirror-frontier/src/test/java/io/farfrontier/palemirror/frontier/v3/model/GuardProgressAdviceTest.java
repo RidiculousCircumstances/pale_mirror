@@ -162,7 +162,10 @@ class GuardProgressAdviceTest {
         var sword=f.state().inventory().items().get(f.duty().weapon());
         var disarmed=f.state().withInventory(f.state().inventory().moveObservedItem(sword.id(),sword.custody(),new InventoryCustody.Player(new UUID(77,99))));
         assertTrue(completion.revalidate(disarmed,new SimInstant(21004)).isEmpty());assertEquals("GUARD_CONTROL",completion.rejectionReason());
-        assertTrue(FrontierWorldRuntimeDefinition.configuration(disarmed.bootstrap()).scheduledPlanner().advice(disarmed,f.action(),new SimInstant(21004)).isEmpty());
+        var replacement=FrontierWorldRuntimeDefinition.configuration(disarmed.bootstrap()).scheduledPlanner().advice(disarmed,f.action(),new SimInstant(21004)).orElseThrow().prepare();
+        var next=replacement.revalidate(disarmed,new SimInstant(21004)).orElseThrow().prepare().get();
+        assertTrue(next.stream().noneMatch(event->event.payload() instanceof GuardMissionSelected),"a disarmed guard cannot publish another patrol choice");
+        assertTrue(next.stream().anyMatch(event->event.payload() instanceof GuardDutyEvent.Changed || event.payload() instanceof ScheduleEffect.Rescheduled),"the equipment owner must replace the weapon or wait for actual stock");
     }
     @Test void laterSpaceClaimOrExpiredContactCannotBeOverwrittenByThePreparedChoice() {
         var f=fixture(false);var completion=advice(f).prepare();

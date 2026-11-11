@@ -48,7 +48,7 @@ table, payload shape or collection membership.
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW` | Open |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.PROGRESS` | Open |
 | `GuardContinuation.REVIEW` | Open |
-| `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup and supplied ranged patrol/position choices use local current-clock choices and retained CPU/route cursors; equipment replacement source/receiver choices use shared CPU cursors and addressed route waits; stationary equipment issue/return/clearance use local current-clock choices; equipment staffing-release interruption and common maneuver lifecycle use current checkpoints; retained ammunition approach, native-receipt wait, COLD load and cancellation use local supply/custody proofs; initial staffing and ammunition-source selection remain exact |
+| `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup and supplied ranged patrol/position choices use local current-clock choices and retained CPU/route cursors; equipment replacement source/receiver choices use shared CPU cursors and addressed route waits; stationary equipment issue/return/clearance use local current-clock choices; equipment staffing-release interruption and common maneuver lifecycle use current checkpoints; retained ammunition approach, native-receipt wait, COLD load and cancellation use local supply/custody proofs; pending ranged effects use a local addressed wait and ammunition-source discovery uses shared CPU/route cursors, with actual no-stock patrol fallback; initial staffing remains exact |
 | `CultivationProcessModule.REVIEW` | Partial advice; exact fallback remains |
 | `ProductionStationProcessModule.REVIEW` | Conditional station admission/clock publication; exact operation and receipt/fuel/input waits |
 | `ResourceHaulingPolicy.REVIEW` | Open |
@@ -224,6 +224,21 @@ prior scheduling leaves concrete movement PLANNING; current scheduling returns
 a validated two-edge path and subsequently finishes every retained estimate.
 The first flat-ground probe completed under both versions and was replaced;
 it was not accepted as regression coverage.
+
+Pending ranged effects now park the exact guard continuation on their declared
+operation owner, before vitality or release checks. A refused shot may change no
+inventory; pending-shot/supply deltas therefore signal this owner explicitly.
+Death and restart preserve settlement of a possibly applied effect. Ammunition
+discovery retains a per-store cursor, exact local accounts/lot identities,
+claims/bindings/custody and the common route cursor. Publication never repeats
+source ranking or routing. Its storage contacts remain the stations admitted by
+the existing load owner. Exhausted CPU yields; unfinished routing waits; a true
+empty-source result continues the normal patrol with the negative stock proof.
+New stock or a changed pocket invalidates that result. Foreign consumption from
+another account of the same lot does not change a local source's quantity.
+An ON_DUTY guard's missing weapon and withdrawn staffing now enter the same
+source/return selection capability as the other equipment phases. These ports
+leave initial staffing and common higher-opportunity selection open.
 
 ## Admission and calculation waits
 

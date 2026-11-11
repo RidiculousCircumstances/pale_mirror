@@ -678,6 +678,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
         if (resident == null) resident = previous.humanPopulation().resident(event.subject());
         if (resident != null) keys.add(resident.id());
         keys.addAll(ProductionStationProcessModule.wakeKeys(previous, next));
+        keys.addAll(RangedProcessModule.wakeKeys(previous, next));
 
         // Geometry affects clearance independently of stock/access. This bounded settlement
         // dependency also covers observed player edits whose event subject is the executor.

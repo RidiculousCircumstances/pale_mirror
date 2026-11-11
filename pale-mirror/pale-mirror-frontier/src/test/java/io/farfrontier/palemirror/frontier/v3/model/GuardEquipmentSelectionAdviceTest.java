@@ -80,6 +80,30 @@ class GuardEquipmentSelectionAdviceTest {
         return completion.revalidate(state,new SimInstant(tick)).orElseThrow(()->new AssertionError(completion.rejectionReason())).prepare().get();
     }
     @ParameterizedTest @ValueSource(booleans={false,true})
+    void anOnDutyGuardCanReplaceALostWeaponOrReturnItWhenStaffingIsWithdrawn(boolean returning) throws Exception {
+        var f=fixture(returning,false);var duty=f.duty().equipped();
+        var state=f.state().withStrategicPlans(f.state().strategicPlans().withGuard(duty));
+        if(returning) {
+            var item=state.inventory().items().get(duty.weapon());
+            state=state.withInventory(state.inventory().changeCondition(item,new ItemCondition(item.condition().maximumDamage(),0)));
+            state=state.withStrategicPlans(state.strategicPlans().withWorkPermissions(duty.home(),
+                    SettlementWorkPolicy.permissions(state,duty.home()).withoutResident(duty.execution().actorId())));
+            assertTrue(GuardEquipment.held(state,duty));assertTrue(GuardStaffingRelease.requested(state,duty));
+        } else assertFalse(GuardEquipment.carried(state,duty));
+        var current=new Fixture(state,duty,f.action(),f.replacement());var completed=advice(current).prepare();
+        List<ProposedEvent> events;
+        try(var forbidden=PedestrianRoutePlanning.bind((geometry,from,to)->{throw new AssertionError("on-duty publication searched again");})) {
+            events=publish(completed,state,21013);
+        }
+        var after=new ModelEventDriver().apply(state,events,21013);
+        assertEquals(returning?GuardDuty.Phase.RETURNING:GuardDuty.Phase.EQUIPPING,after.strategicPlans().guards().get(duty.id()).phase());
+        assertEquals(state.inventory(),after.inventory());assertEquals(state.actorLocations(),after.actorLocations());
+        if(returning) {
+            var restored=state.withStrategicPlans(state.strategicPlans().withWorkPermissions(duty.home(),SettlementWorkPolicy.permissions(f.state(),duty.home())));
+            assertTrue(completed.revalidate(restored,new SimInstant(21013)).isEmpty(),"restoring coverage permission cancels the prepared return");
+        }
+    }
+    @ParameterizedTest @ValueSource(booleans={false,true})
     void selectionSurvivesForeignMotionPublishesAtTheCurrentClockAndDoesNotTransferTheItem(boolean returning) throws Exception {
         var f=fixture(returning,false);var work=advice(f);
         assertEquals(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,f.duty().home()),work.executionOwner());
