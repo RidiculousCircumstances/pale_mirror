@@ -29,7 +29,7 @@ class ProductionStationEnergyTest {
         state = AutomaticStationProductionTest.supply(state, record, ContainerSectionId.INPUT, "minecraft:raw_iron", 3, "exact-input");
         var offer = AutomaticStationProduction.offer(state, station.id(), 1).orElseThrow();
         state = AutomaticStationProduction.start(state, station.id(), new ProductionStationAutomaticStarted(station.id(),
-                state.productionStations().require(station.id()).revision(), offer.operation().recipeId(), 1));
+                state.productionStations().require(station.id()).revision(), offer, 1));
         var burn = ProductionStationEnergy.next(state, station.id(), 20).orElseThrow();
         var before = state;
         var wrongDuration = new ProductionStationFuelBurn(burn.stationId(), burn.containerId(), burn.accountId(), burn.machineRevision(),

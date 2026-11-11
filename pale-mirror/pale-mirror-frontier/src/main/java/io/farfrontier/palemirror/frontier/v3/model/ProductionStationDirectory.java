@@ -24,6 +24,11 @@ public final class ProductionStationDirectory {
             return new Index(Map.copyOf(stations), Map.copyOf(facilities), Map.copyOf(owners));
         });
     }
+    /** The facility retains its declared settlement relationship; economic title
+     * and directory membership do not select an execution owner. */
+    public static SubjectId settlement(FrontierBootstrap bootstrap, ProductionStationSpec station) {
+        return FrontierWorldStateSupport.structureById(bootstrap, station.facilityId()).settlementId();
+    }
     public static ContainerRecord require(ExactInventory inventory, SubjectId station) {
         var record = read(inventory).stations().get(station);
         if (record == null) throw new IllegalArgumentException("missing installed station identity");

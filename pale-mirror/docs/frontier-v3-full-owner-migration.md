@@ -28,7 +28,7 @@ revision does not discharge this task.
 
 ## Coverage at the active working tree
 
-There are 67 registered scheduled kinds. Eleven now have complete conditional
+There are 67 registered scheduled kinds. Twelve now have complete conditional
 producer paths in this working tree; the remainder include partial advice and
 legacy exact paths. `Conditional deadline` means the
 producer now declares local immutable inputs and preserves its original domain
@@ -48,7 +48,7 @@ table, payload shape or collection membership.
 | `GuardContinuation.REVIEW` | Open |
 | `GuardContinuation.PROGRESS` | Partial advice; exact fallback remains |
 | `CultivationProcessModule.REVIEW` | Partial advice; exact fallback remains |
-| `ProductionStationProcessModule.REVIEW` | Active station/fuel conditional advice; idle automatic admission remains exact |
+| `ProductionStationProcessModule.REVIEW` | Conditional station admission/clock publication; exact operation and receipt/fuel/input waits |
 | `ResourceHaulingPolicy.REVIEW` | Open |
 | `ForestryContinuation.REVIEW` | Open |
 | `ForestryContinuation.PROGRESS` | Open |
@@ -186,10 +186,20 @@ not re-ranked by the reducer. Economic ranking remains with the preparation.
 HOT fuel is nominated by the same registered station review and durably prepared
 before native execution. The physical executor only applies the retained fuel
 preimage and confirms its existing operation protocol; it no longer performs fuel
-policy discovery in the native tick. Idle automatic admission remains exact and
-still re-discovers its offer during reduction, so the station review family is
-PARTIAL rather than an additional fully migrated kind. Active no-fuel waits and
-main-thread owner-fact read costs remain in the completion/profile audit.
+policy discovery in the native tick.
+
+Idle automatic admission is now prepared on the same owner. Publication compares
+current installation/demand facts and the complete station-local image. The event
+retains the exact selected operation, all input allocations and its physical epoch;
+the reducer validates current mandate, port, recipe, title, available materials and
+custody instead of running demand/batch selection again. The operation and claim
+wire grammar is shared with snapshots. Schema357 rejects older disposable saves.
+
+Empty input, unavailable fuel and pending physical receipts return retained owner
+waits. Recovery rebuilds them from the same operations and schedules. A fuel receipt
+wakes its active machine; fuel at an idle machine does not invalidate an unrelated
+input wait. Existing periodic review of other negative policy choices remains;
+main-thread fact-read costs and aggregate performance still require final profiling.
 
 ## Exit evidence
 

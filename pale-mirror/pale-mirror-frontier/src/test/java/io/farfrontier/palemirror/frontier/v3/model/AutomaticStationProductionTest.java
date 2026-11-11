@@ -77,7 +77,7 @@ class AutomaticStationProductionTest {
         state = supply(state, record, ContainerSectionId.INPUT, "minecraft:raw_iron", 3, "input");
         var offer = AutomaticStationProduction.offer(state, spec.id(), 1).orElseThrow();
         state = AutomaticStationProduction.start(state, spec.id(), new ProductionStationAutomaticStarted(spec.id(),
-                state.productionStations().require(spec.id()).revision(), offer.operation().recipeId(), 1));
+                state.productionStations().require(spec.id()).revision(), offer, 1));
         var waiting = ProductionStationProgressed.automatic(state, spec.id(), 1).orElseThrow();
         state = ProductionStationProgressed.apply(state, spec.id(), waiting);
         assertFalse(state.productionStations().require(spec.id()).operation().orElseThrow().progress().orElseThrow().running());
@@ -103,25 +103,42 @@ class AutomaticStationProductionTest {
         assertTrue(ProductionStationEnergy.next(state, spec.id(), 1620).isEmpty(), "idle expiry cannot ignite a second item");
         assertEquals(1, state.inventory().fungibleResources().unclaimedQuantity(fuelAccount.id(), record.ownerId(), "minecraft:coal"));
     }
-    @Test void preparedStationFuelSurvivesForeignStockButRejectsItsOwnWithdrawal() {
+    @Test void preparedStationAdmissionAndFuelSurviveForeignStockButRejectOwnWithdrawal() {
         var state = initial(); var record = station(state); var spec = record.productionStation().orElseThrow();
         state = supply(state, record, ContainerSectionId.INPUT, "minecraft:raw_iron", 3, "owner-input");
         state = supply(state, record, ContainerSectionId.FUEL, "minecraft:coal", 1, "owner-fuel");
-        var offer = AutomaticStationProduction.offer(state, spec.id(), 1).orElseThrow();
-        state = AutomaticStationProduction.start(state, spec.id(), new ProductionStationAutomaticStarted(spec.id(),
-                state.productionStations().require(spec.id()).revision(), offer.operation().recipeId(), 1));
+        var expected = AutomaticStationProduction.offer(state, spec.id(), 1).orElseThrow();
         var planner = io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition
                 .configuration(state.bootstrap().worldId(), state.bootstrap().seed()).scheduledPlanner();
         var action = FrontierWorldProcessCatalog.initialSchedule(state.bootstrap()).stream()
                 .filter(value -> value.kind().equals("frontier.production_station.review") && value.subject().equals(spec.id())).findFirst().orElseThrow();
-        var advice = planner.advice(state, action, new SimInstant(20)).orElseThrow();
-        assertEquals(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
-                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, record.ownerId()), advice.executionOwner());
-        var prepared = advice.prepare();
+        assertTrue(planner.admissionInPreparation(action), "station admission cannot use an inline exact fallback");
+        var admission = planner.advice(state, action, new SimInstant(1)).orElseThrow().prepare();
         var foreign = state.inventory().containers().values().stream().filter(value -> !value.ownerId().equals(record.ownerId()))
                 .filter(value -> value.productionStation().filter(station -> station.capability() == ProductionStationSpec.Capability.SMELTING).isPresent())
                 .sorted(Comparator.comparing(ContainerRecord::id)).findFirst().orElseThrow();
         var newer = supply(state, foreign, ContainerSectionId.FUEL, "minecraft:coal", 1, "foreign-owner-fuel");
+        var selected = admission.revalidate(newer, new SimInstant(2)).orElseThrow().prepare().get().stream()
+                .map(io.farfrontier.palemirror.frontier.v3.api.ProposedEvent::payload)
+                .filter(ProductionStationAutomaticStarted.class::isInstance).map(ProductionStationAutomaticStarted.class::cast).findFirst().orElseThrow();
+        assertEquals(expected, selected.selected()); assertEquals(2, selected.atTick());
+        var codecs = FrontierWorldPayloadCodecs.create();
+        var decoded = (ProductionStationAutomaticStarted) codecs.decode(selected.type(), codecs.encode(selected));
+        assertEquals(selected, decoded, "the recorded admission retains every selected claim and operation identity");
+        var withdrawn = newer.withInventory(newer.inventory().withFungibleResources(newer.inventory().fungibleResources().destroy(
+                ((ProductionOperation.FungibleInput) expected.operation().inputCustody()).accountId(),
+                ((ProductionOperation.FungibleInput) expected.operation().inputCustody()).lots(), Map.of())));
+        assertTrue(admission.revalidate(withdrawn, new SimInstant(2)).isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> AutomaticStationProduction.start(withdrawn, spec.id(), decoded));
+        var started = AutomaticStationProduction.start(newer, spec.id(), decoded);
+        var codec = new FrontierWorldStateCodec(); var recovered = codec.decode(codec.encode(started));
+        assertThrows(IllegalArgumentException.class, () -> AutomaticStationProduction.start(recovered, spec.id(), decoded));
+        state = recovered;
+        var advice = planner.advice(state, action, new SimInstant(20)).orElseThrow();
+        assertEquals(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, record.ownerId()), advice.executionOwner());
+        var prepared = advice.prepare();
+        newer = supply(state, foreign, ContainerSectionId.FUEL, "minecraft:coal", 1, "foreign-owner-fuel-again");
         var publication = assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready.class,
                 prepared.revalidate(newer, new SimInstant(21)).orElseThrow());
         var fuelEvent = publication.prepare().get().stream().map(io.farfrontier.palemirror.frontier.v3.api.ProposedEvent::payload)

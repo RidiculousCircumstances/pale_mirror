@@ -38,7 +38,8 @@ final class FrontierStateSchema {
     // Extraction fronts may have no authored storage socket; native sources use existing independent endpoints.
     // Native source provenance, selected cut proof and optional mining storage are explicit.
     // Accepted crop intentions are keyed; the last bounded review retains its exact crop.
-    static final int VERSION = 356;
+    // Automatic station admissions retain their complete selected operation and allocations.
+    static final int VERSION = 357;
     private static final int MAGIC = 0x4656334D;
     private FrontierStateSchema() { }
     static void write(DataOutputStream output) throws IOException {

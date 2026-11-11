@@ -15,6 +15,9 @@ class AutomaticStationInputWaitTest {
         var spec = record.productionStation().orElseThrow();
         var action = ProductionStationProcessModule.review(spec.id(), 1);
         var planner = ProductionStationProcessModule.planner();
+        assertTrue(planner.admissionInPreparation(action));
+        assertTrue(planner.advice(empty, action, new SimInstant(1)).orElseThrow().prepare().hold(empty, new SimInstant(1)).isPresent(),
+                "empty input must return an owner wait rather than retry WAL work");
         assertTrue(planner.held(empty, action));
         var proof = planner.holdProof(empty, action).orElseThrow();
         assertTrue(proof.stillHeld().test(empty));
@@ -52,4 +55,37 @@ class AutomaticStationInputWaitTest {
         assertEquals(Set.of(spec.id()), ProductionStationProcessModule.wakeKeys(empty, stocked));
         assertTrue(planner.held(empty, action), "a later input cannot leak into its immutable predecessor");
     }
+    @Test void anActiveFuelWaitIsRebuiltAndOnlyItsRealFuelReceiptWakesIt() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:active-fuel-wait"),
+                125, FrontierRulesets.smeltingGraybox()));
+        var record = state.inventory().containers().values().stream().filter(container -> container.productionStation()
+                .filter(spec -> spec.capability() == ProductionStationSpec.Capability.SMELTING).isPresent())
+                .sorted(Comparator.comparing(ContainerRecord::id)).findFirst().orElseThrow();
+        var spec = record.productionStation().orElseThrow(); var input = spec.custody(ActorContainerItemOrder.StationPort.INPUT);
+        var lot = new SubjectId("lot:fuel-wait-input");
+        state = state.withInventory(state.inventory().withFungibleResources(state.inventory().fungibleResources().issue(
+                new ResourceLot(lot, record.ownerId(), "minecraft:raw_iron", 3, "fixture:input-receipt", List.of()),
+                new CustodyAccount(ContainerResourceAccounts.id(input), input, Map.of(lot, 3), Map.of()))));
+        state = AcceptedEconomyFixture.publish(state, record.ownerId(), 1);
+        var offer = AutomaticStationProduction.offer(state, spec.id(), 1).orElseThrow();
+        state = AutomaticStationProduction.start(state, spec.id(), new ProductionStationAutomaticStarted(spec.id(),
+                state.productionStations().require(spec.id()).revision(), offer, 1));
+        state = ProductionStationProgressed.apply(state, spec.id(), ProductionStationProgressed.automatic(state, spec.id(), 1).orElseThrow());
+        var codec = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec();
+        var restored = codec.decode(codec.encode(state));
+        var action = ProductionStationProcessModule.review(spec.id(), 1); var planner = ProductionStationProcessModule.planner();
+        var completion = planner.advice(restored, action, new SimInstant(20)).orElseThrow().prepare();
+        var wait = completion.hold(restored, new SimInstant(21)).orElseThrow();
+        assertTrue(wait.proof().stillHeld().test(restored));
+        var fuel = spec.custody(ActorContainerItemOrder.StationPort.FUEL); var fuelLot = new SubjectId("lot:fuel-wait-delivery");
+        var received = restored.withInventory(restored.inventory().withFungibleResources(restored.inventory().fungibleResources().issue(
+                new ResourceLot(fuelLot, record.ownerId(), "minecraft:coal", 1, "fixture:fuel-receipt", List.of()),
+                new CustodyAccount(ContainerResourceAccounts.id(fuel), fuel, Map.of(fuelLot, 1), Map.of()))));
+        assertEquals(Set.of(spec.id()), ProductionStationProcessModule.wakeKeys(restored, received));
+        assertFalse(wait.proof().stillHeld().test(received));
+        var publication = planner.advice(received, action, new SimInstant(22)).orElseThrow().prepare()
+                .revalidate(received, new SimInstant(23)).orElseThrow();
+        assertTrue(publication.prepare().get().stream().anyMatch(event -> event.payload() instanceof ProductionStationFuelChanged));
+    }
+
 }

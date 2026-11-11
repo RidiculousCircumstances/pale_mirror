@@ -28,6 +28,7 @@ final class ProductionStationProcessModule implements FrontierWorldProcessModule
     }
     static FrontierScheduledPlanner planner() {
         return new FrontierScheduledPlanner() {
+            @Override public boolean admissionInPreparation(ScheduledAction action) { return true; }
             @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
                 throw new IllegalArgumentException("station review requires its execution instant");
             }
@@ -45,16 +46,18 @@ final class ProductionStationProcessModule implements FrontierWorldProcessModule
                 return Set.of(action.subject(), ProductionStationEnergy.record(state, action.subject()).id());
             }
             @Override public Optional<ScheduledHold<FrontierWorldState>> holdProof(FrontierWorldState state, ScheduledAction action) {
-                if (!waitingForOperation(state, action)) return Optional.empty();
-                var record = ProductionStationEnergy.record(state, action.subject());
-                var inputs = ImmutableDependencies.of(state.bootstrap(), state.productionStations().machines().get(action.subject()),
-                        record, state.inventory().surfaces().get(record.id()), inputAccount(state, record.id()));
-                return Optional.of(new ScheduledHold<>(action, wakeDependencies(state, action), current ->
-                        inputs.matches(current.bootstrap(), current.productionStations().machines().get(action.subject()),
-                                current.inventory().containers().get(record.id()), current.inventory().surfaces().get(record.id()),
-                                inputAccount(current, record.id()))));
+                return operationWait(state, action);
             }
         };
+    }
+    /** Receipt/fuel/input waits are timeless until their exact local authority changes. */
+    static Optional<ScheduledHold<FrontierWorldState>> operationWait(FrontierWorldState state, ScheduledAction action) {
+        var machine = state.productionStations().require(action.subject());
+        if (!waitingForOperation(state, action) && machine.pendingFuel().isEmpty() && machine.pendingRecipe().isEmpty()
+                && !ProductionStationEnergy.awaitingFuel(state, action.subject())) return Optional.empty();
+        var inputs = ProductionStationInputs.capture(state, action.subject());
+        var home = ProductionStationDirectory.settlement(state.bootstrap(), inputs.record().productionStation().orElseThrow());
+        return Optional.of(new ScheduledHold<>(action, Set.of(action.subject(), inputs.record().id(), home), inputs::matches));
     }
     /** Neither an absent operator-owned operation nor an empty automatic input
      * can become available merely by advancing time. Their exact owners wake them. */
@@ -81,11 +84,16 @@ final class ProductionStationProcessModule implements FrontierWorldProcessModule
         }
         for (var holder : FungibleResourceCustodySupport.changedContainerHolders(
                 previous.inventory().fungibleResources(), next.inventory().fungibleResources())) {
-            if (!holder.section().equals(ContainerSectionId.INPUT)) continue;
             var record = next.inventory().containers().get(holder.containerId());
             if (record == null || record.productionStation().isEmpty()) continue;
             var station = record.productionStation().orElseThrow().id();
-            if (after.containsKey(station) && inputAccount(previous, holder.containerId()) != inputAccount(next, holder.containerId()))
+            if (holder.section().equals(ContainerSectionId.FUEL)) {
+                var oldMachine = before.get(station); var nextMachine = after.get(station);
+                if ((oldMachine == null || oldMachine.operation().isEmpty())
+                        && (nextMachine == null || nextMachine.operation().isEmpty())) continue;
+            }
+            if (after.containsKey(station) && !FungibleResourceCustodySupport.accountAtContainer(previous, holder.containerId(), holder.section())
+                    .equals(FungibleResourceCustodySupport.accountAtContainer(next, holder.containerId(), holder.section())))
                 keys.add(station);
         }
         return Set.copyOf(keys);
@@ -93,17 +101,20 @@ final class ProductionStationProcessModule implements FrontierWorldProcessModule
     static List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action, SimInstant now) {
         if (!review(action.subject(), action.dueAt().ticks()).equals(action)) throw new IllegalArgumentException("foreign station review schedule");
         if (state.inventory().surfaces().get(ProductionStationEnergy.record(state, action.subject()).id()).status() == ContainerSurfaceStatus.RETIRED)
-            return List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Cancelled(action.id())),
-                    new ProposedEvent(action.subject(), new ProductionStationRetired(action.subject(), state.productionStations().require(action.subject()).revision())));
-        var events = new ArrayList<ProposedEvent>();
+            return retire(action, state.productionStations().require(action.subject()).revision());
         var automatic = AutomaticStationProduction.offer(state, action.subject(), now.ticks());
-        if (automatic.isPresent()) {
-            events.add(new ProposedEvent(action.subject(), new ProductionStationAutomaticStarted(action.subject(),
-                    state.productionStations().require(action.subject()).revision(), automatic.orElseThrow().operation().recipeId(), now.ticks())));
-            events.add(new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(), review(action.subject(), Math.addExact(now.ticks(), 20)))));
-            return List.copyOf(events);
-        }
+        if (automatic.isPresent()) return automatic(action, now, state.productionStations().require(action.subject()).revision(), automatic.orElseThrow());
         return active(state, action, now, ProductionStationEnergy.next(state, action.subject(), now.ticks()));
+    }
+
+    static List<ProposedEvent> retire(ScheduledAction action, long revision) {
+        return List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Cancelled(action.id())),
+                new ProposedEvent(action.subject(), new ProductionStationRetired(action.subject(), revision)));
+    }
+
+    static List<ProposedEvent> automatic(ScheduledAction action, SimInstant now, long revision, AutomaticStationProduction.Offer selected) {
+        return List.of(new ProposedEvent(action.subject(), new ProductionStationAutomaticStarted(action.subject(), revision, selected, now.ticks())),
+                new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(), review(action.subject(), Math.addExact(now.ticks(), 20)))));
     }
 
     /** Current station clock/effect construction after owner preparation. No

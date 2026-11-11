@@ -27,9 +27,7 @@ final class FungibleResourceStateCodec {
         }
         writeCount(output, ledger.claims().size());
         for (ClaimAllocation claim : ledger.claims().values().stream().sorted(Comparator.comparing(ClaimAllocation::id)).toList()) {
-            writeString(output, claim.id().value()); writeString(output, claim.claimantId().value()); writeString(output, claim.economicOwnerId().value());
-            writeString(output, claim.itemKind()); writeCount(output, claim.quantity()); writeQuantities(output, claim.lotQuantities());
-            output.writeByte(FrontierWireTags.tag(claim.purpose()));
+            writeClaim(output, claim);
         }
         writeCount(output, ledger.accounts().size());
         for (CustodyAccount account : ledger.accounts().values().stream().sorted(Comparator.comparing(CustodyAccount::id)).toList()) {
@@ -56,9 +54,7 @@ final class FungibleResourceStateCodec {
         }
         Map<SubjectId, ClaimAllocation> claims = new LinkedHashMap<>();
         for (int index = 0, count = readCount(input); index < count; index++) {
-            SubjectId id = new SubjectId(readString(input)); ClaimAllocation claim = new ClaimAllocation(id, new SubjectId(readString(input)),
-                    new SubjectId(readString(input)), readString(input), readCount(input), readQuantities(input),
-                    FrontierWireTags.require(ClaimPurpose.class, input.readUnsignedByte()));
+            ClaimAllocation claim = readClaim(input); SubjectId id = claim.id();
             if (claims.put(id, claim) != null) throw new IllegalArgumentException("duplicate claim allocation id");
         }
         Map<SubjectId, CustodyAccount> accounts = new LinkedHashMap<>();
@@ -74,6 +70,17 @@ final class FungibleResourceStateCodec {
             if (bindings.put(id, binding) != null) throw new IllegalArgumentException("duplicate physical stack binding id");
         }
         return new FungibleResourceLedger(lots, claims, accounts, bindings);
+    }
+
+    static void writeClaim(DataOutputStream output, ClaimAllocation claim) throws IOException {
+        writeString(output, claim.id().value()); writeString(output, claim.claimantId().value()); writeString(output, claim.economicOwnerId().value());
+        writeString(output, claim.itemKind()); writeCount(output, claim.quantity()); writeQuantities(output, claim.lotQuantities());
+        output.writeByte(FrontierWireTags.tag(claim.purpose()));
+    }
+    static ClaimAllocation readClaim(DataInputStream input) throws IOException {
+        return new ClaimAllocation(new SubjectId(readString(input)), new SubjectId(readString(input)),
+                new SubjectId(readString(input)), readString(input), readCount(input), readQuantities(input),
+                FrontierWireTags.require(ClaimPurpose.class, input.readUnsignedByte()));
     }
 
     private static void writeQuantities(DataOutputStream output, Map<SubjectId, Integer> quantities) throws IOException {
