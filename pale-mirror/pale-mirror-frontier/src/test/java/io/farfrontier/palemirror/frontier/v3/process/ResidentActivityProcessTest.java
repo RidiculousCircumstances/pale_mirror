@@ -443,6 +443,16 @@ class ResidentActivityProcessTest {
         var moved = eating.withActorBody(resident, eating.actorLocations().get(resident).body().offset(1, 0, 0));
         assertTrue(proof.stillHeld().test(moved), "walking during the same meal cannot start another activity assessment");
         assertFalse(proof.stillHeld().test(restocked), "absence of that exact meal must release the refusal");
+        var scheduler = io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldConfigurationFactory.create(
+                eating.bootstrap(), io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState.empty()).scheduledPlanner();
+        assertTrue(scheduler.admissionInPreparation(action), "composition must preserve worker admission through its decorators");
+        var completed = scheduler.advice(eating, action, new SimInstant(50_000)).orElseThrow().prepare();
+        var parked = completed.hold(eating, new SimInstant(50_000)).orElseThrow();
+        assertEquals(action, parked.proof().action());
+        assertEquals(waiting.dependencies(), parked.proof().wakeKeys());
+        assertTrue(parked.proof().stillHeld().test(moved));
+        assertFalse(parked.proof().stillHeld().test(restocked));
+        parked.activate().run();
     }
 
     @Test void staleActivityReviewDoesNotEvaluateBeforeConfirmedNeedClock() {

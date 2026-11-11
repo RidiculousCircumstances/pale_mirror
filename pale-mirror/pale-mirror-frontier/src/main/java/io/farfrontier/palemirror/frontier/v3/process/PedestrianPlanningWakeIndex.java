@@ -37,6 +37,16 @@ public final class PedestrianPlanningWakeIndex {
     void restore(ScheduledAction action, List<PedestrianRouteRequest> requests, PedestrianCalculationMemory reads) {
         replace(action, requests, Origin.RECOVERY_PREVIEW, Optional.empty(), reads, Optional.empty());
     }
+    /** The exact action is already canonical; parking a calculation changes no deadline. */
+    void retainCalculation(ScheduledAction action, List<PedestrianRouteRequest> requests,
+            PedestrianCalculationMemory reads, ScheduledAdvisory<FrontierWorldState> advice) {
+        if (requests.isEmpty()) throw new IllegalArgumentException("calculation wait requires an exact dependency");
+        replace(action, requests, Origin.LIVE_CONTINUATION, Optional.empty(), reads, Optional.of(advice));
+        // The kernel is accepting a parked continuation, not ordinary due work.
+        // Even data already available at activation needs an addressed wake;
+        // silently marking this runnable would leave the kernel's hold asleep.
+        parked.add(action.id());
+    }
     /** A producer may have computed its successor before the WAL publishes it.
      * Retain delivery while its exact predecessor is still canonical, but never
      * expose that unpublished generation as runnable work. */

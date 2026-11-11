@@ -282,6 +282,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             Map.entry(DefenderEquipmentReturnProcess.REVIEW_ACTION, (state, action) -> DefenderEquipmentReturnProcess.plan(state, action)),
             Map.entry(ResidentNeedProcess.REVIEW, ResidentNeedProcess.planner()),
             Map.entry(ResidentActivityProcess.REVIEW, detached(withPlanningRecovery(new FrontierScheduledPlanner() {
+                @Override public boolean admissionInPreparation(ScheduledAction action) { return true; }
                 @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
                     return ResidentActivityProcess.plan(state, action);
                 }
@@ -291,8 +292,13 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
                 }
                 @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
                         FrontierWorldState state, ScheduledAction action, io.farfrontier.palemirror.frontier.v3.api.SimInstant at) {
-                    return ResidentServiceExitAdvice.capture(state, action, at)
-                            .or(() -> ResidentMealSelectionAdvice.capture(state, action, at));
+                    return ResidentActivityOwnerAdvice.capture(state, action, at);
+                }
+                @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation> preparation(
+                        FrontierWorldState state, ScheduledAction action, io.farfrontier.palemirror.frontier.v3.api.SimInstant at) {
+                    if (state.humanPopulation().resident(action.subject()) != null) return java.util.Optional.empty();
+                    return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready(
+                            () -> ResidentActivityProcess.plan(state, action, at.ticks())));
                 }
                 @Override public boolean held(FrontierWorldState state, ScheduledAction action) {
                     return ResidentActivityProcess.held(state, action);
@@ -584,6 +590,19 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             DeterministicProcessRegistry registry, FrontierWorldState state, ScheduledAction action,
             io.farfrontier.palemirror.frontier.v3.api.SimInstant instant) {
         return ScheduledPlanningPreparation.advice(registry, SCHEDULED_PLANNERS.get(action.kind()), state, action, instant);
+    }
+
+    public static boolean admissionInPreparation(DeterministicProcessRegistry registry, ScheduledAction action) {
+        registry.requireScheduledOwner(action.kind());
+        return java.util.Objects.requireNonNull(SCHEDULED_PLANNERS.get(action.kind()), "scheduled admission owner")
+                .admissionInPreparation(action);
+    }
+
+    public static java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>> technicalHold(
+            DeterministicProcessRegistry registry, FrontierWorldState state, ScheduledAction action) {
+        registry.requireScheduledOwner(action.kind());
+        var planner = java.util.Objects.requireNonNull(SCHEDULED_PLANNERS.get(action.kind()), "scheduled technical-wait owner");
+        return PedestrianPlanningContinuations.technicalHold(action).or(() -> planner.technicalHold(state, action));
     }
 
     /** Rebuild volatile dependencies once on runtime admission, without committing or replaying domain effects. */

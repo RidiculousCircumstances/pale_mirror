@@ -11,6 +11,66 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlanningWakeIndexTest {
+    @Test void ownerWaitAcquiresItsExactRouteOnlyAfterAcceptanceAndReleasesOnLateReadiness() throws Exception {
+        var index = new PedestrianPlanningWakeIndex(); var owner = action("owner-wait-ready", 20); var query = request(3);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner);
+                var waits = PedestrianPlanningContinuations.bind(index)) {
+            ScheduledAdvisory<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState> advice = ScheduledAdvisory.owned(
+                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:1")), () -> {
+                        assertEquals(PedestrianRouteResult.Status.PLANNING, PedestrianRoutePlanning.query(GROUND, query.start(), query.target()).status());
+                        PedestrianRoutePlanning.await(query);
+                        return ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner, java.util.Set.of(), state -> true));
+                    });
+            var completion = PedestrianPlanningContinuations.advisory(owner, advice).prepare();
+            var wait = completion.hold(null, new SimInstant(20)).orElseThrow();
+            assertEquals(0, planner.pendingCount()); assertEquals(0, index.waitingCount());
+            assertTrue(wait.proof().stillHeld().test(null));
+            wait.activate().run();
+            assertEquals(1, index.waitingCount()); assertTrue(planner.pendingCount() > 0);
+            assertThrows(IllegalStateException.class, () -> wait.activate().run(), "a delivered continuation activates once");
+            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            index.changed(planner.drainChanges(), planner::readFact);
+            assertFalse(wait.proof().stillHeld().test(null), "available route data must release the old wait even without a world publication");
+            assertTrue(index.ready(new SimInstant(20), owner::equals).contains(owner));
+        }
+    }
+
+    @Test void aCanonicalOwnerWaitCannotSurviveItsPlanningEpoch() throws Exception {
+        var index = new PedestrianPlanningWakeIndex(); var owner = action("owner-wait-epoch", 20);
+        ScheduledWait<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState> wait;
+        try (var binding = PedestrianPlanningContinuations.bind(index)) {
+            var advice = ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
+                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:1")),
+                    () -> ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner, java.util.Set.of(), state -> true)));
+            wait = PedestrianPlanningContinuations.advisory(owner, advice).prepare().hold(null, new SimInstant(20)).orElseThrow();
+            assertTrue(wait.proof().stillHeld().test(null));
+        }
+        assertFalse(wait.proof().stillHeld().test(null));
+        assertThrows(IllegalStateException.class, () -> wait.activate().run());
+        assertEquals(0, index.waitingCount());
+    }
+
+    @Test void alreadyCompletedDataStillDeliversAnAddressedWakeToTheAcceptedOwnerWait() throws Exception {
+        var index = new PedestrianPlanningWakeIndex(); var owner = action("owner-wait-before-registration", 20); var query = request(3);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner);
+                var waits = PedestrianPlanningContinuations.bind(index)) {
+            var advice = ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
+                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:1")), () -> {
+                        PedestrianRoutePlanning.query(GROUND, query.start(), query.target());
+                        PedestrianRoutePlanning.await(query);
+                        return ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner, java.util.Set.of(), state -> true));
+                    });
+            var wait = PedestrianPlanningContinuations.advisory(owner, advice).prepare().hold(null, new SimInstant(20)).orElseThrow();
+            planner.query(GROUND, query.start(), query.target());
+            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            index.changed(planner.drainChanges(), planner::readFact);
+            wait.activate().run();
+            assertFalse(wait.proof().stillHeld().test(null));
+            assertTrue(index.ready(new SimInstant(20), owner::equals).contains(owner),
+                    "ready before subscription cannot silently bypass waking the kernel's parked generation");
+        }
+    }
+
     @Test void cpuSliceCannotSpinOnAnUnreturnedExternalRouteWait() throws Exception {
         var index=new PedestrianPlanningWakeIndex();var owner=action("invalid-cpu-wait",20);var query=request(3);
         try(var planner=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(planner);

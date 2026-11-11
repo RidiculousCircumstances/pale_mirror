@@ -41,6 +41,10 @@ final class ScheduledPlanningRecovery {
                 return delegate.advice(state, action, instant);
             }
             @Override public boolean held(FrontierWorldState state, ScheduledAction action) { return delegate.held(state, action); }
+            @Override public boolean admissionInPreparation(ScheduledAction action) { return delegate.admissionInPreparation(action); }
+            @Override public Optional<ScheduledHold<FrontierWorldState>> technicalHold(FrontierWorldState state, ScheduledAction action) {
+                return delegate.technicalHold(state, action);
+            }
             @Override public boolean acceptsReconsideration() { return delegate.acceptsReconsideration(); }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>>
                     holdProof(FrontierWorldState state, ScheduledAction action) { return delegate.holdProof(state, action); }

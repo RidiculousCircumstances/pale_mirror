@@ -12,6 +12,8 @@ import io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation;
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold;
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledActionPlanner;
 import io.farfrontier.palemirror.frontier.v3.kernel.TransactionCommitter;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap;
@@ -79,6 +81,14 @@ public final class FrontierWorldConfigurationFactory {
                             io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(advice::advance)).map(completion ->
                     new ScheduledAdvisory.Completion<FrontierWorldState>() {
                         @Override public String rejectionReason() { return completion.rejectionReason(); }
+                        @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState current, SimInstant at) {
+                            return FrontierWorldState.duringUnpublishedTransition(() ->
+                                    io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(() -> completion.hold(current, at)))
+                                    .map(wait -> new ScheduledWait<>(new ScheduledHold<>(wait.proof().action(), wait.proof().wakeKeys(), candidate ->
+                                            FrontierWorldState.duringUnpublishedTransition(() ->
+                                                    io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(
+                                                            () -> wait.proof().stillHeld().test(candidate)))), wait.activate()));
+                        }
                         @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState current, SimInstant at) {
                             return FrontierWorldState.duringUnpublishedTransition(() ->
                                     io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(() -> completion.revalidate(current, at)))
@@ -93,6 +103,12 @@ public final class FrontierWorldConfigurationFactory {
             }
             @Override public boolean held(FrontierWorldState state, ScheduledAction action) {
                 return FrontierWorldRuntimeDefinition.scheduledHeld(state, action);
+            }
+            @Override public boolean admissionInPreparation(ScheduledAction action) {
+                return FrontierWorldProcessCatalog.admissionInPreparation(registry, action);
+            }
+            @Override public Optional<ScheduledHold<FrontierWorldState>> technicalHold(FrontierWorldState state, ScheduledAction action) {
+                return FrontierWorldProcessCatalog.technicalHold(registry, state, action);
             }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>>
                     holdProof(FrontierWorldState state, ScheduledAction action) {

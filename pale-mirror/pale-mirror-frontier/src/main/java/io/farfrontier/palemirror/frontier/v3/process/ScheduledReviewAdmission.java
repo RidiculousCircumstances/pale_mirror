@@ -67,6 +67,9 @@ final class ScheduledReviewAdmission {
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
                     FrontierWorldState state, ScheduledAction action, SimInstant instant) { return delegate.advice(state, action, instant); }
             @Override public boolean held(FrontierWorldState state, ScheduledAction action) { return delegate.held(state, action); }
+            @Override public boolean admissionInPreparation(ScheduledAction action) { return delegate.admissionInPreparation(action); }
+            @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>>
+                    technicalHold(FrontierWorldState state, ScheduledAction action) { return delegate.technicalHold(state, action); }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>>
                     holdProof(FrontierWorldState state, ScheduledAction action) { return delegate.holdProof(state, action); }
             @Override public int admissionWeight(FrontierWorldState state, ScheduledAction action) {

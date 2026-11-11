@@ -432,7 +432,16 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                                     : retainedAdvice.calculation().poll();
                             if (calculated.isPresent()) {
                                 pendingAdvice.remove(action.id());
-                                acceptedAdvice = calculated.orElseThrow().revalidate(state, executionAt).orElse(null);
+                                var completion = calculated.orElseThrow();
+                                var waiting = completion.hold(state, executionAt);
+                                if (waiting.isPresent()) {
+                                    var wait = waiting.orElseThrow();
+                                    if (admissionIndex.acceptPreparedHold(state, action, wait.proof())) {
+                                        wait.activate().run();
+                                        schedules.holdSelected(action, wait.proof().wakeKeys(), executionAt);
+                                        preparationAttempts++; weight = Math.addExact(weight, cost); continue;
+                                    }
+                                } else acceptedAdvice = completion.revalidate(state, executionAt).orElse(null);
                             }
                             if (acceptedAdvice == null) {
                                 // One initial attempt is charged. Subsequent host-capacity/result
@@ -443,9 +452,17 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                             }
                         }
                     }
-                    if (pendingCalculation == null) pendingCalculation = new PendingCalculation<>(state, revision, action,
-                            executionAt, acceptedAdvice == null ? scheduledPlanner.begin(state, action, executionAt)
-                                    : scheduledPlanner.beginPreparation(acceptedAdvice));
+                    if (pendingCalculation == null) {
+                        ScheduledCalculation calculation;
+                        if (acceptedAdvice != null) calculation = scheduledPlanner.beginPreparation(acceptedAdvice);
+                        else if (scheduledPlanner.admissionInPreparation(action)) {
+                            var retirement = scheduledPlanner.preparation(state, action, executionAt);
+                            if (!(retirement.orElse(null) instanceof ScheduledPreparation.Ready ready))
+                                throw new IllegalStateException("owner-prepared admission has no owned work or checked retirement: " + action.kind());
+                            calculation = scheduledPlanner.beginPreparation(ready);
+                        } else calculation = scheduledPlanner.begin(state, action, executionAt);
+                        pendingCalculation = new PendingCalculation<>(state, revision, action, executionAt, calculation);
+                    }
                     if (pendingCalculation.state() != state || !pendingCalculation.revision().equals(revision)
                             || !pendingCalculation.action().equals(action))
                         throw new IllegalStateException("scheduled preparation lost its exact canonical predecessor");

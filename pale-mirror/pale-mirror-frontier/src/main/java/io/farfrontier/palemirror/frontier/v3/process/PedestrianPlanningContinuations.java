@@ -54,6 +54,12 @@ public final class PedestrianPlanningContinuations {
         var index = current;
         return index != null && index.waiting(action);
     }
+    static java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>> technicalHold(ScheduledAction action) {
+        var index = current;
+        if (index == null || !index.waiting(action)) return java.util.Optional.empty();
+        return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<>(action, java.util.Set.of(),
+                state -> current == index && index.waiting(action)));
+    }
     static void markParked(ScheduledAction action) {
         if (current == null) throw new IllegalStateException("calculation hold has no continuation owner");
         current.markParked(action);
@@ -116,6 +122,19 @@ public final class PedestrianPlanningContinuations {
                     java.util.List.copyOf(progress.requests), progress.update), progress.demands);
             return new ScheduledAdvisory.Completion<FrontierWorldState>() {
                 @Override public String rejectionReason() { return prepared.observation().result().rejectionReason(); }
+                @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<FrontierWorldState>> hold(
+                        FrontierWorldState state, SimInstant at) {
+                    if (current != index) throw new IllegalStateException("owner wait lost its planning runtime");
+                    var waiting = prepared.observation().result().hold(state, at);
+                    if (waiting.isEmpty()) return waiting;
+                    var wait = waiting.orElseThrow();
+                    if (!wait.proof().action().equals(action)) throw new IllegalArgumentException("owner wait has a foreign planning generation");
+                    if (!wait.proof().stillHeld().test(state)) {
+                        if (index != null) index.obsoleteAdvice(action);
+                        return java.util.Optional.empty();
+                    }
+                    return java.util.Optional.of(wrapWait(index, action, prepared, snapshot, wait));
+                }
                 @Override public java.util.Optional<ScheduledPreparation> revalidate(FrontierWorldState state, SimInstant at) {
                     if (current != index) throw new IllegalStateException("advice lost its planning runtime owner");
                     var accepted = prepared.observation().result().revalidate(state, at);
@@ -156,6 +175,38 @@ public final class PedestrianPlanningContinuations {
                 }
             };
             });
+        });
+    }
+    private static io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<FrontierWorldState> wrapWait(
+            PedestrianPlanningWakeIndex index, ScheduledAction action,
+            PedestrianRoutePlanning.Prepared<ScheduledAdvisory.Completion<FrontierWorldState>> prepared,
+            ScheduledAdvisory<FrontierWorldState> advice,
+            io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<FrontierWorldState> wait) {
+        if (index == null || prepared.observation().requests().isEmpty()) {
+            // A canonical refusal must not retain the advisory's whole snapshot
+            // just to remember that this actor is waiting for stock/ownership.
+            var activated = new boolean[1];
+            var proof = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>(action, wait.proof().wakeKeys(),
+                    state -> current == index && wait.proof().stillHeld().test(state));
+            return new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<>(proof, () -> {
+                if (current != index || activated[0]) throw new IllegalStateException("owner wait activated in another runtime or twice");
+                wait.activate().run();
+                activated[0] = true;
+                if (index != null) index.ownerHeld(action, true);
+            });
+        }
+        var registered = new boolean[1];
+        var proof = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>(action, wait.proof().wakeKeys(),
+                state -> current == index && (!registered[0] || index.waiting(action)) && wait.proof().stillHeld().test(state));
+        return new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<>(proof, () -> {
+            if (current != index || registered[0]) throw new IllegalStateException("owner calculation wait has a stale or repeated activation");
+            wait.activate().run();
+            var ready = prepared.acquire(index.reads(action));
+            var reads = prepared.update().applyTo(index.reads(action));
+            index.retainCalculation(action, prepared.observation().requests(), reads, advice);
+            registered[0] = true;
+            index.acknowledgeAvailable(action, PedestrianRoutePlanning::readFact);
+            index.changed(ready, PedestrianRoutePlanning::readFact);
         });
     }
     private static List<ProposedEvent> publish(PedestrianPlanningWakeIndex index, ScheduledAction action,

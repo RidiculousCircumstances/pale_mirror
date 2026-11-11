@@ -8,6 +8,170 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ScheduledAdvisoryKernelTest {
+    @Test void workerWaitParksWithoutHostBusinessAdmissionOrWalAndWakesOnItsActualInput() {
+        var waiting = scheduled("schedule:owner-wait", SUBJECT.value(), 1, 1);
+        var other = scheduled("schedule:other-owner-ready", "subject:other-owner", 2, 1);
+        var prepared = new AtomicInteger(); var activated = new AtomicInteger();
+        var planner = new ScheduledActionPlanner<Counter>() {
+            public boolean admissionInPreparation(ScheduledAction action) { return true; }
+            public boolean held(Counter state, ScheduledAction action) { throw new AssertionError("business admission ran on the host"); }
+            public List<ProposedEvent> plan(Counter state, ScheduledAction action) { throw new AssertionError("owner preparation bypass"); }
+            public Set<SubjectId> wakeKeys(Counter before, Counter after, FrontierEvent event) { return Set.of(SUBJECT); }
+            public Optional<ScheduledAdvisory<Counter>> advice(Counter snapshot, ScheduledAction action, SimInstant at) {
+                var owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, action.subject());
+                return Optional.of(ScheduledAdvisory.owned(owner, () -> {
+                    prepared.incrementAndGet();
+                    if (action.equals(waiting) && snapshot.value() < 100) return new ScheduledAdvisory.Completion<>() {
+                        public Optional<ScheduledWait<Counter>> hold(Counter current, SimInstant now) {
+                            return Optional.of(new ScheduledWait<>(new ScheduledHold<>(action, Set.of(SUBJECT),
+                                    value -> value.value() < 100), activated::incrementAndGet));
+                        }
+                        public Optional<ScheduledPreparation> revalidate(Counter current, SimInstant now) {
+                            throw new AssertionError("a valid owner wait is not an event preparation");
+                        }
+                    };
+                    return (current, now) -> Optional.of(new ScheduledPreparation.Ready(() ->
+                            List.of(new ProposedEvent(action.subject(), new Delta(action.equals(waiting) ? 10 : 1)))));
+                }));
+            }
+        };
+        var engine = schedulingEngine(planner, List.of(waiting, other)); var budget = new WorkBudget(16, 16);
+        engine.advanceTo(new SimInstant(2), budget);
+        assertEquals(new Counter(1), engine.canonicalState().state());
+        assertEquals(1, engine.transactions().size(), "parking does not invent a retry transaction");
+        assertFalse(engine.hasPendingCalculation()); assertEquals(1, activated.get()); assertEquals(2, prepared.get());
+        for (int tick = 3; tick <= 20; tick++) engine.advanceTo(new SimInstant(tick), budget);
+        assertEquals(2, prepared.get(), "unchanged business wait keeps its validated proof");
+        var id = new CommandId("test:owner-input-arrived");
+        assertInstanceOf(CommandResult.Accepted.class, engine.submit(new FrontierCommand(FrontierCommand.SCHEMA_VERSION, id, WORLD,
+                engine.canonicalState().revision(), engine.canonicalState().instant(), SUBJECT, CauseChain.root(id), new Delta(99))));
+        engine.advanceTo(new SimInstant(21), budget);
+        assertEquals(new Counter(110), engine.canonicalState().state());
+        assertTrue(engine.scheduledActions().isEmpty()); assertEquals(1, activated.get()); assertEquals(3, prepared.get());
+    }
+
+    @Test void aForeignWaitCannotActivateSubscriptionsOrConsumeTheRetainedAction() {
+        var action = scheduled("schedule:held-here", SUBJECT.value(), 1, 1);
+        var foreign = scheduled("schedule:held-elsewhere", "subject:foreign", 1, 1);
+        var activated = new AtomicInteger();
+        var planner = new ScheduledActionPlanner<Counter>() {
+            public List<ProposedEvent> plan(Counter state, ScheduledAction due) { throw new AssertionError("owner bypass"); }
+            public Optional<ScheduledAdvisory<Counter>> advice(Counter state, ScheduledAction due, SimInstant at) {
+                return Optional.of(() -> new ScheduledAdvisory.Completion<>() {
+                    public Optional<ScheduledPreparation> revalidate(Counter current, SimInstant now) { throw new AssertionError("foreign publication"); }
+                    public Optional<ScheduledWait<Counter>> hold(Counter current, SimInstant now) {
+                        return Optional.of(new ScheduledWait<>(new ScheduledHold<>(foreign, Set.of(), ignored -> true), activated::incrementAndGet));
+                    }
+                });
+            }
+        };
+        var engine = schedulingEngine(planner, List.of(action));
+        var result = engine.advanceTo(new SimInstant(1), new WorkBudget(8, 8));
+        assertEquals(EngineStatus.Kind.QUARANTINED, result.status().kind());
+        assertEquals(0, activated.get()); assertEquals(new Counter(0), engine.canonicalState().state());
+        assertEquals(List.of(action), engine.scheduledActions());
+    }
+
+    @Test void lateWaitForAnAlreadyChangedConditionIsDiscardedWithoutActivationOrLostWork() {
+        var first = scheduled("schedule:late-owner-wait", SUBJECT.value(), 1, 1);
+        var other = scheduled("schedule:late-other-owner", "subject:late-other", 2, 1);
+        var released = new AtomicBoolean(); var activated = new AtomicInteger();
+        var planner = new ScheduledActionPlanner<Counter>() {
+            public boolean admissionInPreparation(ScheduledAction action) { return true; }
+            public boolean held(Counter state, ScheduledAction action) { throw new AssertionError("host admission"); }
+            public List<ProposedEvent> plan(Counter state, ScheduledAction action) { throw new AssertionError("owner bypass"); }
+            public Optional<ScheduledAdvisory<Counter>> advice(Counter snapshot, ScheduledAction action, SimInstant at) {
+                return Optional.of(ScheduledAdvisory.owned(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, action.subject()), () -> {
+                    if (action.equals(first) && snapshot.value() == 0) return new ScheduledAdvisory.Completion<>() {
+                        public Optional<ScheduledWait<Counter>> hold(Counter current, SimInstant now) {
+                            return Optional.of(new ScheduledWait<>(new ScheduledHold<>(action, Set.of(SUBJECT), value -> value.value() == 0),
+                                    activated::incrementAndGet));
+                        }
+                        public Optional<ScheduledPreparation> revalidate(Counter current, SimInstant now) {
+                            throw new AssertionError("stale refusal cannot become a publication");
+                        }
+                    };
+                    return (current, now) -> Optional.of(new ScheduledPreparation.Ready(() ->
+                            List.of(new ProposedEvent(action.subject(), new Delta(action.equals(first) ? 10 : 1)))));
+                }));
+            }
+            public Optional<ScheduledAdviceCalculation<Counter>> beginAdvice(ScheduledAdvisory<Counter> work) {
+                if (!work.executionOwner().subject().equals(first.subject()) || released.get())
+                    return ScheduledActionPlanner.super.beginAdvice(work);
+                var result = work.prepare();
+                return Optional.of(new ScheduledAdviceCalculation<>() {
+                    public boolean ready() { return released.get(); }
+                    public Optional<ScheduledAdvisory.Completion<Counter>> poll() { return released.get() ? Optional.of(result) : Optional.empty(); }
+                });
+            }
+        };
+        var engine = schedulingEngine(planner, List.of(first, other)); var budget = new WorkBudget(16, 16);
+        engine.advanceTo(new SimInstant(2), budget);
+        assertEquals(new Counter(1), engine.canonicalState().state(), "the other owner publishes while the first prepares");
+        released.set(true); engine.advanceTo(new SimInstant(3), budget);
+        assertEquals(new Counter(1), engine.canonicalState().state()); assertEquals(0, activated.get());
+        assertEquals(List.of(first), engine.scheduledActions());
+        engine.advanceTo(new SimInstant(4), budget);
+        assertEquals(new Counter(11), engine.canonicalState().state()); assertTrue(engine.scheduledActions().isEmpty());
+        assertEquals(0, activated.get());
+    }
+
+    @Test void declaredWorkerAdmissionCannotFallThroughToOwnerlessInlinePolicy() {
+        var action = scheduled("schedule:missing-owner-capability", SUBJECT.value(), 1, 1);
+        var planner = new ScheduledActionPlanner<Counter>() {
+            public boolean admissionInPreparation(ScheduledAction due) { return true; }
+            public boolean held(Counter state, ScheduledAction due) { throw new AssertionError("host business admission"); }
+            public List<ProposedEvent> plan(Counter state, ScheduledAction due) { throw new AssertionError("ownerless inline policy"); }
+        };
+        var engine = schedulingEngine(planner, List.of(action));
+        var result = engine.advanceTo(new SimInstant(1), new WorkBudget(8, 8));
+        assertEquals(EngineStatus.Kind.QUARANTINED, result.status().kind());
+        assertEquals(new Counter(0), engine.canonicalState().state()); assertEquals(List.of(action), engine.scheduledActions());
+    }
+
+    @Test void recoveryRebuildsAnOwnerWaitWithoutPersistingItsSubscriptionsOrExecutingItTwice() {
+        var action = scheduled("schedule:recovered-owner-wait", SUBJECT.value(), 1, 1);
+        var activated = new AtomicInteger(); var prepared = new AtomicInteger();
+        var planner = new ScheduledActionPlanner<Counter>() {
+            public boolean admissionInPreparation(ScheduledAction due) { return true; }
+            public boolean held(Counter state, ScheduledAction due) { throw new AssertionError("host business admission"); }
+            public List<ProposedEvent> plan(Counter state, ScheduledAction due) { throw new AssertionError("owner bypass"); }
+            public Set<SubjectId> wakeKeys(Counter before, Counter after, FrontierEvent event) { return Set.of(SUBJECT); }
+            public Optional<ScheduledAdvisory<Counter>> advice(Counter state, ScheduledAction due, SimInstant at) {
+                return Optional.of(ScheduledAdvisory.owned(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, SUBJECT), () -> {
+                    prepared.incrementAndGet();
+                    if (state.value() == 0) return new ScheduledAdvisory.Completion<>() {
+                        public Optional<ScheduledPreparation> revalidate(Counter current, SimInstant now) { return Optional.empty(); }
+                        public Optional<ScheduledWait<Counter>> hold(Counter current, SimInstant now) {
+                            return Optional.of(new ScheduledWait<>(new ScheduledHold<>(due, Set.of(SUBJECT), value -> value.value() == 0),
+                                    activated::incrementAndGet));
+                        }
+                    };
+                    return (current, now) -> Optional.of(new ScheduledPreparation.Ready(() -> List.of(new ProposedEvent(SUBJECT, new Delta(10)))));
+                }));
+            }
+        };
+        var config = schedulingConfiguration(planner, List.of(action));
+        var original = FrontierEngines.createCanonicalStateAccess(config);
+        assertTrue(original.advanceTo(new SimInstant(1), new WorkBudget(16, 16)).transactions().isEmpty());
+        var saved = original.checkpoint(); assertEquals(List.of(action), saved.schedules());
+        assertEquals(1, activated.get()); assertEquals(1, prepared.get());
+        var recovered = FrontierEngines.recoverCanonicalStateAccess(config,
+                new io.farfrontier.palemirror.frontier.v3.persistence.RecoveryImage(WORLD,
+                        Optional.of(new io.farfrontier.palemirror.frontier.v3.persistence.SnapshotRecord(saved, 0)), List.of()));
+        assertEquals(1, activated.get(), "hydration never activates an old mailbox or replays a native effect");
+        assertTrue(recovered.advanceTo(new SimInstant(2), new WorkBudget(16, 16)).transactions().isEmpty());
+        assertEquals(2, prepared.get()); assertEquals(2, activated.get());
+        var id = new CommandId("test:recovered-wait-input");
+        assertInstanceOf(CommandResult.Accepted.class, recovered.submit(new FrontierCommand(FrontierCommand.SCHEMA_VERSION, id, WORLD,
+                recovered.canonicalState().revision(), recovered.canonicalState().instant(), SUBJECT, CauseChain.root(id), new Delta(1))));
+        assertEquals(1, recovered.advanceTo(new SimInstant(3), new WorkBudget(16, 16)).transactions().size());
+        assertEquals(new Counter(11), recovered.canonicalState().state());
+        assertTrue(recovered.checkpoint().schedules().isEmpty());
+        assertTrue(recovered.advanceTo(new SimInstant(4), new WorkBudget(16, 16)).transactions().isEmpty());
+        assertEquals(new Counter(11), recovered.canonicalState().state());
+    }
+
     @Test void unfinishedOrdinaryAdviceCannotConsumeTheResponsiveKernelReserve() {
         var owner = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:saturated"));
         var ordinaryStarts = new AtomicInteger(); var urgentStarts = new AtomicInteger();
@@ -326,5 +490,16 @@ class ScheduledAdvisoryKernelTest {
                 state -> ByteBuffer.allocate(4).putInt(state.value()).array(),
                 (state, world, revision, instant, query) -> new CounterProjection(world, revision, instant, state.value()),
                 new EngineLimits(64, 100, 64, 64), actions);
+    }
+    private static FrontierEngineConfiguration<Counter, CounterProjection> schedulingConfiguration(
+            ScheduledActionPlanner<Counter> planner, List<ScheduledAction> actions) {
+        return new FrontierEngineConfiguration<>(WORLD, new Counter(0), SimInstant.ZERO,
+                (state, command) -> new CommandPlan.Accepted(List.of(new ProposedEvent(SUBJECT, command.payload()))),
+                planner, (state, event) -> new Counter(state.value() + ((Delta)event.payload()).value()),
+                new StateCodec<>() {
+                    public byte[] encode(Counter state) { return ByteBuffer.allocate(4).putInt(state.value()).array(); }
+                    public Counter decode(byte[] bytes) { return new Counter(ByteBuffer.wrap(bytes).getInt()); }
+                }, (state, world, revision, instant, query) -> new CounterProjection(world, revision, instant, state.value()),
+                new EngineLimits(64, 100, 64, 64), actions, TransactionCommitter.noOp());
     }
 }

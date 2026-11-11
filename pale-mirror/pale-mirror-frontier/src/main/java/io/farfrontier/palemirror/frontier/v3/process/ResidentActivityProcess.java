@@ -36,6 +36,18 @@ public final class ResidentActivityProcess {
         return image;
     }
 
+    /** Existing sufficient local proofs survive unrelated publications. Remaining
+     * refusal kinds conservatively require the same snapshot until their owning
+     * work ports gain narrower read proofs; this is explicitly migration debt.
+     * The weak predecessor cannot pin a historical whole world per waiter. */
+    static io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState> preparedAdmissionHold(
+            FrontierWorldState state, ScheduledAction action, ResidentActivityAdmission.Waiting waiting) {
+        var declared = holdProof(state, action);
+        if (declared.isPresent()) return declared.orElseThrow();
+        var predecessor = new java.lang.ref.WeakReference<>(state);
+        return new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<>(action, waiting.dependencies(), predecessor::refersTo);
+    }
+
     /** The kernel consumes a refusal proof without inspecting food, jobs or actors. */
     public static java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>>
             holdProof(FrontierWorldState state, ScheduledAction action) {

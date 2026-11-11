@@ -70,7 +70,7 @@ table, payload shape or collection membership.
 | `DefenderEquipmentProcess.REVIEW_ACTION` | Open |
 | `DefenderEquipmentReturnProcess.REVIEW_ACTION` | Open |
 | `ResidentNeedProcess.REVIEW` | Conditional deadline |
-| `ResidentActivityProcess.REVIEW` | Partial advice; exact fallback remains |
+| `ResidentActivityProcess.REVIEW` | Worker admission and waits; choice fallbacks remain exact |
 | `ResidentMealProcess.PROGRESS` | Open |
 | `GoodsTradeReceiptProcess.REVIEW` | Open |
 | `InternalShipmentReceipts.RECEIVE` | Conditional receipt; owner constructs current wake |
@@ -107,6 +107,31 @@ table, payload shape or collection membership.
 | `frontier.settlement_assault.start` | Open |
 | `frontier.settlement_assault.progress` | Open |
 | `frontier.settlement_assault.combat` | Open |
+
+## Admission and calculation waits
+
+Resident activity now declares admission in its settlement preparation. The host
+classifier retains short input-proof checks and technical route waits; it no
+longer invokes this family's work/food/route business admission before dispatch.
+The worker may return a `ScheduledWait` with its exact action, complete refusal
+proof and disposable subscription activation. The kernel validates the action
+and proof before activation and parking, without a retry WAL transaction.
+Retired missing residents require an explicit checked Ready disposition.
+
+Route subscription activation preserves the same canonical generation and read
+memory. The accepted continuation is marked parked before acknowledging data,
+including data which completed before registration. Otherwise the route index
+could silently mark work runnable while the kernel stayed held. Readiness must
+deliver the addressed wake. Closed epochs and repeated activation reject.
+
+This does not finish resident activity migration: ordinary policy still has
+explicit exact-preparation fallbacks. Existing local refusal proofs are reused;
+refusal kinds without one temporarily require the same weak snapshot predecessor.
+Those conservative proofs must be replaced by complete family-local inputs before
+full completion. They are not a new accepted global-revision dependency.
+The admission cache's broad roots and main-thread proof cost also remain subject
+to the final performance/retention audit. Recovery restores schedules and obtains
+fresh decisions/subscriptions; it never serializes mailbox results or activations.
 
 ## Exit evidence
 

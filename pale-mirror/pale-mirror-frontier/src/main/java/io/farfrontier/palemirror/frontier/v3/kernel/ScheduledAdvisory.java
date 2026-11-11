@@ -56,6 +56,17 @@ public interface ScheduledAdvisory<S> {
     }
     @FunctionalInterface
     interface Completion<S> {
+        /** A worker-produced refusal is a retained wait, never a completion
+         * event or an instruction to run expensive admission on the host. */
+        default Optional<ScheduledWait<S>> hold(S current, SimInstant executionAt) { return Optional.empty(); }
+        static <S> Completion<S> waiting(ScheduledHold<S> proof) {
+            var waiting = ScheduledWait.passive(proof);
+            return new Completion<>() {
+                @Override public Optional<ScheduledWait<S>> hold(S current, SimInstant at) { return Optional.of(waiting); }
+                @Override public Optional<ScheduledPreparation> revalidate(S current, SimInstant at) { return Optional.empty(); }
+                @Override public String rejectionReason() { return "OWNER_WAIT_CHANGED"; }
+            };
+        }
         /** Empty rejects obsolete advice without consuming the retained due action. */
         Optional<ScheduledPreparation> revalidate(S current, SimInstant executionAt);
         /** Bounded advisory telemetry only; never consulted by admission or policy. */

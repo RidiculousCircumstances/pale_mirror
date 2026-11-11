@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 
 /** Pekko-backed bounded snapshot preparation. Exact-predecessor preparation never queues behind
@@ -189,24 +190,42 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                 try {
                     trace.mark("OBSERVED");
                     var completion = task.get();
-                    return Optional.of((current, at) -> {
-                        requireOpen();
-                        trace.mark("REVALIDATION_BEGIN");
-                        var result = completion.revalidate(current, at);
-                        if (result.isPresent()) {
-                            trace.mark("ACCEPTED", result.orElseThrow() instanceof ScheduledPreparation.Ready ? "READY" : "EXACT_REQUIRED", 0);
-                            adviceAccepted++;
+                    return Optional.of(new ScheduledAdvisory.Completion<S>() {
+                        @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<S>> hold(S current, SimInstant at) {
+                            requireOpen();
+                            var result = completion.hold(current, at).map(wait -> {
+                                var activated = new AtomicBoolean();
+                                return new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<S>(
+                                        new ScheduledHold<S>(wait.proof().action(), wait.proof().wakeKeys(),
+                                                candidate -> !closed && wait.proof().stillHeld().test(candidate)), () -> {
+                                            requireOpen();
+                                            if (!activated.compareAndSet(false, true)) throw new IllegalStateException("owner wait activated twice");
+                                            wait.activate().run();
+                                        });
+                            });
+                            if (result.isPresent()) trace.mark("WAIT_PROOF");
+                            return result;
                         }
-                        else {
-                            adviceRejected++;
-                            String reason = completion.rejectionReason();
-                            trace.mark("REJECTED", reason, 0);
-                            if (reason == null || !reason.matches("[A-Z_]{1,32}")
-                                    || !adviceRejectionReasons.containsKey(reason) && adviceRejectionReasons.size() >= 16)
-                                reason = "OTHER";
-                            adviceRejectionReasons.merge(reason, 1L, Long::sum);
+                        @Override public String rejectionReason() { return completion.rejectionReason(); }
+                        @Override public Optional<ScheduledPreparation> revalidate(S current, SimInstant at) {
+                            requireOpen();
+                            trace.mark("REVALIDATION_BEGIN");
+                            var result = completion.revalidate(current, at);
+                            if (result.isPresent()) {
+                                trace.mark("ACCEPTED", result.orElseThrow() instanceof ScheduledPreparation.Ready ? "READY" : "EXACT_REQUIRED", 0);
+                                adviceAccepted++;
+                            }
+                            else {
+                                adviceRejected++;
+                                String reason = completion.rejectionReason();
+                                trace.mark("REJECTED", reason, 0);
+                                if (reason == null || !reason.matches("[A-Z_]{1,32}")
+                                        || !adviceRejectionReasons.containsKey(reason) && adviceRejectionReasons.size() >= 16)
+                                    reason = "OTHER";
+                                adviceRejectionReasons.merge(reason, 1L, Long::sum);
+                            }
+                            return result;
                         }
-                        return result;
                     });
                 }
                 catch (InterruptedException error) {
@@ -223,6 +242,8 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
     @Override public List<ProposedEvent> plan(S state, ScheduledAction action, SimInstant instant) { return delegate.plan(state, action, instant); }
     @Override public Optional<ScheduledPreparation> preparation(S state, ScheduledAction action, SimInstant instant) { return delegate.preparation(state, action, instant); }
     @Override public boolean held(S state, ScheduledAction action) { return delegate.held(state, action); }
+    @Override public boolean admissionInPreparation(ScheduledAction action) { return delegate.admissionInPreparation(action); }
+    @Override public Optional<ScheduledHold<S>> technicalHold(S state, ScheduledAction action) { return delegate.technicalHold(state, action); }
     @Override public Optional<ScheduledHold<S>> holdProof(S state, ScheduledAction action) { return delegate.holdProof(state, action); }
     @Override public int admissionWeight(S state, ScheduledAction action) { return delegate.admissionWeight(state, action); }
     @Override public Set<SubjectId> holdWakeKeys(S state, ScheduledAction action) { return delegate.holdWakeKeys(state, action); }

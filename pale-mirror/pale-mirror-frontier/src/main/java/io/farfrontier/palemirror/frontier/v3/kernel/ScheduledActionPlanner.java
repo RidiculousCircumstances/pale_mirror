@@ -64,6 +64,16 @@ public interface ScheduledActionPlanner<S> {
     /** Canonical owner-declared hold; excludes work before budget admission without changing its deadline. */
     default boolean held(S state, ScheduledAction action) { return false; }
 
+    /** The producer's worker owns business admission for every live branch of
+     * this action. Missing work must have an explicit bounded Ready retirement. */
+    default boolean admissionInPreparation(ScheduledAction action) { return false; }
+
+    /** A common calculation dependency can block dispatch without invoking
+     * business policy. It must retain its exact generation and readiness source. */
+    default java.util.Optional<ScheduledHold<S>> technicalHold(S state, ScheduledAction action) {
+        return java.util.Optional.empty();
+    }
+
     /** Optional complete owner-declared validity proof, not an inferred dependency list. */
     default java.util.Optional<ScheduledHold<S>> holdProof(S state, ScheduledAction action) {
         return java.util.Optional.empty();

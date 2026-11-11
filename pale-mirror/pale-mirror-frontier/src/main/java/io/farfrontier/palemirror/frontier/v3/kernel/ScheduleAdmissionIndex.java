@@ -60,6 +60,9 @@ final class ScheduleAdmissionIndex<S> {
             remember(state, action, retained.wakeKeys()); return Decision.HELD;
         }
         holds.remove(action.id());
+        var technical = planner.technicalHold(state, action);
+        if (technical.isPresent() && acceptPreparedHold(state, action, technical.orElseThrow())) return Decision.HELD;
+        if (planner.admissionInPreparation(action)) return Decision.READY;
         try (var ignored = detail("held", action)) {
             if (!planner.held(state, action)) return Decision.READY;
         }
@@ -78,6 +81,14 @@ final class ScheduleAdmissionIndex<S> {
             });
         }
         return Decision.HELD;
+    }
+    boolean acceptPreparedHold(S state, ScheduledAction action, ScheduledHold<S> proof) {
+        if (!action.equals(proof.action())) throw new IllegalArgumentException("owner wait addresses another action generation");
+        if (!stillHeld(proof, state)) return false;
+        if (holds.size() >= capacity) holds.clear();
+        holds.put(action.id(), proof);
+        remember(state, action, proof.wakeKeys());
+        return true;
     }
     java.util.Optional<ScheduledAction> deferredAction() { return java.util.Optional.ofNullable(deferred); }
     void reconsider(ScheduledAction action) {

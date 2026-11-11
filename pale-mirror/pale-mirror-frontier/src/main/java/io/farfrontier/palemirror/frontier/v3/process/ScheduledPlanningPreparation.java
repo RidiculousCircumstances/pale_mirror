@@ -31,6 +31,9 @@ final class ScheduledPlanningPreparation {
                 .map(advice -> ScheduledAdvisory.sliced(advice.executionOwner(), advice.executionService(), () -> advice.advance().map(completion ->
             new ScheduledAdvisory.Completion<FrontierWorldState>() {
                 @Override public String rejectionReason() { return completion.rejectionReason(); }
+                @Override public java.util.Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState current, SimInstant at) {
+                    return completion.hold(current, at);
+                }
                 @Override public java.util.Optional<ScheduledPreparation> revalidate(FrontierWorldState current, SimInstant at) {
                     return completion.revalidate(current, at).map(preparation -> preparation.within(
                         scope -> scope, exact -> () -> {

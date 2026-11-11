@@ -12,6 +12,50 @@ import java.util.concurrent.atomic.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3ScheduledPreparationTest {
+    @Test @Timeout(10) void ownerWaitRunsOnPekkoButValidatesAndActivatesOnlyInTheCurrentHostEpoch() throws Exception {
+        var hostThread = Thread.currentThread(); var computed = new AtomicReference<Thread>();
+        var validated = new AtomicReference<Thread>(); var activated = new AtomicInteger();
+        var action = new ScheduledAction(new ScheduleId("schedule:owner-wait"), new SimInstant(1), 1,
+                new SubjectId("resident:owner-wait"), "test.owner_wait", 1);
+        var address = new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:owner-wait"));
+        var planner = new ScheduledActionPlanner<Integer>() {
+            public boolean admissionInPreparation(ScheduledAction due) { return true; }
+            public List<ProposedEvent> plan(Integer value, ScheduledAction due) { throw new AssertionError("owner bypass"); }
+            public Optional<ScheduledAdvisory<Integer>> advice(Integer value, ScheduledAction due, SimInstant at) {
+                return Optional.of(ScheduledAdvisory.owned(address, () -> {
+                    computed.set(Thread.currentThread());
+                    return new ScheduledAdvisory.Completion<>() {
+                        public Optional<ScheduledPreparation> revalidate(Integer current, SimInstant now) {
+                            throw new AssertionError("wait changed into an event preparation");
+                        }
+                        public Optional<ScheduledWait<Integer>> hold(Integer current, SimInstant now) {
+                            return Optional.of(new ScheduledWait<>(new ScheduledHold<>(due, Set.of(action.subject()), candidate -> {
+                                validated.set(Thread.currentThread()); return candidate.equals(value);
+                            }), () -> { assertSame(hostThread, Thread.currentThread()); activated.incrementAndGet(); }));
+                        }
+                    };
+                }));
+            }
+        };
+        ScheduledWait<Integer> late;
+        try (var host = new FrontierV3ScheduledPreparation<>(planner, "frontier:owner-wait", 1)) {
+            assertTrue(host.admissionInPreparation(action));
+            var ready = new CountDownLatch(1); host.onReady(ready::countDown);
+            var work = host.beginAdvice(host.advice(3, action, new SimInstant(1)).orElseThrow()).orElseThrow();
+            assertTrue(ready.await(3, TimeUnit.SECONDS)); assertNotSame(hostThread, computed.get());
+            var completion = work.poll().orElseThrow();
+            var wait = completion.hold(3, new SimInstant(2)).orElseThrow();
+            assertFalse(wait.proof().stillHeld().test(4)); assertEquals(0, activated.get());
+            assertTrue(wait.proof().stillHeld().test(3)); assertSame(hostThread, validated.get());
+            wait.activate().run(); assertEquals(1, activated.get());
+            assertThrows(IllegalStateException.class, () -> wait.activate().run());
+            late = completion.hold(3, new SimInstant(2)).orElseThrow();
+        }
+        assertFalse(late.proof().stillHeld().test(3));
+        assertThrows(CancellationException.class, () -> late.activate().run());
+        assertEquals(1, activated.get(), "closed-epoch delivery cannot install subscriptions");
+    }
+
     @ParameterizedTest @ValueSource(ints = {2, 4}) @Timeout(10)
     void disposableAdviceRunsOffOwnerButOnlyCurrentOwnerMayAuthorizeItsExactContinuation(int workers) throws Exception {
         var owner = Thread.currentThread(); var entered = new CountDownLatch(1); var release = new CountDownLatch(1);
