@@ -25,6 +25,12 @@ interface FrontierWorldProcessModule {
         return List.of();
     }
 
+    /** Owner-authored follow-up reviews of the actual accepted transition.
+     * This read-only hook never previews a successor or mutates another owner. */
+    default List<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction> reconsideredSchedules(
+            FrontierWorldState previous, FrontierWorldState next,
+            io.farfrontier.palemirror.frontier.v3.api.SimInstant instant) { return List.of(); }
+
     /**
      * Family-owned physical lifecycle behavior.  The process catalog composes these declarations
      * without selecting a family from an intent kind.

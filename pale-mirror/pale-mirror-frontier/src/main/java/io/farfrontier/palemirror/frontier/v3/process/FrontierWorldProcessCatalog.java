@@ -192,6 +192,8 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             Map.entry("infrastructure", new FrontierInfrastructureProcessModule()),
             Map.entry("settlement-service-work", new FrontierSettlementServiceWorkProcessModule()),
             Map.entry("strategy", new FrontierStrategyProcessModule()));
+    private static final List<FrontierWorldProcessModule> ORDERED_MODULES = MODULES.entrySet().stream()
+            .sorted(Map.Entry.comparingByKey()).map(Map.Entry::getValue).toList();
     private static final PhysicalIntentLifecycleCapabilities PHYSICAL_LIFECYCLES =
             PhysicalIntentLifecycleCapabilities.compose(MODULES.values());
     @FunctionalInterface
@@ -513,6 +515,20 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
         }
         return module(owner)
                 .retiredSchedules(previous, next, event, pending);
+    }
+
+    /** Only registered owners contribute reviews of the accepted transition. */
+    public static List<ScheduledAction> reconsideredSchedules(DeterministicProcessRegistry registry,
+            FrontierWorldState previous, FrontierWorldState next, io.farfrontier.palemirror.frontier.v3.api.SimInstant instant) {
+        var actions = new java.util.ArrayList<ScheduledAction>();
+        for (var module : ORDERED_MODULES) {
+            for (var action : module.reconsideredSchedules(previous, next, instant)) {
+                registry.requireScheduledOwner(action.kind());
+                requireReconsideration(action);
+                actions.add(action);
+            }
+        }
+        return List.copyOf(actions);
     }
 
     /** Bootstrap is data-only; this catalog owns the finite initial process schedule. */

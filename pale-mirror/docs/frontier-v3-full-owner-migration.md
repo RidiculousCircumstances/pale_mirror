@@ -172,6 +172,14 @@ This removes redundant state construction from classification, not the remaining
 exact completion or allocation preparation. The family migration status above
 therefore stays open.
 
+Production follow-up reviews now come from the registered module of the actual
+accepted transition. The production owner observes station reservation release;
+the goods owner observes economic input changes. The closed catalog validates
+coalescible review declarations. COLD planning no longer applies the work step
+to a throwaway successor merely to discover a release wake; HOT and COLD use the
+same post-transition boundary. This does not remove other exact completion,
+command validation or source/storage/movement discovery paths.
+
 ## Active station preparation
 
 Active installed machines now prepare fuel preference on their declared settlement

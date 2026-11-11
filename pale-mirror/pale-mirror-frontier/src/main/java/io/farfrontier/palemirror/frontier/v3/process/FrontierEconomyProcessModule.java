@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentLifecycleOwner;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentRoleSchema;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.kernel.CommandPlan;
+import io.farfrontier.palemirror.frontier.v3.api.SimInstant;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 
@@ -15,6 +16,10 @@ import java.util.Set;
 
 /** Exact reducer owner for company, market and production facts. */
 final class FrontierEconomyProcessModule implements FrontierWorldProcessModule {
+    @Override public List<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction> reconsideredSchedules(
+            FrontierWorldState previous, FrontierWorldState next, SimInstant instant) {
+        return StationWorkCompletionPlanning.stationReconsiderations(previous, next, instant.ticks());
+    }
     @Override public List<PhysicalIntentLifecycleCapability> physicalIntentLifecycleCapabilities() {
         return List.of(new FunctionalPhysicalIntentLifecycleCapability(
                 PhysicalIntentLifecycleDeclaration.physical(PhysicalIntentLifecycleOwner.PRODUCTION_WORK,
@@ -181,10 +186,9 @@ final class FrontierEconomyProcessModule implements FrontierWorldProcessModule {
                 return FrontierWorldCommandPlanner.rejected("bakery death settlement requires the physical executor");
             try {
                 var job = FrontierProductionWorkSceneSupport.require(state, new ProductionWorkSceneCause(settled.identity().execution().activityOwnerId()));
-                var next = StationWorkDeathResources.settle(state, job.settlementId(), settled);
+                StationWorkDeathResources.settle(state, job.settlementId(), settled);
                 var events = new java.util.ArrayList<ProposedEvent>(); events.add(new ProposedEvent(job.settlementId(), settled));
                 events.add(new ProposedEvent(job.id(), new io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Cancelled(ProductionContinuation.at(job, 0).id())));
-                events.addAll(StationWorkCompletionPlanning.stationReleaseWake(state, next, job.id(), command.id().value(), command.submittedAt().ticks()));
                 return new CommandPlan.Accepted(List.copyOf(events));
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
@@ -200,7 +204,6 @@ final class FrontierEconomyProcessModule implements FrontierWorldProcessModule {
                 var container = work.phase().sourcePickup() || work.phase() == StationWorkState.Phase.DEPOT_DELIVERY
                         ? StationWorkStorage.current(job) : ProductionStationEnergy.record(state, work.stationId()).id();
                 events.addAll(ConfirmedContainerMutationPlan.close(successor, List.of(container), command.expectedRevision().next().value()));
-                events.addAll(StationWorkCompletionPlanning.stationReleaseWake(state, successor, job.id(), command.id().value(), command.submittedAt().ticks()));
                 if (retired.applied() && retired.effect().phase() == StationWorkState.Phase.DEPOT_DELIVERY)
                     events.addAll(GoodsParticipantWakeup.container(successor, container, command.id().value(), command.submittedAt().ticks()));
                 return new CommandPlan.Accepted(List.copyOf(events));
@@ -219,8 +222,6 @@ final class FrontierEconomyProcessModule implements FrontierWorldProcessModule {
                         || work.phase() == StationWorkState.Phase.DEPOT_DELIVERY ? StationWorkStorage.current(job)
                         : ProductionStationEnergy.record(state, work.stationId()).id();
                 events.addAll(ConfirmedContainerMutationPlan.close(successor, List.of(container), command.expectedRevision().next().value()));
-                events.addAll(StationWorkCompletionPlanning.stationReleaseWake(state, successor, job.id(),
-                        command.id().value(), command.submittedAt().ticks()));
                 if (job.stationWork().orElseThrow().phase() == StationWorkState.Phase.DEPOT_DELIVERY
                         && successor.productionJobs().get(job.id()).stationWork().orElseThrow().phase() == StationWorkState.Phase.DELIVERED)
                     events.addAll(GoodsParticipantWakeup.container(successor, job.rights().destinationContainerId(), command.id().value(), command.submittedAt().ticks()));

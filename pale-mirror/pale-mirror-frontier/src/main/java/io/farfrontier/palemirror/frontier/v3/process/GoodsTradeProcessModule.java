@@ -16,6 +16,10 @@ final class GoodsTradeProcessModule implements FrontierWorldProcessModule {
             java.util.stream.Stream.concat(TYPES.stream(), Set.of("kernel.reconsideration_requested", "kernel.schedule_created", "kernel.schedule_rescheduled", "kernel.schedule_cancelled",
                     "frontier.shipment_receipt_acknowledged", "frontier.shipment_dispatched", "frontier.shipment_retired", "frontier.transport_mission_started").stream())
                     .collect(java.util.stream.Collectors.toUnmodifiableSet()), TYPES);
+    @Override public List<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction> reconsideredSchedules(
+            FrontierWorldState previous, FrontierWorldState next, SimInstant instant) {
+        return SettlementEconomicReviewRequests.changed(previous, next, instant.ticks());
+    }
     @Override public FrontierWorldState reduce(FrontierWorldState state, FrontierEvent event) {
         return apply(state, event.subject(), event.instant().ticks(), event.payload());
     }

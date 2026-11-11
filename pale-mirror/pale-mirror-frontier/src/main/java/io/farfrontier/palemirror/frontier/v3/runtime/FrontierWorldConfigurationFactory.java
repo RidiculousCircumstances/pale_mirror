@@ -125,7 +125,7 @@ public final class FrontierWorldConfigurationFactory {
                 return FrontierWorldRuntimeDefinition.wakeKeys(previous, next, event);
             }
             @Override public List<ScheduledAction> reconsideredBy(FrontierWorldState previous, FrontierWorldState next, SimInstant instant) {
-                return io.farfrontier.palemirror.frontier.v3.process.SettlementEconomicReviewRequests.changed(previous, next, instant.ticks());
+                return FrontierWorldProcessCatalog.reconsideredSchedules(registry, previous, next, instant);
             }
             @Override public List<ScheduledAction> retiredBy(FrontierWorldState previous, FrontierWorldState next,
                                                                FrontierEvent event, Supplier<List<ScheduledAction>> pending) {

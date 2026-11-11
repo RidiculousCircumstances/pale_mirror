@@ -306,7 +306,19 @@ class BakeryColdVerticalTest {
             BakeryColdStep step = ProductionProcess.planCompletion(state, ProductionProcess.complete(current, due)).stream()
                     .map(ProposedEvent::payload).filter(BakeryColdStep.class::isInstance)
                     .map(BakeryColdStep.class::cast).findFirst().orElseThrow();
+            var beforeStep = state;
             state = ProductionProcess.reduceBakeryColdStep(state, task.ownerId(), step);
+            if (step.action() == BakeryColdStep.Action.UNLOAD) {
+                var planner = io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition
+                        .configuration(state.bootstrap().worldId(), state.bootstrap().seed()).scheduledPlanner();
+                var release = planner.reconsideredBy(beforeStep, state, new SimInstant(due)).stream()
+                        .filter(action -> action.kind().equals("frontier.objective.stock_reconsider")).toList();
+                assertEquals(1, release.size(), "the accepted unload wakes ordinary assignment through the registered production owner");
+                assertEquals(job.settlementId(), release.getFirst().subject());
+                assertEquals(due + 1, release.getFirst().dueAt().ticks());
+                assertTrue(planner.reconsideredBy(state, state, new SimInstant(due)).isEmpty(),
+                        "without an actual station release there is no extra assignment review");
+            }
             if (step.action() == BakeryColdStep.Action.PICKUP) {
                 SubjectId other = state.bootstrap().settlements().getFirst().residents().stream()
                         .map(Resident::id).filter(id -> !id.equals(job.workerId())).findFirst().orElseThrow();

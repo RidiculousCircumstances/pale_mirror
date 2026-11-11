@@ -64,9 +64,6 @@ final class StationWorkCompletionPlanning {
         if (step.orElseThrow().action() == BakeryColdStep.Action.DELIVER)
             events.addAll(GoodsParticipantWakeup.container(state, job.rights().destinationContainerId(), "bakery-delivery|" + job.id().value(), now));
         events.add(reschedule(action, complete(job, due)));
-        FrontierWorldState successor = StationWorkProcess.reduceColdStep(state, job.settlementId(), step.orElseThrow());
-        events.addAll(stationReleaseWake(state, successor, job.id(),
-                action.id().value() + "|" + now, now));
         return List.copyOf(events);
     }
 
@@ -74,15 +71,18 @@ final class StationWorkCompletionPlanning {
         return Math.addExact(now, ProductionWorkProgress.SIMULATION_TICKS_PER_WORK_UNIT);
     }
 
-    /** Family-owned availability boundary shared by confirmed HOT and COLD receipts. */
-    static List<ProposedEvent> stationReleaseWake(FrontierWorldState before, FrontierWorldState after,
-            SubjectId jobId, String receiptCause, long atTick) {
-        ProductionJob prior = before.productionJobs().get(jobId);
-        ProductionJob current = after.productionJobs().get(jobId);
-        if (prior == null || !prior.reservesFacility() || current != null && current.reservesFacility())
-            return List.of();
-        return List.of(new ProposedEvent(prior.settlementId(), new ScheduleEffect.ReconsiderationRequested(
-                StrategicObjectiveProcess.stationReconsideration(after, prior, receiptCause, Math.addExact(atTick, 1L)))));
+    /** Reconsider only an actual accepted station release, for HOT and COLD alike.
+     * A stable job-scoped wake coalesces equivalent notifications, never work. */
+    static List<ScheduledAction> stationReconsiderations(FrontierWorldState before, FrontierWorldState after, long atTick) {
+        if (before.productionJobs() == after.productionJobs()) return List.of();
+        var actions = new java.util.ArrayList<ScheduledAction>();
+        ImmutableMapChanges.forEach(before.productionJobs(), after.productionJobs(), change -> {
+            var prior = change.before(); var current = change.after();
+            if (prior == null || prior.stationWork().isEmpty() || !prior.reservesFacility()
+                    || current != null && current.reservesFacility()) return;
+            actions.add(StrategicObjectiveProcess.stationReconsideration(after, prior, "station-release", Math.addExact(atTick, 1L)));
+        });
+        actions.sort(java.util.Comparator.comparing(ScheduledAction::id));
+        return List.copyOf(actions);
     }
-
 }
