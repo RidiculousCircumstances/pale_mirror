@@ -14,8 +14,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GuardEquipmentSelectionAdviceTest {
     private static final class Base { static final FrontierWorldState STATE=GuardDutyTest.armed(); }
-    private record Fixture(FrontierWorldState state,GuardDuty duty,ScheduledAction action,ShipmentEndpoint replacement) { }
-    private static Fixture fixture(boolean returning,boolean distant) {
+    record Fixture(FrontierWorldState state,GuardDuty duty,ScheduledAction action,ShipmentEndpoint replacement) { }
+    static Fixture fixture(boolean returning,boolean distant) {
         var state=Base.STATE;var duty=state.strategicPlans().guards().values().iterator().next();
         var home=FrontierWorldStateSupport.settlement(state.bootstrap(),duty.home());
         var ground=DeclaredRouteFixtures.openStreet(state,home);

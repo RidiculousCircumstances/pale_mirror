@@ -80,6 +80,8 @@ final class GuardProgressAdvice {
                     throw new IllegalArgumentException("foreign or future guard preparation");
                 var equipment=GuardEquipmentSelectionAdvice.capture(snapshot,action,at);
                 if(equipment.isPresent())return equipment;
+                var execution=GuardEquipmentProgressAdvice.capture(snapshot,action,at);
+                if(execution.isPresent())return execution;
                 var admitted=patrolDuty(snapshot,action.subject()); if(admitted.isEmpty())return Optional.empty();
                 var duty=admitted.orElseThrow();
                 var owner=CombatComposition.CAPABILITIES.require(duty.execution()).executionOwner(snapshot,duty.execution());

@@ -48,7 +48,7 @@ table, payload shape or collection membership.
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW` | Open |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.PROGRESS` | Open |
 | `GuardContinuation.REVIEW` | Open |
-| `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup use local current-clock choices and retained CPU/route cursors; equipment replacement source/receiver choices use shared CPU cursors and addressed route waits; transfers/staffing/ranged/maneuver branches remain exact |
+| `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup use local current-clock choices and retained CPU/route cursors; equipment replacement source/receiver choices use shared CPU cursors and addressed route waits; stationary equipment issue/return/clearance use local current-clock choices; initial staffing, active-movement interruption and ranged/maneuver branches remain exact |
 | `CultivationProcessModule.REVIEW` | Partial advice; exact fallback remains |
 | `ProductionStationProcessModule.REVIEW` | Conditional station admission/clock publication; exact operation and receipt/fuel/input waits |
 | `ResourceHaulingPolicy.REVIEW` | Open |
@@ -407,3 +407,15 @@ eligible local candidate set, surveyed contact geometry and each completed query
 under the port that actually issued it. Publication creates the selection and
 wake at the current logical clock; it grants neither item custody nor arrival.
 Native transfers, initial staffing and remaining guard branches are still open.
+
+Stationary guard EQUIPPING/RETURNING execution now prepares finite choices,
+including COLD custody changes, native request creation, approach, cleanup and
+post-receipt clearance. Supported clearance stations are chosen on the worker;
+the shared ResourceAccessClearance preparation retains a clock-free semantic
+goal and local body/execution/declaration/regional geometry facts. Publication
+constructs its MovementOrder and issue clock from the accepted current instant.
+The exact native request is also constructed at publication; its prepared event
+grants no item custody before the existing durable native receipt protocol.
+Equipment discovery and execution compose the same ActorPreparationInputs for
+nominal actor identity, body, execution, ambient lease and physical incarnation;
+family resource, policy, geometry and clock checks remain explicit.

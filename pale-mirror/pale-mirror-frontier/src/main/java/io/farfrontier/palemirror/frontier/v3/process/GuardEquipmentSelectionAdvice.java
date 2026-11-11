@@ -10,16 +10,9 @@ import java.util.*;
  * have their own publication boundaries; no frozen successor is published. */
 final class GuardEquipmentSelectionAdvice {
     private enum Branch { SOURCE, RETURN, NONE }
-    private record Control(BodyPosition body,ActorLifeStatus life,ActorKind kind,
-            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile,
-            ActorExecution execution,Optional<AmbientActorLease> ambient,Optional<FencedRecoveryBinding> physical,
-            Optional<ExactItemStack> weapon) {
+    private record Control(ActorPreparationInputs actor,Optional<ExactItemStack> weapon) {
         static Control capture(FrontierWorldState state,GuardDuty duty) {
-            var actor=duty.execution().actorId();var location=state.actorLocations().get(actor);
-            return new Control(location.body(),location.condition().status(),location.kind(),location.navigationProfile(),
-                    state.actorExecutions().actors().get(actor),Optional.ofNullable(state.ambientLeases().get(actor)),
-                    Optional.ofNullable(state.fencedRecovery().current().get(ActorBodyId.recoveryBindingId(actor))),
-                    Optional.ofNullable(state.inventory().items().get(duty.weapon())));
+            return new Control(ActorPreparationInputs.capture(state,duty.execution().actorId()),Optional.ofNullable(state.inventory().items().get(duty.weapon())));
         }
     }
     static Optional<ScheduledAdvisory<FrontierWorldState>> capture(FrontierWorldState snapshot,ScheduledAction action,SimInstant at) {

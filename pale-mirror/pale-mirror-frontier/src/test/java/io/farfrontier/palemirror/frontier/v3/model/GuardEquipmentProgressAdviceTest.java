@@ -1,0 +1,126 @@
+package io.farfrontier.palemirror.frontier.v3.model;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
+import io.farfrontier.palemirror.frontier.v3.process.*;
+import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import static org.junit.jupiter.api.Assertions.*;
+
+class GuardEquipmentProgressAdviceTest {
+    private static final Map<FrontierBootstrap,FrontierEngineConfiguration<FrontierWorldState,FrontierWorldProjection>> CONFIGURATIONS=new IdentityHashMap<>();
+    private record Fixture(FrontierWorldState state,GuardDuty duty,ScheduledAction action) { }
+    private static FrontierEngineConfiguration<FrontierWorldState,FrontierWorldProjection> configuration(FrontierWorldState state) {
+        return CONFIGURATIONS.computeIfAbsent(state.bootstrap(),FrontierWorldRuntimeDefinition::configuration);
+    }
+    private static ScheduledAdvisory<FrontierWorldState> advice(FrontierWorldState state,ScheduledAction action,long tick) {
+        return configuration(state).scheduledPlanner().advice(state,action,new SimInstant(tick)).orElseThrow();
+    }
+    private static List<ProposedEvent> publish(ScheduledAdvisory.Completion<FrontierWorldState> completion,FrontierWorldState state,long tick) {
+        var preparation=completion.revalidate(state,new SimInstant(tick)).orElseThrow(()->new AssertionError(completion.rejectionReason()));
+        assertInstanceOf(ScheduledPreparation.Ready.class,preparation);
+        return preparation.prepare().get();
+    }
+    private static Fixture fixture(boolean returning) {
+        var selected=GuardEquipmentSelectionAdviceTest.fixture(returning,false);
+        var state=new ModelEventDriver().apply(selected.state(),publish(advice(selected.state(),selected.action(),21002).prepare(),selected.state(),21002),21002);
+        var duty=state.strategicPlans().guards().get(selected.duty().id());
+        state=state.withActorBody(duty.execution().actorId(),duty.source().station().standingBody());
+        assertTrue(GuardAuthority.goalAvailable(state,duty));assertTrue(ServiceAccessCoordinator.available(state,GuardAuthority.service(duty)));
+        return new Fixture(state,duty,GuardContinuation.progress(duty.id(),21004));
+    }
+    private static FrontierWorldState foreignMotion(Fixture f) {
+        var actor=f.state().bootstrap().settlements().getLast().residents().getLast().id();
+        return f.state().withActorBody(actor,f.state().actorLocations().get(actor).body().offset(1,0,0));
+    }
+    @Test void delayedColdIssueTransfersOnceAndCreatesACurrentClockClearanceWithoutWriterSearch() throws Exception {
+        var f=fixture(false);var completion=advice(f.state(),f.action(),21004).prepare();var current=foreignMotion(f);
+        List<ProposedEvent> events;
+        try(var forbidden=PedestrianRoutePlanning.bind((geometry,from,to)->{throw new AssertionError("equipment publication performed route selection");})) {
+            events=publish(completion,current,21017);
+        }
+        var after=new ModelEventDriver().apply(current,events,21017);var actor=f.duty().execution().actorId();
+        assertEquals(new InventoryCustody.Actor(actor),after.inventory().items().get(f.duty().weapon()).custody());
+        assertEquals(GuardDuty.Phase.ON_DUTY,after.strategicPlans().guards().get(f.duty().id()).phase());
+        var clearance=after.actorMovements().get(actor);assertNotNull(clearance);
+        assertEquals(21017,clearance.issuedAtTick());assertEquals(21018,clearance.order().goalRevision());
+        assertInstanceOf(ActorMovementContext.ResourceAccessExit.class,clearance.context());assertEquals(f.duty().execution(),clearance.executionId());
+        assertEquals(current.actorLocations(),after.actorLocations(),"equipment receipt does not teleport the resident out of the source");
+        var codec=new FrontierWorldStateCodec();assertEquals(after,codec.decode(codec.encode(after)));
+        assertTrue(completion.revalidate(after,new SimInstant(21018)).isEmpty(),"an issue cannot be published twice");
+    }
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void aCurrentNativeRequestUsesThePublicationClockWithoutChangingCustodyBeforeItsReceipt(boolean returning) throws Exception {
+        var f=fixture(returning);var actor=f.duty().execution().actorId();
+        var state=ActorBodyAuthority.demand(f.state(),actor);assertFalse(ActorExecutionCoordinator.coldAvailable(state,actor));
+        var completion=advice(state,f.action(),21004).prepare();List<ProposedEvent> events;
+        try(var forbidden=PedestrianRoutePlanning.bind((geometry,from,to)->{throw new AssertionError("native request publication selected a route");})) {
+            events=publish(completion,state,21019);
+        }
+        var intent=events.stream().map(ProposedEvent::payload).filter(PhysicalIntentPrepared.class::isInstance)
+                .map(PhysicalIntentPrepared.class::cast).findFirst().orElseThrow().intent();
+        assertEquals(returning?PhysicalIntentKind.EQUIPMENT_RETURN:PhysicalIntentKind.EQUIPMENT_ISSUE,intent.kind());
+        assertEquals(21019,intent.equipmentServiceRequest().orElseThrow().requestedAtTick());
+        var after=new ModelEventDriver().apply(state,events,21019);
+        assertEquals(state.inventory(),after.inventory());assertEquals(f.duty(),after.strategicPlans().guards().get(f.duty().id()));
+        assertTrue(GuardAuthority.equipmentPending(after,f.duty()));assertTrue(completion.revalidate(after,new SimInstant(21020)).isEmpty());
+    }
+    @Test void changedExitGeometryStockAndBodyAuthorityRetireAnAlreadyPreparedColdIssue() {
+        var f=fixture(false);var completion=advice(f.state(),f.action(),21004).prepare();
+        var prepared=ResourceAccessClearance.prepare(f.state(),f.duty().source().containerId(),f.duty().execution());
+        var exit=prepared.movement(21004).orElseThrow().order().legalStations().getFirst();
+        var damaged=f.state().recordPhysicalDelta(new PhysicalDelta(exit.support().offset(0,1,0),PhysicalDeltaKind.UNKNOWN_SCAR,
+                Optional.empty(),Optional.empty(),"test:equipment-clearance-changed"));
+        assertFalse(prepared.current(damaged));assertTrue(completion.revalidate(damaged,new SimInstant(21005)).isEmpty());
+        var actor=f.duty().execution().actorId();assertTrue(completion.revalidate(ActorBodyAuthority.demand(f.state(),actor),new SimInstant(21005)).isEmpty());
+        var item=f.state().inventory().items().get(f.duty().weapon());
+        var stolen=f.state().withInventory(f.state().inventory().moveObservedItem(item.id(),item.custody(),new InventoryCustody.Player(new UUID(131,81))));
+        assertTrue(completion.revalidate(stolen,new SimInstant(21005)).isEmpty());assertTrue(completion.revalidate(f.state(),new SimInstant(21003)).isEmpty());
+    }
+    @Test void aColdReturnClearsTheActualSourceAndReleasesTheAppointmentOnlyAfterDeparture() {
+        var f=fixture(true);var driver=new ModelEventDriver();
+        var state=driver.apply(f.state(),publish(advice(f.state(),f.action(),21004).prepare(),f.state(),21013),21013);
+        assertInstanceOf(InventoryCustody.ContainerSlot.class,state.inventory().items().get(f.duty().weapon()).custody());
+        assertTrue(state.actorExecutions().owns(f.duty().execution().actorId(),f.duty().execution().activityKind(),f.duty().id()));
+        var action=GuardContinuation.progress(f.duty().id(),21014);
+        state=driver.apply(state,publish(advice(state,action,21014).prepare(),state,21021),21021);
+        var movement=state.actorMovements().get(f.duty().execution().actorId());assertNotNull(movement);
+        assertEquals(21021,movement.issuedAtTick());assertEquals(21022,movement.order().goalRevision());
+        long tick=21022;
+        for(int step=0;step<32 && state.actorMovements().containsKey(f.duty().execution().actorId());step++) {
+            movement=state.actorMovements().get(f.duty().execution().actorId());
+            tick=Math.max(tick,movement.coldTravel().map(TimedKnownRoute::arrivalTick).orElse(tick));
+            var due=ActorMovementProcess.progress(movement,tick);
+            state=driver.apply(state,publish(advice(state,due,tick).prepare(),state,tick),tick);tick++;
+        }
+        assertFalse(state.actorMovements().containsKey(f.duty().execution().actorId()));
+        assertTrue(ServiceAccessCoordinator.boundary(state,f.duty().source().containerId()).cleared(state.actorLocations().get(f.duty().execution().actorId()).body()));
+        var finish=GuardContinuation.progress(f.duty().id(),tick);
+        state=driver.apply(state,publish(advice(state,finish,tick).prepare(),state,tick),tick);
+        assertFalse(state.strategicPlans().guards().containsKey(f.duty().id()));
+        assertFalse(WorkEquipmentClaimComposition.reserved(state).contains(f.duty().weapon()));
+        assertEquals(Optional.empty(),state.actorExecutions().actors().get(f.duty().execution().actorId()).current());
+        var codec=new FrontierWorldStateCodec();assertEquals(state,codec.decode(codec.encode(state)));
+    }
+    @Test void theKernelEquipsWithoutTheGlobalExactWorker() {
+        var f=fixture(false);var base=configuration(f.state());var actual=base.scheduledPlanner();
+        var checked=new ScheduledActionPlanner<FrontierWorldState>() {
+            public List<ProposedEvent> plan(FrontierWorldState state,ScheduledAction action){return actual.plan(state,action);}
+            public Optional<ScheduledAdvisory<FrontierWorldState>> advice(FrontierWorldState state,ScheduledAction action,SimInstant at){return actual.advice(state,action,at);}
+            public ScheduledCalculation begin(FrontierWorldState state,ScheduledAction action,SimInstant at){throw new AssertionError("finite equipment execution entered exact worker");}
+            public ScheduledCalculation beginPreparation(ScheduledPreparation preparation){assertInstanceOf(ScheduledPreparation.Ready.class,preparation);return ScheduledActionPlanner.super.beginPreparation(preparation);}
+        };
+        var engine=FrontierEngines.createCanonicalStateAccess(new FrontierEngineConfiguration<>(base.worldId(),f.state(),new SimInstant(21003),
+                base.commandPlanner(),checked,base.reducer(),base.stateCodec(),base.projectionMapper(),base.limits(),List.of(f.action()),
+                base.transactionCommitter(),base.stateValidator(),base.executionMetrics(),base.kernelQuarantineReporter()));
+        var advanced=engine.advanceTo(new SimInstant(21004),new WorkBudget(1,1000));
+        assertEquals(EngineStatus.Kind.ACTIVE,advanced.status().kind(),advanced.status().toString());assertFalse(engine.hasPendingCalculation());
+        assertEquals(GuardDuty.Phase.ON_DUTY,engine.canonicalState().state().strategicPlans().guards().get(f.duty().id()).phase());
+        assertInstanceOf(ActorMovementContext.ResourceAccessExit.class,engine.canonicalState().state().actorMovements().get(f.duty().execution().actorId()).context());
+    }
+}
