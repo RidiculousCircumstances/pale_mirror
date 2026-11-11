@@ -765,6 +765,11 @@ class SettlementSecurityTest {
                 Optional.empty(),Optional.of(r.duty().execution()),"fixture:melee-death"),FrontierActorDeathConsequences.INSTANCE,21002);
         var events=GuardWorkProcess.progress(state,GuardContinuation.progress(r.duty().id(),21003),21003);
         assertTrue(events.stream().noneMatch(e->e.payload() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementStarted));
+        var action=GuardContinuation.progress(r.duty().id(),21003);
+        var conditional=FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner()
+                .advice(state,action,new SimInstant(21003)).orElseThrow().prepare()
+                .revalidate(state,new SimInstant(21003)).orElseThrow().prepare().get();
+        assertTrue(conditional.stream().noneMatch(e->e.payload() instanceof io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementStarted));
         assertEquals(strike,state.combat().pending().get(r.duty().id()),"native settlement still owns the possibly applied effect");
     }
     @Test void confirmedUnavailabilityReturnsToThePostWithoutCancellingItsReturnForTheSameDeferredTarget(){

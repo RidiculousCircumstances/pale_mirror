@@ -10,6 +10,9 @@ import java.util.*;
 final class GuardPatrolProcess {
     /** Keep the exact admitted approach during windup; no retarget, role switch or body handoff. */
     static List<ProposedEvent> preparing(FrontierWorldState state,ScheduledAction action,GuardDuty duty,long tick) {
+        return choosePreparing(state, action, duty, tick).events(state, action, duty, tick);
+    }
+    private static GuardPatrolDecision choosePreparing(FrontierWorldState state,ScheduledAction action,GuardDuty duty,long tick) {
         var strike=state.combat().pending().get(duty.id());
         if(strike==null || !strike.attacker().execution().equals(duty.execution()))throw new IllegalArgumentException("foreign preparing guard");
         var move=state.actorMovements().get(duty.execution().actorId());
@@ -19,68 +22,69 @@ final class GuardPatrolProcess {
                 || move!=null || tick>=strike.impactAt(state.bootstrap().ruleset().melee()) || duty.mission().isEmpty()
                 || !duty.mission().orElseThrow().response().equals(Optional.of(strike.target()))
                 || duty.missionOrder().arrivedAt(state.actorLocations().get(duty.execution().actorId()).supportingSurface()))
-            return List.of(scheduled(action,duty,tick+state.bootstrap().ruleset().melee().sensingInterval()));
+            return new GuardPatrolDecision.Delay(state.bootstrap().ruleset().melee().sensingInterval());
         // No mission reselection while an exact effect is retained. The shared navigator
         // owns route waiting/blockage for this already admitted goal.
-        return admit(action,duty,tick);
+        return new GuardPatrolDecision.Admit();
     }
     static List<ProposedEvent> progress(FrontierWorldState state, ScheduledAction action, GuardDuty duty, long tick) {
+        return chooseProgress(state, action, duty, tick, new Preparation()).events(state, action, duty, tick);
+    }
+    private static GuardPatrolDecision chooseProgress(FrontierWorldState state, ScheduledAction action, GuardDuty duty, long tick, Preparation prepared) {
         var input=inputs(state,duty,tick);var mission=input.mission();var threat=input.threat();var combatOrder=input.order();
         if(threat.isPresent() && combatOrder.filter(order->CombatPositioning.holding(state,order,tick)).isPresent())
-            return List.of(scheduled(action,duty,tick+state.bootstrap().ruleset().melee().sensingInterval()));
+            return new GuardPatrolDecision.Delay(state.bootstrap().ruleset().melee().sensingInterval());
         if(threat.isPresent() && mission.isPresent()) {
             if(!input.choosing(state,duty,tick)) {
-                if(!duty.missionOrder().arrivedAt(state.actorLocations().get(duty.execution().actorId()).supportingSurface())) return start(state,action,duty,tick);
-                return retainPosition(state,action,duty,combatOrder.orElseThrow(),tick);
+                if(!duty.missionOrder().arrivedAt(state.actorLocations().get(duty.execution().actorId()).supportingSurface())) return start(state,action,duty,tick,prepared);
+                return new GuardPatrolDecision.RefreshPosition();
             }
             var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,duty.home(),List.of()).forActor(state,duty.execution().actorId());
             var order=CombatComposition.CAPABILITIES.current(state,duty.execution(),tick).orElseThrow();
-            return combatChoice(state,action,duty,order,knowledge,tick,Set.of());
+            return combatChoice(state,action,duty,order,knowledge,tick,Set.of(),prepared);
         }
         if(mission.isPresent() && mission.orElseThrow().response().isPresent()) {
             if (combatOrder.filter(order->state.combat().deferred(order,tick)).isEmpty()
-                    && GuardResponse.investigating(state,duty,tick)) return search(state,action,duty,tick);
+                    && GuardResponse.investigating(state,duty,tick)) return search(state,action,duty,tick,prepared);
             var resumed=mission.orElseThrow().resume().orElseThrow().mission();
             if(ProtectionObligations.read(state,duty.home()).stream().anyMatch(target->target.kind()==resumed.targetKind() && target.id().equals(resumed.target())))
-                return List.of(new ProposedEvent(duty.id(),new GuardMissionSelected(duty.id(),duty.revision(),resumed)),
-                        SecurityReview.wake(duty.home(),tick),GuardContinuation.wake(duty.id(),tick));
+                return new GuardPatrolDecision.Select(resumed,true);
             mission=Optional.empty();
         }
         if (mission.isPresent()) {
             var goal = mission.orElseThrow();
             if (goal.watchUntil() == 0) {
                 if (!duty.missionOrder().arrivedAt(state.actorLocations().get(duty.execution().actorId()).supportingSurface()))
-                    return start(state, action, duty, tick);
-                var watching = goal.watching(tick + state.bootstrap().ruleset().security().watchTicks());
-                return List.of(new ProposedEvent(duty.id(), new GuardMissionSelected(duty.id(), duty.revision(), watching)),
-                        scheduled(action, duty, watching.watchUntil()));
+                    return start(state, action, duty, tick,prepared);
+                return new GuardPatrolDecision.Watch(goal);
             }
-            if (tick < goal.watchUntil()) return List.of(scheduled(action, duty, goal.watchUntil()));
+            if (tick < goal.watchUntil()) return new GuardPatrolDecision.Until(goal.watchUntil());
         }
-        return selectPost(state,action,duty,tick,mission.map(value->value.visitOrdinal()+1).orElse(0L));
+        return selectPost(state,action,duty,tick,mission.map(value->value.visitOrdinal()+1).orElse(0L),prepared);
     }
-    private static List<ProposedEvent> search(FrontierWorldState state,ScheduledAction action,GuardDuty duty,long tick) {
+    private static GuardPatrolDecision search(FrontierWorldState state,ScheduledAction action,GuardDuty duty,long tick,Preparation prepared) {
         var mission=duty.mission().orElseThrow();var rules=state.bootstrap().ruleset().security();
         var sighting=state.security().contact(duty.home(),mission.response().orElseThrow());
         if(mission.stage()!=GuardMission.Stage.SEARCH || mission.search().orElseThrow().sightingRevision()!=sighting.revision()) {
             var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,duty.home(),List.of()).forActor(state,duty.execution().actorId());
-            var station=approach(state,duty,knowledge,sighting.position());
-            if(station.isEmpty())return List.of(scheduled(action,duty,tick+rules.observationInterval()));
+            prepared.touch(new SurfaceAnchor(sighting.position()),GuardResponse.MAX_CONTACT_STATION_DISTANCE);
+            var station=approach(state,duty,knowledge,sighting.position(),prepared);
+            if(station.isEmpty())return new GuardPatrolDecision.Delay(rules.observationInterval());
             var searching=mission.searching(station.orElseThrow(),0,0,sighting.revision());
-            return List.of(new ProposedEvent(duty.id(),new GuardMissionSelected(duty.id(),duty.revision(),searching)),GuardContinuation.wake(duty.id(),tick));
+            return new GuardPatrolDecision.Select(searching,false);
         }
         if(!duty.missionOrder().arrivedAt(state.actorLocations().get(duty.execution().actorId()).supportingSurface()))
-            return start(state,action,duty,tick);
+            return start(state,action,duty,tick,prepared);
         var search=mission.search().orElseThrow();
         if(search.pauseUntil()==0) {
-            long until=tick+rules.searchPauseTicks();
-            return List.of(new ProposedEvent(duty.id(),new GuardMissionSelected(duty.id(),duty.revision(),
-                    mission.searching(mission.station(),search.probe(),until,search.sightingRevision()))),scheduled(action,duty,until));
+            return new GuardPatrolDecision.SearchPause(mission);
         }
-        if(tick<search.pauseUntil())return List.of(scheduled(action,duty,search.pauseUntil()));
+        if(tick<search.pauseUntil())return new GuardPatrolDecision.Until(search.pauseUntil());
         if(search.probe()<rules.searchProbes()) {
             var contact=state.security().contact(duty.home(),mission.response().orElseThrow());
             var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,duty.home(),List.of()).forActor(state,duty.execution().actorId());
+            if(prepared.probe==null) {
+            prepared.touch(new SurfaceAnchor(contact.position()),rules.searchRadius());
             var excluded=new HashSet<>(search.visited());
             GuardEquipment.in(state,duty.home()).stream().filter(g -> !g.id().equals(duty.id()))
                     .flatMap(g -> g.mission().stream()).map(GuardMission::station).forEach(excluded::add);
@@ -101,16 +105,17 @@ final class GuardPatrolProcess {
                             .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z)).toList();
             var candidates = java.util.stream.Stream.concat(entrances.stream(), radial.stream()).distinct()
                     .filter(station -> GuardResponse.permitsStation(state, duty, station)).toList();
-            var selected=reachable(knowledge,mission.station(),candidates);
-            if(selected.isPresent())return List.of(new ProposedEvent(duty.id(),new GuardMissionSelected(duty.id(),duty.revision(),
-                    mission.searching(selected.orElseThrow(),search.probe()+1,0,search.sightingRevision()))),GuardContinuation.wake(duty.id(),tick));
+            prepared.probe=new Reachable(knowledge,mission.station(),candidates);
+            }
+            var selected=prepared.probe.advance(prepared);
+            if(selected.isPresent())return new GuardPatrolDecision.Select(mission.searching(selected.orElseThrow(),search.probe()+1,0,search.sightingRevision()),false);
         }
         var resumed=mission.post().mission();
-        return List.of(new ProposedEvent(duty.id(),new GuardMissionSelected(duty.id(),duty.revision(),resumed)),
-                SecurityReview.wake(duty.home(),tick),GuardContinuation.wake(duty.id(),tick));
+        return new GuardPatrolDecision.Select(resumed,true);
     }
     private static Optional<SurfaceAnchor> approach(FrontierWorldState state,GuardDuty duty,
-            KnownPedestrianRouteKnowledge knowledge,BlockPosition position) {
+            KnownPedestrianRouteKnowledge knowledge,BlockPosition position,Preparation prepared) {
+        if(prepared.approach!=null)return prepared.approach.advance(prepared);
         var reserved=GuardEquipment.in(state,duty.home()).stream().filter(other -> !other.id().equals(duty.id()))
                 .flatMap(other -> other.mission().stream()).map(GuardMission::station).collect(java.util.stream.Collectors.toSet());
         var origin=state.actorLocations().get(duty.execution().actorId()).supportingSurface();
@@ -119,37 +124,67 @@ final class GuardPatrolProcess {
                 .sorted(Comparator.comparingLong((SurfaceAnchor station) -> SecurityCoverage.distance(station, new SurfaceAnchor(position)))
                         .thenComparingInt(knowledge.geometry()::traversalPenalty)
                         .thenComparingLong(station -> SecurityCoverage.distance(station,origin))).toList();
-        return reachable(knowledge,origin,stations);
+        prepared.approach=new Reachable(knowledge,origin,stations);
+        return prepared.approach.advance(prepared);
     }
-    private static List<ProposedEvent> selectPost(FrontierWorldState state,ScheduledAction action,GuardDuty duty,long tick,long ordinal) {
-        var targets=SecurityCoverage.posts(state,duty.home());
-        if(targets.isEmpty())return List.of(scheduled(action,duty,tick+state.bootstrap().ruleset().security().watchTicks()));
-        int offset = GuardEquipment.in(state, duty.home()).stream().map(GuardDuty::id).toList().indexOf(duty.id());
-        var knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(state, duty.home(), List.of()).forActor(state, duty.execution().actorId());
-        var reserved = GuardEquipment.in(state, duty.home()).stream().filter(other -> !other.id().equals(duty.id()))
-                .flatMap(other -> other.mission().stream()).map(GuardMission::station).collect(java.util.stream.Collectors.toSet());
-        for (int trial=0; trial<targets.size(); trial++) {
-            var target = targets.get(Math.floorMod(ordinal + offset + trial, targets.size()));
-            var origin = target.observationAnchor(); var stations = new ArrayList<SurfaceAnchor>();
-            for (int dx=-6; dx<=6; dx++) for (int dz=-6; dz<=6; dz++) {
-                if (Math.max(Math.abs(dx),Math.abs(dz))<3) continue;
-                for (var station : knowledge.surfacesAt(origin.x()+dx, origin.z()+dz)) {
-                    if (SecurityCoverage.permitsPost(target,station) && !knowledge.geometry().blocked(station)
-                            && !reserved.contains(station) && !FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(station.support())
-                            && ServiceBoundaryComposition.turnoverPoint(state, station).isEmpty()) stations.add(station);
-                }
-            }
-            stations.sort(Comparator.comparingInt(knowledge.geometry()::traversalPenalty)
-                    .thenComparingLong((SurfaceAnchor point) -> SecurityCoverage.distance(point, origin))
-                    .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y));
-            var selected=reachable(knowledge,state.actorLocations().get(duty.execution().actorId()).supportingSurface(),stations.stream().limit(8).toList());
-            if(selected.isEmpty())continue;
-            var next = new GuardMission(target.kind(), target.id(), selected.orElseThrow(), ordinal, 0, GuardMission.Stage.PATROL);
-            return List.of(new ProposedEvent(duty.id(), new GuardMissionSelected(duty.id(), duty.revision(), next)), GuardContinuation.wake(duty.id(), tick));
+    private static GuardPatrolDecision selectPost(FrontierWorldState state,ScheduledAction action,GuardDuty duty,long tick,long ordinal,Preparation prepared) {
+        if(prepared.post==null)prepared.post=new PostSelection(state,duty,ordinal);
+        return prepared.post.advance(prepared);
+    }
+    /** Only the best eight contacts can be tried by the existing policy. Keep
+     * that exact ordering in a bounded heap instead of sorting every contact. */
+    private static final class PostSelection {
+        private final FrontierWorldState state; private final GuardDuty duty; private final long ordinal;
+        private final List<ProtectedTarget> targets; private final int offset;
+        private final KnownPedestrianRouteKnowledge knowledge; private final Set<SurfaceAnchor> reserved;
+        private int trial; private int column; private int height;
+        private List<SurfaceAnchor> surfaces=List.of();
+        private Comparator<SurfaceAnchor> order; private PriorityQueue<SurfaceAnchor> best;
+        private Reachable reachable;
+        PostSelection(FrontierWorldState state,GuardDuty duty,long ordinal) {
+            this.state=state;this.duty=duty;this.ordinal=ordinal;
+            targets=SecurityCoverage.posts(state,duty.home());
+            offset=GuardEquipment.in(state,duty.home()).stream().map(GuardDuty::id).toList().indexOf(duty.id());
+            knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,duty.home(),List.of()).forActor(state,duty.execution().actorId());
+            reserved=GuardEquipment.in(state,duty.home()).stream().filter(other->!other.id().equals(duty.id()))
+                    .flatMap(other->other.mission().stream()).map(GuardMission::station).collect(java.util.stream.Collectors.toSet());
         }
-        return List.of(scheduled(action, duty, tick + state.bootstrap().ruleset().security().watchTicks()));
+        GuardPatrolDecision advance(Preparation prepared) {
+            while(trial<targets.size()) {
+                var target=targets.get(Math.floorMod(ordinal+offset+trial,targets.size()));var origin=target.observationAnchor();
+                if(best==null) {
+                    order=Comparator.comparingInt(knowledge.geometry()::traversalPenalty)
+                            .thenComparingLong((SurfaceAnchor point)->SecurityCoverage.distance(point,origin))
+                            .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y);
+                    best=new PriorityQueue<>(8,order.reversed());
+                }
+                while(column<169 || height<surfaces.size()) {
+                    prepared.take();
+                    if(height>=surfaces.size()) {
+                        int dx=column/13-6,dz=column%13-6;
+                        if(Math.max(Math.abs(dx),Math.abs(dz))<3){column++;continue;}
+                        var cell=origin.offset(dx,0,dz);prepared.touch(cell,0);
+                        surfaces=knowledge.surfacesAt(cell.x(),cell.z());height=0;column++;continue;
+                    }
+                    var station=surfaces.get(height);
+                    if(SecurityCoverage.permitsPost(target,station) && !knowledge.geometry().blocked(station)
+                            && !reserved.contains(station) && !FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(station.support())
+                            && ServiceBoundaryComposition.turnoverPoint(state,station).isEmpty()) {
+                        if(best.size()<8)best.add(station);
+                        else if(order.compare(station,best.peek())<0){best.poll();best.add(station);}
+                    }
+                    height++;
+                }
+                if(reachable==null)reachable=new Reachable(knowledge,state.actorLocations().get(duty.execution().actorId()).supportingSurface(),
+                        best.stream().sorted(order).toList());
+                var selected=reachable.advance(prepared);
+                if(selected.isPresent())return new GuardPatrolDecision.Select(new GuardMission(target.kind(),target.id(),selected.orElseThrow(),ordinal,0,GuardMission.Stage.PATROL),false);
+                trial++;column=0;height=0;surfaces=List.of();best=null;reachable=null;
+            }
+            return new GuardPatrolDecision.Delay(state.bootstrap().ruleset().security().watchTicks());
+        }
     }
-    private static List<ProposedEvent> start(FrontierWorldState state, ScheduledAction action, GuardDuty duty, long tick) {
+    private static GuardPatrolDecision start(FrontierWorldState state, ScheduledAction action, GuardDuty duty, long tick,Preparation prepared) {
         var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,duty.home(),List.of()).forActor(state,duty.execution().actorId());
         try { knowledge.plannedBetween(state.actorLocations().get(duty.execution().actorId()).supportingSurface(),duty.mission().orElseThrow().station()); }
         catch(KnownPedestrianNavigation.RouteUnavailable failure) {
@@ -157,73 +192,136 @@ final class GuardPatrolProcess {
             if(failure.status()!=PedestrianRouteResult.Status.NO_PATH){
                 if(combat.isPresent() && duty.mission().orElseThrow().response().isPresent()){
                     var order=combat.orElseThrow();
-                    return List.of(new ProposedEvent(duty.id(),new CombatEvent.PositionPlanned(order.execution(),order.target(),order.targetPosition(),Optional.empty(),MeleePosition.Reason.ROUTE_PENDING)),
-                            scheduled(action,duty,tick+state.bootstrap().ruleset().melee().sensingInterval()));
+                    return new GuardPatrolDecision.PositionFailure(new CombatPositionChoice(Optional.empty(),MeleePosition.Reason.ROUTE_PENDING));
                 }
                 throw failure;
             }
             if(combat.isPresent() && duty.mission().orElseThrow().response().isPresent())
-                return combatChoice(state,action,duty,combat.orElseThrow(),knowledge,tick,Set.of(duty.mission().orElseThrow().station()));
-            return selectPost(state,action,duty,tick,duty.mission().orElseThrow().visitOrdinal()+1);
+                return combatChoice(state,action,duty,combat.orElseThrow(),knowledge,tick,Set.of(duty.mission().orElseThrow().station()),prepared);
+            return selectPost(state,action,duty,tick,duty.mission().orElseThrow().visitOrdinal()+1,prepared);
         }
-        return admit(action,duty,tick);
-    }
-    private static List<ProposedEvent> admit(ScheduledAction action,GuardDuty duty,long tick){
-        var move = new ActorMovement(duty.missionOrder(), tick, new ActorMovementContext.GuardMissionLeg(duty.id(), duty.revision()), duty.execution());
-        var result = new ArrayList<>(ActorMovementProcess.planStart(move));
-        result.add(scheduled(action,duty,tick+20)); return List.copyOf(result);
+        return new GuardPatrolDecision.Admit();
     }
     static List<ProposedEvent> moving(FrontierWorldState state,ScheduledAction action,GuardDuty duty,ActorMovement movement,long tick) {
+        return chooseMoving(state,action,duty,movement,tick,new Preparation()).events(state,action,duty,tick);
+    }
+    static boolean motionBlocked(FrontierWorldState state,GuardDuty duty,ActorMovement movement,long tick) {
         var knowledge=new GuardMissionMovementProvider().placementKnowledge(state,movement);
         var body=ActorMovementProcess.bodyAt(state,duty.execution().actorId(),tick);var goal=duty.mission().orElseThrow().station();
         var combat=CombatComposition.CAPABILITIES.current(state,duty.execution(),tick);
-        boolean hold=combat.filter(order->CombatPositioning.holding(state,order,tick)).isPresent();
-        boolean blocked=hold || combat.filter(order->state.combat().deferred(order,tick) && duty.mission().orElseThrow().response().isPresent() || GuardResponse.redirect(state,duty,tick)).isPresent()
-        ||knowledge.geometry().clearanceKnown(goal) && !knowledge.clearStation(goal)
+        return combat.filter(order->CombatPositioning.holding(state,order,tick)
+                || state.combat().deferred(order,tick) && duty.mission().orElseThrow().response().isPresent()
+                || GuardResponse.redirect(state,duty,tick)).isPresent()
+                || knowledge.geometry().clearanceKnown(goal) && !knowledge.clearStation(goal)
                 || PedestrianRoutePlanning.peek(knowledge.geometry(),body.supportingSurface(),goal)
                         .filter(result->result.status()==PedestrianRouteResult.Status.NO_PATH).isPresent();
-        if(!blocked)return combat.isPresent() && duty.mission().orElseThrow().response().isPresent()?retainPosition(state,action,duty,combat.orElseThrow(),tick):List.of(scheduled(action,duty,tick+20));
-        var assessment=new ActorMovementInterruptionPlanner().assessForOwnerTransition(state,duty.execution(),tick);
-        if(assessment instanceof ActivityInterruptionPlanner.Waiting)return List.of(scheduled(action,duty,tick+20));
-        var ready=((ActivityInterruptionPlanner.Ready)assessment).validate(state,duty.execution().actorId());
-        var after=ready.following();List<ProposedEvent> replacement;
-        if(hold){var events=new ArrayList<>(ready.events());events.add(scheduled(action,duty,tick+state.bootstrap().ruleset().melee().sensingInterval()));return List.copyOf(events);}
-        var order=CombatComposition.CAPABILITIES.current(after,duty.execution(),tick);
-        if(order.isPresent() && (!after.combat().deferred(order.orElseThrow(),tick) || duty.mission().orElseThrow().response().isPresent())){
-            var space=new GuardMissionMovementProvider().placementKnowledge(after,movement);
-            replacement=combatChoice(after,action,duty,order.orElseThrow(),space,tick,Set.of(goal));
-        }else replacement=selectPost(after,action,duty,tick,duty.mission().orElseThrow().visitOrdinal()+1);
-        var events=new ArrayList<>(ready.events());
-        events.addAll(replacement);return List.copyOf(events);
     }
-    private static List<ProposedEvent> combatChoice(FrontierWorldState state,ScheduledAction action,GuardDuty duty,CombatOrder order,
-            KnownPedestrianRouteKnowledge knowledge,long tick,Set<SurfaceAnchor> failed){
+    private static GuardPatrolDecision chooseMoving(FrontierWorldState state,ScheduledAction action,GuardDuty duty,ActorMovement movement,long tick,Preparation prepared) {
+        prepared.touch(duty.mission().orElseThrow().station(),0);
+        var combat=CombatComposition.CAPABILITIES.current(state,duty.execution(),tick);
+        if(!motionBlocked(state,duty,movement,tick))return combat.isPresent() && duty.mission().orElseThrow().response().isPresent()
+                ?new GuardPatrolDecision.RefreshPosition():new GuardPatrolDecision.Delay(20);
+        var checkpoint=ActorMovementInterruptionPlanner.checkpoint(state,movement,tick);
+        if(checkpoint.isEmpty())return new GuardPatrolDecision.Delay(20);
+        var interrupted=new ActorMovementInterrupted(duty.execution().actorId(),movement.order().goalRevision(),tick,checkpoint.orElseThrow(),movement.executionId());
+        var after=ActorMovementInterruptionPlanner.reduce(state,duty.execution().actorId(),interrupted);
+        GuardPatrolDecision next;
+        if(combat.filter(order->CombatPositioning.holding(state,order,tick)).isPresent())
+            next=new GuardPatrolDecision.Delay(state.bootstrap().ruleset().melee().sensingInterval());
+        else {
+            var order=CombatComposition.CAPABILITIES.current(after,duty.execution(),tick);
+            if(order.isPresent() && (!after.combat().deferred(order.orElseThrow(),tick) || duty.mission().orElseThrow().response().isPresent()))
+                next=combatChoice(after,action,duty,order.orElseThrow(),new GuardMissionMovementProvider().placementKnowledge(after,movement),tick,
+                        Set.of(duty.mission().orElseThrow().station()),prepared);
+            else next=selectPost(after,action,duty,tick,duty.mission().orElseThrow().visitOrdinal()+1,prepared);
+        }
+        return new GuardPatrolDecision.Interrupt(movement,checkpoint.orElseThrow(),next);
+    }
+    private static GuardPatrolDecision combatChoice(FrontierWorldState state,ScheduledAction action,GuardDuty duty,CombatOrder order,
+            KnownPedestrianRouteKnowledge knowledge,long tick,Set<SurfaceAnchor> failed,Preparation prepared){
         if(state.combat().deferred(order,tick)){
             var resumed=duty.mission().orElseThrow().post().mission();
-            return List.of(new ProposedEvent(duty.id(),new GuardMissionSelected(duty.id(),duty.revision(),resumed)),GuardContinuation.wake(duty.id(),tick));
+            return new GuardPatrolDecision.Select(resumed,false);
         }
-        var choice=CombatPositioning.plan(state,order,knowledge,CombatComposition.CAPABILITIES.orders(state,tick),tick,failed);
-        if(choice.station().isPresent())return selectedTactical(duty,order,choice.station().orElseThrow(),tick);
-        return selectedFailure(action,duty,order,choice,tick,state.bootstrap().ruleset().melee().sensingInterval());
+        CombatPositionChoice choice;
+        if(order.method()==CombatMethod.MELEE) {
+            prepared.position=PreparedMeleePosition.prepare(state,order,knowledge,CombatComposition.CAPABILITIES.orders(state,tick),tick,failed);
+            choice=prepared.position.choice();
+        } else choice=CombatPositioning.plan(state,order,knowledge,CombatComposition.CAPABILITIES.orders(state,tick),tick,failed);
+        if(choice.station().isPresent())return new GuardPatrolDecision.Select(duty.mission().orElseThrow().responding(choice.station().orElseThrow(),order.target()),false);
+        return new GuardPatrolDecision.PositionFailure(choice);
     }
     static List<ProposedEvent> selectedFailure(ScheduledAction action,GuardDuty duty,CombatOrder order,CombatPositionChoice choice,long tick,long interval) {
         if(choice.station().isPresent())throw new IllegalArgumentException("a negative position cannot admit a station");
         return List.of(new ProposedEvent(duty.id(),choice.event(order)),scheduled(action,duty,Math.addExact(tick,interval)));
     }
-    private static List<ProposedEvent> retainPosition(FrontierWorldState state,ScheduledAction action,GuardDuty duty,CombatOrder order,long tick){
+    static List<ProposedEvent> retainPosition(FrontierWorldState state,ScheduledAction action,GuardDuty duty,CombatOrder order,long tick){
         var prior=state.combat().positions().get(order.owner());var rules=state.bootstrap().ruleset().melee();
         if(prior==null || !prior.matches(order) || tick-prior.atTick()>=rules.positionLeaseTicks()/2)
             return List.of(new ProposedEvent(duty.id(),new CombatEvent.PositionPlanned(order.execution(),order.target(),order.targetPosition(),order.station(),MeleePosition.Reason.RESERVED)),
                     scheduled(action,duty,tick+rules.sensingInterval()));
         return List.of(scheduled(action,duty,tick+rules.sensingInterval()));
     }
-    private static Optional<SurfaceAnchor> reachable(KnownPedestrianRouteKnowledge knowledge,SurfaceAnchor origin,List<SurfaceAnchor> candidates) {
-        for(var station:candidates)try { knowledge.plannedBetween(origin,station);return Optional.of(station); }
-        catch(KnownPedestrianNavigation.RouteUnavailable failure) { if(failure.status()!=PedestrianRouteResult.Status.NO_PATH)throw failure; }
-        return Optional.empty();
+    private static final class Reachable {
+        private final KnownPedestrianRouteKnowledge knowledge; private final SurfaceAnchor origin;
+        private final List<SurfaceAnchor> candidates; private int next;
+        Reachable(KnownPedestrianRouteKnowledge knowledge,SurfaceAnchor origin,List<SurfaceAnchor> candidates) {
+            this.knowledge=knowledge;this.origin=origin;this.candidates=List.copyOf(candidates);
+        }
+        Optional<SurfaceAnchor> advance(Preparation prepared) {
+            while(next<candidates.size()) {
+                prepared.take();var station=candidates.get(next);
+                try {knowledge.plannedBetween(origin,station);return Optional.of(station);}
+                catch(KnownPedestrianNavigation.RouteUnavailable failure) {
+                    if(failure.status()!=PedestrianRouteResult.Status.NO_PATH)throw failure;
+                    next++;
+                }
+            }
+            return Optional.empty();
+        }
     }
     private static ProposedEvent scheduled(ScheduledAction action, GuardDuty duty, long tick) {
         return new ProposedEvent(duty.id(), new ScheduleEffect.Rescheduled(action.id(), GuardContinuation.progress(duty.id(), tick)));
+    }
+    static final class Preparation {
+        private final Set<TerrainColumn> columns=new HashSet<>();
+        private PreparedMeleePosition position;
+        private GuardPatrolDecision decision;
+        private Reachable approach; private Reachable probe; private PostSelection post;
+        private PreparationSliceBudget budget=PreparationSliceBudget.inline();
+        private PedestrianCalculationMemory reads=PedestrianCalculationMemory.empty();
+        private void take(){if(!budget.tryAcquire())throw CpuYield.INSTANCE;}
+        PedestrianCalculationMemory reads(){return reads;}
+        void reads(PedestrianCalculationMemory value){reads=value;}
+        private void touch(SurfaceAnchor origin,int radius) {
+            for(int dx=-radius;dx<=radius;dx++)for(int dz=-radius;dz<=radius;dz++)columns.add(new TerrainColumn(origin.x()+dx,origin.z()+dz));
+        }
+        Set<TerrainColumn> columns(){return Set.copyOf(columns);}
+        Optional<PreparedMeleePosition> position(){return Optional.ofNullable(position);}
+        GuardPatrolDecision decision(){return Objects.requireNonNull(decision);}
+    }
+    private static final class CpuYield extends RuntimeException {
+        private static final CpuYield INSTANCE=new CpuYield();
+        private CpuYield(){super(null,null,false,false);}
+    }
+    static Optional<Preparation> advance(FrontierWorldState state,ScheduledAction action,GuardDuty duty,long tick,Preparation prepared) {
+        prepared.budget=PreparationSliceBudget.bounded(128);prepared.decision=null;
+        try {
+            if(state.combat().pending().containsKey(duty.id()))prepared.decision=choosePreparing(state,action,duty,tick);
+            else {
+                var movement=state.actorMovements().get(duty.execution().actorId());
+                if(movement==null)prepared.decision=chooseProgress(state,action,duty,tick,prepared);
+                else if(GuardResponse.redirect(state,duty,tick)) {
+                    var checkpoint=ActorMovementInterruptionPlanner.checkpoint(state,movement,tick);
+                    prepared.decision=checkpoint.<GuardPatrolDecision>map(body->new GuardPatrolDecision.Interrupt(movement,body,new GuardPatrolDecision.Redirect()))
+                            .orElseGet(()->new GuardPatrolDecision.Delay(state.bootstrap().ruleset().cadence().resourceHarvestRetryInterval()));
+                } else prepared.decision=chooseMoving(state,action,duty,movement,tick,prepared);
+            }
+        } catch(CpuYield unfinished) {return Optional.empty();}
+        catch(KnownPedestrianNavigation.RouteUnavailable pending) {
+            prepared.decision=new GuardPatrolDecision.Delay(state.bootstrap().ruleset().cadence().resourceHarvestRetryInterval());
+        }
+        return Optional.of(prepared);
     }
     private GuardPatrolProcess() { }
 

@@ -50,8 +50,13 @@ public final class PreparedMeleePosition {
     }
     public static PreparedMeleePosition prepare(FrontierWorldState state, CombatOrder order, KnownPedestrianRouteKnowledge knowledge,
             List<CombatOrder> peers, long tick) {
+        return prepare(state, order, knowledge, peers, tick, Set.of());
+    }
+    public static PreparedMeleePosition prepare(FrontierWorldState state, CombatOrder order, KnownPedestrianRouteKnowledge knowledge,
+            List<CombatOrder> peers, long tick, Set<SurfaceAnchor> failed) {
         if (order.method() != CombatMethod.MELEE) throw new IllegalArgumentException("melee preparation rejects another declared combat method");
-        var observed = PedestrianRoutePlanning.observe(() -> MeleePositions.plan(state, order, knowledge, peers, tick, Set.of()));
+        var excluded = Set.copyOf(failed);
+        var observed = PedestrianRoutePlanning.observe(() -> MeleePositions.plan(state, order, knowledge, peers, tick, excluded));
         var choice = observed.result();
         if (choice.station().isPresent()) return new PreparedMeleePosition(choice, null, Set.of(), Set.of(), List.of(), false);
         int radius = Math.max(state.bootstrap().ruleset().melee().maximumRadius(), state.bootstrap().ruleset().melee().engagements().outerRadius() + 1);

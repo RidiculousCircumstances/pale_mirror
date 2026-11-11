@@ -78,7 +78,7 @@ final class ActorMovementInterruptionPlanner implements ActivityInterruptionPlan
         return new Ready(residentId, state, reduce(state, residentId, event), List.copyOf(events));
     }
 
-    private static Optional<BodyPosition> checkpoint(FrontierWorldState state, ActorMovement movement, long atTick) {
+    static Optional<BodyPosition> checkpoint(FrontierWorldState state, ActorMovement movement, long atTick) {
         SubjectId actorId = movement.order().actorId();
         if (atTick < movement.issuedAtTick()
                 || ActorExecutionCoordinator.sceneOwns(state, actorId)) return Optional.empty();
