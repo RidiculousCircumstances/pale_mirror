@@ -73,8 +73,13 @@ class ExtractionExternalChangesTest {
         if (suspended) state = ActorExecutionComposition.LIFECYCLE.prepareBegin(state, successor, admission.tick())
                 .commit(state, FrontierWorldStateUpdate.begin());
         var depot = suspended ? FrontierWorldState.depotId(site.settlementId()) : QuarryStorageFixture.container(state, site);
-        if (suspended) state = state.withActorBody(actor,
-                SettlementServiceAccessPoints.depotPort(state, site.settlementId()).serviceSurface().standingBody());
+        if (suspended) {
+            var declared = ServiceBoundaryComposition.declaration(state, depot);
+            var actual = ServiceBoundaryComposition.geometry(state, declared.identity()).station();
+            state = state.withActorBody(actor, actual.standingBody());
+            assertTrue(declared.boundary().occupied(state.actorLocations().get(actor).body()),
+                    "clearance setup must occupy the actual declared storage, not a historical depot facade");
+        }
         var clearance = ResourceAccessClearance.select(state, depot, successor, admission.tick()).orElseThrow();
         state = ActorMovementProcess.reduceStarted(state, actor, new ActorMovementStarted(clearance));
         var target = job.target().orElseThrow(); var source = site.layout().require(target.key().cell()).source();

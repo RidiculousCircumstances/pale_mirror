@@ -73,7 +73,6 @@ class StationWorkMovementTest {
         assertTrue(ServiceAccessCoordinator.witnessedActorMovementExit(state, movement,
                 fullRoute.get(exit).standingBody()),
                 "HOT must publish the source exit even though ordinary station travel has no service-exit context");
-        var prefix = fullRoute.subList(0, exit + 1);
         var obstructed = state.recordPhysicalDelta(new PhysicalDelta(fullRoute.get(1).support().offset(0, 1, 0),
                 PhysicalDeltaKind.UNKNOWN_SCAR, Optional.empty(), Optional.empty(), "test:source-exit-obstructed"));
         var worker = job.workerId();
@@ -83,21 +82,39 @@ class StationWorkMovementTest {
             state = ActorMovementProcess.reduceColdAdvanced(state, job.workerId(), receipt);
         }
         var travel = state.actorMovements().get(job.workerId()).coldTravel().orElseThrow();
-        assertEquals(prefix, travel.route());
-        assertEquals(10_001L + exit * travel.ticksPerEdge(), travel.arrivalTick());
+        assertEquals(fullRoute.subList(0, travel.route().size()), travel.route());
+        assertTrue(travel.route().size() <= exit + 1, "an earlier overlapping service exit may require its own checkpoint");
+        assertEquals(10_001L + (travel.route().size() - 1) * travel.ticksPerEdge(), travel.arrivalTick());
         assertEquals(travel.arrivalTick(), planned.stream().map(ProposedEvent::payload)
                 .filter(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Rescheduled.class::isInstance)
                 .map(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Rescheduled.class::cast)
                 .findFirst().orElseThrow().replacement().dueAt().ticks());
         var codec = new FrontierWorldStateCodec(); state = codec.decode(codec.encode(state));
         assertTrue(boundary.occupied(state.actorLocations().get(job.workerId()).body()), "admission alone cannot release the source");
-        var moving = state.actorMovements().get(job.workerId());
         long due = travel.arrivalTick();
-        var arrival = ActorMovementProcess.plan(state, ActorMovementProcess.progress(moving, due), due).stream()
-                .map(ProposedEvent::payload).filter(ActorMovementColdAdvanced.class::isInstance).map(ActorMovementColdAdvanced.class::cast).findFirst().orElseThrow();
+        ActorMovementColdAdvanced arrival = null;
         var occupied = state;
-        state = ActorMovementProcess.reduceColdAdvanced(state, job.workerId(), arrival);
-        assertTrue(boundary.cleared(state.actorLocations().get(job.workerId()).body()));
+        // Each overlapping access footprint may cause an earlier checkpoint.
+        // The source stays occupied until its actual exit, with no cargo/work
+        // or goal change at any intermediate boundary.
+        for (int leg = 0; leg < 64 && !boundary.cleared(state.actorLocations().get(job.workerId()).body()); leg++) {
+            var moving = state.actorMovements().get(job.workerId());
+            var next = ActorMovementProcess.plan(state, ActorMovementProcess.progress(moving, due), due);
+            arrival = next.stream().map(ProposedEvent::payload).filter(ActorMovementColdAdvanced.class::isInstance)
+                    .map(ActorMovementColdAdvanced.class::cast).findFirst().orElseThrow();
+            occupied = state;
+            state = ActorMovementProcess.reduceColdAdvanced(state, job.workerId(), arrival);
+            assertEquals(occupied.inventory(), state.inventory(), "a boundary checkpoint cannot transfer cargo");
+            assertEquals(occupied.productionJobs(), state.productionJobs(), "travel cannot award production work");
+            if (!boundary.cleared(state.actorLocations().get(job.workerId()).body())) {
+                assertTrue(sourceOccupied(state, source, job.workerId()), "an earlier exit must retain the still-occupied source");
+                due = next.stream().map(ProposedEvent::payload).filter(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Rescheduled.class::isInstance)
+                        .map(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Rescheduled.class::cast)
+                        .findFirst().orElseThrow().replacement().dueAt().ticks();
+                state = codec.decode(codec.encode(state));
+            }
+        }
+        assertTrue(boundary.cleared(state.actorLocations().get(job.workerId()).body()), "the resident must actually clear the source within bounded continuations");
         assertTrue(ServiceAccessCoordinator.wakePoints(occupied, state).contains(source));
         assertFalse(sourceOccupied(state, source, job.workerId()));
         assertFalse(ServiceAccessCoordinator.witnessedActorMovementExit(state, movement,
@@ -105,8 +122,9 @@ class StationWorkMovementTest {
         assertEquals(occupied.inventory(), state.inventory(), "exiting moves no goods and awards no processing");
         assertEquals(occupied.productionJobs(), state.productionJobs());
         assertEquals(movement.order(), state.actorMovements().get(job.workerId()).order());
-        var cleared = state; var actor = job.workerId();
-        assertThrows(IllegalArgumentException.class, () -> ActorMovementProcess.reduceColdAdvanced(cleared, actor, arrival));
+        var cleared = state; var actor = job.workerId(); var finalArrival = arrival;
+        assertNotNull(finalArrival);
+        assertThrows(IllegalArgumentException.class, () -> ActorMovementProcess.reduceColdAdvanced(cleared, actor, finalArrival));
         state = codec.decode(codec.encode(state));
         state = BakeryTestClock.arrive(state, job, due + 1L);
         assertFalse(state.actorMovements().containsKey(actor));
