@@ -476,7 +476,7 @@ class FrontierV3AmbientAdmissionPolicyTest {
     }
 
     @Test
-    void scheduledNutrientTransitionRetainsProjectionCompatibilityThroughRuntimeJoinAndFirewall() {
+    void scheduledNutrientTransitionRetainsProjectionCompatibilityThroughRuntimeJoinAndFirewall() throws Exception {
         FrontierWorldState initial = nutrientRuntimeState();
         SubjectId resident = initial.actorLocations().keySet().stream()
                 .filter(actor -> initial.actorLocations().get(actor).kind() == io.farfrontier.palemirror.frontier.v3.model.ActorKind.RESIDENT).findFirst().orElseThrow();
@@ -488,8 +488,17 @@ class FrontierV3AmbientAdmissionPolicyTest {
         try {
             assertEquals(FrontierV3RuntimeStatus.Kind.ACTIVE, runtime.status().kind(), runtime.status().toString());
             FrontierV3GrayboxExecutor.tick(new FullyLoadedPhysicalWorld(), runtime);
-            runtime.advance(1, new io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget(128, 512))
-                    .orElseThrow(() -> new IllegalStateException(runtime.status().toString()));
+            var ready = new java.util.concurrent.LinkedBlockingQueue<Boolean>();
+            runtime.onReady(() -> ready.offer(true));
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+            do {
+                runtime.advance(1, new io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget(128, 512))
+                        .orElseThrow(() -> new IllegalStateException(runtime.status().toString()));
+                if (!runtime.decodedState().orElseThrow().hiveColony().nutrientTransfers().isEmpty()) break;
+                long remaining = deadline - System.nanoTime();
+                assertTrue(remaining > 0 && ready.poll(Math.max(1, remaining), java.util.concurrent.TimeUnit.NANOSECONDS) != null,
+                        () -> "nutrient preparation lost readiness: " + runtime.preparationDiagnostic());
+            } while (runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE);
             assertEquals(FrontierV3RuntimeStatus.Kind.ACTIVE, runtime.status().kind(), runtime.status().toString());
             FrontierWorldState nutrientReplacement = runtime.decodedState().orElseThrow();
             assertEquals(1, nutrientReplacement.hiveColony().nutrientTransfers().size(),

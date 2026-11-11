@@ -99,7 +99,8 @@ class FrontierV3ActorActuationTest {
                     .isEmpty(), "an active legacy actuator remains reachable: " + method);
         assertEquals(java.util.Set.of(FrontierV3GoalNavigation.class.getName()),
                 FrontierV3ActorCarrierCompositionTest.methodCallBoundaries(FrontierV3RouteNavigation.class, "pursue"));
-        assertEquals(java.util.Set.of(FrontierV3RouteNavigation.class.getName()),
+        // Entity-boundary continuation reuses the exact retained provider permission.
+        assertEquals(java.util.Set.of(FrontierV3RouteNavigation.class.getName(), FrontierV3MinecraftGoalNavigation.class.getName()),
                 FrontierV3ActorCarrierCompositionTest.methodCallBoundaries(FrontierV3MinecraftGoalNavigation.class, "pursue"));
         assertEquals(java.util.Set.of(FrontierV3GoalNavigation.class.getName()),
                 FrontierV3ActorCarrierCompositionTest.methodCallBoundaries(FrontierV3MinecraftGoalNavigation.class, "advanceAtEntityBoundary"));

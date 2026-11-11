@@ -44,10 +44,10 @@ class FrontierV3ActorBirthRuntimeTest {
                 DiagnosticRuntimeIdentity.unavailable(), writer);
         var probes = new FrontierV3ActorProbeSchedule.Cursor(stocked);
         assertEquals(FrontierV3RuntimeStatus.Kind.ACTIVE, runtime.status().kind());
-        assertTrue(runtime.advance(100, new WorkBudget(16, 64)).isPresent());
+        advanceUntil(runtime, 100, state -> !state.humanPopulation().birthJobs().isEmpty());
         var job = runtime.decodedState().orElseThrow().humanPopulation().birthJobs().values().iterator().next();
         assertTrue(ledger.firstAdmission(job.resident().id()).isEmpty(), "conception is not birth");
-        assertTrue(runtime.advance(200, new WorkBudget(16, 64)).isPresent());
+        advanceUntil(runtime, 200, state -> state.actorLocations().containsKey(job.resident().id()));
         assertEquals(FrontierV3RuntimeStatus.Kind.ACTIVE, runtime.status().kind(), () -> runtime.status().toString());
         var born = runtime.decodedState().orElseThrow();
         probes.synchronizeRoster(born);
@@ -115,7 +115,7 @@ class FrontierV3ActorBirthRuntimeTest {
         var runtime = FrontierV3ServerRuntime.startRecovered(configuration, store, store.recover(WORLD), 10000,
                 DiagnosticRuntimeIdentity.unavailable(), new FrontierV3ActorBirthCommitter(WORLD, ledger,
                         () -> ledger.save(ledgerFile.toFile(), null), new FrontierStoreTransactionCommitter(store)));
-        assertTrue(runtime.advance(100, new WorkBudget(16, 64)).isPresent());
+        advanceUntil(runtime, 100, state -> !state.hiveColony().growthJobs().isEmpty());
         assertEquals(FrontierV3RuntimeStatus.Kind.ACTIVE, runtime.status().kind(), () -> runtime.status().toString());
         var growing = runtime.decodedState().orElseThrow();
         var job = growing.hiveColony().growthJobs().values().iterator().next();
@@ -123,7 +123,7 @@ class FrontierV3ActorBirthRuntimeTest {
         assertFalse(growing.inventory().fungibleResources().lots().containsKey(lot.id()));
         var forged = new HiveGrowthCompleted(job.id(), new ActorBirthIdentity(new SubjectId("bioform:foreign"), ActorBirthIdentity.Kind.BIOFORM));
         assertThrows(IllegalArgumentException.class, () -> io.farfrontier.palemirror.frontier.v3.process.HiveGrowthProcess.reduceCompleted(growing, hive, forged));
-        assertTrue(runtime.advance(200, new WorkBudget(16, 64)).isPresent());
+        advanceUntil(runtime, 200, state -> state.actorLocations().containsKey(job.bioform().id()));
         assertEquals(FrontierV3RuntimeStatus.Kind.ACTIVE, runtime.status().kind(), () -> runtime.status().toString());
         var born = runtime.decodedState().orElseThrow();
         assertEquals(job.bioform(), born.hiveColony().spawnedBioforms().get(job.bioform().id()));
@@ -141,6 +141,22 @@ class FrontierV3ActorBirthRuntimeTest {
         assertEquals(born, recovered.decodedState().orElseThrow());
         assertEquals(permission, readLedger(ledgerFile).firstAdmission(job.bioform().id()).orElseThrow());
         recovered.shutdown();
+    }
+
+    /** Advance the real writer only after the asynchronous owner signals readiness.
+     * The finite wall deadline detects lost continuations; it grants no effects. */
+    private static void advanceUntil(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, int ticks,
+            java.util.function.Predicate<FrontierWorldState> reached) throws Exception {
+        var ready = new java.util.concurrent.LinkedBlockingQueue<Boolean>();
+        runtime.onReady(() -> ready.offer(true));
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        runtime.advance(ticks, new WorkBudget(16, 64));
+        while (runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE && !reached.test(runtime.decodedState().orElseThrow())) {
+            long remaining = deadline - System.nanoTime();
+            assertTrue(remaining > 0 && ready.poll(Math.max(1, remaining), java.util.concurrent.TimeUnit.NANOSECONDS) != null,
+                    () -> "scheduled birth lost readiness: " + runtime.preparationDiagnostic());
+            runtime.advance(1, new WorkBudget(16, 64));
+        }
     }
 
     private static FrontierV3AmbientCarrierLedger readLedger(Path file) throws Exception {
@@ -171,9 +187,9 @@ class FrontierV3ActorBirthRuntimeTest {
                                 throw new IllegalStateException("injected before canonical birth WAL append");
                             canonical.commit(transaction, durability);
                         }));
-        runtime.advance(100, new WorkBudget(16, 64));
+        advanceUntil(runtime, 100, state -> !state.humanPopulation().birthJobs().isEmpty());
         var job = runtime.decodedState().orElseThrow().humanPopulation().birthJobs().values().iterator().next();
-        runtime.advance(200, new WorkBudget(16, 64));
+        advanceUntil(runtime, 200, state -> false);
         assertEquals(FrontierV3RuntimeStatus.Kind.QUARANTINED, runtime.status().kind());
         var saved = readLedger(file);
         assertEquals(FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED, saved.firstAdmission(job.resident().id()).orElseThrow().phase());
@@ -186,7 +202,7 @@ class FrontierV3ActorBirthRuntimeTest {
         assertEquals(1, FrontierV3ActorBirthRecovery.retireUnpublished(recovered.decodedState().orElseThrow(), saved,
                 () -> saved.save(file.toFile(), null)));
         assertTrue(readLedger(file).firstAdmission(job.resident().id()).isEmpty());
-        recovered.advance(200, new WorkBudget(16, 64));
+        advanceUntil(recovered, 200, state -> state.actorLocations().containsKey(job.resident().id()));
         assertEquals(FrontierV3RuntimeStatus.Kind.ACTIVE, recovered.status().kind(), () -> recovered.status().toString());
         assertEquals(job.resident(), recovered.decodedState().orElseThrow().humanPopulation().resident(job.resident().id()));
         assertEquals(FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED, readLedger(file).firstAdmission(job.resident().id()).orElseThrow().phase());
