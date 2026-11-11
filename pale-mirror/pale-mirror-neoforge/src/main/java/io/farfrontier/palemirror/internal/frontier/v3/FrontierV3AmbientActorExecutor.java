@@ -384,8 +384,15 @@ final class FrontierV3AmbientActorExecutor {
         var lease = state.ambientLeases().get(actorId);
         List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> candidates;
         try {
-            candidates = lease != null && lease.status() == AmbientLeaseStatus.PREPARED && canonicalBody.equals(lease.handoffBody())
-                    ? AmbientPlacementPolicy.candidates(state, lease) : List.of(canonicalBody.supportingSurface());
+            var exact = canonicalBody.supportingSurface();
+            var support = new BlockPos(exact.x(), exact.y(), exact.z());
+            // Alternative geometry grants no extra authority when the retained pose is free.
+            // The body controller still independently proves support, volume and custody.
+            boolean exactFree = support.above().equals(standingPositionProvider.resolve(level, support,
+                    state.actorLocations().get(actorId).navigationProfile()))
+                    && FrontierV3BodyPlacement.available(level, FrontierV3ActorCarrierFactory.physicalType(declaration.kind()), exact);
+            candidates = !exactFree && lease != null && lease.status() == AmbientLeaseStatus.PREPARED && canonicalBody.equals(lease.handoffBody())
+                    ? AmbientPlacementPolicy.candidates(state, lease) : List.of(exact);
         } catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) {
             FrontierV3PhysicalWaitTrace.admission(level, actorId,
                     "placement:" + unavailable.status() + ":" + unavailable.getMessage());
@@ -936,6 +943,7 @@ final class FrontierV3AmbientActorExecutor {
         FrontierV3ActorProbeSchedule.forget(runtime);
         FrontierV3BodyStoredRecovery.forget(runtime);
         FrontierV3AmbientActorCaches.forget(runtime);
+        FrontierV3FieldEquipmentExecutor.forget(runtime);
     }
     static FrontierV3AmbientAdmissionPolicy.Session admissionPolicy(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
                                                                      FrontierWorldState state) {

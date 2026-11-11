@@ -858,3 +858,11 @@ the registered combat capability for the same execution and provider revision.
 The movement interruption, schedule cancellation and strike preparation publish
 atomically. A patrol bookmark never grants combat approach range, and another
 activity, mandatory clearance or an unavailable checkpoint still refuses it.
+
+Native admission first probes the retained physical pose before computing optional
+service-zone alternatives. Occupancy, support, body volume and custody still pass
+through the shared body controller. Field equipment return-endpoint searches use
+the existing bounded auxiliary Pekko service; only immutable snapshot facts cross
+the worker boundary. The host discards results after changes to the exact job,
+execution, body incarnation, origin or tool, checks current destination capacity
+and submits the ordinary field-owner command. No worker accesses the live world.

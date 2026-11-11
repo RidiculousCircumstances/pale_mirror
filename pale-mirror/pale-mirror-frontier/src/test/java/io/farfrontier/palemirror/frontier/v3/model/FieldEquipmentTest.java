@@ -9,6 +9,28 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FieldEquipmentTest {
+    @Test void detachedReturnAdviceRejectsMovementToolChangesRetirementAndReplacementBodies() {
+        var fixture = ResourceSiteHarvestProcessTest.coldHarvestAfterSteps(125L, 0);
+        var job = fixture.job(); var state = ActorBodyAuthority.demand(fixture.state(), job.workerId());
+        var body = ActorBodyAuthority.current(state, job.workerId());
+        state = ActorBodyAuthority.running(state, body);
+        var basis = FieldEquipment.ReturnBasis.capture(state, job);
+        assertTrue(basis.current(state));
+        assertFalse(basis.current(state.withActorBody(job.workerId(), basis.origin().offset(1, 0, 0))),
+                "a route from the old origin must be recalculated");
+        var item = basis.item();
+        assertFalse(basis.current(state.withInventory(state.inventory().changeCondition(item,
+                new ItemCondition(item.condition().maximumDamage(), item.condition().damage() + 1)))),
+                "a changed exact tool cannot inherit the old selection");
+        var retired = ActorBodyAuthority.released(state, body);
+        assertFalse(basis.current(retired), "retirement revokes an unfinished physical owner's recommendation");
+        var replacement = ActorBodyAuthority.demand(retired, job.workerId());
+        assertFalse(basis.current(replacement), "a new incarnation cannot consume its predecessor's advice");
+        var site = state.resourceSites().site(job.siteId());
+        assertFalse(basis.current(state.withResourceSites(state.resourceSites().replace(site.endHarvestOffer(job)))),
+                "retiring this work offer invalidates its unfinished selection");
+        assertTrue(basis.current(state), "independent immutable branches retain their own valid basis");
+    }
     @Test void acquisitionUsesExistingStockDespiteReceivingFilterButRejectsForeignOrMissingCustody() {
         var fixture = ResourceSiteHarvestProcessTest.awaitingEquipment(125L);
         var job = fixture.job(); var before = fixture.state();

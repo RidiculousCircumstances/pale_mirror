@@ -22,6 +22,25 @@ public final class FrontierV3BodyPlacementGameTests {
 
     @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
             template = "bastion/treasure/big_air_full", timeoutTicks = 30)
+    public static void exactPlacementPreferenceRejectsCurrentObstaclesAndLivingOccupants(GameTestHelper helper) {
+        var level = helper.getLevel(); var floor = helper.absolutePos(new BlockPos(4, 0, 2));
+        level.setBlock(floor, Blocks.STONE.defaultBlockState(), 3);
+        level.setBlock(floor.above(), Blocks.AIR.defaultBlockState(), 3);
+        level.setBlock(floor.above(2), Blocks.AIR.defaultBlockState(), 3);
+        var surface = SurfaceAnchor.at(floor.getX(), floor.getY(), floor.getZ());
+        helper.assertTrue(FrontierV3BodyPlacement.available(level, EntityType.VILLAGER, surface), "free exact pose needs no alternative search");
+        level.setBlock(floor.above(2), Blocks.STONE.defaultBlockState(), 3);
+        helper.assertTrue(!FrontierV3BodyPlacement.available(level, EntityType.VILLAGER, surface), "head collision must retain alternative discovery");
+        level.setBlock(floor.above(2), Blocks.AIR.defaultBlockState(), 3);
+        var occupant = helper.spawnWithNoFreeWill(EntityType.VILLAGER, new Vec3(4.5D, 1.0D, 2.5D));
+        helper.assertTrue(!FrontierV3BodyPlacement.available(level, EntityType.VILLAGER, surface), "another body cannot be overlapped");
+        occupant.discard();
+        helper.assertTrue(FrontierV3BodyPlacement.available(level, EntityType.VILLAGER, surface), "clearing the physical obstruction reopens the exact candidate");
+        helper.succeed();
+    }
+
+    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft",
+            template = "bastion/treasure/big_air_full", timeoutTicks = 30)
     public static void retainedDoorwayUsesTheDeclaredBodyVolumeWithoutOpeningOrClimbing(GameTestHelper helper) {
         var level=helper.getLevel();var floor=helper.absolutePos(new BlockPos(4,0,2));
         var profile=io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER;

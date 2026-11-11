@@ -78,6 +78,12 @@ final class FrontierV3GenerationArtifactBaseline {
                 "FrontierV3OperationLedger.class").stream().anyMatch(owner -> name.equals(PREFIX + owner))) return true;
         if (name.equals("io/farfrontier/palemirror/frontier/v3/model/security/SecurityReview.class")
                 || name.equals("io/farfrontier/palemirror/frontier/v3/process/CombatProcessModule.class")) return true;
+        // Lazy native placement and detached return-endpoint advice only; no
+        // field transition, harvest amount, payload or bootstrap change.
+        if (List.of("FrontierV3FieldEquipmentExecutor.class", "FrontierV3FieldEquipmentExecutor$ReturnSelection.class")
+                .stream().anyMatch(owner -> name.equals(PREFIX + owner))
+                || name.equals("io/farfrontier/palemirror/frontier/v3/model/FieldEquipment.class")
+                || name.equals("io/farfrontier/palemirror/frontier/v3/model/FieldEquipment$ReturnBasis.class")) return true;
         // Post-genesis disposable melee recommendations and registered approach
         // permission only. No combat reducer, recipe, generation or codec changed.
         if (List.of("model/GuardCombatCapability.class", "model/combat/CombatCapability.class",

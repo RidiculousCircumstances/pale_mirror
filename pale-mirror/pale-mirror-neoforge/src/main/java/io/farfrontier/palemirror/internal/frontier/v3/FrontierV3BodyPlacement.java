@@ -97,6 +97,11 @@ final class FrontierV3BodyPlacement {
         return level.noCollision(candidate, volume) && level.getEntities(candidate, volume.inflate(0.001D),
                 entity -> entity instanceof LivingEntity living && living.isAlive() && !living.isSpectator()).isEmpty();
     }
+    /** Cheap candidate preference only. Final unpublished-body admission repeats every proof. */
+    static boolean available(ServerLevel level, net.minecraft.world.entity.EntityType<?> type, SurfaceAnchor surface) {
+        AABB volume = type.getDimensions().makeBoundingBox(FrontierV3SemanticMovement.point(level, surface));
+        return level.noCollision((net.minecraft.world.entity.Entity) null, volume) && !occupied(level, type, surface);
+    }
     static boolean occupied(ServerLevel level, net.minecraft.world.entity.EntityType<?> type, SurfaceAnchor surface) {
         AABB volume = type.getDimensions().makeBoundingBox(FrontierV3SemanticMovement.point(level, surface));
         return !level.getEntities((net.minecraft.world.entity.Entity) null, volume.inflate(0.001D),

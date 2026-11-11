@@ -8,6 +8,44 @@ import java.util.*;
 
 /** Field adapter for the shared inventory and durable Minecraft operation protocol. No independent tick loop. */
 final class FrontierV3FieldEquipmentExecutor {
+    private record ReturnSelection(FieldEquipment.ReturnBasis basis,
+            java.util.concurrent.Future<Optional<FieldEquipmentChanged>> future) { }
+    private static final Map<FrontierV3ServerRuntime<?, ?>, Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ReturnSelection>> RETURNS = new IdentityHashMap<>();
+    static void forget(FrontierV3ServerRuntime<?, ?> runtime) {
+        var pending = RETURNS.remove(runtime);
+        if (pending != null) pending.values().forEach(value -> value.future().cancel(false));
+    }
+    /** Immutable endpoint search uses the bounded auxiliary worker, never the native effect lane. */
+    private static void selectReturn(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
+            FrontierWorldState state, ResourceSiteHarvestJob job) {
+        var pending = RETURNS.computeIfAbsent(runtime, ignored -> new LinkedHashMap<>());
+        pending.entrySet().removeIf(entry -> {
+            if (entry.getValue().basis().current(state)) return false;
+            entry.getValue().future().cancel(false); return true;
+        });
+        var selection = pending.get(job.id());
+        if (selection == null) {
+            if (pending.size() >= 32) return;
+            runtime.prepareReadOnly(() -> {
+                try { return FieldEquipment.selectReturn(state, job); }
+                catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                    return Optional.<FieldEquipmentChanged>empty();
+                }
+            }).ifPresent(future -> pending.put(job.id(), new ReturnSelection(FieldEquipment.ReturnBasis.capture(state, job), future)));
+            return;
+        }
+        if (!selection.future().isDone()) return;
+        pending.remove(job.id());
+        try {
+            selection.future().get().filter(event -> WorkEquipmentStorage.available(state,
+                    FieldEquipment.held(state, job), event.returnTarget().orElseThrow())).ifPresent(event ->
+                        FrontierV3CommandSubmission.submit(runtime, "field-equipment-return-storage", job.id().value(), event));
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt(); throw new IllegalStateException("field endpoint preparation interrupted", error);
+        } catch (java.util.concurrent.ExecutionException error) {
+            throw new IllegalStateException("field endpoint preparation failed", error.getCause());
+        }
+    }
     /** Saved body evidence drains an unused preparation before its body/container fences.
      * Also accepts that exact retired incarnation to recover an already-stranded preparation;
      * a new body epoch, loaded/returning entity or attempted effect can never use this path. */
@@ -69,9 +107,7 @@ final class FrontierV3FieldEquipmentExecutor {
             return true;
         }
         if (FieldEquipment.needsReturnStorage(state, job)) {
-            try { FieldEquipment.selectReturn(state, job).ifPresent(event ->
-                    FrontierV3CommandSubmission.submit(runtime, "field-equipment-return-storage", job.id().value(), event)); }
-            catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable pending) { }
+            selectReturn(runtime, state, job);
             return true;
         }
         if (!FieldEquipment.transferring(job)) return false;

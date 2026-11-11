@@ -95,6 +95,28 @@ public final class FieldEquipment {
                 .map(target -> new FieldEquipmentChanged(job.siteId(), job.id(), job.equipment().stage(),
                         FieldEquipmentChanged.Action.SELECT_RETURN, Optional.empty(), Optional.of(target)));
     }
+    /** Detached endpoint selection is advice about one exact worker/tool/job basis. */
+    public record ReturnBasis(ResourceSiteHarvestJob job,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId actuation,
+            BodyPosition origin, ExactItemStack item) {
+        public static ReturnBasis capture(FrontierWorldState state, ResourceSiteHarvestJob job) {
+            var execution = state.actorExecutions().current(
+                    io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FIELD_HARVEST).get(job.workerId());
+            return new ReturnBasis(job, new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId(
+                    ActorBodyAuthority.current(state, job.workerId()), execution),
+                    state.actorLocations().get(job.workerId()).body(), held(state, job));
+        }
+        public boolean current(FrontierWorldState state) {
+            var location = state.actorLocations().get(job.workerId());
+            return state.resourceSites().harvestJob(job.id()).filter(job::equals).isPresent()
+                    && location != null && location.condition().status() == ActorLifeStatus.ALIVE && location.body().equals(origin)
+                    && item.equals(state.inventory().items().get(item.id()))
+                    && actuation.execution().equals(state.actorExecutions().current(actuation.execution().activityKind()).get(job.workerId()))
+                    && state.fencedRecovery().current().containsKey(
+                            io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.recoveryBindingId(job.workerId()))
+                    && ActorBodyAuthority.current(state, job.workerId()).equals(actuation.body());
+        }
+    }
     public static ShipmentEndpoint endpoint(FrontierWorldState state, ResourceSiteHarvestJob job) {
         return job.equipment().stage() == WorkToolAssignment.Stage.ACQUIRING ? job.equipment().source()
                 : job.equipment().returnTarget().orElseThrow(() -> new IllegalArgumentException("equipment return has no selected destination"));
