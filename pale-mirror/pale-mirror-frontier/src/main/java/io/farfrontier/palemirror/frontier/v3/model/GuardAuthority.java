@@ -72,10 +72,15 @@ public final class GuardAuthority {
         return pendingEffect(state,duty) || state.combat().maneuverOpen(duty.id());
     }
     public static boolean pendingEffect(FrontierWorldState state,GuardDuty duty){return state.combat().pending().containsKey(duty.id()) || state.combat().ranged().unsettled(duty.id()) || equipmentPending(state,duty);}
+    private static final ImmutableGroupView<PhysicalIntentId,PhysicalIntent,SubjectId> EQUIPMENT = new ImmutableGroupView<>();
     public static boolean equipmentPending(FrontierWorldState state,GuardDuty duty) {
-        return state.physicalIntents().values().stream().anyMatch(intent -> intent.lifecycleOwner() == PhysicalIntentLifecycleOwner.GUARD_DUTY
-                && intent.roles().require(PhysicalIntentSubjectRole.GUARD_DUTY).equals(duty.id())
-                && intent.status() != PhysicalIntentStatus.CONFIRMED);
+        // The lifecycle producer declares the exact guard relationship. Row
+        // updates (including confirmation) invalidate only that local group;
+        // this boolean query needs no global ordering or repeated world scan.
+        return EQUIPMENT.unorderedRows(state.bootstrap(),state.physicalIntents(),intent->
+                intent.lifecycleOwner()==PhysicalIntentLifecycleOwner.GUARD_DUTY
+                    ?Set.of(intent.roles().require(PhysicalIntentSubjectRole.GUARD_DUTY)):Set.of(),duty.id()).stream()
+                .anyMatch(intent->intent.status()!=PhysicalIntentStatus.CONFIRMED);
     }
     public static ActorContainerItemOrder order(FrontierWorldState state, GuardDuty duty) {
         return WorkEquipmentOrders.create(state, duty.id(), duty.execution().actorId(),
