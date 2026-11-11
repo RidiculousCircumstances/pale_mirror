@@ -143,6 +143,36 @@ class HiveMobilizationProcessTest {
         assertEquals(allLost, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(allLost)));
     }
 
+    @Test void ownerPreparedReturnIgnoresForeignMotionButRejectsItsChangedEdgeAndConsumedCursor() {
+        var state = returningState();
+        var parent = state.hiveColony().mobilizations().values().stream().findFirst().orElseThrow();
+        var action = HiveMobilizationProcess.returnProgress(parent.id(), 10_001L);
+        var planner = FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
+        assertTrue(planner.admissionInPreparation(action));
+        var advice = planner.advice(state, action, new SimInstant(10_001L)).orElseThrow();
+        assertEquals(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.HIVE, parent.hiveId()), advice.executionOwner());
+        var prepared = advice.prepare();
+        var resident = state.bootstrap().settlements().getFirst().residents().getFirst().id();
+        var foreign = state.withActorBody(resident, state.actorLocations().get(resident).body().offset(1, 0, 0));
+        var events = prepared.revalidate(foreign, new SimInstant(10_002L)).orElseThrow().prepare().get();
+        var edge = assertInstanceOf(HiveMobilizationReturnAdvanced.class, events.getFirst().payload());
+        var member = parent.returnAssembly().orElseThrow().members().get(edge.bioformId());
+        var obstructed = foreign.recordPhysicalDelta(new PhysicalDelta(member.nextSurface().support(), PhysicalDeltaKind.UNKNOWN_SCAR,
+                Optional.empty(), Optional.empty(), "fixture:return-support-withdrawn"));
+        assertTrue(prepared.revalidate(obstructed, new SimInstant(10_002L)).isEmpty());
+        var physical = ActorBodyAuthority.demand(foreign, edge.bioformId());
+        assertTrue(prepared.revalidate(physical, new SimInstant(10_002L)).isEmpty());
+        var codec = new FrontierWorldStateCodec();
+        var restored = codec.decode(codec.encode(foreign));
+        var ready = prepared.revalidate(restored, new SimInstant(10_003L)).orElseThrow().prepare().get();
+        var progressed = new ModelEventDriver().apply(restored, ready, 10_003L);
+        assertEquals(member.nextSurface(), progressed.actorLocations().get(edge.bioformId()).supportingSurface());
+        assertEquals(foreign.actorLocations().get(resident), progressed.actorLocations().get(resident));
+        assertTrue(prepared.revalidate(progressed, new SimInstant(10_004L)).isEmpty());
+        assertEquals(progressed, codec.decode(codec.encode(progressed)));
+    }
+
     @Test void finalReturnCasualtyClosesTheParentAndRetiresAlreadyArrivedSurvivorsAtomically() {
         var state = returningState();
         var parent = state.hiveColony().mobilizations().values().stream().findFirst().orElseThrow();

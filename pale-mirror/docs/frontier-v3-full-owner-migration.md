@@ -28,7 +28,7 @@ revision does not discharge this task.
 
 ## Coverage at the active working tree
 
-There are 67 registered scheduled kinds. Twelve now have complete conditional
+There are 67 registered scheduled kinds. Thirteen now have complete conditional
 producer paths in this working tree; the remainder include partial advice and
 legacy exact paths. `Conditional deadline` means the
 producer now declares local immutable inputs and preserves its original domain
@@ -62,7 +62,7 @@ table, payload shape or collection membership.
 | `frontier.hive.growth.task.complete` | Conditional deadline |
 | `frontier.hive.nutrient.transfer.progress` | Conditional deadline; retired transit cancels |
 | `frontier.hive.mobilization.assembly_progress` | Open |
-| `frontier.hive.mobilization.return_progress` | Open |
+| `frontier.hive.mobilization.return_progress` | Conditional retained deadline; exact member custody, execution and next-edge checks |
 | `frontier.population.birth.review` | Open |
 | `frontier.population.birth.complete` | Conditional permit; current housing wait |
 | `frontier.population.migration.review` | Open |
