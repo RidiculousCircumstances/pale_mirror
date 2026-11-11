@@ -285,7 +285,7 @@ class ResidentActivityProcessTest {
                         admitted.actorLocations().get(departing).body(), admitted.actorLocations().get(departing).condition().health(),
                         restored.actorLocations().get(departing).body(), restored.actorLocations().get(departing).condition().health(),
                         java.util.Optional.ofNullable(admitted.actorExecutions().actors().get(departing))
-                                .flatMap(io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecution::current)));
+                                .flatMap(io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecution::current), java.util.Optional.empty(), java.util.Optional.empty()));
         queue.wake(FrontierWorldRuntimeDefinition.wakeKeys(blocked, restored, event));
         assertEquals(List.of(action), queue.selectDue(new SimInstant(25_000L),
                 new io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget(1, 1),

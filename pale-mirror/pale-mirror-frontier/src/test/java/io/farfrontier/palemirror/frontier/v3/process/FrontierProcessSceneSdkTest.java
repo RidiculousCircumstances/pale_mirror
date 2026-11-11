@@ -342,7 +342,7 @@ class FrontierProcessSceneSdkTest {
                     io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.INDEXED_LIVING,
                     new BodyPosition(actor.body().x() + 1, actor.body().y(), actor.body().z()),
                     actor.condition().health(), actor.body(), actor.condition().health(),
-                    state.actorExecutions().actors().get(job.workerId()).current()));
+                    state.actorExecutions().actors().get(job.workerId()).current(), java.util.Optional.empty(), java.util.Optional.empty()));
             return rejected(context, "stale harvest checkpoint");
         }
         @Override public FrontierProcessSceneSdk.RejectedAttempt<HarvestContext> rejectSecondCursor(HarvestContext context) {
@@ -414,7 +414,7 @@ class FrontierProcessSceneSdkTest {
             engine = submit(engine, new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected(body,
                     io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.INDEXED_LIVING,
                     actor.body(), actor.condition().health(), BodyPosition.aboveSupportCell(journey.nextColdPosition()),
-                    actor.condition().health(), Optional.of(journey.executionId())));
+                    actor.condition().health(), Optional.of(journey.executionId()), java.util.Optional.empty(), java.util.Optional.empty()));
             return context.with(submit(engine, new ResidentTransitAdvanced(context.resident(), journey.nextRouteIndex(), journey.routeRevision(),
                     state.ambientLeases().get(context.resident()).revision(), journey.executionId(), body)));
         }
@@ -551,7 +551,7 @@ class FrontierProcessSceneSdkTest {
         var location = state.actorLocations().get(actor);
         return submit(context, new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyPresent(
                 ActorBodyAuthority.current(state, actor), location.body(), location.condition().health(),
-                location.body(), location.condition().health()));
+                location.body(), location.condition().health(), java.util.Optional.empty(), java.util.Optional.empty()));
     }
     private static EngineContext bodyInspected(EngineContext context, SubjectId actorId, BodyPosition observed) {
         var current = state(context);
@@ -560,7 +560,7 @@ class FrontierProcessSceneSdkTest {
                 ActorBodyAuthority.current(current, actorId),
                 io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.INDEXED_LIVING,
                 actor.body(), actor.condition().health(), observed, actor.condition().health(),
-                current.actorExecutions().actors().get(actorId).current()));
+                current.actorExecutions().actors().get(actorId).current(), java.util.Optional.empty(), java.util.Optional.empty()));
     }
     private static EngineContext bodyUnloaded(EngineContext context, SubjectId actor) {
         var state = state(context);
@@ -568,7 +568,7 @@ class FrontierProcessSceneSdkTest {
         var execution = state.actorExecutions().actors().get(actor);
         return submit(context, new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyUnloaded(
                 ActorBodyAuthority.current(state, actor), location.body(), location.condition().health(),
-                location.body(), location.condition().health(), execution == null ? Optional.empty() : execution.current()));
+                location.body(), location.condition().health(), execution == null ? Optional.empty() : execution.current(), java.util.Optional.empty(), java.util.Optional.empty()));
     }
     private static EngineContext submit(EngineContext context, FrontierPayload payload) {
         FrontierCanonicalState<FrontierWorldState> canonical = context.engine().canonicalState(); CommandId id = new CommandId("command:f0v-sdk-" + context.nextCommand());

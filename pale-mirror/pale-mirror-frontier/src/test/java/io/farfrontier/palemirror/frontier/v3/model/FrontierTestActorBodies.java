@@ -16,7 +16,7 @@ final class FrontierTestActorBodies {
             var body = ActorBodyAuthority.current(state, member.actorId());
             if (ActorBodyAuthority.require(state, body).phase() == FencedRecoveryPhase.RUNNING) continue;
             state = ActorBodyAuthority.present(state, new ActorBodyPresent(body, actor.body(), actor.condition().health(),
-                    actor.body(), actor.condition().health()));
+                    actor.body(), actor.condition().health(), java.util.Optional.empty(), java.util.Optional.empty()));
         }
         return state;
     }
@@ -27,7 +27,7 @@ final class FrontierTestActorBodies {
             if (actor.condition().status() != ActorLifeStatus.ALIVE) continue;
             var body = ActorBodyAuthority.current(state, member.actorId());
             if (ActorBodyAuthority.require(state, body).phase() == FencedRecoveryPhase.RUNNING) continue;
-            var observation = new ActorBodyPresent(body, actor.body(), actor.condition().health(), actor.body(), actor.condition().health());
+            var observation = new ActorBodyPresent(body, actor.body(), actor.condition().health(), actor.body(), actor.condition().health(), java.util.Optional.empty(), java.util.Optional.empty());
             var checkpoint = engine.checkpoint();
             var command = new CommandId("command:modeled-body-presence-" + checkpoint.revision().value());
             assertInstanceOf(CommandResult.Accepted.class, engine.submit(new FrontierCommand(1, command, world,

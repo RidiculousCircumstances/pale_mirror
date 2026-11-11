@@ -829,7 +829,7 @@ class FrontierV3ServerRuntimeTest {
         var preparedState = worldState(runtime); var location = preparedState.actorLocations().get(job.workerId());
         submitWorld(runtime, "production-restart-modeled-presence", new ActorBodyPresent(
                 ActorBodyAuthority.current(preparedState, job.workerId()), location.body(), location.condition().health(),
-                location.body(), location.condition().health()));
+                location.body(), location.condition().health(), java.util.Optional.empty(), java.util.Optional.empty()));
         submitWorld(runtime, "production-restart-hot", new SceneLeaseTransition(leaseId, SceneLeaseStatus.HOT));
         int inputCursor = job.workTraversal().linearCorridorSurfaces().size() - 2;
         while (job.traversalCursor() < inputCursor) {

@@ -170,7 +170,7 @@ class HeldHarvestSchedulingCompositionTest {
         var actor = current.actorLocations().get(hot.job().workerId());
         var absent = new ActorBodyUnloaded(ActorBodyAuthority.current(current, hot.job().workerId()),
                 actor.body(), actor.condition().health(), actor.body(), actor.condition().health(),
-                current.actorExecutions().actors().get(hot.job().workerId()).current());
+                current.actorExecutions().actors().get(hot.job().workerId()).current(), java.util.Optional.empty(), java.util.Optional.empty());
         var absentCheckpoint = recovered.checkpoint();
         var absentId = new io.farfrontier.palemirror.frontier.v3.api.CommandId("command:held-harvest-body-unloaded");
         var absentResult = recovered.submit(new io.farfrontier.palemirror.frontier.v3.api.FrontierCommand(2,

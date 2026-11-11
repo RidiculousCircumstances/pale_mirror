@@ -55,7 +55,7 @@ class BioformLifecycleTest {
         var location = released.actorLocations().get(dormant.id());
         released = ActorBodyAuthority.present(released,
                 new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyPresent(body,
-                        location.body(), location.condition().health(), location.body(), location.condition().health()));
+                        location.body(), location.condition().health(), location.body(), location.condition().health(), java.util.Optional.empty(), java.util.Optional.empty()));
         released = AmbientLeaseStateProcess.transition(released, dormant.id(), AmbientLeaseStatus.HOT);
         assertEquals(BioformLifecyclePhase.ACTIVE, released.hiveColony().bioformLifecycles().get(dormant.id()).phase());
     }

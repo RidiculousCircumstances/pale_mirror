@@ -46,7 +46,7 @@ public final class ModeledActorBodyFacts {
         if (ActorBodyAuthority.require(state, id).phase() == FencedRecoveryPhase.RUNNING) return state;
         var location = state.actorLocations().get(actor);
         return ActorBodyAuthority.present(state, new ActorBodyPresent(id, location.body(), location.condition().health(),
-                location.body(), location.condition().health()));
+                location.body(), location.condition().health(), java.util.Optional.empty(), java.util.Optional.empty()));
     }
     public static ActorBodyDied death(FrontierWorldState state, SubjectId actor, BodyPosition observed, String cause) {
         var location = state.actorLocations().get(actor);
@@ -60,7 +60,7 @@ public final class ModeledActorBodyFacts {
         var execution = state.actorExecutions().actors().get(actor);
         return ActorBodyAuthority.inspected(state, new ActorBodyInspected(ActorBodyAuthority.current(state, actor),
                 ActorBodyInspected.Source.INDEXED_LIVING, location.body(), location.condition().health(),
-                observed, location.condition().health(), execution == null ? Optional.empty() : execution.current()));
+                observed, location.condition().health(), execution == null ? Optional.empty() : execution.current(), java.util.Optional.empty(), java.util.Optional.empty()));
     }
     /** Independent positive saved-body absence in a model fixture, not scope closure or native disk evidence. */
     public static FrontierWorldState unloaded(FrontierWorldState state, SubjectId actor) {
@@ -68,7 +68,7 @@ public final class ModeledActorBodyFacts {
         var execution = state.actorExecutions().actors().get(actor);
         return ActorBodyAuthority.unloaded(state, new ActorBodyUnloaded(ActorBodyAuthority.current(state, actor),
                 location.body(), location.condition().health(), location.body(), location.condition().health(),
-                execution == null ? Optional.empty() : execution.current()));
+                execution == null ? Optional.empty() : execution.current(), java.util.Optional.empty(), java.util.Optional.empty()));
     }
     public static FrontierWorldState died(FrontierWorldState state, SubjectId actor, BodyPosition observed, String cause, long tick) {
         return ActorBodyAuthority.died(state, death(state, actor, observed, cause), FrontierActorDeathConsequences.INSTANCE, tick);
@@ -82,7 +82,7 @@ public final class ModeledActorBodyFacts {
         var id = ActorBodyAuthority.current(state, actor);
         if (ActorBodyAuthority.require(state, id).phase() == FencedRecoveryPhase.RUNNING) return;
         var location = state.actorLocations().get(actor);
-        submit(engine, new ActorBodyPresent(id, location.body(), location.condition().health(), location.body(), location.condition().health()));
+        submit(engine, new ActorBodyPresent(id, location.body(), location.condition().health(), location.body(), location.condition().health(), java.util.Optional.empty(), java.util.Optional.empty()));
     }
     public static void inspected(FrontierEngine<FrontierWorldProjection> engine, SubjectId actor, BodyPosition observed) {
         var current = state(engine);
@@ -90,7 +90,7 @@ public final class ModeledActorBodyFacts {
         var execution = current.actorExecutions().actors().get(actor);
         submit(engine, new ActorBodyInspected(ActorBodyAuthority.current(current, actor), ActorBodyInspected.Source.INDEXED_LIVING,
                 location.body(), location.condition().health(), observed, location.condition().health(),
-                execution == null ? Optional.empty() : execution.current()));
+                execution == null ? Optional.empty() : execution.current(), java.util.Optional.empty(), java.util.Optional.empty()));
     }
     private static FrontierWorldState state(FrontierEngine<FrontierWorldProjection> engine) {
         return new FrontierWorldStateCodec().decode(engine.checkpoint().canonicalState());

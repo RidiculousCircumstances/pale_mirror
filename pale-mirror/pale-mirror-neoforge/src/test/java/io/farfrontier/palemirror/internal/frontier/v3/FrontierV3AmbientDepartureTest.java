@@ -93,7 +93,7 @@ class FrontierV3AmbientDepartureTest {
         var location = state.actorLocations().get(ACTOR);
         state = ActorBodyAuthority.present(state, new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyPresent(
                 ActorBodyAuthority.current(state, ACTOR), location.body(), location.condition().health(),
-                location.body(), location.condition().health()));
+                location.body(), location.condition().health(), java.util.Optional.empty(), java.util.Optional.empty()));
         return state;
     }
 
@@ -132,7 +132,7 @@ class FrontierV3AmbientDepartureTest {
                 ActorBodyAuthority.current(state, ACTOR),
                 io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.SAVED_DEPARTURE,
                 location.body(), location.condition().health(), departure.observed().body(), departure.observed().health(),
-                execution == null ? java.util.Optional.empty() : execution.current()));
+                execution == null ? java.util.Optional.empty() : execution.current(), java.util.Optional.empty(), java.util.Optional.empty()));
     }
 
     @Test void finalDamageSurvivesEncodingAndRequiresUnchangedCanonicalBaseline() {

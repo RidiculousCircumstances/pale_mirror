@@ -12,12 +12,16 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
 import java.util.HashSet;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
 /** One read-only known-geometry policy for pedestrian routes and typed area overlays. */
 public final class KnownPedestrianRouteKnowledge {
+    private final Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> departurePose;
+    private final Map<Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose>,KnownPedestrianRouteKnowledge> poseViews=new LinkedHashMap<>();
     /** Computing-thread scratch only: an advisory snapshot must never replace the owner's
      * geometry basis or evict its route views. Every returned view remains immutable and
      * region proofs compare actual facts across threads, not this cache's identity. */
@@ -147,6 +151,7 @@ public final class KnownPedestrianRouteKnowledge {
             java.util.Map<TerrainColumn, List<SurfaceAnchor>> overlay, Set<BlockPosition> raisedDepartureSupports,
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision capturedGround) {
         this.bootstrap = bootstrap;
+        this.departurePose=Optional.empty();
         this.hard = RegionalBlockSet.copyOf(hard);
         this.raisedDepartureSupports = Set.copyOf(raisedDepartureSupports);
         this.surveyed = access.surface(); this.accessRestrictions = access.restrictions();
@@ -160,6 +165,7 @@ public final class KnownPedestrianRouteKnowledge {
 
     private KnownPedestrianRouteKnowledge(KnownPedestrianRouteKnowledge source,
             UnitNavigationProfile profile) {
+        this.departurePose=source.departurePose;
         this.bootstrap = source.bootstrap; this.hard = source.hard; this.raisedDepartureSupports = source.raisedDepartureSupports;
         this.surveyed = source.surveyed; this.accessRestrictions = source.accessRestrictions; this.scopeKey = source.scopeKey; this.overlay = source.overlay;
         this.capturedGround = source.capturedGround;
@@ -168,6 +174,7 @@ public final class KnownPedestrianRouteKnowledge {
         this.geometry = restrict(profiled(terrainGeometry));
     }
     private KnownPedestrianRouteKnowledge(KnownPedestrianRouteKnowledge source,Set<ServiceAccessBoundary> boundaries) {
+        this.departurePose=source.departurePose;
         this.bootstrap=source.bootstrap;this.hard=source.hard;this.raisedDepartureSupports=source.raisedDepartureSupports;
         this.surveyed=source.surveyed;this.accessRestrictions=source.accessRestrictions;this.scopeKey=source.scopeKey;this.overlay=source.overlay;
         this.capturedGround=source.capturedGround;this.terrainGeometry=source.terrainGeometry;this.profile=source.profile;
@@ -186,7 +193,23 @@ public final class KnownPedestrianRouteKnowledge {
     /** Bind the exact producer declaration, never infer an envelope from activity or kind. */
     public KnownPedestrianRouteKnowledge forActor(FrontierWorldState state, SubjectId actorId) {
         var actor = Objects.requireNonNull(state.actorLocations().get(actorId), "navigation actor declaration");
-        return forProfile(actor.navigationProfile());
+        actor.departurePose().ifPresent(pose->{if(!pose.body().actorId().equals(actorId))throw new IllegalArgumentException("foreign actor departure pose");});
+        return forProfile(actor.navigationProfile()).withDeparturePose(actor.departurePose());
+    }
+    private synchronized KnownPedestrianRouteKnowledge withDeparturePose(
+            Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> pose) {
+        if(departurePose.equals(pose))return this;
+        var retained=poseViews.get(pose);if(retained!=null)return retained;
+        var result=new KnownPedestrianRouteKnowledge(this,pose);
+        if(poseViews.size()>=32)poseViews.remove(poseViews.keySet().iterator().next());
+        poseViews.put(pose,result);return result;
+    }
+    private KnownPedestrianRouteKnowledge(KnownPedestrianRouteKnowledge source,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> pose) {
+        bootstrap=source.bootstrap;hard=source.hard;raisedDepartureSupports=source.raisedDepartureSupports;
+        surveyed=source.surveyed;accessRestrictions=source.accessRestrictions;scopeKey=source.scopeKey;overlay=source.overlay;
+        capturedGround=source.capturedGround;terrainGeometry=source.terrainGeometry;profile=source.profile;
+        outwardBoundaries=source.outwardBoundaries;departurePose=pose;geometry=restrict(profiled(terrainGeometry));
     }
     public synchronized KnownPedestrianRouteKnowledge forProfile(UnitNavigationProfile requested) {
         Objects.requireNonNull(requested);
@@ -204,7 +227,10 @@ public final class KnownPedestrianRouteKnowledge {
     }
     private io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry profiled(
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry terrain) {
-        return profile == null ? terrain : new io.farfrontier.palemirror.frontier.v3.model.navigation.ProfiledPedestrianGeometry(terrain, profile, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObstacleView.indexed(hard));
+        if(profile==null)return terrain;
+        var bound=new io.farfrontier.palemirror.frontier.v3.model.navigation.ProfiledPedestrianGeometry(terrain, profile, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObstacleView.indexed(hard));
+        return departurePose.<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry>map(pose->
+                new io.farfrontier.palemirror.frontier.v3.model.navigation.ObservedDepartureGeometry(bound,profile,pose)).orElse(bound);
     }
 
     public static List<SurfaceAnchor> path(FrontierWorldState state, SubjectId settlementId,

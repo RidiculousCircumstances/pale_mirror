@@ -14,8 +14,13 @@ final class ActorIdentityDeclarations {
     private static final ImmutableRegistryView<SubjectId, ActorLocation, ActorKind> KINDS =
             new ImmutableRegistryView<>(SimulationCapacity.MAX_ACTORS, 4);
     static Map<SubjectId, ActorKind> declaredKinds(FrontierBootstrap bootstrap, Map<SubjectId, ActorLocation> actors) {
-        if (ImmutableInvariantCheck.fullAudit()) return KINDS.project(bootstrap, actors, (before, after) -> false, (id, actor) -> actor.kind());
-        return KINDS.project(bootstrap, actors, (id, actor) -> actor.kind());
+        if (ImmutableInvariantCheck.fullAudit()) return KINDS.project(bootstrap, actors, (before, after) -> false, (id, actor) -> checkedKind(id,actor));
+        return KINDS.project(bootstrap, actors, (id, actor) -> checkedKind(id,actor));
+    }
+    private static ActorKind checkedKind(SubjectId actor,ActorLocation location) {
+        if(location.departurePose().filter(pose->!pose.body().actorId().equals(actor)).isPresent())
+            throw new IllegalArgumentException("departure pose has a foreign actor declaration");
+        return location.kind();
     }
     private static final ImmutableGroupView<SubjectId, ActorKind, ActorKind> KIND_MEMBERS = new ImmutableGroupView<>();
     /** Read-only candidates from the actor's explicit kind; no type or owner is inferred. */

@@ -88,7 +88,7 @@ class UnitInventoryDispositionTest {
         state = state.withInventory(state.inventory().withFungibleResources(resources));
         var location = state.actorLocations().get(actor);
         var receipt = new ActorBodyUnloaded(fixture.body(), location.body(), location.condition().health(),
-                location.body(), location.condition().health(), state.actorExecutions().actors().get(actor).current());
+                location.body(), location.condition().health(), state.actorExecutions().actors().get(actor).current(), java.util.Optional.empty(), java.util.Optional.empty());
         var cold = ActorBodyAuthority.unloaded(state, receipt);
         assertFalse(ActorBodyAuthority.retainsPhysicalCustody(cold, actor));
         assertEquals(resources.accounts(), cold.inventory().fungibleResources().accounts());

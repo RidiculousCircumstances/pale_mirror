@@ -30,7 +30,8 @@ final class GuardProgressAdvice {
             Optional<BodyPosition> checkpoint, Optional<MeleeStrike> strike, Optional<SecurityState.Response> response,
             Optional<Role> role, Optional<CombatTarget> preparingTarget, boolean contact, boolean investigating,
             boolean retainedTarget, boolean redirect, boolean holding, boolean deferred, boolean blocked,
-            Optional<MeleePosition> position, Clock clock, List<ProtectedTarget> obligations, List<GuardDuty> peers) {
+            Optional<MeleePosition> position, Clock clock, List<ProtectedTarget> obligations, List<GuardDuty> peers,
+            Optional<ActorDeparturePose> departurePose) {
         static Control capture(FrontierWorldState state, GuardDuty duty, long tick) {
             var actor=duty.execution().actorId(); var location=state.actorLocations().get(actor);
             var movement=Optional.ofNullable(state.actorMovements().get(actor));
@@ -56,7 +57,7 @@ final class GuardProgressAdvice {
                             patrol && mission.flatMap(GuardMission::search).filter(search->search.pauseUntil()>0 && tick>=search.pauseUntil()).isPresent(),
                             patrol && mission.flatMap(GuardMission::search).filter(search->sighting(state,duty).filter(contact->contact.revision()==search.sightingRevision()).isPresent()).isPresent(),
                             strike.filter(value->tick<value.impactAt(state.bootstrap().ruleset().melee())).isPresent()),
-                    patrol?ProtectionObligations.read(state,duty.home()):List.of(),patrol?GuardEquipment.in(state,duty.home()):List.of());
+                    patrol?ProtectionObligations.read(state,duty.home()):List.of(),patrol?GuardEquipment.in(state,duty.home()):List.of(),location.departurePose());
         }
     }
     private record Geometry(Optional<PedestrianGeometryRevision> revision, ServiceBoundaryComposition.RestrictionInputs restrictions) {

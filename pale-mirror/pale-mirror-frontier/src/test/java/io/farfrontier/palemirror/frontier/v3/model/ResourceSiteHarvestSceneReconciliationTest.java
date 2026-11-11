@@ -416,7 +416,7 @@ class ResourceSiteHarvestSceneReconciliationTest {
                         io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.INDEXED_LIVING, original,
                         state.actorLocations().get(job.workerId()).condition().health(), displaced,
                         state.actorLocations().get(job.workerId()).condition().health(),
-                        state.actorExecutions().actors().get(job.workerId()).current()));
+                        state.actorExecutions().actors().get(job.workerId()).current(), java.util.Optional.empty(), java.util.Optional.empty()));
         var restored = ResourceSiteHarvestSceneReconciliation.reduce(inspected, hot.site(), receipt);
         assertEquals(SceneLeaseStatus.HOT, restored.sceneLeases().get(lease.id()).status());
         assertEquals(displaced, restored.actorLocations().get(job.workerId()).body());

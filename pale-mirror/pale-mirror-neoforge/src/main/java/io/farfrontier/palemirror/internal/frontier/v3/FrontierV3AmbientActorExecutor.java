@@ -389,7 +389,8 @@ final class FrontierV3AmbientActorExecutor {
             var support = new BlockPos(exact.x(), exact.y(), exact.z());
             // Alternative geometry grants no extra authority when the retained pose is free.
             // The body controller still independently proves support, volume and custody.
-            boolean exactFree = support.above().equals(standingPositionProvider.resolve(level, support,
+            boolean exactFree = state.actorLocations().get(actorId).departurePose().isPresent()
+                    || support.above().equals(standingPositionProvider.resolve(level, support,
                     state.actorLocations().get(actorId).navigationProfile()))
                     && FrontierV3BodyPlacement.available(level, FrontierV3ActorCarrierFactory.physicalType(declaration.kind()), exact);
             boolean alternatives=!exactFree && lease != null && lease.status()==AmbientLeaseStatus.PREPARED && canonicalBody.equals(lease.handoffBody());
@@ -606,6 +607,18 @@ final class FrontierV3AmbientActorExecutor {
         var decision = bodyTicket != null && bodyTicket.binding().equals(binding) && bodyTicket.current(ledger)
                 ? bodyTicket.admission() : FrontierV3ActorBodyController.admission(state, binding,
                     ledger, false);
+        if (location.departurePose().isPresent()) {
+            var point = location.departurePose().orElseThrow().contact();
+            if (!FrontierV3StandingPosition.supportsContact(level, point, location.navigationProfile()))
+                return FrontierV3AmbientAdmissionDiagnostic.blocked(expectedId, contact.support());
+            var volume = FrontierV3ActorCarrierFactory.physicalType(location.kind()).getDimensions()
+                    .makeBoundingBox(new net.minecraft.world.phys.Vec3(point.x(), point.feetY(), point.z()));
+            if (!level.noCollision((Entity)null, volume) || !level.getEntities((Entity)null, volume.inflate(.001D),
+                    entity -> entity instanceof net.minecraft.world.entity.LivingEntity living && living.isAlive() && !living.isSpectator()).isEmpty())
+                return FrontierV3AmbientAdmissionDiagnostic.occupied(expectedId, contact.support());
+            return FrontierV3AmbientAdmissionDiagnostic.ready(expectedId,
+                    new BlockPosition(location.body().x(), location.body().y(), location.body().z()));
+        }
         if (decision == FrontierV3ActorBodyController.Admission.RECONSTRUCTION)
             contact = FrontierV3ActorBodyController.reconstructionContact(state, location.body(), location.navigationProfile(),
                     surface -> FrontierV3StandingPosition.hasExactStandingColumn(level, surface.support(),location.navigationProfile())

@@ -108,7 +108,7 @@ final class FrontierV3BodyOperationIntegration {
         var actor = link.actor(); var location = state.actorLocations().get(actor);
         var consequence = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyPresent(
                 ActorBodyAuthority.current(state, actor), location.body(), location.condition().health(),
-                departure.observed().body(), departure.observed().health());
+                departure.observed().body(), departure.observed().health(), location.departurePose(),departure.departurePose());
         confirmConsequence(level, runtime, carriers, link, consequence);
         FrontierV3ActorProbeSchedule.wake(runtime, runtime.decodedState().orElseThrow(), actor, level.getGameTime());
     }

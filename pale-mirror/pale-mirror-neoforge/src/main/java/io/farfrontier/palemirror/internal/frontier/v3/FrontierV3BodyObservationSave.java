@@ -34,7 +34,8 @@ public final class FrontierV3BodyObservationSave {
         LOADED_POSES.remove(entity);
         if (!(entity instanceof Mob) || !(entity.level() instanceof ServerLevel)) return;
         read(saved, entity.getX(), entity.getY(), entity.getZ()).ifPresent(position ->
-                LOADED_POSES.put(entity, new LoadedPose(entity.getX(), entity.getY(), entity.getZ(), position)));
+                LOADED_POSES.put(entity, new LoadedPose(entity.getX(), entity.getY(), entity.getZ(), position,
+                        readDepartureContact(saved,entity.getX(),entity.getY(),entity.getZ()))));
     }
 
     static BodyPosition returnedPosition(Entity entity) {
@@ -46,7 +47,13 @@ public final class FrontierV3BodyObservationSave {
         return FrontierV3BodyObservation.capture(entity).position();
     }
 
-    record LoadedPose(double x, double y, double z, BodyPosition position) {
+    static Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> returnedDepartureContact(Entity entity) {
+        var saved=LOADED_POSES.get(entity);
+        if(saved!=null && saved.matches(entity.getX(),entity.getY(),entity.getZ()))return saved.departureContact();
+        return FrontierV3BodyObservation.capture(entity).departureContact();
+    }
+    record LoadedPose(double x, double y, double z, BodyPosition position,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> departureContact) {
         boolean matches(double currentX, double currentY, double currentZ) {
             return Double.compare(x, currentX) == 0 && Double.compare(y, currentY) == 0 && Double.compare(z, currentZ) == 0;
         }
@@ -54,26 +61,40 @@ public final class FrontierV3BodyObservationSave {
 
     static CompoundTag encode(FrontierV3BodyObservation.Observation observation, double x, double y, double z) {
         var tag = new CompoundTag();
-        tag.putInt("version", 1);
+        tag.putInt("version", 2);
         tag.putInt("kind", observation.support().isPresent() ? 1 : 2);
         tag.putInt("bodyX", observation.position().x());
         tag.putInt("bodyY", observation.position().y());
         tag.putInt("bodyZ", observation.position().z());
         tag.putDouble("poseX", x); tag.putDouble("poseY", y); tag.putDouble("poseZ", z);
+        tag.putBoolean("hasDepartureContact",observation.departureContact().isPresent());
+        observation.departureContact().ifPresent(point->{tag.putDouble("contactX",point.x());tag.putDouble("contactY",point.feetY());tag.putDouble("contactZ",point.z());});
         return tag;
     }
 
     static Optional<BodyPosition> read(CompoundTag saved, double x, double y, double z) {
         if (!saved.contains(KEY, Tag.TAG_COMPOUND)) return Optional.empty();
         var tag = saved.getCompound(KEY);
-        if (!tag.contains("version", Tag.TAG_INT) || tag.getInt("version") != 1
+        if (!tag.contains("version", Tag.TAG_INT) || tag.getInt("version") != 2
                 || !tag.contains("kind", Tag.TAG_INT) || (tag.getInt("kind") != 1 && tag.getInt("kind") != 2)
                 || !tag.contains("bodyX", Tag.TAG_INT) || !tag.contains("bodyY", Tag.TAG_INT)
                 || !tag.contains("bodyZ", Tag.TAG_INT) || !tag.contains("poseX", Tag.TAG_DOUBLE)
                 || !tag.contains("poseY", Tag.TAG_DOUBLE) || !tag.contains("poseZ", Tag.TAG_DOUBLE)
                 || Double.compare(tag.getDouble("poseX"), x) != 0
                 || Double.compare(tag.getDouble("poseY"), y) != 0
-                || Double.compare(tag.getDouble("poseZ"), z) != 0) return Optional.empty();
-        return Optional.of(new BodyPosition(tag.getInt("bodyX"), tag.getInt("bodyY"), tag.getInt("bodyZ")));
+                || Double.compare(tag.getDouble("poseZ"), z) != 0 || !tag.contains("hasDepartureContact",Tag.TAG_BYTE)) return Optional.empty();
+        var position=new BodyPosition(tag.getInt("bodyX"), tag.getInt("bodyY"), tag.getInt("bodyZ"));
+        if(tag.getBoolean("hasDepartureContact")) {
+            if(tag.getInt("kind")!=1 || !tag.contains("contactX",Tag.TAG_DOUBLE) || !tag.contains("contactY",Tag.TAG_DOUBLE)
+                    || !tag.contains("contactZ",Tag.TAG_DOUBLE) || Double.compare(tag.getDouble("contactX"),x)!=0
+                    || Double.compare(tag.getDouble("contactY"),y)!=0 || Double.compare(tag.getDouble("contactZ"),z)!=0)return Optional.empty();
+            try {new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(position.supportingSurface(),x,y,z);}
+            catch(IllegalArgumentException invalid){return Optional.empty();}
+        }
+        return Optional.of(position);
+    }
+    static Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> readDepartureContact(CompoundTag saved,double x,double y,double z) {
+        return read(saved,x,y,z).filter(ignored->saved.getCompound(KEY).getBoolean("hasDepartureContact"))
+                .map(position->new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(position.supportingSurface(),x,y,z));
     }
 }

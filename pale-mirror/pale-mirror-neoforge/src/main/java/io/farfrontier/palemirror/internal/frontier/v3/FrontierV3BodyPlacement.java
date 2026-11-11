@@ -25,6 +25,30 @@ final class FrontierV3BodyPlacement {
         Selection { rejections = List.copyOf(rejections); }
     }
     private FrontierV3BodyPlacement() { }
+    /** Reconstruct only the observed point. A blocked retained point never selects another side. */
+    static Selection assessRetained(ServerLevel level, Mob candidate,
+            io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact contact,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile,
+            FrontierV3NavigationScope scope, java.util.function.Function<SurfaceAnchor, Permission> permission) {
+        if (candidate.isRemoved() || candidate.level() != level || level.getEntity(candidate.getUUID()) != null)
+            throw new IllegalArgumentException("retained placement requires an unpublished live body prototype");
+        var surface = contact.support(); var support = new BlockPos(surface.x(), surface.y(), surface.z());
+        Reason failure = !scope.permits(surface.support()) ? Reason.OUTSIDE_SCOPE
+                : !FrontierV3LoadedWorld.ready(level, support) ? Reason.CHUNK_UNLOADED
+                : !level.areEntitiesLoaded(ChunkPos.asLong(support)) ? Reason.ENTITY_STORAGE_PENDING
+                : !FrontierV3StandingPosition.supportsContact(level, contact, profile) ? Reason.NO_EXACT_SUPPORT
+                : !permission.apply(surface).allowed() ? Reason.OWNER_REJECTED : null;
+        if (failure != null) return new Selection(Optional.empty(), List.of(new Rejection(surface, failure)));
+        var previous = candidate.position(); boolean onGround = candidate.onGround();
+        try {
+            candidate.setPos(contact.x(), contact.feetY(), contact.z());
+            return available(level, candidate, candidate.getBoundingBox())
+                    ? new Selection(Optional.of(surface), List.of())
+                    : new Selection(Optional.empty(), List.of(new Rejection(surface, Reason.SPACE_OCCUPIED)));
+        } finally {
+            candidate.setPos(previous.x, previous.y, previous.z); candidate.setOnGround(onGround);
+        }
+    }
     static Optional<SurfaceAnchor> select(ServerLevel level, Mob candidate, List<SurfaceAnchor> surfaces,
                                           FrontierV3NavigationScope scope,
                                           java.util.function.BiFunction<ServerLevel, BlockPos, BlockPos> standing) {

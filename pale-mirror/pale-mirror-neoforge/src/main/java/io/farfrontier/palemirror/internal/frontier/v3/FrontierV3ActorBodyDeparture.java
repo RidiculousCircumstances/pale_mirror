@@ -15,7 +15,13 @@ record FrontierV3ActorBodyDeparture(FrontierV3ActorCarrierComposition.Declaratio
         SceneMemberPosition observed, BodyPosition canonicalBody, FixedScalar canonicalHealth,
         Optional<ActorExecutionId> executionAtCapture,
         Optional<FrontierV3ActorBodyDeparture.HandStack> offhand,
-        Optional<FrontierV3ActorBodyDeparture.HandStack> mainhand, Optional<FrontierV3StoredAttachedStorage> attachedStorage) {
+        Optional<FrontierV3ActorBodyDeparture.HandStack> mainhand, Optional<FrontierV3StoredAttachedStorage> attachedStorage,
+        Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> departurePose) {
+    FrontierV3ActorBodyDeparture(FrontierV3ActorCarrierComposition.Declaration identity,long residenceGeneration,
+            SceneMemberPosition observed,BodyPosition canonicalBody,FixedScalar canonicalHealth,Optional<ActorExecutionId> execution,
+            Optional<HandStack> offhand,Optional<HandStack> mainhand,Optional<FrontierV3StoredAttachedStorage> storage) {
+        this(identity,residenceGeneration,observed,canonicalBody,canonicalHealth,execution,offhand,mainhand,storage,Optional.empty());
+    }
     FrontierV3ActorBodyDeparture(FrontierV3ActorCarrierComposition.Declaration identity, long residenceGeneration,
             SceneMemberPosition observed, BodyPosition canonicalBody, FixedScalar canonicalHealth, Optional<ActorExecutionId> execution,
             Optional<HandStack> offhand, Optional<HandStack> mainhand) {
@@ -45,6 +51,8 @@ record FrontierV3ActorBodyDeparture(FrontierV3ActorCarrierComposition.Declaratio
         Objects.requireNonNull(canonicalBody); Objects.requireNonNull(canonicalHealth);
         Objects.requireNonNull(executionAtCapture); Objects.requireNonNull(offhand); Objects.requireNonNull(mainhand);
         Objects.requireNonNull(attachedStorage);
+        Objects.requireNonNull(departurePose);
+        departurePose.ifPresent(pose->pose.requireActor(new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(identity.actorId(),identity.epoch()),observed.body(),true));
         if (identity.representation() != FrontierV3ActorCarrierComposition.Representation.INACTIVE_CARRIER
                 || residenceGeneration < 1L || !identity.actorId().equals(observed.actorId())
                 || canonicalHealth.compareTo(FixedScalar.ZERO) <= 0
@@ -104,13 +112,15 @@ record FrontierV3ActorBodyDeparture(FrontierV3ActorCarrierComposition.Declaratio
         });
         hand(tag, "offhand", offhand); hand(tag, "mainhand", mainhand);
         attachedStorage.ifPresent(storage -> tag.put("attachedStorage", storage.save()));
+        tag.putByteArray("departurePose",io.farfrontier.palemirror.frontier.v3.persistence.ActorDeparturePoseCodec.encode(departurePose));
         return tag;
     }
 
     static FrontierV3ActorBodyDeparture load(CompoundTag tag) {
         if (!tag.contains("identity", Tag.TAG_COMPOUND) || !tag.contains("residenceGeneration", Tag.TAG_LONG)
                 || !tag.contains("health", Tag.TAG_LONG)
-                || !tag.contains("canonicalHealth", Tag.TAG_LONG) || !tag.contains("hasExecution", Tag.TAG_BYTE))
+                || !tag.contains("canonicalHealth", Tag.TAG_LONG) || !tag.contains("hasExecution", Tag.TAG_BYTE)
+                || !tag.contains("departurePose",Tag.TAG_BYTE_ARRAY))
             throw new IllegalStateException("incomplete actor body departure");
         var identity = FrontierV3ActorAdoption.loadDeclaration(tag.getCompound("identity"));
         Optional<ActorExecutionId> execution = Optional.empty();
@@ -128,7 +138,8 @@ record FrontierV3ActorBodyDeparture(FrontierV3ActorCarrierComposition.Declaratio
                 new SceneMemberPosition(identity.actorId(), position(tag, "observed"), new FixedScalar(tag.getLong("health"))),
                 position(tag, "canonical"), new FixedScalar(tag.getLong("canonicalHealth")), execution,
                 hand(tag, "offhand"), hand(tag, "mainhand"), tag.contains("attachedStorage", Tag.TAG_COMPOUND)
-                    ? Optional.of(FrontierV3StoredAttachedStorage.load(tag.getCompound("attachedStorage"))) : Optional.empty());
+                    ? Optional.of(FrontierV3StoredAttachedStorage.load(tag.getCompound("attachedStorage"))) : Optional.empty(),
+                io.farfrontier.palemirror.frontier.v3.persistence.ActorDeparturePoseCodec.decode(tag.getByteArray("departurePose")));
     }
 
     private static void position(CompoundTag tag, String key, BodyPosition position) {

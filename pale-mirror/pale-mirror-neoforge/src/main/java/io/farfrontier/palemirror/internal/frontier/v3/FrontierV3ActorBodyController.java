@@ -183,7 +183,7 @@ final class FrontierV3ActorBodyController {
         var location = state.actorLocations().get(actor);
         var payload = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyUnloaded(body,
                 location.body(), location.condition().health(), receipt.observed().body(), receipt.observed().health(),
-                FrontierV3ActorBodyDeparture.execution(state, actor));
+                FrontierV3ActorBodyDeparture.execution(state, actor), location.departurePose(), receipt.departurePose());
         boolean confirmed = FrontierV3BodyDepartureOperation.confirm(level, runtime, receipt, payload,
                 () -> ledger.savedBodyDeparture(receipt) && ledger.currentBodyResidence(actor, receipt.residenceGeneration())
                         && receipt.current(runtime.decodedState().orElseThrow()) && !departureReadPending(level, receipt)
@@ -362,7 +362,10 @@ final class FrontierV3ActorBodyController {
                     health.orElseThrow()),
                 actor.body(), actor.condition().health(), FrontierV3ActorBodyDeparture.execution(state, declaration.actorId()),
                 FrontierV3ActorHandEvidence.observed(off), FrontierV3ActorHandEvidence.observed(main),
-                FrontierV3StoredAttachedStorage.capture(state, declaration.actorId(), body)));
+                FrontierV3StoredAttachedStorage.capture(state, declaration.actorId(), body),
+                (departing?FrontierV3BodyObservation.captureForDeparture(body).departureContact():FrontierV3BodyObservationSave.returnedDepartureContact(body))
+                        .map(contact->new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(
+                                new ActorBodyId(declaration.actorId(),declaration.epoch()),contact))));
     }
 
     /** Body provenance is independent of the currently selected activity and its scene. */
@@ -465,13 +468,15 @@ final class FrontierV3ActorBodyController {
         ensureOrdinaryPhysics(body);
         var id = ActorBodyAuthority.current(state, declaration.actorId());
         if (ActorBodyAuthority.require(state, id).phase() == FencedRecoveryPhase.RUNNING) return;
-        var observed = FrontierV3SupportedBodyCapture.observe(level, body);
+        var physicalObservation = FrontierV3BodyObservation.capture(body);
+        var observed = physicalObservation.supportedBody();
         if (observed.isEmpty()) return;
         var location = state.actorLocations().get(declaration.actorId());
         var health = FrontierV3HealthObservation.survivor(body.getHealth()).orElse(null);
         if (health == null) return;
         var consequence = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyPresent(id,
-                location.body(), location.condition().health(), observed.orElseThrow(), health);
+                location.body(), location.condition().health(), observed.orElseThrow(), health, location.departurePose(),
+                physicalObservation.departureContact().map(contact->new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(id,contact)));
         if (!FrontierV3BodyOperationIntegration.confirm(level, runtime, state, body, declaration.actorId(), consequence)) {
             var result = FrontierV3CommandSubmission.submit(runtime, "actor-body-present", declaration.actorId().value(), consequence);
             runtime.afterCommand(result, () -> runtime.decodedState().ifPresent(current -> {
@@ -514,17 +519,20 @@ final class FrontierV3ActorBodyController {
         var phase = ActorBodyAuthority.require(state, id).phase();
         if (phase != FencedRecoveryPhase.RUNNING && phase != FencedRecoveryPhase.AMBIGUOUS)
             return inspectionDeferred(body, "BODY_PHASE:" + phase);
-        var observed = FrontierV3SupportedBodyCapture.observe(level, body);
+        var physicalObservation = FrontierV3BodyObservation.capture(body);
+        var observed = physicalObservation.supportedBody();
         if (observed.isEmpty()) return inspectionDeferred(body, "SUPPORTED_CONTACT:chunk=" + FrontierV3LoadedWorld.ready(level, body.getOnPos()));
         var actor = state.actorLocations().get(declaration.actorId());
+        var pose=physicalObservation.departureContact().map(contact->
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(id,contact));
         var health = FrontierV3HealthObservation.survivor(body.getHealth()).orElse(null);
         if (health == null) return inspectionDeferred(body, "INVALID_SURVIVOR_HEALTH:" + body.getHealth());
         if (phase == FencedRecoveryPhase.RUNNING && actor.body().equals(observed.orElseThrow())
-                && actor.condition().health().equals(health)) { INSPECTION_WAITS.remove(body); return true; }
+                && actor.condition().health().equals(health) && actor.departurePose().equals(pose)) { INSPECTION_WAITS.remove(body); return true; }
         var receipt = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected(id,
                 io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.INDEXED_LIVING,
                 actor.body(), actor.condition().health(), observed.orElseThrow(), health,
-                FrontierV3ActorBodyDeparture.execution(state, declaration.actorId()));
+                FrontierV3ActorBodyDeparture.execution(state, declaration.actorId()), actor.departurePose(), pose);
         var result = FrontierV3CommandSubmission.submitResult(runtime, "actor-body-inspected", declaration.actorId().value(), receipt);
         if (result instanceof io.farfrontier.palemirror.frontier.v3.api.CommandResult.Accepted) {
             INSPECTION_WAITS.remove(body); return true;
@@ -581,11 +589,12 @@ final class FrontierV3ActorBodyController {
         var phase = ActorBodyAuthority.require(state, id).phase();
         if (phase != FencedRecoveryPhase.RUNNING && phase != FencedRecoveryPhase.AMBIGUOUS) return false;
         var actor = state.actorLocations().get(actorId);
-        if (!actor.body().equals(physical.observed().body()) || !actor.condition().health().equals(physical.observed().health())) {
+        if (!actor.body().equals(physical.observed().body()) || !actor.condition().health().equals(physical.observed().health())
+                || !actor.departurePose().equals(physical.departurePose())) {
             var receipt = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected(id,
                     io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.SAVED_DEPARTURE,
                     actor.body(), actor.condition().health(), physical.observed().body(), physical.observed().health(),
-                    FrontierV3ActorBodyDeparture.execution(state, actorId));
+                    FrontierV3ActorBodyDeparture.execution(state, actorId), actor.departurePose(), physical.departurePose());
             var result = FrontierV3CommandSubmission.submitResult(runtime, "actor-body-saved-checkpoint", actorId.value(), receipt);
             if (result instanceof io.farfrontier.palemirror.frontier.v3.api.CommandResult.Pending)
                 FrontierV3ActorProbeSchedule.wake(runtime, runtime.decodedState().orElseThrow(), actorId, level.getGameTime());
@@ -617,7 +626,7 @@ final class FrontierV3ActorBodyController {
             var receipt = new FrontierV3ActorBodyDeparture(inactive, saved.residenceGeneration(),
                     new io.farfrontier.palemirror.frontier.v3.model.SceneMemberPosition(body.actorId(), saved.body(), saved.health()),
                     actor.body(), actor.condition().health(), FrontierV3ActorBodyDeparture.execution(state, body.actorId()),
-                    saved.offhand(), saved.mainhand(), saved.attachedStorage());
+                    saved.offhand(), saved.mainhand(), saved.attachedStorage(),saved.departurePose());
             return saved.matches(receipt) ? java.util.Optional.of(receipt) : java.util.Optional.empty();
         } catch (IllegalArgumentException staleOrForeign) { return java.util.Optional.empty(); }
     }
@@ -769,6 +778,11 @@ final class FrontierV3ActorBodyController {
                     + "; declared=" + navigationProfile + "; actual=" + body.getBbWidth() + "x" + body.getBbHeight());
         var surfaces = request.surfaces();
         var permission = request.placementPermission();
+        var retainedContact = state.actorLocations().get(declaration.actorId()).departurePose()
+                .map(io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose::contact);
+        if (retainedContact.isPresent() && (request.retainedSpatialPose().isEmpty()
+                || !request.retainedSpatialPose().orElseThrow().equals(state.actorLocations().get(declaration.actorId()).body())
+                || !surfaces.getFirst().equals(retainedContact.orElseThrow().support()))) return Result.CONFLICT;
         var grown = admission == Admission.FIRST && request.requester() == FrontierV3ActorCarrierComposition.InventoryEntry.AMBIENT_BODY
                 ? state.hiveColony().spawnedBioforms().get(declaration.actorId()) : null;
         // Growth declares a nest-relative column. Its first body can settle
@@ -776,7 +790,7 @@ final class FrontierV3ActorBodyController {
         // capability, without creating a different actor or a route arrival.
         boolean grownFirstContact = grown != null && request.retainedSpatialPose()
                 .filter(pose -> grown.position().equals(pose.supportingSurface().support())).isPresent();
-        if ((admission == Admission.RECONSTRUCTION || grownFirstContact) && request.retainedSpatialPose().isPresent()) {
+        if (retainedContact.isEmpty() && (admission == Admission.RECONSTRUCTION || grownFirstContact) && request.retainedSpatialPose().isPresent()) {
             var pose = request.retainedSpatialPose().orElseThrow();
             if (!state.actorLocations().get(declaration.actorId()).body().equals(pose)) return Result.CONFLICT;
             var contact = reconstructionContact(state, pose, navigationProfile, surface -> {
@@ -796,14 +810,16 @@ final class FrontierV3ActorBodyController {
                 permission = surface -> original.apply(surface.equals(grounded) ? pose.supportingSurface() : surface);
             }
         }
-        var assessed = FrontierV3BodyPlacement.assess(level, body, surfaces, request.scope(),
-                request.standing(), permission);
+        var assessed = retainedContact.isPresent()
+                ? FrontierV3BodyPlacement.assessRetained(level, body, retainedContact.orElseThrow(), navigationProfile, request.scope(), permission)
+                : FrontierV3BodyPlacement.assess(level, body, surfaces, request.scope(), request.standing(), permission);
         var placement = assessed.surface();
         if (placement.isEmpty()) {
             FrontierV3PhysicalWaitTrace.admission(level,declaration.actorId(),"birth-placement:"+assessed.rejections().stream().limit(8).toList());
             return Result.DEFERRED;
         }
-        var point = FrontierV3SemanticMovement.point(level, placement.orElseThrow());
+        var point = retainedContact.map(contact -> new net.minecraft.world.phys.Vec3(contact.x(), contact.feetY(), contact.z()))
+                .orElseGet(() -> FrontierV3SemanticMovement.point(level, placement.orElseThrow()));
         body.setPos(point.x, point.y, point.z);
         FrontierV3BodyObservation.refreshGroundContact(level, body);
         body.setPersistenceRequired();

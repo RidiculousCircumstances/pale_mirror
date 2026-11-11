@@ -198,14 +198,14 @@ public final class ActorBodyAuthority {
         var current = execution == null ? java.util.Optional.<io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId>empty()
                 : execution.current();
         if (!actor.body().equals(observed.expectedBody()) || !actor.condition().health().equals(observed.expectedHealth())
-                || !current.equals(observed.expectedExecution()))
+                || !current.equals(observed.expectedExecution()) || !actor.departurePose().equals(observed.expectedDeparturePose()))
             throw new IllegalArgumentException("body inspection has stale canonical or execution evidence");
         var binding = require(state, observed.body());
         if (binding.phase() != FencedRecoveryPhase.RUNNING && binding.phase() != FencedRecoveryPhase.AMBIGUOUS)
             throw new IllegalArgumentException("body inspection cannot admit an uncreated incarnation");
         FrontierWorldStateSupport.requirePosition(state.bootstrap().bounds(), observed.observedBody().supportingSurface().support());
-        var actors = ImmutableLookupMap.withEntry(state.actorLocations(), observed.body().actorId(), new ActorLocation(observed.observedBody(),
-                actor.condition().withHealth(observed.observedHealth()), actor.kind(), actor.navigationProfile()));
+        var actors = ImmutableLookupMap.withEntry(state.actorLocations(), observed.body().actorId(), actor.withPhysicalObservation(observed.observedBody(),
+                actor.condition().withHealth(observed.observedHealth()), observed.observedDeparturePose()));
         var recovery = binding.phase() == FencedRecoveryPhase.AMBIGUOUS
                 && observed.source() == io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.INDEXED_LIVING
                 ? state.fencedRecovery().inspectedRunning(binding.bindingId(), observed.body().physicalEpoch())
@@ -231,13 +231,14 @@ public final class ActorBodyAuthority {
         requireLiving(state, observed.body().actorId());
         var actor = state.actorLocations().get(observed.body().actorId());
         var binding = require(state, observed.body());
-        if (!actor.body().equals(observed.expectedBody()) || !actor.condition().health().equals(observed.expectedHealth()))
+        if (!actor.body().equals(observed.expectedBody()) || !actor.condition().health().equals(observed.expectedHealth())
+                || !actor.departurePose().equals(observed.expectedDeparturePose()))
             throw new IllegalArgumentException("body presence has a stale canonical baseline");
         if (binding.phase() != FencedRecoveryPhase.PREPARED && binding.phase() != FencedRecoveryPhase.AMBIGUOUS)
             throw new IllegalArgumentException("body presence requires exact pending admission or inspection");
         FrontierWorldStateSupport.requirePosition(state.bootstrap().bounds(), observed.observedBody().supportingSurface().support());
-        var actors = ImmutableLookupMap.withEntry(state.actorLocations(), observed.body().actorId(), new ActorLocation(observed.observedBody(),
-                actor.condition().withHealth(observed.observedHealth()), actor.kind(), actor.navigationProfile()));
+        var actors = ImmutableLookupMap.withEntry(state.actorLocations(), observed.body().actorId(), actor.withPhysicalObservation(observed.observedBody(),
+                actor.condition().withHealth(observed.observedHealth()), observed.observedDeparturePose()));
         var recovery = binding.phase() == FencedRecoveryPhase.PREPARED
                 ? state.fencedRecovery().running(binding.bindingId(), observed.body().physicalEpoch())
                 : state.fencedRecovery().inspectedRunning(binding.bindingId(), observed.body().physicalEpoch());
@@ -280,7 +281,7 @@ public final class ActorBodyAuthority {
         var current = execution == null ? java.util.Optional.<io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId>empty()
                 : execution.current();
         if (!actor.body().equals(observed.expectedBody()) || !actor.condition().health().equals(observed.expectedHealth())
-                || !current.equals(observed.expectedExecution()))
+                || !current.equals(observed.expectedExecution()) || !actor.departurePose().equals(observed.expectedDeparturePose()))
             throw new IllegalArgumentException("body unload has a stale canonical baseline or execution");
         var binding = require(state, observed.body());
         if (binding.phase() != FencedRecoveryPhase.RUNNING && binding.phase() != FencedRecoveryPhase.AMBIGUOUS)
@@ -288,8 +289,8 @@ public final class ActorBodyAuthority {
         if (ActorInventoryInteractionFences.pending(state, observed.body().actorId()))
             throw new IllegalArgumentException("body unload retains a prepared inventory interaction");
         FrontierWorldStateSupport.requirePosition(state.bootstrap().bounds(), observed.observedBody().supportingSurface().support());
-        var actors = ImmutableLookupMap.withEntry(state.actorLocations(), observed.body().actorId(), new ActorLocation(observed.observedBody(),
-                actor.condition().withHealth(observed.observedHealth()), actor.kind(), actor.navigationProfile()));
+        var actors = ImmutableLookupMap.withEntry(state.actorLocations(), observed.body().actorId(), actor.withPhysicalObservation(observed.observedBody(),
+                actor.condition().withHealth(observed.observedHealth()), observed.observedDeparturePose()));
         // Exact saved-absence evidence may resolve body ambiguity, never a resource effect.
         // There is no published RUNNING intermediate or permission to actuate a saved body.
         var checkpoint = ActorExecutionComposition.LIFECYCLE.checkpointBodyDeparture(state, observed.body(), observed.observedBody());

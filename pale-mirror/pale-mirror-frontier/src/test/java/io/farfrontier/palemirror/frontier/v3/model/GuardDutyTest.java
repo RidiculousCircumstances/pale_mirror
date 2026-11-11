@@ -159,7 +159,7 @@ class GuardDutyTest {
         assertThrows(IllegalArgumentException.class,()->new ActorMovementBodyCheckpoint().acknowledge(
                 new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityBodyCheckpoint.Request(running,stale,body,currentLocation.body())));
         var unloaded=new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyUnloaded(body,currentLocation.body(),currentLocation.condition().health(),
-                currentLocation.body(),currentLocation.condition().health(),Optional.of(execution));
+                currentLocation.body(),currentLocation.condition().health(),Optional.of(execution), java.util.Optional.empty(), java.util.Optional.empty());
         var departed=ActorBodyAuthority.unloaded(state,unloaded);
         assertFalse(ActorBodyAuthority.retainsPhysicalCustody(departed,actor));
         assertEquals(state.actorExecutions(),departed.actorExecutions());assertEquals(state.inventory(),departed.inventory());

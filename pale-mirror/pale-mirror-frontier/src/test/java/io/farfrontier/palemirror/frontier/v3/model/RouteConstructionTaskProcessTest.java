@@ -421,7 +421,7 @@ class RouteConstructionTaskProcessTest {
         return ActorBodyAuthority.present(state,
                 new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyPresent(
                         ActorBodyAuthority.current(state, member), actor.body(), actor.condition().health(),
-                        actor.body(), actor.condition().health()));
+                        actor.body(), actor.condition().health(), java.util.Optional.empty(), java.util.Optional.empty()));
     }
 
     private static FrontierWorldState issueAllFixtureTools(FrontierWorldState state) {

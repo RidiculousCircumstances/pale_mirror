@@ -251,7 +251,7 @@ class ActorBodyProcessTest {
         var body = ActorBodyAuthority.current(state, actor);
         var location = state.actorLocations().get(actor);
         var actual = new BodyPosition(location.body().x() + 1, location.body().y(), location.body().z());
-        var payload = new ActorBodyPresent(body, location.body(), location.condition().health(), actual, FixedScalar.whole(19));
+        var payload = new ActorBodyPresent(body, location.body(), location.condition().health(), actual, FixedScalar.whole(19), java.util.Optional.empty(), java.util.Optional.empty());
         var codecs = io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldPayloadCodecs.create();
         assertEquals(payload, codecs.decode(payload.type(), codecs.encode(payload)));
         var truncated = java.util.Arrays.copyOf(codecs.encode(payload), codecs.encode(payload).length - 1);
@@ -262,7 +262,7 @@ class ActorBodyProcessTest {
                 base.executionMetrics(), base.kernelQuarantineReporter());
         var engine = FrontierEngines.create(configuration);
         var obsolete = new ActorBodyPresent(new ActorBodyId(actor, body.physicalEpoch() + 1L),
-                location.body(), location.condition().health(), actual, FixedScalar.whole(19));
+                location.body(), location.condition().health(), actual, FixedScalar.whole(19), java.util.Optional.empty(), java.util.Optional.empty());
         var before = engine.checkpoint();
         assertInstanceOf(CommandResult.Rejected.class, engine.submit(command(before, "command:body-present-wrong", obsolete)));
         assertArrayEquals(before.canonicalState(), engine.checkpoint().canonicalState());
@@ -277,7 +277,7 @@ class ActorBodyProcessTest {
         assertInstanceOf(CommandResult.Rejected.class,
                 engine.submit(command(engine.checkpoint(), "command:body-present-late", payload)));
         var ambiguous = ActorBodyAuthority.isolate(after, body, "restart inspection");
-        var inspected = ActorBodyAuthority.present(ambiguous, new ActorBodyPresent(body, actual, FixedScalar.whole(19), actual, FixedScalar.whole(19)));
+        var inspected = ActorBodyAuthority.present(ambiguous, new ActorBodyPresent(body, actual, FixedScalar.whole(19), actual, FixedScalar.whole(19), java.util.Optional.empty(), java.util.Optional.empty()));
         ActorBodyAuthority.requireActuation(inspected, new ActorActuationId(body, execution));
         assertEquals(after.actorExecutions(), inspected.actorExecutions());
     }
@@ -292,7 +292,7 @@ class ActorBodyProcessTest {
         var original = state.actorLocations().get(actor);
         var position = new BodyPosition(original.body().x() + 1, original.body().y(), original.body().z());
         var payload = new ActorBodyUnloaded(body, original.body(), original.condition().health(), position,
-                FixedScalar.whole(19), java.util.Optional.of(execution));
+                FixedScalar.whole(19), java.util.Optional.of(execution), java.util.Optional.empty(), java.util.Optional.empty());
         var codecs = io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldPayloadCodecs.create();
         assertEquals(payload, codecs.decode(payload.type(), codecs.encode(payload)));
         var truncated = java.util.Arrays.copyOf(codecs.encode(payload), codecs.encode(payload).length - 1);
@@ -328,13 +328,13 @@ class ActorBodyProcessTest {
         var foreignEpoch = new ActorBodyId(actor, body.physicalEpoch() + 1L);
         var foreignExecution = new ActorExecutionId(actor, execution.activityKind(), execution.activityOwnerId(), execution.generation() + 1L);
         for (var invalid : java.util.List.of(
-                new ActorBodyUnloaded(foreignEpoch, location.body(), location.condition().health(), location.body(), location.condition().health(), java.util.Optional.of(execution)),
-                new ActorBodyUnloaded(body, location.body(), location.condition().health(), location.body(), location.condition().health(), java.util.Optional.of(foreignExecution)),
-                new ActorBodyUnloaded(body, location.body(), FixedScalar.whole(1), location.body(), location.condition().health(), java.util.Optional.of(execution)),
-                new ActorBodyUnloaded(body, location.body(), location.condition().health(), location.body(), location.condition().health(), java.util.Optional.empty()))) {
+                new ActorBodyUnloaded(foreignEpoch, location.body(), location.condition().health(), location.body(), location.condition().health(), java.util.Optional.of(execution), java.util.Optional.empty(), java.util.Optional.empty()),
+                new ActorBodyUnloaded(body, location.body(), location.condition().health(), location.body(), location.condition().health(), java.util.Optional.of(foreignExecution), java.util.Optional.empty(), java.util.Optional.empty()),
+                new ActorBodyUnloaded(body, location.body(), FixedScalar.whole(1), location.body(), location.condition().health(), java.util.Optional.of(execution), java.util.Optional.empty(), java.util.Optional.empty()),
+                new ActorBodyUnloaded(body, location.body(), location.condition().health(), location.body(), location.condition().health(), java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty()))) {
             assertThrows(IllegalArgumentException.class, () -> ActorBodyAuthority.unloaded(basis, invalid));
         }
-        var valid = new ActorBodyUnloaded(body, location.body(), location.condition().health(), location.body(), location.condition().health(), java.util.Optional.of(execution));
+        var valid = new ActorBodyUnloaded(body, location.body(), location.condition().health(), location.body(), location.condition().health(), java.util.Optional.of(execution), java.util.Optional.empty(), java.util.Optional.empty());
         var released = ActorBodyAuthority.released(state, body);
         var replacement = ActorBodyAuthority.demand(released, actor);
         final var next = ActorBodyAuthority.running(replacement, ActorBodyAuthority.current(replacement, actor));
@@ -381,7 +381,7 @@ class ActorBodyProcessTest {
         var location = state.actorLocations().get(actor);
         var observed = location.body().offset(1, 0, 0);
         var receipt = new ActorBodyInspected(body, ActorBodyInspected.Source.INDEXED_LIVING, location.body(), location.condition().health(),
-                observed, location.condition().health(), java.util.Optional.of(execution));
+                observed, location.condition().health(), java.util.Optional.of(execution), java.util.Optional.empty(), java.util.Optional.empty());
         assertThrows(IllegalArgumentException.class, () -> ActorBodyAuthority.inspected(
                 ActorBodyAuthority.demand(base.initialState(), actor), receipt), "inspection is not first admission");
         state = ModeledActorBodyFacts.present(state, actor);
@@ -393,7 +393,7 @@ class ActorBodyProcessTest {
         var engine = FrontierEngines.create(configuration);
         var before = engine.checkpoint();
         var stale = new ActorBodyInspected(body, ActorBodyInspected.Source.INDEXED_LIVING, location.body(), location.condition().health(),
-                observed, location.condition().health(), java.util.Optional.empty());
+                observed, location.condition().health(), java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty());
         assertInstanceOf(CommandResult.Rejected.class, engine.submit(command(before, "command:inspection-stale", stale)));
         assertArrayEquals(before.canonicalState(), engine.checkpoint().canonicalState());
         var codecs = FrontierWorldRuntimeDefinition.payloadCodecs();
@@ -423,8 +423,11 @@ class ActorBodyProcessTest {
         state = ActorBodyAuthority.isolate(state, body, "restart body needs exact inspection");
         var location = state.actorLocations().get(actor);
         var actual = location.body().offset(1, 0, 0);
+        var pose = java.util.Optional.of(new ActorDeparturePose(body,
+                new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(actual.supportingSurface(),
+                        actual.x() + .925, actual.y(), actual.z() + .5)));
         var observation = new ActorBodyInspected(body, ActorBodyInspected.Source.SAVED_DEPARTURE,
-                location.body(), location.condition().health(), actual, FixedScalar.whole(19), java.util.Optional.of(execution));
+                location.body(), location.condition().health(), actual, FixedScalar.whole(19), java.util.Optional.of(execution), java.util.Optional.empty(), pose);
         var codecs = FrontierWorldRuntimeDefinition.payloadCodecs();
         assertEquals(observation, codecs.decode(observation.type(), codecs.encode(observation)));
         assertThrows(IllegalArgumentException.class, () -> ActorBodyInspected.Source.fromWireTag(0));
@@ -436,19 +439,30 @@ class ActorBodyProcessTest {
         assertInstanceOf(CommandResult.Accepted.class, engine.submit(command(engine.checkpoint(), "command:saved-checkpoint", observation)));
         var checkpointed = base.stateCodec().decode(engine.checkpoint().canonicalState());
         assertEquals(actual, checkpointed.actorLocations().get(actor).body());
+        assertEquals(pose, checkpointed.actorLocations().get(actor).departurePose());
         assertEquals(FixedScalar.whole(19), checkpointed.actorLocations().get(actor).condition().health());
         assertEquals(FencedRecoveryPhase.AMBIGUOUS, ActorBodyAuthority.require(checkpointed, body).phase());
         assertThrows(IllegalArgumentException.class, () -> ActorBodyAuthority.requireActuation(checkpointed, new ActorActuationId(body, execution)));
         assertEquals(state.inventory(), checkpointed.inventory());
         assertEquals(state.actorExecutions(), checkpointed.actorExecutions());
         assertEquals(checkpointed, base.stateCodec().decode(base.stateCodec().encode(checkpointed)));
-        var unload = new ActorBodyUnloaded(body, actual, FixedScalar.whole(19), actual, FixedScalar.whole(19), java.util.Optional.of(execution));
+        var stalePose = new ActorBodyUnloaded(body, actual, FixedScalar.whole(19), actual, FixedScalar.whole(19),
+                java.util.Optional.of(execution), java.util.Optional.empty(), pose);
+        assertInstanceOf(CommandResult.Rejected.class, engine.submit(command(engine.checkpoint(), "command:stale-departure-pose", stalePose)),
+                "same body cell and health do not replace the exact sub-cell predecessor");
+        var unload = new ActorBodyUnloaded(body, actual, FixedScalar.whole(19), actual, FixedScalar.whole(19), java.util.Optional.of(execution), pose, pose);
         assertInstanceOf(CommandResult.Accepted.class, engine.submit(command(engine.checkpoint(), "command:saved-absence", unload)));
         var absent = base.stateCodec().decode(engine.checkpoint().canonicalState());
         assertFalse(ActorBodyAuthority.retainsPhysicalCustody(absent, actor));
         assertEquals(checkpointed.actorLocations(), absent.actorLocations());
         assertEquals(checkpointed.inventory(), absent.inventory());
         assertEquals(checkpointed.actorExecutions(), absent.actorExecutions());
+        assertEquals(pose, absent.actorLocations().get(actor).withBody(actual).departurePose());
+        assertTrue(absent.actorLocations().get(actor).withBody(actual.offset(1, 0, 0)).departurePose().isEmpty(),
+                "COLD's first real edge consumes its former physical contact");
+        assertThrows(IllegalArgumentException.class, () -> new ActorBodyPresent(body, actual, FixedScalar.whole(19), actual,
+                FixedScalar.whole(19), pose, java.util.Optional.of(new ActorDeparturePose(new ActorBodyId(actor, body.physicalEpoch() + 1),
+                        pose.orElseThrow().contact()))));
         assertInstanceOf(CommandResult.Rejected.class, engine.submit(command(engine.checkpoint(), "command:late-saved-absence", unload)));
         assertEquals(EngineStatus.Kind.ACTIVE, engine.status().kind());
     }
@@ -466,7 +480,7 @@ class ActorBodyProcessTest {
                 "scene closure cannot manufacture the body's displacement or injury");
         var recorded = ActorBodyAuthority.inspected(state, new ActorBodyInspected(ActorBodyAuthority.current(state, actor),
                 ActorBodyInspected.Source.INDEXED_LIVING, location.body(), location.condition().health(), displaced,
-                FixedScalar.whole(19), state.actorExecutions().actors().get(actor).current()));
+                FixedScalar.whole(19), state.actorExecutions().actors().get(actor).current(), java.util.Optional.empty(), java.util.Optional.empty()));
         var closed = recorded.releaseSceneLease(scene.id(), positions);
         assertEquals(SceneLeaseStatus.CLOSED, closed.sceneLeases().get(scene.id()).status());
         assertEquals(recorded.actorLocations(), closed.actorLocations());

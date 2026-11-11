@@ -114,7 +114,7 @@ class ActorExecutionLifecycleTest {
         state = io.farfrontier.palemirror.frontier.v3.process.AmbientLeaseStateProcess.prepare(state, prepared);
         var location = state.actorLocations().get(actor);
         state = ActorBodyAuthority.present(state, new ActorBodyPresent(ActorBodyAuthority.current(state, actor),
-                location.body(), location.condition().health(), location.body(), location.condition().health()));
+                location.body(), location.condition().health(), location.body(), location.condition().health(), java.util.Optional.empty(), java.util.Optional.empty()));
         state = io.farfrontier.palemirror.frontier.v3.process.AmbientLeaseStateProcess.transition(state, actor, AmbientLeaseStatus.HOT);
         var basis = state;
         var lease = state.ambientLeases().get(actor);

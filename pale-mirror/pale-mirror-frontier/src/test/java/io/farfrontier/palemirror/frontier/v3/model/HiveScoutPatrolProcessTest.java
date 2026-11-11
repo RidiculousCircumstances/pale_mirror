@@ -321,7 +321,7 @@ class HiveScoutPatrolProcessTest {
         var location = state.actorLocations().get(actor);
         return ActorBodyAuthority.present(state, new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyPresent(
                 ActorBodyAuthority.current(state, actor), location.body(), location.condition().health(),
-                location.body(), location.condition().health()));
+                location.body(), location.condition().health(), java.util.Optional.empty(), java.util.Optional.empty()));
     }
 
     private static Bioform scout(FrontierWorldState state) {

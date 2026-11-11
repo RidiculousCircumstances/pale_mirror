@@ -76,6 +76,16 @@ final class FrontierV3StandingPosition {
         return aboveExactFloor(level,new BlockPos(anchor.x(),anchor.y(),anchor.z()),profile)!=null;
     }
 
+    /** Revalidate a retained actual pose using loaded native shapes, without choosing a new contact. */
+    static boolean supportsContact(ServerLevel level,
+            io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact contact,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile) {
+        var observed = new java.util.HashMap<BlockPosition, java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell>>();
+        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView view = position -> observed.computeIfAbsent(position,
+                key -> FrontierV3NavigationShapes.capture(level, key).cell());
+        return io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBodyGeometry.supports(view, profile, contact);
+    }
+
     private static BlockPos firstLegacyStandingPosition(ServerLevel level, BlockPos anchor, int startY) {
         for (int y = startY; y <= startY + MAX_LEGACY_VERTICAL_SEARCH; y++) {
             BlockPos candidate = new BlockPos(anchor.getX(), y, anchor.getZ());

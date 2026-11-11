@@ -82,7 +82,7 @@ public final class ProductionProcess {
                     job.withSpatial(ProductionJourneyKnowledge.checkpoint(job, capture.body().supportingSurface())));
         }
         TraversalTopology rebased = ProductionWorkTraversal.compile(state, workshop, job.workerId(),
-                new ActorLocation(capture.body(), current.condition(), current.kind(), current.navigationProfile()), job.id());
+                current.withBody(capture.body()), job.id());
         return FrontierProductionWorkSceneSupport.replaceJob(state, job.rebaseUnstartedTraversal(rebased));
     }
 

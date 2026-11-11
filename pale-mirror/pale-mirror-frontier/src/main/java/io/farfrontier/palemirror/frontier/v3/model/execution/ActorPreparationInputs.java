@@ -9,15 +9,17 @@ import java.util.*;
  * Families additionally declare their task, resource, geometry and clock facts.
  * Neither the complete world nor unrelated nutrition/vitality observations are retained. */
 public record ActorPreparationInputs(SubjectId actorId,BodyPosition body,ActorLifeStatus life,ActorKind kind,
-        UnitNavigationProfile profile,ActorExecution execution,Optional<AmbientActorLease> ambient,Optional<FencedRecoveryBinding> physical) {
+        UnitNavigationProfile profile,ActorExecution execution,Optional<AmbientActorLease> ambient,Optional<FencedRecoveryBinding> physical,
+        Optional<ActorDeparturePose> departurePose) {
     public ActorPreparationInputs {
         Objects.requireNonNull(actorId);Objects.requireNonNull(body);Objects.requireNonNull(life);Objects.requireNonNull(kind);
         Objects.requireNonNull(profile);Objects.requireNonNull(execution);Objects.requireNonNull(ambient);Objects.requireNonNull(physical);
+        Objects.requireNonNull(departurePose);
     }
     public static ActorPreparationInputs capture(FrontierWorldState state,SubjectId actorId) {
         var location=Objects.requireNonNull(state.actorLocations().get(actorId),"preparation actor");
         return new ActorPreparationInputs(actorId,location.body(),location.condition().status(),location.kind(),location.navigationProfile(),
                 state.actorExecutions().actors().get(actorId),Optional.ofNullable(state.ambientLeases().get(actorId)),
-                Optional.ofNullable(state.fencedRecovery().current().get(ActorBodyId.recoveryBindingId(actorId))));
+                Optional.ofNullable(state.fencedRecovery().current().get(ActorBodyId.recoveryBindingId(actorId))),location.departurePose());
     }
 }

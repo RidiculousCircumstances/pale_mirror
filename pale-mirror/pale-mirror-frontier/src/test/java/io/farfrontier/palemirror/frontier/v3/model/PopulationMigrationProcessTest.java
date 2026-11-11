@@ -152,7 +152,7 @@ class PopulationMigrationProcessTest {
         state = ActorBodyAuthority.inspected(state,
                 new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected(body,
                         io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.INDEXED_LIVING,
-                        origin.body(), origin.condition().health(), observed, origin.condition().health(), Optional.of(journey.executionId())));
+                        origin.body(), origin.condition().health(), observed, origin.condition().health(), Optional.of(journey.executionId()), java.util.Optional.empty(), java.util.Optional.empty()));
         var draining = AmbientLeaseStateProcess.transition(state, actor, AmbientLeaseStatus.DRAINING);
         var closed = AmbientLeaseStateProcess.release(draining, new AmbientLeaseReleased(actor, observed, origin.condition().health()));
         assertEquals(AmbientLeaseStatus.CLOSED, closed.ambientLeases().get(actor).status());
@@ -169,7 +169,7 @@ class PopulationMigrationProcessTest {
         })) {
         unloaded = ActorBodyAuthority.unloaded(closed,
                 new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyUnloaded(body, observed,
-                        origin.condition().health(), observed, origin.condition().health(), Optional.of(journey.executionId())));
+                        origin.condition().health(), observed, origin.condition().health(), Optional.of(journey.executionId()), java.util.Optional.empty(), java.util.Optional.empty()));
         }
         var rebased = unloaded.humanPopulation().migration(actor);
         assertEquals(observed, unloaded.actorLocations().get(actor).body());
@@ -485,7 +485,7 @@ class PopulationMigrationProcessTest {
                 ActorBodyAuthority.current(state, journey.residentId()),
                 io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.INDEXED_LIVING,
                 location.body(), location.condition().health(), BodyPosition.aboveSupportCell(journey.nextColdPosition()),
-                location.condition().health(), Optional.of(journey.executionId())));
+                location.condition().health(), Optional.of(journey.executionId()), java.util.Optional.empty(), java.util.Optional.empty()));
     }
 
     @Test

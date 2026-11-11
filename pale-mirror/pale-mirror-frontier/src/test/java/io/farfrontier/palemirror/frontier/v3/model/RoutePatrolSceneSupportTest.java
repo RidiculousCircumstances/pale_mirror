@@ -506,7 +506,7 @@ class RoutePatrolSceneSupportTest {
                         io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.SAVED_DEPARTURE,
                         location.body(), location.condition().health(), location.body(),
                         io.farfrontier.palemirror.frontier.v3.api.FixedScalar.whole(18),
-                        draining.actorExecutions().actors().get(injured).current()));
+                        draining.actorExecutions().actors().get(injured).current(), java.util.Optional.empty(), java.util.Optional.empty()));
         FrontierWorldState released = checkpointed.releaseSceneLease(lease.id(), captured);
         assertEquals(checkpointed.actorLocations(), released.actorLocations());
         assertEquals(SceneLeaseStatus.CLOSED, released.sceneLeases().get(lease.id()).status());

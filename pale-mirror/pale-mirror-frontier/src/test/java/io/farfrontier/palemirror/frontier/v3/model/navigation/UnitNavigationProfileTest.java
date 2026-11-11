@@ -7,6 +7,53 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UnitNavigationProfileTest {
+    @Test void observedFenceSideCanDepartButCannotCrossFenceReenterOrBecomeCentredArrival() {
+        var body = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(
+                new io.farfrontier.palemirror.frontier.v3.api.SubjectId("resident:departure"), 7);
+        var origin = floor(0, 0); var east = floor(1, 0); var west = floor(-1, 0);
+        var contact = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(origin, .925000011921, 65, .5);
+        var pose = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(body, contact);
+        var base = fenceDepartureGeometry(Optional.empty(), false);
+        assertTrue(base.blocked(origin), "the graph's centred/component node is unavailable");
+        var observed = new ObservedDepartureGeometry(base, UnitNavigationProfile.VILLAGER, pose);
+        assertFalse(observed.blocked(origin));
+        assertTrue(observed.canTraverse(origin, east), "actual east-side body can leave to its adjacent clear cell");
+        assertFalse(observed.canTraverse(origin, west), "one voxel cannot join the disconnected sides");
+        assertFalse(observed.canTraverse(east, origin), "departure evidence never grants reentry");
+        assertFalse(observed.clearStation(origin));
+        assertFalse(observed.canProjectPlacement(east, origin));
+        var otherSide = new ObservedDepartureGeometry(base, UnitNavigationProfile.VILLAGER,
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(body,
+                        new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(origin, .074999988079, 65, .5)));
+        assertTrue(otherSide.canTraverse(origin, west));
+        assertFalse(otherSide.canTraverse(origin, east));
+        assertNotEquals(observed.version(), otherSide.version());
+        for (boolean unknown : new boolean[]{false, true}) {
+            var changed = new ObservedDepartureGeometry(fenceDepartureGeometry(Optional.of(new BlockPosition(1, 65, 0)), unknown),
+                    UnitNavigationProfile.VILLAGER, pose);
+            assertTrue(changed.blocked(origin), "changed or unknown current footprint invalidates the old pose");
+            assertFalse(changed.canTraverse(origin, east));
+        }
+    }
+    private static ProfiledPedestrianGeometry fenceDepartureGeometry(Optional<BlockPosition> changed, boolean unknown) {
+        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView collision = position -> {
+            if (changed.filter(position::equals).isPresent()) return unknown ? Optional.empty()
+                    : Optional.of(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID);
+            if (position.equals(new BlockPosition(0, 65, 0)))
+                return Optional.of(new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell(
+                        new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape(java.util.List.of(
+                                new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationShape.Box(.375, 0, 0, .625, 1.5, 1))), true));
+            return Optional.of(position.y() == 64 ? io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID
+                    : io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.AIR);
+        };
+        var raw = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-32, -32, 64, 64); }
+            public SurfaceAnchor supportAt(int x, int z) { return floor(x, z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+            public Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCollisionView> collisions() { return Optional.of(collision); }
+        };
+        return new ProfiledPedestrianGeometry(raw, UnitNavigationProfile.VILLAGER, ignored -> false);
+    }
     @Test void repeatedAreaCertificatesAndTheirAbsenceStayWithinOneImmutableCapture() {
         var calls = new java.util.concurrent.atomic.AtomicInteger();
         var area = new WorldBounds(0, 0, 16, 16);

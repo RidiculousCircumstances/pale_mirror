@@ -41,7 +41,8 @@ final class FrontierStateSchema {
     // Automatic station admissions retain their complete selected operation and allocations.
     // Security allocations retain their complete local decision inputs and publication clock.
     // Navigation retains independent medium and support-contact safety; old cells reject.
-    static final int VERSION = 359;
+    // Exact witnessed sub-cell departure poses survive native unload and COLD continuation.
+    static final int VERSION = 360;
     private static final int MAGIC = 0x4656334D;
     private FrontierStateSchema() { }
     static void write(DataOutputStream output) throws IOException {

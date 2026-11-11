@@ -20,6 +20,30 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3SceneDeparturePersistenceTest {
+    @Test void savedSubCellContactRetainsNominalBodyAndRejectsShiftedOrIncompleteWitness() {
+        var entity = storedChunk(9).getList("Entities", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
+        var surface = io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor.at(12, 64, 10);
+        var contact = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(surface, 12.925, 65, 10.5);
+        entity.getList("Pos", net.minecraft.nbt.Tag.TAG_DOUBLE).set(0, DoubleTag.valueOf(contact.x()));
+        entity.put(FrontierV3BodyObservationSave.KEY, FrontierV3BodyObservationSave.encode(
+                new FrontierV3BodyObservation.Observation(surface.standingBody(), java.util.Optional.of(surface), java.util.Optional.of(contact)),
+                contact.x(), contact.feetY(), contact.z()));
+        var saved = FrontierV3SceneDeparturePersistence.SavedBody.from(entity).orElseThrow();
+        assertEquals(new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(ACTOR, 2), saved.departurePose().orElseThrow().body());
+        assertEquals(contact, saved.departurePose().orElseThrow().contact());
+        var retained = new FrontierV3ActorBodyDeparture(receipt(9).carrier().identity(), 1,
+                new SceneMemberPosition(ACTOR, surface.standingBody(), FixedScalar.whole(9)), surface.standingBody(), FixedScalar.whole(20),
+                java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty(), saved.departurePose());
+        assertEquals(retained, FrontierV3ActorBodyDeparture.load(retained.save()));
+        assertTrue(saved.matches(retained));
+        var encoded = retained.save(); encoded.remove("departurePose");
+        assertThrows(IllegalStateException.class, () -> FrontierV3ActorBodyDeparture.load(encoded));
+        entity.getList("Pos", net.minecraft.nbt.Tag.TAG_DOUBLE).set(0, DoubleTag.valueOf(12.924));
+        assertTrue(FrontierV3SceneDeparturePersistence.SavedBody.from(entity).isEmpty());
+        entity.getList("Pos", net.minecraft.nbt.Tag.TAG_DOUBLE).set(0, DoubleTag.valueOf(contact.x()));
+        entity.getCompound(FrontierV3BodyObservationSave.KEY).remove("contactY");
+        assertTrue(FrontierV3SceneDeparturePersistence.SavedBody.from(entity).isEmpty());
+    }
     @Test void cancelledCrossbowChargeDoesNotInvalidateTheSavedBodyAndLoadedOrForeignPatchesStayRejected() {
         var entity = storedChunkWithWheat(4).getList("Entities", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
         var hands = entity.getList("HandItems", net.minecraft.nbt.Tag.TAG_COMPOUND);

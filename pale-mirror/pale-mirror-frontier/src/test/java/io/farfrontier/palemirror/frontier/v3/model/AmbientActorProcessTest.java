@@ -70,7 +70,7 @@ class AmbientActorProcessTest {
                 before.actorLocations().get(resident).body(), before.actorLocations().get(resident).condition().health(),
                 new BodyPosition(64, 65, 64), FixedScalar.whole(7),
                 java.util.Optional.ofNullable(before.actorExecutions().actors().get(resident))
-                        .flatMap(io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecution::current));
+                        .flatMap(io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecution::current), java.util.Optional.empty(), java.util.Optional.empty());
         var checkpoint = engine.checkpoint();
         var commandId = new io.farfrontier.palemirror.frontier.v3.api.CommandId("command:ambient-observation");
         assertInstanceOf(io.farfrontier.palemirror.frontier.v3.api.CommandResult.Accepted.class, engine.submit(command(worldId, checkpoint, commandId, observation)));

@@ -79,9 +79,35 @@ final class FrontierV3BodyObservation {
                 && geometry.getFluidState(support.above()).isEmpty()
                 && contactTop.isPresent() && Math.abs(bounds.minY - contactTop.orElseThrow()) <= 0.1D) {
             var surface = SurfaceAnchor.at(support.getX(), support.getY(), support.getZ());
-            return new Observation(surface.standingBody(), Optional.of(surface));
+            return new Observation(surface.standingBody(), Optional.of(surface), departureContact(body,geometry,surface));
         }
         return unsupported(body);
+    }
+
+    /** Keep a real sub-cell pose only when a centred representation is insufficient.
+     * Reads the supplied collision snapshot; a chunk border is unknown, never a load. */
+    private static Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> departureContact(
+            Entity body,net.minecraft.world.level.BlockGetter geometry,SurfaceAnchor support) {
+        if(body.isPassenger() || body.getX()<support.x() || body.getX()>support.x()+1
+                || body.getZ()<support.z() || body.getZ()>support.z()+1)return Optional.empty();
+        var point=new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(support,body.getX(),body.getY(),body.getZ());
+        if(body.getX()==support.x()+.5 && body.getZ()==support.z()+.5)return Optional.empty();
+        var floor=new net.minecraft.core.BlockPos(support.x(),support.y(),support.z());
+        boolean centreSupported=geometry.getBlockState(floor).getCollisionShape(geometry,floor).toAabbs().stream().anyMatch(box->
+                box.minX<=.5 && box.maxX>=.5 && box.minZ<=.5 && box.maxZ>=.5
+                        && Math.abs(support.y()+box.maxY-body.getY())<=1e-7);
+        if(!centreSupported)return Optional.of(point);
+        var centered=body.getBoundingBox().move(support.x()+.5-body.getX(),0,support.z()+.5-body.getZ());
+        for(int x=(int)Math.floor(centered.minX)-1;x<=(int)Math.floor(centered.maxX-1e-7)+1;x++)
+            for(int z=(int)Math.floor(centered.minZ)-1;z<=(int)Math.floor(centered.maxZ-1e-7)+1;z++)
+                for(int y=(int)Math.floor(centered.minY)-1;y<=(int)Math.floor(centered.maxY-1e-7)+1;y++) {
+                    var pos=new net.minecraft.core.BlockPos(x,y,z);
+                    if(geometry instanceof net.minecraft.world.level.chunk.LevelChunk chunk
+                            && !chunk.getPos().equals(new net.minecraft.world.level.ChunkPos(pos)))return Optional.of(point);
+                    for(var box:geometry.getBlockState(pos).getCollisionShape(geometry,pos).toAabbs())
+                        if(box.move(x,y,z).intersects(centered))return Optional.of(point);
+                }
+        return Optional.empty();
     }
 
     private static void remember(Entity body, Observation observation) {
@@ -186,10 +212,15 @@ final class FrontierV3BodyObservation {
         return contact;
     }
 
-    record Observation(BodyPosition position, Optional<SurfaceAnchor> support) {
+    record Observation(BodyPosition position, Optional<SurfaceAnchor> support,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> departureContact) {
+        Observation(BodyPosition position,Optional<SurfaceAnchor> support){this(position,support,Optional.empty());}
         Observation {
             Objects.requireNonNull(position, "observed body position");
             Objects.requireNonNull(support, "observed support");
+            Objects.requireNonNull(departureContact,"observed sub-cell contact");
+            if(departureContact.filter(point->!support.equals(Optional.of(point.support()))).isPresent())
+                throw new IllegalArgumentException("departure contact has foreign support");
             if (support.isPresent() && !support.orElseThrow().standingBody().equals(position))
                 throw new IllegalArgumentException("observed body disagrees with collision support");
         }

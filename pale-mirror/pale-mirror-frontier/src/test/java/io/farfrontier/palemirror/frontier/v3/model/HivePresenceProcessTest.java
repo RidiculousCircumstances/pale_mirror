@@ -63,7 +63,7 @@ class HivePresenceProcessTest {
         var guarded = AmbientLeaseStateProcess.prepare(after, AmbientActorProcess.nextLease(after, guard, new SimInstant(1L)));
         var location = guarded.actorLocations().get(guard);
         guarded = ActorBodyAuthority.present(guarded, new ActorBodyPresent(ActorBodyAuthority.current(guarded, guard),
-                location.body(), location.condition().health(), location.body(), location.condition().health()));
+                location.body(), location.condition().health(), location.body(), location.condition().health(), java.util.Optional.empty(), java.util.Optional.empty()));
         guarded = AmbientLeaseStateProcess.transition(guarded, guard, AmbientLeaseStatus.HOT);
         ActorExecutionComposition.CAPABILITIES.requireAmbientMotion(guarded,
                 guarded.actorExecutions().actors().get(guard).current().orElseThrow(), guarded.ambientLeases().get(guard));

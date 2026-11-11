@@ -77,6 +77,16 @@ public final class NavigationBodyGeometry {
         return List.copyOf(result);
     }
     private static final double[] EDGE_OFFSETS = {.5, 0, 1, .25, .75};
+    /** Validate an explicitly observed pose; never select a side of a divided voxel. */
+    public static boolean supports(NavigationCollisionView view, UnitNavigationProfile profile, NavigationContact contact) {
+        var support=contact.support();var cell=view.cell(support.support());
+        if(cell.isEmpty() || !cell.orElseThrow().supportSafe())return false;
+        double x=contact.x()-support.x(),z=contact.z()-support.z();
+        return cell.orElseThrow().shape().boxes().stream().anyMatch(box->
+                footprintOverlaps(box,x,z,profile.width()/2)
+                        && Math.abs(support.y()+box.maxY()-contact.feetY())<=1e-7)
+                && clearance(view,profile,contact.x(),contact.feetY(),contact.z())==Clearance.CLEAR;
+    }
     private static boolean footprintOverlaps(NavigationShape.Box box, double x, double z, double half) {
         return x + half > box.minX() + 1e-7 && x - half < box.maxX() - 1e-7
                 && z + half > box.minZ() + 1e-7 && z - half < box.maxZ() - 1e-7;

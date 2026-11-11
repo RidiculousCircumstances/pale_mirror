@@ -189,7 +189,13 @@ final class FrontierV3SceneDeparturePersistence {
                      BodyPosition body, FixedScalar health,
                      Optional<FrontierV3ActorBodyDeparture.HandStack> offhand,
                      Optional<FrontierV3ActorBodyDeparture.HandStack> mainhand,
-                     Optional<FrontierV3StoredAttachedStorage> attachedStorage) {
+                     Optional<FrontierV3StoredAttachedStorage> attachedStorage,
+                     Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> departurePose) {
+        SavedBody(UUID id,String type,String actor,String kind,String owner,String representation,long revision,long epoch,long residence,
+                BodyPosition body,FixedScalar health,Optional<FrontierV3ActorBodyDeparture.HandStack> offhand,
+                Optional<FrontierV3ActorBodyDeparture.HandStack> mainhand,Optional<FrontierV3StoredAttachedStorage> storage) {
+            this(id,type,actor,kind,owner,representation,revision,epoch,residence,body,health,offhand,mainhand,storage,Optional.empty());
+        }
         SavedBody(UUID id, String type, String actor, String kind, String owner, String representation,
                   long revision, long epoch, long residenceGeneration, BodyPosition body, FixedScalar health,
                   Optional<FrontierV3ActorBodyDeparture.HandStack> offhand, Optional<FrontierV3ActorBodyDeparture.HandStack> mainhand) {
@@ -255,7 +261,10 @@ final class FrontierV3SceneDeparturePersistence {
                     tag.getLong(FrontierV3ActorBodyController.RESIDENCE_KEY),
                     observedBody.orElseThrow(),
                     FrontierV3HealthObservation.survivor(health).orElseThrow(), offhand, mainhand,
-                    FrontierV3StoredAttachedStorage.fromEntitySave(entity)));
+                    FrontierV3StoredAttachedStorage.fromEntitySave(entity),
+                    FrontierV3BodyObservationSave.readDepartureContact(entity,x,y,z).map(contact->
+                            new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(
+                                    new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(actor),tag.getLong(FrontierV3ActorCarrierComposition.EPOCH_KEY)),contact))));
         }
 
         boolean matches(FrontierV3SceneDeparture receipt) {
@@ -287,7 +296,7 @@ final class FrontierV3SceneDeparturePersistence {
                     && type.equals(FrontierV3ActorCarrierFactory.entityType(declaration.kind()))
                     && body.equals(receipt.observed().body()) && health.equals(receipt.observed().health())
                     && offhand.equals(receipt.offhand()) && mainhand.equals(receipt.mainhand())
-                    && attachedStorage.equals(receipt.attachedStorage());
+                    && attachedStorage.equals(receipt.attachedStorage()) && departurePose.equals(receipt.departurePose());
         }
     }
 

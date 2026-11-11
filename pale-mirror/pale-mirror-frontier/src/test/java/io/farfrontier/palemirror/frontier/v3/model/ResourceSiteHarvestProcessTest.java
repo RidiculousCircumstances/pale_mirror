@@ -504,7 +504,7 @@ class ResourceSiteHarvestProcessTest {
             if (ActorBodyAuthority.require(state, body).phase() == FencedRecoveryPhase.RUNNING) continue;
             var location = state.actorLocations().get(member.actorId());
             state = ActorBodyAuthority.present(state, new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyPresent(
-                    body, location.body(), location.condition().health(), location.body(), location.condition().health()));
+                    body, location.body(), location.condition().health(), location.body(), location.condition().health(), java.util.Optional.empty(), java.util.Optional.empty()));
         }
         return state;
     }

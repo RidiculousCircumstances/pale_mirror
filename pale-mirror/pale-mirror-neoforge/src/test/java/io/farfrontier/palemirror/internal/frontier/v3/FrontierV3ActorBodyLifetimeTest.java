@@ -54,7 +54,7 @@ class FrontierV3ActorBodyLifetimeTest {
         assertTrue(ledger.confirmSavedBodyDeparture(receipt));
         var retired = ActorBodyAuthority.unloaded(state, new ActorBodyUnloaded(
                 ActorBodyAuthority.current(state, actor), receipt.canonicalBody(), receipt.canonicalHealth(),
-                receipt.observed().body(), receipt.observed().health(), receipt.executionAtCapture()));
+                receipt.observed().body(), receipt.observed().health(), receipt.executionAtCapture(), java.util.Optional.empty(), java.util.Optional.empty()));
         var codec = new io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec();
         var restored = codec.decode(codec.encode(retired));
         assertFalse(receipt.current(restored), "retired evidence cannot actuate or retire a body again");
@@ -266,7 +266,7 @@ class FrontierV3ActorBodyLifetimeTest {
         state = ActorBodyAuthority.isolate(state, ActorBodyAuthority.current(state, actor), "restart body inspection");
         var observed = ActorBodyAuthority.inspected(state, new ActorBodyInspected(ActorBodyAuthority.current(state, actor),
                 ActorBodyInspected.Source.SAVED_DEPARTURE, physical.canonicalBody(), physical.canonicalHealth(),
-                physical.observed().body(), physical.observed().health(), physical.executionAtCapture()));
+                physical.observed().body(), physical.observed().health(), physical.executionAtCapture(), java.util.Optional.empty(), java.util.Optional.empty()));
         assertTrue(physical.current(observed));
         assertTrue(projected.current(observed), "publishing exact common health must not invalidate the saved family read view");
         assertEquals(projected, FrontierV3AmbientDepartureObserver.recordedDeparture(observed, actor, ledger).orElseThrow());

@@ -380,7 +380,7 @@ class BakeryHotVerticalTest {
                 ActorBodyAuthority.current(state, job.workerId()),
                 io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.INDEXED_LIVING,
                 actor.body(), actor.condition().health(), pickupExit.standingBody(), actor.condition().health(),
-                state.actorExecutions().actors().get(job.workerId()).current());
+                state.actorExecutions().actors().get(job.workerId()).current(), java.util.Optional.empty(), java.util.Optional.empty());
         FrontierWorldState inputDeparted = ActorBodyAuthority.inspected(state, inputExit);
         assertTrue(ResidentMealServiceAccess.available(inputDeparted, depot, nextResident),
                 "a baker stalled beyond the access boundary must not block the depot");
@@ -613,7 +613,7 @@ class BakeryHotVerticalTest {
                 ActorBodyAuthority.current(checkpointedDepot, job.workerId()),
                 io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.INDEXED_LIVING,
                 beforeExit.body(), beforeExit.condition().health(), exit.standingBody(), beforeExit.condition().health(),
-                checkpointedDepot.actorExecutions().actors().get(job.workerId()).current());
+                checkpointedDepot.actorExecutions().actors().get(job.workerId()).current(), java.util.Optional.empty(), java.util.Optional.empty());
         assertEquals(exitObserved, FrontierWorldRuntimeDefinition.payloadCodecs().decode(exitObserved.type(),
                 FrontierWorldRuntimeDefinition.payloadCodecs().encode(exitObserved)));
         FrontierWorldState departedDepot = ActorBodyAuthority.inspected(checkpointedDepot, exitObserved);

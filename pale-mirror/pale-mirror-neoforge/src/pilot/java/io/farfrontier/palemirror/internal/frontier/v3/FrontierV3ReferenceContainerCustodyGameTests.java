@@ -123,7 +123,7 @@ public final class FrontierV3ReferenceContainerCustodyGameTests {
         helper.assertTrue(ledger.recordBodyDeparture(departure), "fixture unload observation");
         FrontierV3CommandSubmission.submit(runtime, "test-body-unloaded", asset.actorId().value(),
                 new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyUnloaded(body, location.body(), location.condition().health(),
-                    location.body(), location.condition().health(), Optional.empty()));
+                    location.body(), location.condition().health(), Optional.empty(), java.util.Optional.empty(), java.util.Optional.empty()));
         FrontierV3ReferenceContainerCustodyExecutor.tick(helper.getLevel(), runtime);
         helper.assertTrue(runtime.decodedState().orElseThrow().replicaCustody().custodyByScope().get(lease.scopeId()).status()
                 == PhysicalCustodyLeaseStatus.ACQUIRED, "retirement without native save acknowledgement cannot release storage");

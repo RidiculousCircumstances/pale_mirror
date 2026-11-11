@@ -37,6 +37,7 @@ final class ActorBodyPayloadCodecs {
                 FrontierWorldPayloadCodecs.writeBody(out, unloaded.observedBody()); out.writeLong(unloaded.observedHealth().raw());
                 out.writeBoolean(unloaded.expectedExecution().isPresent());
                 if (unloaded.expectedExecution().isPresent()) ActorExecutionStateCodec.writeId(out, unloaded.expectedExecution().orElseThrow());
+                ActorDeparturePoseCodec.write(out,unloaded.expectedDeparturePose());ActorDeparturePoseCodec.write(out,unloaded.observedDeparturePose());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
@@ -46,7 +47,7 @@ final class ActorBodyPayloadCodecs {
                 var observed = FrontierWorldPayloadCodecs.readBody(in); var observedHealth = new FixedScalar(in.readLong());
                 var execution = in.readBoolean() ? java.util.Optional.of(ActorExecutionStateCodec.readId(in))
                         : java.util.Optional.<io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId>empty();
-                return new ActorBodyUnloaded(body, expected, health, observed, observedHealth, execution);
+                return new ActorBodyUnloaded(body, expected, health, observed, observedHealth, execution, ActorDeparturePoseCodec.read(in), ActorDeparturePoseCodec.read(in));
             });
         }
     }, new PayloadCodec() {
@@ -57,13 +58,14 @@ final class ActorBodyPayloadCodecs {
                 FrontierWorldPayloadCodecs.writeSubject(out, present.body().actorId()); out.writeLong(present.body().physicalEpoch());
                 FrontierWorldPayloadCodecs.writeBody(out, present.expectedBody()); out.writeLong(present.expectedHealth().raw());
                 FrontierWorldPayloadCodecs.writeBody(out, present.observedBody()); out.writeLong(present.observedHealth().raw());
+                ActorDeparturePoseCodec.write(out,present.expectedDeparturePose());ActorDeparturePoseCodec.write(out,present.observedDeparturePose());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
             return FrontierWorldPayloadCodecs.decodeProduction(bytes, in -> new ActorBodyPresent(
                     new ActorBodyId(FrontierWorldPayloadCodecs.readSubject(in).value(), in.readLong()),
                     FrontierWorldPayloadCodecs.readBody(in), new FixedScalar(in.readLong()),
-                    FrontierWorldPayloadCodecs.readBody(in), new FixedScalar(in.readLong())));
+                    FrontierWorldPayloadCodecs.readBody(in), new FixedScalar(in.readLong()), ActorDeparturePoseCodec.read(in), ActorDeparturePoseCodec.read(in)));
         }
     }, new PayloadCodec() {
         @Override public String type() { return "frontier.actor_body_inspected"; }
@@ -76,6 +78,7 @@ final class ActorBodyPayloadCodecs {
                 FrontierWorldPayloadCodecs.writeBody(out, inspected.observedBody()); out.writeLong(inspected.observedHealth().raw());
                 out.writeBoolean(inspected.expectedExecution().isPresent());
                 if (inspected.expectedExecution().isPresent()) ActorExecutionStateCodec.writeId(out, inspected.expectedExecution().orElseThrow());
+                ActorDeparturePoseCodec.write(out,inspected.expectedDeparturePose());ActorDeparturePoseCodec.write(out,inspected.observedDeparturePose());
             });
         }
         @Override public FrontierPayload decode(byte[] bytes) {
@@ -86,7 +89,7 @@ final class ActorBodyPayloadCodecs {
                 var observed = FrontierWorldPayloadCodecs.readBody(in); var observedHealth = new FixedScalar(in.readLong());
                 var execution = in.readBoolean() ? java.util.Optional.of(ActorExecutionStateCodec.readId(in))
                         : java.util.Optional.<io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId>empty();
-                return new ActorBodyInspected(body, source, expected, health, observed, observedHealth, execution);
+                return new ActorBodyInspected(body, source, expected, health, observed, observedHealth, execution, ActorDeparturePoseCodec.read(in), ActorDeparturePoseCodec.read(in));
             });
         }
     }, new PayloadCodec() {

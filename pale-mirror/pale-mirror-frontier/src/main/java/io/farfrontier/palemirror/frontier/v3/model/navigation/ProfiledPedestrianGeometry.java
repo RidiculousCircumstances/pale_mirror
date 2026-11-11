@@ -125,6 +125,11 @@ public final class ProfiledPedestrianGeometry implements PedestrianRouteGeometry
         }
         return immutable;
     }
+    /** An observed first edge uses the same connected component and passage-operation policy as ordinary edges. */
+    public boolean canDepart(NavigationContact contact, SurfaceAnchor target) {
+        return contacts(target).stream().anyMatch(next ->
+                NavigationBodyGeometry.traversable(transitCollisions.orElseThrow(), profile, contact, next));
+    }
     private final java.util.Map<SurfaceAnchor, java.util.List<NavigationContact>> transitionContacts = new java.util.LinkedHashMap<>();
     private java.util.List<NavigationContact> transitionContacts(SurfaceAnchor surface) {
         synchronized (transitionContacts) { var prior=transitionContacts.get(surface);if(prior!=null)return prior; }
