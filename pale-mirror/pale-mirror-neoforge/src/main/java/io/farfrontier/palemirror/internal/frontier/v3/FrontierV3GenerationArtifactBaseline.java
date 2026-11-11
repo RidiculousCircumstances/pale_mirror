@@ -51,6 +51,59 @@ final class FrontierV3GenerationArtifactBaseline {
     }
 
     private static boolean neutral(String name) {
+        // Owned post-genesis maneuver/optional-placement preparation only. The additive
+        // maneuver_prepared codec is command ingress; reduction retains existing events.
+        // Existing event/codec layouts are unchanged. Value companions were checked with
+        // javap -p -c against deployed0800 (18 identical instruction listings).
+        // No wildcard, generator, bootstrap, recipe or snapshot schema authorization.
+        if (List.of(
+                "io/farfrontier/palemirror/frontier/v3/model/AmbientPlacementPolicy$Preparation.class",
+                "io/farfrontier/palemirror/frontier/v3/model/ServiceAccessCoordinator$AccessDecision.class",
+                "io/farfrontier/palemirror/frontier/v3/model/ServiceAccessCoordinator$AccessReason.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatEvent$Completed.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatEvent$ManeuverClosed.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatEvent$ManeuverLaunched.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatEvent$ManeuverPrepared.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatEvent$ManeuverRequested.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatEvent$ManeuverSelected.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatEvent$PositionBlocked.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatEvent$PositionPlanned.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatEvent$Prepared.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatEvent$StanceObserved.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatEvent$WeaponDefined.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatEvent$WeaponObserved.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatEvent.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/CombatTransitions.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/MeleeManeuvers$Candidates.class",
+                "io/farfrontier/palemirror/frontier/v3/model/combat/MeleeManeuvers.class",
+                "io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianInteractionStations$Search.class",
+                "io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianInteractionStations.class",
+                "io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianPreparationWaitIndex$Key.class",
+                "io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianPreparationWaitIndex$Wait.class",
+                "io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianPreparationWaitIndex.class",
+                "io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRoutePlanning$CachedDirectPlanner$RegionalQuery.class",
+                "io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRoutePlanning$CachedDirectPlanner.class",
+                "io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRoutePlanning$Endpoints.class",
+                "io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRoutePlanning$Observation.class",
+                "io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRoutePlanning$Prepared.class",
+                "io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRoutePlanning$Remembering.class",
+                "io/farfrontier/palemirror/frontier/v3/model/navigation/PedestrianRoutePlanning.class",
+                "io/farfrontier/palemirror/frontier/v3/persistence/CombatPayloadCodecs$1.class",
+                "io/farfrontier/palemirror/frontier/v3/persistence/CombatPayloadCodecs.class",
+                "io/farfrontier/palemirror/frontier/v3/process/CombatManeuverPreparation$Result.class",
+                "io/farfrontier/palemirror/frontier/v3/process/CombatManeuverPreparation$Search.class",
+                "io/farfrontier/palemirror/frontier/v3/process/CombatManeuverPreparation.class",
+                "io/farfrontier/palemirror/frontier/v3/process/CombatManeuverProcess.class",
+                "io/farfrontier/palemirror/internal/frontier/v3/FrontierV3AmbientPlacementPreparations$Task.class",
+                "io/farfrontier/palemirror/internal/frontier/v3/FrontierV3AmbientPlacementPreparations.class",
+                "io/farfrontier/palemirror/internal/frontier/v3/FrontierV3CombatManeuverPreparations$Task.class",
+                "io/farfrontier/palemirror/internal/frontier/v3/FrontierV3CombatManeuverPreparations.class",
+                "io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PedestrianPlanning.class",
+                "io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ScheduledPreparation$5.class",
+                "io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ServicePointClearance$Advice.class",
+                "io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ServicePointClearance$Preparation.class",
+                "io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ServicePointClearance.class")
+                .contains(name)) return true;
         // Native body admission only: carries an existing owner's ephemeral route.
         // No genesis, terrain-generation, rules or codec caller; exact companion only.
         if (List.of("FrontierV3BodyPlacement.class", "FrontierV3BodyPlacement$Permission.class",

@@ -188,4 +188,53 @@ class GuardProgressAdviceTest {
         assertEquals(21003,after.combat().positions().get(f.duty().id()).atTick(),"publication uses this action's fresh kernel instant");
         assertEquals(f.state().inventory(),after.inventory());assertEquals(f.state().actorLocations(),after.actorLocations());
     }
+    @Test void slicedManeuverRetainsItsRouteWaitAndAdmitsOnlyCurrentTerrain() throws Exception {
+        var f=fixture(true);var state=f.state();long tick=21003;
+        var order=CombatComposition.CAPABILITIES.current(state,f.duty().execution(),tick).orElseThrow();
+        var actuation=new ActorActuationId(ActorBodyAuthority.current(state,order.execution().actorId()),order.execution());
+        var request=new CombatEvent.ManeuverRequested(actuation,order.target(),order.actorPosition(),new MeleeManeuvers.Facts(8.8,0.2,false));
+        var search=new CombatManeuverPreparation.Search(state,request,tick);
+        CombatManeuverPreparation.Result result=null;boolean waited=false;
+        var waits=new PedestrianPreparationWaitIndex();
+        var key=new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,f.duty().home()),new CommandId("test:prepared-maneuver"));
+        try(var planner=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(planner)) {
+            for(int slices=0;slices<2000 && result==null;slices++) {
+                var step=PedestrianRoutePlanning.prepare(planner.readView(),waits.reads(key),()->search.advance(16));
+                waits.retain(key,step);
+                if(!step.observation().requests().isEmpty()) {
+                    waited=true;assertTrue(step.observation().result().isEmpty(),"PLANNING suspends the same intention, never becomes NO_PATH");
+                    waits.changed(step.acquire(waits.reads(key)),planner::readFact);
+                    for(int n=0;n<100 && !waits.ready(key);n++) {
+                        planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);waits.changed(planner.drainChanges(),planner::readFact);
+                    }
+                    assertTrue(waits.ready(key),"a registered query must have an addressed next event");
+                }
+                result=step.observation().result().orElse(null);
+            }
+        }
+        assertTrue(waited,"preparation="+result);assertNotNull(result);var prepared=result.command().orElseThrow(()->new AssertionError(resultReason(search)));
+        var id=new CommandId("test:prepared-maneuver-admit");
+        var command=new FrontierCommand(FrontierCommand.SCHEMA_VERSION,id,state.bootstrap().worldId(),Revision.ZERO,
+                new SimInstant(tick),FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR,CauseChain.root(id),prepared);
+        var planner=FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).commandPlanner();
+        var plan=assertInstanceOf(CommandPlan.Accepted.class,planner.plan(state,command));
+        assertTrue(plan.events().stream().anyMatch(event->event.payload() instanceof CombatEvent.ManeuverSelected));
+        assertEquals(state.actorLocations(),f.state().actorLocations(),"worker preparation cannot move a native or canonical body");
+        var staleBody=new ActorActuationId(new ActorBodyId(actuation.body().actorId(),actuation.body().physicalEpoch()+1),actuation.execution());
+        var staleRequest=new CombatEvent.ManeuverRequested(staleBody,request.target(),request.origin(),request.facts());
+        var stalePayload=new CombatEvent.ManeuverPrepared(staleRequest,prepared.kind(),prepared.route());
+        var staleCommand=new FrontierCommand(FrontierCommand.SCHEMA_VERSION,id,state.bootstrap().worldId(),Revision.ZERO,
+                new SimInstant(tick),FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR,CauseChain.root(id),stalePayload);
+        assertInstanceOf(CommandPlan.Rejected.class,planner.plan(state,staleCommand),"late completion from an old body cannot acquire movement");
+        var before=state;
+        assertThrows(IllegalArgumentException.class,()->CombatTransitions.apply(before,order.owner(),prepared,tick,CombatComposition.CAPABILITIES),
+                "prepared command ingress must never become a retained reducer event");
+        var obstacle=prepared.station().support().offset(0,1,0);
+        var changed=new NavigationGeometryObserved(state.navigationGeometry().revision(),Map.of(obstacle,NavigationObservation.known(NavigationCell.SOLID)))
+                .apply(state,NavigationGeometryObserved.OWNER);
+        assertInstanceOf(CommandPlan.Rejected.class,planner.plan(changed,command),"a prepared proof never authorizes a newly blocked endpoint");
+        assertFalse(search.geometryCurrent(changed));
+    }
+    private static String resultReason(CombatManeuverPreparation.Search search) { return search.advance(1).map(CombatManeuverPreparation.Result::reason).orElse("unfinished"); }
+
 }

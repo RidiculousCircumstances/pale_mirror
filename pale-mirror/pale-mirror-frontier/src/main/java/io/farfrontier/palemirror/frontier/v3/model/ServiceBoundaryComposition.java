@@ -64,6 +64,11 @@ public final class ServiceBoundaryComposition {
         var declared = require(state, point);
         return provider(point.kind()).geometry(state, declared);
     }
+    /** Exact local exit evidence does not require construction of the optional waiting area. */
+    public static Set<SurfaceAnchor> egressSurfaces(FrontierWorldState state, ServicePointId point) {
+        var declared=require(state,point);
+        return ServiceClearanceTargets.egressRegion(declared.boundary(),provider(point.kind()).knowledge(state,declared));
+    }
     public static List<ServiceAccessPoint> geometries(FrontierWorldState state) {
         return turnoverPoints(state);
     }
@@ -87,7 +92,7 @@ public final class ServiceBoundaryComposition {
     public static Optional<ServiceBoundaryProvider.Declaration> operational(FrontierWorldState state, SubjectId point) {
         return Optional.ofNullable(operationalDeclarations(state).get(point));
     }
-    public static Optional<ServiceBoundaryProvider.Declaration> turnoverPoint(FrontierWorldState state, SurfaceAnchor actual) {
+    public static Optional<ServiceBoundaryProvider.Declaration> occupiedTurnoverPoint(FrontierWorldState state, SurfaceAnchor actual) {
         var candidates = nearbyDeclarations(state, new TerrainColumn(actual.x(), actual.z()));
         // Actual service boundaries outrank adjacent aprons, in stable point-ID order.
         for (var declaration : candidates)
@@ -95,6 +100,11 @@ public final class ServiceBoundaryComposition {
         // Facility occupancy is a turnover policy, never part of the exclusive access boundary.
         for (var declaration : candidates)
             if (declaration.idleClearanceAt(actual)) return Optional.of(declaration);
+        return Optional.empty();
+    }
+    public static Optional<ServiceBoundaryProvider.Declaration> turnoverPoint(FrontierWorldState state, SurfaceAnchor actual) {
+        var occupied=occupiedTurnoverPoint(state,actual);if(occupied.isPresent())return occupied;
+        var candidates=nearbyDeclarations(state,new TerrainColumn(actual.x(),actual.z()));
         // Resolve terrain only for points whose declared search footprint contains this column.
         // Height, obstructions and current regional versions are still checked by their owner.
         for (var declaration : candidates) {

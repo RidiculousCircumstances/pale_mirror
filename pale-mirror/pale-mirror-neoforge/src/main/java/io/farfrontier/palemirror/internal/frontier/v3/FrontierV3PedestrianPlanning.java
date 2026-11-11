@@ -23,6 +23,29 @@ final class FrontierV3PedestrianPlanning {
     private static java.util.function.Supplier<PedestrianPlanningContinuations.Recovery> recoveryPlan;
     private static java.util.concurrent.Future<PedestrianPlanningContinuations.Recovery> recovery;
     private static int deferredReady;
+    private static final io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex nativeWaits =
+            new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex();
+    static synchronized io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianCalculationMemory nativeReads(
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key key) { return nativeWaits.reads(key); }
+    private static final java.util.Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key,Runnable> nativeWakes = new java.util.HashMap<>();
+    static synchronized boolean nativeReady(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key key) { return nativeWaits.ready(key); }
+    static synchronized void awaitNative(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key key,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.Prepared<?> step, Runnable wake) {
+        nativeWakes.put(key,java.util.Objects.requireNonNull(wake));
+        nativeWaits.retain(key,step);
+        nativeWaits.changed(step.acquire(nativeWaits.reads(key)),PedestrianRoutePlanning::readFact);
+        if(nativeWaits.ready(key))wake.run();
+        calculationReady.set(true);
+    }
+    static synchronized void releaseNative(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPreparationWaitIndex.Key key) {
+        nativeWakes.remove(key);
+        var requests=nativeWaits.remove(key);
+        if(owner==null)return;
+        var retained=new java.util.HashSet<>(nativeWaits.retainedKeys());
+        retained.addAll(continuations.retainedDemandKeys(owner.executionView().orElseThrow().instant()));
+        for(var request:requests)if(!retained.contains(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianDemandKey.of(request)))
+            planner.discardUnobserved(request);
+    }
     private static io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPlanningAllowance workTurn;
     private static long remainingHostNanos;
     private static final java.util.concurrent.atomic.AtomicBoolean calculationReady = new java.util.concurrent.atomic.AtomicBoolean();
@@ -56,14 +79,20 @@ final class FrontierV3PedestrianPlanning {
         try {
             try (var ignored = detail(runtime, "navigation.host-retention")) {
                 recoverWaits(runtime);
-                continuations.releaseUnused(planner::discardUnobserved);
-                planner.retainDemandKeys(continuations.retainedDemandKeys(runtime.canonicalState().orElseThrow().instant()));
+                var external=nativeWaits.retainedKeys();
+                continuations.releaseUnused(request->{
+                    if(!external.contains(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianDemandKey.of(request)))planner.discardUnobserved(request);
+                });
+                var retained=new java.util.HashSet<>(continuations.retainedDemandKeys(runtime.executionView().orElseThrow().instant()));
+                retained.addAll(external);planner.retainDemandKeys(retained);
             }
             try (var ignored = detail(runtime, "navigation.host-advance")) {
                 planner.advance(workTurn, () -> System.nanoTime() - started < remainingHostNanos);
             }
             try (var ignored = detail(runtime, "navigation.host-wake")) {
-                continuations.changed(planner.drainChanges(), planner::readFact);
+                var changes=planner.drainChanges();
+                continuations.changed(changes, planner::readFact); nativeWaits.changed(changes,planner::readFact);
+                nativeWakes.forEach((key,wake)->{ if(nativeWaits.ready(key))wake.run(); });
                 admitReady(runtime, continuations);
             }
             deferredReady = continuations.readyCount();
@@ -214,6 +243,7 @@ final class FrontierV3PedestrianPlanning {
                 + ",\"regionCache\":" + (owner == runtime ? new com.google.gson.Gson().toJson(planner.regionCacheDiagnostic()) : "null")
                 + ",\"goalFields\":" + (owner == runtime ? new com.google.gson.Gson().toJson(planner.goalFieldDiagnostic()) : "null")
                 + ",\"estimateAtlas\":" + (owner == runtime ? new com.google.gson.Gson().toJson(planner.estimateAtlasDiagnostic()) : "null")
+                + (details ? ",\"nativeManeuverPreparations\":" + new com.google.gson.Gson().toJson(FrontierV3CombatManeuverPreparations.diagnostic(runtime)) : "")
                 + (details ? ",\"completedDeliveries\":" + (owner == runtime ? new com.google.gson.Gson().toJson(planner.completedDiagnostics()) : "[]") : "")
                 + (details ? ",\"completedOutcomes\":" + (owner == runtime ? new com.google.gson.Gson().toJson(planner.completedOutcomes()) : "{}")
                     + ",\"regionRetention\":" + (owner == runtime ? new com.google.gson.Gson().toJson(planner.regionRetentionDiagnostic()) : "{}")
@@ -267,7 +297,7 @@ final class FrontierV3PedestrianPlanning {
     static synchronized void forget(FrontierV3ServerRuntime<?, ?> runtime) {
         if (owner != runtime) return;
         if (recovery != null) recovery.cancel(true);
-        recovery = null; recoveryPlan = null;
+        recovery = null; recoveryPlan = null; nativeWaits.clear(); nativeWakes.clear();
         if (workTurn != null) workTurn.close(); workTurn = null; remainingHostNanos = 0; calculationReady.set(false);
         try { continuationBinding.close(); binding.close(); }
         catch (Exception error) { throw new IllegalStateException("cannot release pedestrian planner", error); }

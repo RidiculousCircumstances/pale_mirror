@@ -22,8 +22,7 @@ public final class ServiceAccessCoordinator {
                 if(point.boundary().occupied(station.standingBody()))return false;
                 if(!ServiceClearanceTargets.egressMayContainColumn(point.boundary(),new TerrainColumn(station.x(),station.z()))
                         || ServiceAccessCapabilities.current(state,point.pointId()).isEmpty())continue;
-                var geometry=ServiceBoundaryComposition.geometry(state,point.identity());
-                if(geometry.egressSurfaces().contains(station))return false;
+                if(ServiceBoundaryComposition.egressSurfaces(state,point.identity()).contains(station))return false;
             }
             return true;
         };

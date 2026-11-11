@@ -200,6 +200,13 @@ final class FrontierV3ServerRuntime<S, P extends FrontierProjection> {
         return preparations.prepareRealtimeBatch(owner,calculations);
     }
 
+    <T> Optional<java.util.concurrent.CompletableFuture<T>> prepareOwnerSlices(
+            io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner owner,
+            java.util.function.Supplier<Optional<T>> slice) {
+        if(status.kind()!=FrontierV3RuntimeStatus.Kind.ACTIVE)return Optional.empty();
+        return preparations.prepareOwnerSlices(owner,slice);
+    }
+
     Optional<io.farfrontier.palemirror.frontier.v3.api.CommandAdmissionCapacity> commandAdmissionCapacity() {
         if (status.kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return Optional.empty();
         return Optional.of(engine.commandAdmissionCapacity());

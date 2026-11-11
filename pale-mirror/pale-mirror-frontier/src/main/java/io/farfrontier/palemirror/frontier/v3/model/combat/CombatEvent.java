@@ -5,7 +5,20 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId;
 import java.util.*;
 /** Native facts and exact hit lifecycle. No role receives its own parallel melee protocol. */
 public sealed interface CombatEvent extends FrontierPayload permits CombatEvent.Prepared,CombatEvent.Completed,CombatEvent.WeaponObserved,CombatEvent.PositionBlocked,CombatEvent.WeaponDefined,CombatEvent.StanceObserved,
-        CombatEvent.PositionPlanned,CombatEvent.ManeuverRequested,CombatEvent.ManeuverSelected,CombatEvent.ManeuverLaunched,CombatEvent.ManeuverClosed {
+        CombatEvent.PositionPlanned,CombatEvent.ManeuverRequested,CombatEvent.ManeuverPrepared,CombatEvent.ManeuverSelected,CombatEvent.ManeuverLaunched,CombatEvent.ManeuverClosed {
+    /** Command-only prepared geometry. The registered owner still admits the current maneuver. */
+    record ManeuverPrepared(ManeuverRequested request, MeleeManeuver.Kind kind,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteReceipt> route) implements CombatEvent {
+        public static final String TYPE = "frontier.combat.maneuver_prepared";
+        public ManeuverPrepared {
+            Objects.requireNonNull(request); Objects.requireNonNull(kind); Objects.requireNonNull(route);
+            if ((kind != MeleeManeuver.Kind.BLOCK) != route.isPresent()
+                    || route.filter(value -> !value.route().getFirst().equals(request.origin()) || value.route().size() > 128).isPresent())
+                throw new IllegalArgumentException("prepared maneuver has foreign origin, missing or unbounded route");
+        }
+        public SurfaceAnchor station() { return route.map(value -> value.route().getLast()).orElse(request.origin()); }
+        public String type() { return TYPE; }
+    }
     record ManeuverRequested(ActorActuationId observer,CombatTarget target,SurfaceAnchor origin,MeleeManeuvers.Facts facts) implements CombatEvent {
         public static final String TYPE="frontier.combat.maneuver_requested";
         public ManeuverRequested{Objects.requireNonNull(observer);Objects.requireNonNull(target);Objects.requireNonNull(origin);Objects.requireNonNull(facts);}public String type(){return TYPE;}

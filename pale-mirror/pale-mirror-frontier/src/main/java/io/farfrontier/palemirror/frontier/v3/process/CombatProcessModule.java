@@ -7,13 +7,14 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
 import java.util.*;
 final class CombatProcessModule implements FrontierWorldProcessModule {
     static final Set<String> TYPES=Set.of(CombatEvent.Prepared.TYPE,CombatEvent.Completed.TYPE,CombatEvent.WeaponObserved.TYPE,CombatEvent.PositionBlocked.TYPE,CombatEvent.WeaponDefined.TYPE,CombatEvent.StanceObserved.TYPE,
-        CombatEvent.PositionPlanned.TYPE,CombatEvent.ManeuverRequested.TYPE,CombatEvent.ManeuverSelected.TYPE,CombatEvent.ManeuverLaunched.TYPE,CombatEvent.ManeuverClosed.TYPE);
+        CombatEvent.PositionPlanned.TYPE,CombatEvent.ManeuverRequested.TYPE,CombatEvent.ManeuverPrepared.TYPE,CombatEvent.ManeuverSelected.TYPE,CombatEvent.ManeuverLaunched.TYPE,CombatEvent.ManeuverClosed.TYPE);
     static final DeterministicProcessDescriptor DESCRIPTOR=new DeterministicProcessDescriptor("combat",TYPES,Set.of(),TYPES,
             java.util.stream.Stream.concat(TYPES.stream(),java.util.stream.Stream.of("kernel.reconsideration_requested","frontier.actor_movement_interrupted",
                     "kernel.schedule_cancelled","kernel.schedule_rescheduled","frontier.actor_movement_started")).collect(java.util.stream.Collectors.toUnmodifiableSet()),TYPES);
     public CommandPlan planCommand(FrontierWorldState state,FrontierCommand command){
         if(!(command.payload() instanceof CombatEvent event))throw new IllegalArgumentException("foreign combat ingress");
         long tick=command.submittedAt().ticks();
+        if(event instanceof CombatEvent.ManeuverPrepared prepared){try{return CombatManeuverProcess.prepared(state,prepared,tick);}catch(IllegalArgumentException invalid){return FrontierWorldCommandPlanner.rejected(invalid.getMessage());}}
         if(event instanceof CombatEvent.ManeuverRequested request){try{return CombatManeuverProcess.request(state,request,tick);}catch(IllegalArgumentException invalid){return FrontierWorldCommandPlanner.rejected(invalid.getMessage());}}
         var events=new ArrayList<ProposedEvent>();var capabilities=CombatComposition.CAPABILITIES;
         SubjectId owner;ActorExecutionId execution;

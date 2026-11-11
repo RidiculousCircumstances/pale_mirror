@@ -78,6 +78,59 @@ public final class AmbientPlacementPolicy {
             requireServiceRoute(state, lease, surface, route);
         }
     }
+    /** Immutable, dependency-local basis for optional birth proposals. No lease/body authority. */
+    public static final class Preparation {
+        private final FrontierWorldState state;
+        private final AmbientActorLease lease;
+        private final KnownPedestrianRouteKnowledge geometry;
+        private final java.util.Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> regions;
+        private List<SurfaceAnchor> candidates;
+        private int next;
+        private final Map<SurfaceAnchor,Optional<PedestrianRouteReceipt>> proofs=new java.util.LinkedHashMap<>();
+        public Preparation(FrontierWorldState state,AmbientActorLease lease) {
+            this.state=state;this.lease=lease;
+            geometry=KnownPedestrianRouteKnowledge.forFrontier(state);
+            var local=new java.util.HashSet<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region>();
+            var origin=lease.handoffBody().supportingSurface();
+            // A waiting point is at most 16 from its centre; its alternatives another 16 away.
+            for(int x=Math.floorDiv(origin.x()-34,16);x<=Math.floorDiv(origin.x()+34,16);x++)
+                for(int z=Math.floorDiv(origin.z()-34,16);z<=Math.floorDiv(origin.z()+34,16);z++)
+                    local.add(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(x,z));
+            regions=java.util.Set.copyOf(local);
+        }
+        public boolean current(FrontierWorldState current) {
+            if(state.bootstrap()!=current.bootstrap() || !lease.equals(current.ambientLeases().get(lease.actorId()))
+                    || !java.util.Objects.equals(state.actorMovements().get(lease.actorId()),current.actorMovements().get(lease.actorId()))
+                    || !java.util.Objects.equals(state.actorLocations().get(lease.actorId()).navigationProfile(),current.actorLocations().get(lease.actorId()).navigationProfile())
+                    || lease.goal()==AmbientGoalKind.MEAL && !java.util.Objects.equals(state.humanPopulation().meals().get(lease.actorId()),current.humanPopulation().meals().get(lease.actorId()))
+                    || !ServiceBoundaryComposition.operationalDeclarations(state).equals(ServiceBoundaryComposition.operationalDeclarations(current)))return false;
+            if(KnownPedestrianRouteKnowledge.sameGeometryInputs(state,current))return true;
+            var before=geometry.geometry().regionalRevision();
+            var after=KnownPedestrianRouteKnowledge.forFrontier(current).geometry().regionalRevision();
+            return before.isPresent() && after.isPresent() && after.orElseThrow().matches(before.orElseThrow(),regions);
+        }
+        /** One candidate per worker slice; partial search never becomes a body permission. */
+        public Optional<Map<SurfaceAnchor,Optional<PedestrianRouteReceipt>>> advance() {
+            if(candidates==null) { candidates=AmbientPlacementPolicy.candidates(state,lease);return Optional.empty(); }
+            if(next>=candidates.size())return Optional.of(java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(proofs)));
+            var candidate=candidates.get(next);
+            try { proofs.put(candidate,selectedRoute(state,lease,candidate));next++; }
+            catch(KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                if(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.awaitingDependency())throw unavailable;
+                next++;
+            }
+            return Optional.empty();
+        }
+        public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest currentRequest(
+                FrontierWorldState current,io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest prior) {
+            var views=new ArrayList<KnownPedestrianRouteKnowledge>();views.add(localPlacementKnowledge(current,lease));
+            if(lease.goal()==AmbientGoalKind.ACTOR_MOVEMENT)views.add(movementKnowledge(current,lease));
+            ServiceBoundaryComposition.turnoverPoint(current,lease.handoffBody().supportingSurface())
+                    .ifPresent(point->views.add(serviceKnowledge(current,lease,point)));
+            return views.stream().map(view->view.routeRequest(prior.start(),prior.target(),prior.extent()))
+                    .filter(prior::sameDemand).findFirst().orElseThrow(()->new IllegalArgumentException("placement dependency lost its declared knowledge scope"));
+        }
+    }
     public static List<SurfaceAnchor> candidates(FrontierWorldState state, AmbientActorLease lease) {
         if (!lease.equals(state.ambientLeases().get(lease.actorId())) || lease.status() != AmbientLeaseStatus.PREPARED)
             throw new IllegalArgumentException("placement needs the exact prepared lease");

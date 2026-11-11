@@ -316,6 +316,22 @@ public final class KnownPedestrianRouteKnowledge {
         return profile == null ? requested : io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianHeadway.formationSpacing(requested, profile.width());
     }
 
+    /** Cheap conservative input identity check. A miss still compares the owner's regional facts. */
+    public static boolean sameGeometryInputs(FrontierWorldState a,FrontierWorldState b) {
+        return a.bootstrap()==b.bootstrap() && a.navigationGeometry()==b.navigationGeometry()
+                && a.hiveColony().addedOrgans()==b.hiveColony().addedOrgans() && a.physicalDeltas()==b.physicalDeltas()
+                && a.routeTopology()==b.routeTopology() && a.resourceSites()==b.resourceSites() && a.extractionSites()==b.extractionSites()
+                && a.inventory().surfaces()==b.inventory().surfaces() && a.inventory().containers()==b.inventory().containers()
+                && a.forest()==b.forest() && a.siteUses()==b.siteUses();
+    }
+
+    /** Current immutable query address, without starting a search or acquiring a demand. */
+    public io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest routeRequest(
+            SurfaceAnchor start, SurfaceAnchor target,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteExtent extent) {
+        return io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest.of(geometryFrom(start),start,target,extent);
+    }
+
     public List<SurfaceAnchor> plannedPath(SurfaceAnchor start, MovementOrder order) {
         return KnownPedestrianNavigation.plannedRoute(geometryFrom(start), start, order);
     }

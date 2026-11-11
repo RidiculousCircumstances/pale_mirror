@@ -33,6 +33,7 @@ public final class FrontierV3CombatExecutor {
         var state=runtime.decodedState().orElseThrow();
         var decisions=decisions(level,runtime);
         decisions.poll(runtime.executionView().orElseThrow().instant().ticks(),level.getGameTime());
+        FrontierV3CombatManeuverPreparations.reconcile(level,runtime,state);
         for(var strike:state.combat().pending().values().stream().limit(MAX_PER_PASS).toList())execute(level,runtime,strike);
         boolean sensing=!deliveryOnly && level.getGameTime()>=NEXT.getOrDefault(level,0L);
         if(sensing)NEXT.put(level,level.getGameTime()+state.bootstrap().ruleset().melee().sensingInterval());
@@ -165,11 +166,8 @@ public final class FrontierV3CombatExecutor {
                 FrontierV3CombatTrace.decision(level,fighter,target,order,attack,"TACTIC_"+tactic.maneuver().orElseThrow(),distance,separating,motion.lateral(),motion.x(),motion.z(),canSpend);
                 var origin=FrontierV3SupportedBodyCapture.observe(level,fighter);
                 if(origin.isPresent()){
-                    var requested=FrontierV3CommandSubmission.propose(runtime,"combat-maneuver",order.owner().value(),
-                            new CombatEvent.ManeuverRequested(actuation,order.target(),origin.orElseThrow().supportingSurface(),maneuverFacts));
-                    if(!(requested instanceof io.farfrontier.palemirror.frontier.v3.api.CommandResult.Rejected))continue;
-                    FrontierV3CombatTrace.decision(level,fighter,target,order,attack,"TACTIC_REFUSED:"+requested,distance,separating,motion.lateral(),motion.x(),motion.z(),canSpend);
-                    trace(order,"MANEUVER_REFUSED",requested);
+                    if(FrontierV3CombatManeuverPreparations.offer(level,runtime,order,actuation,origin.orElseThrow().supportingSurface(),
+                            maneuverFacts,targetPort(target).identity().incarnation()))continue;
                 }
                 // A physically unavailable evasion must not prevent an otherwise safe contact attack.
             }
@@ -199,6 +197,7 @@ public final class FrontierV3CombatExecutor {
                 .sorted(java.util.Comparator.comparing(t->t.entity().toString())).filter(t->{var e=level.getEntity(t.entity());
                     return e instanceof LivingEntity living && living.isAlive() && fighter.distanceToSqr(living)<=profile.reach()*profile.reach() && fighter.hasLineOfSight(living);})
                 .limit(4).map(t->new CombatVictim(t,targetPort((LivingEntity)level.getEntity(t.entity())).identity().incarnation())).toList():java.util.List.<CombatVictim>of();
+            FrontierV3CombatManeuverPreparations.cancel(runtime,actuation);
             var strike=new MeleeStrike(order.owner(),order.revision(),actuation,order.target(),order.weapon(),item.condition(),profile,attack,
                     targetPort(target).identity().incarnation(),tick+1,tick,order.profile(),additional);
             var result=FrontierV3CommandSubmission.propose(runtime,"combat-prepare",order.owner().value(),new CombatEvent.Prepared(strike));
@@ -462,7 +461,7 @@ public final class FrontierV3CombatExecutor {
                 && target.getLookAngle().normalize().dot(fighter.getBoundingBox().getCenter().subtract(target.getEyePosition()).normalize())
                     >=Math.cos(Math.toRadians(rules.engagements().quickTurnDegrees()));
     }
-    private static FrontierV3MinecraftOperation.Participant targetPort(LivingEntity target) {
+    static FrontierV3MinecraftOperation.Participant targetPort(LivingEntity target) {
         return target instanceof ServerPlayer player?FrontierV3OperationPlayers.currentHealth(player):FrontierV3OperationEntityParticipant.nativeObject(target);
     }
     /** A reversible preparation may yield only after its unused journal authority is withdrawn. */
@@ -480,15 +479,8 @@ public final class FrontierV3CombatExecutor {
         var lateral=MeleeDuelPolicy.lateral(state,order,facts,tick,capability);
         if(lateral.isEmpty())return false;
         var origin=FrontierV3SupportedBodyCapture.observe(level,fighter);if(origin.isEmpty())return false;
-        try{
-            var assessment=io.farfrontier.palemirror.frontier.v3.process.CombatManeuverProcess.evasion(state,
-                    new CombatEvent.ManeuverRequested(strike.attacker(),strike.target(),origin.orElseThrow().supportingSurface(),facts),tick);
-            if(assessment.candidate().isEmpty()){
-                FrontierV3CombatTrace.strike(level,fighter,target,strike,"EVASION_REFUSED",assessment.detail());return false;
-            }
-        }catch(io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable pending){
-            FrontierV3CombatTrace.strike(level,fighter,target,strike,"EVASION_REFUSED","route "+pending.status());return false;
-        }
+        if(!FrontierV3CombatManeuverPreparations.evasionReady(level,runtime,order,strike,origin.orElseThrow().supportingSurface(),
+                facts,targetPort(target).identity().incarnation()))return false;
         var declaration=retained.map(FrontierV3OperationReceipt::declaration).orElseGet(()->{
             var actorPort=FrontierV3OperationEntityParticipant.current(fighter,strike.attacker().body().physicalEpoch());
             var targetPort=targetPort(target);
@@ -499,6 +491,7 @@ public final class FrontierV3CombatExecutor {
         if(cancelled.isEmpty())return false;
         FrontierV3CombatTrace.strike(level,fighter,target,strike,"CANCELLED","TACTICAL_EVASION");
         confirmMiss(level,runtime,strike,cancelled.orElseThrow().ticket());
+        FrontierV3CombatManeuverPreparations.cancel(runtime,strike.attacker());
         return true;
     }
     /** Phase alone is insufficient: only a positive unused-operation cancellation withdraws damage authority. */

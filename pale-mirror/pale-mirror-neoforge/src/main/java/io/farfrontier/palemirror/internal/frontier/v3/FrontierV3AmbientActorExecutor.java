@@ -345,11 +345,11 @@ final class FrontierV3AmbientActorExecutor {
     }
     private static Result materialize(ServerLevel level, FrontierWorldState state, SubjectId actorId, BodyPosition canonicalBody,
                                       FrontierV3SceneBehaviorRegistry.StandingPositionProvider standingPositionProvider) {
-        return materialize(level, state, actorId, canonicalBody, standingPositionProvider, body -> true);
+        return materialize(level, state, actorId, canonicalBody, standingPositionProvider, body -> true, null);
     }
     private static Result materialize(ServerLevel level, FrontierWorldState state, SubjectId actorId, BodyPosition canonicalBody,
                                       FrontierV3SceneBehaviorRegistry.StandingPositionProvider standingPositionProvider,
-                                      java.util.function.Predicate<Mob> resourceProjection) {
+                                      java.util.function.Predicate<Mob> resourceProjection, FrontierV3ServerRuntime<FrontierWorldState,?> runtime) {
         FrontierV3ActorCarrierComposition.requireRole(FrontierV3ActorCarrierComposition.InventoryEntry.AMBIENT_BODY,
                 FrontierV3ActorCarrierComposition.Role.ADOPTER);
         if (!state.actorLocations().containsKey(actorId)) return Result.CONFLICT;
@@ -383,6 +383,7 @@ final class FrontierV3AmbientActorExecutor {
         FrontierV3ActorCarrierComposition.Declaration declaration = carrierDeclaration(state, actorId, entityId, FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, custodyEpoch);
         var lease = state.ambientLeases().get(actorId);
         List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> candidates;
+        java.util.Map<SurfaceAnchor,Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteReceipt>> prepared=null;
         try {
             var exact = canonicalBody.supportingSurface();
             var support = new BlockPos(exact.x(), exact.y(), exact.z());
@@ -391,13 +392,19 @@ final class FrontierV3AmbientActorExecutor {
             boolean exactFree = support.above().equals(standingPositionProvider.resolve(level, support,
                     state.actorLocations().get(actorId).navigationProfile()))
                     && FrontierV3BodyPlacement.available(level, FrontierV3ActorCarrierFactory.physicalType(declaration.kind()), exact);
-            candidates = !exactFree && lease != null && lease.status() == AmbientLeaseStatus.PREPARED && canonicalBody.equals(lease.handoffBody())
-                    ? AmbientPlacementPolicy.candidates(state, lease) : List.of(exact);
+            boolean alternatives=!exactFree && lease != null && lease.status()==AmbientLeaseStatus.PREPARED && canonicalBody.equals(lease.handoffBody());
+            if(alternatives && runtime!=null) {
+                var advice=FrontierV3AmbientPlacementPreparations.poll(runtime,state,lease);
+                if(advice.isEmpty())return Result.DEFERRED;
+                prepared=advice.orElseThrow();candidates=List.copyOf(prepared.keySet());
+                if(candidates.isEmpty())return Result.DEFERRED;
+            } else candidates=alternatives?AmbientPlacementPolicy.candidates(state,lease):List.of(exact);
         } catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) {
             FrontierV3PhysicalWaitTrace.admission(level, actorId,
                     "placement:" + unavailable.status() + ":" + unavailable.getMessage());
             return Result.DEFERRED;
         }
+        var proofs=prepared;
         FrontierV3ActorBodyController.Result result;
         try {
             result = FrontierV3ActorBodyController.materialize(level, state,
@@ -406,7 +413,7 @@ final class FrontierV3AmbientActorExecutor {
                         new FrontierV3NavigationScope.Restricted(LocalNavigationEnvelope.along(candidates, candidates)),
                         (currentLevel,support) -> standingPositionProvider.resolve(currentLevel,support,
                                 state.actorLocations().get(actorId).navigationProfile()),
-                        surface -> placementPermitted(state, lease, canonicalBody, surface), body -> {
+                        surface -> FrontierV3AmbientPlacementPreparations.permission(state,lease,canonicalBody,surface,proofs), body -> {
                             if (body instanceof Zombie zombie) configureBioform(zombie, bioformProfile(state, actorId));
                             if (!FrontierV3StationWorkHandProjection.prepareAmbientNew(state, actorId, body)
                                     || !FrontierV3ResidentMealHandProjection.prepareAmbientNew(state, actorId, body)) return false;
@@ -423,20 +430,6 @@ final class FrontierV3AmbientActorExecutor {
             case DEFERRED -> Result.DEFERRED;
             case CONFLICT -> Result.CONFLICT;
         };
-    }
-    private static FrontierV3BodyPlacement.Permission placementPermitted(FrontierWorldState state, AmbientActorLease lease,
-            BodyPosition canonicalBody, io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor surface) {
-        if (lease == null || lease.status() != AmbientLeaseStatus.PREPARED || !canonicalBody.equals(lease.handoffBody()))
-            return FrontierV3BodyPlacement.Permission.exact(surface.equals(canonicalBody.supportingSurface()));
-        try {
-            return AmbientPlacementPolicy.selectedRoute(state, lease, surface)
-                    .map(route -> FrontierV3BodyPlacement.Permission.connected(route.route()))
-                    .orElseGet(() -> FrontierV3BodyPlacement.Permission.exact(surface.equals(canonicalBody.supportingSurface())));
-        } catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) {
-            if (unavailable.status() == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH)
-                return FrontierV3BodyPlacement.Permission.exact(false);
-            throw unavailable;
-        }
     }
     static Result materialize(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
                               FrontierWorldState state, SubjectId actorId, BodyPosition canonicalBody) {
@@ -472,7 +465,7 @@ final class FrontierV3AmbientActorExecutor {
             return materialize(level, state, actorId, canonicalBody, standingPositionProvider);
         }
         return materialize(level, state, actorId, canonicalBody, standingPositionProvider,
-                body -> FrontierV3ReferenceContainerCustodyExecutor.initializeAttachment(level, runtime, actorId, body));
+                body -> FrontierV3ReferenceContainerCustodyExecutor.initializeAttachment(level, runtime, actorId, body), runtime);
     }
     static UUID entityId(FrontierWorldState state, SubjectId actorId) { return io.farfrontier.palemirror.frontier.v3.model.SceneLease.deterministicEntityId(state.bootstrap().worldId(), actorId); }
     private static void preparedWait(ServerLevel level, FrontierWorldState state, SubjectId actorId, String reason) {
@@ -944,6 +937,9 @@ final class FrontierV3AmbientActorExecutor {
         FrontierV3BodyStoredRecovery.forget(runtime);
         FrontierV3AmbientActorCaches.forget(runtime);
         FrontierV3FieldEquipmentExecutor.forget(runtime);
+        FrontierV3CombatManeuverPreparations.forget(runtime);
+        FrontierV3AmbientPlacementPreparations.forget(runtime);
+        FrontierV3ServicePointClearance.forget(runtime);
     }
     static FrontierV3AmbientAdmissionPolicy.Session admissionPolicy(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
                                                                      FrontierWorldState state) {

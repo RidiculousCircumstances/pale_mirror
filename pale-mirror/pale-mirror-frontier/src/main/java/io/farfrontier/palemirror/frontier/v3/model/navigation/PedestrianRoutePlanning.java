@@ -111,6 +111,17 @@ public final class PedestrianRoutePlanning {
         public Prepared { Objects.requireNonNull(observation); demands = Map.copyOf(demands); }
         public PedestrianCalculationMemory reads() { return observation.reads(); }
         public PedestrianCalculationMemory.Update update() { return observation.update(); }
+        /** Readdress an accepted dependency to current geometry without changing its task/profile demand. */
+        public Prepared<T> readdress(java.util.function.UnaryOperator<PedestrianRouteRequest> current) {
+            var requests = new java.util.ArrayList<PedestrianRouteRequest>();
+            var services = new java.util.HashMap<PedestrianRouteRequest, PedestrianPlanningService>();
+            for (var prior : observation.requests()) {
+                var next = Objects.requireNonNull(current.apply(prior));
+                if (!prior.sameDemand(next)) throw new IllegalArgumentException("prepared route changed its demand scope");
+                requests.add(next); services.put(next,demands.getOrDefault(prior,PedestrianPlanningService.ORDINARY));
+            }
+            return new Prepared<>(new Observation<>(observation.result(),java.util.List.copyOf(requests),observation.update()),services);
+        }
         /** Owner-side delivery may have advanced since this detached view was captured. */
         public java.util.List<PedestrianPlanningChange> acquire(PedestrianCalculationMemory delivered) {
             return withReadMemory(delivered, this::acquire);
@@ -145,6 +156,12 @@ public final class PedestrianRoutePlanning {
         if (context.inspection != null) return; // Inspection owns no calculation or continuation.
         var observation = context.observations;
         if (observation != null) observation.add(Objects.requireNonNull(request));
+    }
+
+    /** Only actual dependencies observed in this slice may suspend its CPU continuation. */
+    public static boolean awaitingDependency() {
+        var observed=CONTEXT.get().observations;
+        return observed!=null && !observed.isEmpty();
     }
 
     /** Explicit cursor checkpoint for a resumable calculation: the caller has

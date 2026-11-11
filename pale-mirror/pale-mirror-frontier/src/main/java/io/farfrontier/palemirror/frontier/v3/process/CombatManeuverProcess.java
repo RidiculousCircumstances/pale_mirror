@@ -49,6 +49,36 @@ public final class CombatManeuverProcess {
         var events=new ArrayList<>(ready.events());events.add(new ProposedEvent(order.owner(),selected));events.addAll(capability.wake(following,order.execution(),tick));
         return new CommandPlan.Accepted(List.copyOf(events));
     }
+    /** Main-thread admission checks one bounded prepared path; it never enumerates destinations. */
+    static CommandPlan prepared(FrontierWorldState state,CombatEvent.ManeuverPrepared prepared,long tick){
+        var request=prepared.request();var ports=CombatComposition.CAPABILITIES;
+        var order=CombatTransitions.requireOrder(state,ports,request.observer(),tick);
+        if(!order.target().equals(request.target()) || !state.bootstrap().bounds().contains(request.origin().support())
+                || !order.engagement().contains(request.origin()))return FrontierWorldCommandPlanner.rejected("prepared maneuver target or origin changed");
+        var cap=ports.require(order.execution());var move=state.actorMovements().get(order.execution().actorId());
+        if(move!=null && !cap.permitsManeuverInterruption(state,move,order))return FrontierWorldCommandPlanner.rejected("prepared maneuver cannot interrupt current activity");
+        var checkpoint=new ActorMovementInterruptionPlanner().assessForOwnerTransition(state,order.execution(),tick);
+        if(!(checkpoint instanceof ActivityInterruptionPlanner.Ready ready))return FrontierWorldCommandPlanner.rejected("prepared maneuver awaits owned checkpoint");
+        var following=ready.validate(state,order.execution().actorId()).following();
+        order=CombatTransitions.requireOrder(following,ports,request.observer(),tick).atActorObservation(request.origin());
+        var preferred=MeleeManeuvers.preference(following,order,request.facts(),tick,cap);
+        if(preferred.isEmpty() || prepared.kind()!=preferred.orElseThrow()
+                && !(prepared.kind().lateral() && preferred.orElseThrow().lateral() && prepared.kind()==preferred.orElseThrow().opposite()))
+            return FrontierWorldCommandPlanner.rejected("prepared maneuver tactic changed");
+        if(prepared.kind()!=MeleeManeuver.Kind.BLOCK){
+            var route=prepared.route().orElseThrow().route();
+            if(route.size()>following.bootstrap().ruleset().melee().maneuvers().distance(prepared.kind())+2)
+                return FrontierWorldCommandPlanner.rejected("prepared maneuver exceeds bounded detour");
+            var knowledge=cap.maneuverKnowledge(following,order.execution());
+            if(!knowledge.supportsPath(PedestrianPathProof.from(route))
+                    || !MeleeManeuvers.candidates(following,order,prepared.kind(),List.of(prepared.station()),knowledge,tick,request.facts()).stations().contains(prepared.station()))
+                return FrontierWorldCommandPlanner.rejected("prepared maneuver geometry or spatial permission changed");
+        }
+        var selected=new CombatEvent.ManeuverSelected(MeleeManeuvers.selected(following,order,request.observer(),prepared.kind(),prepared.station(),tick));
+        CombatTransitions.apply(following,order.owner(),selected,tick,ports);
+        var events=new ArrayList<>(ready.events());events.add(new ProposedEvent(order.owner(),selected));events.addAll(cap.wake(following,order.execution(),tick));
+        return new CommandPlan.Accepted(List.copyOf(events));
+    }
     /** Contact interrupts the same movement owner before closing its approach and preparing the weapon.
      * No arrival is fabricated, and no uncheckpointed movement/attack overlap may enter replay. */
     static CommandPlan contactStrike(FrontierWorldState state,CombatEvent.Prepared prepared,long tick){

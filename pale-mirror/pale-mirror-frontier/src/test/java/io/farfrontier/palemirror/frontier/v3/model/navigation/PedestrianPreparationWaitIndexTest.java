@@ -1,0 +1,88 @@
+package io.farfrontier.palemirror.frontier.v3.model.navigation;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class PedestrianPreparationWaitIndexTest {
+    private static final SurfaceAnchor ORIGIN=SurfaceAnchor.at(0,63,0), TARGET=SurfaceAnchor.at(3,64,0);
+    private static final PedestrianRouteGeometry GROUND=new PedestrianRouteGeometry() {
+        public WorldBounds bounds(){return new WorldBounds(-16,-16,48,48);}
+        public SurfaceAnchor supportAt(int x,int z){return SurfaceAnchor.at(x,x>=2?64:63,z);}
+        public boolean blocked(SurfaceAnchor p){return false;}
+    };
+    private static PedestrianPreparationWaitIndex.Key key(int n){return new PedestrianPreparationWaitIndex.Key(
+            new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT,new SubjectId("settlement:"+n)),new CommandId("test:wait-"+n));}
+    private static PedestrianRoutePlanning.Prepared<Boolean> step(CooperativePedestrianPlanner planner) {
+        return PedestrianRoutePlanning.prepare(planner.readView(),PedestrianCalculationMemory.empty(),()->{
+            var request=PedestrianRouteRequest.of(GROUND,ORIGIN,TARGET);
+            PedestrianRoutePlanning.query(GROUND,ORIGIN,TARGET);PedestrianRoutePlanning.await(request);return false;
+        });
+    }
+    @Test void completionBeforeRegistrationAndSharedSubscriberRetirementCannotLoseTheRemainingWake() throws Exception {
+        var waits=new PedestrianPreparationWaitIndex();var a=key(1);var b=key(2);
+        try(var planner=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(planner)) {
+            var prepared=step(planner);
+            waits.retain(a,prepared);waits.retain(b,prepared);prepared.acquire();
+            var abandoned=waits.remove(a);
+            assertEquals(1,abandoned.size());assertEquals(Set.of(PedestrianDemandKey.of(abandoned.getFirst())),waits.retainedKeys(),
+                    "one owner's retirement cannot cancel the other's shared query");
+            for(int n=0;n<100 && planner.pendingCount()>0;n++)planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
+            assertEquals(0,planner.pendingCount());
+            // Deliberately register a third reader after search completion.
+            var c=key(3);waits.retain(c,prepared);
+            waits.changed(prepared.acquire(waits.reads(c)),planner::readFact);
+            assertTrue(waits.ready(b));assertTrue(waits.ready(c));assertFalse(waits.ready(a));
+            assertTrue(waits.retainedKeys().isEmpty());
+            assertEquals(PedestrianRouteResult.Status.FOUND,PedestrianRoutePlanning.prepare(planner.readView(),waits.reads(b),
+                    ()->PedestrianRoutePlanning.query(GROUND,ORIGIN,TARGET)).observation().result().status());
+            waits.remove(b);waits.changed(planner.drainChanges(),planner::readFact);assertFalse(waits.ready(b));
+        }
+    }
+    @Test void invalidationWakesAnExactPendingDemandButDoesNotInventACompletedRoute() throws Exception {
+        var waits=new PedestrianPreparationWaitIndex();var a=key(1);
+        try(var planner=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(planner)) {
+            var prepared=step(planner);waits.retain(a,prepared);
+            var request=prepared.observation().requests().getFirst();
+            var other=PedestrianRouteRequest.of(GROUND,ORIGIN,TARGET.offset(0,0,1));
+            waits.changed(List.of(new PedestrianPlanningChange(other,PedestrianPlanningChange.Kind.RESULT_AVAILABLE)),ignored->Optional.empty());
+            assertFalse(waits.ready(a));
+            waits.changed(List.of(new PedestrianPlanningChange(request,PedestrianPlanningChange.Kind.INVALIDATED)),ignored->Optional.empty());
+            assertTrue(waits.ready(a));assertFalse(waits.reads(a).holdsReadFor(request));
+            assertEquals(Set.of(PedestrianDemandKey.of(request)),waits.retainedKeys());
+            waits.clear();assertFalse(waits.ready(a));assertTrue(waits.retainedKeys().isEmpty());
+        }
+    }
+    @Test void readdressingRejectsAnotherDestinationOrBodyScope() throws Exception {
+        try(var planner=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(planner)) {
+            var prepared=step(planner);
+            assertThrows(IllegalArgumentException.class,()->prepared.readdress(request->PedestrianRouteRequest.of(
+                    GROUND,request.start(),TARGET.offset(1,0,0))));
+            assertEquals(prepared.observation().requests(),prepared.readdress(request->request).observation().requests());
+        }
+    }
+    @Test void anAcknowledgedOldRevisionCannotReleaseTheReplacementGeometryDemand() {
+        var revision=PedestrianGeometryRevision.initial();
+        java.util.function.Function<PedestrianGeometryRevision,PedestrianRouteGeometry> view=r->new PedestrianRouteGeometry() {
+            public Object version(){return r;}
+            public Optional<PedestrianGeometryRevision> regionalRevision(){return Optional.of(r);}
+            public WorldBounds bounds(){return GROUND.bounds();}
+            public SurfaceAnchor supportAt(int x,int z){return GROUND.supportAt(x,z);}
+            public boolean blocked(SurfaceAnchor p){return false;}
+        };
+        var old=PedestrianRouteRequest.of(view.apply(revision),ORIGIN,TARGET);
+        var next=PedestrianRouteRequest.of(view.apply(revision.changed(Set.of(new PedestrianGeometryRevision.Region(0,0)))),ORIGIN,TARGET);
+        assertTrue(old.sameDemand(next));
+        var read=PedestrianCalculationMemory.Read.conservative(old,new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH,List.of(),1,1,"old-obstacle"));
+        var waits=new PedestrianPreparationWaitIndex();var key=key(1);
+        waits.retain(key,new PedestrianRoutePlanning.Prepared<>(new PedestrianRoutePlanning.Observation<>(false,List.of(next),
+                PedestrianCalculationMemory.empty().including(read)),Map.of()));
+        assertTrue(waits.reads(key).holdsReadFor(next),"same demand identity alone does not prove current geometry");
+        assertTrue(waits.reads(key).find(next).isEmpty());
+        assertEquals(Set.of(PedestrianDemandKey.of(next)),waits.retainedKeys(),"the replacement query needs protection until its own result arrives");
+    }
+
+}

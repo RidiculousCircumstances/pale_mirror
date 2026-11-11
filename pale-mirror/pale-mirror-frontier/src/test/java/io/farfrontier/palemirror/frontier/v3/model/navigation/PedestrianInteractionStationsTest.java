@@ -20,4 +20,25 @@ class PedestrianInteractionStationsTest {
         assertFalse(stations.contains(target));assertFalse(stations.contains(reserved));
         assertTrue(stations.stream().allMatch(p->p.manhattanDistance(target)<=2 && !geometry.blocked(p)));
     }
+    @Test void tinySlicesRetainVerticalContactsWithoutRepeatingTheScannedPrefix() {
+        var columns = new java.util.concurrent.atomic.AtomicInteger();
+        var geometry = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(-10,-10,21,21); }
+            public SurfaceAnchor supportAt(int x,int z) { throw new AssertionError("a heightmap loses stacked floors"); }
+            public List<SurfaceAnchor> surfacesAt(int x,int z) {
+                columns.incrementAndGet(); return List.of(SurfaceAnchor.at(x,63,z),SurfaceAnchor.at(x,64,z));
+            }
+            public boolean blocked(SurfaceAnchor p) { return p.x()==1 && p.z()==0 && p.y()==63; }
+            public boolean clearanceKnown(SurfaceAnchor p) { return p.z()!=-1; }
+        };
+        var origin=SurfaceAnchor.at(0,63,0);var reserved=Set.of(SurfaceAnchor.at(0,64,1));
+        var expected=PedestrianInteractionStations.within(geometry,origin,2,reserved);int visits=columns.get();columns.set(0);
+        var scan=new PedestrianInteractionStations.Search(geometry,origin,2,reserved);
+        Optional<List<SurfaceAnchor>> result=Optional.empty();int slices=0;
+        while(result.isEmpty() && slices++<200)result=scan.advance(1);
+        assertEquals(expected,result.orElseThrow());assertEquals(visits,columns.get());
+        assertTrue(result.orElseThrow().stream().anyMatch(p->p.y()==64));
+        assertEquals(result,scan.advance(1));assertEquals(visits,columns.get());
+    }
+
 }

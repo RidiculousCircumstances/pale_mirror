@@ -14,6 +14,46 @@ final class FrontierV3ServicePointClearance {
                           List<SurfaceAnchor> surfaces) { }
     private static final Map<Mob, Target> TARGETS = new WeakHashMap<>();
     private static final Map<Mob, FrontierV3ClearanceProbe> SEARCHES = new WeakHashMap<>();
+    private static final Map<Mob,Preparation> PREPARATIONS=new WeakHashMap<>();
+    private static final class Preparation {
+        final Object runtime;
+        final FrontierWorldState state;
+        final AmbientActorLease lease;
+        final io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId actor;
+        final SurfaceAnchor origin;
+        final java.util.Set<SurfaceAnchor> rejected;
+        java.util.concurrent.Future<Advice> future;
+        Preparation(Object runtime,FrontierWorldState state,AmbientActorLease lease,
+                io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId actor,SurfaceAnchor origin,java.util.Set<SurfaceAnchor> rejected) {
+            this.runtime=runtime;this.state=state;this.lease=lease;this.actor=actor;this.origin=origin;this.rejected=rejected;
+        }
+    }
+    private record Advice(ServiceBoundaryProvider.Declaration point,ServiceClearanceRoutes clearance,
+                          java.util.Optional<SurfaceAnchor> destination,String detail) { }
+    static void forget(FrontierV3ServerRuntime<?,?> runtime) {
+        PREPARATIONS.entrySet().removeIf(entry->{
+            if(entry.getValue().runtime!=runtime)return false;
+            if(entry.getValue().future!=null)entry.getValue().future.cancel(false);
+            TARGETS.remove(entry.getKey());SEARCHES.remove(entry.getKey());return true;
+        });
+    }
+    private static void clear(Mob body) {
+        var preparation=PREPARATIONS.remove(body);if(preparation!=null && preparation.future!=null)preparation.future.cancel(false);
+        TARGETS.remove(body);SEARCHES.remove(body);
+    }
+    private static boolean currentGeometry(Preparation preparation,Advice advice,FrontierWorldState current) {
+        if(advice.point()!=null && ServiceBoundaryComposition.operational(current,advice.point().pointId())
+                .filter(advice.point()::equals).isEmpty())return false;
+        if(KnownPedestrianRouteKnowledge.sameGeometryInputs(preparation.state,current))return true;
+        if(advice.clearance()==null)return false;
+        var before=advice.clearance().knowledge().geometry().regionalRevision();
+        var after=ServiceClearanceRoutes.fromService(current,preparation.lease.actorId(),preparation.origin,advice.point().identity()).knowledge().geometry().regionalRevision();
+        var regions=new java.util.HashSet<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region>();
+        for(int x=Math.floorDiv(preparation.origin.x()-34,16);x<=Math.floorDiv(preparation.origin.x()+34,16);x++)
+            for(int z=Math.floorDiv(preparation.origin.z()-34,16);z<=Math.floorDiv(preparation.origin.z()+34,16);z++)
+                regions.add(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(x,z));
+        return before.isPresent() && after.isPresent() && after.orElseThrow().matches(before.orElseThrow(),regions);
+    }
     private FrontierV3ServicePointClearance() { }
     static boolean pursue(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, FrontierWorldState state, Mob body, AmbientActorLease lease,
                            FrontierV3ActorActuation actuation) {
@@ -25,13 +65,13 @@ final class FrontierV3ServicePointClearance {
                 .checkpoint(state, execution);
         checkpoint.validate(state, execution);
         if (!checkpoint.ready()) {
-            TARGETS.remove(body); SEARCHES.remove(body);
+            clear(body);
             return false;
         }
         ResidentProfile resident = state.humanPopulation().resident(lease.actorId());
         if (resident == null) return false;
         BodyPosition observed = FrontierV3BodyObservation.position(body);
-        var point = ServiceBoundaryComposition.turnoverPoint(state, observed.supportingSurface()).orElse(null);
+        var point = ServiceBoundaryComposition.occupiedTurnoverPoint(state, observed.supportingSurface()).orElse(null);
         if (point != null && point.boundary().occupied(observed)) {
             // A parking search can be asynchronous or exhaust its candidate budget. Neither
             // owns the service turn: first leave its small supported boundary through the
@@ -48,42 +88,67 @@ final class FrontierV3ServicePointClearance {
         if (target != null && (target.revision() != lease.revision() || !target.actuation().equals(actuation.id()))) {
             TARGETS.remove(body); SEARCHES.remove(body); target = null;
         }
-        if (point == null && target == null) { SEARCHES.remove(body); return false; }
+        if (target==null && ServiceBoundaryComposition.turnoverWakePoints(state,observed.supportingSurface()).isEmpty()) {
+            clear(body);return false;
+        }
         if (target == null || target.revision() != lease.revision()
                 || target.surfaces().stream().noneMatch(surface -> FrontierV3SemanticMovement.targetIsNavigable(level, body, surface))) {
-            if (point == null) { TARGETS.remove(body); return false; }
-            var clearance = ServiceClearanceRoutes.fromService(state, lease.actorId(), observed.supportingSurface(), point.identity());
-            var search = SEARCHES.get(body);
-            if (search == null || !search.matches(actuation.id(), observed.supportingSurface(), clearance.knowledge().geometry())) {
-                search = new FrontierV3ClearanceProbe(actuation.id(), observed.supportingSurface(), clearance.knowledge().geometry());
-                SEARCHES.put(body, search);
+            var preparation=PREPARATIONS.get(body);
+            if(preparation!=null && (preparation.runtime!=runtime || !preparation.lease.equals(lease)
+                    || !preparation.actor.equals(actuation.id()) || !preparation.origin.equals(observed.supportingSurface()))) {
+                clear(body);preparation=null;
+            }
+            if(preparation==null || preparation.future==null) {
+                if(PREPARATIONS.size()>=32)return true;
+                var pending=preparation==null?new Preparation(runtime,state,lease,actuation.id(),observed.supportingSurface(),java.util.Set.of()):preparation;
+                var current=pending;
+                runtime.prepareReadOnly(()->{
+                    var declared=ServiceBoundaryComposition.turnoverPoint(current.state,current.origin).orElse(null);
+                    if(declared==null)return new Advice(null,null,java.util.Optional.empty(),"NOT_AT_SERVICE_POINT");
+                    var clearance=ServiceClearanceRoutes.fromService(current.state,current.lease.actorId(),current.origin,declared.identity());
+                    try {
+                        var destination=ServiceAreaDestinations.select(clearance,current.lease.actorId(),current.origin,
+                                ServiceDestinationClaims.excludedFor(current.state,current.lease.actorId()),
+                                surface->!current.rejected.contains(surface),surface->true);
+                        return new Advice(declared,clearance,destination,"SELECTION_COMPLETE");
+                    } catch(io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                        return new Advice(declared,clearance,java.util.Optional.empty(),"GEOMETRY_"+unavailable.status());
+                    }
+                }).ifPresent(future->{current.future=future;PREPARATIONS.put(body,current);});
+                return true;
+            }
+            if(!preparation.future.isDone())return true;
+            Advice advice;
+            try { advice=preparation.future.get(); }
+            catch(InterruptedException failure){Thread.currentThread().interrupt();throw new IllegalStateException("clearance preparation interrupted",failure);}
+            catch(java.util.concurrent.ExecutionException failure){throw new IllegalStateException("clearance preparation failed",failure.getCause());}
+            if(!currentGeometry(preparation,advice,state)) {clear(body);return true;}
+            if(advice.point()==null) {clear(body);return false;}
+            if(advice.destination().isEmpty()) {
+                clear(body);FrontierV3GoalNavigation.stop(body,actuation);
+                FrontierV3PhysicalWaitTrace.actor(body,state,lease.actorId(),"service-clearance:"+advice.detail());return true;
+            }
+            var station=advice.destination().orElseThrow();
+            var search=SEARCHES.get(body);
+            if(search==null || !search.matches(actuation.id(),observed.supportingSurface(),advice.clearance().knowledge().geometry())) {
+                search=new FrontierV3ClearanceProbe(actuation.id(),observed.supportingSurface(),advice.clearance().knowledge().geometry());SEARCHES.put(body,search);
             }
             search.nextTurn(level.getGameTime());
-            var probes = search;
-            List<SurfaceAnchor> surfaces;
-            try { surfaces = ServiceAreaDestinations.select(clearance, lease.actorId(),
-                    observed.supportingSurface(), ServiceDestinationClaims.excludedFor(state, lease.actorId()),
-                    surface -> !probes.rejected(surface) && FrontierV3SemanticMovement.targetIsNavigable(level, body, surface),
-                    surface -> probes.test(surface, () -> FrontierV3GoalNavigation.canReach(level, body, FrontierV3GoalNavigation.Goal.station(surface,
-                                new FrontierV3NavigationScope.ObservedWorld(state.bootstrap().bounds())), actuation)))
-                    .map(List::of).orElse(List.of()); }
-            catch (FrontierV3ClearanceProbe.Pending pending) {
-                FrontierV3GoalNavigation.stop(body, actuation);
-                FrontierV3PhysicalWaitTrace.actor(body, state, lease.actorId(), "service-clearance:SEARCH_PENDING:" + pending.getMessage());
+            boolean reachable=false;
+            try {
+                reachable=ServiceAreaDestinations.hasStandingClearance(station,ServiceDestinationClaims.excludedFor(state,lease.actorId()))
+                        && FrontierV3SemanticMovement.targetIsNavigable(level,body,station)
+                        && search.test(station,()->FrontierV3GoalNavigation.canReach(level,body,FrontierV3GoalNavigation.Goal.station(station,
+                            new FrontierV3NavigationScope.ObservedWorld(state.bootstrap().bounds())),actuation));
+            } catch(FrontierV3ClearanceProbe.Pending pending) {return true;}
+            if(!reachable) {
+                var rejected=new java.util.HashSet<>(preparation.rejected);rejected.add(station);
+                if(rejected.size()>FrontierV3ClearanceProbe.MAX_RETAINED_REJECTIONS) {clear(body);return true;}
+                PREPARATIONS.put(body,new Preparation(runtime,state,lease,actuation.id(),observed.supportingSurface(),java.util.Set.copyOf(rejected)));
                 return true;
             }
-            catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                FrontierV3GoalNavigation.stop(body, actuation);
-                FrontierV3PhysicalWaitTrace.actor(body, state, lease.actorId(),
-                        "service-clearance:" + unavailable.status() + ":" + unavailable.getMessage());
-                return true;
-            }
-            if (surfaces.isEmpty()) {
-                SEARCHES.remove(body); // A finished pass may reconsider live bodies that have moved.
-                FrontierV3GoalNavigation.stop(body, actuation);
-                FrontierV3PhysicalWaitTrace.actor(body, state, lease.actorId(), "service-clearance:no-safe-waiting-position");
-                return true;
-            }
+            PREPARATIONS.remove(body);
+            List<SurfaceAnchor> surfaces=List.of(station);
             target = new Target(lease.revision(), actuation.id(), surfaces);
             TARGETS.put(body, target);
         }

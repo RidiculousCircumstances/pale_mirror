@@ -37,6 +37,20 @@ public final class MeleeManeuvers {
         if(kind==MeleeManeuver.Kind.BLOCK)return new Destination(Optional.of(origin),"stationary weapon defence");
         int radius=rules.distance(kind);
         var physical=PedestrianInteractionStations.within(knowledge.geometry(),origin,radius*2,Set.of()).stream().filter(knowledge::clearStation).toList();
+        var choice = candidates(state,order,kind,physical,knowledge,tick,facts);
+        var preferred = choice.stations();
+        var station=MeleePositions.reachable(preferred,3,p->{
+            var route=knowledge.plannedPath(origin,new MovementOrder(order.owner(),order.execution().actorId(),1,1,List.of(p),TraversalCapability.PEDESTRIAN,MovementOrder.ArrivalPolicy.EXACT_STATION));
+            if(route.size()>radius+2)throw new KnownPedestrianNavigation.RouteUnavailable(PedestrianRouteResult.Status.NO_PATH,"maneuver detour exceeds bounded distance");});
+        return new Destination(station,choice.detail()+",route="+station.isPresent());
+    }
+    public record Candidates(List<SurfaceAnchor> stations, String detail) {
+        public Candidates { stations=List.copyOf(stations); }
+    }
+    /** Ranking and exclusions over an already scanned immutable local surface set. */
+    public static Candidates candidates(FrontierWorldState state, CombatOrder order, MeleeManeuver.Kind kind,
+            List<SurfaceAnchor> physical, KnownPedestrianRouteKnowledge knowledge, long tick, Facts facts) {
+        var rules=state.bootstrap().ruleset().melee().maneuvers();
         var access=ServiceAccessCoordinator.transientDestinations(state,order.execution().actorId());
         var publicSpace=physical.stream().filter(access).toList();
         var space=publicSpace.stream().filter(p->MeleePositions.available(state,order,p,tick)).toList();
@@ -47,10 +61,7 @@ public final class MeleeManeuvers {
                 .filter(point->kind!=MeleeManeuver.Kind.BURST
                 || MeleeTactics.readyAt(state.combat(),order,point,tick,state.bootstrap().ruleset().melee())).toList();
         var preferred=candidates.stream().sorted(Comparator.comparingInt(knowledge.geometry()::traversalPenalty)).toList();
-        var station=MeleePositions.reachable(preferred,3,p->{
-            var route=knowledge.plannedPath(origin,new MovementOrder(order.owner(),order.execution().actorId(),1,1,List.of(p),TraversalCapability.PEDESTRIAN,MovementOrder.ArrivalPolicy.EXACT_STATION));
-            if(route.size()>radius+2)throw new KnownPedestrianNavigation.RouteUnavailable(PedestrianRouteResult.Status.NO_PATH,"maneuver detour exceeds bounded distance");});
-        return new Destination(station,"geometry="+physical.size()+",access="+publicSpace.size()+",space="+space.size()+",tactical="+candidates.size()+",route="+station.isPresent());
+        return new Candidates(preferred,"geometry="+physical.size()+",access="+publicSpace.size()+",space="+space.size()+",tactical="+candidates.size());
     }
     public static List<SurfaceAnchor> rank(CombatOrder order,MeleeManeuver.Kind kind,List<SurfaceAnchor> candidates,ManeuverRules rules){
         var origin=order.actorPosition();var target=order.targetPosition();double old=distance(origin,target);

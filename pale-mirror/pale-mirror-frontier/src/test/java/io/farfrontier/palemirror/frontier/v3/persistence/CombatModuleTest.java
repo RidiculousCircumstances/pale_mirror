@@ -459,6 +459,9 @@ class CombatModuleTest {
         var events=List.<CombatEvent>of(new CombatEvent.WeaponDefined(order.execution(),order.weapon(),SWORD),new CombatEvent.WeaponObserved(actor,order.weapon(),SWORD),
                 new CombatEvent.PositionBlocked(actor,order.target(),order.station().orElseThrow()),
                 new CombatEvent.ManeuverRequested(actor,order.target(),order.actorPosition(),new MeleeManeuvers.Facts(5,0.2,true)),
+                new CombatEvent.ManeuverPrepared(new CombatEvent.ManeuverRequested(actor,order.target(),order.actorPosition(),new MeleeManeuvers.Facts(5,0.2,true)),MeleeManeuver.Kind.BURST,
+                        Optional.of(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteReceipt(List.of(order.actorPosition(),order.actorPosition().offset(1,0,0))))),
+                new CombatEvent.ManeuverPrepared(new CombatEvent.ManeuverRequested(actor,order.target(),order.actorPosition(),new MeleeManeuvers.Facts(1,0,true)),MeleeManeuver.Kind.BLOCK,Optional.empty()),
                 new CombatEvent.ManeuverSelected(new MeleeManeuver(actor,order.weapon(),order.target(),MeleeManeuver.Kind.BURST,101,order.actorPosition(),order.actorPosition().offset(1,0,0),100,0,0,200,0,140,0)),
                 new CombatEvent.ManeuverLaunched(actor,101),new CombatEvent.ManeuverClosed(order.owner(),101),
                 new CombatEvent.StanceObserved(new MeleeStance(actor,order.target(),true,true,100,Optional.of(new CombatFacing(1000,0)),CombatThreatObservation.none())),
@@ -466,6 +469,21 @@ class CombatModuleTest {
         var codecs=CombatPayloadCodecs.create();
         for(var event:events){var bytes=codecs.encode(event);assertEquals(event,codecs.decode(event.type(),bytes));
             assertThrows(IllegalArgumentException.class,()->codecs.decode(event.type(),Arrays.copyOf(bytes,bytes.length-1)));}
+    }
+    @Test void preparedManeuverRejectsMalformedProofCountsAndWrongOrigin() {
+        var order=order(1,Optional.empty());var actor=new ActorActuationId(new ActorBodyId(order.execution().actorId(),1),order.execution());
+        var request=new CombatEvent.ManeuverRequested(actor,order.target(),order.actorPosition(),new MeleeManeuvers.Facts(8,0.2));
+        var receipt=new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteReceipt(List.of(order.actorPosition(),order.actorPosition().offset(1,0,0)));
+        var prepared=new CombatEvent.ManeuverPrepared(request,MeleeManeuver.Kind.PURSUIT_RUN,Optional.of(receipt));
+        var codecs=CombatPayloadCodecs.create();var encoded=codecs.encode(prepared);
+        for(int count:new int[]{-1,1,129}) {
+            var malformed=encoded.clone();java.nio.ByteBuffer.wrap(malformed).putInt(malformed.length-28,count);
+            assertThrows(IllegalArgumentException.class,()->codecs.decode(prepared.type(),malformed));
+        }
+        assertThrows(IllegalArgumentException.class,()->new CombatEvent.ManeuverPrepared(request,MeleeManeuver.Kind.BLOCK,Optional.of(receipt)));
+        assertThrows(IllegalArgumentException.class,()->new CombatEvent.ManeuverPrepared(request,MeleeManeuver.Kind.PURSUIT_RUN,Optional.empty()));
+        var foreign=new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteReceipt(List.of(order.actorPosition().offset(1,0,0),order.actorPosition().offset(2,0,0)));
+        assertThrows(IllegalArgumentException.class,()->new CombatEvent.ManeuverPrepared(request,MeleeManeuver.Kind.PURSUIT_RUN,Optional.of(foreign)));
     }
     private static CombatProfile combatProfile(){
         var attributes=new CombatAttributes(50,50,50,50,50);

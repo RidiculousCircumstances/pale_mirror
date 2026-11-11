@@ -28,6 +28,18 @@ class AmbientBodyConfirmationProcessTest {
         AmbientPlacementPolicy.requireSelected(new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(blocked)),
                 lease,candidate,proof);
         assertThrows(IllegalArgumentException.class,() -> AmbientPlacementPolicy.requireSelected(blocked,lease,candidate,java.util.Optional.empty()));
+        var preparation=new AmbientPlacementPolicy.Preparation(blocked,lease);
+        java.util.Optional<java.util.Map<SurfaceAnchor,java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteReceipt>>> selected=java.util.Optional.empty();
+        for(int slices=0;slices<2000 && selected.isEmpty();slices++)selected=preparation.advance();
+        assertTrue(selected.orElseThrow().containsKey(candidate));
+        assertEquals(proof,selected.orElseThrow().get(candidate));
+        var other=blocked.actorLocations().keySet().stream().filter(id->!id.equals(actor)).findFirst().orElseThrow();
+        assertTrue(preparation.current(blocked.withActorBody(other,new BodyPosition(blocked.actorLocations().get(other).body().x()+1,blocked.actorLocations().get(other).body().y(),blocked.actorLocations().get(other).body().z()))),
+                "unrelated body movement does not revoke terrain preparation");
+        var obstructed=new NavigationGeometryObserved(blocked.navigationGeometry().revision(),java.util.Map.of(
+                candidate.support().offset(0,1,0),NavigationObservation.known(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID)))
+                .apply(blocked,NavigationGeometryObserved.OWNER);
+        assertFalse(preparation.current(obstructed),"a changed local obstacle revokes the prepared proposals");
         assertEquals(initial.inventory(),blocked.inventory());
         assertEquals(origin,blocked.actorLocations().get(actor).supportingSurface(),"planning never teleports or checkpoints an indexed body");
     }

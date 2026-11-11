@@ -5,6 +5,42 @@ import java.util.*;
 
 /** Known legal standing contacts around an interaction; no path, arrival or effect permission. */
 public final class PedestrianInteractionStations {
+    /** Private immutable-geometry scan. A slice charges columns and individual surfaces. */
+    public static final class Search {
+        private final PedestrianRouteGeometry geometry;
+        private final SurfaceAnchor target;
+        private final int radius;
+        private final Set<SurfaceAnchor> reserved;
+        private final List<SurfaceAnchor> result = new ArrayList<>();
+        private Iterator<SurfaceAnchor> surfaces = Collections.emptyIterator();
+        private int dx, dz;
+        private List<SurfaceAnchor> complete;
+        public Search(PedestrianRouteGeometry geometry, SurfaceAnchor target, int radius, Set<SurfaceAnchor> reserved) {
+            if (radius < 1 || radius > BoundedPedestrianApproach.MAX_RADIUS)
+                throw new IllegalArgumentException("interaction station radius exceeds bounded geometry");
+            this.geometry = Objects.requireNonNull(geometry); this.target = Objects.requireNonNull(target);
+            this.radius = radius; this.reserved = Set.copyOf(reserved); dx = -radius; dz = -radius;
+        }
+        public Optional<List<SurfaceAnchor>> advance(int budget) {
+            if (budget < 1) throw new IllegalArgumentException("empty interaction scan slice");
+            if (complete != null) return Optional.of(complete);
+            while (budget-- > 0) {
+                if (surfaces.hasNext()) {
+                    var surface = surfaces.next();
+                    if (surface.manhattanDistance(target) <= radius && geometry.bounds().contains(surface.support())
+                            && geometry.clearanceKnown(surface) && geometry.supportAvailable(surface)
+                            && geometry.clearStation(surface) && !reserved.contains(surface)) result.add(surface);
+                } else {
+                    if (dx > radius) { complete = List.copyOf(result); return Optional.of(complete); }
+                    int x = dx, z = dz;
+                    if (++dz > radius) { dz = -radius; dx++; }
+                    int distance = Math.abs(x) + Math.abs(z);
+                    if (distance > 0 && distance <= radius) surfaces = geometry.surfacesAt(target.x() + x, target.z() + z).iterator();
+                }
+            }
+            return Optional.empty();
+        }
+    }
     private PedestrianInteractionStations() { }
     public static List<SurfaceAnchor> within(PedestrianRouteGeometry geometry, SurfaceAnchor target,
                                              int maximumDistance, Set<SurfaceAnchor> reserved) {

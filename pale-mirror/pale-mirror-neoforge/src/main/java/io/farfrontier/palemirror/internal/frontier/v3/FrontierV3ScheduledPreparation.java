@@ -84,6 +84,16 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
         else result.orElseThrow().whenComplete((done,failure) -> { trace.mark(failure==null?"READY":"FAILED"); if (!result.orElseThrow().isCancelled()) trace.notifyReady(ready); });
         return result;
     }
+    <T> Optional<CompletableFuture<T>> prepareOwnerSlices(ScheduledExecutionOwner owner,Supplier<Optional<T>> slice) {
+        requireOpen();var result=new CompletableFuture<T>();
+        var trace=FrontierV3DelayTrace.task("OWNER_PREPARATION",traceWorld,owner);trace.mark("QUEUED");
+        result.whenComplete((done,failure)->{trace.mark(failure==null?"READY":"FAILED");trace.notifyReady(ready);});
+        return workers.advice(owner,ScheduledAdviceService.RESPONSIVE,result,()->trace.run(()->{
+            trace.mark("RUNNING");
+            try{slice.get().ifPresent(result::complete);trace.mark("SLICE_END");}
+            catch(RuntimeException | Error failure){result.completeExceptionally(failure);}
+        }));
+    }
     @Override public ScheduledCalculation begin(S state, ScheduledAction action, SimInstant instant) {
         var preparation = delegate.preparation(state, action, instant);
         if (preparation.isEmpty()) return delegate.begin(state, action, instant);

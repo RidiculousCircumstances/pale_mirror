@@ -866,3 +866,40 @@ the existing bounded auxiliary Pekko service; only immutable snapshot facts cros
 the worker boundary. The host discards results after changes to the exact job,
 execution, body incarnation, origin or tool, checks current destination capacity
 and submits the ordinary field-owner command. No worker accesses the live world.
+
+
+## Addressed native maneuver preparation
+
+Native melee no longer submits destination enumeration as `ManeuverRequested`
+from the Minecraft thread. One volatile preparation per exact actuator retains
+its origin, target incarnation, owner and geometry/candidate cursor. The existing
+COMBAT-owner Pekko planning dispatcher runs bounded surface/candidate slices.
+Only an observed external route dependency suspends CPU work; a terminal query
+failure advances the finite candidate selection instead of self-spinning.
+
+`PedestrianPreparationWaitIndex` retains addressed dependencies and completed
+reads independently of the shared result cache. Registration precedes acquisition,
+including completion-before-registration. Native and scheduled readers jointly
+protect a shared query from another reader's retirement. Only its matching route
+change enqueues the native continuation in the existing responsive host lane.
+Local obstacle changes restart local preparation; unrelated publications do not
+hold or invalidate a global predecessor. Requests are readdressed to current
+geometry before acquisition, with task/profile scope preserved.
+
+The additive `ManeuverPrepared` command carries one bounded path. Host admission
+checks current execution/body/target, tactical and spatial permission, and that
+path against current geometry, then publishes existing checkpoint and maneuver
+selection events. It never awards movement/arrival or transfers native write
+ownership. Actual movement still belongs to the shared actor movement lifecycle.
+A reversible strike's optional evasion uses the same preparation as advice; only
+the native journal's positive unused-operation withdrawal cancels that strike.
+
+Optional obstructed body placement and idle service parking also prepare geometry
+on existing bounded workers. Current physical clearance, body custody, selected
+route permission and native reachability remain host checks. In particular, a
+host budget between handlers cannot bound a synchronous 4096-edge parking search;
+that search is now detached from `FrontierV3ServicePointClearance.pursue`.
+
+This narrows the connected native hot path. The global durable writer, its WAL
+barrier and remaining exact kernel preparations still exist; this is not a claim
+that every economic family has independent canonical publication.

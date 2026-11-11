@@ -15,6 +15,7 @@ public final class CombatTransitions {
             case CombatEvent.Prepared v->v.strike().attacker().execution();
             case CombatEvent.Completed v->state.combat().pending().get(v.owner()).attacker().execution();
             case CombatEvent.ManeuverRequested v->v.observer().execution();
+            case CombatEvent.ManeuverPrepared v->v.request().observer().execution();
             case CombatEvent.ManeuverSelected v->v.maneuver().actor().execution();
             case CombatEvent.ManeuverLaunched v->v.observer().execution();
             case CombatEvent.ManeuverClosed v->state.combat().maneuvers().get(v.owner()).actor().execution();
@@ -52,7 +53,7 @@ public final class CombatTransitions {
             if(m==null || !m.open() || !subject.equals(close.owner()) || m.attemptOrdinal()!=close.attemptOrdinal() || state.actorMovements().containsKey(m.actor().execution().actorId()))
                 throw new IllegalArgumentException("maneuver closure still owns movement or lost its exact attempt");
             combat=combat.maneuver(m.closed(tick));
-        }else if(event instanceof CombatEvent.ManeuverRequested){throw new IllegalArgumentException("maneuver request is ingress, not a retained outcome");
+        }else if(event instanceof CombatEvent.ManeuverRequested || event instanceof CombatEvent.ManeuverPrepared){throw new IllegalArgumentException("maneuver request is ingress, not a retained outcome");
         }else if(event instanceof CombatEvent.Prepared prepared){
             if(prepared.strike().actorProfile()==null || capabilities.current(state,prepared.strike().attacker().execution(),
                     tick).filter(o->o.permitsStrike(prepared.strike().attack())).isEmpty())throw new IllegalArgumentException("contact effect requires explicit technique permission");
