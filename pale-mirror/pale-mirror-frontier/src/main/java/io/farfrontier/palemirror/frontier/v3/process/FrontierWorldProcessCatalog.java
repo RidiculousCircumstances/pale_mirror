@@ -220,8 +220,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             Map.entry(io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW,coalescedReview(withPlanningRecovery(atExecutionTime((state,action,instant)->ClinicalCareProcess.review(state,action,instant.ticks()))))),
             Map.entry(io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.PROGRESS,ScheduledReviewAdmission.coalescedContinuation(withPlanningRecovery(atExecutionTime((state,action,
                 instant)->ClinicalCareProcess.progress(state,action,instant.ticks()))))),
-            Map.entry(GuardContinuation.REVIEW, coalescedReview(withPlanningRecovery(atExecutionTime(
-                    (state, action, instant) -> GuardWorkProcess.review(state, action, instant.ticks()))))),
+            Map.entry(GuardContinuation.REVIEW, coalescedReview(withPlanningRecovery(GuardReviewAdvice.planner()))),
             Map.entry(GuardContinuation.PROGRESS, ScheduledReviewAdmission.coalescedContinuation(withPlanningRecovery(
                     GuardProgressAdvice.planner()))),
             Map.entry(CultivationProcessModule.REVIEW, coalescedReview(CultivationProcessModule.planner())),

@@ -7,7 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import java.util.*;
 
-/** Finite equipment execution after source/receiver discovery. Preparations
+/** Finite equipment execution and terminal duty cleanup. Preparations
  * retain choices and local facts; every event/native request gets its current clock. */
 final class GuardEquipmentProgressAdvice {
     private enum Kind { UNSUPPORTED, RETRY, CANCEL, END, RELEASE, APPROACH, EQUIPPED, COLD_ISSUED, COLD_RETURNED, NATIVE, RETURN_CLEARANCE, AMMUNITION_CANCEL, AMMUNITION_COLD }
@@ -19,7 +19,7 @@ final class GuardEquipmentProgressAdvice {
     }
     static Optional<ScheduledAdvisory<FrontierWorldState>> capture(FrontierWorldState snapshot,ScheduledAction action,SimInstant at) {
         var duty=snapshot.strategicPlans().guards().get(action.subject());
-        if(duty==null || !(duty.phase()==GuardDuty.Phase.EQUIPPING || duty.phase()==GuardDuty.Phase.RETURNING || duty.phase()==GuardDuty.Phase.RESUPPLYING))return Optional.empty();
+        if(duty==null)return Optional.empty();
         var kind=kind(snapshot,duty);if(kind==Kind.UNSUPPORTED)return Optional.empty();
         if(!action.equals(GuardContinuation.progress(duty.id(),action.dueAt().ticks())) || at.compareTo(action.dueAt())<0)
             throw new IllegalArgumentException("foreign or future guard equipment progress");
@@ -65,6 +65,9 @@ final class GuardEquipmentProgressAdvice {
         }
         boolean carried=GuardEquipment.carried(state,duty),release=GuardStaffingRelease.requested(state,duty);
         if(!carried && duty.phase()!=GuardDuty.Phase.RETURNING && release)return Kind.RELEASE;
+        // A live, retained on-duty appointment belongs to patrol or source
+        // selection. EQUIPPED is only the confirmation of an equipment visit.
+        if(duty.phase()==GuardDuty.Phase.ON_DUTY)return Kind.UNSUPPORTED;
         if(!carried && duty.phase()==GuardDuty.Phase.RETURNING)return Kind.RETURN_CLEARANCE;
         if(duty.phase()!=GuardDuty.Phase.RETURNING && GuardEquipment.held(state,duty) && !release)return Kind.EQUIPPED;
         if(carried && (duty.phase()!=GuardDuty.Phase.RETURNING || !WorkEquipmentStorage.available(state,state.inventory().items().get(duty.weapon()),duty.source()))

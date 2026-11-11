@@ -176,6 +176,27 @@ class GuardEquipmentProgressAdviceTest {
         assertFalse(following.strategicPlans().guards().containsKey(f.duty().id()));
         assertEquals(Optional.empty(),following.actorExecutions().actors().get(actor).current());
     }
+    @Test void anUnarmedOnDutyGuardReleasesOnlyItsWithdrawnAppointment() throws Exception {
+        var f=GuardEquipmentSelectionAdviceTest.fixture(false,false);var duty=f.duty().equipped();var actor=duty.execution().actorId();
+        var initial=f.state().withStrategicPlans(f.state().strategicPlans().withGuard(duty));
+        var withdrawn=initial.withStrategicPlans(initial.strategicPlans().withWorkPermissions(duty.home(),
+                SettlementWorkPolicy.permissions(initial,duty.home()).withoutResident(actor)));
+        assertFalse(GuardEquipment.carried(withdrawn,duty));assertTrue(GuardStaffingRelease.requested(withdrawn,duty));
+        var completed=advice(withdrawn,f.action(),21002).prepare();
+        assertTrue(completed.revalidate(initial,new SimInstant(21003)).isEmpty(),"restoring staffing permission revokes a prepared release");
+        assertTrue(completed.revalidate(ActorBodyAuthority.demand(withdrawn,actor),new SimInstant(21003)).isEmpty(),"another physical incarnation revokes the old release proof");
+        var other=withdrawn.bootstrap().settlements().getLast().residents().getLast().id();
+        var changed=withdrawn.withActorBody(other,withdrawn.actorLocations().get(other).body().offset(1,0,0));
+        List<ProposedEvent> events;
+        try(var forbidden=PedestrianRoutePlanning.bind((g,a,b)->{throw new AssertionError("terminal release searched for work or a route");})) {
+            events=publish(completed,changed,21009);
+        }
+        var after=new ModelEventDriver().apply(changed,events,21009);
+        assertFalse(after.strategicPlans().guards().containsKey(duty.id()));assertTrue(after.actorExecutions().actors().get(actor).current().isEmpty());
+        assertEquals(changed.actorLocations(),after.actorLocations());assertEquals(changed.inventory(),after.inventory());
+        assertTrue(events.contains(ResidentActivityProcess.wakeAfterActivity(actor,21009)));
+        assertTrue(completed.revalidate(after,new SimInstant(21010)).isEmpty());
+    }
     @Test void theKernelEquipsWithoutTheGlobalExactWorker() {
         var f=fixture(false);var base=configuration(f.state());var actual=base.scheduledPlanner();
         var checked=new ScheduledActionPlanner<FrontierWorldState>() {

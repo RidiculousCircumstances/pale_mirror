@@ -49,14 +49,11 @@ public final class GuardEquipment {
     public static int target(FrontierWorldState state, SubjectId home) {
         return io.farfrontier.palemirror.frontier.v3.model.security.SecurityCoverage.required(state, home);
     }
-    private static final ImmutableInputView<Map<SubjectId, List<GuardDuty>>> DUTIES = new ImmutableInputView<>();
+    private static final ImmutableGroupView<SubjectId,GuardDuty,SubjectId> DUTIES = new ImmutableGroupView<>();
+    private static final ImmutableKeyedInputView<SubjectId,List<GuardDuty>> ORDERED_DUTIES = new ImmutableKeyedInputView<>(SimulationCapacity.MAX_SETTLEMENTS);
     public static List<GuardDuty> in(FrontierWorldState state, SubjectId home) {
-        return DUTIES.get(List.of(state.strategicPlans().guards()), () -> {
-            var result = new HashMap<SubjectId, List<GuardDuty>>();
-            state.strategicPlans().guards().values().forEach(duty -> result.computeIfAbsent(duty.home(), ignored -> new ArrayList<>()).add(duty));
-            result.replaceAll((id, values) -> values.stream().sorted(Comparator.comparing(GuardDuty::id)).toList());
-            return Map.copyOf(result);
-        }).getOrDefault(home, List.of());
+        var local=DUTIES.unorderedRows(state.bootstrap(),state.strategicPlans().guards(),duty->Set.of(duty.home()),home);
+        return ORDERED_DUTIES.getPublished(state.bootstrap(),home,List.of(local),()->local.stream().sorted(Comparator.comparing(GuardDuty::id)).toList());
     }
     private GuardEquipment() { }
 }

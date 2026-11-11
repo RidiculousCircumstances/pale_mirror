@@ -340,7 +340,11 @@ class RangedGuardTest {
         var cancelled=RangedTransitions.apply(state,duty.id(),new RangedEvent.Completed(duty.id(),fixture.shot().attemptOrdinal(),false,List.of()),10005,CombatComposition.CAPABILITIES);
         assertTrue(restarted.hold(cancelled,new SimInstant(10005)).isEmpty());
         assertEquals(state.inventory(),cancelled.inventory(),"unused cancellation spends no ammunition or weapon wear");
-        assertTrue(GuardWorkProcess.progress(cancelled,action,10005).stream().anyMatch(e->e.payload() instanceof GuardDutyEvent.Changed c && c.change()==GuardDutyEvent.Change.ENDED));
+        var retirement=planner.advice(cancelled,action,new SimInstant(10005)).orElseThrow().prepare();
+        var retired=new ModelEventDriver().apply(cancelled,retirement.revalidate(cancelled,new SimInstant(10006)).orElseThrow().prepare().get(),10006);
+        assertFalse(retired.strategicPlans().guards().containsKey(duty.id()),"receipt completion must release the dead guard through its conditional owner");
+        assertEquals(cancelled.inventory(),retired.inventory());
+        assertEquals(retired,new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(retired)));
     }
     @Test void pendingShotParksItsCanonicalActionAndNativeReceiptReleasesItWithoutExactPreparation() {
         var fixture=aimed();var duty=fixture.duty();

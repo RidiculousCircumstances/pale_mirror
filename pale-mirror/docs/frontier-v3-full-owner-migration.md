@@ -47,8 +47,8 @@ table, payload shape or collection membership.
 | `io.farfrontier.palemirror.frontier.v3.model.security.SecurityReview.KIND` | Conditional current-clock allocation; complete local knowledge and defender inputs |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW` | Open |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.PROGRESS` | Open |
-| `GuardContinuation.REVIEW` | Open |
-| `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup and supplied ranged patrol/position choices use local current-clock choices and retained CPU/route cursors; equipment replacement source/receiver choices use shared CPU cursors and addressed route waits; stationary equipment issue/return/clearance use local current-clock choices; equipment staffing-release interruption and common maneuver lifecycle use current checkpoints; retained ammunition approach, native-receipt wait, COLD load and cancellation use local supply/custody proofs; pending ranged effects use a local addressed wait and ammunition-source discovery uses shared CPU/route cursors, with actual no-stock patrol fallback; initial staffing remains exact |
+| `GuardContinuation.REVIEW` | Partial advice: satisfied coverage or an already appointed approved roster prepares only current guard wakes and the next review with local policy/coverage/appointment proofs; actual staffing and common higher-opportunity choice remain exact |
+| `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup and supplied ranged patrol/position choices use local current-clock choices and retained CPU/route cursors; equipment replacement source/receiver choices use shared CPU cursors and addressed route waits; stationary equipment issue/return/clearance and terminal death/withdrawn-unarmed-duty cleanup use local current-clock choices; equipment staffing-release interruption and common maneuver lifecycle use current checkpoints; retained ammunition approach, native-receipt wait, COLD load and cancellation use local supply/custody proofs; pending ranged effects use a local addressed wait and ammunition-source discovery uses shared CPU/route cursors, with actual no-stock patrol fallback; initial staffing remains exact |
 | `CultivationProcessModule.REVIEW` | Partial advice; exact fallback remains |
 | `ProductionStationProcessModule.REVIEW` | Conditional station admission/clock publication; exact operation and receipt/fuel/input waits |
 | `ResourceHaulingPolicy.REVIEW` | Open |
@@ -528,6 +528,6 @@ current relocation condition, including its time-only expiry. Publication checks
 those facts or the exact positive destination; it does not repeat candidate
 search. A completed route wait is reconsidered on delivered reads, while a CPU
 yield keeps the unfinished cursor. Ammunition exhaustion rejects old patrol
-advice and returns control to resupply. Initial staffing and ammunition-source
-discovery remain migration work. These are source boundaries, not native combat
-or full migration acceptance.
+advice and returns control to resupply. Initial staffing and common
+higher-opportunity choice remain migration work. These are source boundaries,
+not native combat or full migration acceptance.

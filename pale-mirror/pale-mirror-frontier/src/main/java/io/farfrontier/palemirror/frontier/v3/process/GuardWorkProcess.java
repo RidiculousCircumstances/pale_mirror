@@ -26,6 +26,13 @@ public final class GuardWorkProcess {
     public static List<ProposedEvent> review(FrontierWorldState initial, ScheduledAction action, long tick) {
         var events = new ArrayList<ProposedEvent>(); var state = initial;
         for (var duty : GuardEquipment.in(state, action.subject())) events.add(GuardContinuation.wake(duty.id(), tick));
+        // A full roster cannot appoint anyone. Do not discover other jobs or
+        // routes for workers which this review will never examine.
+        var appointedActors=GuardEquipment.in(initial,action.subject()).stream().map(duty->duty.execution().actorId()).collect(java.util.stream.Collectors.toSet());
+        if(appointedActors.containsAll(SettlementWorkPolicy.permissions(initial,action.subject()).workers(ResidentWorkKind.GUARD))
+                || GuardEquipment.in(initial,action.subject()).stream().filter(duty->alive(initial,duty)).count()>=GuardEquipment.target(initial,action.subject())) {
+            events.add(nextReview(initial,action,tick));return List.copyOf(events);
+        }
         var provider = new ResidentWorkProvider<GuardDuty>() {
             public ResidentWorkKind kind() { return ResidentWorkKind.GUARD; }
             public HumanCapability capability() { return HumanCapability.SECURITY; }
@@ -57,9 +64,12 @@ public final class GuardWorkProcess {
             state = reduce(state, duty.id(), appointed, tick); events.add(new ProposedEvent(duty.id(), appointed));
             events.add(GuardContinuation.wake(duty.id(), tick));
         }
-        events.add(new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(),
-                GuardContinuation.review(action.subject(), tick + initial.bootstrap().ruleset().cadence().strategicReviewInterval()))));
+        events.add(nextReview(initial,action,tick));
         return List.copyOf(events);
+    }
+    static ProposedEvent nextReview(FrontierWorldState state,ScheduledAction action,long tick) {
+        return new ProposedEvent(action.subject(),new ScheduleEffect.Rescheduled(action.id(),
+                GuardContinuation.review(action.subject(),Math.addExact(tick,state.bootstrap().ruleset().cadence().strategicReviewInterval()))));
     }
     private static Optional<WorkEquipmentSelection.Selection> selection(FrontierWorldState state, SubjectId home, SubjectId actor, Set<SubjectId> own, io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod method) {
         var reserved = new HashSet<>(WorkEquipmentClaimComposition.reserved(state)); reserved.removeAll(own);
