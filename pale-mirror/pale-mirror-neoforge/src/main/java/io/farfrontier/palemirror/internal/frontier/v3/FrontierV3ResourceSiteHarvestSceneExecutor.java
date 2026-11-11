@@ -687,6 +687,10 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
         }
         if (pending == null && resources.bindings().values().stream()
                 .anyMatch(binding -> binding.accountId().equals(job.actorAccountId()))) return false;
+        // A delivery retains the site's physical transaction slot until its own
+        // receipt retires. A sibling's unbound COLD cargo waits; it cannot acquire
+        // another hand effect or reinterpret that serialization as a conflict.
+        if (ledger.fieldDelivery(job.siteId()) != null) return true;
         var cycle = state.resourceSites().cycle(job.siteId());
         var part = io.farfrontier.palemirror.frontier.v3.model.ResourceSiteHarvestCargo.part(state, job).orElse(null);
         if (part == null || job.progress().hasPendingCrop()

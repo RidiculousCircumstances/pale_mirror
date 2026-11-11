@@ -965,3 +965,11 @@ body admission, line of sight, usefulness and both existing preparation clocks.
 Closure, replacement, expiry or runtime shutdown retires the hint. This owner
 only proposes the existing launch transition; it never steers or awards arrival.
 The ordinary bounded maneuver pass remains recovery if hint admission is full.
+
+
+Independent field workers also share one durable native transaction slot per site.
+A sibling with unbound COLD cargo waits while a retained depot delivery owns that
+slot; it cannot begin another hand projection or classify that ordinary wait as
+a conflict. Bound hands remain with their existing effect path. The delivery
+executor alone retires its witness, after which the same hand can be admitted.
+Both exclusion directions and retained-owner recovery remain strict in the ledger.

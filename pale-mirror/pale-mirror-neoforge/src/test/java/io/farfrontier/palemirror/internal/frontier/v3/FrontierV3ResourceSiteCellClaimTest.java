@@ -270,12 +270,18 @@ class FrontierV3ResourceSiteCellClaimTest {
         var restoredDelivery = FrontierV3ResourceSiteLedger.load(activeLedger.save(new CompoundTag(), null), null);
         assertEquals(delivery, restoredDelivery.fieldDelivery(SITE));
         assertTrue(restoredDelivery.hasPendingFieldDelivery(delivery.containerId()));
+        assertThrows(IllegalStateException.class, () -> restoredDelivery.beginFieldHandProjection(hand),
+                "restart cannot let an unbound hand overtake the retained delivery owner");
         assertThrows(IllegalStateException.class, () -> restoredDelivery.beginFieldDelivery(new FrontierV3ResourceSiteDeliveryWitness(
                 delivery.siteId(), delivery.jobId(), delivery.intentId(), delivery.workerId(), delivery.entityId(), delivery.leaseId(),
                 delivery.leaseRevision(), delivery.containerId(), 2, delivery.quantity(), delivery.depotEpoch(),
                 delivery.beforeFingerprint(), delivery.afterFingerprint(), delivery.witnessId(), delivery.resourceEpoch())));
         restoredDelivery.retireFieldDelivery(delivery);
         assertTrue(restoredDelivery.pendingFieldDeliveries().isEmpty());
+        restoredDelivery.beginFieldHandProjection(hand);
+        var resumedHand = FrontierV3ResourceSiteLedger.load(restoredDelivery.save(new CompoundTag(), null), null);
+        assertEquals(hand, resumedHand.fieldHandProjection(SITE), "retirement admits the same exact hand, without changing its quantity");
+        resumedHand.retireFieldHandProjection(hand);
         activeLedger.retireFieldDelivery(delivery);
         var claim = (FrontierV3ResourceSiteLedger.FieldOwnership) activeLedger.fieldClaim(SITE);
         var conflictedCopy = FrontierV3ResourceSiteLedger.load(activeLedger.save(new CompoundTag(), null), null);
