@@ -38,13 +38,17 @@ public final class PedestrianCalculationMemory {
         public PedestrianRouteResult restore() { return new PedestrianRouteResult(status, path.surfaces(), work, regions, reason); }
         public long coordinates() { return 1L + 2L * path.runs().size(); }
     }
+    public record Query(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor start,
+                        io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor target, PedestrianRouteExtent extent) { }
     public static final class Read {
         private final PedestrianDemandKey key;
+        private final Query query;
         private final Saved saved;
         private final Fence fence;
         private Read(PedestrianRouteRequest request, PedestrianRouteResult result, Fence fence) {
             if (!capturable(result)) throw new IllegalArgumentException("calculation memory needs completed evidence");
             this.key = PedestrianDemandKey.of(request); this.fence = fence;
+            this.query = new Query(request.start(), request.target(), request.extent());
             this.saved = result.route().isEmpty() ? new Direct(result) : new Packed(result.status(),
                     PedestrianPathProof.from(result.route()), result.workUnits(), result.regions(), result.reason());
         }
@@ -58,7 +62,10 @@ public final class PedestrianCalculationMemory {
         }
         public PedestrianRouteResult result() { return saved.restore(); }
         long retainedUnits() { return 32L + fence.retainedUnits() + saved.coordinates(); }
-        boolean matches(PedestrianRouteRequest request) {
+        public Query query() { return query; }
+        /** Current query geometry must preserve the actual completed read fence.
+         * This checks evidence only and never starts a replacement search. */
+        public boolean matches(PedestrianRouteRequest request) {
             return key.equals(PedestrianDemandKey.of(request)) && fence.matches(request.geometry());
         }
     }
@@ -73,6 +80,8 @@ public final class PedestrianCalculationMemory {
         byDemand = Collections.unmodifiableMap(index);
     }
     public static PedestrianCalculationMemory empty() { return EMPTY; }
+    /** Compact immutable facts, without captured geometry or mutable searches. */
+    public List<Read> completedReads() { return reads; }
     Optional<Read> find(PedestrianRouteRequest request) {
         var read = byDemand.get(PedestrianDemandKey.of(request));
         return read != null && read.fence.matches(request.geometry()) ? Optional.of(read) : Optional.empty();

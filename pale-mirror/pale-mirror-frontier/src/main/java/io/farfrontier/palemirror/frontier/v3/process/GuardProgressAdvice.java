@@ -8,7 +8,8 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.security.SecurityDispatch;
 import java.util.*;
 
-/** Guard-owned positive tactical choice. Checkpoints, equipment and physical effects
+/** Guard-owned tactical choice, including a checked negative or route wait.
+ * Checkpoints, equipment and physical effects
  * keep their existing owners; no old events or execution clocks cross publication. */
 final class GuardProgressAdvice {
     private GuardProgressAdvice() { }
@@ -32,7 +33,8 @@ final class GuardProgressAdvice {
                 return Optional.of(ScheduledAdvisory.owned(owner,ScheduledAdviceService.RESPONSIVE,()-> {
                     var order=request.orElseThrow();
                     var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(snapshot,duty.home(),List.of()).forActor(snapshot,duty.execution().actorId());
-                    var selected=CombatPositioning.plan(snapshot,order,knowledge,CombatComposition.CAPABILITIES.orders(snapshot,at.ticks()),at.ticks(),Set.of());
+                    var position=PreparedMeleePosition.prepare(snapshot,order,knowledge,CombatComposition.CAPABILITIES.orders(snapshot,at.ticks()),at.ticks());
+                    var selected=position.choice();
                     Optional<PedestrianPathProof> path=Optional.empty();
                     if(selected.station().isPresent())
                         path=Optional.of(PedestrianPathProof.from(knowledge.plannedBetween(order.actorPosition(),selected.station().orElseThrow())));
@@ -40,6 +42,16 @@ final class GuardProgressAdvice {
                     return new ScheduledAdvisory.Completion<>() {
                         private String rejection="NONE";
                         @Override public String rejectionReason(){return rejection;}
+                        @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState current,SimInstant now) {
+                            if(prepared.isPresent() || !position.awaitingRoutes() || now.compareTo(at)<0
+                                    || !negativeStillHeld(current,snapshot.bootstrap(),duty,position,now.ticks())) return Optional.empty();
+                            var bootstrap=current.bootstrap();long checkedAt=now.ticks();
+                            // Contact expiry belongs to the retained SecurityReview clock,
+                            // which withdraws/changes the exact response and wakes this duty.
+                            // Route readiness is subscribed by the existing planning wrapper.
+                            return Optional.of(ScheduledWait.passive(new ScheduledHold<>(action,Set.of(duty.id(),duty.home(),duty.execution().actorId()),
+                                    later->negativeStillHeld(later,bootstrap,duty,position,checkedAt))));
+                        }
                         private Optional<ScheduledPreparation> reject(String reason){rejection=reason;return Optional.empty();}
                         @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState current,SimInstant now) {
                             rejection="NONE";
@@ -48,11 +60,16 @@ final class GuardProgressAdvice {
                             if(next.isEmpty() || !next.orElseThrow().equals(duty))return reject("GUARD_CONTROL");
                             var currentOrder=GuardPatrolProcess.tacticalOrder(current,duty,now.ticks());
                             if(currentOrder.isEmpty() || !currentOrder.orElseThrow().target().equals(order.target()))return reject("GUARD_RESPONSE");
-                            // Negative and external-route waits keep the exact current owner.
-                            // No bounded search result is promoted to a permanent refusal.
-                            if(prepared.isEmpty())return Optional.of(()->()->GuardWorkProcess.progress(current,action,now.ticks()));
-                            var proof=prepared.orElseThrow();var fresh=currentOrder.orElseThrow();
+                            var fresh=currentOrder.orElseThrow();
                             var currentKnowledge=KnownPedestrianRouteKnowledge.forPublicJourney(current,duty.home(),List.of()).forActor(current,duty.execution().actorId());
+                            if(prepared.isEmpty()) {
+                                if(!position.acceptsNegative(current,fresh,currentKnowledge,CombatComposition.CAPABILITIES.orders(current,now.ticks()),now.ticks()))
+                                    return reject("GUARD_NEGATIVE_INPUTS");
+                                if(position.awaitingRoutes())return reject("GUARD_ROUTE_WAIT");
+                                return Optional.of(new ScheduledPreparation.Ready(()->GuardPatrolProcess.selectedFailure(action,duty,fresh,selected,now.ticks(),
+                                        current.bootstrap().ruleset().melee().sensingInterval())));
+                            }
+                            var proof=prepared.orElseThrow();
                             if(!proof.origin().equals(fresh.actorPosition()) || !currentKnowledge.supportsPath(proof)
                                     || !MeleePositions.acceptsPrepared(current,fresh,currentKnowledge,proof.destination(),now.ticks()))return reject("GUARD_POSITION_PATH");
                             return Optional.of(new ScheduledPreparation.Ready(()->GuardPatrolProcess.selectedTactical(duty,fresh,proof.destination(),now.ticks())));
@@ -61,6 +78,13 @@ final class GuardProgressAdvice {
                 }));
             }
         };
+    }
+    private static boolean negativeStillHeld(FrontierWorldState state,FrontierBootstrap bootstrap,GuardDuty duty,
+            PreparedMeleePosition position,long tick) {
+        if(state.bootstrap()!=bootstrap || tacticalDuty(state,duty.id()).filter(duty::equals).isEmpty())return false;
+        var order=GuardPatrolProcess.tacticalOrder(state,duty,tick);if(order.isEmpty())return false;
+        var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,duty.home(),List.of()).forActor(state,duty.execution().actorId());
+        return position.acceptsNegative(state,order.orElseThrow(),knowledge,CombatComposition.CAPABILITIES.orders(state,tick),tick);
     }
     /** Strict subset of GuardWorkProcess.progress's direct ON_DUTY branch.
      * A movement, pending effect, release, lost sword or different weapon method

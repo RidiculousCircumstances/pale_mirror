@@ -114,6 +114,28 @@ public final class ServiceBoundaryComposition {
         }
         return Optional.empty();
     }
+    /** Complete geometry dependencies of temporary restrictions in the queried
+     * columns. No waiting-area flood or route selection occurs during capture.
+     * A newly declared nearby point is part of the negative read as well. */
+    public record RestrictionInputs(Map<ServicePointId, Restriction> points) {
+        public RestrictionInputs { points = Map.copyOf(points); }
+    }
+    public record Restriction(ServiceBoundaryProvider.Declaration declaration, ServiceBoundaryProvider.SearchFootprint footprint,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision accessGeometry,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision waitingGeometry) { }
+    public static RestrictionInputs restrictionInputs(FrontierWorldState state, Set<TerrainColumn> columns) {
+        var index = columnIndex(state); var points = new HashSet<ServiceBoundaryProvider.Declaration>();
+        for (var column : columns) points.addAll(index.candidates().getOrDefault(column, List.of()));
+        var result = new HashMap<ServicePointId, Restriction>();
+        for (var point : points) {
+            var footprint = index.footprints().get(point.identity()); var regions = footprint.geometryRegions();
+            var access = provider(point.kind()).knowledge(state, point).geometry().regionalRevision().orElseThrow();
+            var waiting = footprint.waiting() ? KnownPedestrianRouteKnowledge.forPublicJourney(state, point.settlementId(), List.of())
+                    .geometry().regionalRevision().orElseThrow() : access;
+            result.put(point.identity(), new Restriction(point, footprint, access.restrictedTo(regions), waiting.restrictedTo(regions)));
+        }
+        return new RestrictionInputs(result);
+    }
     /** Causal wake addresses may over-approximate occupancy, but must never build
      * waiting/egress geometry while the scheduler indexes a held activity. */
     public static Set<SubjectId> turnoverWakePoints(FrontierWorldState state, SurfaceAnchor actual) {

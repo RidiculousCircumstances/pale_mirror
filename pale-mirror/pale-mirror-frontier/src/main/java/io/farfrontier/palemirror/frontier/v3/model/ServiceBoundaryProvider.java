@@ -27,6 +27,21 @@ public interface ServiceBoundaryProvider {
         Set<TerrainColumn> columns() {
             return ServiceWaitingTargets.searchColumns(boundary, center, preferred, population, waiting);
         }
+        Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> geometryRegions() {
+            var result = new HashSet<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region>();
+            if (waiting) {
+                include(result, center, ServiceWaitingTargets.radius(population) + 1);
+                preferred.forEach(point -> include(result, point, 1));
+            }
+            boundary.occupiedSurfaces().forEach(point -> include(result, point, 2));
+            return Set.copyOf(result);
+        }
+        private static void include(Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region> result,
+                SurfaceAnchor center, int radius) {
+            for (int x = (center.x() - radius) >> 4; x <= (center.x() + radius) >> 4; x++)
+                for (int z = (center.z() - radius) >> 4; z <= (center.z() + radius) >> 4; z++)
+                    result.add(new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(x, z));
+        }
     }
     SearchFootprint searchFootprint(FrontierWorldState state, Declaration declaration);
     KnownPedestrianRouteKnowledge knowledge(FrontierWorldState state, Declaration declaration);

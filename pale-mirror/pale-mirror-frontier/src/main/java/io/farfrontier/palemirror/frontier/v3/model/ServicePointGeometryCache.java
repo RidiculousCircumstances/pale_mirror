@@ -38,7 +38,7 @@ final class ServicePointGeometryCache {
         var waiting = request.waiting() ? ServiceWaitingTargets.select(request.boundary(), waitingKnowledge, request.center(),
                 request.preferred(), egress, request.population(), noParking) : List.<SurfaceAnchor>of();
         var point = new ServiceAccessPoint(request.facility(), request.settlement(), request.station(), request.boundary(), waiting, egress);
-        publish(id, previous, new Entry(request, knowledge, waitingKnowledge, noParking, dependencies(request), point));
+        publish(id, previous, new Entry(request, knowledge, waitingKnowledge, noParking, request.searchFootprint().geometryRegions(), point));
         return point;
     }
     private synchronized void publish(SubjectId id, Entry expected, Entry next) {
@@ -54,19 +54,5 @@ final class ServicePointGeometryCache {
         var before = previous.geometry().regionalRevision();
         var after = knowledge.geometry().regionalRevision();
         return before.isPresent() && after.isPresent() && after.orElseThrow().matches(before.orElseThrow(), dependencies);
-    }
-    private static Set<PedestrianGeometryRevision.Region> dependencies(Request request) {
-        var result = new HashSet<PedestrianGeometryRevision.Region>();
-        if (request.waiting()) {
-            include(result, request.center(), ServiceWaitingTargets.radius(request.population()) + 1);
-            request.preferred().forEach(p -> include(result, p, 1));
-        }
-        request.boundary().occupiedSurfaces().forEach(p -> include(result, p, 2));
-        return Set.copyOf(result);
-    }
-    private static void include(Set<PedestrianGeometryRevision.Region> result, SurfaceAnchor center, int radius) {
-        for (int x = (center.x() - radius) >> 4; x <= (center.x() + radius) >> 4; x++)
-            for (int z = (center.z() - radius) >> 4; z <= (center.z() + radius) >> 4; z++)
-                result.add(new PedestrianGeometryRevision.Region(x, z));
     }
 }

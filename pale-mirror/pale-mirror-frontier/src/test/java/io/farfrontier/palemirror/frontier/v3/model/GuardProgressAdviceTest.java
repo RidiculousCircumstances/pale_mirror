@@ -155,9 +155,11 @@ class GuardProgressAdviceTest {
         try(var ignored=PedestrianRoutePlanning.bind((geometry,start,target)->new PedestrianRouteResult(PedestrianRouteResult.Status.PLANNING,List.of(),0,0,"fixture:pending-tactical-route"))) {
             var observations=PedestrianRoutePlanning.observe(()->advice(f).prepare());
             assertFalse(observations.requests().isEmpty());
-            var publication=observations.result().revalidate(f.state(),new SimInstant(21004)).orElseThrow();
-            assertFalse(publication instanceof ScheduledPreparation.Ready);
-            assertTrue(publication.prepare().get().stream().noneMatch(e->e.payload() instanceof GuardMissionSelected));
+            var wait=observations.result().hold(f.state(),new SimInstant(21004)).orElseThrow();
+            assertEquals(f.action(),wait.proof().action(),"unfinished routing retains its actual due generation");
+            assertTrue(wait.proof().stillHeld().test(f.state()));
+            assertTrue(observations.result().revalidate(f.state(),new SimInstant(21004)).isEmpty(),
+                    "route waiting grants neither a walking goal nor an exact-worker fallback");
         }
     }
     @Test void forgedActionOrFutureExecutionFailsBeforeOwnerDispatch() {
@@ -188,6 +190,63 @@ class GuardProgressAdviceTest {
         assertEquals(21003,after.combat().positions().get(f.duty().id()).atTick(),"publication uses this action's fresh kernel instant");
         assertEquals(f.state().inventory(),after.inventory());assertEquals(f.state().actorLocations(),after.actorLocations());
     }
+    @Test void kernelRouteWaitResumesTheSameGuardActionAndNeverEntersTheExactWorker() throws Exception {
+        var f=fixture(false);var base=FrontierWorldRuntimeDefinition.configuration(f.state().bootstrap());var actual=base.scheduledPlanner();
+        var checked=new ScheduledActionPlanner<FrontierWorldState>() {
+            public List<ProposedEvent> plan(FrontierWorldState s,ScheduledAction a){return actual.plan(s,a);}
+            public Optional<ScheduledAdvisory<FrontierWorldState>> advice(FrontierWorldState s,ScheduledAction a,SimInstant t){return actual.advice(s,a,t);}
+            public ScheduledCalculation begin(FrontierWorldState s,ScheduledAction a,SimInstant t){throw new AssertionError("guard route wait entered exact preparation");}
+            public ScheduledCalculation beginPreparation(ScheduledPreparation p){assertInstanceOf(ScheduledPreparation.Ready.class,p);return ScheduledActionPlanner.super.beginPreparation(p);}
+        };
+        var engine=FrontierEngines.createCanonicalStateAccess(new FrontierEngineConfiguration<>(base.worldId(),f.state(),new SimInstant(21002),
+                base.commandPlanner(),checked,base.reducer(),base.stateCodec(),base.projectionMapper(),base.limits(),List.of(f.action()),
+                base.transactionCommitter(),base.stateValidator(),base.executionMetrics(),base.kernelQuarantineReporter()));
+        var waits=new PedestrianPlanningWakeIndex();
+        try(var routes=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(routes);var wakeBinding=PedestrianPlanningContinuations.bind(waits)) {
+            var before=engine.canonicalState();
+            var waiting=engine.advanceTo(new SimInstant(21004),new WorkBudget(1,1000));
+            assertEquals(EngineStatus.Kind.ACTIVE,waiting.status().kind(),waiting.status().toString());
+            assertEquals(before.state(),engine.canonicalState().state(),"unfinished routing performs no tactical or movement transition");
+            assertTrue(engine.retainsScheduledAction(f.action()));assertFalse(engine.hasPendingCalculation());
+            assertTrue(routes.pendingCount()>0);assertTrue(waits.waitingCount()>0);
+            for(int slice=0;slice<2000 && routes.pendingCount()>0;slice++) routes.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK,()->true);
+            assertEquals(0,routes.pendingCount(),"the bounded declared query must reach an actual route result");
+            waits.changed(routes.drainChanges(),PedestrianRoutePlanning::readFact);
+            assertTrue(waits.ready(new SimInstant(21004),engine::retainsScheduledAction).contains(f.action()));
+            assertTrue(engine.signalScheduledReadiness(f.action()),"route delivery must awaken the parked canonical action");
+            waits.resumed(f.action(),f.action());
+            var resumed=engine.advanceTo(new SimInstant(21004),new WorkBudget(1,1000));
+            assertEquals(EngineStatus.Kind.ACTIVE,resumed.status().kind(),resumed.status().toString());
+            assertEquals(Optional.of(f.target()),engine.canonicalState().state().strategicPlans().guards().get(f.duty().id()).mission().orElseThrow().response());
+            assertEquals(f.state().actorLocations(),engine.canonicalState().state().actorLocations(),"a selected intercept is not a physical arrival");
+            assertFalse(engine.retainsScheduledAction(f.action()),"accepted position must retire the old due generation");
+        }
+    }
+
+    @Test void completedNoPathPublishesItsCurrentFailureWithoutReplanningOnTheWriter() throws Exception {
+        var f=fixture(false);ScheduledAdvisory.Completion<FrontierWorldState> completed;
+        try(var ignored=PedestrianRoutePlanning.bind((geometry,start,target)->new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH,List.of(),1,1,"fixture:completed-no-path"))) {
+            completed=advice(f).prepare();
+        }
+        var other=f.state().bootstrap().settlements().getLast().residents().getLast().id();
+        var current=f.state().withActorBody(other,f.state().actorLocations().get(other).body().offset(1,0,0));
+        try(var forbidden=PedestrianRoutePlanning.bind((geometry,start,target)->{throw new AssertionError("negative publication started another route search");})) {
+            var publication=completed.revalidate(current,new SimInstant(21004)).orElseThrow();
+            assertInstanceOf(ScheduledPreparation.Ready.class,publication);
+            var events=publication.prepare().get();
+            var position=events.stream().map(ProposedEvent::payload).filter(CombatEvent.PositionPlanned.class::isInstance)
+                    .map(CombatEvent.PositionPlanned.class::cast).findFirst().orElseThrow();
+            assertTrue(position.station().isEmpty());assertEquals(MeleePosition.Reason.NO_PATH,position.reason());
+            var after=new ModelEventDriver().apply(current,events,21004);
+            assertEquals(21004,after.combat().positions().get(f.duty().id()).atTick());
+            assertEquals(current.actorLocations(),after.actorLocations());assertEquals(current.inventory(),after.inventory());
+        }
+        var order=CombatComposition.CAPABILITIES.current(current,f.duty().execution(),21004).orElseThrow();
+        var changed=current.recordPhysicalDelta(new PhysicalDelta(order.targetPosition().support().offset(0,1,0),PhysicalDeltaKind.UNKNOWN_SCAR,
+                Optional.empty(),Optional.empty(),"fixture:negative-contact-changed"));
+        assertTrue(completed.revalidate(changed,new SimInstant(21004)).isEmpty(),"changed geometry must retire the completed negative evidence");
+    }
+
     @Test void slicedManeuverRetainsItsRouteWaitAndAdmitsOnlyCurrentTerrain() throws Exception {
         var f=fixture(true);var state=f.state();long tick=21003;
         var order=CombatComposition.CAPABILITIES.current(state,f.duty().execution(),tick).orElseThrow();

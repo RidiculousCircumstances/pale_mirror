@@ -178,6 +178,19 @@ and formerly ineligible/dormant cohort entries are part of the checked read imag
 foreign resident motion is not. These two ports do not remove remaining exact
 production, activity choice or global host predecessor gates.
 
+Guard tactical preparation now includes a completed negative choice and an
+addressed route wait. It retains the actual completed route-query fences, local
+candidate geometry/service restrictions, active spatial claims, current order,
+weapon and tactical inputs. Publication compares those facts and constructs the
+current failure/next sensing clock without invoking position selection again.
+Pending searches retain the same scheduled generation through the existing
+planning subscription; readiness resumes that generation, including a result
+which completed before subscription activation. Contact expiry is owned by the
+retained security review, whose changed response wakes the guard. The real
+kernel regression rejects an exact-worker fallback and verifies this wake path.
+Equipment, patrol/search and other GuardProgress branches remain explicitly
+partial; this is not whole-family migration or native latency acceptance.
+
 ## Admission and calculation waits
 
 Resident activity now declares admission in its settlement preparation. The host

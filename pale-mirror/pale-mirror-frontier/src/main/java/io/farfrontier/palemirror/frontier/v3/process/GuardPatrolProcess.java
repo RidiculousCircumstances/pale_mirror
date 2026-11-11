@@ -204,7 +204,11 @@ final class GuardPatrolProcess {
         }
         var choice=CombatPositioning.plan(state,order,knowledge,CombatComposition.CAPABILITIES.orders(state,tick),tick,failed);
         if(choice.station().isPresent())return selectedTactical(duty,order,choice.station().orElseThrow(),tick);
-        return List.of(new ProposedEvent(duty.id(),choice.event(order)),scheduled(action,duty,tick+state.bootstrap().ruleset().melee().sensingInterval()));
+        return selectedFailure(action,duty,order,choice,tick,state.bootstrap().ruleset().melee().sensingInterval());
+    }
+    static List<ProposedEvent> selectedFailure(ScheduledAction action,GuardDuty duty,CombatOrder order,CombatPositionChoice choice,long tick,long interval) {
+        if(choice.station().isPresent())throw new IllegalArgumentException("a negative position cannot admit a station");
+        return List.of(new ProposedEvent(duty.id(),choice.event(order)),scheduled(action,duty,Math.addExact(tick,interval)));
     }
     private static List<ProposedEvent> retainPosition(FrontierWorldState state,ScheduledAction action,GuardDuty duty,CombatOrder order,long tick){
         var prior=state.combat().positions().get(order.owner());var rules=state.bootstrap().ruleset().melee();
