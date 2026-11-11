@@ -345,3 +345,12 @@ they remain open for shipment migration rather than being hidden by this change.
 
 Population-scale capacity and universal latency need separate measurements;
 packaging Pekko and passing isolated executor tests establish neither.
+
+## Fresh-world artifact identity
+
+Changed deployments create a new disposable world. Generation provenance hashes
+the actual running mod artifacts; the former optional old-JAR substitution and
+its reviewed-neutral class allowlist are retired. Their private allowlist tests
+are removed with that sole production path rather than extended for each owner
+port. This does not relax normal generation-input fingerprint checks or promise
+compatibility with existing worlds.
