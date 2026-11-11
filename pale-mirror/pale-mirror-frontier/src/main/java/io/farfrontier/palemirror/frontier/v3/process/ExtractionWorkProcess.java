@@ -89,8 +89,8 @@ final class ExtractionWorkProcess {
                 || ActorExecutionCoordinator.sceneOwns(state, actor)
                 || state.actorLocations().get(actor).condition().status() != ActorLifeStatus.ALIVE) return true;
         if (state.actorMovements().containsKey(actor)) return !(needsStorage(state, job)
-                && new ActorMovementInterruptionPlanner().assess(state, actor, Math.max(action.dueAt().ticks(),
-                    state.actorMovements().get(actor).issuedAtTick())) instanceof ActivityInterruptionPlanner.Ready);
+                && ActorMovementInterruptionPlanner.ownerTransitionReady(state, job.execution(), Math.max(action.dueAt().ticks(),
+                    state.actorMovements().get(actor).issuedAtTick())));
         var lease = state.ambientLeases().get(actor);
         return lease != null && lease.status() != AmbientLeaseStatus.CLOSED && lease.status() != AmbientLeaseStatus.HOT;
     }

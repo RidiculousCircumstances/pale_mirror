@@ -22,7 +22,10 @@ final class StationWorkMovementPlanning {
                 Math.max(tick, movement.issuedAtTick()));
     }
     static boolean held(FrontierWorldState state, ProductionJob job, long tick) {
-        return !needsReview(state, job) || !(handoff(state, job, tick) instanceof ActivityInterruptionPlanner.Ready);
+        if (!needsReview(state, job)) return true;
+        var movement = state.actorMovements().get(job.workerId());
+        return !ActorMovementInterruptionPlanner.ownerTransitionReady(state, movement.executionId(),
+                Math.max(tick, movement.issuedAtTick()));
     }
     static List<ProposedEvent> start(FrontierWorldState state, ProductionJob job, long tick) {
         var work = job.stationWork().orElseThrow();

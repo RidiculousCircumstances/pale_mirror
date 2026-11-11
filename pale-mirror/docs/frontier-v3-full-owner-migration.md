@@ -162,6 +162,16 @@ The admission cache's broad roots and main-thread proof cost also remain subject
 to the final performance/retention audit. Recovery restores schedules and obtains
 fresh decisions/subscriptions; it never serializes mailbox results or activations.
 
+## Read-only admission
+
+Station production and extraction previously built an interruption successor
+world while merely asking whether their retained movement could yield. They now
+use the same owner checkpoint's read-only availability. Actual interruption
+still constructs and validates the transition only on the admitted path.
+This removes redundant state construction from classification, not the remaining
+exact completion or allocation preparation. The family migration status above
+therefore stays open.
+
 ## Exit evidence
 
 - Every registered kind has exactly one producer-owned execution declaration;
