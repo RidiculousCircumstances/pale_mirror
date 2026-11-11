@@ -19,13 +19,9 @@ final class FrontierV3ProductionStationFuelExecutor {
             var record = ProductionStationEnergy.record(state, machine.stationId());
             var physical = FrontierV3PhysicalContainer.loaded(level, state, record.id()).orElse(null);
             if (physical == null) continue;
-            if (machine.pendingFuel().isEmpty()) {
-                var proposed = ProductionStationEnergy.next(state, machine.stationId(), runtime.canonicalState().orElseThrow().instant().ticks()).filter(burn -> burn.authorityEpoch() > 0);
-                if (proposed.isEmpty()) continue;
-                FrontierV3CommandSubmission.submit(runtime, "station-fuel-prepare", machine.stationId().value(),
-                        new ProductionStationFuelChanged(ProductionStationFuelChanged.Stage.HOT_PREPARED, proposed.orElseThrow(), List.of(), proposed.orElseThrow().requestedAtTick()));
-                return; // The accepted prepare is durably forced before the next physical invocation.
-            }
+            // The registered station owner nominates and durably prepares fuel.
+            // Native execution observes/applies that retained exact effect only.
+            if (machine.pendingFuel().isEmpty()) continue;
             var burn = machine.pendingFuel().orElseThrow(); var slot = record.productionStation().orElseThrow().fuelSlot().orElseThrow();
             var item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(burn.itemKind()));
             int before = burn.source().getFirst().before();

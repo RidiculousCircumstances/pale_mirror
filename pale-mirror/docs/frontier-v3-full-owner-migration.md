@@ -48,7 +48,7 @@ table, payload shape or collection membership.
 | `GuardContinuation.REVIEW` | Open |
 | `GuardContinuation.PROGRESS` | Partial advice; exact fallback remains |
 | `CultivationProcessModule.REVIEW` | Partial advice; exact fallback remains |
-| `ProductionStationProcessModule.REVIEW` | Open |
+| `ProductionStationProcessModule.REVIEW` | Active station/fuel conditional advice; idle automatic admission remains exact |
 | `ResourceHaulingPolicy.REVIEW` | Open |
 | `ForestryContinuation.REVIEW` | Open |
 | `ForestryContinuation.PROGRESS` | Open |
@@ -171,6 +171,25 @@ still constructs and validates the transition only on the admitted path.
 This removes redundant state construction from classification, not the remaining
 exact completion or allocation preparation. The family migration status above
 therefore stays open.
+
+## Active station preparation
+
+Active installed machines now prepare fuel preference on their declared settlement
+actor. The producer checks station-local compartment accounts/lots/claims/bindings,
+exact equipment/output absence, machine revision, custody and pending-effect facts.
+Fuel valuation compares owner-published price/capability inputs without running the
+cost optimizer at acceptance; changed combustion/attendance/work windows reject.
+Current publication creates the fuel preimage and clock events at the current
+station time. The selected fuel is checked for exact admissibility before consumption,
+not re-ranked by the reducer. Economic ranking remains with the preparation.
+
+HOT fuel is nominated by the same registered station review and durably prepared
+before native execution. The physical executor only applies the retained fuel
+preimage and confirms its existing operation protocol; it no longer performs fuel
+policy discovery in the native tick. Idle automatic admission remains exact and
+still re-discovers its offer during reduction, so the station review family is
+PARTIAL rather than an additional fully migrated kind. Active no-fuel waits and
+main-thread owner-fact read costs remain in the completion/profile audit.
 
 ## Exit evidence
 

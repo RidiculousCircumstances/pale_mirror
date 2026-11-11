@@ -13,6 +13,13 @@ public final class GoodsResourceValuation {
     // and threads. New snapshots still enter the SAME owner-fact publication path.
     private static final ImmutableSnapshotView<GoodsParticipantScope, Map<String, FixedScalar>> READS =
             new ImmutableSnapshotView<>(2, GoodsParticipantState.MAX_PARTICIPANTS);
+    public record Inputs(Map<String, Long> references, List<io.farfrontier.palemirror.frontier.v3.model.supply.ProductionCost> capacities) {
+        public Inputs { references = Map.copyOf(references); capacities = List.copyOf(capacities); }
+    }
+    /** Owner facts only: constructing this proof does not run the cost optimizer. */
+    public static Inputs inputs(FrontierWorldState state, GoodsParticipant participant) {
+        return new Inputs(referencePrices(state, participant), capacities(state, participant));
+    }
     private GoodsResourceValuation() { }
 
     public static FixedScalar replacement(FrontierWorldState state, GoodsParticipant participant, String item, long atTick) {

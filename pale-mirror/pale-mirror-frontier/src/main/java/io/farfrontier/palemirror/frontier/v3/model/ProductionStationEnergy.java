@@ -45,10 +45,13 @@ public final class ProductionStationEnergy {
         if (progress == null || progress.running() || machine.burnRemaining(progress.evaluatedAtTick()) > 0) return false;
         return !hasUnlitFuel(state, stationId);
     }
-    public static Optional<ProductionStationFuelBurn> next(FrontierWorldState state, SubjectId stationId, long tick) {
+    private record FuelContext(ProductionStations.Machine machine, ContainerRecord record,
+            ProductionStationSpec station, CustodyAccount account, boolean hot) { }
+
+    /** Local admissibility only. Economic preference belongs to the selecting owner. */
+    private static Optional<FuelContext> fuelContext(FrontierWorldState state, SubjectId stationId, long tick) {
         var machine = state.productionStations().require(stationId);
         var record = record(state, stationId); var station = record.productionStation().orElseThrow();
-        var catalog = state.bootstrap().ruleset().production();
         if (station.fuelSlot().isEmpty() || machine.operation().isEmpty() || machine.pendingFuel().isPresent() || machine.pendingRecipe().isPresent()
                 || ReferenceContainerCustody.blocksCanonicalUse(state, record.id())
                 || ContainerPhysicalAuthorityComposition.pending(state, record.id())) return Optional.empty();
@@ -56,26 +59,69 @@ public final class ProductionStationEnergy {
         if (account.isEmpty()) return Optional.empty();
         boolean hot = ReferenceContainerCustody.hasLiveCustody(state, record.id());
         if (hot && !ReferenceContainerCustody.hasOperationalCustody(state, record.id())) return Optional.empty();
-        if (catalog.fuels().stream().noneMatch(fuel -> state.inventory().fungibleResources()
-                .unclaimedQuantity(account.orElseThrow().id(), record.ownerId(), fuel.itemKind()) > 0)) return Optional.empty();
-        var operation = machine.operation().orElseThrow(); var recipe = catalog.require(operation.recipeId());
+        var operation = machine.operation().orElseThrow(); var recipe = state.bootstrap().ruleset().production().require(operation.recipeId());
         if (!recipe.requiresCombustion() || operation.transformed() || operation.complete() || machine.burnRemaining(tick) > 0
                 || operation.progress().filter(progress -> progress.completedAt(tick) == progress.requiredMilliWork()).isPresent()
                 || recipe.processingMode() == ProductionRecipe.ProcessingMode.ATTENDED
                     && operation.attendance().filter(present -> present.permittedUntilTick() > tick).isEmpty()) return Optional.empty();
-        for (var fuel : ProductionFuelSelection.ranked(state, record.ownerId(), StationFuelDemandComposition.activeBurnTicks(state, station, tick), tick)) {
-            var selected = FungibleResourceCustodySupport.selectAtAccount(state.inventory().fungibleResources(), account.orElseThrow().id(),
-                    record.ownerId(), fuel.itemKind(), 1);
-            if (selected.isEmpty() || !FungibleResourceCustodySupport.canReserve(state, selected.orElseThrow())) continue;
-            List<MaterialSourceSelection.Slice> source = hot ? MaterialSourceSelection.select(state.inventory().fungibleResources(),
-                    account.orElseThrow().id(), fuel.itemKind(), selected.orElseThrow().lotQuantities()) : List.of();
-            if (hot && (source.size() != 1 || !source.getFirst().address().equals(new PhysicalStackAddress.ContainerSlot(
-                    new InventoryCustody.ContainerSlot(record.id(), station.fuelSlot().orElseThrow())))))
-                throw new IllegalArgumentException("station fuel is not held at its declared port");
-            return Optional.of(new ProductionStationFuelBurn(stationId, record.id(), account.orElseThrow().id(), machine.revision(),
-                    hot ? source.getFirst().epoch() : 0, fuel.itemKind(), selected.orElseThrow().lotQuantities(), fuel.burnTicks(), source, tick));
+        return Optional.of(new FuelContext(machine, record, station, account.orElseThrow(), hot));
+    }
+
+    private static Optional<ProductionStationFuelBurn> selectedBurn(FrontierWorldState state, FuelContext context,
+            ProductionCatalog.Fuel fuel, long tick) {
+        var selected = FungibleResourceCustodySupport.selectAtAccount(state.inventory().fungibleResources(), context.account().id(),
+                context.record().ownerId(), fuel.itemKind(), 1);
+        if (selected.isEmpty() || !FungibleResourceCustodySupport.canReserve(state, selected.orElseThrow())) return Optional.empty();
+        List<MaterialSourceSelection.Slice> source = context.hot() ? MaterialSourceSelection.select(state.inventory().fungibleResources(),
+                context.account().id(), fuel.itemKind(), selected.orElseThrow().lotQuantities()) : List.of();
+        if (context.hot() && (source.size() != 1 || !source.getFirst().address().equals(new PhysicalStackAddress.ContainerSlot(
+                new InventoryCustody.ContainerSlot(context.record().id(), context.station().fuelSlot().orElseThrow())))))
+            throw new IllegalArgumentException("station fuel is not held at its declared port");
+        return Optional.of(new ProductionStationFuelBurn(context.station().id(), context.record().id(), context.account().id(),
+                context.machine().revision(), context.hot() ? source.getFirst().epoch() : 0, fuel.itemKind(),
+                selected.orElseThrow().lotQuantities(), fuel.burnTicks(), source, tick));
+    }
+
+    /** Current negative/time proof, without economic ranking. */
+    public static boolean choiceEligible(FrontierWorldState state, SubjectId stationId, long tick) {
+        var context = fuelContext(state, stationId, tick).orElse(null);
+        return context != null && state.bootstrap().ruleset().production().fuels().stream().anyMatch(fuel -> state.inventory().fungibleResources()
+                .unclaimedQuantity(context.account().id(), context.record().ownerId(), fuel.itemKind()) > 0);
+    }
+
+    public static Optional<ProductionStationFuelBurn> next(FrontierWorldState state, SubjectId stationId, long tick) {
+        var context = fuelContext(state, stationId, tick).orElse(null);
+        if (context == null || state.bootstrap().ruleset().production().fuels().stream().noneMatch(fuel -> state.inventory().fungibleResources()
+                .unclaimedQuantity(context.account().id(), context.record().ownerId(), fuel.itemKind()) > 0)) return Optional.empty();
+        for (var fuel : ProductionFuelSelection.ranked(state, context.record().ownerId(),
+                StationFuelDemandComposition.activeBurnTicks(state, context.station(), tick), tick)) {
+            var selected = selectedBurn(state, context, fuel, tick);
+            if (selected.isPresent()) return selected;
         }
         return Optional.empty();
+    }
+
+    /** The owning preparation already chose the fuel kind; create its current
+     * exact preimage after that preparation's complete input proof succeeds. */
+    public static Optional<ProductionStationFuelBurn> selected(FrontierWorldState state, SubjectId stationId,
+            String kind, long tick) {
+        var context = fuelContext(state, stationId, tick).orElse(null);
+        if (context == null) return Optional.empty();
+        var fuel = state.bootstrap().ruleset().production().fuels().stream()
+                .filter(value -> value.itemKind().equals(kind)).findFirst().orElseThrow();
+        return selectedBurn(state, context, fuel, tick);
+    }
+
+    /** Recheck the declared exact fuel, not the economic search which nominated it.
+     * Clock, operation, custody, account, available portion, physical slot/epoch and
+     * catalog duration must still match before any reservation or consumption. */
+    private static boolean accepts(FrontierWorldState state, ProductionStationFuelBurn burn, long tick) {
+        if (tick != burn.requestedAtTick()) return false;
+        var context = fuelContext(state, burn.stationId(), tick).orElse(null);
+        if (context == null) return false;
+        var fuel = state.bootstrap().ruleset().production().fuels().stream()
+                .filter(value -> value.itemKind().equals(burn.itemKind())).findFirst().orElse(null);
+        return fuel != null && selectedBurn(state, context, fuel, tick).equals(Optional.of(burn));
     }
     public static ContainerRecord record(FrontierWorldState state, SubjectId stationId) {
         return ProductionStationDirectory.require(state.inventory(), stationId);
@@ -94,12 +140,12 @@ public final class ProductionStationEnergy {
                 || !record(state, subject).id().equals(burn.containerId()))
             throw new IllegalArgumentException("station fuel event has a foreign instance/revision");
         if (event.stage() == ProductionStationFuelChanged.Stage.HOT_PREPARED) {
-            if (!next(state, subject, event.atTick()).equals(Optional.of(burn))) throw new IllegalArgumentException("station fuel prepare has stale stock evidence");
+            if (!accepts(state, burn, event.atTick())) throw new IllegalArgumentException("station fuel prepare has stale stock evidence");
             return state.withChanges(FrontierWorldStateUpdate.begin().productionStations(state.productionStations().with(machine.prepareFuel(burn))));
         }
         var ledger = state.inventory().fungibleResources();
         if (event.stage() == ProductionStationFuelChanged.Stage.COLD_CONSUMED) {
-            if (!next(state, subject, event.atTick()).equals(Optional.of(burn))) throw new IllegalArgumentException("station cold fuel use lacks exclusive current stock");
+            if (!accepts(state, burn, event.atTick())) throw new IllegalArgumentException("station cold fuel use lacks exclusive current stock");
             ledger = ledger.destroy(burn.accountId(), burn.lots(), Map.of());
         } else {
             if (!machine.pendingFuel().equals(Optional.of(burn)) || !ReferenceContainerCustody.hasLiveCustody(state, burn.containerId())

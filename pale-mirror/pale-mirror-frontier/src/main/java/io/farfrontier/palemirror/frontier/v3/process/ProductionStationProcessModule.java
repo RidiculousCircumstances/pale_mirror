@@ -35,6 +35,9 @@ final class ProductionStationProcessModule implements FrontierWorldProcessModule
                 return ProductionStationProcessModule.plan(state, action, instant);
             }
 
+            @Override public Optional<ScheduledAdvisory<FrontierWorldState>> advice(FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                return ProductionStationReviewAdvice.capture(state, action, at);
+            }
             @Override public boolean held(FrontierWorldState state, ScheduledAction action) {
                 return waitingForOperation(state, action);
             }
@@ -100,10 +103,21 @@ final class ProductionStationProcessModule implements FrontierWorldProcessModule
             events.add(new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(), review(action.subject(), Math.addExact(now.ticks(), 20)))));
             return List.copyOf(events);
         }
-        var fuel = ProductionStationEnergy.next(state, action.subject(), now.ticks()).filter(burn -> burn.authorityEpoch() == 0);
-        if (fuel.isPresent()) return List.of(new ProposedEvent(action.subject(), new ProductionStationFuelChanged(
-                ProductionStationFuelChanged.Stage.COLD_CONSUMED, fuel.orElseThrow(), List.of(), now.ticks())),
-                new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(), review(action.subject(), Math.addExact(now.ticks(), 1L)))));
+        return active(state, action, now, ProductionStationEnergy.next(state, action.subject(), now.ticks()));
+    }
+
+    /** Current station clock/effect construction after owner preparation. No
+     * economic fuel ranking, demand planning or alternative search occurs here. */
+    static List<ProposedEvent> active(FrontierWorldState state, ScheduledAction action, SimInstant now,
+            Optional<ProductionStationFuelBurn> fuel) {
+        if (fuel.isPresent()) {
+            var burn = fuel.orElseThrow();
+            var stage = burn.authorityEpoch() == 0 ? ProductionStationFuelChanged.Stage.COLD_CONSUMED
+                    : ProductionStationFuelChanged.Stage.HOT_PREPARED;
+            return List.of(new ProposedEvent(action.subject(), new ProductionStationFuelChanged(stage, burn, List.of(), now.ticks())),
+                    new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(), review(action.subject(), Math.addExact(now.ticks(), 1L)))));
+        }
+        var events = new ArrayList<ProposedEvent>();
         ProductionStationProgressed.automatic(state, action.subject(), now.ticks()).ifPresent(progress ->
                 events.add(new ProposedEvent(action.subject(), progress)));
         ProductionStationTransformation.next(state, action.subject()).filter(boundary -> boundary.authorityEpoch() == 0).ifPresent(boundary ->
