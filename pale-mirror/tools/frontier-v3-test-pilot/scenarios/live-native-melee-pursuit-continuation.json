@@ -18,11 +18,18 @@
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "x": 3506,
-        "y": 67,
-        "z": 2820
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:2-4",
+          "field": "position"
+        }
       },
-      "settleMs": 500
+      "settleMs": 500,
+      "offset": {
+        "x": 4,
+        "y": 1,
+        "z": 0
+      }
     },
     {
       "type": "assert_fixture",
