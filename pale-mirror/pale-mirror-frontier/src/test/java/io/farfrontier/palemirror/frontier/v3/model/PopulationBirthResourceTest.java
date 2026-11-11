@@ -62,6 +62,48 @@ class PopulationBirthResourceTest {
         assertThrows(IllegalArgumentException.class, () -> codecs.decode(started.type(), bytes), "unknown resource representation is never inferred from an ID");
     }
 
+    @Test void preparedBirthRejectsLostHousingThenRetainsItsPermitUntilHousingReturnsAfterRecovery() {
+        var f = fixture(); var events = review(f.state(), f.home()); var started = start(events);
+        var admitted = PopulationBirthProcess.reduceStarted(f.state(), f.home(), started, 100);
+        var action = events.stream().map(ProposedEvent::payload).filter(ScheduleEffect.Created.class::isInstance)
+                .map(ScheduleEffect.Created.class::cast).map(ScheduleEffect.Created::action)
+                .filter(due -> due.kind().equals("frontier.population.birth.complete")).findFirst().orElseThrow();
+        var scheduler = FrontierWorldRuntimeDefinition.configuration(admitted.bootstrap().worldId(), admitted.bootstrap().seed()).scheduledPlanner();
+        assertTrue(scheduler.admissionInPreparation(action));
+        var prepared = scheduler.advice(admitted, action, action.dueAt()).orElseThrow().prepare();
+        var damage = new LinkedHashMap<>(admitted.structureDamage());
+        var home = FrontierWorldStateSupport.settlement(admitted.bootstrap(), f.home());
+        for (var building : home.structures()) if (building.kind() == StructureKind.HOUSING) {
+            var broken = StructureDamage.empty(building.id());
+            for (var bed : building.definition().beds().values())
+                broken = broken.record(building.placement().world(bed.head()), GrayboxSemanticPart.WALL, "test:lost-housing");
+            damage.put(building.id(), broken);
+        }
+        var blocked = admitted.withChanges(FrontierWorldStateUpdate.begin().structureDamage(damage));
+        assertEquals(0, SettlementFacilityCapability.housingCapacity(blocked, f.home()));
+        assertTrue(prepared.revalidate(blocked, new SimInstant(action.dueAt().ticks() + 20)).isEmpty());
+        var codec = new FrontierWorldStateCodec(); var recovered = codec.decode(codec.encode(blocked));
+        var waiting = scheduler.advice(recovered, action, action.dueAt()).orElseThrow().prepare()
+                .hold(recovered, action.dueAt()).orElseThrow();
+        assertTrue(waiting.proof().stillHeld().test(recovered));
+        var foreignResident = recovered.bootstrap().settlements().get(1).residents().getFirst().id();
+        var moved = recovered.withActorBody(foreignResident, recovered.actorLocations().get(foreignResident).body().offset(1, 0, 0));
+        assertTrue(waiting.proof().stillHeld().test(moved), "foreign bodies cannot reopen housing admission");
+        var repaired = moved.withChanges(FrontierWorldStateUpdate.begin().structureDamage(admitted.structureDamage()));
+        assertFalse(waiting.proof().stillHeld().test(repaired));
+        var ready = scheduler.advice(repaired, action, new SimInstant(action.dueAt().ticks() + 100)).orElseThrow().prepare()
+                .revalidate(repaired, new SimInstant(action.dueAt().ticks() + 150)).orElseThrow();
+        assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready.class, ready);
+        var born = ready.prepare().get().stream().map(ProposedEvent::payload).filter(ResidentBorn.class::isInstance)
+                .map(ResidentBorn.class::cast).findFirst().orElseThrow();
+        var completed = PopulationBirthProcess.reduceBorn(repaired, f.home(), born);
+        assertEquals(127, SettlementFoodPolicy.breadStock(completed, f.home()), "the retained permit cannot spend food again");
+        assertTrue(prepared.revalidate(completed, new SimInstant(action.dueAt().ticks() + 200)).isEmpty());
+        assertTrue(scheduler.advice(completed, action, new SimInstant(action.dueAt().ticks() + 200)).isEmpty());
+        assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready.class,
+                scheduler.preparation(completed, action, new SimInstant(action.dueAt().ticks() + 200)).orElseThrow());
+    }
+
     @Test void changedAllocationCannotBeReplacedByAnotherAvailableLotOrForgedAccount() {
         var f = fixture(); var event = start(review(f.state(), f.home()));
         var held = new ClaimAllocation(new SubjectId("claim:birth-source-intervention"), f.home(), f.home(), "minecraft:bread", 1,

@@ -185,6 +185,25 @@ class ClockOwnerPreparationTest {
         assertTrue(result.revalidate(unrelated.withInfection(target, new FixedRatio(FixedScalar.ONE)), new SimInstant(200)).isEmpty());
     }
 
+    @Test void fieldPreparationDoesNotDependOnOtherFieldsButRejectsItsOwnAlreadyPreparedEpoch() {
+        var state = initial();
+        var site = state.resourceSites().siteIdsIn(state.bootstrap().settlements().getFirst().id()).getFirst();
+        var other = state.resourceSites().siteIdsIn(state.bootstrap().settlements().get(1).id()).getFirst();
+        var action = ResourceSiteProcess.preparation(site, 100);
+        var scheduler = FrontierWorldRuntimeDefinition.configuration(state.bootstrap().worldId(), state.bootstrap().seed()).scheduledPlanner();
+        assertTrue(scheduler.admissionInPreparation(action));
+        var result = scheduler.advice(state, action, action.dueAt()).orElseThrow().prepare();
+        var foreign = prepared(state, other);
+        assertInstanceOf(ScheduledPreparation.Ready.class, result.revalidate(foreign, new SimInstant(500)).orElseThrow());
+        assertTrue(result.revalidate(prepared(foreign, site), new SimInstant(500)).isEmpty());
+        var recovery = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(foreign));
+        var events = scheduler.advice(recovery, action, new SimInstant(600)).orElseThrow().prepare()
+                .revalidate(recovery, new SimInstant(700)).orElseThrow().prepare().get();
+        assertEquals(1, events.stream().filter(e -> e.payload() instanceof ResourceSitePrepared).count());
+        var growth = events.stream().filter(e -> e.payload() instanceof ScheduleEffect.Created).map(e -> (ScheduleEffect.Created)e.payload()).findFirst().orElseThrow();
+        assertEquals(100 + state.bootstrap().ruleset().cadence().resourceGrowthStageInterval(), growth.action().dueAt().ticks());
+    }
+
     private static FrontierWorldState initial() {
         return FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:independent-clock-owners"), 125));
     }

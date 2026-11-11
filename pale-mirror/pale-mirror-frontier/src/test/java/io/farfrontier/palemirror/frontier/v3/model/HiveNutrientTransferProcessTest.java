@@ -52,6 +52,51 @@ class HiveNutrientTransferProcessTest {
         assertEquals(delivered, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(delivered)));
     }
 
+    @Test void independentlyPreparedArrivalRejectsChangedCustodyAndRetiresABlockedTransitAfterRecovery() {
+        var state = exactGrowthTaskState(); var task = state.strategicPlans().tasks().get(new SubjectId("task:hive-nutrient"));
+        var departure = HiveGrowthProcess.planStart(state, HiveGrowthProcess.start(task, 100));
+        var transfer = ((HiveNutrientTransferStarted) departure.getFirst().payload()).transfer();
+        state = HiveNutrientTransferProcess.reduceStarted(state, transfer.hiveId(), transfer);
+        for (int cursor = 1; cursor < transfer.corridor().size() - 1; cursor++)
+            state = HiveNutrientTransferProcess.reduceAdvanced(state, transfer.hiveId(), new HiveNutrientTransferAdvanced(transfer.id(), cursor));
+        var action = HiveNutrientTransferProcess.advance(transfer, 200);
+        var at = action.dueAt();
+        var scheduler = FrontierWorldRuntimeDefinition.configuration(state.bootstrap().worldId(), state.bootstrap().seed()).scheduledPlanner();
+        assertTrue(scheduler.admissionInPreparation(action));
+        var prepared = scheduler.advice(state, action, at).orElseThrow().prepare();
+        var foreign = state.bootstrap().settlements().getFirst().residents().getFirst().id();
+        var moved = state.withActorBody(foreign, state.actorLocations().get(foreign).body().offset(1, 0, 0));
+        var ready = prepared.revalidate(moved, new io.farfrontier.palemirror.frontier.v3.api.SimInstant(400)).orElseThrow();
+        assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready.class, ready);
+        var arrival = ready.prepare().get();
+        assertEquals(1, arrival.stream().filter(event -> event.payload() instanceof HiveNutrientTransferCompleted).count());
+        var conflicted = withReplicaConflict(moved, transfer.targetStoreId());
+        assertTrue(prepared.revalidate(conflicted, new io.farfrontier.palemirror.frontier.v3.api.SimInstant(400)).isEmpty());
+        var negative = scheduler.advice(conflicted, action, at).orElseThrow().prepare();
+        assertTrue(negative.revalidate(moved, new io.farfrontier.palemirror.frontier.v3.api.SimInstant(400)).isEmpty(),
+                "cleared custody must invalidate a prepared negative decision");
+        var blocked = negative.revalidate(conflicted, new io.farfrontier.palemirror.frontier.v3.api.SimInstant(400)).orElseThrow().prepare().get();
+        var reason = (HiveNutrientTransferBlocked) blocked.getFirst().payload();
+        var stopped = HiveNutrientTransferProcess.reduceBlocked(conflicted, transfer.hiveId(), reason);
+        var codec = new FrontierWorldStateCodec(); var recovered = codec.decode(codec.encode(stopped));
+        assertTrue(prepared.revalidate(recovered, new io.farfrontier.palemirror.frontier.v3.api.SimInstant(450)).isEmpty());
+        var retired = scheduler.advice(recovered, action, new io.farfrontier.palemirror.frontier.v3.api.SimInstant(450)).orElseThrow().prepare()
+                .revalidate(recovered, new io.farfrontier.palemirror.frontier.v3.api.SimInstant(500)).orElseThrow().prepare().get();
+        assertEquals(1, retired.size());
+        assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduleEffect.Cancelled.class, retired.getFirst().payload());
+        assertEquals(stopped.inventory(), recovered.inventory(), "retiring transit cannot duplicate or erase its blocked cargo");
+        var delivered = moved;
+        for (var event : arrival) {
+            if (event.payload() instanceof HiveNutrientTransferAdvanced advanced)
+                delivered = HiveNutrientTransferProcess.reduceAdvanced(delivered, transfer.hiveId(), advanced);
+            if (event.payload() instanceof HiveNutrientTransferCompleted completed)
+                delivered = HiveNutrientTransferProcess.reduceCompleted(delivered, transfer.hiveId(), completed);
+        }
+        assertFalse(delivered.inventory().cargo().containsKey(transfer.cargoId()));
+        assertEquals(transfer.targetSlot(), delivered.inventory().items().get(transfer.itemId()).custody());
+        assertTrue(prepared.revalidate(delivered, new io.farfrontier.palemirror.frontier.v3.api.SimInstant(500)).isEmpty());
+    }
+
     @Test
     void hotFungibleTargetAcceptsOnlyTheObservedCompleteCargoLayout() {
         FrontierWorldState baseline = growthTaskState();

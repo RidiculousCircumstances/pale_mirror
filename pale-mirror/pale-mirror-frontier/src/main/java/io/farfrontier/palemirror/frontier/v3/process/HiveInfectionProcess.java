@@ -39,6 +39,7 @@ public final class HiveInfectionProcess {
 
     static FrontierScheduledPlanner planner() {
         return new FrontierScheduledPlanner() {
+            @Override public boolean admissionInPreparation(ScheduledAction action) { return true; }
             @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
                 return HiveInfectionProcess.plan(state, action);
             }

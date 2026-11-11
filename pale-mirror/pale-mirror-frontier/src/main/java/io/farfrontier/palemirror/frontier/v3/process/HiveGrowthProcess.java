@@ -28,6 +28,7 @@ public final class HiveGrowthProcess {
 
     static FrontierScheduledPlanner startPlanner() {
         return new FrontierScheduledPlanner() {
+            @Override public boolean admissionInPreparation(ScheduledAction action) { return true; }
             @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
                 return planStart(state, action);
             }
@@ -60,6 +61,7 @@ public final class HiveGrowthProcess {
 
     static FrontierScheduledPlanner completionPlanner() {
         return new FrontierScheduledPlanner() {
+            @Override public boolean admissionInPreparation(ScheduledAction action) { return true; }
             @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
                 return planCompletion(state, action);
             }

@@ -29,7 +29,7 @@ record HiveGrowthStartInputs(FrontierBootstrap bootstrap, HiveColony colony,
                 task == null ? null : state.strategicPlans().objectives().get(task.objectiveId()), stores);
     }
 
-    private static Store store(FrontierWorldState state, HiveOrgan organ) {
+    static Store store(FrontierWorldState state, HiveOrgan organ) {
         var id = organ.containerId().orElseThrow();
         var inventory = state.inventory(); var resources = inventory.fungibleResources();
         var items = ITEMS.unorderedRows(HiveGrowthStartInputs.class, inventory.items(),

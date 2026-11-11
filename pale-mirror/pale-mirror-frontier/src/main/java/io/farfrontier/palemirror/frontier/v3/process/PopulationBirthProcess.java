@@ -26,6 +26,56 @@ public final class PopulationBirthProcess {
 
     private PopulationBirthProcess() { }
 
+    /** The permit already consumed its ration. Completion validates only this
+     * household/output and the settlement's current housing boundary. */
+    private record CompletionInputs(FrontierBootstrap bootstrap, ResidentBirthJob job, Household household,
+            ResidentProfile outputResident, ActorLocation outputActor, int living, int housing) {
+        static CompletionInputs capture(FrontierWorldState state, SubjectId id) {
+            var job = state.humanPopulation().birthJobs().get(id);
+            return job == null ? new CompletionInputs(state.bootstrap(), null, null, null, null, 0, 0)
+                    : new CompletionInputs(state.bootstrap(), job, state.humanPopulation().households().get(job.householdId()),
+                            state.humanPopulation().resident(job.resident().id()), state.actorLocations().get(job.resident().id()),
+                            SettlementFacilityCapability.livingResidents(state, job.settlementId()),
+                            SettlementFacilityCapability.housingCapacity(state, job.settlementId()));
+        }
+    }
+
+    static FrontierScheduledPlanner completionPlanner() {
+        return new FrontierScheduledPlanner() {
+            @Override public boolean admissionInPreparation(ScheduledAction action) { return true; }
+            @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
+                return planCompletion(state, action);
+            }
+            @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation> preparation(
+                    FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                if (state.humanPopulation().birthJobs().containsKey(action.subject())) return Optional.empty();
+                return Optional.of(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready(
+                        () -> List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Cancelled(action.id())))));
+            }
+            @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+                    FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                var job = state.humanPopulation().birthJobs().get(action.subject());
+                if (job == null) return Optional.empty();
+                if (!complete(job, job.resident().birthTick()).equals(action) || at.compareTo(action.dueAt()) < 0)
+                    throw new IllegalArgumentException("birth completion lacks its exact permit clock");
+                var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, job.settlementId());
+                return Optional.of(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory.owned(owner, () -> {
+                    var input = CompletionInputs.capture(state, action.subject());
+                    if (input.outputResident() != null || input.outputActor() != null)
+                        throw new IllegalArgumentException("birth permit collides with an admitted output identity");
+                    if (input.living() >= input.housing())
+                        return io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory.Completion.waiting(
+                                new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<>(action,
+                                        java.util.Set.of(input.job().settlementId(), input.job().id()),
+                                        current -> input.equals(CompletionInputs.capture(current, action.subject()))));
+                    return DeadlineScheduledAdvice.capture(owner, state, action, at,
+                            current -> CompletionInputs.capture(current, action.subject()), () -> planCompletion(state, action)).prepare();
+                }));
+            }
+        };
+    }
+
     public static ScheduledAction review(SubjectId settlementId, int ordinal, long dueAt) {
         return new ScheduledAction(new ScheduleId("schedule:resident-birth-review-" + suffix(settlementId) + "-" + ordinal), new SimInstant(dueAt), 0,
                 settlementId, "frontier.population.birth.review", 1);

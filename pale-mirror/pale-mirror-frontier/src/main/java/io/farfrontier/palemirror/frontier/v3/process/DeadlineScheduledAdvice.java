@@ -19,8 +19,8 @@ final class DeadlineScheduledAdvice {
         Objects.requireNonNull(inputs); Objects.requireNonNull(planning);
         if (admittedAt.compareTo(action.dueAt()) < 0)
             throw new IllegalArgumentException("deadline calculation admitted before its due instant");
-        I captured = Objects.requireNonNull(inputs.apply(snapshot), "complete deadline inputs");
         return ScheduledAdvisory.owned(owner, () -> {
+            I captured = Objects.requireNonNull(inputs.apply(snapshot), "complete deadline inputs");
             var events = List.copyOf(planning.get());
             return new ScheduledAdvisory.Completion<S>() {
                 private String rejection = "NONE";

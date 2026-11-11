@@ -17,10 +17,59 @@ import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Map;
+import java.util.Set;
 
 /** Bounded deterministic COLD progression of one exact nutrient across hive store organs. */
 public final class HiveNutrientTransferProcess {
     private HiveNutrientTransferProcess() { }
+
+    private static final ImmutableGroupView<SubjectId, CustodyAccount, SubjectId> CARGO_ACCOUNTS = new ImmutableGroupView<>();
+
+    private record CargoAccount(CustodyAccount account, Map<SubjectId, ResourceLot> lots,
+            Map<SubjectId, ClaimAllocation> claims, List<PhysicalStackBinding> bindings) { }
+    private record Inputs(FrontierBootstrap bootstrap, HiveColony colony, StrategicTask task,
+            HiveGrowthStartInputs.Store source, HiveGrowthStartInputs.Store target,
+            CargoBatch cargo, ExactItemStack item, List<CargoAccount> resources) {
+        static Inputs capture(FrontierWorldState state, SubjectId transferId) {
+            var transfer = state.hiveColony().nutrientTransfers().get(transferId);
+            if (transfer == null) return new Inputs(state.bootstrap(), state.hiveColony(), null, null, null, null, null, List.of());
+            var ledger = state.inventory().fungibleResources();
+            var cargoAccounts = CARGO_ACCOUNTS.unorderedRows(HiveNutrientTransferProcess.class, ledger.accounts(),
+                    account -> account.custody() instanceof ResourceCustody.Cargo cargo ? Set.of(cargo.cargoId()) : Set.of(), transfer.cargoId())
+                    .stream().sorted(java.util.Comparator.comparing(CustodyAccount::id)).map(account -> {
+                        var lots = new java.util.LinkedHashMap<SubjectId, ResourceLot>();
+                        account.lotQuantities().keySet().forEach(id -> lots.put(id, ledger.lots().get(id)));
+                        var claims = new java.util.LinkedHashMap<SubjectId, ClaimAllocation>();
+                        account.claimQuantities().keySet().forEach(id -> claims.put(id, ledger.claims().get(id)));
+                        return new CargoAccount(account, Map.copyOf(lots), Map.copyOf(claims), FungibleBindingReadIndex.forAccount(ledger, account.id()));
+                    }).toList();
+            var organs = java.util.stream.Stream.concat(state.bootstrap().hive().organs().stream(), state.hiveColony().addedOrgans().values().stream())
+                    .filter(organ -> organ.kind() == HiveOrganKind.STORE).toList();
+            var source = organs.stream().filter(organ -> organ.containerId().equals(Optional.of(transfer.sourceStoreId()))).findFirst().orElseThrow();
+            var target = organs.stream().filter(organ -> organ.containerId().equals(Optional.of(transfer.targetStoreId()))).findFirst().orElseThrow();
+            return new Inputs(state.bootstrap(), state.hiveColony(), state.strategicPlans().tasks().get(transfer.requesterTaskId()),
+                    HiveGrowthStartInputs.store(state, source), HiveGrowthStartInputs.store(state, target),
+                    state.inventory().cargo().get(transfer.cargoId()), state.inventory().items().get(transfer.itemId()), cargoAccounts);
+        }
+    }
+
+    static FrontierScheduledPlanner planner() {
+        return new FrontierScheduledPlanner() {
+            @Override public boolean admissionInPreparation(ScheduledAction action) { return true; }
+            @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
+                return HiveNutrientTransferProcess.plan(state, action);
+            }
+            @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+                    FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.HIVE, state.bootstrap().hive().id());
+                return Optional.of(DeadlineScheduledAdvice.capture(owner, state, action, at,
+                        current -> Inputs.capture(current, action.subject()), () -> HiveNutrientTransferProcess.plan(state, action)));
+            }
+        };
+    }
 
     public static ScheduledAction advance(HiveNutrientTransfer transfer, long dueAt) {
         return new ScheduledAction(new ScheduleId("schedule:hive-nutrient-transfer-" + suffix(transfer.id())), new SimInstant(dueAt), 0,
@@ -28,7 +77,14 @@ public final class HiveNutrientTransferProcess {
     }
 
     public static List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
-        HiveNutrientTransfer transfer = HiveNutrientTransferStateSupport.requireTransit(state, action.subject());
+        HiveNutrientTransfer transfer = state.hiveColony().nutrientTransfers().get(action.subject());
+        if (transfer == null) return List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Cancelled(action.id())));
+        if (!transfer.hiveId().equals(state.bootstrap().hive().id()) || !advance(transfer, action.dueAt().ticks()).equals(action))
+            throw new IllegalArgumentException("nutrient continuation has a foreign owner or generation");
+        // Endpoint/cargo owners may have blocked or completed this operation
+        // before its old persisted transit wake reaches admission.
+        if (transfer.phase() != HiveNutrientTransferPhase.IN_TRANSIT)
+            return List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Cancelled(action.id())));
         if (ReferenceContainerCustody.blocksCanonicalUse(state, transfer.sourceStoreId())
                 || ReferenceContainerCustody.blocksCanonicalUse(state, transfer.targetStoreId())) {
             return List.of(new ProposedEvent(transfer.hiveId(), HiveNutrientDiagnosticProducer.CARGO_CUSTODY_LOST.create(transfer.id())));

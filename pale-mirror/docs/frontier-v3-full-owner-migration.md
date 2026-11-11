@@ -28,7 +28,7 @@ revision does not discharge this task.
 
 ## Coverage at the active working tree
 
-There are 67 registered scheduled kinds. Six now have complete conditional
+There are 67 registered scheduled kinds. Nine now have complete conditional
 producer paths in this working tree; the remainder include partial advice and
 legacy exact paths. `Conditional deadline` means the
 producer now declares local immutable inputs and preserves its original domain
@@ -60,11 +60,11 @@ table, payload shape or collection membership.
 | `frontier.settlement.production.task.complete` | Open |
 | `frontier.hive.growth.task.start` | Conditional deadline |
 | `frontier.hive.growth.task.complete` | Conditional deadline |
-| `frontier.hive.nutrient.transfer.progress` | Open |
+| `frontier.hive.nutrient.transfer.progress` | Conditional deadline; retired transit cancels |
 | `frontier.hive.mobilization.assembly_progress` | Open |
 | `frontier.hive.mobilization.return_progress` | Open |
 | `frontier.population.birth.review` | Open |
-| `frontier.population.birth.complete` | Open |
+| `frontier.population.birth.complete` | Conditional permit; current housing wait |
 | `frontier.population.migration.review` | Open |
 | `frontier.population.migration.progress` | Open |
 | `DefenderEquipmentProcess.REVIEW_ACTION` | Open |
@@ -82,7 +82,7 @@ table, payload shape or collection membership.
 | `ActorMovementProcess.PROGRESS` | Open |
 | `frontier.market.clear` | Open |
 | `frontier.resource_site.growth` | Conditional deadline |
-| `frontier.resource_site.prepare` | Open |
+| `frontier.resource_site.prepare` | Conditional deadline |
 | `frontier.resource_site.harvest` | Open |
 | `frontier.resource_site.harvest.cold_progress` | Partial advice; exact fallback remains |
 | `frontier.objective.resource_harvest` | Open |
@@ -107,6 +107,20 @@ table, payload shape or collection membership.
 | `frontier.settlement_assault.start` | Open |
 | `frontier.settlement_assault.progress` | Open |
 | `frontier.settlement_assault.combat` | Open |
+
+The deadline input image is built on the declared worker. Current revalidation
+still owns its exact input comparison; foreign snapshots are not predecessor
+requirements. These producers declare worker admission so missing capabilities
+cannot silently fall through to inline business policy.
+
+Birth completion keeps the already-consumed ration and exact permit when local
+housing disappears. It waits for its current housing inputs, then completes the
+original resident once; restart rebuilds that wait from the permit/schedule.
+Nutrient transit validates the owning colony/task, source and destination store
+custody/capacity, exact cargo item or all cargo accounts/lots/claims/bindings.
+An independently blocked, completed or endpoint-owned transfer retires its old
+transit wake without transferring cargo. Preparation of a field reads only its
+declared lifecycle/layout; preparing another field preserves useful work.
 
 ## Admission and calculation waits
 

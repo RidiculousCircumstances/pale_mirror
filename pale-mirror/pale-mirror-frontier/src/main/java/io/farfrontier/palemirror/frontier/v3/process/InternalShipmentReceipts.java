@@ -30,6 +30,7 @@ final class InternalShipmentReceipts {
 
     static FrontierScheduledPlanner planner() {
         return new FrontierScheduledPlanner() {
+            @Override public boolean admissionInPreparation(ScheduledAction action) { return true; }
             @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
                 return receive(state, action, action.dueAt());
             }

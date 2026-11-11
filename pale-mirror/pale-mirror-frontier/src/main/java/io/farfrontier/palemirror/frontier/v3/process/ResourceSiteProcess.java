@@ -28,6 +28,31 @@ import java.util.Optional;
 public final class ResourceSiteProcess {
     public static final String PREPARATION_ACTION = "frontier.resource_site.prepare";
     private ResourceSiteProcess() { }
+    private record PreparationInputs(FrontierBootstrap bootstrap, ResourceSite descriptor,
+            ResourceSiteLifecycle lifecycle, ResourceFieldLayout layout) {
+        static PreparationInputs capture(FrontierWorldState state, SubjectId site) {
+            return new PreparationInputs(state.bootstrap(), state.resourceSite(site), state.resourceSites().site(site),
+                    state.resourceSites().cycle(site).layout());
+        }
+    }
+
+    static FrontierScheduledPlanner preparationPlanner() {
+        return new FrontierScheduledPlanner() {
+            @Override public boolean admissionInPreparation(ScheduledAction action) { return true; }
+            @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
+                return planPreparation(state, action);
+            }
+            @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+                    FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                var site = java.util.Objects.requireNonNull(state.resourceSite(action.subject()), "declared preparation field");
+                var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                        io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, site.settlementId());
+                return Optional.of(DeadlineScheduledAdvice.capture(owner, state, action, at,
+                        current -> PreparationInputs.capture(current, action.subject()), () -> planPreparation(state, action)));
+            }
+        };
+    }
+
     public static ScheduledAction nextGrowth(ResourceSiteLifecycle lifecycle, long dueAt) {
         return ResourceFieldGrowthProcess.next(lifecycle, dueAt);
     }

@@ -270,12 +270,12 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             })),
             Map.entry("frontier.hive.growth.task.start", HiveGrowthProcess.startPlanner()),
             Map.entry("frontier.hive.growth.task.complete", HiveGrowthProcess.completionPlanner()),
-            Map.entry("frontier.hive.nutrient.transfer.progress", (state, action) -> HiveNutrientTransferProcess.plan(state, action)),
+            Map.entry("frontier.hive.nutrient.transfer.progress", HiveNutrientTransferProcess.planner()),
             Map.entry("frontier.hive.mobilization.assembly_progress", (state, action) -> HiveMobilizationProcess.planAssemblyProgress(state, action)),
             Map.entry("frontier.hive.mobilization.return_progress", (state, action) -> HiveMobilizationProcess.planReturnProgress(state, action)),
             Map.entry("frontier.population.birth.review", atExecutionTime(
                     (state, action, instant) -> PopulationBirthProcess.planReview(state, action, instant.ticks()))),
-            Map.entry("frontier.population.birth.complete", (state, action) -> PopulationBirthProcess.planCompletion(state, action)),
+            Map.entry("frontier.population.birth.complete", PopulationBirthProcess.completionPlanner()),
             Map.entry("frontier.population.migration.review", (state, action) -> PopulationMigrationProcess.planReview(state, action)),
             Map.entry("frontier.population.migration.progress", withPlanningRecovery((state, action) -> PopulationMigrationProcess.planProgress(state, action))),
             Map.entry(DefenderEquipmentProcess.REVIEW_ACTION, (state, action) -> DefenderEquipmentProcess.plan(state, action)),
@@ -372,7 +372,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
             Map.entry("frontier.market.clear", withPlanningRecovery(atExecutionTime(
                     (state, action, instant) -> MarketClearingProcess.plan(state, action, instant.ticks())))),
             Map.entry("frontier.resource_site.growth", ResourceFieldGrowthProcess.planner()),
-            Map.entry("frontier.resource_site.prepare", (state, action) -> ResourceSiteProcess.planPreparation(state, action)),
+            Map.entry("frontier.resource_site.prepare", ResourceSiteProcess.preparationPlanner()),
             Map.entry("frontier.resource_site.harvest", detached(withPlanningRecovery(atExecutionTime(
                     (state, action, instant) -> ResourceSiteHarvestProcess.plan(state, action, instant.ticks()))))),
             Map.entry("frontier.resource_site.harvest.cold_progress", detached(withPlanningRecovery(new FrontierScheduledPlanner() {
