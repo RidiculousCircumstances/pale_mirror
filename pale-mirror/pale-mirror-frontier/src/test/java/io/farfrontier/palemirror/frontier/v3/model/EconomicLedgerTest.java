@@ -64,6 +64,46 @@ class EconomicLedgerTest {
         assertEquals(FixedScalar.whole(97), hostOrdered.availableToReserve(sender), "another payer's hold cannot charge this treasury");
     }
 
+    @Test void unchangedHoldsFollowCounterpartyBudgetAndTreasuryChangesAcrossBranches() {
+        var payer = new SubjectId("settlement:payer"); var payee = new SubjectId("company:payee"); var other = new SubjectId("settlement:other");
+        var initial = new EconomicLedger(Map.of(
+                payer, new EconomicAccount(payer, EconomicOwnerKind.SETTLEMENT_TREASURY, EconomicAccountStatus.ACTIVE, FixedScalar.whole(100), FixedScalar.ZERO),
+                payee, new EconomicAccount(payee, EconomicOwnerKind.COMPANY, EconomicAccountStatus.ACTIVE, FixedScalar.ZERO, FixedScalar.ZERO),
+                other, new EconomicAccount(other, EconomicOwnerKind.SETTLEMENT_TREASURY, EconomicAccountStatus.ACTIVE, FixedScalar.whole(100), FixedScalar.ZERO)));
+        var budget = new FinancialBudget(new SubjectId("budget:read-proof"), payer, FinancialBudget.OwnerKind.TRANSPORT_MISSION,
+                new SubjectId("mission:read-proof"), FixedScalar.whole(20));
+        var purchase = new FinancialReservation(new SubjectId("reservation:read-proof"), payer, payee,
+                new SubjectId("contract:read-proof"), FixedScalar.whole(7), java.util.Optional.of(budget.id()));
+        var funded = initial.reserveBudget(budget).reserveFromBudget(budget.id(), purchase);
+        var corruptions = java.util.List.<java.util.function.Function<EconomicLedger, EconomicLedger>>of(
+                basis -> new EconomicLedger(ImmutableLookupMap.withoutEntry(basis.accounts(), payee), basis.reservations(), basis.budgets()),
+                basis -> new EconomicLedger(ImmutableLookupMap.withEntry(basis.accounts(), payee,
+                        new EconomicAccount(payee, EconomicOwnerKind.RESIDENT, EconomicAccountStatus.ACTIVE, FixedScalar.ZERO, FixedScalar.ZERO)), basis.reservations(), basis.budgets()),
+                basis -> new EconomicLedger(basis.accounts(), basis.reservations(), ImmutableLookupMap.withoutEntry(basis.budgets(), budget.id())),
+                basis -> new EconomicLedger(basis.accounts(), basis.reservations(), ImmutableLookupMap.withEntry(basis.budgets(), budget.id(),
+                        new FinancialBudget(budget.id(), other, budget.ownerKind(), budget.ownerId(), FixedScalar.whole(13)))),
+                basis -> new EconomicLedger(ImmutableLookupMap.withEntry(basis.accounts(), payer,
+                        new EconomicAccount(payer, EconomicOwnerKind.SETTLEMENT_TREASURY, EconomicAccountStatus.ACTIVE, FixedScalar.whole(19), FixedScalar.ZERO)), basis.reservations(), basis.budgets()),
+                basis -> new EconomicLedger(basis.accounts(), basis.reservations(), ImmutableLookupMap.withEntry(basis.budgets(), purchase.id(),
+                        new FinancialBudget(purchase.id(), payer, budget.ownerKind(), budget.ownerId(), FixedScalar.ZERO))),
+                basis -> new EconomicLedger(basis.accounts(), ImmutableLookupMap.withEntry(basis.reservations(), budget.id(),
+                        new FinancialReservation(budget.id(), payer, payee, purchase.reasonId(), FixedScalar.ONE)), basis.budgets()));
+        for (var corruption : corruptions) {
+            // Revisit the same valid predecessor after each rejected branch. The
+            // reservation itself remains unchanged while its dependencies change.
+            var basis = new EconomicLedger(funded.accounts(), funded.reservations(), funded.budgets());
+            assertThrows(IllegalArgumentException.class, () -> corruption.apply(basis));
+        }
+        var closed = initial.reserveBudget(budget).closeBudget(budget.id());
+        assertThrows(IllegalArgumentException.class, () -> new EconomicLedger(
+                ImmutableLookupMap.withoutEntry(closed.accounts(), payer), closed.reservations(), closed.budgets()),
+                "a zero-valued closed budget still requires its declared treasury");
+        var paid = funded.settlePortion(purchase.id(), FixedScalar.whole(3));
+        assertEquals(FixedScalar.whole(3), paid.require(payee).balance());
+        assertEquals(FixedScalar.whole(80), paid.availableToReserve(payer));
+        assertEquals(FixedScalar.ZERO, funded.require(payee).balance());
+    }
+
     @Test void restoredHoldsCannotOvercommitTreasuryOrLoseTheirBudget() {
         SubjectId sender = new SubjectId("settlement:sender"), host = new SubjectId("settlement:host");
         var accounts = Map.of(sender, new EconomicAccount(sender, EconomicOwnerKind.SETTLEMENT_TREASURY,

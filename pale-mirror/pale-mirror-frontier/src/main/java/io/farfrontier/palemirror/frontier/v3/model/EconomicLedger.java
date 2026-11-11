@@ -25,39 +25,7 @@ public record EconomicLedger(Map<SubjectId, EconomicAccount> accounts, Map<Subje
         if (accounts.size() > MAX_ACCOUNTS) throw new IllegalArgumentException("economic account retention limit exceeded");
         if (reservations.size() > MAX_RESERVATIONS) throw new IllegalArgumentException("financial reservation retention limit exceeded");
         if (budgets.size() > MAX_RESERVATIONS) throw new IllegalArgumentException("financial budget retention limit exceeded");
-        for (Map.Entry<SubjectId, EconomicAccount> entry : accounts.entrySet()) {
-            if (!entry.getKey().equals(entry.getValue().ownerId())) {
-                throw new IllegalArgumentException("economic account key must match owner identity");
-            }
-        }
-        for (Map.Entry<SubjectId, FinancialReservation> entry : reservations.entrySet()) {
-            FinancialReservation reservation = entry.getValue();
-            if (!entry.getKey().equals(reservation.id()) || !accounts.containsKey(reservation.payerId()) || !accounts.containsKey(reservation.payeeId())) {
-                throw new IllegalArgumentException("financial reservation must retain its identity and registered counterparties");
-            }
-            if (accounts.get(reservation.payerId()).ownerKind() == EconomicOwnerKind.RESIDENT
-                    || accounts.get(reservation.payeeId()).ownerKind() == EconomicOwnerKind.RESIDENT)
-                throw new IllegalArgumentException("resident resource-title registration cannot participate in monetary reservations");
-            if (reservation.budgetId().isPresent()) {
-                var budget = budgets.get(reservation.budgetId().orElseThrow());
-                if (budget == null || !budget.payerId().equals(reservation.payerId()))
-                    throw new IllegalArgumentException("purchase lost its declared source budget");
-            }
-        }
-        for (var entry : budgets.entrySet()) {
-            var budget = entry.getValue(); var payer = accounts.get(budget.payerId());
-            if (!entry.getKey().equals(budget.id()) || reservations.containsKey(entry.getKey())
-                    || payer == null || payer.ownerKind() == EconomicOwnerKind.RESIDENT)
-                throw new IllegalArgumentException("financial budget requires a registered non-resident treasury");
-        }
-        var heldByPayer = new LinkedHashMap<SubjectId, FixedScalar>();
-        reservations.values().forEach(hold -> heldByPayer.merge(hold.payerId(), hold.amount(), FixedScalar::plus));
-        budgets.values().forEach(budget -> heldByPayer.merge(budget.payerId(), budget.remaining(), FixedScalar::plus));
-        for (var held : heldByPayer.entrySet()) {
-            var payer = accounts.get(held.getKey());
-            if (held.getValue().raw() > 0 && held.getValue().compareTo(payer.balance().plus(payer.creditLimit())) > 0)
-                throw new IllegalArgumentException("retained financial commitments exceed their treasury: " + held.getKey().value());
-        }
+        EconomicLedgerValidation.validate(accounts, reservations, budgets);
     }
 
     public EconomicLedger(Map<SubjectId, EconomicAccount> accounts, Map<SubjectId, FinancialReservation> reservations) {
@@ -99,7 +67,7 @@ public record EconomicLedger(Map<SubjectId, EconomicAccount> accounts, Map<Subje
         if (accounts.containsKey(account.ownerId())) {
             throw new IllegalArgumentException("economic account identity already exists: " + account.ownerId().value());
         }
-        Map<SubjectId, EconomicAccount> next = new LinkedHashMap<>(accounts); next.put(account.ownerId(), account);
+        var next = ImmutableLookupMap.withEntry(accounts, account.ownerId(), account);
         return new EconomicLedger(next, reservations, budgets);
     }
 
@@ -122,7 +90,7 @@ public record EconomicLedger(Map<SubjectId, EconomicAccount> accounts, Map<Subje
                 || availableToReserve(reservation.payerId()).compareTo(reservation.amount()) < 0) {
             throw new IllegalArgumentException("financial reservation exceeds available funds");
         }
-        Map<SubjectId, FinancialReservation> next = new LinkedHashMap<>(reservations); next.put(reservation.id(), reservation);
+        var next = ImmutableLookupMap.withEntry(reservations, reservation.id(), reservation);
         return new EconomicLedger(accounts, next, budgets);
     }
 
@@ -134,7 +102,7 @@ public record EconomicLedger(Map<SubjectId, EconomicAccount> accounts, Map<Subje
                 || payer.ownerKind() == EconomicOwnerKind.RESIDENT
                 || availableToReserve(budget.payerId()).compareTo(budget.remaining()) < 0)
             throw new IllegalArgumentException("financial budget exceeds available treasury or repeats identity");
-        var next = new LinkedHashMap<>(budgets); next.put(budget.id(), budget);
+        var next = ImmutableLookupMap.withEntry(budgets, budget.id(), budget);
         return new EconomicLedger(accounts, reservations, next);
     }
 
@@ -145,7 +113,7 @@ public record EconomicLedger(Map<SubjectId, EconomicAccount> accounts, Map<Subje
                 || require(previous.payerId()).status() != EconomicAccountStatus.ACTIVE
                 || remaining.compareTo(previous.remaining().plus(availableToReserve(previous.payerId()))) > 0)
             throw new IllegalArgumentException("budget resize has stale authority or exceeds available treasury");
-        var next = new LinkedHashMap<>(budgets); next.put(previous.id(), previous.withRemaining(remaining));
+        var next = ImmutableLookupMap.withEntry(budgets, previous.id(), previous.withRemaining(remaining));
         return new EconomicLedger(accounts, reservations, next);
     }
 
@@ -158,9 +126,8 @@ public record EconomicLedger(Map<SubjectId, EconomicAccount> accounts, Map<Subje
                 || require(purchase.payeeId()).status() != EconomicAccountStatus.ACTIVE
                 || require(purchase.payerId()).status() != EconomicAccountStatus.ACTIVE)
             throw new IllegalArgumentException("purchase does not fit its exact available budget");
-        var nextBudgets = new LinkedHashMap<>(budgets);
-        nextBudgets.put(budgetId, budget.withRemaining(budget.remaining().minus(purchase.amount())));
-        var nextPurchases = new LinkedHashMap<>(reservations); nextPurchases.put(purchase.id(), purchase);
+        var nextBudgets = ImmutableLookupMap.withEntry(budgets, budgetId, budget.withRemaining(budget.remaining().minus(purchase.amount())));
+        var nextPurchases = ImmutableLookupMap.withEntry(reservations, purchase.id(), purchase);
         return new EconomicLedger(accounts, nextPurchases, nextBudgets);
     }
 
@@ -168,7 +135,7 @@ public record EconomicLedger(Map<SubjectId, EconomicAccount> accounts, Map<Subje
         if (!budgets.containsKey(Objects.requireNonNull(budgetId)) || reservations.values().stream()
                 .anyMatch(purchase -> purchase.budgetId().equals(java.util.Optional.of(budgetId))))
             throw new IllegalArgumentException("budget is unknown or retains unsettled purchases");
-        var next = new LinkedHashMap<>(budgets); next.remove(budgetId);
+        var next = ImmutableLookupMap.withoutEntry(budgets, budgetId);
         return new EconomicLedger(accounts, reservations, next);
     }
 
@@ -177,8 +144,7 @@ public record EconomicLedger(Map<SubjectId, EconomicAccount> accounts, Map<Subje
         if (!budgets.containsKey(Objects.requireNonNull(budgetId)) || reservations.values().stream()
                 .anyMatch(purchase -> purchase.budgetId().equals(java.util.Optional.of(budgetId))))
             throw new IllegalArgumentException("budget cannot close with an unsettled purchase");
-        var next = new LinkedHashMap<>(budgets);
-        next.put(budgetId, next.get(budgetId).withRemaining(FixedScalar.ZERO));
+        var next = ImmutableLookupMap.withEntry(budgets, budgetId, budgets.get(budgetId).withRemaining(FixedScalar.ZERO));
         return new EconomicLedger(accounts, reservations, next);
     }
 
@@ -197,15 +163,14 @@ public record EconomicLedger(Map<SubjectId, EconomicAccount> accounts, Map<Subje
         if (reservation == null || amount.raw() <= 0 || amount.compareTo(reservation.amount()) > 0) {
             throw new IllegalArgumentException("partial release must fit its exact financial reservation");
         }
-        Map<SubjectId, FinancialReservation> next = new LinkedHashMap<>(reservations);
-        if (amount.equals(reservation.amount())) next.remove(reservationId);
-        else next.put(reservationId, new FinancialReservation(reservation.id(), reservation.payerId(),
-                reservation.payeeId(), reservation.reasonId(), reservation.amount().minus(amount), reservation.budgetId()));
-        var nextBudgets = new LinkedHashMap<>(budgets);
-        reservation.budgetId().ifPresent(id -> {
-            var budget = nextBudgets.get(id);
-            nextBudgets.put(id, budget.withRemaining(budget.remaining().plus(amount)));
-        });
+        var next = amount.equals(reservation.amount()) ? ImmutableLookupMap.withoutEntry(reservations, reservationId)
+                : ImmutableLookupMap.withEntry(reservations, reservationId, new FinancialReservation(reservation.id(), reservation.payerId(),
+                        reservation.payeeId(), reservation.reasonId(), reservation.amount().minus(amount), reservation.budgetId()));
+        var nextBudgets = budgets;
+        if (reservation.budgetId().isPresent()) {
+            var id = reservation.budgetId().orElseThrow(); var budget = budgets.get(id);
+            nextBudgets = ImmutableLookupMap.withEntry(budgets, id, budget.withRemaining(budget.remaining().plus(amount)));
+        }
         return new EconomicLedger(accounts, next, nextBudgets);
     }
 
@@ -223,19 +188,18 @@ public record EconomicLedger(Map<SubjectId, EconomicAccount> accounts, Map<Subje
         if (reservation == null || amount.raw() <= 0L || amount.compareTo(reservation.amount()) > 0) {
             throw new IllegalArgumentException("partial settlement must fit its exact financial reservation");
         }
-        Map<SubjectId, FinancialReservation> remaining = new LinkedHashMap<>(reservations);
-        if (amount.equals(reservation.amount())) remaining.remove(reservationId);
-        else remaining.put(reservationId, new FinancialReservation(reservation.id(), reservation.payerId(),
-                reservation.payeeId(), reservation.reasonId(), reservation.amount().minus(amount), reservation.budgetId()));
+        var remaining = amount.equals(reservation.amount()) ? ImmutableLookupMap.withoutEntry(reservations, reservationId)
+                : ImmutableLookupMap.withEntry(reservations, reservationId, new FinancialReservation(reservation.id(), reservation.payerId(),
+                        reservation.payeeId(), reservation.reasonId(), reservation.amount().minus(amount), reservation.budgetId()));
         return transfer(accounts, remaining, budgets, reservation.payerId(), reservation.payeeId(), amount);
     }
 
     public FixedScalar availableToReserve(SubjectId payerId) {
         EconomicAccount payer = require(payerId);
         FixedScalar held = FixedScalar.ZERO;
-        for (var reservation : PURCHASES_BY_PAYER.rows(EconomicLedger.class, reservations,
+        for (var reservation : PURCHASES_BY_PAYER.unorderedRows(EconomicLedger.class, reservations,
                 value -> java.util.Set.of(value.payerId()), payerId)) held = held.plus(reservation.amount());
-        for (var budget : BUDGETS_BY_PAYER.rows(EconomicLedger.class, budgets,
+        for (var budget : BUDGETS_BY_PAYER.unorderedRows(EconomicLedger.class, budgets,
                 value -> java.util.Set.of(value.payerId()), payerId)) held = held.plus(budget.remaining());
         return payer.balance().plus(payer.creditLimit()).minus(held);
     }
@@ -248,8 +212,7 @@ public record EconomicLedger(Map<SubjectId, EconomicAccount> accounts, Map<Subje
         if (payerId.equals(payeeId)) throw new IllegalArgumentException("transfer requires distinct accounts");
         EconomicAccount payer = current.get(payerId); EconomicAccount payee = current.get(payeeId);
         if (payer == null || payee == null) throw new IllegalArgumentException("economic transfer requires registered accounts");
-        Map<SubjectId, EconomicAccount> next = new LinkedHashMap<>(current);
-        next.put(payerId, payer.debit(amount)); next.put(payeeId, payee.credit(amount));
+        var next = ImmutableLookupMap.withEntry(ImmutableLookupMap.withEntry(current, payerId, payer.debit(amount)), payeeId, payee.credit(amount));
         return new EconomicLedger(next, reservations, budgets);
     }
 

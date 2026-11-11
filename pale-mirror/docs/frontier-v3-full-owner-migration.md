@@ -246,6 +246,27 @@ Canonical migration/birth body updates now change one persistent-map entry;
 route passability builds its operation envelope once per read instead of once
 for each observed loss. Remaining path-proof/fact-read costs require profiling.
 
+## Financial publication cost
+
+Economic ledger mutations now update persistent account/hold/budget entries.
+Successful validation retains one computing-thread image of those immutable
+registries. It rechecks changed declarations, unchanged holds referring to a
+changed counterparty or budget, nominal ID collisions and affected payer totals.
+First-entry and explicit full audits still check all records; a rejected branch
+installs no successful image. Zero-valued budgets retain their owner references.
+Available-funds sums use unordered participant groups, with no global key ranking.
+These are validation projections, never reservation or execution authority.
+
+A bounded local comparison against source30712c3a5 used the same Java21/768MiB
+heap,1000 financial accounts and5000 partial payments after warmup (three runs).
+Median current-thread CPU was1239ms→55.7ms; allocation2843MB→53.1MB. Every run
+produced the same complete financial checksum and passed a full final audit.
+Sources, runner, input hashes and results are retained under
+`build/economic-ledger-cost-20261111/`. This isolates ledger cost; it establishes
+neither server tick latency nor population-scale capacity. Two service-access
+failures in GoodsTradeTest reproduce unchanged with the old financial class;
+they remain open for shipment migration rather than being hidden by this change.
+
 ## Exit evidence
 
 - Every registered kind has exactly one producer-owned execution declaration;
