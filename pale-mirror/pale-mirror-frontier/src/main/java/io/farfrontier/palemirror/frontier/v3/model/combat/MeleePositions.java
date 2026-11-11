@@ -48,7 +48,8 @@ public final class MeleePositions {
                 && ActorBodyAuthority.current(state,order.execution().actorId()).equals(stance.observer().body());
     }
     public static void requireClaim(FrontierWorldState state,CombatOrder order,SurfaceAnchor station,long tick){
-        if(weapon(state.combat(),order).filter(profile->permitted(state,order,profile,station,tick)).isEmpty() || !available(state,order,station,tick))
+        if(weapon(state.combat(),order).filter(profile->permitted(state,order,profile,station,tick)).isEmpty() || !available(state,order,station,tick)
+                || !ServiceAccessCoordinator.transientDestinations(state,order.execution().actorId()).test(station))
             throw new IllegalArgumentException("melee position has foreign reach or a competing spatial claim");
     }
     public static boolean available(FrontierWorldState state,CombatOrder order,SurfaceAnchor station,long tick){
@@ -63,11 +64,14 @@ public final class MeleePositions {
             List<CombatOrder> peers,long tick,Set<SurfaceAnchor> failed){
         var profile=weapon(state.combat(),order);if(profile.isEmpty())return new CombatPositionChoice(Optional.empty(),MeleePosition.Reason.ROUTE_PENDING);
         var weapon=profile.orElseThrow();var rules=state.bootstrap().ruleset().melee();
+        // An intercept is purposeful finite movement, not idle parking. Keep the
+        // same service-turn, active-exit and body claims used by combat maneuvers.
+        var access=ServiceAccessCoordinator.transientDestinations(state,order.execution().actorId());
         var activePeers=peers.stream().filter(peer->peer.method()==CombatMethod.MELEE).filter(peer->peer.party().equals(order.party()) && peer.target().equals(order.target()))
                 .filter(peer->{var point=state.combat().positions().get(peer.owner());return point!=null && point.active(tick,rules);}).toList();
         var retained=order.station().filter(station->knowledge.geometry().traversalPenalty(station)==0 && !failed.contains(station) && available(state,order,station,tick)
                 && !state.combat().rejected(order,station,tick,rules) && permitted(state,order,weapon,station,tick)
-                && !needsReplacement(state.combat(),order,tick,rules) && knowledge.clearStation(station));
+                && !needsReplacement(state.combat(),order,tick,rules) && knowledge.clearStation(station) && access.test(station));
         if(retained.isPresent())try{knowledge.plannedBetween(order.actorPosition(),retained.orElseThrow());return new CombatPositionChoice(retained,MeleePosition.Reason.RESERVED);}
         catch(KnownPedestrianNavigation.RouteUnavailable waiting){
             if(waiting.status()!=PedestrianRouteResult.Status.NO_PATH)return new CombatPositionChoice(Optional.empty(),MeleePosition.Reason.ROUTE_PENDING);
@@ -78,8 +82,7 @@ public final class MeleePositions {
         var physical=PedestrianInteractionStations.within(knowledge.geometry(),order.targetPosition(),radius,Set.of()).stream()
                 .filter(station->!failed.contains(station) && !state.combat().rejected(order,station,tick,rules) && tactical(order,weapon,station,sector,rules.engagements())
                         && (!arc || CombatApproach.score(order,sector,station,rules.engagements())<CombatApproach.score(order,sector,order.actorPosition(),rules.engagements()))
-                        && knowledge.clearStation(station) && !FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(station.support())
-                        && ServiceBoundaryComposition.turnoverPoint(state,station).isEmpty()).toList();
+                        && knowledge.clearStation(station) && access.test(station)).toList();
         boolean missing=knowledgeMissing(knowledge.geometry(),order,weapon,radius,arc,rules.engagements());
         if(physical.isEmpty())return missing?pendingGeometry(knowledge,order):new CombatPositionChoice(Optional.empty(),MeleePosition.Reason.NO_POSITION);
         var candidates=physical.stream().filter(station->available(state,order,station,tick)).toList();
@@ -161,7 +164,8 @@ public final class MeleePositions {
                                            SurfaceAnchor station,long tick) {
         var profile=weapon(state.combat(),order);var rules=state.bootstrap().ruleset().melee();
         if(profile.isEmpty() || !order.current(tick) || !available(state,order,station,tick)
-                || state.combat().rejected(order,station,tick,rules) || !knowledge.clearStation(station))return false;
+                || state.combat().rejected(order,station,tick,rules) || !knowledge.clearStation(station)
+                || !ServiceAccessCoordinator.transientDestinations(state,order.execution().actorId()).test(station))return false;
         var weapon=profile.orElseThrow();var sector=MeleeTactics.sector(state.combat(),order,tick,rules);
         if(!tactical(order,weapon,station,sector,rules.engagements()))return false;
         if(order.station().equals(Optional.of(station)) && knowledge.geometry().traversalPenalty(station)==0
@@ -171,8 +175,6 @@ public final class MeleePositions {
         return station.manhattanDistance(order.targetPosition())<=radius
                 && knowledge.geometry().bounds().contains(station.support()) && knowledge.geometry().clearanceKnown(station)
                 && knowledge.geometry().supportAvailable(station) && knowledge.geometry().clearStation(station)
-                && (!arc || CombatApproach.score(order,sector,station,rules.engagements())<CombatApproach.score(order,sector,order.actorPosition(),rules.engagements()))
-                && !FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(station.support())
-                && ServiceBoundaryComposition.turnoverPoint(state,station).isEmpty();
+                && (!arc || CombatApproach.score(order,sector,station,rules.engagements())<CombatApproach.score(order,sector,order.actorPosition(),rules.engagements()));
     }
 }

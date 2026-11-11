@@ -12,9 +12,10 @@ public final class PreparedMeleePosition {
     private record Inputs(CombatOrder order, Optional<WeaponProfile> weapon, MeleeSector sector,
             Optional<CombatFacing> facing, Set<SurfaceAnchor> rejected, Optional<MeleePosition> ownPosition,
             List<CombatOrder> peers, Set<Space> occupied, PedestrianGeometryRevision geometry,
-            ServiceBoundaryComposition.RestrictionInputs restrictions) {
+            ServiceBoundaryComposition.RestrictionInputs restrictions, Map<SurfaceAnchor,Boolean> serviceAccess) {
         static Inputs capture(FrontierWorldState state, CombatOrder order, KnownPedestrianRouteKnowledge knowledge,
-                List<CombatOrder> peers, long tick, Set<TerrainColumn> columns, Set<PedestrianGeometryRevision.Region> regions) {
+                List<CombatOrder> peers, long tick, Set<TerrainColumn> columns, Set<PedestrianGeometryRevision.Region> regions,
+                Set<SurfaceAnchor> serviceStations) {
             var combat = state.combat(); var rules = state.bootstrap().ruleset().melee();
             var obstruction = combat.obstructions().get(order.owner());
             var rejected = obstruction != null && obstruction.matches(order, tick, rules) ? Set.copyOf(obstruction.stations()) : Set.<SurfaceAnchor>of();
@@ -32,10 +33,13 @@ public final class PreparedMeleePosition {
                     && peer.party().equals(order.party()) && peer.target().equals(order.target())).filter(peer -> {
                 var point = combat.positions().get(peer.owner()); return point != null && point.active(tick, rules);
             }).toList();
+            var access=ServiceAccessCoordinator.transientDestinations(state,order.execution().actorId());
+            var serviceAccess=new HashMap<SurfaceAnchor,Boolean>();
+            for(var station:serviceStations)serviceAccess.put(station,access.test(station));
             return new Inputs(order, MeleePositions.weapon(combat, order), MeleeTactics.sector(combat, order, tick, rules),
                     MeleeRearApproach.facing(combat, order, tick, rules), rejected, Optional.ofNullable(combat.positions().get(order.owner())),
                     activePeers, Set.copyOf(occupied), knowledge.geometry().regionalRevision().orElseThrow().restrictedTo(regions),
-                    ServiceBoundaryComposition.restrictionInputs(state, columns));
+                    ServiceBoundaryComposition.restrictionInputs(state, columns),Map.copyOf(serviceAccess));
         }
     }
     private final CombatPositionChoice choice;
@@ -69,7 +73,12 @@ public final class PreparedMeleePosition {
         for (var column : columns) for (int dx : new int[] { -4, 0, 4 }) for (int dz : new int[] { -4, 0, 4 })
             regions.add(new PedestrianGeometryRevision.Region((column.x() + dx) >> 4, (column.z() + dz) >> 4));
         var readColumns = Set.copyOf(columns); var readRegions = Set.copyOf(regions);
-        return new PreparedMeleePosition(choice, Inputs.capture(state, order, knowledge, peers, tick, readColumns, readRegions),
+        // Retain the exact bounded service queries. Publication checks their
+        // answers against current claims; it never enumerates replacement candidates.
+        var serviceStations=new HashSet<SurfaceAnchor>();
+        for(var column:columns)serviceStations.addAll(knowledge.geometry().surfacesAt(column.x(),column.z()));
+        order.station().ifPresent(serviceStations::add);
+        return new PreparedMeleePosition(choice, Inputs.capture(state, order, knowledge, peers, tick, readColumns, readRegions,serviceStations),
                 readColumns, readRegions, observed.reads().completedReads(), !observed.requests().isEmpty());
     }
     private static void include(Set<TerrainColumn> columns, SurfaceAnchor center, int radius) {
@@ -81,7 +90,7 @@ public final class PreparedMeleePosition {
     public boolean acceptsNegative(FrontierWorldState state, CombatOrder order, KnownPedestrianRouteKnowledge knowledge,
             List<CombatOrder> peers, long tick) {
         if (negative == null) throw new IllegalArgumentException("positive choice has no negative preparation proof");
-        if (!negative.equals(Inputs.capture(state, order, knowledge, peers, tick, columns, regions))) return false;
+        if (!negative.equals(Inputs.capture(state, order, knowledge, peers, tick, columns, regions,negative.serviceAccess().keySet()))) return false;
         for (var read : routeReads) {
             var query = read.query();
             if (!read.matches(knowledge.routeRequest(query.start(), query.target(), query.extent()))) return false;

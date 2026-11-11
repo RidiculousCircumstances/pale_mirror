@@ -26,6 +26,7 @@ final class RangedPositions implements CombatPositioning.Strategy {
     public CombatState enlisted(CombatState s,CombatOrder o,long t,MeleeRules rules){return s;}
     public CombatPositionChoice plan(FrontierWorldState s,CombatOrder o,KnownPedestrianRouteKnowledge k,List<CombatOrder> peers,long t,Set<SurfaceAnchor> failed){
         var r=s.bootstrap().ruleset().ranged();var candidates=new LinkedHashSet<SurfaceAnchor>();
+        var access=ServiceAccessCoordinator.transientDestinations(s,o.execution().actorId());
         if(holding(s,o,t))return new CombatPositionChoice(Optional.of(o.actorPosition()),MeleePosition.Reason.RESERVED);
         // Three rings and sixteen bearings bound work independently of world size.
         double heading=Math.atan2(o.actorPosition().z()-o.targetPosition().z(),o.actorPosition().x()-o.targetPosition().x());
@@ -38,8 +39,7 @@ final class RangedPositions implements CombatPositioning.Strategy {
             for(var p:levels)if(legal(s,o,p,t)&&k.clearStation(p)&&!failed.contains(p)&&!p.equals(o.actorPosition())
                     && !s.combat().rejected(o,p,t,s.bootstrap().ruleset().melee()) && CombatPositioning.available(s,o,p,t)
                     && relocation.map(v->RangedTactics.relocationStation(v,o,p)).orElse(true)
-                    && !FacilityPedestrianContacts.of(s.bootstrap()).noParking().contains(p.support())
-                    && ServiceBoundaryComposition.turnoverPoint(s,p).isEmpty())candidates.add(p);
+                    && access.test(p))candidates.add(p);
         }
         var ranked=candidates.stream().sorted(Comparator.comparingInt(k.geometry()::traversalPenalty)
                 .thenComparingDouble(p->score(o,p,peers,r)).thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y)).toList();

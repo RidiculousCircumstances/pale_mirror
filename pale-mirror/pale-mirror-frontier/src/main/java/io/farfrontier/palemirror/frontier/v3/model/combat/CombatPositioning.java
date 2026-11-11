@@ -24,7 +24,8 @@ public final class CombatPositioning {
     public static boolean available(FrontierWorldState s,CombatOrder o,SurfaceAnchor p,long t){return MeleePositions.available(s,o,p,t);}
     public static boolean needsReplacement(FrontierWorldState s,CombatOrder o,long t){return require(o).needsReplacement(s,o,t);}
     public static void requireClaim(FrontierWorldState s,CombatOrder o,SurfaceAnchor p,long t){
-        if(!legal(s,o,p,t)||!available(s,o,p,t))throw new IllegalArgumentException("foreign tactical reach or competing spatial claim");
+        if(!legal(s,o,p,t)||!available(s,o,p,t)
+                ||!ServiceAccessCoordinator.transientDestinations(s,o.execution().actorId()).test(p))throw new IllegalArgumentException("foreign tactical reach or competing spatial claim");
     }
     public static CombatPositionChoice plan(FrontierWorldState s,CombatOrder o,KnownPedestrianRouteKnowledge k,List<CombatOrder> peers,long t,Set<SurfaceAnchor> failed){return require(o).plan(s,o,k,peers,t,failed);}
     public static CombatState enlisted(CombatState s,CombatOrder o,long t,MeleeRules rules){return require(o).enlisted(s,o,t,rules);}

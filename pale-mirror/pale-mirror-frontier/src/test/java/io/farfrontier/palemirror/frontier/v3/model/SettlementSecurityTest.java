@@ -140,9 +140,35 @@ class SettlementSecurityTest {
         var station=point.waitingSurfaces().stream().filter(access).findFirst().orElseThrow();
         assertTrue(ServiceAreaDestinations.temporary(point,station),"parking and finite movement have distinct policy");
         assertFalse(access.test(point.station()),"a maneuver never claims the service turn");
+        // The same actual apron must also admit an intercept. Previously the
+        // position selector mistook the whole idle-clearance area for a ban on combat.
+        state=state.withActorBody(actor,station.standingBody());
+        var target=new CombatTarget(CombatTarget.Kind.PLAYER,r.offender(),"pale_mirror:frontier_graybox");
+        var targetPosition=station.offset(1,0,0);long tick=21001;
+        var order=new CombatOrder(r.duty().execution(),r.duty().revision(),r.duty().weapon(),new CombatPartyId(r.duty().home()),
+                new CombatEnvelope(target,CombatEnvelope.Kind.SELF_DEFENCE,targetPosition,16),targetPosition,tick,60,
+                station,state.actorLocations().get(actor).navigationProfile(),Optional.empty(),
+                state.bootstrap().ruleset().melee().styles().require(state.humanPopulation().resident(actor).combatStyle()),
+                state.humanPopulation().resident(actor).combatProfile(),
+                new CombatUse.Melee(CombatMethod.MELEE,CombatSkillId.SWORD,EnumSet.allOf(MeleeAttack.class),MeleeAttack.BASIC_CUT));
+        state=state.withChanges(FrontierWorldStateUpdate.begin().combat(state.combat().observed(new CombatState.Armament(
+                order.execution(),order.weapon(),new WeaponProfile("minecraft:iron_sword",6,13,3,1,CombatSkillId.SWORD)))));
+        var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,r.duty().home(),List.of()).forActor(state,actor);
+        var failed=new HashSet<>(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianInteractionStations.within(
+                knowledge.geometry(),targetPosition,3,Set.of()));failed.remove(station);
+        var prepared=PreparedMeleePosition.prepare(state,order,knowledge,List.of(order),tick,failed);
+        assertEquals(Optional.of(station),prepared.choice().station(),"an intercept may occupy an unclaimed service apron");
+        assertTrue(MeleePositions.acceptsPrepared(state,order,knowledge,station,tick));
         var other=state.actorLocations().keySet().stream().filter(id->!id.equals(actor)).findFirst().orElseThrow();
+        var before=state;
         state=state.withActorBody(other,station.standingBody());
         assertFalse(ServiceAccessCoordinator.transientDestinations(state,actor).test(station),"real body claims still exclude a landing");
+        assertFalse(MeleePositions.acceptsPrepared(state,order,knowledge,station,tick),"a newly occupied apron retires the positive choice");
+        var occupied=PreparedMeleePosition.prepare(state,order,knowledge,List.of(order),tick,failed);
+        assertTrue(occupied.choice().station().isEmpty());
+        assertTrue(occupied.acceptsNegative(state,order,knowledge,List.of(order),tick));
+        assertFalse(occupied.acceptsNegative(before,order,knowledge,List.of(order),tick),"a vacated local body claim retires the negative answer");
+        assertFalse(MeleePositions.acceptsPrepared(before,order,knowledge,point.station(),tick),"the exclusive service turn remains unavailable");
     }
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.EnumSource(value=MeleeManeuver.Kind.class,names={"BACKSTEP","PURSUIT_RUN"})
