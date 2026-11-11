@@ -17,6 +17,17 @@ public interface ActorMovementProvider {
     FrontierWorldState start(FrontierWorldState state, ActorMovement movement, FrontierWorldStateUpdate movementUpdate);
     /** The owner declares passages; shared placement alone selects a connected local birth surface. */
     KnownPedestrianRouteKnowledge placementKnowledge(FrontierWorldState state, ActorMovement movement);
+    /** The actual permission lens used by route queries can differ from local
+     * placement (for example, outward-only service clearance). Revalidation
+     * reconstructs this lens without issuing another route request. */
+    default KnownPedestrianRouteKnowledge routeKnowledge(FrontierWorldState state, ActorMovement movement, SurfaceAnchor start) {
+        return placementKnowledge(state,movement);
+    }
+    /** Complete queries preserve alternative-selection dependencies. A producer
+     * may instead declare that any currently valid selected COLD route suffices;
+     * it must then validate that route without a replacement search. */
+    enum AdviceRouteProof { COMPLETE_QUERIES, SELECTED_COLD_ROUTE }
+    default AdviceRouteProof adviceRouteProof() { return AdviceRouteProof.COMPLETE_QUERIES; }
     List<SurfaceAnchor> route(FrontierWorldState state, ActorMovement movement, SurfaceAnchor start);
     /** Families retaining a required itinerary may keep their route; ordinary distant goals request bounded detail. */
     default List<SurfaceAnchor> nextSegment(FrontierWorldState state, ActorMovement movement, SurfaceAnchor start) {

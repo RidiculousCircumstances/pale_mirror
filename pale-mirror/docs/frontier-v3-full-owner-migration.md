@@ -81,7 +81,7 @@ table, payload shape or collection membership.
 | `ShipmentProcess.PROGRESS` | Open |
 | `UnitGroupProcess.PROGRESS` | Open |
 | `TransportMissionProcess.PROGRESS` | Open |
-| `ActorMovementProcess.PROGRESS` | Partial advice; guard equipment and mission COLD legs use explicit producer owners and local route/authority proofs; other families remain exact |
+| `ActorMovementProcess.PROGRESS` | Partial advice; guard equipment/mission and standalone/resource service-exit COLD legs use explicit producer owners and local route/authority proofs; other families remain exact |
 | `frontier.market.clear` | Open |
 | `frontier.resource_site.growth` | Conditional deadline |
 | `frontier.resource_site.prepare` | Conditional deadline |

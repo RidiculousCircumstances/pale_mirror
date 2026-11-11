@@ -22,8 +22,12 @@ public final class GuardMovementProvider implements ActorMovementProvider {
         var duty = work(state, movement);
         var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
                 io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, duty.home());
-        return Optional.of(ActorMovementAdvice.owned(owner, state, movement, action, at,
-                current -> duty.equals(work(current, movement))));
+        var urgency=GuardContinuation.urgency(state,duty);
+        var service=urgency==io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.COMBAT
+                ?io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdviceService.RESPONSIVE
+                :io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdviceService.ORDINARY;
+        return Optional.of(ActorMovementAdvice.owned(owner,service,urgency,state,movement,action,at,
+                () -> current -> duty.equals(work(current, movement))));
     }
     @Override public void validate(FrontierWorldState state, ActorMovement movement) { work(state, movement); }
     @Override public FrontierWorldState start(FrontierWorldState state, ActorMovement movement, FrontierWorldStateUpdate update) {

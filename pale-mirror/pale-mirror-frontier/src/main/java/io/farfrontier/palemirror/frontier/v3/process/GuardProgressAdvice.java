@@ -82,8 +82,7 @@ final class GuardProgressAdvice {
                 var duty=admitted.orElseThrow();
                 var owner=CombatComposition.CAPABILITIES.require(duty.execution()).executionOwner(snapshot,duty.execution());
                 var calculation=new GuardPatrolProcess.Preparation();
-                var urgency=snapshot.combat().pending().containsKey(duty.id()) || snapshot.security().response(duty.id()).isPresent()
-                        ?ScheduledExecutionUrgency.COMBAT:ScheduledExecutionUrgency.ORDINARY;
+                var urgency=GuardContinuation.urgency(snapshot,duty);
                 return Optional.of(ScheduledAdvisory.sliced(owner,ScheduledAdviceService.RESPONSIVE,urgency,()-> {
                     var observed=PedestrianRoutePlanning.observe(calculation.reads(),()->GuardPatrolProcess.advance(snapshot,action,duty,at.ticks(),calculation));
                     calculation.reads(observed.reads());

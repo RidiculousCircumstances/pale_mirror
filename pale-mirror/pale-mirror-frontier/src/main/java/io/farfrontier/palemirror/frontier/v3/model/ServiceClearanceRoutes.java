@@ -72,6 +72,13 @@ public final class ServiceClearanceRoutes {
     public static ServiceClearanceRoutes fromService(FrontierWorldState state, SubjectId actor, SurfaceAnchor actual, ServicePointId point) {
         return new ServiceClearanceRoutes(state, actor, actual, java.util.Optional.of(point));
     }
+    /** Validation of this exact clearance path only. Unlike parking, clearance
+     * may stop at a declared interior contact outside its service throat. The
+     * path-scoped permission view never escapes into a new route search. */
+    public static void requireSelectedClearancePath(FrontierWorldState state,SubjectId actor,ServicePointId point,List<SurfaceAnchor> route) {
+        var path=io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof.from(route);
+        new ServiceClearanceRoutes(state,actor,path.origin(),java.util.Optional.of(point),java.util.Optional.of(path)).departure.requireRoute(route);
+    }
     private boolean demanded(SubjectId point) {
         return busy.computeIfAbsent(point, id -> ServiceAccessCapabilities.current(state, id).stream()
                 .anyMatch(demand -> demand.readyToEnter() || demand.physicallyAdmitted()));

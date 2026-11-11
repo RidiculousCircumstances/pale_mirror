@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.process;
 
 import io.farfrontier.palemirror.frontier.v3.api.ProposedEvent;
+import io.farfrontier.palemirror.frontier.v3.kernel.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
@@ -8,6 +9,16 @@ import java.util.List;
 
 /** Optional post-service journey policy, not part of the general movement algorithm. */
 public final class ServiceExitMovementProvider implements ActorMovementProvider {
+    private record Goal(ServiceBoundaryProvider.Declaration point,java.util.Set<SurfaceAnchor> unavailable) {
+        static Goal capture(FrontierWorldState state,ActorMovement movement,Exit exit) {
+            var claimed=ServiceDestinationClaims.forImmediateExit(state,movement.order().actorId(),exit.depotId());
+            // Only the declared candidates matter. Do not materialize the lazy
+            // world-wide spatial exclusion set or depend on distant actors.
+            var unavailable=movement.coldTravel().isPresent()?java.util.Set.<SurfaceAnchor>of()
+                    :movement.order().legalStations().stream().filter(claimed::contains).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            return new Goal(ServiceBoundaryComposition.declaration(state,exit.depotId()),unavailable);
+        }
+    }
     private record Exit(ServicePointId point, boolean retainsCaller) {
         io.farfrontier.palemirror.frontier.v3.api.SubjectId settlementId() { return point.settlementId(); }
         io.farfrontier.palemirror.frontier.v3.api.SubjectId depotId() { return point.containerId(); }
@@ -20,6 +31,19 @@ public final class ServiceExitMovementProvider implements ActorMovementProvider 
         };
     }
     @Override public ActorMovementContext.Provider key() { return ActorMovementContext.Provider.SERVICE_EXIT; }
+    @Override public AdviceRouteProof adviceRouteProof() { return AdviceRouteProof.SELECTED_COLD_ROUTE; }
+    @Override public java.util.Optional<ScheduledAdvisory<FrontierWorldState>> advice(FrontierWorldState state,ActorMovement movement,
+            ScheduledAction action,io.farfrontier.palemirror.frontier.v3.api.SimInstant at) {
+        validate(state,movement);
+        var exit=exit(movement);
+        // This producer owns clearance at its declared service point. Retaining
+        // the caller execution does not transfer the caller's other work here.
+        var owner=new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,exit.settlementId());
+        return java.util.Optional.of(ActorMovementAdvice.owned(owner,ScheduledAdviceService.ORDINARY,ScheduledExecutionUrgency.ORDINARY,state,movement,action,at,()->{
+            var goal=Goal.capture(state,movement,exit);
+            return current->goal.equals(Goal.capture(current,movement,exit));
+        }));
+    }
     @Override public void validate(FrontierWorldState state, ActorMovement movement) {
         var exit = exit(movement);
         if (movement.order().capability() != TraversalCapability.PEDESTRIAN)
@@ -53,6 +77,10 @@ public final class ServiceExitMovementProvider implements ActorMovementProvider 
         var exit = exit(movement);
         return KnownServiceExitNavigation.plannedPathFrom(state, exit.settlementId(), exit.depotId(), movement.order(), start);
     }
+    @Override public KnownPedestrianRouteKnowledge routeKnowledge(FrontierWorldState state,ActorMovement movement,SurfaceAnchor start) {
+        validate(state,movement);
+        return ServiceClearanceRoutes.fromService(state,movement.order().actorId(),start,exit(movement).point()).knowledge();
+    }
     @Override public List<SurfaceAnchor> coldSegment(FrontierWorldState state, ActorMovement movement, List<SurfaceAnchor> route) {
         validate(state, movement);
         return route;
@@ -63,7 +91,7 @@ public final class ServiceExitMovementProvider implements ActorMovementProvider 
         ServiceBoundaryComposition.knowledge(state, exit.point()).forActor(state, movement.order().actorId()).requireRoute(route);
         // Discovery and execution must use the same current outgoing permission;
         // a physically clear route may still re-enter the released service throat.
-        ServiceClearanceRoutes.fromService(state,movement.order().actorId(),route.getFirst(),exit.point()).knowledge().requireRoute(route);
+        ServiceClearanceRoutes.requireSelectedClearancePath(state,movement.order().actorId(),exit.point(),route);
         if (!movement.order().arrivedAt(route.getLast())
                 && !(ServiceAccessCoordinator.boundary(state, exit.depotId()).occupied(route.getFirst().standingBody())
                     && ServiceAccessCoordinator.boundary(state, exit.depotId()).cleared(route.getLast().standingBody())))

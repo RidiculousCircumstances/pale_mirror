@@ -33,11 +33,12 @@ final class ActorMovementAdvice {
                     choosingClock ? OptionalLong.of(provider.ticksPerEdge(state, movement)) : OptionalLong.empty());
         }
     }
-    static ScheduledAdvisory<FrontierWorldState> owned(ScheduledExecutionOwner owner, FrontierWorldState snapshot,
-            ActorMovement movement, ScheduledAction action, SimInstant at, Predicate<FrontierWorldState> retainsGoal) {
+    static ScheduledAdvisory<FrontierWorldState> owned(ScheduledExecutionOwner owner,ScheduledAdviceService service,ScheduledExecutionUrgency urgency, FrontierWorldState snapshot,
+            ActorMovement movement, ScheduledAction action, SimInstant at, java.util.function.Supplier<Predicate<FrontierWorldState>> goalProof) {
         if (!action.subject().equals(movement.executionId().actorId()) || at.compareTo(action.dueAt()) < 0)
             throw new IllegalArgumentException("movement preparation lost its actor or execution clock");
-        return ScheduledAdvisory.owned(owner, () -> {
+        return ScheduledAdvisory.owned(owner,service,urgency, () -> {
+            var retainsGoal=Objects.requireNonNull(goalProof.get());
             var observed = PedestrianRoutePlanning.observe(() -> ActorMovementProcess.choose(snapshot, action, at.ticks()));
             var decision = observed.result();
             var regions = new HashSet<PedestrianGeometryRevision.Region>();
@@ -54,27 +55,35 @@ final class ActorMovementAdvice {
             return new ScheduledAdvisory.Completion<>() {
                 private String rejection = "NONE";
                 @Override public String rejectionReason() { return rejection; }
-                private boolean current(FrontierWorldState state) {
+                private boolean current(FrontierWorldState state,long tick) {
                     if (!movement.equals(state.actorMovements().get(action.subject()))) return false;
                     try {
                         if (!retainsGoal.test(state) || !captured.equals(Inputs.capture(state, movement, footprint, choosingClock))) return false;
-                        var knowledge = ActorMovementProviders.require(movement).placementKnowledge(state, movement);
+                        var provider=ActorMovementProviders.require(movement);
+                        if(provider.adviceRouteProof()==ActorMovementProvider.AdviceRouteProof.SELECTED_COLD_ROUTE
+                                && decision instanceof ActorMovementProcess.AdvanceDecision advance && advance.route().isPresent()) {
+                            provider.requireColdRoute(state,movement,advance.route().orElseThrow().route(),tick);
+                            return true;
+                        }
+                        var lenses=new HashMap<SurfaceAnchor,KnownPedestrianRouteKnowledge>();
                         for (var read : reads) {
                             var query = read.query();
+                            var knowledge=lenses.computeIfAbsent(query.start(),start->provider.routeKnowledge(state,movement,start));
                             if (!read.matches(knowledge.routeRequest(query.start(), query.target(), query.extent()))) return false;
                         }
                         return true;
                     } catch (IllegalArgumentException stale) { return false; }
                 }
                 @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState state, SimInstant now) {
-                    if (!pendingRoute || now.compareTo(at) < 0 || !current(state)) return Optional.empty();
-                    var keys = new HashSet<>(Set.of(action.subject(), movement.order().ownerId(), owner.subject()));
+                    if (!pendingRoute || now.compareTo(at) < 0 || !current(state,now.ticks())) return Optional.empty();
+                    var keys = new HashSet<>(List.of(action.subject(), movement.order().ownerId(), owner.subject()));
                     captured.access().map(ServiceAccessDemand.Identity::pointId).ifPresent(keys::add);
-                    return Optional.of(ScheduledWait.passive(new ScheduledHold<>(action, keys, this::current)));
+                    long checkedAt=now.ticks();
+                    return Optional.of(ScheduledWait.passive(new ScheduledHold<>(action, keys,later->current(later,checkedAt))));
                 }
                 @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState state, SimInstant now) {
                     if (now.compareTo(at) < 0 || !decision.validAt(now.ticks())) { rejection = "MOVEMENT_CLOCK"; return Optional.empty(); }
-                    if (!current(state)) { rejection = "MOVEMENT_INPUTS"; return Optional.empty(); }
+                    if (!current(state,now.ticks())) { rejection = "MOVEMENT_INPUTS"; return Optional.empty(); }
                     if (pendingRoute) { rejection = "MOVEMENT_ROUTE_WAIT"; return Optional.empty(); }
                     rejection = "NONE";
                     return Optional.of(new ScheduledPreparation.Ready(() -> decision.events(state, action, now.ticks())));
