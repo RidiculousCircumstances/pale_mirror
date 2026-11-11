@@ -33,7 +33,7 @@
     },
     {
       "type": "command",
-      "command": "/gamemode creative"
+      "command": "/gamemode survival"
     },
     {
       "type": "assert_fixture",
