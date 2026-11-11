@@ -120,6 +120,36 @@ class GuardEquipmentProgressAdviceTest {
         assertEquals(Optional.empty(),state.actorExecutions().actors().get(f.duty().execution().actorId()).current());
         var codec=new FrontierWorldStateCodec();assertEquals(state,codec.decode(codec.encode(state)));
     }
+    @Test void guardBookkeepingCanYieldToTheExistingClearanceDespiteNewBodyObservations() {
+        var f=fixture(false);var driver=new ModelEventDriver();
+        var state=driver.apply(f.state(),publish(advice(f.state(),f.action(),21004).prepare(),f.state(),21017),21017);
+        var actor=f.duty().execution().actorId();var movement=state.actorMovements().get(actor);assertNotNull(movement);
+        var action=GuardContinuation.progress(f.duty().id(),21018);var completion=advice(state,action,21018).prepare();
+        var observed=state.withActorBody(actor,state.actorLocations().get(actor).body().offset(0,0,1));
+        var events=publish(completion,observed,21022);assertEquals(1,events.size());assertInstanceOf(ScheduleEffect.Cancelled.class,events.getFirst().payload());
+        var after=driver.apply(observed,events,21022);
+        assertEquals(observed.actorLocations(),after.actorLocations());assertEquals(observed.actorMovements(),after.actorMovements());
+        assertEquals(observed.inventory(),after.inventory());assertEquals(observed.strategicPlans(),after.strategicPlans());
+        var retired=ActorMovementProcess.retireOwned(state,movement,21022,FrontierWorldStateUpdate.begin());
+        assertTrue(completion.revalidate(retired,new SimInstant(21022)).isEmpty());
+    }
+    @Test void withdrawalUsesTheCurrentBodyAndCannotRetireARestoredSource() {
+        var f=fixture(false);var actor=f.duty().execution().actorId();var driver=new ModelEventDriver();
+        var knowledge=ResourceStorageNavigation.forDeparture(f.state(),f.duty().source().station(),f.duty().source()).forActor(f.state(),actor);
+        var origin=java.util.stream.IntStream.range(3,12).mapToObj(dx->KnownPedestrianGround.forFrontier(f.state())
+                .at(f.duty().source().station().x()+dx,f.duty().source().station().z())).filter(knowledge::clearStation).findFirst().orElseThrow();
+        var state=f.state().withActorBody(actor,origin.standingBody());
+        var movement=new ActorMovement(f.duty().order(),21004,new ActorMovementContext.GuardEquipment(f.duty().id(),f.duty().revision()),f.duty().execution());
+        state=driver.apply(state,ActorMovementProcess.planStart(movement),21004);
+        var item=state.inventory().items().get(f.duty().weapon());
+        var lost=state.withInventory(state.inventory().moveObservedItem(item.id(),item.custody(),new InventoryCustody.Player(new UUID(171,51))));
+        var action=GuardContinuation.progress(f.duty().id(),21005);var completion=advice(lost,action,21005).prepare();
+        assertTrue(completion.revalidate(state,new SimInstant(21006)).isEmpty(),"a newly restored exact source invalidates withdrawal");
+        var observed=lost.withActorBody(actor,origin.offset(0,0,1).standingBody());
+        var after=driver.apply(observed,publish(completion,observed,21008),21008);
+        assertFalse(after.actorMovements().containsKey(actor));assertEquals(observed.actorLocations(),after.actorLocations());
+        assertEquals(observed.inventory(),after.inventory());assertEquals(f.duty(),after.strategicPlans().guards().get(f.duty().id()));
+    }
     @Test void theKernelEquipsWithoutTheGlobalExactWorker() {
         var f=fixture(false);var base=configuration(f.state());var actual=base.scheduledPlanner();
         var checked=new ScheduledActionPlanner<FrontierWorldState>() {

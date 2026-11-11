@@ -425,3 +425,12 @@ retain their canonical action with exact actor/duty/home/container/item wake
 addresses. Advancing the clock alone neither starts an exact worker nor writes
 a periodic retry. Receipt/custody/access changes recheck the same local owner
 proof; normal native durability and possibly-applied-effect fences remain.
+
+Delegated equipment/retained resource-clearance movement no longer needs an
+exact worker merely to cancel the guard's own redundant continuation. An
+unavailable equipment goal uses current-clock withdrawal against the current
+movement/body projection. Its local proof retains the exact duty, execution and
+movement and rechecks source permission/native/combat prefixes; unrelated body
+observations alone do not retire this bookkeeping. A restored source rejects
+old withdrawal. Staffing-release interruption still needs its separate real
+checkpoint protocol and is not admitted through this capability.
