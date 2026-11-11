@@ -47,6 +47,12 @@ apparent credit.
 
 Only readiness consumes scheduling capacity. Waiting for routes or WAL is a
 retained continuation and external wake, not a worker sleeping on a future.
+Before readdressing a suspended route query, the continuation checks both local
+terrain and its explicit actor's navigation profile and departure contact. An
+unchanged terrain snapshot does not preserve an actor-bound demand scope after
+the body moves within its cell. Such a change retires the old cursor before a
+fresh scan; a different physical origin retires the unpublished intention.
+The route planner still rejects attempts to readdress across demand scopes.
 Owner/class history survives CPU yields and new operations. Reappearing accounts
 retain service debt and are placed no earlier than the group's monotonic floor:
 idle time cannot accumulate unlimited credit. Long-run weighted shares are an

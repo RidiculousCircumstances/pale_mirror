@@ -102,6 +102,7 @@ public final class AmbientPlacementPolicy {
             if(state.bootstrap()!=current.bootstrap() || !lease.equals(current.ambientLeases().get(lease.actorId()))
                     || !java.util.Objects.equals(state.actorMovements().get(lease.actorId()),current.actorMovements().get(lease.actorId()))
                     || !java.util.Objects.equals(state.actorLocations().get(lease.actorId()).navigationProfile(),current.actorLocations().get(lease.actorId()).navigationProfile())
+                    || !java.util.Objects.equals(state.actorLocations().get(lease.actorId()).departurePose(),current.actorLocations().get(lease.actorId()).departurePose())
                     || lease.goal()==AmbientGoalKind.MEAL && !java.util.Objects.equals(state.humanPopulation().meals().get(lease.actorId()),current.humanPopulation().meals().get(lease.actorId()))
                     || !ServiceBoundaryComposition.operationalDeclarations(state).equals(ServiceBoundaryComposition.operationalDeclarations(current)))return false;
             if(KnownPedestrianRouteKnowledge.sameGeometryInputs(state,current))return true;

@@ -286,6 +286,16 @@ class GuardProgressAdviceTest {
                 waits.retain(key,step);
                 if(!step.observation().requests().isEmpty()) {
                     waited=true;assertTrue(step.observation().result().isEmpty(),"PLANNING suspends the same intention, never becomes NO_PATH");
+                    var actor=order.execution().actorId();var location=state.actorLocations().get(actor);
+                    var pose=new ActorDeparturePose(actuation.body(),new NavigationContact(location.supportingSurface(),
+                            location.body().x()+.55,location.body().y(),location.body().z()+.5));
+                    var changedPose=state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(ImmutableLookupMap.withEntry(
+                            state.actorLocations(),actor,location.withPhysicalObservation(location.body(),location.condition(),Optional.of(pose)))));
+                    assertTrue(KnownPedestrianRouteKnowledge.sameGeometryInputs(state,changedPose),"only this actor's contact changed");
+                    assertFalse(search.geometryCurrent(changedPose),"the native continuation must discard this cursor before readdressing its route wait");
+                    assertThrows(IllegalStateException.class,()->search.refresh(changedPose,tick+1));
+                    var prior=step.observation().requests().getFirst();
+                    assertFalse(prior.sameDemand(search.currentRequest(changedPose,prior)),"contact evidence is part of the demand scope");
                     waits.changed(step.acquire(waits.reads(key)),planner::readFact);
                     for(int n=0;n<100 && !waits.ready(key);n++) {
                         planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);waits.changed(planner.drainChanges(),planner::readFact);

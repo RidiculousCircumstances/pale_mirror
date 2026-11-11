@@ -48,7 +48,8 @@ final class FrontierV3CombatManeuverPreparations {
             if (prior.result == null || prior.result.command().isPresent()) return true;
             var state = runtime.decodedState().orElseThrow();
             if ((prior.result.disposition()==CombatManeuverPreparation.Disposition.CHECKPOINT_WAIT
-                    || prior.snapshot.navigationGeometry() == state.navigationGeometry())
+                    ? prior.search.checkpointCurrent(state,runtime.executionView().orElseThrow().instant().ticks())
+                    : prior.search.geometryCurrent(state))
                     && prior.initial.targetPosition().equals(order.targetPosition()) && prior.request.origin().equals(origin)
                     && prior.initial.weapon().equals(order.weapon()) && prior.request.facts().equals(facts)
                     && !checkpointChanged(prior,state,runtime.executionView().orElseThrow().instant().ticks())) return false;
@@ -163,15 +164,23 @@ final class FrontierV3CombatManeuverPreparations {
                 || state.combat().pending().containsKey(order.owner()) && !Objects.equals(state.combat().pending().get(order.owner()),task.evasion)
                 || task.evasion!=null && !task.evasion.equals(state.combat().pending().get(order.owner()))) { remove(runtime, task); return true; }
         if (task.publishing) return true;
+        var physicalOrigin = FrontierV3SupportedBodyCapture.observe(level, fighter);
+        if (physicalOrigin.isEmpty() || !physicalOrigin.orElseThrow().supportingSurface().equals(task.request.origin())) {
+            trace(level, task, fighter, target, order, "OBSOLETE_ORIGIN"); remove(runtime, task); return true;
+        }
         if (task.waiting) {
             if (!FrontierV3PedestrianPlanning.nativeReady(task.key)) return true;
             task.waiting = false;
-            if (!task.search.geometryCurrent(state)) { task.snapshot = state; task.tick = tick; task.search = null; }
+            if (!task.search.geometryCurrent(state)) {
+                trace(level, task, fighter, target, order, "RESTART_LOCAL_GEOMETRY");
+                task.snapshot = state; task.tick = tick; task.search = null;
+            }
         }
         if (task.future != null) {
             if (!task.future.isDone()) return true;
             var step = task.future.join(); task.future = null;
             if (!task.search.geometryCurrent(state)) {
+                trace(level, task, fighter, target, order, "RESTART_LOCAL_GEOMETRY");
                 task.snapshot = state; task.tick = tick; task.search = null;
             } else if (step.observation().result().isEmpty()) {
                 step = step.readdress(prior -> task.search.currentRequest(state, prior));

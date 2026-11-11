@@ -36,6 +36,15 @@ class AmbientBodyConfirmationProcessTest {
         var other=blocked.actorLocations().keySet().stream().filter(id->!id.equals(actor)).findFirst().orElseThrow();
         assertTrue(preparation.current(blocked.withActorBody(other,new BodyPosition(blocked.actorLocations().get(other).body().x()+1,blocked.actorLocations().get(other).body().y(),blocked.actorLocations().get(other).body().z()))),
                 "unrelated body movement does not revoke terrain preparation");
+        var location=blocked.actorLocations().get(actor);
+        var contact=new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact(origin,origin.x()+.925,origin.y()+1,origin.z()+.5);
+        var observed=location.withPhysicalObservation(location.body(),location.condition(),java.util.Optional.of(
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(
+                        new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(actor,1),contact)));
+        var changedPose=blocked.withChanges(FrontierWorldStateUpdate.begin().actorLocations(
+                ImmutableLookupMap.withEntry(blocked.actorLocations(),actor,observed)));
+        assertTrue(KnownPedestrianRouteKnowledge.sameGeometryInputs(blocked,changedPose));
+        assertFalse(preparation.current(changedPose),"same-cell departure changes must retire pending placement before route readdressing");
         var obstructed=new NavigationGeometryObserved(blocked.navigationGeometry().revision(),java.util.Map.of(
                 candidate.support().offset(0,1,0),NavigationObservation.known(io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID)))
                 .apply(blocked,NavigationGeometryObserved.OWNER);

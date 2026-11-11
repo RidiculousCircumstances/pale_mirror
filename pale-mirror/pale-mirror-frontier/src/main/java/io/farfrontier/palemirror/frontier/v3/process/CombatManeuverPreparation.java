@@ -63,7 +63,7 @@ public final class CombatManeuverPreparation {
         /** The wait owns these exact checkpoint dependencies, not a global geometry revision. */
         public boolean checkpointCurrent(FrontierWorldState current,long atTick) {
             var actor=request.observer().execution().actorId();
-            if(!Objects.equals(checkpointMovement,current.actorMovements().get(actor))
+            if(!actorGeometryCurrent(current) || !Objects.equals(checkpointMovement,current.actorMovements().get(actor))
                     || !Objects.equals(checkpointLease,current.ambientLeases().get(actor))
                     || checkpointScene!=ActorExecutionCoordinator.sceneOwns(current,actor))return false;
             return checkpointMovement==null || (checkpointTick<checkpointMovement.issuedAtTick())==(atTick<checkpointMovement.issuedAtTick())
@@ -72,6 +72,7 @@ public final class CombatManeuverPreparation {
         /** Retain CPU/candidate progress across unrelated publications. Actual local changes restart the scan.
          * Query requests are still readdressed to current immutable geometry before owner acquisition. */
         public boolean geometryCurrent(FrontierWorldState current) {
+            if(!actorGeometryCurrent(current))return false;
             if(KnownPedestrianRouteKnowledge.sameGeometryInputs(state,current))return true;
             if(knowledge==null || kinds.isEmpty())return false;
             var next=CombatComposition.CAPABILITIES.require(order.execution()).maneuverKnowledge(current,order.execution());
@@ -86,10 +87,18 @@ public final class CombatManeuverPreparation {
         }
         /** Called only on the owning CPU lane, between slices. */
         public void refresh(FrontierWorldState current,long tick) {
+            if(!actorGeometryCurrent(current))throw new IllegalStateException("maneuver cursor has a different actor geometry scope");
             if(KnownPedestrianRouteKnowledge.sameGeometryInputs(state,current))return;
             if(!geometryCurrent(current))throw new IllegalStateException("maneuver cursor needs a new local geometry scan");
             knowledge=CombatComposition.CAPABILITIES.require(order.execution()).maneuverKnowledge(current,order.execution());
             state=current;this.tick=tick;
+        }
+        /** Terrain identity alone says nothing about this body's departure component. */
+        private boolean actorGeometryCurrent(FrontierWorldState current) {
+            var actor=request.observer().execution().actorId();
+            var before=state.actorLocations().get(actor);var after=current.actorLocations().get(actor);
+            return before!=null && after!=null && before.navigationProfile().equals(after.navigationProfile())
+                    && before.departurePose().equals(after.departurePose());
         }
         public PedestrianRouteRequest currentRequest(FrontierWorldState current,PedestrianRouteRequest prior) {
             return CombatComposition.CAPABILITIES.require(order.execution()).maneuverKnowledge(current,order.execution())
