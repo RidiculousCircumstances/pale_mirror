@@ -45,24 +45,7 @@ public final class SecurityDispatch {
         return limit;
     }
     public static Map<SubjectId,SecurityState.Response> plan(FrontierWorldState state,SubjectId home,long tick) {
-        var rules=state.bootstrap().ruleset().security();var awareness=state.security().awareness();
-        var contacts=state.security().contactsIn(home);
-        var harms=awareness.harmsIn(home);
-        var areas=ProtectionObligations.read(state,home).stream()
-                .map(target -> new CombatReactionPolicy.Area(target.observationAnchor(),rules.pursuitMargin())).toList();
-        var guards=GuardEquipment.in(state,home).stream().filter(g -> eligible(state,g)).map(g -> {
-            var actor=g.execution().actorId();var position=io.farfrontier.palemirror.frontier.v3.model.navigation.ActorMovementProjection.bodyAt(state,actor,tick).supportingSurface();
-            var threats=contacts.stream().filter(c -> c.current(tick,rules.contactLifetime()))
-                    .map(c -> new CombatReactionPolicy.Threat(c.target(),new SurfaceAnchor(c.position()),awareness.sight(home,actor,c.target()),
-                            harms.stream().filter(h -> h.key().attacker().equals(c.target())).toList())).toList();
-            var local=CombatReactionPolicy.choose(rules.reactionRules(),actor,position,areas,threats,
-                    state.security().response(g.id()).map(SecurityState.Response::engagement),tick);
-            return new Candidate(g.id(),position,g.mission().flatMap(GuardMission::response),local);
-        }).toList();
-        var reinforcement=new Reinforcement(new SurfaceAnchor(FrontierWorldStateSupport.settlement(state.bootstrap(),home).anchor()),
-                contacts.stream().filter(c -> GuardResponse.inScope(state,home,c)).map(SecurityState.Contact::target)
-                        .collect(java.util.stream.Collectors.toSet()));
-        return select(rules,home,tick,contacts,guards,reinforcement,state.security().responses());
+        return SecurityAllocation.prepare(SecurityAllocation.inputs(state, home, tick), tick).responsesAt(tick);
     }
     public static Map<SubjectId,SecurityState.Response> select(SecurityRules rules,SubjectId home,long tick,
             List<SecurityState.Contact> observations,List<Candidate> guards,Reinforcement reinforcement,

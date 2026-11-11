@@ -44,7 +44,7 @@ class GuardProgressAdviceTest {
         var point=origin.offset(3,raised?1:0,0);
         state=SecurityTransitions.apply(state,duty.home(),new SecurityEvent.Incident(duty.home(),body,target,origin.support(),Optional.empty(),1),21001);
         state=SecurityTransitions.apply(state,duty.home(),new SecurityEvent.Seen(actuation,new SecurityState.Contact(duty.home(),target,point.support(),21002,1),origin.support()),21002);
-        state=new SecurityResponsesAllocated(duty.home(),SecurityDispatch.plan(state,duty.home(),21002)).apply(state,duty.home(),21002);
+        state=new SecurityResponsesAllocated(duty.home(),SecurityAllocation.prepare(SecurityAllocation.inputs(state,duty.home(),21002),21002),21002).apply(state,duty.home(),21002);
         state=CombatTransitions.apply(state,duty.id(),new CombatEvent.WeaponObserved(actuation,duty.weapon(),
                 new WeaponProfile("minecraft:iron_sword",6,13,3,1,CombatSkillId.SWORD)),21002,CombatComposition.CAPABILITIES);
         return new Fixture(state,duty,GuardContinuation.progress(duty.id(),21003),target);

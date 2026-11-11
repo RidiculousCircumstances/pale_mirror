@@ -49,9 +49,14 @@ public final class GuardEquipment {
     public static int target(FrontierWorldState state, SubjectId home) {
         return io.farfrontier.palemirror.frontier.v3.model.security.SecurityCoverage.required(state, home);
     }
+    private static final ImmutableInputView<Map<SubjectId, List<GuardDuty>>> DUTIES = new ImmutableInputView<>();
     public static List<GuardDuty> in(FrontierWorldState state, SubjectId home) {
-        return state.strategicPlans().guards().values().stream().filter(duty -> duty.home().equals(home))
-                .sorted(Comparator.comparing(GuardDuty::id)).toList();
+        return DUTIES.get(List.of(state.strategicPlans().guards()), () -> {
+            var result = new HashMap<SubjectId, List<GuardDuty>>();
+            state.strategicPlans().guards().values().forEach(duty -> result.computeIfAbsent(duty.home(), ignored -> new ArrayList<>()).add(duty));
+            result.replaceAll((id, values) -> values.stream().sorted(Comparator.comparing(GuardDuty::id)).toList());
+            return Map.copyOf(result);
+        }).getOrDefault(home, List.of());
     }
     private GuardEquipment() { }
 }

@@ -28,7 +28,7 @@ revision does not discharge this task.
 
 ## Coverage at the active working tree
 
-There are 67 registered scheduled kinds. Thirteen now have complete conditional
+There are 67 registered scheduled kinds. Fourteen now have complete conditional
 producer paths in this working tree; the remainder include partial advice and
 legacy exact paths. `Conditional deadline` means the
 producer now declares local immutable inputs and preserves its original domain
@@ -42,7 +42,7 @@ table, payload shape or collection membership.
 | --- | --- |
 | `ResidentRoutineProcess.PROGRESS` | Conditional decision/current-clock publication; native receipt wait |
 | `EvasionProcess.REVIEW` | Partial advice; exact fallback remains |
-| `io.farfrontier.palemirror.frontier.v3.model.security.SecurityReview.KIND` | Open |
+| `io.farfrontier.palemirror.frontier.v3.model.security.SecurityReview.KIND` | Conditional current-clock allocation; complete local knowledge and defender inputs |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW` | Open |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.PROGRESS` | Open |
 | `GuardContinuation.REVIEW` | Open |
@@ -208,6 +208,26 @@ waits. Recovery rebuilds them from the same operations and schedules. A fuel rec
 wakes its active machine; fuel at an idle machine does not invalidate an unrelated
 input wait. Existing periodic review of other negative policy choices remains;
 main-thread fact-read costs and aggregate performance still require final profiling.
+
+## Response allocation
+
+The registered security review always prepares on its declared settlement owner
+with responsive service, including empty and negative choices. Its read image
+contains local dated contacts, personal sights, harms, prior responses, exact
+appointments/executions, projected positions, equipment/staffing eligibility and
+protected areas. Foreign security observation revisions are not a predecessor.
+Coverage clustering and both individual and reinforcement selection run once
+with preparation, rather than again in canonical acceptance.
+
+The allocation event persists those complete immutable inputs. Its private
+selection is derived at preparation or decode; callers cannot supply an arbitrary
+response map. Application compares current local facts and all contact, sight
+and harm validity windows, then dates new assignments at publication. Retained
+assignments keep their original history. Changed equipment, execution, capacity,
+positions, knowledge or an elapsed observation lifetime require a fresh decision.
+Schema358 rejects older disposable worlds. Ordinary guard progression, native
+ingress and the remaining exact kernel predecessor still require migration;
+this is not a combat-latency or population-scale acceptance claim.
 
 ## Exit evidence
 

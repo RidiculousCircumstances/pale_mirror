@@ -128,7 +128,7 @@ class RangedGuardTest {
         var origin=s.actorLocations().get(actor).supportingSurface();var point=origin.offset(10,0,0);
         s=SecurityTransitions.apply(s,duty.home(),new SecurityEvent.Incident(duty.home(),body,target,origin.support(),Optional.empty(),1),10000);
         s=SecurityTransitions.apply(s,duty.home(),new SecurityEvent.Seen(actuation,new SecurityState.Contact(duty.home(),target,point.support(),10001,1),origin.support()),10001);
-        s=new SecurityResponsesAllocated(duty.home(),SecurityDispatch.plan(s,duty.home(),10001)).apply(s,duty.home(),10001);
+        s=new SecurityResponsesAllocated(duty.home(),SecurityAllocation.prepare(SecurityAllocation.inputs(s,duty.home(),10001),10001),10001).apply(s,duty.home(),10001);
         var lot=new SubjectId("lot:ranged-pocket");var account=new SubjectId("custody:ranged-pocket");var pocket=new ActorItemSlot.Pocket(3);
         var ledger=s.inventory().fungibleResources().issue(new ResourceLot(lot,duty.home(),GuardAmmunition.ARROW,2,"fixture:arrows",List.of()),
                 new CustodyAccount(account,new ResourceCustody.Actor(actor),Map.of(lot,2),Map.of(),Optional.of(pocket)));

@@ -16,7 +16,9 @@ class SecurityStateCodecTest {
         var target=new CombatTarget(CombatTarget.Kind.PLAYER,new UUID(1,2),"pale_mirror:frontier_graybox");
         var engagement=new CombatEnvelope(target,CombatEnvelope.Kind.SELF_DEFENCE,SurfaceAnchor.at(0,63,0),24);
         var response=new SecurityState.Response(duty,new SecurityState.ContactKey(home,target),10,engagement);
-        var payload=new SecurityResponsesAllocated(home,Map.of(duty,response));var codec=FrontierWorldRuntimeDefinition.payloadCodecs();
+        var knowledge = new SecurityState(Map.of(), Map.of(), Map.of(), 0, CombatAwareness.empty());
+        var inputs = new SecurityAllocation.Inputs(home, SecurityRules.initial(), SurfaceAnchor.at(0,63,0), List.of(), List.of(), knowledge, true, 20);
+        var payload=new SecurityResponsesAllocated(home,SecurityAllocation.prepare(inputs,10),10);var codec=FrontierWorldRuntimeDefinition.payloadCodecs();
         var bytes=codec.encode(payload);assertEquals(payload,codec.decode(payload.type(),bytes));
         assertThrows(IllegalArgumentException.class,()->codec.decode(payload.type(),Arrays.copyOf(bytes,bytes.length-1)));
         var header=new ByteArrayOutputStream();CombatWire.target(new DataOutputStream(header),target);

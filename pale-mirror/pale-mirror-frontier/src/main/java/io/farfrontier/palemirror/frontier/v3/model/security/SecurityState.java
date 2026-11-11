@@ -27,6 +27,14 @@ public record SecurityState(Map<Relation, Offence> hostility, Map<ContactKey, Co
             return Map.copyOf(grouped);
         }).getOrDefault(home,List.of());
     }
+    private static final ImmutableInputView<Map<SubjectId, Map<SubjectId, Response>>> RESPONSE_INDEX = new ImmutableInputView<>();
+    public Map<SubjectId, Response> responsesIn(SubjectId home) {
+        return RESPONSE_INDEX.get(List.of(responses), () -> {
+            var result = new HashMap<SubjectId, Map<SubjectId, Response>>();
+            responses.forEach((id, value) -> result.computeIfAbsent(value.contact().home(), ignored -> new HashMap<>()).put(id, value));
+            result.replaceAll((id, values) -> Map.copyOf(values)); return Map.copyOf(result);
+        }).getOrDefault(home, Map.of());
+    }
     public Optional<Response> response(SubjectId duty) { return Optional.ofNullable(responses.get(duty)); }
     public SecurityState allocated(SubjectId home, Map<SubjectId,Response> assigned, long tick, SecurityRules rules) {
         var next = new LinkedHashMap<>(responses); next.entrySet().removeIf(e -> e.getValue().contact().home().equals(home));

@@ -12,10 +12,10 @@ final class SecurityPayloadCodecs {
         public byte[] encode(FrontierPayload payload){
             if(!(payload instanceof SecurityResponsesAllocated value))throw new IllegalArgumentException("foreign allocation payload");
             try{var bytes=new ByteArrayOutputStream();var out=new DataOutputStream(bytes);CombatWire.id(out,value.home());
-                SecurityStateCodec.responses(out,value.responses());return bytes.toByteArray();}catch(IOException e){throw new IllegalArgumentException(e);}
+                out.writeLong(value.atTick());SecurityAllocationCodec.write(out,value.allocation());return bytes.toByteArray();}catch(IOException e){throw new IllegalArgumentException(e);}
         }
         public FrontierPayload decode(byte[] bytes){try{var in=new DataInputStream(new ByteArrayInputStream(bytes));
-            var result=new SecurityResponsesAllocated(CombatWire.id(in),SecurityStateCodec.responses(in));
+            var home=CombatWire.id(in);long atTick=in.readLong();var result=new SecurityResponsesAllocated(home,SecurityAllocationCodec.read(in),atTick);
             if(in.available()!=0)throw new IllegalArgumentException("trailing allocation payload");return result;
         }catch(IOException e){throw new IllegalArgumentException("truncated allocation",e);}}
     };}

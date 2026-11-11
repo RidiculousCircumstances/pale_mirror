@@ -40,6 +40,19 @@ public record CombatAwareness(Map<SightKey, Sight> sights, Map<HarmKey, Harm> ha
             result.replaceAll((key, rows) -> List.copyOf(rows)); return Map.copyOf(result);
         }).getOrDefault(scope, List.of());
     }
+    private static final ImmutableInputView<Map<SubjectId, CombatAwareness>> SCOPES = new ImmutableInputView<>();
+    public CombatAwareness inScope(SubjectId scope) {
+        return SCOPES.get(List.of(sights, harms), () -> {
+            var scopedSights = new HashMap<SubjectId, Map<SightKey, Sight>>();
+            var scopedHarms = new HashMap<SubjectId, Map<HarmKey, Harm>>();
+            sights.forEach((key, value) -> scopedSights.computeIfAbsent(key.scope(), ignored -> new HashMap<>()).put(key, value));
+            harms.forEach((key, value) -> scopedHarms.computeIfAbsent(key.scope(), ignored -> new HashMap<>()).put(key, value));
+            var scopes = new HashSet<>(scopedSights.keySet()); scopes.addAll(scopedHarms.keySet());
+            var result = new HashMap<SubjectId, CombatAwareness>();
+            scopes.forEach(id -> result.put(id, new CombatAwareness(scopedSights.getOrDefault(id, Map.of()), scopedHarms.getOrDefault(id, Map.of()))));
+            return Map.copyOf(result);
+        }).getOrDefault(scope, empty());
+    }
     public CombatAwareness seen(Sight sight) {
         var prior = sights.get(sight.key());
         if (prior != null && prior.atTick() > sight.atTick()) throw new IllegalArgumentException("personal sight moves backwards");

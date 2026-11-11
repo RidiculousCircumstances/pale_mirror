@@ -5,15 +5,21 @@ import java.util.*;
 /** Coverage demand, distinct from workforce approval and armed readiness. */
 public final class SecurityCoverage {
     public static int required(FrontierWorldState state, SubjectId home) {
-        var rules = state.bootstrap().ruleset().labour().entries().get(ResidentWorkKind.GUARD);
-        if (rules == null) return 0;
-        var centres = posts(state,home).stream().map(ProtectedTarget::observationAnchor).toList();
-        // One patrol can cover adjacent obligations. Remote obligations add travel/watch workload.
-        long workload = centres.size() * state.bootstrap().ruleset().security().watchTicks();
-        var anchor = new SurfaceAnchor(FrontierWorldStateSupport.settlement(state.bootstrap(), home).anchor());
-        for (var centre : centres) workload += distance(anchor, centre) * state.bootstrap().ruleset().resourceHarvestColdTravelTicksPerEdge();
-        int desired = centres.isEmpty() ? 0 : (int)Math.max(1, Math.floorDiv(Math.addExact(workload, state.bootstrap().ruleset().security().coverageCycleTicks()-1),state.bootstrap().ruleset().security().coverageCycleTicks()));
-        return desired;
+        if (!state.bootstrap().ruleset().labour().entries().containsKey(ResidentWorkKind.GUARD)) return 0;
+        return required(state.bootstrap().ruleset().security(), state.bootstrap().ruleset().resourceHarvestColdTravelTicksPerEdge(),
+                state.bootstrap().ruleset().labour().entries().containsKey(ResidentWorkKind.GUARD),
+                new SurfaceAnchor(FrontierWorldStateSupport.settlement(state.bootstrap(), home).anchor()),
+                ProtectionObligations.read(state, home).stream().map(ProtectedTarget::observationAnchor).toList());
+    }
+    /** Coverage selection runs with the allocation, never as its input-proof comparison. */
+    public static int required(SecurityRules rules, long ticksPerEdge, boolean enabled, SurfaceAnchor anchor, List<SurfaceAnchor> obligations) {
+        if (!enabled) return 0;
+        var centres = new ArrayList<SurfaceAnchor>();
+        for (var point : obligations)
+            if (centres.stream().noneMatch(post -> distance(post, point) <= rules.observationRadius() / 2)) centres.add(point);
+        long workload = centres.size() * rules.watchTicks();
+        for (var centre : centres) workload += distance(anchor, centre) * ticksPerEdge;
+        return centres.isEmpty() ? 0 : (int) Math.max(1, Math.floorDiv(Math.addExact(workload, rules.coverageCycleTicks() - 1), rules.coverageCycleTicks()));
     }
     public static List<ProtectedTarget> posts(FrontierWorldState state,SubjectId home) {
         var posts=new ArrayList<ProtectedTarget>();

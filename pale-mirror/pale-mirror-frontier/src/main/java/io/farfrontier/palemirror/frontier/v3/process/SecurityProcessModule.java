@@ -45,19 +45,23 @@ final class SecurityProcessModule implements FrontierWorldProcessModule {
         return new CommandPlan.Accepted(List.copyOf(events));
     }
     static List<ProposedEvent> review(FrontierWorldState state,ScheduledAction action,long tick) {
-        var home=action.subject();var assigned=SecurityDispatch.plan(state,home,tick);
-        var previous=state.security().responses().values().stream().filter(r -> r.contact().home().equals(home))
-                .collect(java.util.stream.Collectors.toMap(SecurityState.Response::duty,r -> r));
-        var events=new ArrayList<ProposedEvent>();
-        var rules=state.bootstrap().ruleset().security();
-        boolean expired=state.security().awareness().needsPruning(home,tick,rules.investigationTicks(),rules.harmMemoryTicks())
-                || state.security().contactsIn(home).stream().anyMatch(c -> !c.current(tick,state.bootstrap().ruleset().security().investigationTicks()));
-        if(!previous.equals(assigned) || expired)events.add(new ProposedEvent(home,new SecurityResponsesAllocated(home,assigned)));
-        var wake=new java.util.TreeSet<SubjectId>();wake.addAll(previous.keySet());wake.addAll(assigned.keySet());
-        for(var id:wake)if(!Objects.equals(previous.get(id),assigned.get(id)))events.add(GuardContinuation.wake(id,tick));
-        boolean active=!state.security().awareness().harmsIn(home).isEmpty() || state.security().contactsIn(home).stream().anyMatch(c -> c.current(tick,state.bootstrap().ruleset().security().investigationTicks()));
-        events.add(new ProposedEvent(home,active?new ScheduleEffect.Rescheduled(action.id(),SecurityReview.at(home,
-                tick+state.bootstrap().ruleset().security().contactRefreshTicks())):new ScheduleEffect.Cancelled(action.id())));
+        var allocation = SecurityAllocation.prepare(SecurityAllocation.inputs(state, action.subject(), tick), tick);
+        return selectedReview(action, allocation, tick);
+    }
+    static List<ProposedEvent> selectedReview(ScheduledAction action, SecurityAllocation allocation, long tick) {
+        var home = action.subject();
+        if (!home.equals(allocation.inputs().home()) || !allocation.timeValid(tick))
+            throw new IllegalArgumentException("foreign or expired security review");
+        var assigned = allocation.responsesAt(tick);
+        var previous = allocation.inputs().knowledge().responses();
+        var events = new ArrayList<ProposedEvent>();
+        if (!previous.equals(assigned) || allocation.expiredAt(tick))
+            events.add(new ProposedEvent(home, new SecurityResponsesAllocated(home, allocation, tick)));
+        var wake = new TreeSet<SubjectId>(); wake.addAll(previous.keySet()); wake.addAll(assigned.keySet());
+        for (var id : wake) if (!Objects.equals(previous.get(id), assigned.get(id))) events.add(GuardContinuation.wake(id, tick));
+        events.add(new ProposedEvent(home, allocation.activeAt(tick)
+                ? new ScheduleEffect.Rescheduled(action.id(), SecurityReview.at(home, Math.addExact(tick, allocation.inputs().rules().contactRefreshTicks())))
+                : new ScheduleEffect.Cancelled(action.id())));
         return List.copyOf(events);
     }
     public FrontierWorldState reduce(FrontierWorldState state,FrontierEvent event){

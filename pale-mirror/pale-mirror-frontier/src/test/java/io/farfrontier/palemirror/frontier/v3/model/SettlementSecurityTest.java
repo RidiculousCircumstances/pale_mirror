@@ -42,7 +42,7 @@ class SettlementSecurityTest {
     }
     private static FrontierWorldState allocated(FrontierWorldState state,long tick) {
         var home=state.bootstrap().settlements().getFirst().id();
-        state=new SecurityResponsesAllocated(home,SecurityDispatch.plan(state,home,tick)).apply(state,home,tick);
+        state=new SecurityResponsesAllocated(home,SecurityAllocation.prepare(SecurityAllocation.inputs(state,home,tick),tick),tick).apply(state,home,tick);
         // Canonical fixture supplies the actual sword attributes; native resolution has its adapter tests.
         var combat=state.combat();
         for(var duty:GuardEquipment.in(state,home))if(GuardEquipment.held(state,duty))combat=combat.observed(new CombatState.Armament(
@@ -612,21 +612,66 @@ class SettlementSecurityTest {
                 .map(ProposedEvent::payload).filter(GuardMissionSelected.class::isInstance).map(GuardMissionSelected.class::cast).findFirst().orElseThrow();
         return selected.apply(state,duty,tick);
     }
-    @Test void allocationPublicationRejectsOverstaffingAndForeignDutyBeforeAnyMissionChanges() {
-        var r=ready();var state=offence(r);
-        state=apply(state,r.duty().home(),seen(r,contact(r)),21001);
-        var overstaffed=new HashMap<SubjectId,SecurityState.Response>();
-        for(var duty:GuardEquipment.in(state,r.duty().home()))overstaffed.put(duty.id(),
-                new SecurityState.Response(duty.id(),new SecurityState.ContactKey(duty.home(),contact(r).target()),21001,
-                        new CombatEnvelope(contact(r).target(),CombatEnvelope.Kind.REINFORCEMENT,
-                                new SurfaceAnchor(FrontierWorldStateSupport.settlement(state.bootstrap(),duty.home()).anchor()),256)));
-        var before=state;
-        assertThrows(IllegalArgumentException.class,()->new SecurityResponsesAllocated(r.duty().home(),overstaffed).apply(before,r.duty().home(),21001));
-        var allocated=allocated(state,21001);var response=allocated.security().responses().values().iterator().next();
-        assertThrows(IllegalArgumentException.class,()->new SecurityResponsesAllocated(new SubjectId("settlement:foreign"),Map.of(response.duty(),response)));
-        var codecs=FrontierWorldRuntimeDefinition.payloadCodecs();var event=new SecurityResponsesAllocated(r.duty().home(),allocated.security().responses());
-        assertEquals(event,codecs.decode(event.type(),codecs.encode(event)));
-        assertFalse(allocated.security().retired(response.duty()).responses().containsKey(response.duty()));
+    @Test void allocationPublicationRejectsForgedNegativeInputsAndForeignHomeBeforeAnyMissionChanges() {
+        var r = ready(); var state = offence(r);
+        state = apply(state, r.duty().home(), seen(r, contact(r)), 21001);
+        var inputs = SecurityAllocation.inputs(state, r.duty().home(), 21001);
+        assertTrue(inputs.defenders().stream().anyMatch(SecurityAllocation.Defender::eligible));
+        var omitted = inputs.defenders().stream().map(d -> new SecurityAllocation.Defender(d.duty(), d.position(), false)).toList();
+        var forgedInputs = new SecurityAllocation.Inputs(inputs.home(), inputs.rules(), inputs.anchor(), inputs.areas(), omitted,
+                inputs.knowledge(), inputs.coverageEnabled(), inputs.travelTicksPerEdge());
+        var forged = SecurityAllocation.prepare(forgedInputs, 21001);
+        var before = state;
+        assertThrows(IllegalArgumentException.class, () -> new SecurityResponsesAllocated(r.duty().home(), forged, 21001).apply(before, r.duty().home(), 21001));
+        var selection = SecurityAllocation.prepare(inputs, 21001);
+        assertThrows(IllegalArgumentException.class, () -> new SecurityResponsesAllocated(new SubjectId("settlement:foreign"), selection, 21001));
+        var codecs = FrontierWorldRuntimeDefinition.payloadCodecs();
+        var event = new SecurityResponsesAllocated(r.duty().home(), selection, 21001);
+        var recovered = assertInstanceOf(SecurityResponsesAllocated.class, codecs.decode(event.type(), codecs.encode(event)));
+        assertEquals(event, recovered);
+        var allocated = recovered.apply(state, r.duty().home(), 21001);
+        assertTrue(allocated.security().responses().containsKey(r.duty().id()));
+        assertThrows(IllegalArgumentException.class, () -> recovered.apply(allocated, r.duty().home(), 21001));
+        assertFalse(allocated.security().retired(r.duty().id()).responses().containsKey(r.duty().id()));
+    }
+
+    @Test void registeredResponsePreparationSurvivesForeignPublicationButNotGuardMotionOrKnowledgeExpiry() {
+        var r = ready(); var state = offence(r);
+        state = apply(state, r.duty().home(), seen(r, contact(r)), 21001);
+        var action = SecurityReview.at(r.duty().home(), 21001);
+        var planner = FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner();
+        assertTrue(planner.admissionInPreparation(action));
+        var advice = planner.advice(state, action, new SimInstant(21001)).orElseThrow();
+        assertEquals(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, r.duty().home()), advice.executionOwner());
+        var prepared = advice.prepare();
+        var foreignActor = state.bootstrap().settlements().get(1).residents().getFirst().id();
+        var foreign = state.withActorBody(foreignActor, state.actorLocations().get(foreignActor).body().offset(1, 0, 0));
+        var foreignContact = new SecurityState.Contact(state.bootstrap().settlements().get(1).id(),
+                new CombatTarget(CombatTarget.Kind.HOSTILE_MOB, new UUID(19, 53), contact(r).target().dimension()),
+                foreign.actorLocations().get(foreignActor).supportingSurface().support(), 21002, foreign.security().observationRevision() + 1);
+        foreign = foreign.withChanges(FrontierWorldStateUpdate.begin().security(foreign.security().observed(foreignContact)));
+        var events = prepared.revalidate(foreign, new SimInstant(21002)).orElseThrow().prepare().get();
+        var allocation = events.stream().map(ProposedEvent::payload).filter(SecurityResponsesAllocated.class::isInstance)
+                .map(SecurityResponsesAllocated.class::cast).findFirst().orElseThrow();
+        assertEquals(21002L, allocation.responses().get(r.duty().id()).assignedAt());
+        var changed = foreign.withActorBody(r.duty().execution().actorId(), foreign.actorLocations().get(r.duty().execution().actorId()).body().offset(1, 0, 0));
+        assertTrue(prepared.revalidate(changed, new SimInstant(21002)).isEmpty());
+        var weapon = foreign.inventory().items().get(r.duty().weapon());
+        var unarmed = foreign.withInventory(foreign.inventory().moveObservedItem(weapon.id(), weapon.custody(), new InventoryCustody.Player(new UUID(21, 67))));
+        assertTrue(prepared.revalidate(unarmed, new SimInstant(21002)).isEmpty());
+        var negative = planner.advice(unarmed, action, new SimInstant(21002)).orElseThrow().prepare();
+        assertTrue(negative.revalidate(foreign, new SimInstant(21002)).isEmpty(), "restoring an unavailable defender invalidates the negative choice");
+        assertTrue(prepared.revalidate(foreign, new SimInstant(21002 + state.bootstrap().ruleset().security().contactLifetime())).isEmpty());
+        var codec = new FrontierWorldStateCodec();
+        var restored = codec.decode(codec.encode(foreign));
+        var recoveredPreparation = FrontierWorldRuntimeDefinition.configuration(restored.bootstrap()).scheduledPlanner()
+                .advice(restored, action, new SimInstant(21003)).orElseThrow().prepare();
+        var applied = new ModelEventDriver().apply(restored, recoveredPreparation.revalidate(restored, new SimInstant(21003)).orElseThrow().prepare().get(), 21003);
+        assertEquals(restored.actorLocations().get(foreignActor), applied.actorLocations().get(foreignActor));
+        assertEquals(21003L, applied.security().response(r.duty().id()).orElseThrow().assignedAt());
+        assertTrue(recoveredPreparation.revalidate(applied, new SimInstant(21004)).isEmpty());
+        assertEquals(applied, codec.decode(codec.encode(applied)));
     }
 
     @Test void confirmedVisibleHarmAllocatesSelfDefenceBeforeTheNextSensorPass() {

@@ -39,7 +39,8 @@ final class FrontierStateSchema {
     // Native source provenance, selected cut proof and optional mining storage are explicit.
     // Accepted crop intentions are keyed; the last bounded review retains its exact crop.
     // Automatic station admissions retain their complete selected operation and allocations.
-    static final int VERSION = 357;
+    // Security allocations retain their complete local decision inputs and publication clock.
+    static final int VERSION = 358;
     private static final int MAGIC = 0x4656334D;
     private FrontierStateSchema() { }
     static void write(DataOutputStream output) throws IOException {
