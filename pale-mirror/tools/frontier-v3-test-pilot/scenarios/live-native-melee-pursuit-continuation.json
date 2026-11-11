@@ -12,7 +12,7 @@
   "setup": [
     {
       "type": "command",
-      "command": "/gamemode creative"
+      "command": "/gamemode spectator"
     },
     {
       "type": "visit",
@@ -30,6 +30,10 @@
         "y": 1,
         "z": 0
       }
+    },
+    {
+      "type": "command",
+      "command": "/gamemode creative"
     },
     {
       "type": "assert_fixture",
