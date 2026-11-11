@@ -361,6 +361,10 @@ class GuardDutyTest {
         state = apply(state, List.of(new ProposedEvent(duty.home(), new PhysicalIntentPrepared(intent))), 6000);
         assertTrue(GuardAuthority.pending(state, duty));
         var pendingState=state;
+        var waitingAction=GuardContinuation.progress(duty.id(),6001);
+        var ownerWait=FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner().advice(state,waitingAction,new SimInstant(6001))
+                .orElseThrow().prepare().hold(state,new SimInstant(6001)).orElseThrow().proof();
+        assertTrue(ownerWait.stillHeld().test(state));assertTrue(ownerWait.wakeKeys().contains(duty.home()));
         for(var peer:GuardEquipment.in(state,duty.home()))if(!peer.id().equals(duty.id()))
             assertFalse(GuardAuthority.equipmentPending(state,peer),"another guard's physical transfer cannot block this guard");
         var displaced=state.withActorBody(actor,new SurfaceAnchor(duty.source().station().support().offset(1,0,1)).standingBody());
@@ -399,6 +403,7 @@ class GuardDutyTest {
         assertInstanceOf(CommandPlan.Rejected.class,FrontierWorldProcessCatalog.planCommand("physical-observation",state,command(state,physical,6003,new Revision(3))));
         assertEquals(state,new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(state)));
         assertFalse(GuardAuthority.pending(state, duty)); assertTrue(GuardEquipment.held(state, duty));
+        assertFalse(ownerWait.stillHeld().test(state),"the exact native receipt releases the equipment wait immediately");
         assertTrue(GuardAuthority.equipmentPending(pendingState,duty),"reading a newer confirmed image cannot overwrite an older immutable snapshot");
         assertFalse(GuardAuthority.equipmentPending(state,duty),"returning to the current image must retain its exact confirmed status");
         state = apply(state, GuardWorkProcess.progress(state, GuardContinuation.progress(duty.id(), 6003), 6003), 6003);

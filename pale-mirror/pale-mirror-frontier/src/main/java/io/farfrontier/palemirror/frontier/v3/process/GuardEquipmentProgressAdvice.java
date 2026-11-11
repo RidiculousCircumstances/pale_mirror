@@ -28,12 +28,19 @@ final class GuardEquipmentProgressAdvice {
             return new ScheduledAdvisory.Completion<FrontierWorldState>() {
                 private String rejection="NONE";
                 @Override public String rejectionReason(){return rejection;}
+                private boolean current(FrontierWorldState state) {
+                    return state.bootstrap()==bootstrap && duty.equals(state.strategicPlans().guards().get(duty.id()))
+                            && captured.equals(Control.capture(state,duty)) && kind(state,duty)==kind
+                            && clearance.filter(value->!value.current(state)).isEmpty();
+                }
+                @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState state,SimInstant now) {
+                    if(kind!=Kind.RETRY || now.compareTo(at)<0 || !current(state))return Optional.empty();
+                    var keys=Set.copyOf(List.of(duty.id(),duty.home(),duty.execution().actorId(),duty.source().containerId(),duty.weapon()));
+                    return Optional.of(ScheduledWait.passive(new ScheduledHold<>(action,keys,this::current)));
+                }
                 @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState state,SimInstant now) {
-                    if(now.compareTo(at)<0 || state.bootstrap()!=bootstrap || !duty.equals(state.strategicPlans().guards().get(duty.id()))
-                            || !captured.equals(Control.capture(state,duty)) || kind(state,duty)!=kind
-                            || clearance.filter(value->!value.current(state)).isPresent()) {
-                        rejection="GUARD_EQUIPMENT_INPUTS";return Optional.empty();
-                    }
+                    if(now.compareTo(at)<0 || !current(state)) {rejection="GUARD_EQUIPMENT_INPUTS";return Optional.empty();}
+                    if(kind==Kind.RETRY){rejection="GUARD_EQUIPMENT_WAIT";return Optional.empty();}
                     rejection="NONE";
                     return Optional.of(new ScheduledPreparation.Ready(()->events(state,action,duty,kind,clearance,now.ticks())));
                 }

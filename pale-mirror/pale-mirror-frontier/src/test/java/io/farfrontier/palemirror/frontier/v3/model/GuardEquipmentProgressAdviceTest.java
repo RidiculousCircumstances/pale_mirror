@@ -69,6 +69,19 @@ class GuardEquipmentProgressAdviceTest {
         var after=new ModelEventDriver().apply(state,events,21019);
         assertEquals(state.inventory(),after.inventory());assertEquals(f.duty(),after.strategicPlans().guards().get(f.duty().id()));
         assertTrue(GuardAuthority.equipmentPending(after,f.duty()));assertTrue(completion.revalidate(after,new SimInstant(21020)).isEmpty());
+        var waitingAction=GuardContinuation.progress(f.duty().id(),21020);
+        var waiting=advice(after,waitingAction,21020).prepare();var hold=waiting.hold(after,new SimInstant(21020)).orElseThrow().proof();
+        assertTrue(hold.stillHeld().test(after));assertTrue(hold.wakeKeys().contains(f.duty().source().containerId()));
+        assertTrue(waiting.revalidate(after,new SimInstant(21020)).isEmpty());assertEquals("GUARD_EQUIPMENT_WAIT",waiting.rejectionReason());
+        var base=configuration(after);
+        var engine=FrontierEngines.createCanonicalStateAccess(new FrontierEngineConfiguration<>(base.worldId(),after,new SimInstant(21019),
+                base.commandPlanner(),base.scheduledPlanner(),base.reducer(),base.stateCodec(),base.projectionMapper(),base.limits(),List.of(waitingAction),
+                base.transactionCommitter(),base.stateValidator(),base.executionMetrics(),base.kernelQuarantineReporter()));
+        for(long tick:new long[]{21020,21070}) {
+            var held=engine.advanceTo(new SimInstant(tick),new WorkBudget(3,1000));
+            assertEquals(EngineStatus.Kind.ACTIVE,held.status().kind(),held.status().toString());assertFalse(engine.hasPendingCalculation());
+            assertEquals(after,engine.canonicalState().state());assertTrue(engine.retainsScheduledAction(waitingAction),"receipt wait cannot become a periodic rescheduled action");
+        }
     }
     @Test void changedExitGeometryStockAndBodyAuthorityRetireAnAlreadyPreparedColdIssue() {
         var f=fixture(false);var completion=advice(f.state(),f.action(),21004).prepare();

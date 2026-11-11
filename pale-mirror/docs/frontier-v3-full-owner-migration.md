@@ -419,3 +419,9 @@ grants no item custody before the existing durable native receipt protocol.
 Equipment discovery and execution compose the same ActorPreparationInputs for
 nominal actor identity, body, execution, ambient lease and physical incarnation;
 family resource, policy, geometry and clock checks remain explicit.
+
+Equipment waits for a native receipt, service access or live-container release
+retain their canonical action with exact actor/duty/home/container/item wake
+addresses. Advancing the clock alone neither starts an exact worker nor writes
+a periodic retry. Receipt/custody/access changes recheck the same local owner
+proof; normal native durability and possibly-applied-effect fences remain.
