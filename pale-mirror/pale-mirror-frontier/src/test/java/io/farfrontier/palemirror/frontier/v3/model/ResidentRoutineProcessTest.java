@@ -198,13 +198,17 @@ class ResidentRoutineProcessTest {
     assertFalse(capability.checkpoint(state, row.execution().orElseThrow()).ready());
     assertThrows(IllegalArgumentException.class, () -> capability.release(pending, row.execution().orElseThrow()));
     var action = ResidentRoutineProcess.progress(row, due);
-    var wait = ResidentRoutineProcess.plan(state, action, due);
-    assertEquals(1, wait.size());
-    assertInstanceOf(ScheduleEffect.Rescheduled.class, wait.getFirst().payload());
+    var scheduler = FrontierWorldRuntimeDefinition.configuration(state.bootstrap().worldId(), state.bootstrap().seed()).scheduledPlanner();
+    var waiting = scheduler.advice(state, action, new SimInstant(due)).orElseThrow().prepare();
+    var wait = waiting.hold(state, new SimInstant(due + 1)).orElseThrow();
+    assertEquals(action, wait.proof().action());
+    assertTrue(wait.proof().stillHeld().test(state));
+    assertTrue(wait.proof().stillHeld().test(codec.decode(codec.encode(state))), "recovery retains the exact unresolved native receipt");
     assertEquals(healing, state.humanPopulation().clinical().healing().get(actor));
     assertEquals(row, state.routines().rows().get(actor));
     state = io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalTransitions.apply(state, actor,
         new io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalEvent.Recovered(actor, Optional.of(healing), due, healing.amount(), false), due + 1);
+    assertFalse(wait.proof().stillHeld().test(state), "the receipt invalidates the prepared refusal");
     var resumed = ResidentRoutineProcess.progress(row, due + 20);
     state = apply(state, ResidentRoutineProcess.plan(state, resumed, due + 20), due + 20);
     assertEquals(ResidentRoutine.Phase.CLOSED, state.routines().rows().get(actor).phase());

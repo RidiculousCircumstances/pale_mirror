@@ -49,8 +49,49 @@ class SeatedLeisureProcessTest {
   }
   static FrontierWorldState step(FrontierWorldState s,long tick) {
     var due=ResidentRoutineProcess.progress(s.routines().rows().get(ACTOR),tick);
-    return ResidentRoutineProcessTest.apply(s,ResidentRoutineProcess.plan(s,due,tick),tick);
+    var scheduler = FrontierWorldRuntimeDefinition.configuration(s.bootstrap().worldId(), s.bootstrap().seed()).scheduledPlanner();
+    var completed = scheduler.advice(s, due, new SimInstant(tick)).orElseThrow().prepare();
+    var ready = completed.revalidate(s, new SimInstant(tick)).orElseThrow();
+    assertInstanceOf(ScheduledPreparation.Ready.class, ready);
+    return ResidentRoutineProcessTest.apply(s,ready.prepare().get(),tick);
   }
+  @Test void preparedSeatChoicesRejectChangedFurnitureAndExpiredRestWithoutDependingOnForeignMotion() {
+    var s = arrived(departed(started()));
+    long tick = s.routines().rows().get(ACTOR).phaseAt() + 1;
+    var due = ResidentRoutineProcess.progress(s.routines().rows().get(ACTOR), tick);
+    var scheduler = FrontierWorldRuntimeDefinition.configuration(s.bootstrap().worldId(), s.bootstrap().seed()).scheduledPlanner();
+    assertTrue(scheduler.admissionInPreparation(due));
+    var entry = scheduler.advice(s, due, new SimInstant(tick)).orElseThrow().prepare();
+    var other = s.bootstrap().settlements().get(1).residents().getFirst().id();
+    var moved = s.withActorBody(other, s.actorLocations().get(other).body().offset(1, 0, 0));
+    var use = ResidentRoutines.use(s, s.routines().rows().get(ACTOR));
+    var scar = moved.recordPhysicalDelta(new PhysicalDelta(use.place().chair(), PhysicalDeltaKind.UNKNOWN_SCAR,
+        Optional.empty(), Optional.empty(), "test:changed-before-seat-entry"));
+    assertTrue(entry.revalidate(scar, new SimInstant(tick + 5)).isEmpty());
+    var events = entry.revalidate(moved, new SimInstant(tick + 5)).orElseThrow().prepare().get();
+    var seated = ResidentRoutineProcessTest.apply(moved, events, tick + 5);
+    assertEquals(SeatUse.Phase.SEATED, seated.humanPopulation().seats().uses().get(ACTOR).phase());
+    assertTrue(entry.revalidate(seated, new SimInstant(tick + 6)).isEmpty(), "an accepted entry cannot mount the same resident twice");
+    seated = step(seated, tick + 6);
+    var row = seated.routines().rows().get(ACTOR);
+    long end = row.phaseAt() + row.pauseTicks();
+    var waiting = scheduler.advice(seated, ResidentRoutineProcess.progress(row, tick + 7), new SimInstant(tick + 7)).orElseThrow().prepare();
+    assertTrue(waiting.revalidate(seated, new SimInstant(end)).isEmpty(), "unchanged world revision cannot extend an expired rest");
+    var restored = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(seated));
+    var exit = scheduler.advice(restored, ResidentRoutineProcess.progress(row, end), new SimInstant(end)).orElseThrow().prepare();
+    var exitEvents = exit.revalidate(restored, new SimInstant(end + 1)).orElseThrow().prepare().get();
+    var selected = exitEvents.stream().map(ProposedEvent::payload).filter(SeatEvent.Changed.class::isInstance)
+        .map(SeatEvent.Changed.class::cast).findFirst().orElseThrow().observed().supportingSurface();
+    var blocked = restored.recordPhysicalDelta(new PhysicalDelta(selected.support().offset(0, 1, 0), PhysicalDeltaKind.UNKNOWN_SCAR,
+        Optional.empty(), Optional.empty(), "test:changed-before-seat-exit"));
+    assertTrue(exit.revalidate(blocked, new SimInstant(end + 1)).isEmpty(), "a selected exit cannot survive changed local clearance");
+    var standing = ResidentRoutineProcessTest.apply(restored, exitEvents, end + 1);
+    var ended = step(standing, end + 20);
+    assertEquals(ResidentRoutine.Phase.CLOSED, ended.routines().rows().get(ACTOR).phase());
+    assertFalse(ended.humanPopulation().seats().uses().containsKey(ACTOR));
+    assertTrue(ended.actorExecutions().actors().get(ACTOR).current().isEmpty());
+  }
+
   @Test void hungryResidentReleasesUnusedLeisureReservationBeforeReservingAMealSeat() {
     var s=arrived(departed(started()));
     var oldSeat=s.humanPopulation().seats().uses().get(ACTOR);

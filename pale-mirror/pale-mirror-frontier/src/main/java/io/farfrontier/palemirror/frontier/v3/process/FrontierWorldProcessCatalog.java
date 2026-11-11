@@ -212,7 +212,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
         };
     }
     private static final Map<String, FrontierScheduledPlanner> SCHEDULED_PLANNERS = Map.ofEntries(
-            Map.entry(ResidentRoutineProcess.PROGRESS,ScheduledReviewAdmission.coalescedContinuation(atExecutionTime((s,a,t)->ResidentRoutineProcess.plan(s,a,t.ticks())))),
+            Map.entry(ResidentRoutineProcess.PROGRESS, ScheduledReviewAdmission.coalescedContinuation(ResidentRoutineProcess.planner())),
             Map.entry(EvasionProcess.REVIEW,coalescedReview(withPlanningRecovery(EvasionReviewAdvice.planner()))),
             Map.entry(io.farfrontier.palemirror.frontier.v3.model.security.SecurityReview.KIND, coalescedReview(atExecutionTime(
                     (state,action,instant) -> SecurityProcessModule.review(state,action,instant.ticks())))),
@@ -239,15 +239,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
                 }
                 @Override public boolean held(FrontierWorldState state, ScheduledAction action) { return ExtractionWorkProcess.held(state, action); }
             }))),
-            Map.entry(HivePresenceProcess.INITIALIZE, new FrontierScheduledPlanner() {
-                @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
-                    return HivePresenceProcess.planInitialization(state, action);
-                }
-                @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action,
-                                                         io.farfrontier.palemirror.frontier.v3.api.SimInstant currentInstant) {
-                    return HivePresenceProcess.planInitialization(state, action, currentInstant.ticks());
-                }
-            }),
+            Map.entry(HivePresenceProcess.INITIALIZE, HivePresenceProcess.planner()),
             Map.entry("frontier.hive.infection.task", HiveInfectionProcess.planner()),
             Map.entry("frontier.settlement.production.task.start", detached(withPlanningRecovery(atExecutionTime(
                     (state, action, instant) -> ProductionProcess.planStart(state, action, instant.ticks()))))),

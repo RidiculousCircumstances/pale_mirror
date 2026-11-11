@@ -51,6 +51,17 @@ final class ActorMovementInterruptionPlanner implements ActivityInterruptionPlan
         return assess(state, execution.actorId(), atTick, false);
     }
 
+    /** Read-only availability of the same owner checkpoint; never constructs
+     * a successor world merely to classify a completed conditional decision. */
+    static boolean ownerTransitionReady(FrontierWorldState state,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId execution, long atTick) {
+        state.actorExecutions().requireCurrent(execution);
+        var movement = state.actorMovements().get(execution.actorId());
+        if (movement != null && !movement.executionId().equals(execution))
+            throw new IllegalArgumentException("owner checkpoint cannot inspect another execution's movement");
+        return movement == null || checkpoint(state, movement, atTick).isPresent();
+    }
+
     private Assessment assess(FrontierWorldState state, SubjectId residentId, long atTick, boolean notifyOwner) {
         ActorMovement movement = state.actorMovements().get(residentId);
         if (movement == null) return new Ready(residentId, state, state, List.of());

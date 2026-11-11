@@ -28,7 +28,7 @@ revision does not discharge this task.
 
 ## Coverage at the active working tree
 
-There are 67 registered scheduled kinds. Nine now have complete conditional
+There are 67 registered scheduled kinds. Eleven now have complete conditional
 producer paths in this working tree; the remainder include partial advice and
 legacy exact paths. `Conditional deadline` means the
 producer now declares local immutable inputs and preserves its original domain
@@ -40,7 +40,7 @@ table, payload shape or collection membership.
 
 | Registered kind or source constant | Independent preparation status |
 | --- | --- |
-| `ResidentRoutineProcess.PROGRESS` | Open |
+| `ResidentRoutineProcess.PROGRESS` | Conditional decision/current-clock publication; native receipt wait |
 | `EvasionProcess.REVIEW` | Partial advice; exact fallback remains |
 | `io.farfrontier.palemirror.frontier.v3.model.security.SecurityReview.KIND` | Open |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW` | Open |
@@ -54,7 +54,7 @@ table, payload shape or collection membership.
 | `ForestryContinuation.PROGRESS` | Open |
 | `ExtractionContinuation.REVIEW` | Partial advice; exact fallback remains |
 | `ExtractionContinuation.PROGRESS` | Open |
-| `HivePresenceProcess.INITIALIZE` | Open |
+| `HivePresenceProcess.INITIALIZE` | Conditional cohort/current-clock publication |
 | `frontier.hive.infection.task` | Conditional deadline |
 | `frontier.settlement.production.task.start` | Open |
 | `frontier.settlement.production.task.complete` | Open |
@@ -121,6 +121,21 @@ custody/capacity, exact cargo item or all cargo accounts/lots/claims/bindings.
 An independently blocked, completed or endpoint-owned transfer retires its old
 transit wake without transferring cargo. Preparation of a field reads only its
 declared lifecycle/layout; preparing another field preserves useful work.
+
+Routine continuation uses one shared typed decision path for synchronous domain
+planning and owner preparation. Its current proof compares the exact local
+routine/execution/movement/body/seat and sufficient furniture, exit, interruption
+and time predicates. It constructs fresh wakes and the movement owner's current
+checkpoint at publication. It performs no route discovery on acceptance; local
+seat validation is bounded to five exits. Pending native inventory/seat effects
+retain a receipt wait instead of a WAL retry. Timed rests keep durable deadlines;
+a world revision staying unchanged cannot extend an expired rest.
+
+Hive presence initialization computes its cohort and vacant execution generations
+on the hive actor, then constructs current-time presence events. Existing authority
+and formerly ineligible/dormant cohort entries are part of the checked read image;
+foreign resident motion is not. These two ports do not remove remaining exact
+production, activity choice or global host predecessor gates.
 
 ## Admission and calculation waits
 

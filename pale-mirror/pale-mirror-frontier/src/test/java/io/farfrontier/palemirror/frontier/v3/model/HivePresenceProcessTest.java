@@ -83,6 +83,37 @@ class HivePresenceProcessTest {
         assertTrue(engine.checkpoint().schedules().stream().noneMatch(value -> value.kind().equals(action.kind())));
     }
 
+    @Test void ownedPresenceIgnoresForeignBodyMotionButRejectsTakenAuthorityAndPreviouslyDormantEligibility() {
+        var state = initial(); var action = HivePresenceProcess.initialize(state.bootstrap().hive().id());
+        var scheduler = FrontierWorldRuntimeDefinition.configuration(state.bootstrap().worldId(), state.bootstrap().seed()).scheduledPlanner();
+        assertTrue(scheduler.admissionInPreparation(action));
+        var completed = scheduler.advice(state, action, new SimInstant(100)).orElseThrow().prepare();
+        var foreign = state.bootstrap().settlements().getFirst().residents().getFirst().id();
+        var moved = state.withActorBody(foreign, state.actorLocations().get(foreign).body().offset(1, 0, 0));
+        var publication = completed.revalidate(moved, new SimInstant(200)).orElseThrow();
+        assertInstanceOf(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledPreparation.Ready.class, publication);
+        var events = publication.prepare().get();
+        assertTrue(events.stream().map(ProposedEvent::payload).filter(ActorPresenceStarted.class::isInstance)
+                .map(ActorPresenceStarted.class::cast).allMatch(presence -> presence.atTick() == 200));
+        var admitted = applyPresence(moved, events);
+        assertTrue(completed.revalidate(admitted, new SimInstant(201)).isEmpty(), "an old batch cannot replace any new authority");
+        var dormant = state.bootstrap().hive().bioforms().stream().filter(value ->
+                state.hiveColony().bioformLifecycles().get(value.id()).phase() == BioformLifecyclePhase.DORMANT).findFirst().orElseThrow();
+        var slot = state.hiveColony().bioformLifecycles().get(dormant.id()).homeSlot().orElseThrow();
+        var organ = state.bootstrap().hive().organs().stream().filter(value -> value.id().equals(slot.hibernaculumId())).findFirst().orElseThrow();
+        var released = moved.recordPhysicalDelta(new PhysicalDelta(HiveCocoonPlan.cocoonCell(organ, slot), PhysicalDeltaKind.KNOWN_SEMANTIC_LOSS,
+                Optional.of(new PhysicalDeltaSemanticTarget(PhysicalDeltaSemanticTargetKind.HIVE_COCOON, dormant.id())),
+                Optional.of(GrayboxSemanticPart.COCOON), "player:released-before-admission"));
+        assertTrue(completed.revalidate(released, new SimInstant(200)).isEmpty(), "negative eligibility reads are part of the owner batch");
+        var codec = new FrontierWorldStateCodec(); var restored = codec.decode(codec.encode(released));
+        var refreshed = scheduler.advice(restored, action, new SimInstant(200)).orElseThrow().prepare()
+                .revalidate(restored, new SimInstant(250)).orElseThrow().prepare().get();
+        assertTrue(refreshed.stream().map(ProposedEvent::payload).filter(ActorPresenceStarted.class::isInstance)
+                .map(ActorPresenceStarted.class::cast).anyMatch(presence -> presence.execution().actorId().equals(dormant.id())));
+        var settled = applyPresence(restored, refreshed);
+        assertTrue(HivePresenceProcess.planFree(settled, settled.bootstrap().hive().id(), 251).isEmpty());
+    }
+
     @Test void dormantAndUnconfirmedWakingPresenceRejectWhileObservedCocoonLossIsEligible() {
         var state = initial();
         var dormant = state.bootstrap().hive().bioforms().stream().filter(value ->
