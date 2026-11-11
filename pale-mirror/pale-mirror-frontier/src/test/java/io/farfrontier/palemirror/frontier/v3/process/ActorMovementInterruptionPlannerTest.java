@@ -153,6 +153,8 @@ class ActorMovementInterruptionPlannerTest {
         var waiting = assertInstanceOf(ActivityInterruptionPlanner.Waiting.class,
                 new ActorMovementInterruptionPlanner().assess(state, actor, 24_000L));
         assertEquals(ActivityInterruptionPlanner.Reason.SERVICE_CLEARANCE, waiting.reason());
+        assertTrue(ActorMovementInterruptionPlanner.ownerTransitionEvents(state,state.actorMovements().get(actor).executionId(),24_000L).isEmpty(),
+                "the event-only continuation cannot bypass mandatory service clearance");
         assertTrue(ResidentActivityProcess.held(state, ResidentActivityProcess.review(actor, 24_000L)));
     }
 

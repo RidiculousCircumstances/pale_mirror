@@ -9,7 +9,7 @@ import java.util.*;
 /** The movement owner already advances an equipment/clearance goal. Guard
  * bookkeeping neither replans that goal nor retains a body projection from preparation. */
 final class GuardEquipmentMovementAdvice {
-    private enum Kind { UNSUPPORTED, DELEGATED, WITHDRAWN }
+    private enum Kind { UNSUPPORTED, DELEGATED, WITHDRAWN, INTERRUPT }
     static Optional<ScheduledAdvisory<FrontierWorldState>> capture(FrontierWorldState snapshot,ScheduledAction action,SimInstant at) {
         var duty=snapshot.strategicPlans().guards().get(action.subject());if(duty==null)return Optional.empty();
         var movement=snapshot.actorMovements().get(duty.execution().actorId());if(movement==null)return Optional.empty();
@@ -30,6 +30,13 @@ final class GuardEquipmentMovementAdvice {
                         return Optional.of(new ScheduledPreparation.Ready(()->{
                             var cancel=new ProposedEvent(duty.id(),new ScheduleEffect.Cancelled(action.id()));
                             if(kind==Kind.DELEGATED)return List.of(cancel);
+                            if(kind==Kind.INTERRUPT) {
+                                var checkpoint=ActorMovementInterruptionPlanner.ownerTransitionEvents(state,duty.execution(),now.ticks());
+                                if(checkpoint.isEmpty())return List.of(new ProposedEvent(duty.id(),new ScheduleEffect.Rescheduled(action.id(),
+                                        GuardContinuation.progress(duty.id(),now.ticks()+state.bootstrap().ruleset().cadence().resourceHarvestRetryInterval()))));
+                                var events=new ArrayList<>(checkpoint.orElseThrow());events.add(cancel);events.add(GuardContinuation.wake(duty.id(),now.ticks()));
+                                return List.copyOf(events);
+                            }
                             // Retirement projects the exact retained movement against
                             // the CURRENT body/time. No old body or arrival is published.
                             return List.of(new ProposedEvent(duty.id(),new GuardDutyEvent.Changed(duty.id(),duty.revision(),GuardDutyEvent.Change.GOAL_WITHDRAWN,Optional.empty())),
@@ -46,8 +53,7 @@ final class GuardEquipmentMovementAdvice {
                 || state.combat().maneuverOpen(duty.id()) || state.combat().pending().containsKey(duty.id())
                 || state.combat().ranged().unsettled(duty.id()) || GuardAuthority.equipmentPending(state,duty))return Kind.UNSUPPORTED;
         if(movement.context() instanceof ActorMovementContext.GuardEquipment) {
-            // Staffing release needs the real interruption/checkpoint protocol.
-            if(!GuardEquipment.carried(state,duty) && GuardStaffingRelease.requested(state,duty))return Kind.UNSUPPORTED;
+            if(!GuardEquipment.carried(state,duty) && GuardStaffingRelease.requested(state,duty))return Kind.INTERRUPT;
             return GuardAuthority.goalAvailable(state,duty)?Kind.DELEGATED:Kind.WITHDRAWN;
         }
         return movement.context() instanceof ActorMovementContext.ResourceAccessExit?Kind.DELEGATED:Kind.UNSUPPORTED;

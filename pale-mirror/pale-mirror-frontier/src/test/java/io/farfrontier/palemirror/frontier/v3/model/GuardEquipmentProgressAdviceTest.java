@@ -150,6 +150,32 @@ class GuardEquipmentProgressAdviceTest {
         assertFalse(after.actorMovements().containsKey(actor));assertEquals(observed.actorLocations(),after.actorLocations());
         assertEquals(observed.inventory(),after.inventory());assertEquals(f.duty(),after.strategicPlans().guards().get(f.duty().id()));
     }
+    @Test void staffingWithdrawalInterruptsTheCurrentCheckpointAndRestoredPermissionRejectsIt() {
+        var f=fixture(false);var actor=f.duty().execution().actorId();var driver=new ModelEventDriver();
+        var knowledge=ResourceStorageNavigation.forDeparture(f.state(),f.duty().source().station(),f.duty().source()).forActor(f.state(),actor);
+        var origin=java.util.stream.IntStream.range(3,12).mapToObj(dx->KnownPedestrianGround.forFrontier(f.state())
+                .at(f.duty().source().station().x()+dx,f.duty().source().station().z())).filter(knowledge::clearStation).findFirst().orElseThrow();
+        var initial=f.state().withActorBody(actor,origin.standingBody());
+        var movement=new ActorMovement(f.duty().order(),21004,new ActorMovementContext.GuardEquipment(f.duty().id(),f.duty().revision()),f.duty().execution());
+        initial=driver.apply(initial,ActorMovementProcess.planStart(movement),21004);
+        var permissions=SettlementWorkPolicy.permissions(initial,f.duty().home()).withoutResident(actor);
+        var withdrawn=initial.withStrategicPlans(initial.strategicPlans().withWorkPermissions(f.duty().home(),permissions));
+        assertTrue(GuardStaffingRelease.requested(withdrawn,f.duty()));
+        var action=GuardContinuation.progress(f.duty().id(),21005);var completed=advice(withdrawn,action,21005).prepare();
+        assertTrue(completed.revalidate(initial,new SimInstant(21006)).isEmpty(),"restored staffing must retire a prepared withdrawal");
+        var observed=withdrawn.withActorBody(actor,origin.offset(0,0,1).standingBody());
+        var events=publish(completed,observed,21008);
+        var checkpoint=events.stream().map(ProposedEvent::payload).filter(ActorMovementInterrupted.class::isInstance)
+                .map(ActorMovementInterrupted.class::cast).findFirst().orElseThrow();
+        assertEquals(21008,checkpoint.atTick());assertEquals(observed.actorLocations().get(actor).body(),checkpoint.retainedBody());
+        var following=driver.apply(observed,events,21008);
+        assertFalse(following.actorMovements().containsKey(actor));assertEquals(observed.actorLocations(),following.actorLocations());
+        assertEquals(observed.inventory(),following.inventory(),"checkpointing never confiscates or transfers the weapon");
+        var finish=GuardContinuation.progress(f.duty().id(),21009);
+        following=driver.apply(following,publish(advice(following,finish,21009).prepare(),following,21011),21011);
+        assertFalse(following.strategicPlans().guards().containsKey(f.duty().id()));
+        assertEquals(Optional.empty(),following.actorExecutions().actors().get(actor).current());
+    }
     @Test void theKernelEquipsWithoutTheGlobalExactWorker() {
         var f=fixture(false);var base=configuration(f.state());var actual=base.scheduledPlanner();
         var checked=new ScheduledActionPlanner<FrontierWorldState>() {

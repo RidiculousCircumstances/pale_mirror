@@ -104,32 +104,81 @@ public final class CombatManeuverProcess {
         return new CommandPlan.Accepted(List.copyOf(events));
     }
     public static List<ProposedEvent> progress(FrontierWorldState state,ScheduledAction action,ActorExecutionId execution,long tick){
-        var m=state.combat().maneuvers().get(execution.activityOwnerId());if(m==null || !m.actor().execution().equals(execution))throw new IllegalArgumentException("foreign maneuver continuation");
-        var cap=CombatComposition.CAPABILITIES.require(execution);var rules=state.bootstrap().ruleset().melee().maneuvers();
-        if(!m.open())return later(action,Math.max(tick+1,m.closedAt()+rules.recovery(m.kind())));
+        var m=requireManeuver(state,execution);
+        return progressChoice(state,m,execution,tick).events(state,action,m,execution,tick);
+    }
+    /** The family supplies the complete owner and continuation proof. Mechanics
+     * retain a finite choice, never a world successor or a past body checkpoint. */
+    static ScheduledAdvisory<FrontierWorldState> advice(ScheduledExecutionOwner owner,ScheduledAdviceService service,ScheduledExecutionUrgency urgency,
+            FrontierWorldState snapshot,ScheduledAction action,ActorExecutionId execution,SimInstant at,
+            java.util.function.Predicate<FrontierWorldState> retainsContinuation) {
+        var maneuver=requireManeuver(snapshot,execution);var bootstrap=snapshot.bootstrap();
+        if(at.compareTo(action.dueAt())<0 || !retainsContinuation.test(snapshot))throw new IllegalArgumentException("foreign or future maneuver preparation");
+        return ScheduledAdvisory.owned(owner,service,urgency,()->{
+            var chosen=progressChoice(snapshot,maneuver,execution,at.ticks());
+            return new ScheduledAdvisory.Completion<FrontierWorldState>() {
+                private String rejection="NONE";
+                @Override public String rejectionReason(){return rejection;}
+                @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState state,SimInstant now) {
+                    if(now.compareTo(at)<0 || state.bootstrap()!=bootstrap || !retainsContinuation.test(state)
+                            || !maneuver.equals(state.combat().maneuvers().get(execution.activityOwnerId()))) {
+                        rejection="MANEUVER_CONTINUATION";return Optional.empty();
+                    }
+                    if(!chosen.equals(progressChoice(state,maneuver,execution,now.ticks()))) {
+                        rejection="MANEUVER_PROGRESS";return Optional.empty();
+                    }
+                    rejection="NONE";
+                    return Optional.of(new ScheduledPreparation.Ready(()->chosen.events(state,action,maneuver,execution,now.ticks())));
+                }
+            };
+        });
+    }
+    private static MeleeManeuver requireManeuver(FrontierWorldState state,ActorExecutionId execution) {
+        var m=state.combat().maneuvers().get(execution.activityOwnerId());
+        if(m==null || !m.actor().execution().equals(execution))throw new IllegalArgumentException("foreign maneuver continuation");
+        return m;
+    }
+    private enum ProgressKind { RECOVER, CLOSE, WAIT_CHECKPOINT, START, WAIT }
+    private record ProgressChoice(ProgressKind kind,Optional<ActorMovement> movement) {
+        List<ProposedEvent> events(FrontierWorldState state,ScheduledAction action,MeleeManeuver m,ActorExecutionId execution,long tick) {
+            var rules=state.bootstrap().ruleset().melee().maneuvers();
+            return switch(kind) {
+                case RECOVER -> later(action,Math.max(tick+1,m.closedAt()+rules.recovery(m.kind())));
+                case WAIT_CHECKPOINT -> later(action,tick+state.bootstrap().ruleset().melee().sensingInterval());
+                case CLOSE -> {
+                    var events=new ArrayList<ProposedEvent>();
+                    if(movement.isPresent())events.addAll(ActorMovementInterruptionPlanner.ownerTransitionEvents(state,execution,tick).orElseThrow());
+                    events.add(new ProposedEvent(m.owner(),new CombatEvent.ManeuverClosed(m.owner(),m.attemptOrdinal())));
+                    events.addAll(later(action,tick+rules.recovery(m.kind())));yield List.copyOf(events);
+                }
+                case START -> {
+                    var move=new ActorMovement(m.order(),tick,new ActorMovementContext.CombatManeuverLeg(m.owner(),m.attemptOrdinal()),execution);
+                    var events=new ArrayList<>(ActorMovementProcess.planStart(move));
+                    events.addAll(later(action,m.launchedAt()+rules.travelTicks(m.kind())));yield List.copyOf(events);
+                }
+                case WAIT -> later(action,m.launchedAt()==0?m.selectedAt()+80:m.launchedAt()+rules.travelTicks(m.kind()));
+            };
+        }
+    }
+    private static ProgressChoice progressChoice(FrontierWorldState state,MeleeManeuver m,ActorExecutionId execution,long tick) {
+        var rules=state.bootstrap().ruleset().melee().maneuvers();
+        var movement=Optional.ofNullable(state.actorMovements().get(execution.actorId()));
+        if(!m.open())return new ProgressChoice(ProgressKind.RECOVER,movement);
         boolean permitted=state.actorLocations().get(execution.actorId()).condition().status()==ActorLifeStatus.ALIVE
-            && state.actorExecutions().current(execution.activityKind()).get(execution.actorId())!=null
-            && state.actorExecutions().current(execution.activityKind()).get(execution.actorId()).equals(execution)
+            && state.actorExecutions().actors().get(execution.actorId()).current().equals(Optional.of(execution))
             && CombatComposition.CAPABILITIES.current(state,execution,tick)
                 .filter(order->m.matches(order) && MeleeManeuvers.useful(state,order,m.kind(),m.station())).isPresent()
             && ActorBodyAuthority.retainsPhysicalCustody(state,execution.actorId()) && ActorBodyAuthority.current(state,execution.actorId()).equals(m.actor().body());
-        var movement=state.actorMovements().get(execution.actorId());
         boolean expired=tick>=(m.launchedAt()==0?m.selectedAt()+80:m.launchedAt()+rules.travelTicks(m.kind()));
         if(!permitted || expired || m.kind()!=MeleeManeuver.Kind.BLOCK && m.launchedAt()>0 && m.order().arrivedAt(state.actorLocations().get(execution.actorId()).supportingSurface())){
-            var result=new ArrayList<ProposedEvent>();
-            if(movement!=null){
-                if(!(movement.context() instanceof ActorMovementContext.CombatManeuverLeg leg) || leg.attemptOrdinal()!=m.attemptOrdinal())throw new IllegalArgumentException("maneuver lost exclusive route");
-                var assessment=new ActorMovementInterruptionPlanner().assessForOwnerTransition(state,execution,tick);
-                if(assessment instanceof ActivityInterruptionPlanner.Waiting)return later(action,tick+state.bootstrap().ruleset().melee().sensingInterval());
-                result.addAll(((ActivityInterruptionPlanner.Ready)assessment).validate(state,execution.actorId()).events());
+            if(movement.isPresent()){
+                if(!(movement.orElseThrow().context() instanceof ActorMovementContext.CombatManeuverLeg leg) || leg.attemptOrdinal()!=m.attemptOrdinal())
+                    throw new IllegalArgumentException("maneuver lost exclusive route");
+                if(!ActorMovementInterruptionPlanner.ownerTransitionReady(state,execution,tick))return new ProgressChoice(ProgressKind.WAIT_CHECKPOINT,movement);
             }
-            result.add(new ProposedEvent(m.owner(),new CombatEvent.ManeuverClosed(m.owner(),m.attemptOrdinal())));result.addAll(later(action,tick+rules.recovery(m.kind())));return List.copyOf(result);
+            return new ProgressChoice(ProgressKind.CLOSE,movement);
         }
-        if(m.kind()!=MeleeManeuver.Kind.BLOCK && m.launchedAt()>0 && movement==null){
-            var move=new ActorMovement(m.order(),tick,new ActorMovementContext.CombatManeuverLeg(m.owner(),m.attemptOrdinal()),execution);
-            var events=new ArrayList<>(ActorMovementProcess.planStart(move));events.addAll(later(action,m.launchedAt()+rules.travelTicks(m.kind())));return List.copyOf(events);
-        }
-        return later(action,m.launchedAt()==0?m.selectedAt()+80:m.launchedAt()+rules.travelTicks(m.kind()));
+        return new ProgressChoice(m.kind()!=MeleeManeuver.Kind.BLOCK && m.launchedAt()>0 && movement.isEmpty()?ProgressKind.START:ProgressKind.WAIT,movement);
     }
     private static List<ProposedEvent> later(ScheduledAction action,long tick){return List.of(new ProposedEvent(action.subject(),new ScheduleEffect.Rescheduled(action.id(),
         new ScheduledAction(action.id(),new SimInstant(tick),action.priority(),action.subject(),action.kind(),action.weight()))));}

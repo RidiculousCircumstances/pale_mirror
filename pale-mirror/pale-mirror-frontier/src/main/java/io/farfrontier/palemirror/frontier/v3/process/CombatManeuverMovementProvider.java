@@ -15,6 +15,18 @@ public final class CombatManeuverMovementProvider implements ActorMovementProvid
                 || !value.actor().execution().equals(move.executionId()) || !value.order().equals(move.order()))throw new IllegalArgumentException("stale maneuver goal/execution");
         return value;
     }
+    @Override public Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory<FrontierWorldState>> advice(
+            FrontierWorldState state,ActorMovement movement,io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction action,
+            io.farfrontier.palemirror.frontier.v3.api.SimInstant at) {
+        if(!ActorExecutionCoordinator.coldAvailable(state,movement.executionId().actorId()))return Optional.empty();
+        var maneuver=work(state,movement);var capability=CombatComposition.CAPABILITIES.require(movement.executionId());
+        capability.requireReference(state,movement.executionId());var owner=capability.executionOwner(state,movement.executionId());
+        return Optional.of(ActorMovementAdvice.owned(owner,io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdviceService.RESPONSIVE,
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.COMBAT,state,movement,action,at,()->current->{
+                    capability.requireReference(current,movement.executionId());
+                    return maneuver.equals(work(current,movement)) && owner.equals(capability.executionOwner(current,movement.executionId()));
+                }));
+    }
     public void validate(FrontierWorldState state,ActorMovement move){work(state,move);}
     public FrontierWorldState start(FrontierWorldState state,ActorMovement move,FrontierWorldStateUpdate update){validate(state,move);return state.withChanges(update);}
     public KnownPedestrianRouteKnowledge placementKnowledge(FrontierWorldState state,ActorMovement move){var m=work(state,move);var port=CombatComposition.CAPABILITIES.require(move.executionId());

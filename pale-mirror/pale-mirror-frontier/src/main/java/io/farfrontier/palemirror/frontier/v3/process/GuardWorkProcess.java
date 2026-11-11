@@ -85,10 +85,9 @@ public final class GuardWorkProcess {
                     && io.farfrontier.palemirror.frontier.v3.model.security.GuardResponse.redirect(state,duty,tick)
                     || activeMove.context() instanceof ActorMovementContext.GuardEquipment
                     && !GuardEquipment.carried(state,duty) && GuardStaffingRelease.requested(state,duty)) {
-                var assessment=new ActorMovementInterruptionPlanner().assessForOwnerTransition(state,duty.execution(),tick);
-                if(assessment instanceof ActivityInterruptionPlanner.Waiting)return retry(state,action,tick);
-                var ready=((ActivityInterruptionPlanner.Ready)assessment).validate(state,duty.execution().actorId());
-                var events=new ArrayList<>(ready.events());
+                var checkpoint=ActorMovementInterruptionPlanner.ownerTransitionEvents(state,duty.execution(),tick);
+                if(checkpoint.isEmpty())return retry(state,action,tick);
+                var events=new ArrayList<>(checkpoint.orElseThrow());
                 events.add(cancel(action));events.add(GuardContinuation.wake(duty.id(),tick));
                 return List.copyOf(events);
             }
