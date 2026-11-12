@@ -132,7 +132,9 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
     public record ServiceExit(ServiceAccessBoundary boundary, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order) {
         public ServiceExit {
             Objects.requireNonNull(boundary); Objects.requireNonNull(order);
-            if (order.legalStations().stream().anyMatch(surface -> boundary.occupied(surface.standingBody())))
+            if (order.capability() != TraversalCapability.PEDESTRIAN
+                    || order.arrivalPolicy() != io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.ANY_DECLARED_STATION
+                    || order.legalStations().stream().anyMatch(surface -> boundary.occupied(surface.standingBody())))
                 throw new IllegalArgumentException("service exit retains an occupied destination");
         }
     }
@@ -150,7 +152,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
                 throw new IllegalArgumentException("guard retirement lost its exact retained release operations");
             exit.ifPresent(value -> {
                 if (!value.order().actorId().equals(activity.execution().actorId()) || !value.order().ownerId().equals(activity.execution().activityOwnerId())
-                        || value.order().goalRevision() != activity.operation().sequence() || phase == RetirementPhase.RELEASING_LOAN)
+                        || value.order().goalRevision() < activity.operation().sequence() || phase == RetirementPhase.RELEASING_LOAN)
                     throw new IllegalArgumentException("guard exit lost its exact retained activity release");
             });
         }
@@ -330,8 +332,12 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
     public GuardRecruitmentState serviceExitPlanned(SubjectId dutyId, Retirement expected, ServiceExit exit) {
         var appointment = appointments.get(dutyId);
         if (appointment == null || !appointment.retirement().equals(Optional.of(expected))
-                || expected.phase() != RetirementPhase.CLEARING_SERVICE || expected.exit().isPresent())
+                || expected.phase() != RetirementPhase.CLEARING_SERVICE
+                || expected.exit().filter(previous -> previous.order().goalRevision() == Long.MAX_VALUE
+                    || !previous.boundary().equals(exit.boundary())).isPresent())
             throw new IllegalArgumentException("service exit lost its retained return and release");
+        long goalRevision = expected.exit().map(previous -> previous.order().goalRevision() + 1).orElse(expected.activity().operation().sequence());
+        if (exit.order().goalRevision() != goalRevision) throw new IllegalArgumentException("service exit lost its next exact goal revision");
         var next = new java.util.LinkedHashMap<>(appointments);
         next.put(dutyId, new Appointment(appointment.duty(), appointment.equipmentOwner(), appointment.reservation(), appointment.equipmentTransfer(),
                 appointment.lastEquipment(), Optional.of(new Retirement(expected.loan(), expected.activity(), expected.phase(), Optional.of(exit))), appointment.storedDeath()));

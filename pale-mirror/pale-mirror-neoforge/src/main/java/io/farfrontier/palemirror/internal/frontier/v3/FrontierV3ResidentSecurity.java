@@ -120,8 +120,19 @@ final class FrontierV3ResidentSecurity {
             input += ",\"homeGuardCount\":" + roster.size() + ",\"homeArmedGuardCount\":" + armed;
             if (armed == 1 && observed != null) input += ",\"homeGuardPosition\":" + FrontierV3DiagnosticJson.position(BodyPosition.above(new SurfaceAnchor(position(observed))))
                     + ",\"homeGuardUuid\":\"" + observed.getUUID() + "\"";
-            if (roster.size() == 1) input += ",\"homeGuardActor\":\"" + FrontierV3DiagnosticJson.quote(roster.getFirst().duty().execution().actorId().value()) + "\""
-                    + ",\"homeGuardGeneration\":" + roster.getFirst().duty().execution().generation();
+            if (roster.size() == 1) {
+                var member = roster.getFirst(); var release = member.retirement(); var exit = release.flatMap(value -> value.exit());
+                input += ",\"homeGuardActor\":\"" + FrontierV3DiagnosticJson.quote(member.duty().execution().actorId().value()) + "\""
+                        + ",\"homeGuardGeneration\":" + member.duty().execution().generation()
+                        + ",\"homeGuardReleasePhase\":\"" + release.map(value -> value.phase().name()).orElse("NONE")
+                        + "\",\"homeGuardExitGoalRetained\":" + exit.isPresent()
+                        + ",\"homeGuardExitReplanned\":" + exit.filter(value -> value.order().goalRevision() > release.orElseThrow().activity().operation().sequence()).isPresent()
+                        + ",\"homeGuardExitRequiresClimb\":" + exit.filter(value -> value.order().legalStations().stream()
+                            .allMatch(surface -> surface.y() > member.duty().source().station().y())).isPresent()
+                        + ",\"homeGuardExitGoalRevision\":" + exit.map(value -> value.order().goalRevision()).orElse(-1L)
+                        + ",\"homeGuardExitFeetTargets\":[" + exit.stream().flatMap(value -> value.order().legalStations().stream())
+                            .map(surface -> FrontierV3DiagnosticJson.position(surface.standingBody())).collect(java.util.stream.Collectors.joining(",")) + "]";
+            }
         }
         input += deathDiagnostic(level, actor);
         if (appointment == null) return input + ",\"guardPhase\":null";

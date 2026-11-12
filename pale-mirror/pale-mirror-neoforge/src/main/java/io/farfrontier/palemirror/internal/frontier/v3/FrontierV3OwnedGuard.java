@@ -41,11 +41,13 @@ final class FrontierV3OwnedGuard {
     private Throwable failure;
     private CombatTarget ended;
     private GuardRecruitmentState.Retirement exitExpected;
-    private ServiceClearanceTargets.EgressSearch exitSearch;
-    private CompletableFuture<Set<SurfaceAnchor>> exitPortion;
+    private record ExitCandidates(KnownPedestrianRouteKnowledge knowledge, Set<SurfaceAnchor> stations) { }
+    private CompletableFuture<ExitCandidates> exitPortion;
     private FrontierWorldState exitGeometry;
     private boolean exitUnavailable;
     private String navigationGate = "NONE";
+    private FrontierV3GoalNavigation.Status navigationStatus = FrontierV3GoalNavigation.Status.IN_PROGRESS;
+    private String exitWaitGate = "NONE";
     FrontierV3OwnedGuard(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Handle home, FrontierV3SecurityOwners.CombatHandle combat,
             FrontierV3SecurityOwners.Bindings bindings, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.home = home; this.combat = combat; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
@@ -117,12 +119,12 @@ final class FrontierV3OwnedGuard {
         if (item == null || resource.failed() || body == null || authority == null) { gate = "WAITING_PEER_FACTS"; return; }
         installExecutors(level, resource);
         boolean clearing = appointment.retirement().filter(value -> value.phase() == GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE).isPresent();
-        if (!clearing || appointment.retirement().orElseThrow().exit().isPresent()) releaseExitPreparation();
+        if (!clearing) releaseExitPreparation();
         if (appointment.retirement().isPresent() && !clearing || appointment.storedRecall().isPresent() || appointment.storedDeath().isPresent()) {
             gate = "OWNER_RELEASE_IN_PROGRESS"; return;
         }
         if (clearing && appointment.retirement().orElseThrow().exit().isEmpty()) {
-            if (prepareKnowledge(runtime, body, duty, true)) clearService(level, runtime, null, null, body, appointment, resource);
+            clearService(level, runtime, null, null, body, appointment, resource);
             return;
         }
         if (clearing) {
@@ -136,6 +138,7 @@ final class FrontierV3OwnedGuard {
                         Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
                 wake(command); gate = "PUBLISHING_COLD_SERVICE_EXIT"; return;
             }
+            if (vacancy.isPresent()) { prepareServiceExit(runtime, body, appointment, resource); return; }
         }
         var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), duty.execution().actorId()));
         if (!(entity instanceof Mob fighter) || !fighter.isAlive()) { gate = "WAITING_BODY"; return; }
@@ -277,7 +280,7 @@ final class FrontierV3OwnedGuard {
     }
     private boolean navigate(ServerLevel level, Mob fighter, FrontierV3ActorActuation actuation, MovementOrder order) {
         var result = FrontierV3GoalNavigation.pursue(level, fighter, FrontierV3GoalNavigation.Goal.routed(order, List.of(), bootstrap.bounds()), actuation);
-        navigationGate = result.status() + ":" + result.reason();
+        navigationStatus = result.status(); navigationGate = result.status() + ":" + result.reason();
         if (result.status() == FrontierV3GoalNavigation.Status.BLOCKED) {
             order.legalStations().forEach(station -> { if (failedStations.size() < 8) failedStations.add(station); }); gate = "ROUTE_BLOCKED:" + result.reason();
         }
@@ -288,7 +291,12 @@ final class FrontierV3OwnedGuard {
         var expected = appointment.retirement().orElseThrow(); var duty = appointment.duty();
         if (expected.exit().isPresent()) {
             var exit = expected.exit().orElseThrow();
-            if (!navigate(level, fighter, actuation, exit.order())) { gate = "CLEARING_SERVICE:" + navigationGate; return; }
+            if (!navigate(level, fighter, actuation, exit.order())) {
+                if (navigationStatus == FrontierV3GoalNavigation.Status.BLOCKED || exitExpected != null) prepareServiceExit(runtime, body, appointment, resource);
+                else gate = "CLEARING_SERVICE:" + navigationGate;
+                return;
+            }
+            releaseExitPreparation();
             var observed = FrontierV3SurfaceObservation.observedBody(fighter).supportingSurface();
             if (!body.location().supportingSurface().equals(observed)) { gate = "WAITING_SERVICE_EXIT_BODY_OBSERVATION"; return; }
             var event = new GuardRecruitmentEvent.ServiceExitCleared(duty.id(), expected, actuation.id().execution(), observed);
@@ -296,44 +304,64 @@ final class FrontierV3OwnedGuard {
                     reply -> new PersistentSettlementSecurity.ServiceExitObserved(event, actuation.id(), body, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             wake(command); gate = "PUBLISHING_SERVICE_EXIT"; return;
         }
+        prepareServiceExit(runtime, body, appointment, resource);
+    }
+    private void prepareServiceExit(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, ActorActuationFacts body,
+            GuardRecruitmentState.Appointment appointment, FrontierV3SecurityOwners.EquipmentHandle resource) {
+        var expected = appointment.retirement().orElseThrow(); var duty = appointment.duty();
         var geometry = runtime.decodedState().orElseThrow();
         if (exitGeometry != null && !KnownPedestrianRouteKnowledge.sameGeometryInputs(exitGeometry, geometry)) {
-            releaseExitPreparation(); knowledge = null; gate = "REFRESHING_SERVICE_EXIT_GEOMETRY"; return;
+            releaseExitPreparation(); gate = "REFRESHING_SERVICE_EXIT_GEOMETRY"; return;
         }
         if (exitExpected != null && !expected.equals(exitExpected)) releaseExitPreparation();
         if (exitPortion != null && !exitPortion.isDone()) { gate = "PREPARING_SERVICE_EXIT"; return; }
-        if (exitUnavailable && expected.equals(exitExpected)) { gate = "NO_KNOWN_SERVICE_EXIT"; return; }
-        if (!expected.equals(exitExpected)) {
-            exitExpected = expected; exitGeometry = geometry;
-            exitSearch = new ServiceClearanceTargets.EgressSearch(StorageInteractionStations.boundary(resource.seed.surface().position()), knowledge);
-        }
+        if (exitUnavailable && expected.equals(exitExpected)) { gate = exitWaitGate; return; }
+        if (!expected.equals(exitExpected)) { exitExpected = expected; exitGeometry = geometry; }
         if (exitPortion != null) {
-            var result = exitPortion.join(); exitPortion = null;
+            var result = exitPortion.join(); exitPortion = null; knowledge = result.knowledge();
             var origin = body.location().supportingSurface();
-            var stations = result.stream().sorted(Comparator.comparingLong((SurfaceAnchor value) -> value.manhattanDistance(origin))
+            var stations = result.stations().stream().sorted(Comparator.comparingLong((SurfaceAnchor value) -> value.manhattanDistance(origin))
                     .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z))
                     .limit(MovementOrder.MAX_LEGAL_STATIONS).toList();
-            if (stations.isEmpty()) { gate = "NO_KNOWN_SERVICE_EXIT"; exitUnavailable = true; return; }
-            var order = new MovementOrder(duty.id(), duty.execution().actorId(), 1, expected.activity().operation().sequence(), stations,
+            if (stations.isEmpty()) { exitWaitGate = "NO_KNOWN_SERVICE_EXIT"; exitUnavailable = true; gate = exitWaitGate; return; }
+            var previous = expected.exit().orElse(null);
+            if (previous != null && Set.copyOf(previous.order().legalStations()).equals(Set.copyOf(stations))) {
+                exitWaitGate = "SERVICE_EXIT_GOAL_UNCHANGED"; exitUnavailable = true; gate = exitWaitGate; return;
+            }
+            if (previous != null && previous.order().goalRevision() == Long.MAX_VALUE) {
+                exitWaitGate = "SERVICE_EXIT_REVISION_EXHAUSTED"; exitUnavailable = true; gate = exitWaitGate; return;
+            }
+            long revision = previous == null ? expected.activity().operation().sequence() : previous.order().goalRevision() + 1;
+            var order = new MovementOrder(duty.id(), duty.execution().actorId(), 1, revision, stations,
                     TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.ANY_DECLARED_STATION);
             var event = new GuardRecruitmentEvent.ServiceExitPlanned(duty.id(), expected,
                     new GuardRecruitmentState.ServiceExit(StorageInteractionStations.boundary(resource.seed.surface().position()), order));
             command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
                     reply -> new PersistentSettlementSecurity.PlanServiceExit(event, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            wake(command); gate = "PUBLISHING_SERVICE_EXIT_GOAL"; return;
+            releaseExitPreparation(); wake(command); gate = "PUBLISHING_SERVICE_EXIT_GOAL"; return;
         }
-        var search = exitSearch;
-        runtime.<Set<SurfaceAnchor>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, duty.home()),
-                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY,
-                () -> search.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(256)))
-                .ifPresent(future -> { exitPortion = future; wake(future); });
+        var captured = exitGeometry; var profile = body.location().navigationProfile();
+        var boundary = StorageInteractionStations.boundary(resource.seed.surface().position());
+        runtime.<ExitCandidates>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, duty.home()),
+                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY, new java.util.function.Supplier<Optional<ExitCandidates>>() {
+                    private KnownPedestrianRouteKnowledge currentKnowledge;
+                    private ServiceClearanceTargets.EgressSearch search;
+                    public Optional<ExitCandidates> get() {
+                        if (search == null) {
+                            currentKnowledge = KnownPedestrianRouteKnowledge.forPublicJourney(captured, duty.home(), List.of()).forProfile(profile);
+                            search = new ServiceClearanceTargets.EgressSearch(boundary, currentKnowledge); return Optional.empty();
+                        }
+                        return search.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(256))
+                                .map(stations -> new ExitCandidates(currentKnowledge, stations));
+                    }
+                }).ifPresent(future -> { exitPortion = future; wake(future); });
         gate = exitPortion == null ? "WAITING_SERVICE_EXIT_WORKER" : "PREPARING_SERVICE_EXIT";
     }
     /** Detached slices own their old cursor until completion. Cancellation stops
      * rescheduling; it never interrupts native effects or mutates that old cursor. */
     private void releaseExitPreparation() {
         if (exitPortion != null && !exitPortion.isDone()) exitPortion.cancel(false);
-        exitPortion = null; exitSearch = null; exitExpected = null; exitGeometry = null; exitUnavailable = false;
+        exitPortion = null; exitExpected = null; exitGeometry = null; exitUnavailable = false; exitWaitGate = "NONE";
     }
     private void follow(ServerLevel level, Mob fighter, FrontierV3ActorActuation actuation) {
         var order = goal(); if (order != null) navigate(level, fighter, actuation, order);

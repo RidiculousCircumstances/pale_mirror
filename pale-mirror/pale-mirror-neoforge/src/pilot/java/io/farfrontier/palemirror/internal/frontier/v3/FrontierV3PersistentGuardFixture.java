@@ -44,6 +44,9 @@ public final class FrontierV3PersistentGuardFixture {
         String recallTrace;
         RecallKind recallKind;
         boolean unissuedRecallCompleted;
+        List<BlockPos> raisedExitInput;
+        int raisedExitCursor;
+        boolean raisedExitReady;
         boolean prepared, settled, probeDone, equipmentDeathStaged, equipmentDeathQueued;
         CompletableFuture<PersistentSettlementSecurity.Receipt> equipmentDeathReply;
         GuardEquipmentVisit equipmentDeathVisit;
@@ -199,6 +202,7 @@ public final class FrontierV3PersistentGuardFixture {
                 if (input.armedAt < 0) { input.armedAt = level.getGameTime(); return; }
                 if (level.getGameTime() - input.armedAt < 80) return;
                 input.recallKind = RecallKind.ISSUED;
+                if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.raised_service_exit_input") && !raiseServiceExit(server, input, appointment)) return;
             }
             input.recallAppointment = appointment;
         }
@@ -254,6 +258,41 @@ public final class FrontierV3PersistentGuardFixture {
             PaleMirrorMod.LOGGER.info("PMV3_ECONOMIC_RECALL_TERMINAL actor={} execution={} reservation={} authorityGeneration={} exactReturnedStockObserved=true oldRoleAbsent=true oldLoanAbsent=true oldGrantAbsent=true noPendingHandoff=true",
                     execution.actorId(), execution, original.reservation(), authority.generation());
         }
+    }
+    /** Explicit native terrain input after the guard built its earlier approach
+     * knowledge. The existing setBlock bridge observes every actual mutation. */
+    private static boolean raiseServiceExit(MinecraftServer server, Input input, GuardRecruitmentState.Appointment appointment) {
+        if (input.raisedExitReady) return true;
+        var level = FrontierV3PhysicalWorld.require(server);
+        if (input.raisedExitInput == null) {
+            var boundary = StorageInteractionStations.boundary(input.equipment.surface().position());
+            int ground = input.equipment.container().storage().orElseThrow().endpoint().station().y();
+            var targets = new java.util.TreeSet<BlockPos>(java.util.Comparator.comparingInt((BlockPos value) -> value.getX())
+                    .thenComparingInt(value -> value.getY()).thenComparingInt(value -> value.getZ()));
+            for (var inside : boundary.occupiedSurfaces()) {
+                if (inside.y() != ground) continue;
+                for (var direction : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+                    var outside = new SurfaceAnchor(inside.support().offset(direction.getStepX(), 0, direction.getStepZ()));
+                    if (boundary.cleared(outside.standingBody())) targets.add(new BlockPos(outside.x(), outside.y() + 1, outside.z()));
+                }
+            }
+            if (targets.isEmpty() || targets.size() > 128) throw new IllegalStateException("raised exit input has no bounded egress ring");
+            input.raisedExitInput = List.copyOf(targets);
+        }
+        for (int count = 0; count < 4 && input.raisedExitCursor < input.raisedExitInput.size(); count++) {
+            var position = input.raisedExitInput.get(input.raisedExitCursor);
+            if (level.getChunkSource().getChunkNow(position.getX() >> 4, position.getZ() >> 4) == null) return false;
+            if (!level.getBlockState(position).is(Blocks.COBBLESTONE)) {
+                level.setBlock(position, Blocks.COBBLESTONE.defaultBlockState(), 3);
+                if (!level.getBlockState(position).is(Blocks.COBBLESTONE)) return false;
+            }
+            input.raisedExitCursor++;
+        }
+        if (input.raisedExitCursor < input.raisedExitInput.size()) return false;
+        input.raisedExitReady = true;
+        PaleMirrorMod.LOGGER.info("PMV3_RAISED_SERVICE_EXIT_INPUT actor={} execution={} blocks={} nativeTerrainOnly=true noGoalOrArrivalInjection=true",
+                appointment.duty().execution().actorId(), appointment.duty().execution(), input.raisedExitInput.size());
+        return true;
     }
     /** Prepare a real retained transfer while its ordinary approach is physically blocked.
      * Only a subsequent real player attack supplies death; production must resolve the transfer and loan.
