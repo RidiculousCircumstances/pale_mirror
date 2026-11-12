@@ -47,25 +47,31 @@ final class FrontierV3EntityResourceDropOperation {
         var result = FrontierV3MinecraftOperation.applyBatch(level, List.of(new FrontierV3MinecraftOperation.Request(declaration,
                 ports,
                 () -> ItemStack.matches(before, FrontierV3ActorResourceSlots.get(body, slot)) && level.getEntity(drop.getUUID()) == null,
-                FrontierV3NativeEffect.refusing(() -> {
-                    // A native join refusal must not eat the source. Admission callbacks
-                    // run synchronously; revalidate before clearing after a successful birth.
-                    if (!level.addFreshEntity(drop)) return false;
-                    if (!ItemStack.matches(before, FrontierV3ActorResourceSlots.get(body, slot))
-                            || level.getEntity(drop.getUUID()) != drop || drop.isRemoved() || !ItemStack.matches(after, drop.getItem()))
-                        throw new IllegalStateException("resource endpoints changed during native drop admission");
-                    FrontierV3ActorResourceSlots.set(body, slot, ItemStack.EMPTY);
-                    return true;
-                }, () -> !drop.isAddedToLevel() && level.getEntity(drop.getUUID()) == null
-                        && ItemStack.matches(before, FrontierV3ActorResourceSlots.get(body, slot))),
-                () -> FrontierV3ActorResourceSlots.get(body, slot).isEmpty() && level.getEntity(drop.getUUID()) == drop
-                        && !drop.isRemoved() && ItemStack.matches(after, drop.getItem())))).getFirst();
+                effect(level, body, slot, before, drop),
+                () -> completed(level, body, slot, drop, after)))).getFirst();
         if (!result.complete()) throw new IllegalStateException("resource drop did not complete: " + result.status() + " ticket=" + transaction.id());
         var applied = transaction.bind(operations.require(result.ticket()));
         journal.updateEntityDrop(transaction, applied); journal.persist(level);
         // The outbox already retains the exact native outcome and immutable consequence.
         // Queued canonical durability is a continuation, never a failed physical effect.
         return reconcile(level, runtime, applied);
+    }
+    /** One shared native slot-to-entity actuator for both legacy and independent resource owners. */
+    static FrontierV3NativeEffect effect(ServerLevel level, Mob body, ActorItemSlot slot, ItemStack witness, ItemEntity drop) {
+        var before = witness.copy(); var after = drop.getItem().copy();
+        if (before.isEmpty() || !ItemStack.isSameItem(before, after) || before.getCount() != after.getCount())
+            throw new IllegalArgumentException("resource drop changed the admitted item kind or count");
+        return FrontierV3NativeEffect.refusing(() -> {
+            if (!level.addFreshEntity(drop)) return false;
+            if (!ItemStack.matches(before, FrontierV3ActorResourceSlots.get(body, slot))
+                    || level.getEntity(drop.getUUID()) != drop || drop.isRemoved() || !ItemStack.matches(after, drop.getItem()))
+                throw new IllegalStateException("resource endpoints changed during native drop admission");
+            FrontierV3ActorResourceSlots.set(body, slot, ItemStack.EMPTY); return true;
+        }, () -> !drop.isAddedToLevel() && level.getEntity(drop.getUUID()) == null
+                && ItemStack.matches(before, FrontierV3ActorResourceSlots.get(body, slot)));
+    }
+    static boolean completed(ServerLevel level, Mob body, ActorItemSlot slot, ItemEntity drop, ItemStack after) {
+        return FrontierV3ActorResourceSlots.get(body, slot).isEmpty() && level.getEntity(drop.getUUID()) == drop && !drop.isRemoved() && ItemStack.matches(after, drop.getItem());
     }
     static boolean reconcileOne(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         for (var transaction : FrontierV3ResourceHandoffLedger.get(level).entityDrops())

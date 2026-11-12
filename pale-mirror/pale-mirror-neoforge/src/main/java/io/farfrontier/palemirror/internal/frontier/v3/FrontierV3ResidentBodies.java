@@ -18,6 +18,12 @@ import org.apache.pekko.actor.typed.ActorSystem;
  * This directory has no canonical population, activity or resource state.
  */
 final class FrontierV3ResidentBodies {
+    interface Resources {
+        List<CanonicalOwnerId> capture(ServerLevel level, Mob body, ActorBodyDied death);
+        void beforeNativeDeath(Mob body, List<CanonicalOwnerId> owners);
+        boolean settled(ServerLevel level, ActorBodyDied death, FrontierV3OperationReceipt operation, FrontierV3BodyResourceSnapshot snapshot);
+    }
+    private final Resources resources;
     private final FrontierBootstrap bootstrap;
     private final Runnable ready;
     private final Map<SubjectId, Body> byActor;
@@ -32,8 +38,8 @@ final class FrontierV3ResidentBodies {
         }
     }
     FrontierV3ResidentBodies(FrontierBootstrap bootstrap,
-            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
-        this.bootstrap = Objects.requireNonNull(bootstrap); this.ready = Objects.requireNonNull(ready);
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready, Resources resources) {
+        this.resources = Objects.requireNonNull(resources); this.bootstrap = Objects.requireNonNull(bootstrap); this.ready = Objects.requireNonNull(ready);
         var entries = new LinkedHashMap<SubjectId, Body>();
         residents.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry ->
                 entries.put(entry.getKey(), new Body(entry.getValue(), system, ready)));
@@ -80,6 +86,7 @@ final class FrontierV3ResidentBodies {
                 + ",\"placement\":" + FrontierV3DiagnosticJson.position(location.body())
                 + ",\"observedExact\":" + (nativeBody == null ? "null" : "{\"x\":" + nativeBody.getX()
                     + ",\"y\":" + nativeBody.getY() + ",\"z\":" + nativeBody.getZ() + "}") + "}"
+                + ",\"bodyFatalityPending\":" + FrontierV3BodyFatalityOperation.holdsActor(level, actor)
                 + ",\"birthOwnerPending\":" + ledger.bodyOperation(actor).isPresent()
                 + ",\"durabilityPending\":" + body.confirmation.pending()
                 + ",\"durabilityUnavailable\":" + body.confirmation.failure().isPresent()
@@ -237,8 +244,10 @@ final class FrontierV3ResidentBodies {
         var consequence = new ActorBodyDied(id, state.location().body(), state.location().condition().health(),
                 FrontierV3BodyObservation.capture(nativeBody).supportedBody(), execution,
                 source == null ? "environment" : "entity:" + source.getUUID());
-        var resources = FrontierV3BodyResourceSnapshot.capture(level, nativeBody, new net.minecraft.nbt.CompoundTag(), List.of());
-        FrontierV3BodyFatalityOperation.commit(level, bootstrap.worldId(), nativeBody, consequence, resources, nativeDeath, died);
+        var owners = resources.capture(level, nativeBody, consequence);
+        var snapshot = FrontierV3BodyResourceSnapshot.capture(level, nativeBody, new net.minecraft.nbt.CompoundTag(), List.of(), owners);
+        FrontierV3BodyFatalityOperation.commit(level, bootstrap.worldId(), nativeBody, consequence, snapshot,
+                () -> { resources.beforeNativeDeath(nativeBody, owners); nativeDeath.run(); }, died);
         FrontierV3GoalNavigation.retireIncarnation(nativeBody, id); ready.run(); return true;
     }
     private boolean fatality(ServerLevel level, Body body, ActorBodyState state) {
@@ -256,15 +265,15 @@ final class FrontierV3ResidentBodies {
         if (!(retained.consequence() instanceof ActorBodyDied death) || !death.body().equals(new ActorBodyId(state.owner().subject(), epoch)))
             throw new IllegalStateException("foreign retained body fatality");
         if (!FrontierV3OperationConfirmation.submitRecovery(level, body.confirmation, operation.ticket(), death, ready)) return true;
-        var resources = FrontierV3BodyResourceSnapshot.decode(retained.context());
+        var snapshot = FrontierV3BodyResourceSnapshot.decode(retained.context());
         // A transferred family must settle its own resources before corpse retirement.
         // Never erase a held item merely because the old family hook has no record of it.
-        if (resources.slots(level).values().stream().anyMatch(stack -> !stack.isEmpty())) {
+        if (!resources.settled(level, death, operation, snapshot)) {
             FrontierV3OperationDiagnostics.waiting(level, operation.declaration(),
                     FrontierV3OperationDiagnostics.Backpressure.OWNER_AFTERMATH, "independent held-resource settlement");
             return true;
         }
-        if (!resources.effects().isEmpty())
+        if (!snapshot.effects().isEmpty())
             throw new IllegalStateException("independent fatality requires its addressed resource owners");
         FrontierV3OperationConfirmation.completeOwner(journal, () -> journal.persist(level), body.confirmation, operation.ticket());
         return true;

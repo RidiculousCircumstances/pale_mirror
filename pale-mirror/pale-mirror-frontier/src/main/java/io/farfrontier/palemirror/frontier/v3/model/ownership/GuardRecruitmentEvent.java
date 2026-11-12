@@ -6,6 +6,10 @@ import java.util.Objects;
 /** Addressed peer outcomes advance the retained business operation, not an incidental callback generation. */
 public sealed interface GuardRecruitmentEvent {
     GuardRecruitmentState apply(GuardRecruitmentState state);
+    record Died(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, ResidentDeathNotice death, EquipmentDeath.Closed equipment) implements GuardRecruitmentEvent {
+        public Died { Objects.requireNonNull(duty); Objects.requireNonNull(death); Objects.requireNonNull(equipment); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.died(duty, death, equipment); }
+    }
     record NativeObserved(GuardRecruitmentState.NativeFact observation) implements GuardRecruitmentEvent {
         public NativeObserved { Objects.requireNonNull(observation); }
         public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.nativeObserved(observation); }

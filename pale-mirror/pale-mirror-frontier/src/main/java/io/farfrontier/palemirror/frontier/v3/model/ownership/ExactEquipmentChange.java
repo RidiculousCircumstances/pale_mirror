@@ -11,7 +11,8 @@ import java.util.UUID;
 /** Reserving an exact stack grants no native pickup, activity admission or change of custody. */
 public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserve, ExactEquipmentChange.Release,
         ExactEquipmentChange.Transfer, ExactEquipmentChange.Observed, ExactEquipmentChange.Closed,
-        MeleeEquipmentUse.Prepared, MeleeEquipmentUse.Observed, MeleeEquipmentUse.Closed {
+        MeleeEquipmentUse.Prepared, MeleeEquipmentUse.Observed, MeleeEquipmentUse.Closed,
+        EquipmentDeath.Prepared, EquipmentDeath.Observed, EquipmentDeath.Closed {
     CanonicalOwnerId target();
     OwnerOperationId operation();
 

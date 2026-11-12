@@ -284,6 +284,18 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
                 next, pending, lastSettled, security.retired(dutyId), lastNative);
     }
+    public GuardRecruitmentState died(SubjectId dutyId, ResidentDeathNotice death, EquipmentDeath.Closed equipment) {
+        var appointment = appointments.get(dutyId); var request = equipment.observed().request();
+        if (appointment == null || !death.target().world().equals(owner.world())
+                || !death.body().equals(request.death().body()) || !death.target().subject().equals(appointment.duty().execution().actorId())
+                || !request.death().expectedExecution().equals(Optional.of(appointment.duty().execution()))
+                || !request.target().equals(appointment.equipmentOwner()) || !request.reservation().equals(appointment.reservation())
+                || !request.reservation().producer().equals(owner))
+            throw new IllegalArgumentException("guard fatality lost its actual resident death and released exact resource loan");
+        var next = new java.util.LinkedHashMap<>(appointments); next.remove(dutyId);
+        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
+                next, pending, lastSettled, security.retired(dutyId), lastNative);
+    }
     public GuardRecruitmentState nativeObserved(NativeFact observation) {
         if (lastNative.equals(Optional.of(observation))) return this;
         var fact = observation.fact(); var next = security;

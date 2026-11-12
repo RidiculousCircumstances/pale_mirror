@@ -127,7 +127,7 @@ public final class MeleeEquipmentUse {
             throw new IllegalArgumentException("foreign or exhausted melee equipment effect");
         State next;
         if (change instanceof Prepared request) {
-            if (state.transfer().isPresent() || uses.pending().isPresent() || !uses.fresh(request)
+            if (state.death().pending().isPresent() || state.transfer().isPresent() || uses.pending().isPresent() || !uses.fresh(request)
                     || request.expectedRevision() != state.revision() || !request.expectedItem().equals(state.item())
                     || state.reservation().filter(loan -> borrowerMatches(loan, request)).isEmpty())
                 throw new IllegalArgumentException("melee equipment use has a stale item, borrower, operation or outstanding effect");
@@ -144,6 +144,6 @@ public final class MeleeEquipmentUse {
         } else throw new IllegalArgumentException("not a melee equipment operation");
         var item = next.pending().map(Pending::currentItem).orElse(state.item());
         return new ExactEquipmentState(state.owner(), item, Math.incrementExact(state.revision()), state.permittedUses(), state.acceptedSequences(),
-                state.reservation(), Optional.of(change), state.transfer(), state.lastSettled(), next);
+                state.reservation(), Optional.of(change), state.transfer(), state.lastSettled(), next, state.death());
     }
 }

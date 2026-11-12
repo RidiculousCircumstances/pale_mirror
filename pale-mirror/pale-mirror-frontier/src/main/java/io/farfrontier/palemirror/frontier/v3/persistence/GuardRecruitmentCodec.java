@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Closed business events; no callback, ActorRef, route search or duplicate peer state is serialized. */
 public final class GuardRecruitmentCodec {
-    private static final int FORMAT = 4, MAX_BYTES = 64 * 1024 * 1024;
+    private static final int FORMAT = 5, MAX_BYTES = 64 * 1024 * 1024;
     private GuardRecruitmentCodec() { }
     public static byte[] event(GuardRecruitmentEvent event) {
         return write(out -> {
@@ -38,12 +38,22 @@ public final class GuardRecruitmentCodec {
             } else if (event instanceof GuardRecruitmentEvent.MissionChanged changed) {
                 out.writeByte(14); CombatWire.id(out, changed.duty()); out.writeLong(changed.expectedRevision()); GuardDutyCodec.mission(out, changed.mission());
                 out.writeBoolean(changed.response().isPresent()); if (changed.response().isPresent()) SecurityStateCodec.response(out, changed.response().orElseThrow()); out.writeLong(changed.tick());
+            } else if (event instanceof GuardRecruitmentEvent.Died died) {
+                out.writeByte(15); CombatWire.id(out, died.duty()); ResidentAuthorityCodec.owner(out, died.death().target());
+                ResidentAuthorityCodec.owner(out, died.death().publisher()); out.writeLong(died.death().sourceSequence());
+                CombatWire.id(out, died.death().body().actorId()); out.writeLong(died.death().body().physicalEpoch()); ExactEquipmentCodec.change(out, died.equipment());
             } else throw new IllegalArgumentException("unsupported guard recruitment event");
         });
     }
     public static GuardRecruitmentEvent event(byte[] bytes) {
         return read(bytes, in -> {
             format(in); int tag = in.readUnsignedByte();
+            if (tag == 15) {
+                var duty = CombatWire.id(in); var target = ResidentAuthorityCodec.owner(in); var publisher = ResidentAuthorityCodec.owner(in); long sequence = in.readLong();
+                var body = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(CombatWire.id(in), in.readLong());
+                if (!(ExactEquipmentCodec.change(in) instanceof EquipmentDeath.Closed equipment)) throw new IOException("guard death lost its exact equipment closure");
+                return new GuardRecruitmentEvent.Died(duty, new ResidentDeathNotice(target, publisher, sequence, body), equipment);
+            }
             if (tag == 12) return new GuardRecruitmentEvent.NativeObserved(nativeFact(in));
             if (tag == 13) return new GuardRecruitmentEvent.Sighted(CombatWire.actuation(in), CombatWire.target(in),
                     FrontierWorldStateCodec.readPosition(in), FrontierWorldStateCodec.readPosition(in), in.readLong());

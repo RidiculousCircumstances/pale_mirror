@@ -81,6 +81,7 @@ final class FrontierV3ResidentSecurity {
         var seed = resident == null ? Optional.<FrontierV3SecurityOwners.EquipmentHandle>empty() : bindings.equipment().values().stream()
                 .filter(item -> item.seed.item().economicOwnerId().equals(resident.declaration().settlementId())).findFirst();
         var input = seed.map(item -> ",\"equipmentInputPosition\":" + FrontierV3DiagnosticJson.position(BodyPosition.above(item.seed.container().storage().orElseThrow().endpoint().station()))).orElse("");
+        input += deathDiagnostic(level, actor);
         if (appointment == null) return input + ",\"guardPhase\":null";
         var duty = appointment.duty(); var guard = guards.get(duty.id()); var fight = bindings.combat().get(duty.id());
         var item = bindings.equipment().get(duty.weapon());
@@ -95,6 +96,26 @@ final class FrontierV3ResidentSecurity {
                 + ",\"combatLastOutcome\":\"" + (fight == null ? "NONE" : fight.state().flatMap(value -> value.lastClosed())
                     .map(value -> value.observed().impact().orElseThrow().name()).orElse("NONE")) + "\""
                 + ",\"guardWeaponDamage\":" + (item == null ? -1 : item.state().map(value -> value.item().condition().damage()).orElse(-1));
+    }
+    private String deathDiagnostic(ServerLevel level, SubjectId actor) {
+        var owned = bindings.equipment().values().stream().flatMap(value -> value.state().stream())
+                .filter(value -> value.death().pending().map(pending -> pending.request().death().body().actorId().equals(actor)).orElse(false)
+                    || value.death().lastClosed().map(done -> done.observed().request().death().body().actorId().equals(actor)).orElse(false)).findFirst().orElse(null);
+        if (owned == null) return ",\"equipmentDeathClosed\":false";
+        var request = owned.death().pending().map(pending -> pending.request())
+                .orElseGet(() -> owned.death().lastClosed().orElseThrow().observed().request());
+        var carrier = level.getEntity(request.carrier());
+        return ",\"equipmentDeathClosed\":" + owned.death().lastClosed().isPresent()
+                + ",\"equipmentDeathPending\":" + owned.death().pending().isPresent()
+                + ",\"equipmentLoanHeld\":" + owned.reservation().isPresent()
+                + ",\"equipmentCustody\":\"" + (owned.item().custody() instanceof InventoryCustody.WorldCarrier ? "WORLD_CARRIER" : "ACTOR") + "\""
+                + ",\"equipmentCarrierUuid\":\"" + request.carrier() + "\",\"equipmentDamage\":" + owned.item().condition().damage()
+                + ",\"nativeEquipmentCarrierCount\":" + level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    new net.minecraft.world.phys.AABB(request.position().x() - 16, request.position().y() - 8, request.position().z() - 16,
+                        request.position().x() + 16, request.position().y() + 8, request.position().z() + 16),
+                    item -> FrontierV3ExactItemPresentation.itemId(item.getItem()).filter(owned.item().id()::equals).isPresent()).size()
+                + ",\"nativeEquipmentCarrier\":" + (carrier instanceof net.minecraft.world.entity.item.ItemEntity item
+                    && FrontierV3ExactItemPresentation.exactMatch(item.getItem(), owned.item()));
     }
     String diagnostic() {
         return "securityOwners=" + homes.size() + " recoveredSecurityOwners=" + homes.values().stream().filter(home -> home.view().isPresent()).count()

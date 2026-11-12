@@ -14,12 +14,12 @@ final class FrontierV3BodyResourceSnapshot {
     private final CompoundTag image;
     private FrontierV3BodyResourceSnapshot(CompoundTag image) {
         this.image = image.copy();
-        if (image.getInt("format") != 2 || !image.contains("slots", Tag.TAG_COMPOUND)
-                || !image.contains("attached", Tag.TAG_COMPOUND) || image.getAllKeys().size() != 4)
+        if (image.getInt("format") != 3 || !image.contains("slots", Tag.TAG_COMPOUND)
+                || !image.contains("attached", Tag.TAG_COMPOUND) || image.getAllKeys().size() != 5)
             throw new IllegalArgumentException("invalid pre-loot body resource image");
         var known = UnitInventoryPresentation.slots().stream().map(FrontierV3BodyResourceSnapshot::key).collect(java.util.stream.Collectors.toSet());
         if (!known.containsAll(image.getCompound("slots").getAllKeys())) throw new IllegalArgumentException("unknown pre-loot body slot");
-        effects(); // Validate the closed typed consequence envelope on hydration.
+        resourceOwners(); effects(); // Validate the closed typed consequence envelope on hydration.
     }
     static FrontierV3BodyResourceSnapshot capture(ServerLevel level, FrontierWorldState state, Mob body) {
         return capture(level, state, body, List.of());
@@ -30,13 +30,39 @@ final class FrontierV3BodyResourceSnapshot {
     }
     static FrontierV3BodyResourceSnapshot capture(ServerLevel level, Mob body, CompoundTag attached,
             List<FrontierV3OperationAftermath> effects) {
+        return capture(level, body, attached, effects, List.of());
+    }
+    static FrontierV3BodyResourceSnapshot capture(ServerLevel level, Mob body, CompoundTag attached,
+            List<FrontierV3OperationAftermath> effects, List<io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId> owners) {
         var slots = new CompoundTag();
         for (var slot : FrontierV3ActorResourceSlots.supportedSlots(body))
             slots.put(key(slot), FrontierV3ActorResourceSlots.get(body, slot).saveOptional(level.registryAccess()));
-        var image = new CompoundTag(); image.putInt("format", 2); image.put("slots", slots);
+        var image = new CompoundTag(); image.putInt("format", 3); image.put("slots", slots);
         image.put("attached", attached.copy());
         var plans = new ListTag(); effects.forEach(effect -> plans.add(effect.save())); image.put("effects", plans);
+        var addresses = new ListTag();
+        for (var owner : owners) {
+            var address = new CompoundTag(); address.putString("world", owner.world().value()); address.putInt("kind", owner.kind().wireTag());
+            address.putString("subject", owner.subject().value()); addresses.add(address);
+        }
+        image.put("resourceOwners", addresses);
         return new FrontierV3BodyResourceSnapshot(image);
+    }
+    List<io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId> resourceOwners() {
+        var tags = image.getList("resourceOwners", Tag.TAG_COMPOUND);
+        if (!image.contains("resourceOwners", Tag.TAG_LIST) || !tags.equals(image.get("resourceOwners")) || tags.size() > 8)
+            throw new IllegalArgumentException("invalid death resource owner envelope");
+        var result = new ArrayList<io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId>();
+        for (int index = 0; index < tags.size(); index++) {
+            var address = tags.getCompound(index);
+            if (address.getAllKeys().size() != 3) throw new IllegalArgumentException("invalid death resource address");
+            result.add(new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(
+                    new io.farfrontier.palemirror.frontier.v3.api.WorldId(address.getString("world")),
+                    io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.require(address.getInt("kind")),
+                    new io.farfrontier.palemirror.frontier.v3.api.SubjectId(address.getString("subject"))));
+        }
+        if (new HashSet<>(result).size() != result.size()) throw new IllegalArgumentException("duplicate death resource owner");
+        return List.copyOf(result);
     }
     List<FrontierV3OperationAftermath> effects() {
         var tags = image.getList("effects", Tag.TAG_COMPOUND);

@@ -24,7 +24,10 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** Security's durable recruitment chain; item and resident owners advance independently of an economic round. */
 public final class PersistentSettlementSecurity extends EventSourcedBehavior<PersistentSettlementSecurity.Command, GuardRecruitmentEvent, GuardRecruitmentState> {
     public sealed interface Command permits Consider, Read, EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
-            TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sighting, SelectMission { }
+            TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sighting, SelectMission, RetireDead { }
+    public record RetireDead(GuardRecruitmentEvent.Died fact, ActorRef<Receipt> replyTo) implements Command {
+        public RetireDead { Objects.requireNonNull(fact); Objects.requireNonNull(replyTo); }
+    }
     public record ObserveNative(GuardRecruitmentState.NativeFact fact, ActorRef<Receipt> replyTo) implements Command {
         public ObserveNative { Objects.requireNonNull(fact); Objects.requireNonNull(replyTo); }
     }
@@ -110,7 +113,12 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     @Override public CommandHandler<Command, GuardRecruitmentEvent, GuardRecruitmentState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState().onCommand(Consider.class, this::consider)
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state)))
-                .onCommand(ObserveNative.class, (state, command) -> {
+                .onCommand(RetireDead.class, (state, command) -> {
+                    if (!peers.residents().containsKey(command.fact().death().target()) || !peers.equipment().containsKey(command.fact().equipment().target()))
+                        return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
+                    if (!state.appointments().containsKey(command.fact().duty())) return Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state));
+                    return observe(state, command.fact(), command.replyTo());
+                }).onCommand(ObserveNative.class, (state, command) -> {
                     var observation = command.fact();
                     if (state.lastNative().filter(value -> value.id().equals(observation.id())).isPresent())
                         return Effect().reply(command.replyTo(), new Receipt(state.lastNative().equals(Optional.of(observation)) ? Status.CURRENT : Status.REFUSED, state));

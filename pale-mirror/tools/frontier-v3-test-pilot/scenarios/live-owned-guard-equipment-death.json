@@ -1,0 +1,218 @@
+{
+  "schema": 1,
+  "id": "live_owned_guard_equipment_death",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmownerprobe"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/attribute @s minecraft:generic.max_health base set 100"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:instant_health 1 10 true"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 240 0 true"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1567,
+        "y": 64,
+        "z": -1396
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "assert_fixture",
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "ownership": "PEKKO_PERSISTENT",
+            "bodyPhase": "RUNNING",
+            "nativePresent": true,
+            "nativeRecorded": true
+          }
+        }
+      ],
+      "timeoutMs": 40000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 40000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "guardPhase": "ON_DUTY",
+            "guardHasResponse": false,
+            "combatPending": false,
+            "guardWeaponDamage": 0,
+            "nativeHealth": 20
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": "Leon Moss",
+      "workerId": "resident:1-1",
+      "maxDistance": 96,
+      "timeoutMs": 10000,
+      "standOff": 1.25
+    },
+    {
+      "type": "command",
+      "command": "/pale_mirror v3 combat_trace start @s 1 60"
+    },
+    {
+      "type": "command",
+      "command": "/gamemode survival"
+    },
+    {
+      "type": "command",
+      "command": "/item replace entity @s weapon.mainhand with minecraft:diamond_sword"
+    }
+  ],
+  "actions": [
+    {
+      "type": "look_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": "Leon Moss",
+      "workerId": "resident:1-1",
+      "maxDistance": 8,
+      "timeoutMs": 3000
+    },
+    {
+      "type": "attack_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": "Leon Moss",
+      "workerId": "resident:1-1",
+      "maxDistance": 4,
+      "maxAttacks": 1,
+      "requireDamage": true,
+      "requireRemoval": false,
+      "timeoutMs": 5000,
+      "causalMilestone": "player_wounded_armed_guard"
+    },
+    {
+      "type": "wait_until_player_health",
+      "minimum": 1,
+      "maximum": 99,
+      "timeoutMs": 12000,
+      "causalMilestone": "ordinary_guard_counterstrike_before_fatality"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "combatPending": false,
+        "combatLastOutcome": "HIT"
+      },
+      "timeoutMs": 12000
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-1"
+    },
+    {
+      "entityType": "minecraft:villager",
+      "nameContains": "Leon Moss",
+      "workerId": "resident:1-1",
+      "maxDistance": 4,
+      "type": "attack_nearest_entity",
+      "maxAttacks": 10,
+      "requireDamage": true,
+      "requireRemoval": false,
+      "timeoutMs": 12000,
+      "causalMilestone": "player_killed_guard_after_counterstrike"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1560,
+        "y": 64,
+        "z": -1352
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "status": "ok",
+        "life": "DEAD",
+        "authorityDead": true,
+        "guardPhase": null,
+        "equipmentDeathClosed": true,
+        "equipmentDeathPending": false,
+        "equipmentLoanHeld": false,
+        "equipmentCustody": "WORLD_CARRIER",
+        "nativeEquipmentCarrier": true,
+        "nativeEquipmentCarrierCount": 1,
+        "bodyFatalityPending": false
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "exact_sword_drop_and_loan_role_body_closure"
+    },
+    {
+      "type": "look",
+      "position": {
+        "x": -1560,
+        "y": 64,
+        "z": -1360
+      }
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-1"
+    }
+  ],
+  "assertions": [],
+  "frames": [
+    {
+      "after": 1,
+      "name": "owned-armed-guard-before-death",
+      "presentation": "player"
+    },
+    {
+      "after": 9,
+      "name": "owned-guard-exact-worn-sword-drop",
+      "presentation": "clean"
+    }
+  ]
+}

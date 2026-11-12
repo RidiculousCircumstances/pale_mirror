@@ -35,6 +35,11 @@ public final class ExactEquipmentRules implements AutoCloseable {
         var use = DSL.declarationOf(MeleeEquipmentUse.Prepared.class, "melee-use");
         var useObserved = DSL.declarationOf(MeleeEquipmentUse.Observed.class, "melee-use-observed");
         var useClosed = DSL.declarationOf(MeleeEquipmentUse.Closed.class, "melee-use-closed");
+        var deathPending = DSL.declarationOf(EquipmentDeath.Pending.class, "equipment-death-pending");
+        var death = DSL.declarationOf(EquipmentDeath.Prepared.class, "equipment-death");
+        var deathObserved = DSL.declarationOf(EquipmentDeath.Observed.class, "equipment-death-observed");
+        var deathClosed = DSL.declarationOf(EquipmentDeath.Closed.class, "equipment-death-closed");
+        var fullState = DSL.declarationOf(ExactEquipmentState.class, "exact-equipment-state");
         var model = new ModelImpl()
                 .addRule(PatternDSL.rule("declared local equipment operation").build(
                         PatternDSL.pattern(equipment).expr("revision capacity", item -> item.revision() < Long.MAX_VALUE),
@@ -99,15 +104,29 @@ public final class ExactEquipmentRules implements AutoCloseable {
                                         && retained.observed().equals(java.util.Optional.of(request.observed())))
                                 .expr("same resource owner", equipment, (request, item) -> request.target().equals(item.owner())),
                         DSL.on(closed).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("dispose only the exact dead borrower hand").build(
+                PatternDSL.pattern(fullState).expr("revision capacity", state -> state.revision() < Long.MAX_VALUE),
+                PatternDSL.pattern(death).expr("exact unmodified loan and idle resource", fullState, (request, state) -> request.matches(state)),
+                DSL.on(death).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("observe this retained equipment death").build(
+                PatternDSL.pattern(fullState).expr("revision capacity", state -> state.revision() < Long.MAX_VALUE), PatternDSL.pattern(deathPending),
+                PatternDSL.pattern(deathObserved).expr("same unresolved request", deathPending, (request, pendingDeath) -> pendingDeath.request().equals(request.request()) && pendingDeath.observed().isEmpty()),
+                DSL.on(deathObserved).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("close this witnessed equipment death").build(
+                PatternDSL.pattern(fullState).expr("revision capacity", state -> state.revision() < Long.MAX_VALUE), PatternDSL.pattern(deathPending),
+                PatternDSL.pattern(deathClosed).expr("same positive drop receipt", deathPending, (request, pendingDeath) -> pendingDeath.observed().equals(java.util.Optional.of(request.observed()))),
+                DSL.on(deathClosed).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))));
         var config = KieServices.Factory.get().newKieBaseConfiguration(null, ExactEquipmentRules.class.getClassLoader());
         pool = KieBaseBuilder.createKieBaseFromModel(model, config).newKieSessionsPool(workers);
     }
     public boolean admits(ExactEquipmentState state, ExactEquipmentChange request) {
+        if (state.death().pending().isPresent() && !(request instanceof EquipmentDeath.Observed) && !(request instanceof EquipmentDeath.Closed)) return false;
         var session = pool.newKieSession();
         try {
             session.insert(new Equipment(state.owner(), state.item(), state.revision()));
             state.acceptedSequences().forEach((owner, sequence) -> session.insert(new Producer(owner, sequence, state.permittedUses().get(owner))));
             state.reservation().ifPresent(reserve -> session.insert(new Claim(reserve))); state.transfer().ifPresent(session::insert);
+            session.insert(state); state.death().pending().ifPresent(session::insert);
             session.insert(state.meleeUse()); state.meleeUse().pending().ifPresent(session::insert); session.insert(request);
             if (session.fireAllRules(8) == 8) throw new IllegalStateException("equipment rule activation bound exceeded");
             return session.getObjects(Admitted.class::isInstance).stream().map(Admitted.class::cast).anyMatch(result -> result.change().equals(request));
