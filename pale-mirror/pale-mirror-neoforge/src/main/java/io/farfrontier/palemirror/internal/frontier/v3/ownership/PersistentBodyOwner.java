@@ -6,9 +6,6 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyDied;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.ActorBodyOwnerCodec;
 import io.farfrontier.palemirror.frontier.v3.persistence.ResidentAuthorityCodec;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,7 +13,6 @@ import java.util.UUID;
 import org.apache.pekko.actor.typed.ActorRef;
 import org.apache.pekko.actor.typed.Behavior;
 import org.apache.pekko.actor.typed.SupervisorStrategy;
-import org.apache.pekko.actor.typed.delivery.ConsumerController;
 import org.apache.pekko.actor.typed.delivery.ProducerController;
 import org.apache.pekko.actor.typed.javadsl.ActorContext;
 import org.apache.pekko.actor.typed.javadsl.Behaviors;
@@ -68,7 +64,7 @@ public final class PersistentBodyOwner extends EventSourcedBehavior<PersistentBo
     }
     private PersistentBodyOwner(ActorContext<Command> context, UUID incarnation, ActorBodyOwnerState initial,
             WorldBounds bounds, ActorRef<PersistentResidentAuthority.Command> authority, ActorRef<Projection> publications) {
-        super(storageId(incarnation, initial.body().owner(), "resident-body"),
+        super(OwnerPersistenceIds.id(incarnation, initial.body().owner(), OwnerPersistenceIds.Record.BODY),
                 SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), 0.2));
         this.context = context; this.incarnation = incarnation; this.initial = initial; this.bounds = bounds;
         this.authority = authority; this.publications = publications;
@@ -76,15 +72,7 @@ public final class PersistentBodyOwner extends EventSourcedBehavior<PersistentBo
     }
     static PersistenceId deathDeliveryId(UUID incarnation, CanonicalOwnerId physicalOwner) {
         if (physicalOwner.kind() != CanonicalOwnerId.Kind.PHYSICAL_EXECUTION) throw new IllegalArgumentException("death producer lacks its physical owner");
-        return storageId(incarnation, physicalOwner, "body-death-delivery");
-    }
-    private static PersistenceId storageId(UUID incarnation, CanonicalOwnerId owner, String namespace) {
-        try {
-            var digest = MessageDigest.getInstance("SHA-256");
-            digest.update(owner.world().value().getBytes(StandardCharsets.UTF_8)); digest.update((byte) 0);
-            digest.update(owner.subject().value().getBytes(StandardCharsets.UTF_8));
-            return PersistenceId.of(namespace + "-" + incarnation, java.util.HexFormat.of().formatHex(digest.digest()));
-        } catch (NoSuchAlgorithmException failure) { throw new IllegalStateException("Java SHA-256 is unavailable", failure); }
+        return OwnerPersistenceIds.id(incarnation, physicalOwner, OwnerPersistenceIds.Record.BODY_DEATH_DELIVERY);
     }
     @Override public ActorBodyOwnerState emptyState() { return initial; }
     @Override public CommandHandler<Command, ActorBodyOwnerEvent, ActorBodyOwnerState> commandHandler() {

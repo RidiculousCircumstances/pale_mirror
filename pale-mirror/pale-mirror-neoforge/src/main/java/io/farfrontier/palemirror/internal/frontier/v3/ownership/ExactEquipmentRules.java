@@ -1,0 +1,65 @@
+package io.farfrontier.palemirror.internal.frontier.v3.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.model.ExactItemStack;
+import io.farfrontier.palemirror.frontier.v3.model.InventoryCustody;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.util.Set;
+import org.drools.model.DSL;
+import org.drools.model.PatternDSL;
+import org.drools.model.impl.ModelImpl;
+import org.drools.modelcompiler.KieBaseBuilder;
+import org.kie.api.KieServices;
+import org.kie.api.runtime.KieSessionsPool;
+
+/** Local resource facts decide whether one exact reservation may change. No route or worker selection occurs here. */
+public final class ExactEquipmentRules implements AutoCloseable {
+    public record Equipment(CanonicalOwnerId owner, ExactItemStack item, long revision) { }
+    public record Producer(CanonicalOwnerId owner, long lastAccepted, Set<ActorActivityKind> uses) { }
+    public record Claim(ExactEquipmentChange.Reserve reservation) { }
+    public record Basis(ExactEquipmentChange change) { }
+    public record Admitted(ExactEquipmentChange change) { }
+    private final KieSessionsPool pool;
+    public ExactEquipmentRules(int workers) {
+        if (workers < 1 || workers > 16) throw new IllegalArgumentException("equipment rule worker bound");
+        var equipment = DSL.declarationOf(Equipment.class, "equipment"); var producer = DSL.declarationOf(Producer.class, "producer");
+        var claim = DSL.declarationOf(Claim.class, "claim"); var change = DSL.declarationOf(ExactEquipmentChange.class, "change");
+        var reserve = DSL.declarationOf(ExactEquipmentChange.Reserve.class, "reserve");
+        var release = DSL.declarationOf(ExactEquipmentChange.Release.class, "release"); var basis = DSL.declarationOf(Basis.class, "basis");
+        var model = new ModelImpl()
+                .addRule(PatternDSL.rule("declared local equipment operation").build(
+                        PatternDSL.pattern(equipment).expr("revision capacity", item -> item.revision() < Long.MAX_VALUE),
+                        PatternDSL.pattern(producer), PatternDSL.pattern(change)
+                                .expr("exact item owner", equipment, (request, item) -> request.target().equals(item.owner()))
+                                .expr("unused declared producer operation", producer, (request, sender) -> request.operation().producer().equals(sender.owner())
+                                        && request.operation().sequence() > sender.lastAccepted()),
+                        DSL.on(change).execute((drools, request) -> drools.logicalInsert(new Basis(request)))))
+                .addRule(PatternDSL.rule("reserve vacant exact source for a declared activity use").build(
+                        PatternDSL.pattern(basis), PatternDSL.pattern(equipment), PatternDSL.pattern(producer), DSL.not(PatternDSL.pattern(claim)),
+                        PatternDSL.pattern(reserve).expr("same request", basis, (request, admitted) -> request.equals(admitted.change()))
+                                .expr("exact revision and preimage", equipment, (request, item) -> request.expectedRevision() == item.revision()
+                                        && request.expectedItem().equals(item.item()) && item.item().custody() instanceof InventoryCustody.ContainerSlot slot
+                                        && slot.containerId().equals(request.source().containerId()))
+                                .expr("explicit producer use permission", producer, (request, sender) -> request.operation().producer().equals(sender.owner())
+                                        && sender.uses().contains(request.activity().activity().kind())),
+                        DSL.on(reserve).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
+                .addRule(PatternDSL.rule("release only the current exact claim").build(
+                        PatternDSL.pattern(basis), PatternDSL.pattern(claim),
+                        PatternDSL.pattern(release).expr("same request", basis, (request, admitted) -> request.equals(admitted.change()))
+                                .expr("exact retained reservation", claim, (request, retained) -> request.reservation().equals(retained.reservation().operation())),
+                        DSL.on(release).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))));
+        var config = KieServices.Factory.get().newKieBaseConfiguration(null, ExactEquipmentRules.class.getClassLoader());
+        pool = KieBaseBuilder.createKieBaseFromModel(model, config).newKieSessionsPool(workers);
+    }
+    public boolean admits(ExactEquipmentState state, ExactEquipmentChange request) {
+        var session = pool.newKieSession();
+        try {
+            session.insert(new Equipment(state.owner(), state.item(), state.revision()));
+            state.acceptedSequences().forEach((owner, sequence) -> session.insert(new Producer(owner, sequence, state.permittedUses().get(owner))));
+            state.reservation().ifPresent(reserve -> session.insert(new Claim(reserve))); session.insert(request);
+            if (session.fireAllRules(8) == 8) throw new IllegalStateException("equipment rule activation bound exceeded");
+            return session.getObjects(Admitted.class::isInstance).stream().map(Admitted.class::cast).anyMatch(result -> result.change().equals(request));
+        } finally { session.dispose(); }
+    }
+    @Override public void close() { pool.shutdown(); }
+}

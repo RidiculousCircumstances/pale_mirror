@@ -7,9 +7,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.time.Duration;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import org.apache.pekko.actor.typed.ActorRef;
 import org.apache.pekko.actor.typed.Behavior;
 import org.apache.pekko.actor.typed.delivery.ConsumerController;
@@ -18,7 +15,6 @@ import org.apache.pekko.actor.typed.javadsl.ActorContext;
 import org.apache.pekko.actor.typed.javadsl.Behaviors;
 import org.apache.pekko.persistence.typed.EventAdapter;
 import org.apache.pekko.persistence.typed.EventSeq;
-import org.apache.pekko.persistence.typed.PersistenceId;
 import org.apache.pekko.persistence.typed.RecoveryCompleted;
 import org.apache.pekko.persistence.typed.SnapshotAdapter;
 import org.apache.pekko.persistence.typed.javadsl.*;
@@ -73,7 +69,7 @@ public final class PersistentResidentAuthority extends EventSourcedBehavior<Pers
     }
     private PersistentResidentAuthority(ActorContext<Command> context, UUID worldIncarnation,
             ResidentAuthorityState initial, ResidentAuthorityRules rules, ActorRef<Projection> publications) {
-        super(persistenceId(worldIncarnation, initial.owner()),
+        super(OwnerPersistenceIds.id(worldIncarnation, initial.owner(), OwnerPersistenceIds.Record.ACTIVITY),
                 SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), 0.2));
         this.context = context; this.initial = initial; this.rules = rules; this.publications = publications;
         deathProducerId = PersistentBodyOwner.deathDeliveryId(worldIncarnation, new CanonicalOwnerId(initial.owner().world(),
@@ -81,16 +77,6 @@ public final class PersistentResidentAuthority extends EventSourcedBehavior<Pers
         deathInput = context.spawn(ConsumerController.create(), "body-death-input");
         deathInput.tell(new ConsumerController.Start<>(context.messageAdapter(ConsumerController.deliveryClass(), DeliveredDeath::new)));
         context.watchWith(deathInput, new DeathInputStopped());
-    }
-    private static PersistenceId persistenceId(UUID incarnation, CanonicalOwnerId owner) {
-        try {
-            var digest = MessageDigest.getInstance("SHA-256");
-            digest.update(owner.world().value().getBytes(StandardCharsets.UTF_8)); digest.update((byte) 0);
-            digest.update(owner.subject().value().getBytes(StandardCharsets.UTF_8));
-            // Full typed identities can exceed the journal's 255-character key. The
-            // storage key is bounded; snapshots still validate the complete owner.
-            return PersistenceId.of("resident-authority-" + incarnation, java.util.HexFormat.of().formatHex(digest.digest()));
-        } catch (NoSuchAlgorithmException failure) { throw new IllegalStateException("Java SHA-256 is unavailable", failure); }
     }
     @Override public ResidentAuthorityState emptyState() { return initial; }
     @Override public CommandHandler<Command, ResidentAuthorityEvent, ResidentAuthorityState> commandHandler() {

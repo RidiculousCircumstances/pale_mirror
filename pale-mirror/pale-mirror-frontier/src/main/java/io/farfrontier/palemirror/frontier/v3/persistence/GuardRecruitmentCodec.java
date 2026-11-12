@@ -1,0 +1,112 @@
+package io.farfrontier.palemirror.frontier.v3.persistence;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.io.*;
+import java.util.*;
+
+/** Closed business events; no callback, ActorRef, route search or duplicate peer state is serialized. */
+public final class GuardRecruitmentCodec {
+    private static final int FORMAT = 1, MAX_BYTES = 64 * 1024 * 1024;
+    private GuardRecruitmentCodec() { }
+    public static byte[] event(GuardRecruitmentEvent event) {
+        return write(out -> {
+            out.writeByte(FORMAT);
+            if (event instanceof GuardRecruitmentEvent.Opened opened) { out.writeByte(1); offer(out, opened.offer()); }
+            else if (event instanceof GuardRecruitmentEvent.Reserved reserved) { out.writeByte(2); ResidentAuthorityCodec.operation(out, reserved.offer()); }
+            else if (event instanceof GuardRecruitmentEvent.Rejected rejected) { out.writeByte(3); ResidentAuthorityCodec.operation(out, rejected.offer()); }
+            else if (event instanceof GuardRecruitmentEvent.Compensating compensating) { out.writeByte(4); ResidentAuthorityCodec.operation(out, compensating.offer()); }
+            else if (event instanceof GuardRecruitmentEvent.Released released) { out.writeByte(5); ResidentAuthorityCodec.operation(out, released.offer()); }
+            else if (event instanceof GuardRecruitmentEvent.Appointed appointed) {
+                out.writeByte(6); ResidentAuthorityCodec.operation(out, appointed.offer()); ActorExecutionStateCodec.writeId(out, appointed.execution());
+            } else throw new IllegalArgumentException("unsupported guard recruitment event");
+        });
+    }
+    public static GuardRecruitmentEvent event(byte[] bytes) {
+        return read(bytes, in -> {
+            format(in); int tag = in.readUnsignedByte();
+            if (tag == 1) return new GuardRecruitmentEvent.Opened(offer(in));
+            var offer = ResidentAuthorityCodec.operation(in);
+            return switch (tag) {
+                case 2 -> new GuardRecruitmentEvent.Reserved(offer);
+                case 3 -> new GuardRecruitmentEvent.Rejected(offer);
+                case 4 -> new GuardRecruitmentEvent.Compensating(offer);
+                case 5 -> new GuardRecruitmentEvent.Released(offer);
+                case 6 -> new GuardRecruitmentEvent.Appointed(offer, ActorExecutionStateCodec.readId(in));
+                default -> throw new IOException("unknown guard recruitment event");
+            };
+        });
+    }
+    static void offer(DataOutputStream out, GuardRecruitmentOffer offer) throws IOException {
+        ResidentAuthorityCodec.owner(out, offer.target()); ResidentAuthorityCodec.operation(out, offer.operation());
+        FrontierWorldStateCodec.writeString(out, offer.duty().value()); ResidentAuthorityCodec.owner(out, offer.residentAuthority()); out.writeLong(offer.expectedGeneration());
+        ResidentAuthorityCodec.owner(out, offer.equipmentOwner()); ExactItemStateCodec.write(out, offer.item()); out.writeLong(offer.equipmentRevision());
+        ShipmentStateCodec.endpoint(out, offer.source()); out.writeByte(offer.method().wireTag()); out.writeInt(offer.desiredStaffing());
+    }
+    static GuardRecruitmentOffer offer(DataInputStream in) throws IOException {
+        return new GuardRecruitmentOffer(ResidentAuthorityCodec.owner(in), ResidentAuthorityCodec.operation(in), new SubjectId(FrontierWorldStateCodec.readString(in)),
+                ResidentAuthorityCodec.owner(in), in.readLong(), ResidentAuthorityCodec.owner(in), ExactItemStateCodec.read(in), in.readLong(),
+                ShipmentStateCodec.endpoint(in), CombatMethod.require(in.readUnsignedByte()), in.readInt());
+    }
+    public static byte[] snapshot(GuardRecruitmentState state) {
+        return write(out -> {
+            out.writeByte(FORMAT); ResidentAuthorityCodec.owner(out, state.owner()); out.writeInt(state.policy().staffingLimit()); out.writeInt(state.policy().rangedPercent());
+            out.writeLong(state.revision()); out.writeLong(state.acceptedOfferSequence()); out.writeLong(state.lastOperationSequence());
+            out.writeInt(state.appointments().size());
+            for (var appointment : state.appointments().values().stream().sorted(Comparator.comparing(value -> value.duty().id())).toList()) {
+                GuardDutyCodec.write(out, appointment.duty()); ResidentAuthorityCodec.owner(out, appointment.equipmentOwner()); ResidentAuthorityCodec.operation(out, appointment.reservation());
+            }
+            out.writeBoolean(state.pending().isPresent());
+            if (state.pending().isPresent()) {
+                var pending = state.pending().orElseThrow(); offer(out, pending.offer()); ExactEquipmentCodec.change(out, pending.reserve());
+                ResidentAuthorityCodec.change(out, pending.acquire()); ExactEquipmentCodec.change(out, pending.release());
+                out.writeByte(switch (pending.phase()) { case RESERVING -> 1; case ACQUIRING -> 2; case RELEASING -> 3; });
+            }
+            out.writeBoolean(state.lastSettled().isPresent());
+            if (state.lastSettled().isPresent()) { offer(out, state.lastSettled().orElseThrow().offer()); out.writeBoolean(state.lastSettled().orElseThrow().appointed()); }
+        });
+    }
+    public static GuardRecruitmentState snapshot(byte[] bytes) {
+        return read(bytes, in -> {
+            format(in); var owner = ResidentAuthorityCodec.owner(in); var policy = new GuardRecruitmentState.Policy(in.readInt(), in.readInt());
+            long revision = in.readLong(), accepted = in.readLong(), operation = in.readLong(); int count = in.readInt();
+            if (count < 0 || count > policy.staffingLimit()) throw new IOException("guard appointment retention bound");
+            var appointments = new LinkedHashMap<SubjectId, GuardRecruitmentState.Appointment>();
+            for (int index = 0; index < count; index++) {
+                var duty = GuardDutyCodec.read(in); var appointment = new GuardRecruitmentState.Appointment(duty, ResidentAuthorityCodec.owner(in), ResidentAuthorityCodec.operation(in));
+                if (appointments.putIfAbsent(duty.id(), appointment) != null) throw new IOException("duplicate guard appointment");
+            }
+            Optional<GuardRecruitmentState.Pending> pending = Optional.empty();
+            if (in.readBoolean()) {
+                var proposal = offer(in); var reserve = ExactEquipmentCodec.change(in); var acquire = ResidentAuthorityCodec.change(in); var release = ExactEquipmentCodec.change(in);
+                if (!(reserve instanceof ExactEquipmentChange.Reserve reservation) || !(acquire instanceof ResidentAuthorityChange.Acquire acquisition)
+                        || !(release instanceof ExactEquipmentChange.Release compensation)) throw new IOException("guard pending operation has a foreign peer role");
+                var phase = switch (in.readUnsignedByte()) {
+                    case 1 -> GuardRecruitmentState.Phase.RESERVING; case 2 -> GuardRecruitmentState.Phase.ACQUIRING; case 3 -> GuardRecruitmentState.Phase.RELEASING;
+                    default -> throw new IOException("unknown guard recruitment phase");
+                };
+                pending = Optional.of(new GuardRecruitmentState.Pending(proposal, reservation, acquisition, compensation, phase));
+            }
+            var settled = in.readBoolean() ? Optional.of(new GuardRecruitmentState.Settled(offer(in), in.readBoolean())) : Optional.<GuardRecruitmentState.Settled>empty();
+            return new GuardRecruitmentState(owner, policy, revision, accepted, operation, appointments, pending, settled);
+        });
+    }
+    private static void format(DataInputStream in) throws IOException {
+        if (in.readUnsignedByte() != FORMAT) throw new IOException("unsupported guard recruitment format; create a fresh world");
+    }
+    @FunctionalInterface private interface Writer { void write(DataOutputStream out) throws IOException; }
+    @FunctionalInterface private interface Reader<T> { T read(DataInputStream in) throws IOException; }
+    private static byte[] write(Writer writer) {
+        try {
+            var bytes = new ByteArrayOutputStream(); try (var out = new DataOutputStream(bytes)) { writer.write(out); }
+            if (bytes.size() > MAX_BYTES) throw new IllegalArgumentException("guard recruitment size bound"); return bytes.toByteArray();
+        } catch (IOException failure) { throw new UncheckedIOException(failure); }
+    }
+    private static <T> T read(byte[] bytes, Reader<T> reader) {
+        if (bytes.length > MAX_BYTES) throw new IllegalArgumentException("guard recruitment size bound");
+        try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            T value = reader.read(in); if (in.available() != 0) throw new IOException("trailing guard recruitment data"); return value;
+        } catch (IOException failure) { throw new UncheckedIOException(failure); }
+    }
+}

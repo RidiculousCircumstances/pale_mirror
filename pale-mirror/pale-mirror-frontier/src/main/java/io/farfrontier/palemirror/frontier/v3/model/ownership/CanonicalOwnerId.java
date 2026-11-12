@@ -8,7 +8,7 @@ import java.util.Objects;
 public record CanonicalOwnerId(WorldId world, Kind kind, SubjectId subject) {
     public enum Kind {
         ACTOR_EXECUTION(1), SETTLEMENT_SECURITY(2), EXACT_CUSTODY(3), COMBAT(4),
-        SETTLEMENT_ACTIVITY(5), PHYSICAL_EXECUTION(6);
+        SETTLEMENT_ACTIVITY(5), PHYSICAL_EXECUTION(6), SETTLEMENT_ECONOMY(7);
         private final int wireTag;
         Kind(int wireTag) { this.wireTag = wireTag; }
         public int wireTag() { return wireTag; }

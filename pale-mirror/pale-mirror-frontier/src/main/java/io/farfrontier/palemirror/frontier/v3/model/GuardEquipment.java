@@ -25,7 +25,11 @@ public final class GuardEquipment {
         return io.farfrontier.palemirror.frontier.v3.model.tooling.EquipmentRequirements.all(java.util.Set.of(capability(method)));
     }
     public static int rangedTarget(FrontierWorldState state, SubjectId home, int total) {
-        int percent = state.bootstrap().ruleset().security().rangedGuardPercent();
+        return rangedTarget(state.bootstrap().ruleset().security().rangedGuardPercent(), total);
+    }
+    public static int rangedTarget(int percent, int total) {
+        if (percent < 0 || percent > 75 || total < 0 || total > SimulationCapacity.MAX_RESIDENTS)
+            throw new IllegalArgumentException("invalid explicit guard staffing inputs");
         return percent == 0 || total < 2 ? 0 : Math.min(total - 1, Math.max(1, total * percent / 100));
     }
     public static java.util.List<io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod> vacancies(FrontierWorldState state, SubjectId home) {

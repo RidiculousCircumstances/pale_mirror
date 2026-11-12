@@ -5,7 +5,8 @@ import java.util.Objects;
 /** A retained semantic operation; delivery retries reuse the complete same value. */
 public record OwnerOperationId(CanonicalOwnerId producer, Kind kind, long sequence) {
     public enum Kind {
-        ACTIVITY_ACQUIRE(1), ACTIVITY_RELEASE(2), ACTIVITY_RESUME(3), ACTIVITY_RETIRE(4);
+        ACTIVITY_ACQUIRE(1), ACTIVITY_RELEASE(2), ACTIVITY_RESUME(3), ACTIVITY_RETIRE(4),
+        EQUIPMENT_RESERVE(5), EQUIPMENT_RELEASE(6), GUARD_RECRUITMENT_OFFER(7);
         private final int wireTag;
         Kind(int wireTag) { this.wireTag = wireTag; }
         public int wireTag() { return wireTag; }

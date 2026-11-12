@@ -100,7 +100,7 @@ public final class ResidentAuthorityCodec {
             return new ResidentAuthorityState(owner, death, sequences, permissions, generation, current, chain, pending, completed);
         });
     }
-    private static void change(DataOutputStream out, ResidentAuthorityChange change) throws IOException {
+    static void change(DataOutputStream out, ResidentAuthorityChange change) throws IOException {
         if (change instanceof ResidentAuthorityChange.Acquire acquire) {
             out.writeByte(1); owner(out, acquire.target()); operation(out, acquire.operation()); out.writeLong(acquire.expectedGeneration());
             execution(out, acquire.predecessor());
@@ -117,7 +117,7 @@ public final class ResidentAuthorityCodec {
             execution(out, retired.predecessor()); ActorExecutionStateCodec.writeId(out, retired.continuation());
         }
     }
-    private static ResidentAuthorityChange change(DataInputStream in) throws IOException {
+    static ResidentAuthorityChange change(DataInputStream in) throws IOException {
         int tag = in.readUnsignedByte(); var target = owner(in); var operation = operation(in); long generation = in.readLong();
         if (tag == 2) return new ResidentAuthorityChange.Release(target, operation, generation, ActorExecutionStateCodec.readId(in));
         if (tag == 3) return new ResidentAuthorityChange.Retire(target, operation, generation, execution(in), ActorExecutionStateCodec.readId(in));
@@ -164,16 +164,16 @@ public final class ResidentAuthorityCodec {
     private static Optional<ActorExecutionId> execution(DataInputStream in) throws IOException {
         return in.readBoolean() ? Optional.of(ActorExecutionStateCodec.readId(in)) : Optional.empty();
     }
-    private static void operation(DataOutputStream out, OwnerOperationId operation) throws IOException {
+    static void operation(DataOutputStream out, OwnerOperationId operation) throws IOException {
         owner(out, operation.producer()); out.writeByte(operation.kind().wireTag()); out.writeLong(operation.sequence());
     }
-    private static OwnerOperationId operation(DataInputStream in) throws IOException {
+    static OwnerOperationId operation(DataInputStream in) throws IOException {
         return new OwnerOperationId(owner(in), OwnerOperationId.Kind.require(in.readUnsignedByte()), in.readLong());
     }
-    private static void owner(DataOutputStream out, CanonicalOwnerId owner) throws IOException {
+    static void owner(DataOutputStream out, CanonicalOwnerId owner) throws IOException {
         FrontierWorldStateCodec.writeString(out, owner.world().value()); out.writeByte(owner.kind().wireTag()); subject(out, owner.subject());
     }
-    private static CanonicalOwnerId owner(DataInputStream in) throws IOException {
+    static CanonicalOwnerId owner(DataInputStream in) throws IOException {
         return new CanonicalOwnerId(new WorldId(FrontierWorldStateCodec.readString(in)),
                 CanonicalOwnerId.Kind.require(in.readUnsignedByte()), subject(in));
     }
