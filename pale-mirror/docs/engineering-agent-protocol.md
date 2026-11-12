@@ -53,6 +53,56 @@ Communicate material progress/blockers concisely; do not end a goal turn merely
 to restate a plan, restart context reading or produce ceremonial status tables.
 Do not claim background monitoring when no live mechanism exists.
 
+## Accepted persistent-owner migration sequence (2026-11-12)
+
+The user selected option 2: a bounded ordinary-server host migration followed
+by small complete gameplay slices. The full goal remains all reachable non-hive
+families and required kernel/host boundaries. Hive behaviour is preserved;
+its migration and scheduler replacement remain deferred.
+
+Stage A is ordinary startup and recovery. Its exit result is: a new world
+starts through the independent persistent owners, creates a resident through
+the real admission path, performs an actual physical action, stops the server
+process, recovers the same world with the same artifact, and continues without
+a duplicate body or effect. An ActorSystem restart inside a GameTest JVM is
+component evidence and cannot discharge this stage. Scope is the required
+startup/shutdown, explicit owner addresses, PostgreSQL recovery, existing
+CpuServiceScheduler, one native executor, native-save coordination and the
+boundary preserving hive behaviour. Reuse existing verified components.
+Add common machinery only for an identified obstacle to this exit result;
+do not expand other families while ordinary startup remains unconnected.
+
+Stage B is gameplay adoption of security. Start with an explicitly prepared,
+assigned and armed guard as test input: ordinary player assault, pursuit,
+visible strike, combat termination and return to the retained task. Then adopt
+equipment acquisition/return and economically caused appointment. The complete
+security chain, interruption, ownership handoff and recovery remain mandatory.
+Prepared conditions never substitute for production economic decisions or
+fabricate a terminal outcome.
+
+Stage C adopts connected production/supply, transport, agriculture, meals,
+care, leisure and other reachable non-hive families. Stage D proves joint
+HOT/COLD/combat, relevant failures/recovery and 20 settlements x5 residents with
+CPU, ready-age/queues, persistence, GC and RAM evidence, fixes failures and
+publishes a verified clean-ref build to the main server in a NEW world.
+These stages describe order, not permission to shrink the goal or postpone
+relevant failure/performance checks until the end.
+
+Each work cycle names one concrete server result, traces its affected real
+call graph and writers before editing, makes a coherent change, runs relevant
+checks and executes the server scenario. A failed scenario determines the
+next discriminator/repair; do not escape it by beginning a neighbouring family.
+Record the newly active path, the replaced writer removed and the conditions
+still unverified in the sole continuity ledger. No new card, audit form or
+per-edit test campaign is required. A transferred fact has one canonical
+owner and store: no actor-to-legacy-WAL copy or competing old executor.
+
+At least every ten minutes of active work, report done/verified work, the
+current stage of the full goal, current work, decisions and reasons, obstacles
+and the next concrete result. Preserve the last report time in CONTINUITY.md.
+A stage is complete only when its stated actual-server result is evidenced;
+component tests, code volume and handler counts cannot establish it.
+
 ## Evidence gate and working-result priority
 
 These are binding decision rules, not a new form, approval gate or reporting

@@ -30,8 +30,11 @@ unconfirmed; do not invent them.
 Give concise updates for material progress, decisions or blockers; no mandatory
 Ledger Snapshot or full-ledger dump. Report unrelated findings separately.
 During active work, post a short chat report at least once every 10 minutes:
-what was done, what is in progress, what was achieved, and current problems.
-Report limited or absent progress honestly; long-running operations do not
+what was done and verified, the current stage of the FULL active goal and its
+remaining stages, what is in progress, the decisions made and their reasons,
+current problems, and the next concrete server-visible result. Distinguish
+component evidence from ordinary-server adoption; do not report an invented
+completion percentage. Report limited or absent progress honestly; long-running operations do not
 suspend this requirement. Preserve the last report time in the continuity ledger
 so context loss does not reset the interval. This supplements ordinary concise
 progress updates and does not require reports while idle or waiting for the user.
