@@ -96,6 +96,74 @@ class GuardRecruitmentProtocolTest {
         assertThrows(IllegalArgumentException.class, () -> newClaim.apply(attempt.release()));
         assertEquals(later.reserve(), newClaim.reservation().orElseThrow());
     }
+    @Test void pickupCannotFreeTheLoanAndLateNativeClosureCannotUndoItsReturn() {
+        var claim = security().opened(offer(1, 0, 0)).pending().orElseThrow().reserve();
+        var state = equipment().apply(claim); var take = transfer(state, claim, 4, false);
+        assertTrue(ITEM_RULES.admits(state, take)); state = roundTrip(state.apply(take));
+        var release = new ExactEquipmentChange.Release(EQUIPMENT, new OwnerOperationId(SECURITY, OwnerOperationId.Kind.EQUIPMENT_RELEASE, 7), claim.operation());
+        assertFalse(ITEM_RULES.admits(state, release)); var waiting = state;
+        assertThrows(IllegalArgumentException.class, () -> waiting.apply(release));
+        var taken = observed(take, ExactEquipmentChange.Outcome.APPLIED, 11, new UUID(1, 11));
+        assertTrue(ITEM_RULES.admits(state, taken)); state = roundTrip(state.apply(taken));
+        assertEquals(new InventoryCustody.Actor(PERSON), state.item().custody()); assertTrue(state.transfer().orElseThrow().resolved());
+        assertFalse(ITEM_RULES.admits(state, release), "canonical pickup alone does not settle the native journal");
+        var closed = closed(taken); assertTrue(ITEM_RULES.admits(state, closed)); state = roundTrip(state.apply(closed));
+        assertFalse(ITEM_RULES.admits(state, release), "held equipment cannot abandon its loan");
+        var giveBack = transfer(state, claim, 5, true); state = roundTrip(state.apply(giveBack)); var returning = state;
+        assertSame(returning, returning.apply(closed)); assertSame(returning, returning.apply(taken));
+        assertSame(returning, returning.apply(claim), "the current loan still acknowledges its exact reservation after native progress");
+        assertEquals(giveBack, returning.transfer().orElseThrow().request(), "old acknowledgements cannot close the new return");
+        var returned = observed(giveBack, ExactEquipmentChange.Outcome.APPLIED, 12, new UUID(1, 12));
+        state = roundTrip(state.apply(returned)); state = roundTrip(state.apply(closed(returned)));
+        assertEquals(SWORD, state.item()); assertTrue(ITEM_RULES.admits(state, release)); state = state.apply(release);
+        assertTrue(state.reservation().isEmpty()); assertTrue(state.transfer().isEmpty());
+        assertEquals(returned, state.lastSettled().orElseThrow().observed(), "bounded native receipt survives a subsequent family release");
+    }
+    @Test void ambiguousPickupRetainsItsSourceAndCanResolveOnlyTheSameNativeAttempt() {
+        var claim = security().opened(offer(1, 0, 0)).pending().orElseThrow().reserve();
+        var state = equipment().apply(claim); var take = transfer(state, claim, 4, false); state = state.apply(take);
+        var ambiguous = observed(take, ExactEquipmentChange.Outcome.AMBIGUOUS, 11, new UUID(1, 11));
+        assertTrue(ITEM_RULES.admits(state, ambiguous)); state = roundTrip(state.apply(ambiguous)); assertEquals(SWORD, state.item());
+        assertThrows(IllegalArgumentException.class, () -> closed(ambiguous));
+        var otherAttempt = observed(take, ExactEquipmentChange.Outcome.APPLIED, 12, new UUID(1, 12));
+        assertFalse(ITEM_RULES.admits(state, otherAttempt)); var unresolved = state;
+        assertThrows(IllegalArgumentException.class, () -> unresolved.apply(otherAttempt));
+        var unused = observed(take, ExactEquipmentChange.Outcome.UNUSED, 11, ambiguous.nativeTicket());
+        assertTrue(ITEM_RULES.admits(state, unused)); state = roundTrip(state.apply(unused)); state = roundTrip(state.apply(closed(unused)));
+        assertEquals(SWORD, state.item()); assertTrue(state.transfer().isEmpty());
+        var retry = transfer(state, claim, 5, false); assertTrue(ITEM_RULES.admits(state, retry));
+        byte[] encoded = ExactEquipmentCodec.event(closed(unused));
+        assertEquals(closed(unused), ExactEquipmentCodec.event(encoded));
+        assertThrows(RuntimeException.class, () -> ExactEquipmentCodec.event(Arrays.copyOf(encoded, encoded.length - 1)));
+        encoded[0] = 1; assertThrows(RuntimeException.class, () -> ExactEquipmentCodec.event(encoded), "old owner format requires a fresh world");
+        assertThrows(IllegalArgumentException.class, () -> new ExactEquipmentChange.Observed(take,
+                new OwnerOperationId(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, new SubjectId("test:other-body")),
+                    OwnerOperationId.Kind.EQUIPMENT_NATIVE_OUTCOME, 11), ExactEquipmentChange.Outcome.APPLIED, new UUID(1, 11), "a".repeat(64)));
+    }
+    private static ExactEquipmentState roundTrip(ExactEquipmentState state) { return ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(state)); }
+    private static ExactEquipmentChange.Observed observed(ExactEquipmentChange.Transfer request, ExactEquipmentChange.Outcome outcome, long nativeSequence, UUID ticket) {
+        return new ExactEquipmentChange.Observed(request, new OwnerOperationId(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, PERSON),
+                OwnerOperationId.Kind.EQUIPMENT_NATIVE_OUTCOME, nativeSequence), outcome, ticket, "a".repeat(64));
+    }
+    private static ExactEquipmentChange.Closed closed(ExactEquipmentChange.Observed observed) {
+        return new ExactEquipmentChange.Closed(observed, new OwnerOperationId(observed.operation().producer(), OwnerOperationId.Kind.EQUIPMENT_NATIVE_CLOSED, observed.operation().sequence()));
+    }
+    private static ExactEquipmentChange.Transfer transfer(ExactEquipmentState state, ExactEquipmentChange.Reserve claim, long sequence, boolean returning) {
+        var duty = claim.activity().activity().owner(); var slot = (InventoryCustody.ContainerSlot) SWORD.custody();
+        var roles = returning ? PhysicalIntentRoleBinding.guardEquipmentReturn(duty, PERSON, ITEM, CONTAINER)
+                : PhysicalIntentRoleBinding.guardEquipmentIssue(duty, PERSON, ITEM, CONTAINER);
+        var service = new EquipmentServiceRequest(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.GUARD_EQUIPMENT, duty, PERSON, CONTAINER), 0);
+        var intent = new PhysicalIntent(new PhysicalIntentId("test:equipment-transfer-" + sequence),
+                returning ? PhysicalIntentKind.EQUIPMENT_RETURN : PhysicalIntentKind.EQUIPMENT_ISSUE, PhysicalIntentStatus.PREPARED, HOME, roles,
+                new FixedPosition(FixedScalar.ZERO, FixedScalar.ZERO, FixedScalar.ZERO), 0,
+                returning ? PhysicalPostcondition.EQUIPMENT_RETURNED_OBSERVED : PhysicalPostcondition.EQUIPMENT_ISSUED_OBSERVED,
+                Optional.empty(), returning ? Optional.of(new PhysicalContainerSlot(CONTAINER, slot.slot())) : Optional.empty(), Optional.empty(),
+                PhysicalIntentLifecycleOwner.GUARD_DUTY, Optional.empty(), Optional.of(service));
+        var custody = new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(CONTAINER), CONTAINER, ReferenceContainerCustody.PROVIDER_ID, 3, 0, 0,
+                PhysicalCustodyLeaseStatus.ACQUIRED, null);
+        return new ExactEquipmentChange.Transfer(EQUIPMENT, new OwnerOperationId(SECURITY, OwnerOperationId.Kind.EQUIPMENT_TRANSFER, sequence),
+                claim.operation(), state.revision(), state.item(), new ActorActuationId(new ActorBodyId(PERSON, 7), claim.activity().successor()), intent, SOURCE, slot, custody);
+    }
     @Test void foreignSourceStalePreimageAndBrokenCapabilityCannotInventARecruitment() {
         var home = security(); var proposal = offer(1, 0, 0); var attempt = home.opened(proposal).pending().orElseThrow();
         var changed = new ExactEquipmentChange.Reserve(EQUIPMENT, attempt.reserve().operation(), 1, SWORD, attempt.acquire(), SOURCE);

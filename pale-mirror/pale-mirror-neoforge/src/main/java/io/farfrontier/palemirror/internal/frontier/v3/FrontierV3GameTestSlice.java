@@ -26,6 +26,7 @@ public final class FrontierV3GameTestSlice {
                     || batchName.startsWith("pm-frontier-v3-assembly-") || batchName.startsWith("pm-frontier-v3-scout-")
                     || batchName.equals("pm-frontier-v3-route-maintenance") || batchName.equals("pm-frontier-v3-route-patrol") || batchName.equals("pm-frontier-v3-graybox")
                     || batchName.equals("pm-frontier-v3-resource-observation");
+            case "persistent-equipment" -> batchName.equals("pm-frontier-v3-persistent-equipment");
             case "equipment-transfer" -> batchName.equals("pm-frontier-v3-equipment-issue")
                     || batchName.equals("pm-frontier-v3-equipment-return") || batchName.equals("pm-frontier-v3-equipment-death");
             case ECONOMY -> batchName.equals("pm-frontier-v3-exact-consumption") || batchName.equals("pm-frontier-v3-production")

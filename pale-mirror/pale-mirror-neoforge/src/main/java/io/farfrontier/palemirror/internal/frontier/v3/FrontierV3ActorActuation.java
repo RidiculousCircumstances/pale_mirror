@@ -40,30 +40,36 @@ record FrontierV3ActorActuation(ActorActuationId id, Source source) {
         var actuation = new FrontierV3ActorActuation(new ActorActuationId(
                 new ActorBodyId(declaration.actorId(), declaration.epoch()), execution), source);
         actuation.require(basis, declaration);
-        requireEnvelope(basis, declaration.actorId(), body);
+        requireEnvelope(basis.authority(), declaration.actorId(), body);
         return actuation;
     }
 
     /** The already declared body tuple validates identity; activity/scene owner never supplies it. */
     void require(Read state, FrontierV3ActorCarrierComposition.Declaration declaration) {
-        state.authority().require(id);
-        var actor = state.authority().location();
+        require(state.authority(), id, declaration);
+    }
+    private static void require(ActorActuationFacts state, ActorActuationId id, FrontierV3ActorCarrierComposition.Declaration declaration) {
+        state.require(id);
+        var actor = state.location();
         if (!declaration.actorId().equals(id.body().actorId())
                 || declaration.epoch() != id.body().physicalEpoch()
                 || declaration.kind() != actor.kind()
                 || declaration.representation() != FrontierV3ActorCarrierComposition.Representation.LIVE_BODY
-                || !declaration.entityId().equals(ActorBodyId.entityId(state.authority().world(), id.body().actorId())))
+                || !declaration.entityId().equals(ActorBodyId.entityId(state.world(), id.body().actorId())))
             throw new IllegalArgumentException("actuation does not address this exact live body incarnation");
     }
 
     boolean current(Mob body) {
+        return source.current().map(read -> current(read.authority(), id, body)).orElse(false);
+    }
+    /** Inventory and other atomic effects use the same body checks without requiring navigation advice. */
+    static boolean current(ActorActuationFacts state, ActorActuationId captured, Mob body) {
         if (body == null || body.isRemoved() || !body.isAlive()) return false;
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(body);
-        var state = source.current();
-        if (declaration.isEmpty() || state.isEmpty()) return false;
-        try { require(state.orElseThrow(), declaration.orElseThrow()); }
+        if (declaration.isEmpty()) return false;
+        try { require(state, captured, declaration.orElseThrow()); }
         catch (IllegalArgumentException stale) { return false; }
-        requireEnvelope(state.orElseThrow(), declaration.orElseThrow().actorId(), body);
+        requireEnvelope(state, declaration.orElseThrow().actorId(), body);
         return true;
     }
 
@@ -91,8 +97,8 @@ record FrontierV3ActorActuation(ActorActuationId id, Source source) {
         return source.current().map(read -> { read.authority().require(id); return read.navigation(); });
     }
 
-    private static void requireEnvelope(Read state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actorId, Mob body) {
-        var profile = state.authority().location().navigationProfile();
+    private static void requireEnvelope(ActorActuationFacts state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actorId, Mob body) {
+        var profile = state.location().navigationProfile();
         if(FrontierV3RestingPose.sleepingDimensions(body)){
             var standing=body.getDimensions(net.minecraft.world.entity.Pose.STANDING);
             var sleeping=body.getDimensions(net.minecraft.world.entity.Pose.SLEEPING);

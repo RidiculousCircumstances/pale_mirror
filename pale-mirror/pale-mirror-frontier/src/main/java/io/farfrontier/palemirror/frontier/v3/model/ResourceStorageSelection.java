@@ -80,7 +80,11 @@ public final class ResourceStorageSelection {
         Objects.requireNonNull(inventory); Objects.requireNonNull(containerId); Objects.requireNonNull(owner);
         roles = Set.copyOf(Objects.requireNonNull(roles));
         if (roles.isEmpty()) throw new IllegalArgumentException("storage request must declare its permitted tiers");
-        ContainerRecord record = inventory.containers().get(containerId);
+        return permits(inventory.containers().get(containerId), owner, itemKind, roles);
+    }
+    public static boolean permits(ContainerRecord record, SubjectId owner, String itemKind, Set<ResourceStorageRole> roles) {
+        Objects.requireNonNull(owner); roles = Set.copyOf(Objects.requireNonNull(roles));
+        if (roles.isEmpty()) throw new IllegalArgumentException("storage request must declare its permitted tiers");
         if (record == null || !record.ownerId().equals(owner)) return false;
         ResourceStoragePolicy policy = record.storage().orElse(null);
         return policy != null && roles.contains(policy.role()) && policy.filter().accepts(itemKind);
@@ -91,7 +95,11 @@ public final class ResourceStorageSelection {
         Objects.requireNonNull(inventory); Objects.requireNonNull(containerId); Objects.requireNonNull(owner);
         roles = Set.copyOf(Objects.requireNonNull(roles));
         if (roles.isEmpty()) throw new IllegalArgumentException("storage withdrawal must declare its permitted tiers");
-        var record = inventory.containers().get(containerId);
+        return permitsWithdrawal(inventory.containers().get(containerId), owner, roles);
+    }
+    public static boolean permitsWithdrawal(ContainerRecord record, SubjectId owner, Set<ResourceStorageRole> roles) {
+        Objects.requireNonNull(owner); roles = Set.copyOf(Objects.requireNonNull(roles));
+        if (roles.isEmpty()) throw new IllegalArgumentException("storage withdrawal must declare its permitted tiers");
         return record != null && record.ownerId().equals(owner)
                 && record.storage().map(ResourceStoragePolicy::role).filter(roles::contains).isPresent();
     }

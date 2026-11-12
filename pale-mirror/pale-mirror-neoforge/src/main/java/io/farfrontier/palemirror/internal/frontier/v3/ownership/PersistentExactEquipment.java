@@ -32,7 +32,7 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
 
     public static Behavior<Command> create(UUID incarnation, ExactEquipmentState initial, ExactEquipmentRules rules, ActorRef<Projection> publications) {
         Objects.requireNonNull(incarnation); Objects.requireNonNull(initial); Objects.requireNonNull(rules); Objects.requireNonNull(publications);
-        if (initial.revision() != 0 || initial.reservation().isPresent() || initial.lastAccepted().isPresent()
+        if (initial.revision() != 0 || initial.reservation().isPresent() || initial.lastAccepted().isPresent() || initial.transfer().isPresent() || initial.lastSettled().isPresent()
                 || initial.acceptedSequences().values().stream().anyMatch(sequence -> sequence != 0))
             throw new IllegalArgumentException("equipment owner requires its exact fresh bootstrap");
         return Behaviors.setup(context -> new PersistentExactEquipment(context, incarnation, initial, rules, publications));
@@ -50,9 +50,13 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
     }
     private Effect<ExactEquipmentChange, ExactEquipmentState> change(ExactEquipmentState state, Change command) {
         var request = command.request();
-        if (!request.target().equals(state.owner()) || !state.acceptedSequences().containsKey(request.operation().producer()))
+        boolean physical = request instanceof ExactEquipmentChange.Observed || request instanceof ExactEquipmentChange.Closed;
+        if (!request.target().equals(state.owner()) || !physical && !state.acceptedSequences().containsKey(request.operation().producer()))
             return Effect().reply(command.replyTo(), new Receipt(Status.REJECTED, state));
-        if (state.lastAccepted().equals(Optional.of(request)))
+        if (state.lastAccepted().equals(Optional.of(request)) || request instanceof ExactEquipmentChange.Reserve reserve && state.reservation().equals(Optional.of(reserve))
+                || request instanceof ExactEquipmentChange.Closed closed && state.lastSettled().equals(Optional.of(closed))
+                || request instanceof ExactEquipmentChange.Observed observed && state.lastSettled().filter(done -> done.observed().equals(observed)).isPresent()
+                || request instanceof ExactEquipmentChange.Transfer transfer && state.lastSettled().filter(done -> done.observed().transfer().equals(transfer)).isPresent())
             return Effect().reply(command.replyTo(), new Receipt(Status.COMPLETED, state));
         if (request instanceof ExactEquipmentChange.Release release
                 && state.reservation().filter(claim -> claim.operation().equals(release.reservation())).isEmpty())

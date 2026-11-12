@@ -8,27 +8,70 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 1, MAX_BYTES = 32 * 1024;
+    private static final int FORMAT = 2, MAX_BYTES = 128 * 1024;
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
         return write(out -> { out.writeByte(FORMAT); change(out, change); });
     }
     public static ExactEquipmentChange event(byte[] bytes) { return read(bytes, in -> { format(in); return change(in); }); }
     static void change(DataOutputStream out, ExactEquipmentChange change) throws IOException {
-        out.writeByte(change instanceof ExactEquipmentChange.Reserve ? 1 : 2);
+        out.writeByte(switch (change) {
+            case ExactEquipmentChange.Reserve ignored -> 1; case ExactEquipmentChange.Release ignored -> 2;
+            case ExactEquipmentChange.Transfer ignored -> 3; case ExactEquipmentChange.Observed ignored -> 4; case ExactEquipmentChange.Closed ignored -> 5;
+        });
         ResidentAuthorityCodec.owner(out, change.target()); ResidentAuthorityCodec.operation(out, change.operation());
-        if (change instanceof ExactEquipmentChange.Reserve reserve) {
-            out.writeLong(reserve.expectedRevision()); ExactItemStateCodec.write(out, reserve.expectedItem());
-            ResidentAuthorityCodec.change(out, reserve.activity()); ShipmentStateCodec.endpoint(out, reserve.source());
-        } else ResidentAuthorityCodec.operation(out, ((ExactEquipmentChange.Release) change).reservation());
+        switch (change) {
+            case ExactEquipmentChange.Reserve reserve -> {
+                out.writeLong(reserve.expectedRevision()); ExactItemStateCodec.write(out, reserve.expectedItem());
+                ResidentAuthorityCodec.change(out, reserve.activity()); ShipmentStateCodec.endpoint(out, reserve.source());
+            }
+            case ExactEquipmentChange.Release release -> ResidentAuthorityCodec.operation(out, release.reservation());
+            case ExactEquipmentChange.Transfer transfer -> {
+                ResidentAuthorityCodec.operation(out, transfer.reservation()); out.writeLong(transfer.expectedRevision()); ExactItemStateCodec.write(out, transfer.expectedItem());
+                out.writeUTF(transfer.actuation().body().actorId().value()); out.writeLong(transfer.actuation().body().physicalEpoch());
+                ActorExecutionStateCodec.writeId(out, transfer.actuation().execution()); PhysicalIntentPayloadCodec.write(out, transfer.intent());
+                ShipmentStateCodec.endpoint(out, transfer.endpoint()); out.writeUTF(transfer.slot().containerId().value()); out.writeByte(transfer.slot().slot()); PhysicalReplicaCustodyPayloadCodecs.writeLease(out, transfer.containerCustody());
+            }
+            case ExactEquipmentChange.Observed observed -> {
+                change(out, observed.transfer()); out.writeByte(switch (observed.outcome()) { case APPLIED -> 1; case UNUSED -> 2; case AMBIGUOUS -> 3; });
+                out.writeLong(observed.nativeTicket().getMostSignificantBits()); out.writeLong(observed.nativeTicket().getLeastSignificantBits()); out.writeUTF(observed.nativeFingerprint());
+            }
+            case ExactEquipmentChange.Closed closed -> change(out, closed.observed());
+        }
     }
-    static ExactEquipmentChange change(DataInputStream in) throws IOException {
+    static ExactEquipmentChange change(DataInputStream in) throws IOException { return change(in, 0); }
+    private static ExactEquipmentChange change(DataInputStream in, int depth) throws IOException {
+        if (depth > 2) throw new IOException("equipment operation nesting bound");
         int tag = in.readUnsignedByte(); var target = ResidentAuthorityCodec.owner(in); var operation = ResidentAuthorityCodec.operation(in);
-        if (tag == 2) return new ExactEquipmentChange.Release(target, operation, ResidentAuthorityCodec.operation(in));
-        if (tag != 1) throw new IOException("unknown equipment event");
-        long revision = in.readLong(); var item = ExactItemStateCodec.read(in); var activity = ResidentAuthorityCodec.change(in);
-        if (!(activity instanceof ResidentAuthorityChange.Acquire acquire)) throw new IOException("equipment use lacks an explicit activity request");
-        return new ExactEquipmentChange.Reserve(target, operation, revision, item, acquire, ShipmentStateCodec.endpoint(in));
+        return switch (tag) {
+            case 1 -> {
+                long revision = in.readLong(); var item = ExactItemStateCodec.read(in); var activity = ResidentAuthorityCodec.change(in);
+                if (!(activity instanceof ResidentAuthorityChange.Acquire acquire)) throw new IOException("equipment use lacks an explicit activity request");
+                yield new ExactEquipmentChange.Reserve(target, operation, revision, item, acquire, ShipmentStateCodec.endpoint(in));
+            }
+            case 2 -> new ExactEquipmentChange.Release(target, operation, ResidentAuthorityCodec.operation(in));
+            case 3 -> {
+                var claim = ResidentAuthorityCodec.operation(in); long revision = in.readLong(); var item = ExactItemStateCodec.read(in);
+                var body = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(in.readUTF()), in.readLong());
+                var actuation = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId(body, ActorExecutionStateCodec.readId(in));
+                var intent = PhysicalIntentPayloadCodec.read(in); var endpoint = ShipmentStateCodec.endpoint(in);
+                var slot = new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(in.readUTF()), in.readUnsignedByte());
+                yield new ExactEquipmentChange.Transfer(target, operation, claim, revision, item, actuation, intent, endpoint, slot, PhysicalReplicaCustodyPayloadCodecs.readLease(in));
+            }
+            case 4 -> {
+                var request = change(in, depth + 1);
+                if (!(request instanceof ExactEquipmentChange.Transfer transfer) || !target.equals(transfer.target())) throw new IOException("native equipment outcome lacks its exact transfer");
+                var outcome = switch (in.readUnsignedByte()) { case 1 -> ExactEquipmentChange.Outcome.APPLIED; case 2 -> ExactEquipmentChange.Outcome.UNUSED;
+                    case 3 -> ExactEquipmentChange.Outcome.AMBIGUOUS; default -> throw new IOException("unknown native equipment outcome"); };
+                yield new ExactEquipmentChange.Observed(transfer, operation, outcome, new UUID(in.readLong(), in.readLong()), in.readUTF());
+            }
+            case 5 -> {
+                var receipt = change(in, depth + 1);
+                if (!(receipt instanceof ExactEquipmentChange.Observed observed) || !target.equals(observed.target())) throw new IOException("native equipment closure lacks its exact outcome");
+                yield new ExactEquipmentChange.Closed(observed, operation);
+            }
+            default -> throw new IOException("unknown equipment event");
+        };
     }
     public static byte[] snapshot(ExactEquipmentState state) {
         return write(out -> {
@@ -44,6 +87,12 @@ public final class ExactEquipmentCodec {
             if (state.reservation().isPresent()) change(out, state.reservation().orElseThrow());
             out.writeBoolean(state.lastAccepted().isPresent());
             if (state.lastAccepted().isPresent()) change(out, state.lastAccepted().orElseThrow());
+            out.writeBoolean(state.transfer().isPresent());
+            if (state.transfer().isPresent()) {
+                var transfer = state.transfer().orElseThrow(); change(out, transfer.request()); out.writeBoolean(transfer.observed().isPresent());
+                if (transfer.observed().isPresent()) change(out, transfer.observed().orElseThrow());
+            }
+            out.writeBoolean(state.lastSettled().isPresent()); if (state.lastSettled().isPresent()) change(out, state.lastSettled().orElseThrow());
         });
     }
     public static ExactEquipmentState snapshot(byte[] bytes) {
@@ -68,7 +117,22 @@ public final class ExactEquipmentCodec {
                 claim = Optional.of(reserve);
             }
             var receipt = in.readBoolean() ? Optional.of(change(in)) : Optional.<ExactEquipmentChange>empty();
-            return new ExactEquipmentState(owner, item, revision, permissions, sequences, claim, receipt);
+            Optional<ExactEquipmentState.PendingTransfer> pending = Optional.empty();
+            if (in.readBoolean()) {
+                if (!(change(in) instanceof ExactEquipmentChange.Transfer request)) throw new IOException("pending equipment operation is not a transfer");
+                Optional<ExactEquipmentChange.Observed> observed = Optional.empty();
+                if (in.readBoolean()) {
+                    if (!(change(in) instanceof ExactEquipmentChange.Observed result)) throw new IOException("pending native result is not an observation");
+                    observed = Optional.of(result);
+                }
+                pending = Optional.of(new ExactEquipmentState.PendingTransfer(request, observed));
+            }
+            Optional<ExactEquipmentChange.Closed> settled = Optional.empty();
+            if (in.readBoolean()) {
+                if (!(change(in) instanceof ExactEquipmentChange.Closed closed)) throw new IOException("equipment settlement is not a native closure");
+                settled = Optional.of(closed);
+            }
+            return new ExactEquipmentState(owner, item, revision, permissions, sequences, claim, receipt, pending, settled);
         });
     }
     private static void format(DataInputStream in) throws IOException {

@@ -375,7 +375,11 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
         retiredIndex.add(value.sequence());
     }
     boolean prunable(FrontierV3OperationReceipt.NativeReceipt receipt) {
-        return !isDirty() && durableReady() && !operations.containsKey(receipt.ticket()) && retiredIndex.contains(receipt.sequence());
+        return retired(receipt.ticket(), receipt.sequence());
+    }
+    /** An owning domain may retain its exact ticket/sequence after the native participants have retired. */
+    boolean retired(UUID ticket, long sequence) {
+        return !isDirty() && durableReady() && !operations.containsKey(ticket) && retiredIndex.contains(sequence);
     }
     int pendingCount() { return operations.size(); }
     @Override protected String ownerDiagnostic() {

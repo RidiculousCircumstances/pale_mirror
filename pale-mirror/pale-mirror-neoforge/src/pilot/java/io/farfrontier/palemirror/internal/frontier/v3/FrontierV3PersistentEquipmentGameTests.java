@@ -1,0 +1,286 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import com.typesafe.config.ConfigFactory;
+import io.farfrontier.palemirror.PaleMirrorMod;
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.*;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import org.apache.pekko.actor.typed.*;
+import org.apache.pekko.actor.typed.javadsl.*;
+
+/** Opt-in actual PostgreSQL/native adapter check. Fixture admission and an uncontested storage turn are declared inputs, not gameplay acceptance. */
+@GameTestHolder(PaleMirrorMod.MOD_ID)
+public final class FrontierV3PersistentEquipmentGameTests {
+    @GameTestGenerator public static Collection<TestFunction> generate() {
+        if (!System.getProperty(FrontierV3GameTestSlice.PROPERTY, "").equals("persistent-equipment")) return List.of();
+        return List.of(new TestFunction("pm-frontier-v3-persistent-equipment", "persistent_equipment_actor_restart",
+                "minecraft:bastion/treasure/big_air_full", 200000, 0, true, helper -> {
+                    var driver = new Driver(helper); helper.onEachTick(driver::advance);
+                }));
+    }
+    private record Get(ActorRef<Refs> reply) { }
+    private record Refs(ActorRef<PersistentExactEquipment.Command> item, ActorRef<PersistentExactEquipment.Command> physicalInput,
+            ActorRef<PersistentResidentAuthority.Command> authority, ActorRef<PersistentBodyOwner.Command> body,
+            ActorRef<PersistentSettlementSecurity.Command> security) { }
+    private static final class Driver implements FrontierV3OwnedEquipmentExecutor.Source {
+        final GameTestHelper helper;
+        final UUID incarnation = UUID.randomUUID();
+        final WorldId world = new WorldId("test:persistent-equipment-native");
+        final SubjectId home = new SubjectId("test:equipment-home"), person = new SubjectId("test:equipment-person"), duty = new SubjectId("test:equipment-duty");
+        final SubjectId containerId = new SubjectId("test:equipment-container"), itemId = new SubjectId("test:equipment-item");
+        final CanonicalOwnerId itemOwner = id(CanonicalOwnerId.Kind.EXACT_CUSTODY, itemId), securityOwner = id(CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, home);
+        final CanonicalOwnerId authorityOwner = id(CanonicalOwnerId.Kind.ACTOR_EXECUTION, person), physicalOwner = id(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, person);
+        final ExactEquipmentRules equipmentRules = new ExactEquipmentRules(1);
+        final ResidentAuthorityRules authorityRules = new ResidentAuthorityRules(1);
+        final GuardRecruitmentRules guardRules = new GuardRecruitmentRules(1);
+        final AtomicReference<ExactEquipmentState> itemState = new AtomicReference<>();
+        final AtomicReference<ResidentAuthorityState> activityState = new AtomicReference<>();
+        final AtomicReference<ActorBodyOwnerState> bodyState = new AtomicReference<>();
+        final AtomicReference<GuardRecruitmentState> guardState = new AtomicReference<>();
+        final AtomicBoolean held = new AtomicBoolean();
+        final BlockPos chestPosition;
+        final ShipmentEndpoint source;
+        final ExactItemStack initialItem;
+        final ActorLocation initialLocation;
+        final Villager resident;
+        final ChestBlockEntity chest;
+        final PhysicalCustodyLease custody;
+        final ContainerRecord container;
+        final long started = System.nanoTime();
+        ActorSystem<Get> system;
+        CompletableFuture<Refs> refsReady;
+        CompletableFuture<?> operation;
+        Refs refs;
+        FrontierV3OwnedEquipmentExecutor executor;
+        ExactEquipmentChange.Transfer take, returning, revoked;
+        int phase;
+        boolean finished;
+        Driver(GameTestHelper helper) {
+            this.helper = helper;
+            chestPosition = helper.absolutePos(new BlockPos(6, 31, 6));
+            helper.setBlock(new BlockPos(6, 30, 6), Blocks.STONE); helper.setBlock(new BlockPos(5, 30, 6), Blocks.STONE);
+            helper.setBlock(new BlockPos(6, 31, 6), Blocks.CHEST); chest = (ChestBlockEntity) helper.getLevel().getBlockEntity(chestPosition);
+            var stationPos = helper.absolutePos(new BlockPos(5, 30, 6));
+            var station = SurfaceAnchor.at(stationPos.getX(), stationPos.getY(), stationPos.getZ());
+            source = new ShipmentEndpoint.Storage(home, containerId, station, Optional.empty(), station);
+            container = ContainerRecord.storage(containerId, home, chest.getContainerSize(), StorageBlockKind.CHEST,
+                    new ResourceStoragePolicy(source, ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+            custody = new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(containerId), containerId, ReferenceContainerCustody.PROVIDER_ID,
+                    1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
+            initialItem = new ExactItemStack(itemId, home, "minecraft:iron_sword", 1, new InventoryCustody.ContainerSlot(containerId, 0), new ItemCondition(250, 0));
+            chest.getPersistentData().putString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY, containerId.value());
+            chest.setItem(0, FrontierV3ExactItemPresentation.materializedStack(initialItem));
+            initialLocation = ActorLocation.standingOn(station, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER);
+            resident = EntityType.VILLAGER.create(helper.getLevel());
+            if (resident == null) throw new IllegalStateException("missing native fixture body");
+            resident.setUUID(ActorBodyId.entityId(world, person)); resident.setNoAi(true);
+            resident.setPos(station.x() + 0.5, station.y() + 1, station.z() + 0.5);
+            FrontierV3ActorCarrierComposition.stamp(resident, new FrontierV3ActorCarrierComposition.Declaration(person, ActorKind.RESIDENT,
+                    FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, resident.getUUID(), FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0, 1));
+            helper.getLevel().addFreshEntity(resident); start(true);
+        }
+        CanonicalOwnerId id(CanonicalOwnerId.Kind kind, SubjectId subject) { return new CanonicalOwnerId(world, kind, subject); }
+        void start(boolean holdFirstOutcome) {
+            var loader = Driver.class.getClassLoader();
+            String file = System.getenv("PALE_MIRROR_PERSISTENCE_PROBE_CONFIG");
+            if (file == null || file.isBlank()) throw new IllegalStateException("persistent equipment slice requires PALE_MIRROR_PERSISTENCE_PROBE_CONFIG");
+            var config = ConfigFactory.parseFile(Path.of(file).toFile()).withFallback(PersistentOwnerRuntimeConfig.defaults(loader)).resolve();
+            var setup = org.apache.pekko.actor.setup.ActorSystemSetup.create(org.apache.pekko.actor.BootstrapSetup.create().withClassloader(loader).withConfig(config));
+            var root = Behaviors.<Get>setup(context -> {
+                var authoritySink = context.spawnAnonymous(Behaviors.<PersistentResidentAuthority.Projection>receiveMessage(value -> { activityState.set(value.state()); return Behaviors.same(); }));
+                var bodySink = context.spawnAnonymous(Behaviors.<PersistentBodyOwner.Projection>receiveMessage(value -> { bodyState.set(value.state()); return Behaviors.same(); }));
+                var itemSink = context.spawnAnonymous(Behaviors.<PersistentExactEquipment.Projection>receiveMessage(value -> { merge(value.state()); return Behaviors.same(); }));
+                var guardSink = context.spawnAnonymous(Behaviors.<PersistentSettlementSecurity.Projection>receiveMessage(value -> { guardState.set(value.state()); return Behaviors.same(); }));
+                var authority = context.spawn(PersistentResidentAuthority.create(incarnation,
+                        ResidentAuthorityState.vacant(authorityOwner, Map.of(securityOwner, Set.of(ActorActivityKind.GUARD))), authorityRules, authoritySink), "authority");
+                var body = context.spawn(PersistentBodyOwner.create(incarnation, new ActorBodyOwnerState(new ActorBodyState(physicalOwner, initialLocation, FencedRecoveryState.empty()), Optional.empty()),
+                        new WorldBounds(source.station().x() - 8, source.station().z() - 8, 24, 24), authority, bodySink), "body");
+                var item = context.spawn(PersistentExactEquipment.create(incarnation, ExactEquipmentState.fresh(itemOwner, initialItem,
+                        Map.of(securityOwner, Set.of(ActorActivityKind.GUARD))), equipmentRules, itemSink), "equipment");
+                ActorRef<PersistentExactEquipment.Command> input = holdFirstOutcome ? context.spawn(Behaviors.<PersistentExactEquipment.Command>receiveMessage(command -> {
+                    if (command instanceof PersistentExactEquipment.Change change && change.request() instanceof ExactEquipmentChange.Observed) held.set(true);
+                    else item.tell(command);
+                    return Behaviors.same();
+                }), "lost-outcome-ack") : item;
+                var policy = FrontierRulesets.installed("frontier-v3-clinical-care-r35");
+                var security = context.spawn(PersistentSettlementSecurity.create(incarnation, GuardRecruitmentState.fresh(securityOwner, policy), policy.tools(), guardRules,
+                        new PersistentSettlementSecurity.Peers(Map.of(authorityOwner, authority), Map.of(itemOwner, item)),
+                        new PersistentSettlementSecurity.PeerSettings(Duration.ofSeconds(3), 2, Duration.ofMillis(50)), guardSink), "security");
+                var ready = new Refs(item, input, authority, body, security);
+                return Behaviors.receiveMessage(get -> { get.reply().tell(ready); return Behaviors.same(); });
+            });
+            system = ActorSystem.create(root, "EquipmentNative-" + incarnation, setup);
+            refsReady = AskPattern.<Get, Refs>ask(system, Get::new, Duration.ofSeconds(5), system.scheduler()).toCompletableFuture();
+        }
+        void advance() {
+            if (finished) return;
+            try {
+                if (System.nanoTime() - started > Duration.ofSeconds(45).toNanos()) throw new AssertionError("persistent equipment native stall at phase " + phase);
+                if (operation != null && !operation.isDone()) return;
+                if (operation != null) { operation.join(); operation = null; }
+                switch (phase) {
+                    case 0 -> {
+                        if (!refsReady.isDone()) return; refs = refsReady.join();
+                        var offer = new GuardRecruitmentOffer(securityOwner, new OwnerOperationId(id(CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home), OwnerOperationId.Kind.GUARD_RECRUITMENT_OFFER, 1),
+                                duty, authorityOwner, 0, itemOwner, initialItem, 0, source, CombatMethod.MELEE, 1);
+                        operation = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(refs.security(),
+                                response -> new PersistentSettlementSecurity.Consider(offer, response), Duration.ofSeconds(5), system.scheduler()).toCompletableFuture(); phase = 1;
+                    }
+                    case 1 -> {
+                        if (guardState.get() == null || guardState.get().appointments().isEmpty() || activityState.get() == null || activityState.get().current().isEmpty()) return;
+                        operation = bodyChange(new ActorBodyOwnerEvent(physicalOwner, UUID.randomUUID(), 0, new ActorBodyOwnerEvent.Prepared(new ActorBodyId(person, 1)))); phase = 2;
+                    }
+                    case 2 -> {
+                        var before = bodyState.get(); if (before == null || before.sequence() != 1) return;
+                        var observation = FrontierV3BodyObservation.capture(resident);
+                        var present = new ActorBodyPresent(new ActorBodyId(person, 1), before.body().location().body(), before.body().location().condition().health(),
+                                observation.supportedBody().orElseThrow(), new FixedScalar(Math.round(resident.getHealth() * FixedScalar.SCALE)), Optional.empty(), Optional.empty());
+                        operation = bodyChange(new ActorBodyOwnerEvent(physicalOwner, UUID.randomUUID(), 1, new ActorBodyOwnerEvent.Observed(present))); phase = 3;
+                    }
+                    case 3 -> {
+                        if (bodyState.get() == null || bodyState.get().sequence() != 2) return;
+                        take = transfer(false, 4); operation = change(take); makeExecutor(); phase = 4;
+                    }
+                    case 4 -> {
+                        executor.advance(helper.getLevel());
+                        if (!held.get()) return;
+                        helper.assertTrue(chest.getItem(0).isEmpty() && FrontierV3ExactItemPresentation.exactMatch(resident.getMainHandItem(), initialItem), "native transfer must actually occur before the injected lost acknowledgement");
+                        operation = readItem(); phase = 5;
+                    }
+                    case 5 -> {
+                        helper.assertTrue(itemState.get().transfer().orElseThrow().observed().isEmpty(), "canonical outcome must still be unrecorded at the restart cut");
+                        helper.assertValueEqual(itemState.get().item(), initialItem, "durable intent has not invented canonical pickup");
+                        system.terminate(); operation = system.getWhenTerminated().toCompletableFuture(); phase = 6;
+                    }
+                    case 6 -> { start(false); phase = 7; }
+                    case 7 -> {
+                        if (!refsReady.isDone()) return; refs = refsReady.join(); operation = readItem(); phase = 8;
+                    }
+                    case 8 -> {
+                        helper.assertTrue(itemState.get().transfer().orElseThrow().request().equals(take), "actor recovery must restore exactly the retained transfer");
+                        makeExecutor(); phase = 9;
+                    }
+                    case 9 -> {
+                        executor.advance(helper.getLevel()); if (itemState.get().transfer().isPresent()) return;
+                        helper.assertValueEqual(itemState.get().item().custody(), new InventoryCustody.Actor(person), "the observed native pickup must commit to the independent item owner");
+                        helper.assertTrue(FrontierV3ExactItemPresentation.exactMatch(resident.getMainHandItem(), initialItem) && chest.getItem(0).isEmpty(), "recovery cannot perform another pickup");
+                        returning = transfer(true, 5); operation = change(returning); phase = 10;
+                    }
+                    case 10 -> { phase = 11; }
+                    case 11 -> {
+                        executor.advance(helper.getLevel()); if (itemState.get().transfer().isPresent()) return;
+                        helper.assertValueEqual(itemState.get().item(), initialItem, "the complete return restores source custody, count and condition");
+                        helper.assertTrue(resident.getMainHandItem().isEmpty() && FrontierV3ExactItemPresentation.exactMatch(chest.getItem(0), initialItem), "actual native source and hand must agree with canonical return");
+                        system.terminate(); operation = system.getWhenTerminated().toCompletableFuture(); phase = 12;
+                    }
+                    case 12 -> { start(false); phase = 13; }
+                    case 13 -> { if (!refsReady.isDone()) return; refs = refsReady.join(); operation = readItem(); phase = 14; }
+                    case 14 -> {
+                        helper.assertValueEqual(itemState.get().item(), initialItem, "second actor recovery must retain completed physical return");
+                        helper.assertTrue(itemState.get().transfer().isEmpty() && itemState.get().lastSettled().orElseThrow().observed().transfer().equals(returning), "native closure survives recovery");
+                        makeExecutor(); revoked = transfer(false, 6); operation = change(revoked); phase = 15;
+                    }
+                    case 15 -> {
+                        var station = source.station();
+                        resident.setPos(station.x() + 2.5, station.y() + 1, station.z() + 0.5);
+                        helper.assertValueEqual(executor.advance(helper.getLevel()), FrontierV3OwnedEquipmentExecutor.Step.WAITING_FACTS,
+                                "an unfinished physical approach must retain the transfer instead of cancelling and retrying it");
+                        helper.assertTrue(FrontierV3OperationLedger.get(helper.getLevel()).find(FrontierV3OperationReceipt.Protocol.EQUIPMENT_TRANSFER,
+                                itemOwner.subject(), FrontierV3EquipmentTransferOperation.key(revoked)).isEmpty(), "waiting must not allocate a native attempt");
+                        helper.assertTrue(itemState.get().transfer().orElseThrow().observed().isEmpty(), "waiting cannot publish a fabricated outcome");
+                        resident.setPos(station.x() + 0.5, station.y() + 1, station.z() + 0.5);
+                        var grant = activityState.get().current().orElseThrow().execution();
+                        var release = new ResidentAuthorityChange.Release(authorityOwner, new OwnerOperationId(securityOwner, OwnerOperationId.Kind.ACTIVITY_RELEASE, 7), grant.generation(), grant);
+                        operation = AskPattern.<PersistentResidentAuthority.Command, PersistentResidentAuthority.Receipt>ask(refs.authority(),
+                                response -> new PersistentResidentAuthority.Change(release, response), Duration.ofSeconds(5), system.scheduler()).toCompletableFuture();
+                        phase = 16;
+                    }
+                    case 16 -> {
+                        if (activityState.get().pending().isEmpty()) return;
+                        executor.advance(helper.getLevel()); if (itemState.get().transfer().isPresent()) return;
+                        helper.assertValueEqual(itemState.get().lastSettled().orElseThrow().observed().outcome(), ExactEquipmentChange.Outcome.UNUSED,
+                                "withdrawn canonical authority must cancel a positively unused attempt, never perform the pickup");
+                        helper.assertValueEqual(itemState.get().item(), initialItem, "cancelled pickup must leave canonical item unchanged");
+                        helper.assertTrue(chest.getItem(0).getCount() == 1 && resident.getMainHandItem().isEmpty(), "no physical pickup may occur after permission withdrawal");
+                        system.terminate(); operation = system.getWhenTerminated().toCompletableFuture(); phase = 17;
+                    }
+                    case 17 -> { start(false); phase = 18; }
+                    case 18 -> { if (!refsReady.isDone()) return; refs = refsReady.join(); operation = readItem(); phase = 19; }
+                    case 19 -> {
+                        helper.assertValueEqual(itemState.get().item(), initialItem, "actor recovery retains the exact unused disposition");
+                        helper.assertTrue(itemState.get().transfer().isEmpty() && itemState.get().lastSettled().orElseThrow().observed().transfer().equals(revoked), "cancelled native intent cannot reappear as a pickup after recovery");
+                        System.out.println("OWNED_EQUIPMENT_NATIVE_PASS namespace=" + incarnation + " revision=" + itemState.get().revision());
+                        system.terminate(); operation = system.getWhenTerminated().toCompletableFuture(); phase = 20;
+                    }
+                    case 20 -> { finished = true; equipmentRules.close(); authorityRules.close(); guardRules.close(); resident.discard(); helper.succeed(); }
+                    default -> throw new IllegalStateException("unknown fixture phase");
+                }
+            } catch (Throwable failure) {
+                finished = true;
+                if (system != null) { system.terminate(); system.getWhenTerminated().thenRun(() -> { equipmentRules.close(); authorityRules.close(); guardRules.close(); }); }
+                resident.discard();
+                failure.printStackTrace(); helper.fail("persistent equipment phase " + phase + ": " + failure);
+            }
+        }
+        void makeExecutor() {
+            executor = new FrontierV3OwnedEquipmentExecutor(itemOwner, refs.physicalInput(), system, this,
+                    () -> helper.getLevel().getServer().execute(this::advance), Duration.ofSeconds(3));
+        }
+        CompletableFuture<PersistentExactEquipment.Receipt> change(ExactEquipmentChange request) {
+            return AskPattern.<PersistentExactEquipment.Command, PersistentExactEquipment.Receipt>ask(refs.item(), response -> new PersistentExactEquipment.Change(request, response),
+                    Duration.ofSeconds(5), system.scheduler()).thenApply(receipt -> {
+                        helper.assertValueEqual(receipt.status(), PersistentExactEquipment.Status.COMPLETED, "owner must accept fixture's exact causal operation");
+                        published(receipt); return receipt;
+                    }).toCompletableFuture();
+        }
+        CompletableFuture<PersistentBodyOwner.Receipt> bodyChange(ActorBodyOwnerEvent event) {
+            return AskPattern.<PersistentBodyOwner.Command, PersistentBodyOwner.Receipt>ask(refs.body(), response -> new PersistentBodyOwner.Change(event, response),
+                    Duration.ofSeconds(5), system.scheduler()).thenApply(receipt -> { if (receipt.status() != PersistentBodyOwner.Status.COMPLETED) throw new AssertionError(receipt); return receipt; }).toCompletableFuture();
+        }
+        CompletableFuture<PersistentExactEquipment.Receipt> readItem() {
+            return AskPattern.<PersistentExactEquipment.Command, PersistentExactEquipment.Receipt>ask(refs.item(), PersistentExactEquipment.Read::new, Duration.ofSeconds(5), system.scheduler())
+                    .thenApply(receipt -> { published(receipt); return receipt; }).toCompletableFuture();
+        }
+        ExactEquipmentChange.Transfer transfer(boolean returning, long sequence) {
+            var state = itemState.get(); var claim = state.reservation().orElseThrow();
+            var roles = returning ? PhysicalIntentRoleBinding.guardEquipmentReturn(duty, person, itemId, containerId) : PhysicalIntentRoleBinding.guardEquipmentIssue(duty, person, itemId, containerId);
+            var service = new EquipmentServiceRequest(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.GUARD_EQUIPMENT, duty, person, containerId), 0);
+            var intent = new PhysicalIntent(new PhysicalIntentId("test:persistent-equipment-" + sequence), returning ? PhysicalIntentKind.EQUIPMENT_RETURN : PhysicalIntentKind.EQUIPMENT_ISSUE,
+                    PhysicalIntentStatus.PREPARED, home, roles, new FixedPosition(FixedScalar.ZERO, FixedScalar.ZERO, FixedScalar.ZERO), 0,
+                    returning ? PhysicalPostcondition.EQUIPMENT_RETURNED_OBSERVED : PhysicalPostcondition.EQUIPMENT_ISSUED_OBSERVED, Optional.empty(),
+                    returning ? Optional.of(new PhysicalContainerSlot(containerId, 0)) : Optional.empty(), Optional.empty(), PhysicalIntentLifecycleOwner.GUARD_DUTY, Optional.empty(), Optional.of(service));
+            return new ExactEquipmentChange.Transfer(itemOwner, new OwnerOperationId(securityOwner, OwnerOperationId.Kind.EQUIPMENT_TRANSFER, sequence), claim.operation(), state.revision(), state.item(),
+                    new ActorActuationId(new ActorBodyId(person, 1), activityState.get().current().orElseThrow().execution()), intent, source, new InventoryCustody.ContainerSlot(containerId, 0), custody);
+        }
+        void merge(ExactEquipmentState incoming) { itemState.accumulateAndGet(incoming, (previous, next) -> previous == null || previous.revision() < next.revision() ? next : previous); }
+        @Override public void published(PersistentExactEquipment.Receipt receipt) { merge(receipt.state()); }
+        @Override public Optional<FrontierV3OwnedEquipmentExecutor.Access> current() {
+            var equipment = itemState.get(); if (equipment == null) return Optional.empty();
+            var body = bodyState.get(); var activity = activityState.get();
+            Optional<FrontierV3OwnedEquipmentExecutor.NativeAccess> nativeAccess = Optional.empty();
+            if (body != null && activity != null) {
+                var facts = ActorActuationFacts.owned(physicalOwner, body.body().location(), Optional.ofNullable(body.body().recovery().current().get(ActorBodyId.recoveryBindingId(person))), activity);
+                var service = new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.GUARD_EQUIPMENT, duty, person, containerId);
+                nativeAccess = Optional.of(new FrontierV3OwnedEquipmentExecutor.NativeAccess(facts, container,
+                        new ContainerSurface(containerId, new BlockPosition(chestPosition.getX(), chestPosition.getY(), chestPosition.getZ()), ContainerSurfaceStatus.ACTIVE), custody, service, source.station()));
+            }
+            return Optional.of(new FrontierV3OwnedEquipmentExecutor.Access(equipment, nativeAccess));
+        }
+    }
+}
