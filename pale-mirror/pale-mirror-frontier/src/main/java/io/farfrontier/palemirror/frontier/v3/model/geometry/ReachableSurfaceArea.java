@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.geometry;
 
 import io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry;
+import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
 import java.util.*;
 import java.util.function.Predicate;
 
@@ -63,8 +64,11 @@ public final class ReachableSurfaceArea {
         }
         public Optional<Result> advance(int workBudget) {
             if (workBudget < 1) throw new IllegalArgumentException("empty surface search slice");
+            return advance(PreparationSliceBudget.bounded(workBudget));
+        }
+        public Optional<Result> advance(PreparationSliceBudget workBudget) {
             if (completed != null) return Optional.of(completed);
-            while (workBudget-- > 0) {
+            while (workBudget.tryAcquire()) {
                 if (seeds.hasNext()) {
                     var seed = seeds.next();
                     if (geometry.knowsSupport(seed) && geometry.clearanceKnown(seed) && !geometry.blocked(seed) && seen.add(seed))

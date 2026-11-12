@@ -28,6 +28,11 @@ final class ProductionServiceBoundaries implements ServiceBoundaryProvider {
                 KnownPedestrianRouteKnowledge.forPublicJourney(state,declaration.settlementId(),List.of()),
                 FacilityPedestrianContacts.of(state.bootstrap()).noParking());
     }
+    @Override public GeometryPreparation prepareTurnover(FrontierWorldState state,Declaration declaration) {
+        return new GeometryPreparation(declaration.identity(),geometries.prepare(declaration.pointId(),request(state,declaration),
+                knowledge(state,declaration),KnownPedestrianRouteKnowledge.forPublicJourney(state,declaration.settlementId(),List.of()),
+                FacilityPedestrianContacts.of(state.bootstrap()).noParking()));
+    }
     @Override public SearchFootprint searchFootprint(FrontierWorldState state, Declaration declaration) {
         return request(state, declaration).searchFootprint();
     }

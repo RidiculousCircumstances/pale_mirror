@@ -137,10 +137,12 @@ final class GuardPatrolProcess {
         private final FrontierWorldState state; private final GuardDuty duty; private final long ordinal;
         private final List<ProtectedTarget> targets; private final int offset;
         private final KnownPedestrianRouteKnowledge knowledge; private final Set<SurfaceAnchor> reserved;
+        private final ServiceBoundaryComposition.TurnoverPreparation turnover;
         private int trial; private int column; private int height;
         private List<SurfaceAnchor> surfaces=List.of();
         private Comparator<SurfaceAnchor> order; private PriorityQueue<SurfaceAnchor> best;
         private Reachable reachable;
+        private boolean checkingTurnover;
         PostSelection(FrontierWorldState state,GuardDuty duty,long ordinal) {
             this.state=state;this.duty=duty;this.ordinal=ordinal;
             targets=SecurityCoverage.posts(state,duty.home());
@@ -148,6 +150,7 @@ final class GuardPatrolProcess {
             knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,duty.home(),List.of()).forActor(state,duty.execution().actorId());
             reserved=GuardEquipment.in(state,duty.home()).stream().filter(other->!other.id().equals(duty.id()))
                     .flatMap(other->other.mission().stream()).map(GuardMission::station).collect(java.util.stream.Collectors.toSet());
+            turnover=new ServiceBoundaryComposition.TurnoverPreparation(state);
         }
         GuardPatrolDecision advance(Preparation prepared) {
             while(trial<targets.size()) {
@@ -159,6 +162,17 @@ final class GuardPatrolProcess {
                     best=new PriorityQueue<>(8,order.reversed());
                 }
                 while(column<169 || height<surfaces.size()) {
+                    if(checkingTurnover) {
+                        // The retained inner cursor gets the renewed grant's
+                        // first progress step; the parent must not consume it.
+                        var station=surfaces.get(height);var region=turnover.advance(station,prepared.budget);
+                        if(region.isEmpty())throw CpuYield.INSTANCE;
+                        if(region.orElseThrow().point().isEmpty()) {
+                            if(best.size()<8)best.add(station);
+                            else if(order.compare(station,best.peek())<0){best.poll();best.add(station);}
+                        }
+                        checkingTurnover=false;height++;continue;
+                    }
                     prepared.take();
                     if(height>=surfaces.size()) {
                         int dx=column/13-6,dz=column%13-6;
@@ -168,10 +182,8 @@ final class GuardPatrolProcess {
                     }
                     var station=surfaces.get(height);
                     if(SecurityCoverage.permitsPost(target,station) && !knowledge.geometry().blocked(station)
-                            && !reserved.contains(station) && !FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(station.support())
-                            && ServiceBoundaryComposition.turnoverPoint(state,station).isEmpty()) {
-                        if(best.size()<8)best.add(station);
-                        else if(order.compare(station,best.peek())<0){best.poll();best.add(station);}
+                            && !reserved.contains(station) && !FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(station.support())) {
+                        checkingTurnover=true;continue;
                     }
                     height++;
                 }

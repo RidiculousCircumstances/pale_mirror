@@ -7,6 +7,27 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ServicePointGeometryCacheTest {
+    @Test void aServiceRegionYieldsWithoutPublishingPartialReachabilityAndLaterSharesItsCompletePoint() {
+        var state=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:sliced-service-geometry"),41));
+        var home=state.bootstrap().settlements().getFirst();
+        var depot=home.structures().stream().filter(value->value.kind()==StructureKind.DEPOT).findFirst().orElseThrow();
+        var point=SettlementServiceAccessPoints.forDepot(state,home,depot);
+        var request=new ServicePointGeometryCache.Request(depot.id(),home.id(),point.station(),point.boundary(),
+                point.station(),List.of(),home.residents().size(),true);
+        var known=KnownPedestrianRouteKnowledge.forPublicJourney(state,home.id(),List.of());
+        var cache=new ServicePointGeometryCache();var prepared=cache.prepare(depot.id(),request,known,known,Set.of());
+        try(var revoked=io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(()->false)) {
+            assertTrue(prepared.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(100000)).isEmpty(),
+                    "one granted step cannot publish a population-sized service region");
+        }
+        ServiceAccessPoint completed=null;
+        for(int turn=0;turn<50000 && completed==null;turn++)
+            completed=prepared.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(1)).orElse(null);
+        assertNotNull(completed,"single-step continuation must finish instead of repeatedly consuming the prefix");
+        assertFalse(completed.waitingSurfaces().isEmpty());
+        assertSame(completed,cache.get(depot.id(),request,known,known,Set.of()),"only a complete point becomes reusable");
+        assertTrue(Collections.disjoint(completed.waitingSurfaces(),completed.egressSurfaces()));
+    }
     private static Set<BlockPosition> pausedEmptySet(java.util.concurrent.CountDownLatch entered,
             java.util.concurrent.CountDownLatch release) {
         var first = new java.util.concurrent.atomic.AtomicBoolean(true);

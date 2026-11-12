@@ -52,22 +52,37 @@ public final class ServiceClearanceTargets {
             KnownPedestrianRouteKnowledge knowledge) {
         // Only immutable supported contacts. Current actors/claims are excluded
         // by exits on every call, and native movement still checks actual access.
-        return EGRESSES.get(List.of(knowledge), boundary, () -> calculateEgressRegion(boundary, knowledge));
+        return new EgressSearch(boundary,knowledge).advance(
+                io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline()).orElseThrow();
     }
-
-    private static Set<SurfaceAnchor> calculateEgressRegion(ServiceAccessBoundary boundary,
-            KnownPedestrianRouteKnowledge knowledge) {
-        java.util.Set<SurfaceAnchor> candidates = new java.util.HashSet<>();
-        for (SurfaceAnchor occupied : boundary.occupiedSurfaces()) {
-            for (int[] step : List.of(new int[]{1, 0}, new int[]{-1, 0}, new int[]{0, 1}, new int[]{0, -1})) {
-                for (SurfaceAnchor candidate : knowledge.surfacesAt(occupied.x() + step[0], occupied.z() + step[1])) {
-                    if (!candidates.contains(candidate) && boundary.cleared(candidate.standingBody())
-                            && knowledge.geometry().canTraverse(occupied, candidate) && knowledge.traversable(List.of(candidate)))
-                        candidates.add(candidate);
-                }
-            }
+    static final class EgressSearch {
+        private static final int[][] STEPS={{1,0},{-1,0},{0,1},{0,-1}};
+        private final ServiceAccessBoundary boundary;
+        private final KnownPedestrianRouteKnowledge knowledge;
+        private final java.util.Iterator<SurfaceAnchor> occupied;
+        private final Set<SurfaceAnchor> candidates=new java.util.HashSet<>();
+        private java.util.Iterator<SurfaceAnchor> neighbours=java.util.Collections.emptyIterator();
+        private SurfaceAnchor current;
+        private int step;
+        private Set<SurfaceAnchor> completed;
+        EgressSearch(ServiceAccessBoundary boundary,KnownPedestrianRouteKnowledge knowledge) {
+            this.boundary=boundary;this.knowledge=knowledge;occupied=boundary.occupiedSurfaces().iterator();
+            completed=EGRESSES.find(List.of(knowledge),boundary).orElse(null);
         }
-        return Set.copyOf(candidates);
+        Optional<Set<SurfaceAnchor>> advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+            if(completed!=null)return Optional.of(completed);
+            while(budget.tryAcquire()) {
+                if(neighbours.hasNext()) {
+                    var candidate=neighbours.next();
+                    if(!candidates.contains(candidate) && boundary.cleared(candidate.standingBody())
+                            && knowledge.geometry().canTraverse(current,candidate) && knowledge.traversable(List.of(candidate)))candidates.add(candidate);
+                } else if(current!=null && step<STEPS.length) {
+                    var offset=STEPS[step++];neighbours=knowledge.surfacesAt(current.x()+offset[0],current.z()+offset[1]).iterator();
+                } else if(occupied.hasNext()) {current=occupied.next();step=0;}
+                else {completed=EGRESSES.get(List.of(knowledge),boundary,()->Set.copyOf(candidates));return Optional.of(completed);}
+            }
+            return Optional.empty();
+        }
     }
 
     /** Exclusions reserve final destinations; they do not make walking actors terrain obstacles. */

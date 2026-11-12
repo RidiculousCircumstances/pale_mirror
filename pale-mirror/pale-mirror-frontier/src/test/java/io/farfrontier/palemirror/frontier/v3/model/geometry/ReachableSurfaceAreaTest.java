@@ -63,4 +63,17 @@ class ReachableSurfaceAreaTest {
         }
         assertEquals(List.of(A,B,C),finish(search,4).selected());
     }
+    @Test void aRevokedCpuGrantResumesTheSameFloodWithoutReplayingItsPrefix() {
+        var geometry=new Geometry();var seeds=List.of(A,UNKNOWN,BLOCKED);
+        var search=new ReachableSurfaceArea.Search(geometry,seeds,A,3,20,100,s->true);
+        try(var revoked=io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(()->false)) {
+            for(int turn=0;turn<8;turn++) {
+                int before=geometry.reads;assertTrue(search.advance(10000).isEmpty());
+                assertTrue(geometry.reads-before<=4,"CPU revocation must apply inside the area walk");
+            }
+        }
+        assertEquals(List.of(A,B,C),finish(search,1).selected());
+        var uninterrupted=new Geometry();finish(new ReachableSurfaceArea.Search(uninterrupted,seeds,A,3,20,100,s->true),10000);
+        assertEquals(uninterrupted.reads,geometry.reads,"renewing CPU capacity cannot restart completed geometry reads");
+    }
 }

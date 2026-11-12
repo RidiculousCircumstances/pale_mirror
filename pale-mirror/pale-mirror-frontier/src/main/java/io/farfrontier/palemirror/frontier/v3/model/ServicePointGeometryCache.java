@@ -23,23 +23,49 @@ final class ServicePointGeometryCache {
     private final Map<SubjectId, Entry> entries = new LinkedHashMap<>(16, .75f, true);
     ServiceAccessPoint get(SubjectId id, Request request, KnownPedestrianRouteKnowledge knowledge,
             KnownPedestrianRouteKnowledge waitingKnowledge, Set<BlockPosition> noParking) {
+        return prepare(id,request,knowledge,waitingKnowledge,noParking)
+                .advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline()).orElseThrow();
+    }
+    ServiceBoundaryProvider.GeometryCalculation prepare(SubjectId id, Request request, KnownPedestrianRouteKnowledge knowledge,
+            KnownPedestrianRouteKnowledge waitingKnowledge, Set<BlockPosition> noParking) {
         Entry previous;
         synchronized (this) { previous = entries.get(id); }
         // Complete immutable dependency comparison and terrain calculations run
         // outside the directory monitor. Another settlement's cold geometry is
         // not a lock on this owner's completed service point or CPU handler.
-        if (previous != null && previous.request().equals(request) && previous.noParking() == noParking && compatible(previous.knowledge(), knowledge, previous.dependencies())
+        if (previous != null && previous.request().facility().equals(request.facility())
+                && previous.request().settlement().equals(request.settlement())
+                && previous.request().searchFootprint().equals(request.searchFootprint())
+                && previous.noParking() == noParking && compatible(previous.knowledge(), knowledge, previous.dependencies())
                 && compatible(previous.waitingKnowledge(), waitingKnowledge, previous.dependencies())) {
-            if (previous.knowledge() != knowledge || previous.waitingKnowledge() != waitingKnowledge)
-                publish(id, previous, new Entry(request, knowledge, waitingKnowledge, noParking, previous.dependencies(), previous.point()));
-            return previous.point();
+            var point=previous.request().equals(request)?previous.point():new ServiceAccessPoint(request.facility(),request.settlement(),
+                    request.station(),request.boundary(),previous.point().waitingSurfaces(),previous.point().egressSurfaces());
+            if (previous.knowledge() != knowledge || previous.waitingKnowledge() != waitingKnowledge || point!=previous.point())
+                publish(id, previous, new Entry(request, knowledge, waitingKnowledge, noParking, previous.dependencies(), point));
+            return budget->Optional.of(point);
         }
-        var egress = ServiceClearanceTargets.egressRegion(request.boundary(), knowledge);
-        var waiting = request.waiting() ? ServiceWaitingTargets.select(request.boundary(), waitingKnowledge, request.center(),
-                request.preferred(), egress, request.population(), noParking) : List.<SurfaceAnchor>of();
-        var point = new ServiceAccessPoint(request.facility(), request.settlement(), request.station(), request.boundary(), waiting, egress);
-        publish(id, previous, new Entry(request, knowledge, waitingKnowledge, noParking, request.searchFootprint().geometryRegions(), point));
-        return point;
+        var expected=previous;
+        return new ServiceBoundaryProvider.GeometryCalculation() {
+            private final ServiceClearanceTargets.EgressSearch exits=new ServiceClearanceTargets.EgressSearch(request.boundary(),knowledge);
+            private Set<SurfaceAnchor> egress;
+            private ServiceWaitingTargets.Search waiting;
+            private ServiceAccessPoint completed;
+            public Optional<ServiceAccessPoint> advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+                if(completed!=null)return Optional.of(completed);
+                if(egress==null) {
+                    var result=exits.advance(budget);if(result.isEmpty())return Optional.empty();egress=result.orElseThrow();
+                }
+                List<SurfaceAnchor> places=List.of();
+                if(request.waiting()) {
+                    if(waiting==null)waiting=new ServiceWaitingTargets.Search(request.boundary(),waitingKnowledge,request.center(),
+                            request.preferred(),egress,request.population(),noParking);
+                    var result=waiting.advance(budget);if(result.isEmpty())return Optional.empty();places=result.orElseThrow();
+                }
+                completed=new ServiceAccessPoint(request.facility(),request.settlement(),request.station(),request.boundary(),places,egress);
+                publish(id,expected,new Entry(request,knowledge,waitingKnowledge,noParking,request.searchFootprint().geometryRegions(),completed));
+                return Optional.of(completed);
+            }
+        };
     }
     private synchronized void publish(SubjectId id, Entry expected, Entry next) {
         // A late computation can return its own immutable result, but cannot

@@ -103,16 +103,61 @@ public final class ServiceBoundaryComposition {
         return Optional.empty();
     }
     public static Optional<ServiceBoundaryProvider.Declaration> turnoverPoint(FrontierWorldState state, SurfaceAnchor actual) {
-        var occupied=occupiedTurnoverPoint(state,actual);if(occupied.isPresent())return occupied;
-        var candidates=nearbyDeclarations(state,new TerrainColumn(actual.x(),actual.z()));
-        // Resolve terrain only for points whose declared search footprint contains this column.
-        // Height, obstructions and current regional versions are still checked by their owner.
-        for (var declaration : candidates) {
-            var point = geometry(state, declaration.identity());
-            if (point.waitingSurfaces().contains(actual) || point.egressSurfaces().contains(actual))
-                return Optional.of(declaration);
+        return new TurnoverPreparation(state).advance(actual,
+                io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline()).orElseThrow().point();
+    }
+    public record TurnoverResult(Optional<ServiceBoundaryProvider.Declaration> point) {
+        public TurnoverResult { Objects.requireNonNull(point); }
+    }
+    /** Bound to one immutable input, private to its caller's preparation. Each
+     * provider declares its own geometry; a CPU yield grants no clearance. */
+    public static final class TurnoverPreparation {
+        private final FrontierWorldState state;
+        private final Map<TerrainColumn,List<ServiceBoundaryProvider.Declaration>> index;
+        private final Map<ServicePointId,ServiceAccessPoint> completed=new HashMap<>();
+        private SurfaceAnchor query;
+        private List<ServiceBoundaryProvider.Declaration> candidates=List.of();
+        private int stage,cursor;
+        private ServiceBoundaryProvider.GeometryPreparation pending;
+        private TurnoverResult result;
+        public TurnoverPreparation(FrontierWorldState state) {this.state=state;index=nearbyDeclarationIndex(state);}
+        public Optional<TurnoverResult> advance(SurfaceAnchor actual,
+                io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+            if(!actual.equals(query)) {
+                if(query!=null && result==null)throw new IllegalArgumentException("unfinished turnover query changed its surface");
+                query=actual;candidates=index.getOrDefault(new TerrainColumn(actual.x(),actual.z()),List.of());
+                stage=0;cursor=0;pending=null;result=null;
+            }
+            if(result!=null)return Optional.of(result);
+            while(stage<2) {
+                if(cursor==candidates.size()){stage++;cursor=0;continue;}
+                if(!budget.tryAcquire())return Optional.empty();
+                var declaration=candidates.get(cursor++);
+                if(stage==0?declaration.boundary().occupiedSurfaces().contains(actual):declaration.idleClearanceAt(actual))
+                    return finish(Optional.of(declaration));
+            }
+            while(cursor<candidates.size()) {
+                var declaration=candidates.get(cursor);var point=completed.get(declaration.identity());
+                if(point==null) {
+                    if(pending==null) {
+                        if(!budget.tryAcquire())return Optional.empty();
+                        pending=provider(declaration.kind()).prepareTurnover(state,declaration);
+                        if(!pending.point().equals(declaration.identity()))throw new IllegalArgumentException("foreign prepared service geometry owner");
+                    }
+                    var calculated=pending.calculation().advance(budget);if(calculated.isEmpty())return Optional.empty();
+                    point=calculated.orElseThrow();
+                    if(!point.boundary().equals(declaration.boundary()) || !point.settlementId().equals(declaration.settlementId()))
+                        throw new IllegalArgumentException("prepared service geometry lost its declared boundary");
+                    completed.put(declaration.identity(),point);pending=null;
+                } else if(!budget.tryAcquire())return Optional.empty();
+                if(point.waitingSurfaces().contains(actual) || point.egressSurfaces().contains(actual))return finish(Optional.of(declaration));
+                cursor++;
+            }
+            return finish(Optional.empty());
         }
-        return Optional.empty();
+        private Optional<TurnoverResult> finish(Optional<ServiceBoundaryProvider.Declaration> point) {
+            result=new TurnoverResult(point);return Optional.of(result);
+        }
     }
     /** Complete geometry dependencies of temporary restrictions in the queried
      * columns. No waiting-area flood or route selection occurs during capture.

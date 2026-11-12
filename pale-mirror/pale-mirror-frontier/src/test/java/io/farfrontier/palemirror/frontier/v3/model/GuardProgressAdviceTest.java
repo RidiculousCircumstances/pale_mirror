@@ -449,7 +449,11 @@ class GuardProgressAdviceTest {
         assertEquals(ScheduledExecutionUrgency.ORDINARY,work.executionUrgency(),"peaceful post search is not a combat response");
         assertTrue(work.advance().isEmpty(),"actual post geometry must yield before finishing its whole search");
         ScheduledAdvisory.Completion<FrontierWorldState> completed=null;
-        for(int turn=0;turn<2000 && completed==null;turn++)completed=work.advance().orElse(null);
+        // Even when the prefix consumes every CPU grant, the nested service
+        // flood must get the single guaranteed step, rather than its parent.
+        try(var revoked=PreparationSliceBudget.bind(()->false)) {
+            for(int turn=0;turn<100000 && completed==null;turn++)completed=work.advance().orElse(null);
+        }
         assertNotNull(completed,"the same bounded computation must eventually choose a post");
         var other=state.bootstrap().settlements().getLast().residents().getLast().id();
         state=state.withActorBody(other,state.actorLocations().get(other).body().offset(1,0,0));

@@ -9,6 +9,22 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ServiceBoundaryPlanningIsolationTest {
+    @Test void aTurnoverQueryRetainsItsExactSurfaceAcrossCpuYieldsAndStillProtectsTheKitchenBuffer() {
+        var state=initial("frontier:sliced-turnover-query");var home=state.bootstrap().settlements().getFirst();
+        var id=CommunalDiningPlan.initialFoodStorage(state.bootstrap(),home.id());
+        var point=ServiceBoundaryComposition.geometry(state,ServiceBoundaryComposition.declaration(state,id).identity());
+        var surface=point.waitingSurfaces().stream().findFirst().orElseThrow();
+        var search=new ServiceBoundaryComposition.TurnoverPreparation(state);
+        assertTrue(search.advance(surface,io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(1)).isEmpty());
+        assertThrows(IllegalArgumentException.class,()->search.advance(surface.offset(40,0,40),
+                io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(1)),"a different candidate cannot inherit unfinished evidence");
+        ServiceBoundaryComposition.TurnoverResult result=null;
+        for(int turn=0;turn<100000 && result==null;turn++)result=search.advance(surface,
+                io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(1)).orElse(null);
+        assertNotNull(result);assertTrue(result.point().isPresent(),"a reachable waiting apron must remain unavailable for guard parking");
+        assertTrue(search.advance(SurfaceAnchor.at(state.bootstrap().bounds().minX(),63,state.bootstrap().bounds().minZ()),
+                io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline()).orElseThrow().point().isEmpty());
+    }
     @Test void anotherWorkerCannotEvictTheCurrentWorkersDeclarationOrColumnImage() throws Exception {
         var state = initial("frontier:boundary-owner");
         var other = initial("frontier:boundary-worker");

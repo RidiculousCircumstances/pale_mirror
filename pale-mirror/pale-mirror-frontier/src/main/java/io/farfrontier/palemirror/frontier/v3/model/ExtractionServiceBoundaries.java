@@ -28,6 +28,11 @@ final class ExtractionServiceBoundaries implements ServiceBoundaryProvider {
     @Override public ServiceAccessPoint geometry(FrontierWorldState state, Declaration declaration) {
         return geometry.get(declaration.pointId(), request(state, declaration), knowledge(state, declaration), knowledge(state,declaration), FacilityPedestrianContacts.of(state.bootstrap()).noParking());
     }
+    @Override public GeometryPreparation prepareTurnover(FrontierWorldState state,Declaration declaration) {
+        var known=knowledge(state,declaration);
+        return new GeometryPreparation(declaration.identity(),geometry.prepare(declaration.pointId(),request(state,declaration),
+                known,known,FacilityPedestrianContacts.of(state.bootstrap()).noParking()));
+    }
     @Override public SearchFootprint searchFootprint(FrontierWorldState state, Declaration declaration) {
         return request(state, declaration).searchFootprint();
     }

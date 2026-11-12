@@ -46,4 +46,12 @@ public interface ServiceBoundaryProvider {
     SearchFootprint searchFootprint(FrontierWorldState state, Declaration declaration);
     KnownPedestrianRouteKnowledge knowledge(FrontierWorldState state, Declaration declaration);
     ServiceAccessPoint geometry(FrontierWorldState state, Declaration declaration);
+    /** Passage/parking geometry needs no resource-transfer contact resolution. */
+    GeometryPreparation prepareTurnover(FrontierWorldState state, Declaration declaration);
+    record GeometryPreparation(ServicePointId point, GeometryCalculation calculation) {
+        public GeometryPreparation { Objects.requireNonNull(point);Objects.requireNonNull(calculation); }
+    }
+    interface GeometryCalculation {
+        Optional<ServiceAccessPoint> advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget);
+    }
 }

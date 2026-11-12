@@ -27,28 +27,57 @@ final class ServiceWaitingTargets {
     }
     static List<SurfaceAnchor> select(ServiceAccessBoundary boundary, KnownPedestrianRouteKnowledge knowledge,
             SurfaceAnchor center, List<SurfaceAnchor> preferred, Set<SurfaceAnchor> egress, int population, Set<BlockPosition> noParking) {
-        Set<SurfaceAnchor> waiting = new LinkedHashSet<>();
-        for (SurfaceAnchor surface : preferred) add(waiting, boundary, knowledge, surface.x(), surface.z());
-        int radius = radius(population);
-        for (int ring = 1; ring <= radius; ring++)
-            for (int dx = -ring; dx <= ring; dx++)
-                for (int dz = -ring; dz <= ring; dz++)
-                    if (Math.max(Math.abs(dx), Math.abs(dz)) == ring)
-                        add(waiting, boundary, knowledge, center.x() + dx, center.z() + dz);
-        waiting.removeIf(surface -> Math.max(Math.abs(surface.x() - center.x()), Math.abs(surface.z() - center.z())) > radius
-                || Math.abs(surface.y() - center.y()) > radius
-                || noParking.contains(surface.support())
-                || egress.contains(surface) || !knowledge.traversable(List.of(surface)));
-        // A free roof or sealed pocket is not a waiting place. Reuse the shared bounded
-        // component walk from the provider-declared approach; missing facts grant no access.
-        if (waiting.isEmpty()) return List.of();
-        return io.farfrontier.palemirror.frontier.v3.model.geometry.ReachableSurfaceArea.select(
-                knowledge.geometry(), List.of(center), center, radius, waiting.size(), 2048, waiting::contains)
-                .selected();
+        return new Search(boundary,knowledge,center,preferred,egress,population,noParking)
+                .advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline()).orElseThrow();
     }
-    private static void add(Set<SurfaceAnchor> waiting, ServiceAccessBoundary boundary,
-            KnownPedestrianRouteKnowledge knowledge, int x, int z) {
-        for (SurfaceAnchor supported : knowledge.surfacesAt(x, z))
-            if (boundary.cleared(supported.standingBody())) waiting.add(supported);
+    static final class Search {
+        private final ServiceAccessBoundary boundary;
+        private final KnownPedestrianRouteKnowledge knowledge;
+        private final SurfaceAnchor center;
+        private final int radius;
+        private final Set<SurfaceAnchor> egress;
+        private final Set<BlockPosition> noParking;
+        private final Iterator<TerrainColumn> columns;
+        private final Set<SurfaceAnchor> waiting=new LinkedHashSet<>();
+        private Iterator<SurfaceAnchor> surfaces=Collections.emptyIterator(),filter;
+        private io.farfrontier.palemirror.frontier.v3.model.geometry.ReachableSurfaceArea.Search reachable;
+        private List<SurfaceAnchor> completed;
+        Search(ServiceAccessBoundary boundary,KnownPedestrianRouteKnowledge knowledge,SurfaceAnchor center,
+                List<SurfaceAnchor> preferred,Set<SurfaceAnchor> egress,int population,Set<BlockPosition> noParking) {
+            this.boundary=boundary;this.knowledge=knowledge;this.center=center;this.egress=egress;this.noParking=noParking;
+            radius=radius(population);var ordered=new ArrayList<TerrainColumn>();
+            preferred.forEach(surface->ordered.add(new TerrainColumn(surface.x(),surface.z())));
+            for(int ring=1;ring<=radius;ring++)for(int dx=-ring;dx<=ring;dx++)for(int dz=-ring;dz<=ring;dz++)
+                if(Math.max(Math.abs(dx),Math.abs(dz))==ring)ordered.add(new TerrainColumn(center.x()+dx,center.z()+dz));
+            columns=ordered.iterator();
+        }
+        Optional<List<SurfaceAnchor>> advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+            if(completed!=null)return Optional.of(completed);
+            if(reachable!=null)return finish(budget);
+            while(budget.tryAcquire()) {
+                if(filter==null) {
+                    if(surfaces.hasNext()) {
+                        var surface=surfaces.next();if(boundary.cleared(surface.standingBody()))waiting.add(surface);
+                    } else if(columns.hasNext()) {
+                        var column=columns.next();surfaces=knowledge.surfacesAt(column.x(),column.z()).iterator();
+                    } else filter=waiting.iterator();
+                } else if(filter.hasNext()) {
+                    var surface=filter.next();
+                    if(Math.max(Math.abs(surface.x()-center.x()),Math.abs(surface.z()-center.z()))>radius
+                            || Math.abs(surface.y()-center.y())>radius || noParking.contains(surface.support())
+                            || egress.contains(surface) || !knowledge.traversable(List.of(surface)))filter.remove();
+                } else {
+                    if(waiting.isEmpty()){completed=List.of();return Optional.of(completed);}
+                    reachable=new io.farfrontier.palemirror.frontier.v3.model.geometry.ReachableSurfaceArea.Search(
+                            knowledge.geometry(),List.of(center),center,radius,waiting.size(),2048,waiting::contains);
+                    break;
+                }
+            }
+            return reachable==null?Optional.empty():finish(budget);
+        }
+        private Optional<List<SurfaceAnchor>> finish(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+            return reachable.advance(budget).map(result->{completed=result.selected();return completed;});
+        }
     }
+
 }

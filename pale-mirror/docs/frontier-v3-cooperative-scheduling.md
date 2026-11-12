@@ -112,6 +112,16 @@ Guard post/search selection, patrol graph/path/capacity exploration, evasion
 search, interaction-station enumeration and maneuver candidates consume this contract. Remaining algorithms require explicit integration; binding a grant
 does not magically preempt uncooperative code.
 
+Guard post selection also retains the nested service-turnover calculation:
+exit neighbours, waiting surfaces and the connected-area walk share the same
+grant. Resumption enters the unfinished child before charging its parent again,
+so an expensive prefix cannot repeatedly steal the only guaranteed progress
+step. Every registered service provider supplies its declared geometry; this
+parking query does not resolve a storage resource-transfer contact. Only complete
+regions enter the shared geometry cache. Synchronous consumers retain explicit
+inline calculation, and declaration/knowledge construction still needs its own
+bounded preparation where expensive; this is not a hard bound on all primitives.
+
 ## Required acceptance still open
 
 Verify unequal-cost and weighted owners, sustained urgent traffic, sleeper debt,
