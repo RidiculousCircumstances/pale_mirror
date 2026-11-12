@@ -39,6 +39,27 @@ import java.util.Optional;
 public final class FrontierV3ActorEquipmentDeathGameTests {
     private FrontierV3ActorEquipmentDeathGameTests() { }
 
+    @GameTest(batch = "pm-frontier-v3-equipment-death", templateNamespace = "minecraft", template = "bastion/treasure/big_air_full", timeoutTicks = 20)
+    public static void emptyHandDuringAnUnconfirmedReturnIsNotEvidenceOfWeaponDestruction(GameTestHelper helper) {
+        var runtime = fixtureRuntime("frontier:equipment-death-pending-return", true);
+        try {
+            var state = state(runtime); var item = exactWeapon(runtime);
+            var actor = ((InventoryCustody.Actor) item.custody()).actorId();
+            helper.setBlock(new BlockPos(5, 30, 6), Blocks.STONE);
+            var resident = body(helper.getLevel(), state, actor, helper.absolutePos(new BlockPos(5, 31, 6)));
+            helper.getLevel().addFreshEntity(resident);
+            try {
+                helper.assertTrue(!FrontierV3ActorEquipmentDeathExecutor.resolve(helper.getLevel(), runtime, resident, actor),
+                        "pending return must settle its exact outcome before empty-hand loss classification");
+                helper.assertValueEqual(exactWeapon(runtime), item, "the still-unconfirmed exact stack must not be destroyed");
+                helper.assertFalse(FrontierV3ActorEquipmentDeathExecutor.settled(state,
+                        new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(actor, 1)),
+                        "fatality cannot close while the exact transfer remains unresolved");
+            } finally { resident.discard(); }
+        } finally { runtime.shutdown(); }
+        helper.succeed();
+    }
+
     @GameTest(batch = "pm-frontier-v3-equipment-death", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
     public static void refusedNativeDropKeepsTheExactHandAndCannotConfirmSuccessfulCustody(GameTestHelper helper) {
         var level = helper.getLevel(); var runtime = fixtureRuntime("frontier:exact-death-drop-refusal");
@@ -113,14 +134,35 @@ public final class FrontierV3ActorEquipmentDeathGameTests {
     }
 
     private static FrontierV3ServerRuntime<FrontierWorldState, io.farfrontier.palemirror.frontier.v3.model.FrontierWorldProjection> fixtureRuntime(String world) {
+        return fixtureRuntime(world, false);
+    }
+    private static FrontierV3ServerRuntime<FrontierWorldState, io.farfrontier.palemirror.frontier.v3.model.FrontierWorldProjection> fixtureRuntime(String world, boolean pendingReturn) {
         FrontierEngineConfiguration<FrontierWorldState, io.farfrontier.palemirror.frontier.v3.model.FrontierWorldProjection> base =
-                FrontierWorldRuntimeDefinition.configuration(new WorldId(world), 91L);
+                FrontierWorldRuntimeDefinition.configuration(new WorldId(world), 91L, pendingReturn
+                        ? io.farfrontier.palemirror.frontier.v3.model.FrontierRulesets.installed("frontier-v3-clinical-care-r35")
+                        : io.farfrontier.palemirror.frontier.v3.model.FrontierRulesets.production());
         FrontierWorldState initial = base.initialState(); SubjectId actor = new SubjectId("resident:1-1");
         SubjectId depot = FrontierWorldState.depotId(initial.humanPopulation().residents().get(actor).settlementId());
         ExactItemStack sword = new ExactItemStack(new SubjectId("item:actor-death-sword"), initial.humanPopulation().residents().get(actor).settlementId(),
-                "minecraft:iron_sword", 1, new InventoryCustody.ContainerSlot(depot, initial.inventory().firstFreeSlot(depot).orElseThrow()));
+                "minecraft:iron_sword", 1, new InventoryCustody.ContainerSlot(depot, initial.inventory().firstFreeSlot(depot).orElseThrow()),
+                pendingReturn ? new io.farfrontier.palemirror.frontier.v3.model.ItemCondition(250, 0)
+                        : io.farfrontier.palemirror.frontier.v3.model.ItemCondition.NONE);
         FrontierWorldState state = initial.withInventory(initial.inventory().store(sword)
                 .moveObservedItem(sword.id(), sword.custody(), new InventoryCustody.Actor(actor)));
+        if (pendingReturn) {
+            var dutyId = new SubjectId("guard-duty:death-pending-return");
+            var execution = state.actorExecutions().next(actor, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.GUARD, dutyId);
+            var endpoint = io.farfrontier.palemirror.frontier.v3.model.ResourceStorageAccess.at(state, depot).endpoint();
+            var duty = new io.farfrontier.palemirror.frontier.v3.model.GuardDuty(dutyId, sword.economicOwnerId(), execution,
+                    sword.id(), endpoint, io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.RETURNING, 1,
+                    io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.MELEE);
+            state = state.withChanges(io.farfrontier.palemirror.frontier.v3.model.FrontierWorldStateUpdate.begin()
+                    .actorExecutions(state.actorExecutions().begin(execution, state.actorExecutions().generation(actor)))
+                    .strategicPlans(state.strategicPlans().withGuard(duty))
+                    .actorLocations(io.farfrontier.palemirror.frontier.v3.model.ImmutableLookupMap.withEntry(state.actorLocations(), actor,
+                        state.actorLocations().get(actor).withObserved(endpoint.station().standingBody(), state.actorLocations().get(actor).condition()))));
+            state = state.preparePhysicalIntent(io.farfrontier.palemirror.frontier.v3.model.GuardEquipmentStateSupport.returned(state, duty, 0));
+        }
         FrontierEngineConfiguration<FrontierWorldState, io.farfrontier.palemirror.frontier.v3.model.FrontierWorldProjection> configured = new FrontierEngineConfiguration<>(
                 base.worldId(), state, base.initialInstant(), base.commandPlanner(), base.scheduledPlanner(), base.reducer(),
                 new FrontierWorldStateCodec(state.bootstrap()), base.projectionMapper(), base.limits(), base.initialSchedules(),

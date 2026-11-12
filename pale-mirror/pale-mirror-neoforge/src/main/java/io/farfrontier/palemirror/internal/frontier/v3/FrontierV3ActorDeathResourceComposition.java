@@ -40,10 +40,8 @@ final class FrontierV3ActorDeathResourceComposition {
     }
 
     private static final List<Handler> HANDLERS = closed(List.of(
-            new Handler(Owner.EXACT_EQUIPMENT, (level, runtime, body, id) -> {
-                FrontierV3ActorEquipmentDeathExecutor.resolve(level, runtime, body, id.actorId());
-                return () -> { };
-            }, (level, runtime, state) -> false, FrontierV3ActorEquipmentDeathExecutor::recover,
+            new Handler(Owner.EXACT_EQUIPMENT, FrontierV3ActorEquipmentDeathExecutor::prepare,
+                    (level, runtime, state) -> false, FrontierV3ActorEquipmentDeathExecutor::recover,
                     FrontierV3ActorEquipmentDeathExecutor::settled),
             new Handler(Owner.RESIDENT_MEAL, FrontierV3ResidentMealDeathResources::prepare, FrontierV3ResidentMealDeathResources::reconcileOne,
                     FrontierV3ResidentMealDeathResources::recover, FrontierV3ResidentMealDeathResources::settled),

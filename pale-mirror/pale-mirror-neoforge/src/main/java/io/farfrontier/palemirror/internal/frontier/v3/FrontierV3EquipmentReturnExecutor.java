@@ -1,7 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.CauseChain;
-import io.farfrontier.palemirror.frontier.v3.api.CheckpointImage;
 import io.farfrontier.palemirror.frontier.v3.api.CommandId;
 import io.farfrontier.palemirror.frontier.v3.api.CommandResult;
 import io.farfrontier.palemirror.frontier.v3.api.FrontierCommand;
@@ -9,7 +8,6 @@ import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind;
 import io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus;
-import io.farfrontier.palemirror.frontier.v3.api.PhysicalObservationId;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.AmbientLeaseStatus;
 import io.farfrontier.palemirror.frontier.v3.model.ContainerSurface;
@@ -44,8 +42,12 @@ final class FrontierV3EquipmentReturnExecutor {
         // owner and releasing its retained operation.
         // The canonical ledger has an explicit 4,096-intent retention bound;
         // this family scan is therefore deterministic and bounded.
-        FrontierV3PhysicalIntentScheduling.firstActionable(pendingIntents(state), intent -> readiness(level, state, intent))
-                .ifPresent(intent -> execute(level, runtime, state, intent));
+        FrontierV3EquipmentServicePort.resumeConfirmations(level, runtime);
+        state = runtime.decodedState().orElseThrow();
+        var pending = pendingIntents(state);
+        final var current = state;
+        FrontierV3PhysicalIntentScheduling.firstActionable(pending, intent -> readiness(level, current, intent))
+                .ifPresent(intent -> execute(level, runtime, current, intent));
     }
 
     static List<PhysicalIntent> pendingIntents(FrontierWorldState state) {
@@ -62,6 +64,8 @@ final class FrontierV3EquipmentReturnExecutor {
 
     /** Read-only explanation of the exact same physical admission predicate used by {@link #readiness}. */
     static Readiness readinessDetail(ServerLevel level, FrontierWorldState state, PhysicalIntent intent) {
+        if (FrontierV3EquipmentServicePort.awaitingConfirmation(level, intent))
+            return new Readiness(FrontierV3PhysicalIntentScheduling.Readiness.DEFERRED, "AWAITING_RETAINED_NATIVE_CONFIRMATION");
         Target target = target(state, intent);
         if (target == null) return new Readiness(FrontierV3PhysicalIntentScheduling.Readiness.INVALID, "CANONICAL_TARGET_INVALID");
         if (!FrontierV3LoadedWorld.ready(level, target.chestPosition())) return new Readiness(FrontierV3PhysicalIntentScheduling.Readiness.DEFERRED, "STORAGE_CHUNK_UNLOADED");
@@ -86,23 +90,26 @@ final class FrontierV3EquipmentReturnExecutor {
                                 FrontierWorldState state, PhysicalIntent intent) {
         Target target = target(state, intent);
         if (target == null) { unknown(runtime, intent.id(), "canonical-conflict"); return; }
-        if (!FrontierV3LoadedWorld.ready(level, target.chestPosition())) return;
-        Container chest = FrontierV3PhysicalContainer.loaded(level, state, target.targetSlot().containerId())
-                .map(FrontierV3PhysicalContainer::inventory).orElse(null);
+        var physical = FrontierV3PhysicalContainer.loaded(level, state, target.targetSlot().containerId()).orElse(null);
         Villager resident = resident(level, state, target.residentId());
-        if (chest == null || resident == null
-                || intent.status() == PhysicalIntentStatus.PREPARED && !FrontierV3EquipmentServicePort.ready(state, intent, resident)) return;
-        if (intent.status() == PhysicalIntentStatus.UNKNOWN_AFTER_RESTART) { inspectRecovered(level, runtime, intent, target, chest, resident); return; }
-        if (intent.status() == PhysicalIntentStatus.RUNNING) { inspectRunning(level, runtime, intent, target, chest, resident); return; }
-        if (!handMatches(resident, target) || !chest.getItem(target.targetSlot().slot()).isEmpty()) {
-            unknown(runtime, intent.id(), "precondition-conflict"); return;
+        if (physical == null || resident == null) return;
+        if (intent.status() == PhysicalIntentStatus.PREPARED) {
+            if (!FrontierV3EquipmentServicePort.ready(state, intent, resident)
+                    || FrontierV3ContainerEffectFence.pending(level, state, target.targetSlot().containerId())) return;
+            transition(runtime, intent.id(), PhysicalIntentStatus.RUNNING, Optional.empty(), "running");
+            return; // The canonical continuation must be durable before native admission.
         }
-        if (FrontierV3ContainerEffectFence.pending(level, state, EquipmentPhysicalAuthority.container(intent))) return;
-        if (!transition(runtime, intent.id(), PhysicalIntentStatus.RUNNING, Optional.empty(), "running")) return;
-        if (!io.farfrontier.palemirror.frontier.v3.model.ReferenceContainerCustody.hasOperationalCustody(
-                runtime.decodedState().orElseThrow(), target.targetSlot().containerId())) return;
-        if (!handOff(chest, resident, target)) { unknown(runtime, intent.id(), "effect-conflict"); return; }
-        confirm(level, runtime, intent, target);
+        var storage = state.replicaCustody().custodyByScope().get(
+                io.farfrontier.palemirror.frontier.v3.model.ReferenceContainerCustody.scopeId(target.targetSlot().containerId()));
+        if (storage == null) return;
+        var body = io.farfrontier.palemirror.frontier.v3.model.ActorBodyAuthority.current(state, target.residentId());
+        var transfer = FrontierV3EquipmentTransferOperation.prepare(level, state.bootstrap().worldId(), intent, target.item(),
+                target.targetSlot(), physical, resident, body.physicalEpoch(), storage.authorityEpoch());
+        var result = transfer.apply(level, () -> FrontierV3EquipmentServicePort.readyForInspection(
+                runtime.decodedState().orElseThrow(), intent, resident));
+        if (result.complete()) confirm(level, runtime, intent, target, result.ticket());
+        else if (!result.pending() && intent.status() != PhysicalIntentStatus.UNKNOWN_AFTER_RESTART)
+            unknown(runtime, intent.id(), "native-" + result.status().name().toLowerCase(java.util.Locale.ROOT));
     }
 
     private static Target target(FrontierWorldState state, PhysicalIntent intent) {
@@ -139,45 +146,16 @@ final class FrontierV3EquipmentReturnExecutor {
         return FrontierV3ExactItemPresentation.exactMatch(resident.getItemBySlot(EquipmentSlot.MAINHAND), target.item());
     }
 
-    static boolean handOff(Container chest, Villager resident, Target target) {
-        return FrontierV3ActorItemTransfer.place(chest, resident, target.item(), target.targetSlot(), EquipmentSlot.MAINHAND);
-    }
-
-    private static void inspectRunning(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, PhysicalIntent intent, Target target,
-                                       Container chest, Villager resident) {
-        boolean hand = handMatches(resident, target), stored = FrontierV3ExactItemPresentation.exactMatch(chest.getItem(target.targetSlot().slot()), target.item());
-        if (!hand && stored) { confirm(level, runtime, intent, target); return; }
-        if (hand && chest.getItem(target.targetSlot().slot()).isEmpty()) {
-            if (!FrontierV3EquipmentServicePort.readyForInspection(runtime.decodedState().orElseThrow(), intent, resident)) return;
-            if (handOff(chest, resident, target)) { confirm(level, runtime, intent, target); return; }
-        }
-        unknown(runtime, intent.id(), "restart-postcondition-conflict");
-    }
-
-    /**
-     * A restart may have happened immediately before or after the physical hand-off.  The two
-     * exact whole states are therefore both recoverable: confirm an already-returned tagged
-     * stack, or apply the same named hand-to-empty-slot transfer once.  Mixed states remain
-     * UNKNOWN for operator inspection; this path never manufactures or overwrites an item.
-     */
-    private static void inspectRecovered(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, PhysicalIntent intent, Target target,
-                                         Container chest, Villager resident) {
-        boolean hand = handMatches(resident, target), stored = FrontierV3ExactItemPresentation.exactMatch(chest.getItem(target.targetSlot().slot()), target.item());
-        if (!hand && stored) { confirm(level, runtime, intent, target); return; }
-        if (hand && chest.getItem(target.targetSlot().slot()).isEmpty()
-                && FrontierV3EquipmentServicePort.readyForInspection(runtime.decodedState().orElseThrow(), intent, resident)
-                && handOff(chest, resident, target)) confirm(level, runtime, intent, target);
-    }
-
-    private static void confirm(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, PhysicalIntent intent, Target target) {
-        EquipmentReturnObservation observation = new EquipmentReturnObservation(new PhysicalObservationId("observation:" + intent.id().value().replace(':', '-')),
+    private static void confirm(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, PhysicalIntent intent, Target target, java.util.UUID ticket) {
+        EquipmentReturnObservation observation = new EquipmentReturnObservation(FrontierV3EquipmentServicePort.observationId(intent),
                 intent.id(), target.ownerId(), target.residentId(), target.item().id(), target.targetSlot());
         var physical = FrontierV3PhysicalContainer.loaded(level, runtime.decodedState().orElseThrow(), target.targetSlot().containerId())
                 .orElseThrow(() -> new IllegalStateException("confirmed equipment transfer lost its exact physical storage"));
-        CommandResult result=FrontierV3EquipmentServicePort.confirmStorage(runtime,intent,observation,physical);
-        if(result instanceof CommandResult.Rejected)throw new IllegalStateException("equipment return confirmation was rejected: "+result);
-        FrontierV3DiagnosticTrace.record(level.getServer(), FrontierV3DiagnosticTrace.humanEquipmentCorrelation(target.ownerId(), target.item().id()),
-                "human_equipment_returned", target.ownerId(), result);
+        var result = FrontierV3OperationConfirmation.submitOutcome(level, runtime, ticket,
+                FrontierV3EquipmentServicePort.storageReceipt(runtime.decodedState().orElseThrow(), intent, observation, physical));
+        if(result == FrontierV3OperationConfirmation.Outcome.REJECTED)throw new IllegalStateException("equipment return confirmation was rejected: "+result);
+        io.farfrontier.palemirror.PaleMirrorMod.LOGGER.debug("PMV3_EQUIPMENT_TRANSFER intent={} item={} nativeTicket={} confirmation={}",
+                intent.id(), target.item().id(), ticket, result);
     }
 
     private static void unknown(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, PhysicalIntentId id, String phase) {

@@ -21,7 +21,19 @@ import java.util.List;
 final class FrontierV3ActorEquipmentDeathExecutor {
     private FrontierV3ActorEquipmentDeathExecutor() { }
     static boolean settled(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId id) {
-        return state.inventory().actorItems(id.actorId()).isEmpty();
+        return state.inventory().actorItems(id.actorId()).isEmpty()
+                && state.physicalIntents().values().stream().noneMatch(intent -> FrontierV3EquipmentServicePort.pendingFor(intent, id.actorId()));
+    }
+
+    static FrontierV3ActorDeathResourceComposition.AfterFatality prepare(ServerLevel level,
+            FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, Mob body,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId id) {
+        var state = runtime.decodedState().orElseThrow();
+        var effects = body instanceof net.minecraft.world.entity.npc.Villager resident
+                ? FrontierV3EquipmentServicePort.deathEffects(level, state, resident, id.actorId())
+                : List.<FrontierV3OperationAftermath>of();
+        resolve(level, runtime, body, id.actorId());
+        return FrontierV3ActorDeathResourceComposition.retained(effects, () -> { });
     }
 
     static boolean resolve(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, Entity entity, SubjectId actor) {
@@ -31,6 +43,9 @@ final class FrontierV3ActorEquipmentDeathExecutor {
                 || !state.actorLocations().containsKey(actor) || declaration.kind() != state.actorLocations().get(actor).kind()
                 || !io.farfrontier.palemirror.frontier.v3.model.SceneLease.deterministicEntityId(state.bootstrap().worldId(), actor).equals(entity.getUUID()))
             return false;
+        // A witnessed return must settle custody before an empty hand can be classified
+        // as a loss. A witnessed issue must settle before its new holder can drop it.
+        if (state.physicalIntents().values().stream().anyMatch(intent -> FrontierV3EquipmentServicePort.pendingFor(intent, actor))) return false;
         List<ExactItemStack> items = state.inventory().actorItems(actor).stream()
                 .filter(item -> HumanTacticalFunctionProjection.isGrayboxWeaponKind(item.itemKind())).toList();
         if (items.isEmpty()) return false;
