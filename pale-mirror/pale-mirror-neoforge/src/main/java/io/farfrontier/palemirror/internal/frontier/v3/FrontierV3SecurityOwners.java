@@ -14,12 +14,13 @@ final class FrontierV3SecurityOwners {
         static Rules create() { return new Rules(new GuardRecruitmentRules(2), new ExactEquipmentRules(2), new OwnedCombatRules(2)); }
         @Override public void close() { recruitment.close(); equipment.close(); combat.close(); }
     }
-    sealed interface Command permits Open, Continue, Published, EquipmentPublished, CombatPublished, Stopped { }
+    sealed interface Command permits Open, Continue, Published, EquipmentPublished, CombatPublished, EconomyPublished, Stopped { }
     record Open(ActorRef<Bindings> reply) implements Command { }
     private record Continue() implements Command { }
     private record Published(PersistentSettlementSecurity.Projection projection) implements Command { }
     private record EquipmentPublished(PersistentExactEquipment.Projection projection) implements Command { }
     private record CombatPublished(PersistentCombat.Projection projection) implements Command { }
+    private record EconomyPublished(PersistentSettlementEconomy.Projection projection) implements Command { }
     private record Stopped(CanonicalOwnerId owner) implements Command { }
     static final class Handle {
         private final CanonicalOwnerId owner;
@@ -38,6 +39,21 @@ final class FrontierV3SecurityOwners {
                 failed = true; throw new IllegalStateException("security publications disagree at the same sequence");
             }
             view = publication;
+        }
+    }
+    static final class EconomyHandle {
+        final CanonicalOwnerId owner;
+        final ActorRef<PersistentSettlementEconomy.Command> actor;
+        private volatile PersistentSettlementEconomy.Projection view;
+        private volatile boolean failed;
+        EconomyHandle(CanonicalOwnerId owner, ActorRef<PersistentSettlementEconomy.Command> actor) { this.owner = owner; this.actor = actor; }
+        Optional<SettlementEconomyState> state() { return Optional.ofNullable(view).map(PersistentSettlementEconomy.Projection::state); }
+        boolean failed() { return failed; }
+        synchronized void published(PersistentSettlementEconomy.Projection next) {
+            if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign economic publication");
+            if (view != null && next.sequence() < view.sequence()) return;
+            if (view != null && next.sequence() == view.sequence() && !view.equals(next)) { failed = true; throw new IllegalStateException("conflicting economic publications"); }
+            view = next;
         }
     }
     static final class EquipmentHandle {
@@ -74,9 +90,11 @@ final class FrontierV3SecurityOwners {
     /** One routing writer publishes immutable address maps; native consumers never create an actor. */
     static final class Bindings {
         private volatile Map<SubjectId, Handle> homes = Map.of();
+        private volatile Map<SubjectId, EconomyHandle> economies = Map.of();
         private volatile Map<SubjectId, EquipmentHandle> equipment = Map.of();
         private volatile Map<SubjectId, CombatHandle> combat = Map.of();
         Map<SubjectId, Handle> homes() { return homes; }
+        Map<SubjectId, EconomyHandle> economies() { return economies; }
         Map<SubjectId, EquipmentHandle> equipment() { return equipment; }
         Map<SubjectId, CombatHandle> combat() { return combat; }
     }
@@ -92,10 +110,12 @@ final class FrontierV3SecurityOwners {
         private final Rules rules;
         private final Runnable ready;
         private final Map<SubjectId, Handle> homes = new LinkedHashMap<>();
+        private final Map<SubjectId, EconomyHandle> economies = new LinkedHashMap<>();
         private final Map<SubjectId, EquipmentHandle> items = new LinkedHashMap<>();
         private final Map<SubjectId, CombatHandle> fights = new LinkedHashMap<>();
         private final Bindings bindings = new Bindings();
         private final ActorRef<PersistentSettlementSecurity.Projection> publications;
+        private final ActorRef<PersistentSettlementEconomy.Projection> economyPublications;
         private final ActorRef<PersistentExactEquipment.Projection> equipmentPublications;
         private final ActorRef<PersistentCombat.Projection> combatPublications;
         private ActorRef<Bindings> reply;
@@ -107,6 +127,7 @@ final class FrontierV3SecurityOwners {
             if (equipment.size() > bootstrap.residentCount() || equipment.stream().map(seed -> seed.item().id()).distinct().count() != equipment.size())
                 throw new IllegalArgumentException("bounded equipment genesis has duplicate items");
             publications = context.messageAdapter(PersistentSettlementSecurity.Projection.class, Published::new);
+            economyPublications = context.messageAdapter(PersistentSettlementEconomy.Projection.class, EconomyPublished::new);
             equipmentPublications = context.messageAdapter(PersistentExactEquipment.Projection.class, EquipmentPublished::new);
             combatPublications = context.messageAdapter(PersistentCombat.Projection.class, CombatPublished::new);
         }
@@ -120,15 +141,18 @@ final class FrontierV3SecurityOwners {
                     if (offset < equipment.size()) spawn(equipment.get(offset)); else spawn(bootstrap.settlements().get(offset - equipment.size())); offset++;
                 }
                 if (offset < equipment.size() + bootstrap.settlements().size()) getContext().getSelf().tell(new Continue());
-                else { bindings.homes = Map.copyOf(homes); bindings.equipment = Map.copyOf(items); reply.tell(bindings); }
+                else { bindings.homes = Map.copyOf(homes); bindings.economies = Map.copyOf(economies); bindings.equipment = Map.copyOf(items); reply.tell(bindings); }
                 return this;
             }).onMessage(Published.class, message -> {
                 var publication = message.projection(); homes.get(publication.state().owner().subject()).published(publication);
+                economies.get(publication.state().owner().subject()).actor.tell(new PersistentSettlementEconomy.SecurityChanged(publication.state()));
                 for (var appointment : publication.state().appointments().values()) {
                     var duty = appointment.duty();
                     if (!fights.containsKey(duty.id())) spawnCombat(duty);
                 }
                 ready.run(); return this;
+            }).onMessage(EconomyPublished.class, message -> {
+                economies.get(message.projection().state().owner().subject()).published(message.projection()); ready.run(); return this;
             }).onMessage(EquipmentPublished.class, message -> {
                 var publication = message.projection(); var item = items.get(publication.state().owner().subject()); item.published(publication);
                 var home = homes.get(publication.state().item().economicOwnerId());
@@ -143,6 +167,7 @@ final class FrontierV3SecurityOwners {
             }).onMessage(Stopped.class, message -> {
                 var owner = message.owner();
                 if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_SECURITY) homes.get(owner.subject()).failed = true;
+                else if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY) economies.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.EXACT_CUSTODY) items.get(owner.subject()).failed = true;
                 else fights.get(owner.subject()).failed = true;
                 ready.run(); return this;
@@ -167,6 +192,12 @@ final class FrontierV3SecurityOwners {
                     bootstrap.ruleset().tools(), rules.recruitment(), new PersistentSettlementSecurity.Peers(people, equipmentPeers(home.id())),
                     new PersistentSettlementSecurity.PeerSettings(java.time.Duration.ofSeconds(3), 2, java.time.Duration.ofMillis(50)), publications), "security-" + key(home.id()));
             homes.put(home.id(), new Handle(owner, actor)); getContext().watchWith(actor, new Stopped(owner));
+            var sponsor = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home.id());
+            var extraction = GrayboxQuarryPlan.producerSettlements(bootstrap).stream().anyMatch(value -> value.id().equals(home.id()));
+            var economic = getContext().spawn(PersistentSettlementEconomy.create(incarnation,
+                    SettlementEconomyState.fresh(sponsor, SettlementWorkPolicy.initial(home, bootstrap.ruleset().labour(), extraction)),
+                    home.residents().stream().map(Resident::id).collect(java.util.stream.Collectors.toSet()), actor, economyPublications), "economy-" + key(home.id()));
+            economies.put(home.id(), new EconomyHandle(sponsor, economic)); getContext().watchWith(economic, new Stopped(sponsor));
         }
         private void spawnCombat(GuardDuty duty) {
             if (!items.containsKey(duty.weapon())) throw new IllegalStateException("guard appointment references an unbound resource owner");

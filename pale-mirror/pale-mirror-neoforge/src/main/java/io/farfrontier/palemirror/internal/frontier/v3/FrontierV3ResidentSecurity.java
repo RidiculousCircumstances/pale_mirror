@@ -24,11 +24,13 @@ final class FrontierV3ResidentSecurity {
     private final ActorSystem<?> system;
     private final Map<SubjectId, FrontierV3OwnedGuard> guards = new LinkedHashMap<>();
     private int guardCursor;
+    private final FrontierV3OwnedGuardEmployment employment;
     FrontierV3ResidentSecurity(FrontierBootstrap bootstrap, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents,
             FrontierV3SecurityOwners.Bindings bindings, ActorSystem<?> system, LongSupplier tick, Runnable ready) {
         this.bootstrap = Objects.requireNonNull(bootstrap); this.residents = Map.copyOf(residents); this.bindings = Objects.requireNonNull(bindings); this.homes = bindings.homes(); this.ready = Objects.requireNonNull(ready); this.system = system;
         var receipts = new LinkedHashMap<SubjectId, FrontierV3OwnedSecurityConfirmation>();
         homes.forEach((id, home) -> receipts.put(id, new FrontierV3OwnedSecurityConfirmation(home, system, tick, ready))); confirmations = Map.copyOf(receipts);
+        employment = new FrontierV3OwnedGuardEmployment(bootstrap, residents, bindings, system, ready);
     }
     FrontierV3SecurityOwners.Bindings bindings() { return bindings; }
     boolean ownsHome(SubjectId home) { return homes.containsKey(home); }
@@ -62,6 +64,7 @@ final class FrontierV3ResidentSecurity {
         return Optional.of(FrontierV3OperationConfirmation.submitRecovery(level, confirmation, ticket, fact, ready));
     }
     void tick(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
+        employment.advance(level, runtime);
         var addresses = bindings.combat();
         for (var entry : addresses.entrySet()) if (!guards.containsKey(entry.getKey())) {
             var home = homes.values().stream().filter(candidate -> candidate.view().map(value -> value.state().appointments().containsKey(entry.getKey())).orElse(false)).findFirst().orElse(null);
@@ -82,16 +85,42 @@ final class FrontierV3ResidentSecurity {
                 .filter(item -> item.seed.item().economicOwnerId().equals(resident.declaration().settlementId())).findFirst();
         var input = seed.map(item -> ",\"equipmentInputPosition\":" + FrontierV3DiagnosticJson.position(BodyPosition.above(item.seed.container().storage().orElseThrow().endpoint().station()))).orElse("");
         input += seed.flatMap(value -> value.state().map(state -> {
-            var position = value.seed.surface().position(); int count = 0;
+            var position = value.seed.surface().position(); Integer count = null;
             var container = FrontierV3LoadedWorld.ready(level, new net.minecraft.core.BlockPos(position.x(), position.y(), position.z()))
                     ? level.getBlockEntity(new net.minecraft.core.BlockPos(position.x(), position.y(), position.z())) : null;
-            if (container instanceof net.minecraft.world.Container slots) for (int slot = 0; slot < slots.getContainerSize(); slot++)
-                if (FrontierV3ExactItemPresentation.exactMatch(slots.getItem(slot), value.seed.item())) count += slots.getItem(slot).getCount();
+            if (container instanceof net.minecraft.world.Container slots) {
+                count = 0;
+                for (int slot = 0; slot < slots.getContainerSize(); slot++)
+                    if (FrontierV3ExactItemPresentation.exactMatch(slots.getItem(slot), state.item())) count += slots.getItem(slot).getCount();
+            }
             return ",\"inputEquipmentLoanHeld\":" + state.reservation().isPresent() + ",\"inputEquipmentStored\":"
                     + (state.item().custody() instanceof InventoryCustody.ContainerSlot) + ",\"inputEquipmentNativeStoredCount\":" + count
                     + ",\"inputEquipmentTransferPending\":" + state.transfer().isPresent() + ",\"inputEquipmentLastOutcome\":\""
                     + state.lastSettled().map(done -> done.observed().outcome().name()).orElse("NONE") + "\"";
         })).orElse("");
+        if (resident != null) {
+            var economy = bindings.economies().get(resident.declaration().settlementId());
+            input += economy == null ? "" : economy.state().map(value -> ",\"economicOfferSequence\":" + value.offerSequence()
+                    + ",\"economicOfferPending\":" + value.pending().isPresent()
+                    + ",\"economicGuardPermitted\":" + value.permissions().permits(ResidentWorkKind.GUARD, actor)).orElse("");
+        }
+        if (resident != null) {
+            var local = homes.get(resident.declaration().settlementId());
+            var roster = local == null ? List.<io.farfrontier.palemirror.frontier.v3.model.ownership.GuardRecruitmentState.Appointment>of()
+                    : local.view().map(value -> List.copyOf(value.state().appointments().values())).orElse(List.of());
+            int armed = 0; net.minecraft.world.entity.Entity observed = null;
+            for (var member : roster) {
+                var resource = bindings.equipment().get(member.duty().weapon());
+                var carrier = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), member.duty().execution().actorId()));
+                if (resource != null && carrier instanceof Mob mob && mob.isAlive() && member.duty().phase() == GuardDuty.Phase.ON_DUTY
+                        && resource.state().filter(value -> value.item().custody().equals(new InventoryCustody.Actor(member.duty().execution().actorId()))
+                            && FrontierV3ExactItemPresentation.exactMatch(mob.getMainHandItem(), value.item())).isPresent()) { armed++; observed = carrier; }
+            }
+            input += ",\"homeGuardCount\":" + roster.size() + ",\"homeArmedGuardCount\":" + armed;
+            if (armed == 1 && observed != null) input += ",\"homeGuardPosition\":" + FrontierV3DiagnosticJson.position(BodyPosition.above(new SurfaceAnchor(position(observed))))
+                    + ",\"homeGuardUuid\":\"" + observed.getUUID() + "\"";
+            if (roster.size() == 1) input += ",\"homeGuardActor\":\"" + FrontierV3DiagnosticJson.quote(roster.getFirst().duty().execution().actorId().value()) + "\"";
+        }
         input += deathDiagnostic(level, actor);
         if (appointment == null) return input + ",\"guardPhase\":null";
         var duty = appointment.duty(); var guard = guards.get(duty.id()); var fight = bindings.combat().get(duty.id());
@@ -129,7 +158,8 @@ final class FrontierV3ResidentSecurity {
                     && FrontierV3ExactItemPresentation.exactMatch(item.getItem(), owned.item()));
     }
     String diagnostic() {
-        return "securityOwners=" + homes.size() + " recoveredSecurityOwners=" + homes.values().stream().filter(home -> home.view().isPresent()).count()
+        return "economicEmployment=" + employment.diagnostic() + " economicOwners=" + bindings.economies().size() + " securityOwners=" + homes.size()
+                + " recoveredSecurityOwners=" + homes.values().stream().filter(home -> home.view().isPresent()).count()
                 + " failedSecurityOwners=" + homes.values().stream().filter(FrontierV3SecurityOwners.Handle::failed).count()
                 + " guardControllers=" + guards.size() + " securityDeliveryUnavailable=" + confirmations.values().stream().filter(value -> value.failure().isPresent()).count();
     }

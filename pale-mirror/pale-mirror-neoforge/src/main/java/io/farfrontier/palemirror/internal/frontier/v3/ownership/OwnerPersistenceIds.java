@@ -16,6 +16,7 @@ final class OwnerPersistenceIds {
         BODY_DEATH_DELIVERY("body-death-delivery", CanonicalOwnerId.Kind.PHYSICAL_EXECUTION),
         EQUIPMENT("exact-equipment", CanonicalOwnerId.Kind.EXACT_CUSTODY),
         SECURITY("settlement-security", CanonicalOwnerId.Kind.SETTLEMENT_SECURITY),
+        ECONOMY("settlement-economy", CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY),
         COMBAT("mechanical-combat", CanonicalOwnerId.Kind.COMBAT),
         WORLD_REGISTRATION("world-registration", CanonicalOwnerId.Kind.WORLD_REGISTRATION);
         private final String namespace;

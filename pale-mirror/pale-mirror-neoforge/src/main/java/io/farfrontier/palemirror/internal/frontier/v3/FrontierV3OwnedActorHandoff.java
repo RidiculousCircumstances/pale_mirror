@@ -29,7 +29,10 @@ final class FrontierV3OwnedActorHandoff {
                     Optional.ofNullable(physical.recovery().current().get(ActorBodyId.recoveryBindingId(person))), authority);
         }
     }
-    interface Source { Optional<Access> current(); }
+    interface Source {
+        Optional<Access> current();
+        default Optional<ActorColdTravel.Vacancy> cold(ServerLevel level, Access access) { return Optional.empty(); }
+    }
     enum Step { IDLE, WAITING_FACTS, WAITING_ACTIVITY, WAITING_EFFECTS, WAITING_NATIVE, WAITING_CANONICAL, PROGRESSED, SUPERSEDED, FAILED }
     private final CanonicalOwnerId owner;
     private final ActorRef<PersistentResidentAuthority.Command> authority;
@@ -68,16 +71,25 @@ final class FrontierV3OwnedActorHandoff {
         if (pending == null || pending.physicalReady()) { checkpoint = null; durable = null; return Step.IDLE; }
         if (!pending.activityReady()) return Step.WAITING_ACTIVITY;
         var facts = access.facts(); var binding = facts.body().orElse(null);
-        if (binding == null) return Step.WAITING_FACTS; // Absence is not a positive COLD/unadmitted-body certificate.
-        var bodyId = new ActorBodyId(owner.subject(), binding.authorityEpoch());
+        if (access.body().travel().isPresent()) return Step.WAITING_FACTS;
         var entity = level.getEntity(ActorBodyId.entityId(owner.world(), owner.subject()));
-        if (!(entity instanceof Mob body) || !FrontierV3ActorActuation.currentBody(facts, bodyId, body)) return Step.WAITING_FACTS;
         var journal = FrontierV3OperationLedger.get(level);
-        if (journal.hasOpenEntity(body.getUUID())) return Step.WAITING_EFFECTS;
+        Mob body = null; ActorBodyId bodyId = null;
+        if (binding == null) {
+            var proof = source.cold(level, access);
+            if (entity != null || proof.isEmpty()) return Step.WAITING_FACTS;
+            proof.orElseThrow().require(access.body().body());
+            if (!FrontierV3AmbientCarrierLedger.get(level, owner.world()).prepareActorDurable(level, owner.world(), owner.subject())) return Step.WAITING_NATIVE;
+        } else {
+            bodyId = new ActorBodyId(owner.subject(), binding.authorityEpoch());
+            if (!(entity instanceof Mob nativeBody) || !FrontierV3ActorActuation.currentBody(facts, bodyId, nativeBody)) return Step.WAITING_FACTS;
+            body = nativeBody;
+        }
+        if (journal.hasOpenEntity(ActorBodyId.entityId(owner.world(), owner.subject()))) return Step.WAITING_EFFECTS;
         var expected = new ResidentAuthorityChange.Checkpoint(pending.change(), ResidentAuthorityChange.Party.PHYSICAL, owner);
         if (!expected.equals(checkpoint)) { checkpoint = expected; durable = null; }
         if (durable == null) {
-            if (!FrontierV3GoalNavigation.retireIncarnation(body, bodyId)) return Step.WAITING_FACTS;
+            if (body != null && !FrontierV3GoalNavigation.retireIncarnation(body, bodyId)) return Step.WAITING_FACTS;
             durable = journal.persistAsync(level); durable.whenComplete((ignored, failure) -> ready.run());
             return Step.WAITING_NATIVE;
         }

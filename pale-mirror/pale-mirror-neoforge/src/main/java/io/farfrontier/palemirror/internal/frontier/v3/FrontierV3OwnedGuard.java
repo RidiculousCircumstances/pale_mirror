@@ -109,6 +109,12 @@ final class FrontierV3OwnedGuard {
         installExecutors(level, resource);
         var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), duty.execution().actorId()));
         if (!(entity instanceof Mob fighter) || !fighter.isAlive()) { gate = "WAITING_BODY"; return; }
+        // Insertion precedes the body's durable admission receipt. The entity
+        // may already be indexed while its own owner still publishes PREPARED.
+        // Do not turn this ordinary wait into a permanent controller conflict.
+        if (body.body().filter(binding -> binding.phase() == FencedRecoveryPhase.RUNNING).isEmpty()) {
+            gate = "WAITING_BODY_ADMISSION"; return;
+        }
         if (!body.execution().equals(Optional.of(duty.execution())) || !body.executionAdmitted()) { gate = "ACTIVITY_REVOKED"; return; }
         var actuation = FrontierV3ActorActuation.capture(read().orElseThrow(), fighter, duty.execution(), this::read);
         if (knowledge == null) {

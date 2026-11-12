@@ -7,12 +7,15 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyOwnerEvent;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyOwnerState;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ActorColdTravel;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ResidentAuthorityChange;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ResidentAuthorityState;
 import java.io.*;
 import java.util.Map;
 
 /** Bounded owner envelopes reuse the existing body, pose, profile and recovery formats. */
 public final class ActorBodyOwnerCodec {
-    private static final int FORMAT = 1, MAX_BYTES = 32 * 1024;
+    private static final int FORMAT = 2, MAX_BYTES = 32 * 1024, MAX_EXPANDED_BYTES = 256 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs PAYLOADS = ActorBodyPayloadCodecs.create();
     private ActorBodyOwnerCodec() { }
     public static byte[] event(ActorBodyOwnerEvent event) {
@@ -22,6 +25,10 @@ public final class ActorBodyOwnerCodec {
             out.writeLong(event.predecessorSequence());
             if (event.change() instanceof ActorBodyOwnerEvent.Prepared prepared) {
                 out.writeByte(1); FrontierWorldStateCodec.writeString(out, prepared.body().actorId().value()); out.writeLong(prepared.body().physicalEpoch());
+            } else if (event.change() instanceof ActorBodyOwnerEvent.TravelStarted started) {
+                out.writeByte(3); travel(out, started.travel());
+            } else if (event.change() instanceof ActorBodyOwnerEvent.TravelCheckpointed checkpoint) {
+                out.writeByte(4); travel(out, checkpoint.expected()); out.writeLong(checkpoint.atTick()); out.writeInt(checkpoint.routeIndex());
             } else {
                 var observation = ((ActorBodyOwnerEvent.Observed) event.change()).observation();
                 out.writeByte(2); FrontierWorldStateCodec.writeString(out, observation.type());
@@ -41,6 +48,8 @@ public final class ActorBodyOwnerCodec {
                     if (length < 0 || length > MAX_BYTES || length > in.available()) throw new IOException("invalid body event size");
                     yield new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.Observed(PAYLOADS.decode(type, in.readNBytes(length))));
                 }
+                case 3 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.TravelStarted(travel(in)));
+                case 4 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.TravelCheckpointed(travel(in), in.readLong(), in.readInt()));
                 default -> throw new IOException("unknown body owner event");
             };
         });
@@ -51,6 +60,7 @@ public final class ActorBodyOwnerCodec {
             out.writeByte(FORMAT); owner(out, body.owner());
             FrontierWorldStateCodec.writeActors(out, Map.of(body.owner().subject(), body.location()));
             FencedRecoveryStateCodec.write(out, body.recovery());
+            out.writeBoolean(state.travel().isPresent()); if (state.travel().isPresent()) travel(out, state.travel().orElseThrow());
             out.writeBoolean(state.lastAccepted().isPresent());
             if (state.lastAccepted().isPresent()) {
                 var receipt = event(state.lastAccepted().orElseThrow()); out.writeInt(receipt.length); out.write(receipt);
@@ -62,14 +72,34 @@ public final class ActorBodyOwnerCodec {
             format(in); var owner = owner(in); var locations = FrontierWorldStateCodec.readActors(in);
             if (locations.size() != 1 || !locations.containsKey(owner.subject())) throw new IOException("body snapshot names another actor");
             var body = new ActorBodyState(owner, locations.get(owner.subject()), FencedRecoveryStateCodec.read(in));
+            var journey = in.readBoolean() ? java.util.Optional.of(travel(in)) : java.util.Optional.<ActorColdTravel>empty();
             java.util.Optional<ActorBodyOwnerEvent> receipt = java.util.Optional.empty();
             if (in.readBoolean()) {
                 int size = in.readInt();
                 if (size < 0 || size > MAX_BYTES || size > in.available()) throw new IOException("invalid body receipt size");
                 receipt = java.util.Optional.of(event(in.readNBytes(size)));
             }
-            return new ActorBodyOwnerState(body, receipt);
+            return new ActorBodyOwnerState(body, receipt, journey);
         });
+    }
+    private static void travel(DataOutputStream out, ActorColdTravel travel) throws IOException {
+        ResidentAuthorityCodec.change(out, travel.grant().request()); ActorExecutionStateCodec.writeId(out, travel.grant().execution());
+        var journey = travel.journey(); MovementOrderCodec.write(out, journey.order()); out.writeInt(journey.route().size());
+        for (var surface : journey.route()) FrontierWorldStateCodec.writePosition(out, surface.support());
+        out.writeLong(journey.departedAtTick()); out.writeLong(journey.ticksPerEdge()); out.writeLong(journey.authorityEpoch());
+        var vacancy = travel.vacancy(); owner(out, vacancy.owner()); out.writeByte(vacancy.kind().wireTag());
+        out.writeLong(vacancy.physicalEpoch()); out.writeLong(vacancy.admissionGeneration()); out.writeLong(vacancy.residenceGeneration());
+    }
+    private static ActorColdTravel travel(DataInputStream in) throws IOException {
+        if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire request)) throw new IOException("body travel requires its admitted activity grant");
+        var grant = new ResidentAuthorityState.Grant(request, ActorExecutionStateCodec.readId(in));
+        var order = MovementOrderCodec.read(in); int count = in.readInt();
+        if (count < 1 || count > io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute.MAX_SURFACES) throw new IOException("invalid body travel length");
+        var route = new java.util.ArrayList<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor>();
+        for (int index = 0; index < count; index++) route.add(new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
+        var journey = new io.farfrontier.palemirror.frontier.v3.model.navigation.TimedKnownRoute(order, route, in.readLong(), in.readLong(), in.readLong());
+        return new ActorColdTravel(grant, journey, new ActorColdTravel.Vacancy(owner(in), ActorColdTravel.Vacancy.Kind.require(in.readUnsignedByte()),
+                in.readLong(), in.readLong(), in.readLong()));
     }
     private static void owner(DataOutputStream out, CanonicalOwnerId owner) throws IOException {
         FrontierWorldStateCodec.writeString(out, owner.world().value()); out.writeByte(owner.kind().wireTag());
@@ -86,14 +116,34 @@ public final class ActorBodyOwnerCodec {
     @FunctionalInterface private interface Reader<T> { T read(DataInputStream in) throws IOException; }
     private static byte[] write(Writer writer) {
         try {
-            var bytes = new ByteArrayOutputStream(); try (var out = new DataOutputStream(bytes)) { writer.write(out); }
-            if (bytes.size() > MAX_BYTES) throw new IllegalArgumentException("body owner size bound"); return bytes.toByteArray();
+            var expanded = new ByteArrayOutputStream(); try (var out = new DataOutputStream(expanded)) { writer.write(out); }
+            if (expanded.size() > MAX_EXPANDED_BYTES) throw new IllegalArgumentException("expanded body owner size bound");
+            // Retained paths have many repeated coordinates, including the exact
+            // immediate retry receipt. JDK compression preserves the existing
+            // encoded record bound without shortening valid pedestrian journeys.
+            var encoded = new ByteArrayOutputStream();
+            try (var compressor = new java.util.zip.DeflaterOutputStream(encoded)) { compressor.write(expanded.toByteArray()); }
+            if (encoded.size() > MAX_BYTES) throw new IllegalArgumentException("body owner size bound"); return encoded.toByteArray();
         } catch (IOException failure) { throw new UncheckedIOException(failure); }
     }
     private static <T> T read(byte[] bytes, Reader<T> reader) {
         if (bytes.length > MAX_BYTES) throw new IllegalArgumentException("body owner size bound");
-        try (var in = new DataInputStream(new ByteArrayInputStream(bytes))) {
-            T result = reader.read(in); if (in.available() != 0) throw new IOException("trailing body owner data"); return result;
+        var inflater = new java.util.zip.Inflater();
+        try {
+            inflater.setInput(bytes); var expanded = new ByteArrayOutputStream(Math.min(MAX_BYTES, Math.max(64, bytes.length * 2)));
+            var buffer = new byte[4096];
+            while (!inflater.finished()) {
+                int count = inflater.inflate(buffer);
+                if (expanded.size() + count > MAX_EXPANDED_BYTES) throw new IOException("expanded body owner size bound");
+                expanded.write(buffer, 0, count);
+                if (count == 0 && !inflater.finished()) throw new IOException("incomplete or unsupported compressed body record");
+            }
+            if (inflater.getRemaining() != 0) throw new IOException("trailing compressed body owner data");
+            try (var in = new DataInputStream(new ByteArrayInputStream(expanded.toByteArray()))) {
+                var result = reader.read(in); if (in.available() != 0) throw new IOException("trailing body owner data"); return result;
+            }
         } catch (IOException failure) { throw new UncheckedIOException(failure); }
+        catch (java.util.zip.DataFormatException failure) { throw new UncheckedIOException(new IOException("unsupported compressed body record", failure)); }
+        finally { inflater.end(); }
     }
 }

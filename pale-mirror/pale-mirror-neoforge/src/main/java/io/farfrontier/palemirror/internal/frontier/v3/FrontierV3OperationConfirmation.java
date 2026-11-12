@@ -192,6 +192,18 @@ final class FrontierV3OperationConfirmation {
         submitRecovery(level, runtime, operation.ticket(), command.consequence(), java.util.Optional.empty());
         return true;
     }
+    /** A transferred owner resumes its already-bound native consequence even
+     * after the accepted transition has retired the old physical generation. */
+    static boolean resumeBound(ServerLevel level, ReceiptBoundary canonical,
+            FrontierV3OperationReceipt.Protocol protocol, SubjectId owner, String operationKey, Runnable ready) {
+        var ledger = FrontierV3OperationLedger.get(level);
+        var operation = ledger.find(protocol, owner, operationKey).orElse(null);
+        if (operation == null || operation.ownerClosed()) return false;
+        var command = ledger.ownerCommand(operation.ticket()).orElse(null);
+        if (command == null) return false;
+        submitRecovery(level, canonical, operation.ticket(), command.consequence(), ready);
+        return true;
+    }
 
     /** Must run before the first startup command/advance can expire canonical receipts. */
     static void recover(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime) {

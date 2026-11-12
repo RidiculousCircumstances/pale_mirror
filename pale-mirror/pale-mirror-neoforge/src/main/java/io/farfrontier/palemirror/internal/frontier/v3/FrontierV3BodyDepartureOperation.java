@@ -12,7 +12,17 @@ final class FrontierV3BodyDepartureOperation {
     private FrontierV3BodyDepartureOperation() { }
     static boolean confirm(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
             FrontierV3ActorBodyDeparture receipt, ActorBodyUnloaded consequence, BooleanSupplier currentSavedEvidence) {
-        var world = runtime.decodedState().orElseThrow().bootstrap().worldId();
+        var operation = record(level, runtime.decodedState().orElseThrow().bootstrap().worldId(), receipt, currentSavedEvidence);
+        return operation != null && FrontierV3OperationConfirmation.submitRecovery(level, runtime, operation.ticket(), consequence, java.util.Optional.empty());
+    }
+    static boolean confirm(ServerLevel level, io.farfrontier.palemirror.frontier.v3.api.WorldId world,
+            FrontierV3OperationConfirmation.ReceiptBoundary boundary, FrontierV3ActorBodyDeparture receipt,
+            ActorBodyUnloaded consequence, BooleanSupplier currentSavedEvidence, Runnable ready) {
+        var operation = record(level, world, receipt, currentSavedEvidence);
+        return operation != null && FrontierV3OperationConfirmation.submitRecovery(level, boundary, operation.ticket(), consequence, ready);
+    }
+    private static FrontierV3OperationReceipt record(ServerLevel level, io.farfrontier.palemirror.frontier.v3.api.WorldId world,
+            FrontierV3ActorBodyDeparture receipt, BooleanSupplier currentSavedEvidence) {
         var image = fingerprint(receipt);
         var participant = new FrontierV3OperationReceipt.Participant(FrontierV3OperationReceipt.Medium.ENTITY_SNAPSHOT,
                 receipt.identity().entityId() + "/epoch:" + receipt.identity().epoch() + "/image:" + image,
@@ -20,9 +30,7 @@ final class FrontierV3BodyDepartureOperation {
         var declaration = new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.BODY_DEPARTURE,
                 receipt.identity().actorId(), world.value() + "/epoch:" + receipt.identity().epoch()
                         + "/residence:" + receipt.residenceGeneration(), image, Set.of(participant));
-        var operation = FrontierV3DurableNativeObservation.record(level, declaration, currentSavedEvidence).orElse(null);
-        if (operation == null) return false;
-        return FrontierV3OperationConfirmation.submitRecovery(level, runtime, operation.ticket(), consequence, java.util.Optional.empty());
+        return FrontierV3DurableNativeObservation.record(level, declaration, currentSavedEvidence).orElse(null);
     }
     private static String fingerprint(FrontierV3ActorBodyDeparture receipt) {
         try { return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")

@@ -22,9 +22,9 @@ public final class ResidentWorkSelection {
         private final java.util.Map<ResidentWorkKind, Integer> priorities;
         private final List<ResidentWorkAvailabilityPort.Read> reads;
         private final boolean preferred;
-        private Preference(FrontierWorldState state, ResidentProfile resident, ResidentWorkKind requested, long atTick,
+        private Preference(FrontierWorldState state, ResidentProfile resident, ResidentWorkKind requested, long atTick, ResidentWorkPermissions permissions,
                 List<ResidentWorkAvailabilityPort.Read> reads, boolean preferred) {
-            bootstrap = state.bootstrap(); this.resident = resident; priorities = priorities(state, resident);
+            bootstrap = state.bootstrap(); this.resident = resident; priorities = priorities(permissions, resident);
             this.requested = requested; this.atTick = atTick; this.reads = List.copyOf(reads); this.preferred = preferred;
         }
         public SubjectId residentId() { return resident.id(); }
@@ -38,7 +38,9 @@ public final class ResidentWorkSelection {
                     && priorities.equals(priorities(state, resident)) && reads.stream().allMatch(read -> read.current(state, now));
         }
         private static java.util.Map<ResidentWorkKind, Integer> priorities(FrontierWorldState state, ResidentProfile resident) {
-            var permissions = SettlementWorkPolicy.permissions(state, resident.settlementId());
+            return priorities(SettlementWorkPolicy.permissions(state, resident.settlementId()), resident);
+        }
+        private static java.util.Map<ResidentWorkKind, Integer> priorities(ResidentWorkPermissions permissions, ResidentProfile resident) {
             var result = new java.util.EnumMap<ResidentWorkKind, Integer>(ResidentWorkKind.class);
             for (var kind : ResidentWorkKind.values()) if (permissions.permits(kind, resident.id()))
                 result.put(kind, permissions.priority(kind, resident.id()));
@@ -55,7 +57,13 @@ public final class ResidentWorkSelection {
     }
     public PreferencePreparation preparePreference(FrontierWorldState state, ResidentProfile resident, ResidentWorkKind requested, long atTick) {
         if (atTick < 0) throw new IllegalArgumentException("work preference needs canonical time");
-        return new PreferencePreparation(state, resident, requested, atTick);
+        return new PreferencePreparation(state, resident, requested, atTick, SettlementWorkPolicy.permissions(state, resident.settlementId()));
+    }
+    /** Adopted owners supply their own permission publication; no legacy policy is reconstructed. */
+    public PreferencePreparation preparePreference(FrontierWorldState opportunities, ResidentProfile resident,
+            ResidentWorkKind requested, long atTick, ResidentWorkPermissions permissions) {
+        if (atTick < 0) throw new IllegalArgumentException("work preference needs canonical time");
+        return new PreferencePreparation(opportunities, resident, requested, atTick, permissions);
     }
     /** The selector owns only family order and nominal results. Each family owns
      * its own retained algorithm cursor and acquires the shared CPU budget. */
@@ -70,9 +78,9 @@ public final class ResidentWorkSelection {
         private ResidentWorkAvailabilityPort.ReadCalculation calculation;
         private boolean done;
         private Optional<Preference> result = Optional.empty();
-        private PreferencePreparation(FrontierWorldState snapshot, ResidentProfile resident, ResidentWorkKind requested, long at) {
+        private PreferencePreparation(FrontierWorldState snapshot, ResidentProfile resident, ResidentWorkKind requested, long at, ResidentWorkPermissions permissions) {
             this.snapshot = snapshot; this.resident = resident; this.requested = requested; this.at = at;
-            policy = SettlementWorkPolicy.permissions(snapshot, resident.settlementId());
+            policy = java.util.Objects.requireNonNull(permissions);
         }
         public boolean advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
             if (done) return true;
@@ -97,10 +105,10 @@ public final class ResidentWorkSelection {
                     throw new IllegalArgumentException("work opportunity proof changed its declared family, resident or clock");
                 reads.add(read); calculation = null; cursor++;
                 if (readiness == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.Readiness.READY) {
-                    result = Optional.of(new Preference(snapshot, resident, requested, at, reads, false)); done = true; return true;
+                    result = Optional.of(new Preference(snapshot, resident, requested, at, policy, reads, false)); done = true; return true;
                 }
             }
-            result = Optional.of(new Preference(snapshot, resident, requested, at, reads, true)); done = true; return true;
+            result = Optional.of(new Preference(snapshot, resident, requested, at, policy, reads, true)); done = true; return true;
         }
         public Optional<Preference> result() {
             if (!done) throw new IllegalStateException("work preference calculation is not complete");

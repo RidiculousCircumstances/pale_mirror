@@ -33,7 +33,8 @@ public final class FrontierV3PersistentGuardFixture {
         final FrontierBootstrap bootstrap;
         final Resident person;
         final ExactEquipmentGenesis equipment;
-        CompletableFuture<PersistentSettlementSecurity.Receipt> offered;
+        CompletableFuture<PersistentSettlementEconomy.Receipt> offered;
+        int employmentPreparationRefusals;
         boolean prepared, settled, probeDone, equipmentDeathStaged, equipmentDeathQueued;
         CompletableFuture<PersistentSettlementSecurity.Receipt> equipmentDeathReply;
         GuardEquipmentVisit equipmentDeathVisit;
@@ -117,21 +118,41 @@ public final class FrontierV3PersistentGuardFixture {
                     for (int dy = 1; dy <= 3; dy++) level.setBlock(new BlockPos(start.x() + dx, start.y() + dy, start.z() + dz), Blocks.GLASS.defaultBlockState(), 3);
                 }
             }
-            resident.teleportTo(start.x() + 0.5, start.y() + 1, start.z() + 0.5); input.prepared = true;
+            if (!Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_input"))
+                resident.teleportTo(start.x() + 0.5, start.y() + 1, start.z() + 0.5);
+            input.prepared = true;
         }
+        if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_input")) return;
         var initialStation = Boolean.getBoolean("pale_mirror.frontier_v3.pilot.stored_guard_death") ? new SurfaceAnchor(station.support().offset(0, 0, -6)) : station;
         if (input.offered == null && !owner.bodyView().orElseThrow().state().body().location().supportingSurface().equals(initialStation)) return;
+        var economy = host.security().bindings().economies().get(input.person.settlementId());
+        if (economy == null || economy.state().isEmpty()) return;
         if (input.offered == null) {
+            var economic = economy.state().orElseThrow();
+            if (economic.pending().isPresent()) return;
             var sponsor = new CanonicalOwnerId(input.bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, input.person.settlementId());
-            var offer = new GuardRecruitmentOffer(security.owner(), new OwnerOperationId(sponsor, OwnerOperationId.Kind.GUARD_RECRUITMENT_OFFER, 1),
+            var offer = new GuardRecruitmentOffer(security.owner(), new OwnerOperationId(sponsor, OwnerOperationId.Kind.GUARD_RECRUITMENT_OFFER, Math.incrementExact(economic.offerSequence())),
                     new SubjectId("guard:prepared-owner-guard"), owner.authorityId(), owner.authorityView().orElseThrow().state().generation(),
                     item.owner, item.state().orElseThrow().item(), item.state().orElseThrow().revision(),
                     input.equipment.container().storage().orElseThrow().endpoint(), CombatMethod.MELEE, 1);
-            input.offered = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(security.actor(), reply -> new PersistentSettlementSecurity.Consider(offer, reply),
-                    Duration.ofSeconds(3), host.actorSystem().scheduler()).toCompletableFuture();
+            // Explicit prepared employment input goes through its actual economic sponsor.
+            // It is not evidence of an economically selected worker; that mode returns above.
+            var priorities = new EnumMap<ResidentWorkKind, Map<SubjectId, Integer>>(ResidentWorkKind.class);
+            priorities.putAll(economic.permissions().priorities());
+            var roster = new LinkedHashMap<>(priorities.getOrDefault(ResidentWorkKind.GUARD, Map.of()));
+            roster.put(input.person.id(), input.bootstrap.ruleset().labour().entries().get(ResidentWorkKind.GUARD).priority());
+            priorities.put(ResidentWorkKind.GUARD, Map.copyOf(roster));
+            var permissions = new ResidentWorkPermissions(priorities, economic.permissions().minimumLocalStaff());
+            var review = new SettlementEconomyEvent.Reviewed(economic.revision(), permissions, Optional.of(offer));
+            input.offered = AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
+                    reply -> new PersistentSettlementEconomy.Review(review, reply), Duration.ofSeconds(3), host.actorSystem().scheduler()).toCompletableFuture();
         }
         if (!input.offered.isDone()) return;
-        if (input.offered.join().status() == PersistentSettlementSecurity.Status.REFUSED) throw new IllegalStateException("prepared guard employment input refused");
+        if (!input.offered.join().accepted()) {
+            if (++input.employmentPreparationRefusals > 8) throw new IllegalStateException("prepared employment input repeatedly refused");
+            economy.published(new PersistentSettlementEconomy.Projection(input.offered.join().state().revision(), input.offered.join().state()));
+            input.offered = null; return;
+        }
         if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.pending_guard_issue_death")) equipmentDeath(server, input, PhysicalIntentKind.EQUIPMENT_ISSUE);
         if (security.view().orElseThrow().state().appointments().values().stream().anyMatch(value -> value.duty().phase() == GuardDuty.Phase.ON_DUTY)) {
             input.settled = true;

@@ -1,0 +1,88 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.util.*;
+import java.util.function.Supplier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Mob;
+
+/** Composition of adopted families' body capabilities. The shared body/travel owners do not interpret guard phases. */
+final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTravel.Source {
+    private final Supplier<FrontierV3SecurityOwners.Bindings> bindings;
+    FrontierV3ResidentBodyActivities(Supplier<FrontierV3SecurityOwners.Bindings> bindings) { this.bindings = bindings; }
+    @Override public Optional<FrontierV3OwnedBodyTravel.Goal> goal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry) {
+        var grant = authority.current().orElse(null); if (grant == null || !authority.permitsActuation(grant.execution())) return Optional.empty();
+        return switch (grant.execution().activityKind()) {
+            case PRESENCE -> {
+                if (grant.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) throw new IllegalArgumentException("presence body capability has another controller");
+                yield Optional.empty();
+            }
+            case GUARD -> guard(authority, body, geometry, grant);
+            default -> throw new IllegalArgumentException("activity has no registered independent body capability");
+        };
+    }
+    private Optional<FrontierV3OwnedBodyTravel.Goal> guard(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
+        if (grant.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_SECURITY) throw new IllegalArgumentException("guard body capability has another controller");
+        var addresses = bindings.get(); if (addresses == null) return Optional.empty();
+        var home = addresses.homes().get(grant.controller().subject());
+        if (home == null || !home.owner().equals(grant.controller()) || home.view().isEmpty()) return Optional.empty();
+        var appointment = home.view().orElseThrow().state().appointments().get(grant.execution().activityOwnerId());
+        if (appointment == null || !appointment.duty().execution().equals(grant.execution()) || !clear(addresses, appointment)) return Optional.empty();
+        var duty = appointment.duty();
+        var order = duty.phase() == GuardDuty.Phase.ON_DUTY ? duty.mission().map(ignored -> duty.missionOrder()).orElse(null) : duty.order();
+        if (order == null || !body.owner().subject().equals(duty.execution().actorId())) return Optional.empty();
+        var profile = authority.profile().orElseThrow();
+        long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), profile, LocomotionMode.WALK).blocksPerTick()));
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, geometry,
+                () -> KnownPedestrianRouteKnowledge.forPublicJourney(geometry, duty.home(), List.of()).forProfile(body.location().navigationProfile())));
+    }
+    private static boolean clear(FrontierV3SecurityOwners.Bindings addresses, GuardRecruitmentState.Appointment appointment) {
+        var item = addresses.equipment().get(appointment.equipmentOwner().subject());
+        var fight = addresses.combat().get(appointment.duty().id());
+        return appointment.equipmentTransfer().isEmpty() && appointment.retirement().isEmpty() && appointment.storedDeath().isEmpty()
+                && item != null && item.owner.equals(appointment.equipmentOwner()) && item.state().filter(value -> value.transfer().isEmpty()
+                    && value.meleeUse().pending().isEmpty() && value.death().pending().isEmpty()
+                    && value.reservation().filter(loan -> loan.operation().equals(appointment.reservation())).isPresent()).isPresent()
+                && (fight == null || fight.state().filter(value -> value.pending().isEmpty()).isPresent());
+    }
+    static boolean prepareBirth(ServerLevel level, FrontierV3SecurityOwners.Bindings addresses, SubjectId actor, Mob body) {
+        var item = held(addresses, actor);
+        if (item == null) return FrontierV3ActorResourceSlots.supportedSlots(body).stream().allMatch(slot -> FrontierV3ActorResourceSlots.get(body, slot).isEmpty());
+        var declaration = FrontierV3ActorCarrierComposition.declaredBy(body).orElse(null);
+        if (declaration == null || !declaration.actorId().equals(actor)) return false;
+        var adoption = FrontierV3AmbientCarrierLedger.get(level, item.owner().world()).pendingAdoption(actor).orElse(null);
+        // Only the common private-body reconstruction may restore this exact
+        // resource presentation. A live hand is never repaired, and a virgin
+        // birth cannot manufacture previously issued equipment.
+        if (adoption == null || !adoption.admittedBinding().equals(FrontierV3ActorOwnerBinding.body(declaration))) return false;
+        var main = new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN);
+        return FrontierV3ActorResourceSlots.supportedSlots(body).stream().filter(slot -> !slot.equals(main))
+                .allMatch(slot -> FrontierV3ActorResourceSlots.get(body, slot).isEmpty())
+                && FrontierV3ActorExactItemProjection.prepareNew(actor, item.item(), body);
+    }
+    static boolean departureReady(FrontierV3SecurityOwners.Bindings addresses, SubjectId actor, FrontierV3ActorBodyDeparture departure) {
+        if (departure.offhand().isPresent() || departure.attachedStorage().isPresent()) return false;
+        if (addresses == null) return false;
+        var appointments = addresses.homes().values().stream().flatMap(home -> home.view().stream())
+                .flatMap(home -> home.state().appointments().values().stream()).filter(value -> value.duty().execution().actorId().equals(actor)).toList();
+        if (appointments.stream().anyMatch(appointment -> !clear(addresses, appointment))) return false;
+        var item = held(addresses, actor);
+        return item == null ? departure.mainhand().isEmpty()
+                : departure.mainhand().equals(FrontierV3ActorHandEvidence.observed(FrontierV3ExactItemPresentation.materializedStack(item.item())));
+    }
+    private static ExactEquipmentState held(FrontierV3SecurityOwners.Bindings addresses, SubjectId actor) {
+        if (addresses == null) return null;
+        var held = addresses.homes().values().stream().flatMap(home -> home.view().stream()).flatMap(home -> home.state().appointments().values().stream())
+                .filter(value -> value.duty().execution().actorId().equals(actor)).map(value -> {
+                    var item = addresses.equipment().get(value.equipmentOwner().subject());
+                    if (item == null || !item.owner.equals(value.equipmentOwner()) || item.state().isEmpty()) throw new IllegalStateException("body resource owner unavailable");
+                    return item.state().orElseThrow();
+                }).filter(item -> item.item().custody().equals(new InventoryCustody.Actor(actor))).toList();
+        if (held.size() > 1) throw new IllegalStateException("body has competing mainhand resource owners");
+        return held.isEmpty() ? null : held.getFirst();
+    }
+}

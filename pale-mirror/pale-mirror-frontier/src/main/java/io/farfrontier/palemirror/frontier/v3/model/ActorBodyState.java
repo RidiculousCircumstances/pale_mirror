@@ -76,6 +76,16 @@ public record ActorBodyState(CanonicalOwnerId owner, ActorLocation location, Fen
                 ? recovery.inspectedRunning(binding.bindingId(), observed.body().physicalEpoch()) : recovery;
         return new ActorBodyState(owner, next, after);
     }
+    public ActorBodyState unloaded(ActorBodyUnloaded observed, WorldBounds bounds) {
+        requireLiving(); var binding = require(observed.body());
+        if (!location.body().equals(observed.expectedBody()) || !location.condition().health().equals(observed.expectedHealth())
+                || !location.departurePose().equals(observed.expectedDeparturePose())
+                || binding.phase() != FencedRecoveryPhase.RUNNING && binding.phase() != FencedRecoveryPhase.AMBIGUOUS)
+            throw new IllegalArgumentException("body unload lacks its exact live baseline and physical incarnation");
+        FrontierWorldStateSupport.requirePosition(bounds, observed.observedBody().supportingSurface().support());
+        return new ActorBodyState(owner, location.withPhysicalObservation(observed.observedBody(), location.condition().withHealth(observed.observedHealth()),
+                observed.observedDeparturePose()), recovery.retireObservedBodyAbsence(binding.bindingId(), observed.body().physicalEpoch(), owner.subject()));
+    }
     public ActorBodyState died(ActorBodyDied observed, WorldBounds bounds) {
         requireLiving(); var binding = require(observed.body());
         if (binding.phase() != FencedRecoveryPhase.RUNNING && binding.phase() != FencedRecoveryPhase.AMBIGUOUS)

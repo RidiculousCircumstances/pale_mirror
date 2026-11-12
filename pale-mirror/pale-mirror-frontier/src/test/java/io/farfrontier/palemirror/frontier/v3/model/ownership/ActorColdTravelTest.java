@@ -1,0 +1,80 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.ActorBodyOwnerCodec;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ActorColdTravelTest {
+    private static final SubjectId ACTOR = new SubjectId("test:traveller"), HOME = new SubjectId("test:home"), DUTY = new SubjectId("test:duty");
+    private static final WorldId WORLD = new WorldId("test:cold-body");
+    private static final CanonicalOwnerId BODY = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
+    private static final WorldBounds BOUNDS = new WorldBounds(-10, -10, 30, 30);
+    private static final List<SurfaceAnchor> ROUTE = List.of(SurfaceAnchor.at(0, 73, 0), SurfaceAnchor.at(1, 73, 0), SurfaceAnchor.at(1, 74, 1));
+    private static ActorBodyOwnerState fresh() {
+        return new ActorBodyOwnerState(new ActorBodyState(BODY, ActorLocation.standingOn(ROUTE.getFirst(), ActorKind.RESIDENT,
+                UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+    }
+    private static ActorBodyOwnerEvent event(ActorBodyOwnerState state, ActorBodyOwnerEvent.Change change) {
+        return new ActorBodyOwnerEvent(BODY, UUID.randomUUID(), state.sequence(), change);
+    }
+    private static ActorColdTravel travel(ActorColdTravel.Vacancy vacancy) {
+        var controller = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, HOME);
+        var request = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.ACTOR_EXECUTION, ACTOR),
+                new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.GUARD, DUTY, ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var grant = new ResidentAuthorityState.Grant(request, request.successor());
+        var order = new MovementOrder(DUTY, ACTOR, 1, 1, List.of(ROUTE.getLast()), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        return new ActorColdTravel(grant, new TimedKnownRoute(order, ROUTE, 100, 4, grant.execution().generation()), vacancy);
+    }
+    @Test void recoveredSlopedTravelMustCheckpointElapsedPositionBeforePhysicalBirth() {
+        var initial = fresh(); var travel = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        var started = event(initial, new ActorBodyOwnerEvent.TravelStarted(travel));
+        var moving = initial.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(started)), BOUNDS);
+        var recovered = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(moving));
+        var longPath = java.util.stream.IntStream.range(0, TimedKnownRoute.MAX_SURFACES).mapToObj(index -> SurfaceAnchor.at(index, 73 + index % 2, 0)).toList();
+        var longGoal = new MovementOrder(DUTY, ACTOR, 1, 1, List.of(longPath.getLast()), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var longTravel = new ActorColdTravel(travel.grant(), new TimedKnownRoute(longGoal, longPath, 100, 4, 1), travel.vacancy());
+        var longState = initial.apply(event(initial, new ActorBodyOwnerEvent.TravelStarted(longTravel)), new WorldBounds(-10, -10, 5000, 30));
+        var encoded = ActorBodyOwnerCodec.snapshot(longState);
+        assertTrue(encoded.length <= 32 * 1024, "the maximum retained path and exact retry receipt fit the existing record bound");
+        assertEquals(longState, ActorBodyOwnerCodec.snapshot(encoded));
+        assertEquals(travel, recovered.travel().orElseThrow()); assertEquals(ROUTE.getFirst(), recovered.body().location().supportingSurface());
+        assertEquals(ROUTE.get(1), travel.journey().surfaceAt(105)); assertEquals(ROUTE.getLast(), travel.journey().surfaceAt(108));
+        assertThrows(IllegalArgumentException.class, () -> recovered.apply(event(recovered, new ActorBodyOwnerEvent.Prepared(new ActorBodyId(ACTOR, 1))), BOUNDS));
+        assertThrows(IllegalArgumentException.class, () -> new ActorBodyOwnerEvent.TravelCheckpointed(travel, 103, 1));
+        var checkpoint = event(recovered, new ActorBodyOwnerEvent.TravelCheckpointed(travel, 105, 1));
+        var stopped = recovered.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(checkpoint)), BOUNDS);
+        assertEquals(ROUTE.get(1), stopped.body().location().supportingSurface()); assertTrue(stopped.travel().isEmpty());
+        assertSame(stopped, stopped.apply(checkpoint, BOUNDS));
+        var prepared = stopped.apply(event(stopped, new ActorBodyOwnerEvent.Prepared(new ActorBodyId(ACTOR, 1))), BOUNDS);
+        assertEquals(ROUTE.get(1), prepared.body().location().supportingSurface());
+        assertThrows(IllegalArgumentException.class, () -> prepared.apply(event(prepared, new ActorBodyOwnerEvent.TravelStarted(travel)), BOUNDS));
+    }
+    @Test void onlyExactRetiredBodyMayResumeColdAndLateIncarnationCannotMoveIt() {
+        var state = fresh(); var id = new ActorBodyId(ACTOR, 1);
+        state = state.apply(event(state, new ActorBodyOwnerEvent.Prepared(id)), BOUNDS);
+        var at = state.body().location();
+        state = state.apply(event(state, new ActorBodyOwnerEvent.Observed(new ActorBodyPresent(id, at.body(), at.condition().health(),
+                at.body(), at.condition().health(), Optional.empty(), Optional.empty()))), BOUNDS);
+        var running = state;
+        var virgin = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> running.apply(event(running, new ActorBodyOwnerEvent.TravelStarted(virgin)), BOUNDS));
+        var unloaded = new ActorBodyUnloaded(id, at.body(), at.condition().health(), at.body(), at.condition().health(), Optional.empty(), Optional.empty(), Optional.empty());
+        var saved = state.apply(event(state, new ActorBodyOwnerEvent.Observed(unloaded)), BOUNDS);
+        var recovered = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(saved));
+        assertTrue(recovered.body().recovery().current().isEmpty());
+        assertEquals(FencedRecoveryDisposition.RESUME_COLD, recovered.body().recovery().tombstones().get(ActorBodyId.recoveryBindingId(ACTOR)).disposition());
+        var wrong = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 2, 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> recovered.apply(event(recovered, new ActorBodyOwnerEvent.TravelStarted(wrong)), BOUNDS));
+        var motion = travel(new ActorColdTravel.Vacancy(BODY, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1));
+        var resumed = recovered.apply(event(recovered, new ActorBodyOwnerEvent.TravelStarted(motion)), BOUNDS);
+        assertThrows(IllegalArgumentException.class, () -> resumed.apply(event(resumed, new ActorBodyOwnerEvent.Observed(unloaded)), BOUNDS));
+        assertThrows(IllegalArgumentException.class, () -> recovered.apply(event(recovered, new ActorBodyOwnerEvent.Prepared(id)), BOUNDS));
+    }
+}

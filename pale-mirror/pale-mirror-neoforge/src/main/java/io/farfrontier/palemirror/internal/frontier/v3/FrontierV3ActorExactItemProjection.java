@@ -15,7 +15,13 @@ final class FrontierV3ActorExactItemProjection {
         // Current exact Actor custody has one physical main-hand slot. Never choose
         // an arbitrary item when declarations exceed that capacity.
         if (items.size() != 1) return false;
-        var item = items.getFirst();
+        return prepareNew(actor, items.getFirst(), body);
+    }
+    /** The same projection for an explicit independent resource owner's stack. */
+    static boolean prepareNew(SubjectId actor, io.farfrontier.palemirror.frontier.v3.model.ExactItemStack item, Mob body) {
+        if (!item.custody().equals(new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.Actor(actor))
+                || body.isAddedToLevel() || body.isRemoved() || body.level() instanceof net.minecraft.server.level.ServerLevel level
+                    && level.getEntity(body.getUUID()) != null) return false;
         var actual = body.getMainHandItem();
         if (!actual.isEmpty()) return FrontierV3ExactItemPresentation.exactMatch(actual, item);
         body.setItemSlot(EquipmentSlot.MAINHAND, FrontierV3ExactItemPresentation.materializedStack(item));

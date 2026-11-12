@@ -1,0 +1,122 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
+import net.minecraft.server.level.ServerLevel;
+
+/** Common COLD trajectory port. The family supplies the exact goal; this owner
+ * never selects a job, awards arrival or moves a native entity. */
+final class FrontierV3OwnedBodyTravel {
+    record Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge) {
+        Goal {
+            Objects.requireNonNull(grant); Objects.requireNonNull(order); Objects.requireNonNull(geometry); Objects.requireNonNull(knowledge);
+            if (!order.actorId().equals(grant.execution().actorId()) || !order.ownerId().equals(grant.execution().activityOwnerId()) || ticksPerEdge < 1)
+                throw new IllegalArgumentException("body goal lacks its exact admitted activity and pace");
+        }
+    }
+    interface Source {
+        Optional<Goal> goal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry);
+    }
+    private record Route(Goal goal, List<SurfaceAnchor> path) { }
+    private record Blocked(Goal goal, SurfaceAnchor origin, FrontierWorldState geometry) { }
+    private final FrontierV3ResidentOwners.ResidentHandle resident;
+    private final FrontierV3OwnedBodyConfirmation confirmation;
+    private final Source source;
+    private final Runnable ready;
+    private PedestrianPreparationWaitIndex.Key key;
+    private CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Route>>> preparation;
+    private Goal retained;
+    private Blocked blocked;
+    private boolean waiting;
+    private String gate = "IDLE";
+    FrontierV3OwnedBodyTravel(FrontierV3ResidentOwners.ResidentHandle resident, FrontierV3OwnedBodyConfirmation confirmation, Source source, Runnable ready) {
+        this.resident = resident; this.confirmation = confirmation; this.source = source; this.ready = ready;
+    }
+    String diagnostic() { return gate; }
+    /** True means a COLD intention owns the next transition; physical birth must wait. */
+    boolean advance(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
+        var state = confirmation.current().orElseThrow(); var authority = resident.authorityView().map(value -> value.state()).orElse(null);
+        if (authority == null || confirmation.pending() || confirmation.pinned()) return true;
+        var body = state.body(); var geometry = runtime.decodedState().orElseThrow();
+        var vacancy = FrontierV3BodyVacancy.read(level, state);
+        if (state.travel().isPresent()) {
+            var travel = state.travel().orElseThrow();
+            if (vacancy.isEmpty() || !vacancy.orElseThrow().equals(travel.vacancy())) { gate = "WAITING_NATIVE_CUSTODY"; return true; }
+            var now = level.getGameTime();
+            int index = travel.journey().indexAt(now);
+            int barrier = ActorMovementProjection.firstKnownBarrier(geometry, travel.journey());
+            if (barrier >= 0) index = Math.min(index, Math.max(0, barrier - 1));
+            var goal = source.goal(authority, body, geometry);
+            boolean current = authority.permitsActuation(travel.grant().execution()) && goal.filter(value -> value.grant().equals(travel.grant())
+                    && value.order().equals(travel.journey().order())).isPresent();
+            var position = travel.journey().route().get(index);
+            boolean hot = FrontierV3SceneDemand.observe(level, position.support()).active();
+            if (!current || hot || barrier >= 0 || travel.journey().arrivedBy(now)) {
+                confirmation.change(command("cold-checkpoint", state.sequence()), new ActorBodyOwnerEvent.TravelCheckpointed(travel, now, index));
+                gate = "CHECKPOINTING_COLD_POSITION"; return true;
+            }
+            gate = "COLD_TRAVEL"; return true;
+        }
+        var goal = source.goal(authority, body, geometry);
+        if (goal.isEmpty() || vacancy.isEmpty() || !authority.permitsActuation(goal.orElseThrow().grant().execution())
+                || FrontierV3SceneDemand.observe(level, body.location().supportingSurface().support()).active()
+                || goal.orElseThrow().order().arrivedAt(body.location().supportingSurface())) {
+            clear(); blocked = null; gate = vacancy.isEmpty() ? "NO_COLD_CUSTODY" : "IDLE"; return false;
+        }
+        var selected = goal.orElseThrow();
+        if (blocked != null && blocked.goal().grant().equals(selected.grant()) && blocked.goal().order().equals(selected.order())
+                && blocked.origin().equals(body.location().supportingSurface()) && KnownPedestrianRouteKnowledge.sameGeometryInputs(blocked.geometry(), geometry)) {
+            gate = "KNOWN_ROUTE_UNAVAILABLE"; return false;
+        }
+        blocked = null;
+        if (retained != null && (!retained.grant().equals(selected.grant()) || !retained.order().equals(selected.order())
+                || !KnownPedestrianRouteKnowledge.sameGeometryInputs(retained.geometry(), selected.geometry()))) clear();
+        if (key == null) key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, resident.declaration().settlementId()),
+                command("cold-route", state.sequence()));
+        retained = selected;
+        if (waiting) {
+            if (!FrontierV3PedestrianPlanning.nativeReady(key)) return true;
+            waiting = false;
+        }
+        if (preparation != null) {
+            if (!preparation.isDone()) return true;
+            var step = preparation.join(); preparation = null;
+            if (step.observation().result().isEmpty()) {
+                waiting = true; FrontierV3PedestrianPlanning.awaitNative(key, step, ready); gate = "WAITING_KNOWN_ROUTE"; return true;
+            }
+            var route = step.observation().result().orElseThrow();
+            if (route.path().isEmpty()) {
+                clear(); blocked = new Blocked(selected, body.location().supportingSurface(), geometry); gate = "KNOWN_ROUTE_UNAVAILABLE"; return false;
+            }
+            var journey = new TimedKnownRoute(selected.order(), route.path(), level.getGameTime(), selected.ticksPerEdge(), selected.grant().execution().generation());
+            confirmation.change(command("cold-departure", state.sequence()), new ActorBodyOwnerEvent.TravelStarted(new ActorColdTravel(selected.grant(), journey, vacancy.orElseThrow())));
+            clear(); gate = "RETAINING_COLD_TRAJECTORY"; return true;
+        }
+        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3PedestrianPlanning.nativeReads(key);
+        var origin = body.location().supportingSurface();
+        runtime.<PedestrianRoutePlanning.Prepared<Optional<Route>>>prepareOwnerSlices(key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
+            var step = PedestrianRoutePlanning.prepare(view, reads, () -> {
+                try { return Optional.of(new Route(selected, selected.knowledge().get().plannedPath(origin, selected.order()))); }
+                catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                    return unavailable.status() == PedestrianRouteResult.Status.NO_PATH ? Optional.of(new Route(selected, List.of())) : Optional.<Route>empty();
+                }
+            });
+            return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();
+        }).ifPresent(future -> { preparation = future; future.whenComplete((ignored, failure) -> ready.run()); });
+        gate = "PREPARING_KNOWN_ROUTE"; return true;
+    }
+    private CommandId command(String kind, long sequence) {
+        return new CommandId(kind + ":" + io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(resident.bodyId().world(), resident.declaration().id()) + "/" + sequence);
+    }
+    private void clear() {
+        if (preparation != null) preparation.cancel(false);
+        if (key != null) FrontierV3PedestrianPlanning.releaseNative(key);
+        preparation = null; retained = null; key = null; waiting = false;
+    }
+}

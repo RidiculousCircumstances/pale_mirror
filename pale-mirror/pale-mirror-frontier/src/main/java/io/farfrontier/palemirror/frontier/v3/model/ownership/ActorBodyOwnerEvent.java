@@ -8,14 +8,25 @@ import java.util.Objects;
 
 /** Body-only canonical facts. Native operation witnesses remain with the physical executor. */
 public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operation, long predecessorSequence, Change change) {
-    public sealed interface Change permits Prepared, Observed { }
+    public sealed interface Change permits Prepared, Observed, TravelStarted, TravelCheckpointed { }
+    public record TravelStarted(ActorColdTravel travel) implements Change {
+        public TravelStarted { Objects.requireNonNull(travel); }
+    }
+    /** A supported trajectory checkpoint, including before HOT admission or an activity handoff. */
+    public record TravelCheckpointed(ActorColdTravel expected, long atTick, int routeIndex) implements Change {
+        public TravelCheckpointed {
+            Objects.requireNonNull(expected);
+            if (atTick < expected.journey().departedAtTick() || routeIndex < 0 || routeIndex > expected.journey().indexAt(atTick))
+                throw new IllegalArgumentException("body checkpoint exceeds elapsed travel");
+        }
+    }
     public record Prepared(ActorBodyId body) implements Change {
         public Prepared { Objects.requireNonNull(body); }
     }
     public record Observed(FrontierPayload observation) implements Change {
         public Observed {
             Objects.requireNonNull(observation);
-            if (!(observation instanceof ActorBodyPresent || observation instanceof ActorBodyInspected || observation instanceof ActorBodyDied))
+            if (!(observation instanceof ActorBodyPresent || observation instanceof ActorBodyInspected || observation instanceof ActorBodyDied || observation instanceof ActorBodyUnloaded))
                 throw new IllegalArgumentException("unsupported body observation; it cannot settle a family's work or resources");
         }
     }
@@ -27,9 +38,11 @@ public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operati
     public ActorBodyState apply(ActorBodyState state, WorldBounds bounds) {
         if (!state.owner().equals(owner)) throw new IllegalArgumentException("body event belongs to a foreign canonical owner");
         if (change instanceof Prepared prepared) return state.prepare(prepared.body());
-        var observation = ((Observed) change).observation();
+        if (!(change instanceof Observed observed)) throw new IllegalArgumentException("travel must be applied by the complete body owner");
+        var observation = observed.observation();
         if (observation instanceof ActorBodyPresent present) return state.present(present, bounds);
         if (observation instanceof ActorBodyInspected inspected) return state.inspected(inspected, bounds);
+        if (observation instanceof ActorBodyUnloaded unloaded) return state.unloaded(unloaded, bounds);
         return state.died((ActorBodyDied) observation, bounds);
     }
 }

@@ -121,6 +121,9 @@ public final class PersistentBodyOwner extends EventSourcedBehavior<PersistentBo
     private void publish(ActorBodyOwnerState state) {
         if (lastSequenceNumber(context) != state.sequence()) throw new IllegalStateException("body journal sequence diverged from its domain receipt");
         publications.tell(new Projection(state.sequence(), state));
+        if (Boolean.getBoolean("pale_mirror.frontier_v3.combat_trace")) state.travel().ifPresent(travel ->
+                context.getLog().info("PMV3_OWNED_BODY_COLD actor={} sourceSequence={} departed={} arrival={} surfaces={} execution={}", state.body().owner().subject(),
+                        state.sequence(), travel.journey().departedAtTick(), travel.journey().arrivalTick(), travel.journey().route().size(), travel.grant().execution()));
         if (state.body().location().condition().status() == ActorLifeStatus.DEAD) startDeathDelivery(state);
     }
     private void startDeathDelivery(ActorBodyOwnerState state) {
