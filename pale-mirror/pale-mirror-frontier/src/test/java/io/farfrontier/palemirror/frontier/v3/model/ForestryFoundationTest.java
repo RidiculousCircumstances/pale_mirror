@@ -12,6 +12,29 @@ class ForestryFoundationTest {
     private static final FrontierBootstrap BOOTSTRAP = FrontierBootstrapper.create(new WorldId("frontier:forest"), 126,
             FrontierRulesets.installed("frontier-v3-forestry-graybox-r28"));
 
+    @Test void knowledgeProofIncludesLocalAbsenceButNotForeignCapturesAndRejectsAnotherRuntime() {
+        var state = FrontierWorldState.initial(BOOTSTRAP); var patch = BOOTSTRAP.ruleset().forestry().patches().getFirst();
+        var home = BOOTSTRAP.settlements().stream().filter(value -> value.id().equals(patch.knownBy())).findFirst().orElseThrow();
+        var foreign = BOOTSTRAP.settlements().stream().max(Comparator.comparingLong(value ->
+                Math.abs((long)value.anchor().x()-home.anchor().x())+Math.abs((long)value.anchor().z()-home.anchor().z()))).orElseThrow();
+        var prototype = firstTree(); var before = ForestKnowledge.prepareKnownBy(state,home.id());
+        var away = new TreeDescriptor(new TreeId(UUID.fromString("f73c597c-279f-4c11-a672-fa95efb115db")),1,
+                prototype.provider(),prototype.species(),new BlockPosition(foreign.anchor().x()+100,prototype.origin().y(),foreign.anchor().z()+1),prototype.logs());
+        var foreignChanged = state.withChanges(FrontierWorldStateUpdate.begin().forest(state.forest().admit(away)));
+        assertTrue(before.current(foreignChanged,home.id()));
+        assertFalse(before.current(foreignChanged,foreign.id()));
+        var here = new TreeDescriptor(new TreeId(UUID.fromString("26ac13e3-684c-435e-a65f-a95322e65e0f")),1,
+                prototype.provider(),prototype.species(),new BlockPosition(home.anchor().x()+(patch.innerRadius()+patch.outerRadius())/2,
+                prototype.origin().y(),home.anchor().z()+1),prototype.logs());
+        var changed = foreignChanged.withChanges(FrontierWorldStateUpdate.begin().forest(foreignChanged.forest().admit(here)));
+        assertFalse(before.current(changed,home.id()), "a newly captured local declaration changes negative knowledge");
+        var after = ForestKnowledge.prepareKnownBy(changed,home.id());
+        assertTrue(after.headers().stream().anyMatch(header -> header.tree().id().equals(here.id())));
+        assertTrue(after.current(changed,home.id()));
+        var reloaded = new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(changed));
+        assertFalse(after.current(reloaded,home.id()));
+        assertEquals(after.headers(),ForestKnowledge.prepareKnownBy(reloaded,home.id()).headers());
+    }
     @Test void immutableNaturalFactsAreSharedAcrossPreparationAndPublicationThreads() throws Exception {
         var state = FrontierWorldState.initial(BOOTSTRAP);
         var provider = new ForestryKnownGeometry();

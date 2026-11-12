@@ -122,6 +122,16 @@ current-admission certificate. Actual guard staffing still needs its complete
 local activity, higher-opportunity, equipment and time proofs before its exact
 fallback can be removed.
 
+Guard review coverage now retains its field-centre and forest-watch-point
+cursors across the shared CPU slice budget. Concurrent calculations own their
+unfinished cursors; only complete immutable target lists enter the memo. The
+publication proof names the runtime, settlement, local field/mine declarations,
+held forest areas, locally known source declarations and operating permissions.
+It includes absence of local sources and rejects changed rights or a new runtime,
+while foreign body movement or foreign title does not invalidate it. Publication
+does not repeat the coordinate search. This completes the coverage boundary for
+the existing roster branches, not actual worker selection or initial staffing.
+
 The deadline input image is built on the declared worker. Current revalidation
 still owns its exact input comparison; foreign snapshots are not predecessor
 requirements. These producers declare worker admission so missing capabilities

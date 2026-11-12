@@ -1,6 +1,11 @@
 package io.farfrontier.palemirror.frontier.v3.worldgen;
 import io.farfrontier.palemirror.frontier.v3.model.*;
-import io.farfrontier.palemirror.frontier.v3.model.forestry.ForestryRules;
+import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.model.security.ProtectionObligations;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,6 +45,39 @@ class NaturalWorldProfileTest {
         assertTrue(state.resourceSites().declarations().isEmpty());
         assertTrue(GrayboxQuarryPlan.producerSettlements(bootstrap).isEmpty());
         assertTrue(GrayboxNaturalGeology.compile(bootstrap).isEmpty());
+        {
+        // Knowledge and a nominal operating right are different dependencies.
+        var home = bootstrap.settlements().getFirst(); int radius = rules.genesis().natural().orElseThrow().settlementSurveyRadius();
+        var origin = new BlockPosition(home.anchor().x()+radius-24,64,home.anchor().z()+radius-24);
+        assertTrue(bootstrap.terrain().knownSupportYAt(origin.x(),origin.z()).isPresent());
+        var areaId = new SubjectId("a:protection-knowledge");
+        var area = new SiteUseState.Area(areaId,SiteUseState.Kind.FORESTRY,
+                new BlockVolume(origin.offset(-4,-1,-4),origin.offset(4,8,4)),Set.of(home.id()));
+        var declaredAreas = new HashMap<>(state.siteUses().areas()); declaredAreas.put(areaId,area);
+        var declared = state.withChanges(FrontierWorldStateUpdate.begin().siteUses(new SiteUseState(state.siteUses().revision()+1,
+                declaredAreas,state.siteUses().grants(),state.siteUses().operations())));
+        var absent = ForestKnowledge.prepareKnownBy(declared,home.id()); assertTrue(absent.headers().isEmpty());
+        var log = new io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Block("minecraft:oak_log",Map.of("axis","y"));
+        var tree = new TreeDescriptor(new TreeId(UUID.fromString("4a68122e-55bc-49b4-94c6-3602694a95c4")),1,"minecraft:tree_feature","minecraft:oak",origin,
+                TreeBlocks.capture(origin,Map.of(origin,log,origin.offset(0,1,0),log)));
+        var captured = declared.withChanges(FrontierWorldStateUpdate.begin().forest(declared.forest().admit(tree)));
+        assertFalse(absent.current(captured,home.id()),"new local capture changes an absence proof");
+        var known = ForestKnowledge.prepareKnownBy(captured,home.id()); assertEquals(1,known.headers().size());
+        var noRight = ProtectionObligations.prepare(captured,home.id()); assertTrue(noRight.advance(PreparationSliceBudget.inline()));
+        var rights = captured.siteUses().acquire(areaId,SiteUseState.Kind.FORESTRY,home.id(),captured.siteUses().revision());
+        var operation = new SiteUseState.Operation(SiteUseState.Kind.FORESTRY,areaId); rights=rights.bind(operation,rights.grants().get(areaId));
+        var granted = captured.withChanges(FrontierWorldStateUpdate.begin().siteUses(rights));
+        assertTrue(known.current(granted,home.id()),"title changes do not rewrite known sources");
+        assertFalse(noRight.result().current(granted,home.id()));
+        var protection = ProtectionObligations.prepare(granted,home.id());
+        try (var grant = PreparationSliceBudget.bind(()->false)) {
+            for (int n=0;!protection.advance(PreparationSliceBudget.bounded(2));n++) assertTrue(n<10_000);
+        }
+        var proof = protection.result(); assertTrue(proof.targets().stream().anyMatch(value->value.id().equals(areaId)));
+        var operations = new HashMap<>(rights.operations()); operations.remove(operation);
+        var withdrawn = granted.withChanges(FrontierWorldStateUpdate.begin().siteUses(new SiteUseState(rights.revision()+1,rights.areas(),rights.grants(),operations)));
+        assertTrue(known.current(withdrawn,home.id())); assertFalse(proof.current(withdrawn,home.id()));
+        }
         // One unknown cell invalidates a parcel, not the remaining geography.
         var building=bootstrap.settlements().getFirst().structures().getFirst();
         var volume=building.placement().volume(building.definition().fabric());

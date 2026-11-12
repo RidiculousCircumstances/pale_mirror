@@ -157,7 +157,20 @@ class GuardReviewAdviceTest {
         var guards=new HashMap<>(priorities.get(ResidentWorkKind.GUARD));guards.put(free.getFirst().id(),3);guards.put(spare,3);priorities.put(ResidentWorkKind.GUARD,guards);
         state=state.withStrategicPlans(state.strategicPlans().withWorkPermissions(home,new ResidentWorkPermissions(priorities,permissions.minimumLocalStaff())));
         assertTrue(HumanAssignmentProjection.compile(state).idle(spare));
-        var action=GuardContinuation.review(home,21000);var completed=advice(state,action,21000).prepare();
+        var action=GuardContinuation.review(home,21000);var snapshot=state;
+        ScheduledAdvisory.Completion<FrontierWorldState> completed;
+        try(var worker=java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            completed=worker.submit(()->{
+                var preparation=advice(snapshot,action,21000);
+                try(var grant=PreparationSliceBudget.bind(()->false)) {
+                    assertTrue(preparation.advance().isEmpty(),"a cold worker must yield its retained coverage cursor");
+                    for(int turn=0;turn<100_000;turn++) {
+                        var result=preparation.advance();if(result.isPresent())return result.orElseThrow();
+                    }
+                }
+                throw new AssertionError("coverage preparation lost its progress after a CPU yield");
+            }).get(10,java.util.concurrent.TimeUnit.SECONDS);
+        }
         try(var forbidden=PedestrianRoutePlanning.bind((g,a,b)->{throw new AssertionError("covered posts must not inspect the spare worker's routes");})) {
             assertInstanceOf(ScheduledPreparation.Ready.class,completed.revalidate(state,new SimInstant(21003)).orElseThrow());
         }

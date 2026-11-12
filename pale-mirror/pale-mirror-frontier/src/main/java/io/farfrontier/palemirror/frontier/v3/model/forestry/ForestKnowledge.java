@@ -9,6 +9,7 @@ import java.util.*;
 public final class ForestKnowledge {
     private static final ImmutableKeyedInputView<ForestRegion, List<ForestTree>> REGIONS = new ImmutableKeyedInputView<>(256);
     private static final ImmutableKeyedInputView<SubjectId, List<GrayboxForestPlan.Header>> KNOWN = new ImmutableKeyedInputView<>(SimulationCapacity.MAX_SETTLEMENTS);
+    private static final ImmutableKeyedInputView<SubjectId, KnownSources> READS = new ImmutableKeyedInputView<>(SimulationCapacity.MAX_SETTLEMENTS);
     private static final ImmutableInputView<Map<SubjectId, List<GrayboxForestPlan.Header>>> KNOWN_HOMES = new ImmutableInputView<>();
     private static final ImmutableReferenceIndex.Source<FrontierWorldState, ForestRegion, Map<TreeId, ForestTree>> SOURCES =
             new ImmutableReferenceIndex.Source<>(s -> s.forest().regions());
@@ -42,13 +43,13 @@ public final class ForestKnowledge {
     /** Discovery under explicitly declared forest-knowledge patches, separate from economic title.
      * Current losses do not invalidate the origin directory or trigger a whole-forest rebuild. */
     public static List<GrayboxForestPlan.Header> knownBy(FrontierWorldState state, SubjectId home) {
-        return KNOWN.getPublished(state.bootstrap(), home, List.of(state.forest().treeDirectory(),state.siteUses().areas()), () -> {
+        var inputs = KnownForestInputs.capture(state, home);
+        return KNOWN.getPublished(state.bootstrap(), home, List.of(inputs), () -> {
             var result = new TreeMap<TreeId, GrayboxForestPlan.Header>();
             GrayboxForestPlan.compile(state.bootstrap()).knownBy(home).forEach(header -> result.put(header.tree().id(), header));
             var settlement = state.bootstrap().settlements().stream().filter(value -> value.id().equals(home)).findFirst().orElseThrow();
             var patches = state.bootstrap().ruleset().forestry().patches().stream().filter(patch -> patch.knownBy().equals(home)).toList();
-            for (var entry : state.forest().treeDirectory().entrySet()) {
-                var declaration = state.forest().regions().get(entry.getValue()).get(entry.getKey()).declaration();
+            for (var sourceRows : inputs.regions().values()) for (var declaration : sourceRows.values()) {
                 if(state.bootstrap().ruleset().forestry().source()==ForestryRules.Source.NATIVE_TREES) {
                     // Technical capture covers both towns and their corridor. Initial settlement
                     // knowledge is its declared local survey, not ownership or global omniscience.
@@ -57,9 +58,8 @@ public final class ForestKnowledge {
                     int minZ=(settlement.anchor().z()-radius)>>4,maxZ=(settlement.anchor().z()+radius)>>4;
                     if(declaration.footprint().stream().anyMatch(region->region.x()<minX || region.x()>maxX || region.z()<minZ || region.z()>maxZ))continue;
                     // Knowledge survives changes of title. Admission separately arbitrates the free parcel.
-                    state.siteUses().areas().values().stream().filter(area->area.kind()==io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Kind.FORESTRY
-                            && area.knownBy().contains(home) && area.extent().contains(declaration.origin()))
-                            .sorted(Comparator.comparing(io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Area::id)).findFirst()
+                    inputs.areas().stream().filter(area->area.extent().contains(declaration.origin()))
+                            .findFirst()
                             .ifPresent(area->result.putIfAbsent(declaration.id(),new GrayboxForestPlan.Header(TreeReference.declaredBy(declaration),
                                     declaration.origin(),declaration.logs().size(),declaration.species(),
                                     new io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState.Operation(
@@ -77,6 +77,26 @@ public final class ForestKnowledge {
             }
             return List.copyOf(result.values());
         });
+    }
+    /** Exact nominal local knowledge proof. Rights, remaining wood and body
+     * admission remain with their existing owners. No world snapshot is retained. */
+    public static final class KnownSources {
+        private final FrontierBootstrap bootstrap;
+        private final SubjectId home;
+        private final KnownForestInputs inputs;
+        private final List<GrayboxForestPlan.Header> headers;
+        private KnownSources(FrontierWorldState state, SubjectId home, KnownForestInputs inputs) {
+            this.bootstrap = state.bootstrap(); this.home = home; this.inputs = inputs;
+            this.headers = knownBy(state, home);
+        }
+        public List<GrayboxForestPlan.Header> headers() { return headers; }
+        public boolean current(FrontierWorldState state, SubjectId expectedHome) {
+            return state.bootstrap() == bootstrap && home.equals(expectedHome) && inputs.equals(KnownForestInputs.capture(state, home));
+        }
+    }
+    public static KnownSources prepareKnownBy(FrontierWorldState state, SubjectId home) {
+        var inputs = KnownForestInputs.capture(state, home);
+        return READS.get(state.bootstrap(), home, List.of(inputs), () -> new KnownSources(state, home, inputs));
     }
     /** Compact source accounting: pristine authored quantity needs no block/tree expansion.
      * Current sparse source changes retain their exact generation/address checks. */
