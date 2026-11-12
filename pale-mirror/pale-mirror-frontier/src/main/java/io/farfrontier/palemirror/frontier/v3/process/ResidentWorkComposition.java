@@ -49,6 +49,19 @@ public final class ResidentWorkComposition {
                 public boolean available(FrontierWorldState state, ResidentProfile resident, long tick) {
                     return GoodsShipmentPlanning.availableWork(state, resident, tick) || ResourceHaulingPolicy.available(state, resident, tick);
                 }
+                public ReadCalculation prepareRead(FrontierWorldState state, ResidentProfile resident, long tick) {
+                    var shipping = GoodsShipmentAvailability.prepare(state, resident, tick);
+                    return new ReadCalculation() {
+                        public boolean advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+                            return shipping.advance(budget);
+                        }
+                        public java.util.Optional<Read> result() {
+                            // One ready branch proves the disjunction. A refused
+                            // delivery alone cannot certify absence of local hauling.
+                            return shipping.result().filter(Read::available);
+                        }
+                    };
+                }
             }, new ResidentWorkAvailabilityPort() {
                 public ResidentWorkKind kind() { return ResidentWorkKind.EXTRACTION; }
                 public HumanCapability capability() { return HumanCapability.EXTRACTION; }

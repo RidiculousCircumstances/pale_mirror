@@ -63,7 +63,7 @@ final class GoodsShipmentPlanning {
         }
         return List.of();
     }
-    private static Optional<GoodsTripAssembly.Parcel> parcel(FrontierWorldState state, GoodsTradeContract contract, SubjectId claimId) {
+    static Optional<GoodsTripAssembly.Parcel> parcel(FrontierWorldState state, GoodsTradeContract contract, SubjectId claimId) {
         var individual = contract.individualAllocations().get(claimId);
         if (individual != null) {
             var item = state.inventory().items().get(individual.itemId());
@@ -84,10 +84,12 @@ final class GoodsShipmentPlanning {
         var order = new MovementOrder(owner, owner, 0, 1, List.of(receiver.station()),
                 TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
         try {
-            ShipmentEndpointComposition.knowledge(state, List.of(sender, receiver))
-                    .forProfile(io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER).plannedPath(sender.station(), order);
+            knowledge(state, sender, receiver).plannedPath(sender.station(), order);
             return PedestrianRouteResult.Status.FOUND;
         } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { return unavailable.status(); }
+    }
+    static KnownPedestrianRouteKnowledge knowledge(FrontierWorldState state, ShipmentEndpoint sender, ShipmentEndpoint receiver) {
+        return ShipmentEndpointComposition.knowledge(state, List.of(sender, receiver)).forProfile(UnitNavigationProfile.VILLAGER);
     }
     private GoodsShipmentPlanning() { }
 }

@@ -50,6 +50,10 @@ public record GoodsTradeState(Map<SubjectId, GoodsTradeOrder> orders, Map<Subjec
     java.util.List<GoodsTradeContract> sales(GoodsTradeParty party) {
         return SELLERS.rows(GoodsTradeState.class, contracts, contract -> java.util.Set.of(contract.seller()), party);
     }
+    /** Exact seller membership; callers selecting a winner supply their own order. */
+    public java.util.List<GoodsTradeContract> salesFor(GoodsTradeParty party) {
+        return SELLERS.unorderedRows(GoodsTradeState.class, contracts, contract -> java.util.Set.of(contract.seller()), party);
+    }
     private static final ImmutableEntryInvariantCheck<SubjectId, GoodsTradeOrder> ORDER_IDENTITIES =
             new ImmutableEntryInvariantCheck<>(MAX_ORDERS);
     private static final ImmutableEntryInvariantCheck<SubjectId, GoodsTradeContract> CONTRACT_IDENTITIES =
