@@ -96,9 +96,24 @@ The Minecraft writer uses a **different scheduler instance** with the same polic
 It arbitrates the bounded completed-advice set and an explicitly declared kernel
 admission head. Undeclared preparation is not assigned a guessed business owner.
 The selected action still passes exact membership/deadline, admission, local
-freshness, canonical predecessor and WAL checks. An outstanding global exact
-predecessor or commit remains a barrier until its migration is complete. Inline
-pure hosts retain existing canonical ready order.
+freshness and WAL checks. An already-admitted owner result can be considered
+while a legacy exact calculation is unfinished. Only a checked `Ready`
+publication may cancel that pure unpublished calculation; its canonical action
+stays due and prepares again from the newly published state. An obsolete result,
+a business hold or a completion which still needs exact preparation cannot
+replace that calculation. The latter waits on release of the exact slot and is
+rebuilt against current inputs. Releasing the slot signals existing capacity
+waiters in the same bounded turn. An exhausted new-admission allowance does not
+prevent an already-admitted exact calculation from completing. A completed owner
+result which cannot fit the remaining action weight likewise cannot hide that
+retained completion. The existing detail trace records actual displacement as
+`publication.displaced-exact/<scheduled-kind>`; it does not imply WAL publication.
+
+The eight-result bound, writer CPU arbitration, original admission budgets and
+one WAL publication boundary remain. This removes the exact calculation as a
+barrier to already-prepared checked publication; admitting new preparations and
+native environmental work still has remaining legacy host gates. Inline pure
+hosts retain existing canonical ready order.
 
 CPU uses ThreadMXBean current-thread accounting. Elapsed latency remains separate;
 there is no silent wall-time-as-CPU fallback. Scheduling history is volatile host

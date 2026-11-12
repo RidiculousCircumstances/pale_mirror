@@ -8,6 +8,105 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ScheduledAdvisoryKernelTest {
+    @Test void checkedReadyOwnerCanPublishWhileAnUnpublishedExactCalculationIsBlocked() {
+        for (var outcome : List.of("READY", "STALE", "EXACT_REQUIRED", "NO_NEW_ADMISSION", "NO_WEIGHT", "PENDING_WAL")) {
+            var advice = scheduled("schedule:responsive", "subject:responsive", 1, outcome.equals("NO_WEIGHT") ? 2 : 1);
+            var exact = scheduled("schedule:blocked", "subject:blocked", 2, 1);
+            var adviceReady = new AtomicBoolean(); var exactReady = new AtomicBoolean();
+            var cancelled = new AtomicInteger(); var exactInputs = new ArrayList<Counter>();
+            var fallbackInputs = new ArrayList<Counter>();
+            var planner = new ScheduledActionPlanner<Counter>() {
+                public boolean arbitratesApplications() { return true; }
+                public List<ProposedEvent> plan(Counter state, ScheduledAction action) { throw new AssertionError("preparation bypass"); }
+                public Optional<ScheduledAdvisory<Counter>> advice(Counter snapshot, ScheduledAction action, SimInstant at) {
+                    if (!action.equals(advice)) return Optional.empty();
+                    return Optional.of(ScheduledAdvisory.owned(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, advice.subject()),
+                            ScheduledAdviceService.RESPONSIVE, ScheduledExecutionUrgency.COMBAT, () -> (current, now) -> {
+                        if (outcome.equals("STALE") || !snapshot.equals(current)) return Optional.empty();
+                        if (outcome.equals("EXACT_REQUIRED")) return Optional.of(() -> {
+                            fallbackInputs.add(current);
+                            return () -> List.of(new ProposedEvent(advice.subject(), new Delta(10)));
+                        });
+                        return Optional.of(new ScheduledPreparation.Ready(() -> List.of(new ProposedEvent(advice.subject(), new Delta(10)))));
+                    }));
+                }
+                public Optional<ScheduledAdviceCalculation<Counter>> beginAdvice(ScheduledAdvisory<Counter> work) {
+                    var result = work.prepare();
+                    return Optional.of(new ScheduledAdviceCalculation<>() {
+                        public boolean ready() { return adviceReady.get(); }
+                        public Optional<ScheduledAdvisory.Completion<Counter>> poll() { return ready() ? Optional.of(result) : Optional.empty(); }
+                    });
+                }
+                public ScheduledCalculation begin(Counter state, ScheduledAction action, SimInstant at) {
+                    assertEquals(exact, action); exactInputs.add(state);
+                    return new ScheduledCalculation() {
+                        public Optional<List<ProposedEvent>> poll() {
+                            return exactReady.get() ? Optional.of(List.of(new ProposedEvent(exact.subject(), new Delta(1)))) : Optional.empty();
+                        }
+                        public void cancel() { cancelled.incrementAndGet(); }
+                    };
+                }
+            };
+            var walReady = new AtomicBoolean(!outcome.equals("PENDING_WAL")); var writes = new AtomicInteger();
+            var records = new ArrayList<TransactionRecord>();
+            FrontierCanonicalStateAccess<Counter, CounterProjection> recovered = null;
+            var disk = new TransactionCommitter() {
+                public void commit(TransactionRecord transaction, io.farfrontier.palemirror.frontier.v3.persistence.Durability durability) {
+                    throw new AssertionError("blocking WAL bypass");
+                }
+                public Confirmation prepare(TransactionRecord transaction, io.farfrontier.palemirror.frontier.v3.persistence.Durability durability) {
+                    writes.incrementAndGet(); records.add(transaction); return walReady::get;
+                }
+            };
+            var engine = FrontierEngines.createCanonicalStateAccess(schedulingConfiguration(planner, List.of(advice, exact)).withTransactionCommitter(disk));
+            engine.advanceTo(new SimInstant(3), new WorkBudget(16, 16));
+            assertTrue(engine.hasPendingCalculation()); assertEquals(List.of(new Counter(0)), exactInputs);
+            assertEquals(new Counter(0), engine.canonicalState().state(), "unready advice cannot interrupt another owner");
+            adviceReady.set(true);
+            if (outcome.equals("NO_NEW_ADMISSION") || outcome.equals("NO_WEIGHT")) {
+                exactReady.set(true);
+                engine.advanceTo(new SimInstant(4), new WorkBudget(1, 1, 8, outcome.equals("NO_NEW_ADMISSION") ? 0 : 1, 2));
+                assertEquals(new Counter(1), engine.canonicalState().state(), "unadmittable advice cannot fence an already-admitted completion: " + outcome);
+                assertEquals(0, cancelled.get()); assertFalse(engine.hasPendingCalculation());
+                assertEquals(List.of(advice), engine.checkpoint().schedules()); continue;
+            }
+            var applied = engine.advanceTo(new SimInstant(4), new WorkBudget(1, 1));
+            assertEquals(EngineStatus.Kind.ACTIVE, applied.status().kind(), outcome);
+            if (outcome.equals("PENDING_WAL")) {
+                assertTrue(engine.hasPendingCommit()); assertFalse(engine.advanceDurability());
+                assertEquals(new Counter(0), engine.canonicalState().state(), "Ready grants no publication before the original WAL acknowledgment");
+                assertEquals(WorkConsumption.NONE, engine.advanceTo(new SimInstant(5), new WorkBudget(16, 16)).consumed());
+                assertEquals(1, writes.get()); assertEquals(List.of(new Counter(0)), exactInputs);
+                walReady.set(true); assertTrue(engine.advanceDurability()); assertFalse(engine.hasPendingCommit());
+                recovered = FrontierEngines.recoverCanonicalStateAccess(schedulingConfiguration(planner, List.of(advice, exact)),
+                        new io.farfrontier.palemirror.frontier.v3.persistence.RecoveryImage(WORLD, Optional.empty(), List.copyOf(records)));
+                assertEquals(new Counter(10), recovered.canonicalState().state());
+                assertEquals(List.of(exact), recovered.checkpoint().schedules(), "recovery retains the displaced action, not its cancelled computation");
+            }
+            if (outcome.equals("READY") || outcome.equals("PENDING_WAL")) {
+                assertEquals(new Counter(10), engine.canonicalState().state(), "a blocked pure calculation cannot fence checked publication");
+                assertEquals(1, cancelled.get()); assertFalse(engine.hasPendingCalculation());
+                assertEquals(List.of(exact), engine.checkpoint().schedules(), "cancelling preparation must retain the canonical original action");
+                engine.advanceTo(new SimInstant(5), new WorkBudget(1, 1));
+                assertEquals(List.of(new Counter(0), new Counter(10)), exactInputs, "the retained action must rebuild against the published state");
+            } else {
+                assertEquals(new Counter(0), engine.canonicalState().state(), outcome);
+                assertEquals(0, cancelled.get(), "rejection or more exact work cannot displace a valid ongoing calculation");
+                assertTrue(engine.hasPendingCalculation()); assertTrue(fallbackInputs.isEmpty());
+            }
+            exactReady.set(true);
+            engine.advanceTo(new SimInstant(6), new WorkBudget(16, 16));
+            assertEquals(new Counter(outcome.equals("STALE") ? 1 : 11), engine.canonicalState().state(), outcome);
+            assertEquals(outcome.equals("EXACT_REQUIRED") ? List.of(new Counter(1)) : List.of(), fallbackInputs);
+            assertFalse(engine.checkpoint().schedules().contains(exact), "the original action completes exactly once");
+            if (recovered != null) {
+                recovered.advanceTo(new SimInstant(7), new WorkBudget(16, 16));
+                assertEquals(new Counter(11), recovered.canonicalState().state());
+                assertTrue(recovered.checkpoint().schedules().isEmpty(), "restart neither loses the displaced work nor repeats the already published result");
+            }
+        }
+    }
+
     @Test void writerArbitrationMayChooseAReadyUrgentOwnerButCannotBypassFreshnessOrLoseAnotherAction() {
         var older=scheduled("schedule:older",SUBJECT.value(),1,1);
         var urgent=scheduled("schedule:urgent","subject:guard",2,1);

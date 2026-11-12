@@ -49,8 +49,19 @@ class FrontierExecutionMetricsTest {
             FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> base) {
         var resident = base.initialState().humanPopulation().resident(
                 base.initialState().bootstrap().settlements().getFirst().residents().getFirst().id());
+        // Exercise actual legacy admission. The production need-review owner
+        // now performs its own admission, so selecting that action alone no
+        // longer exercises the kernel's admission.held diagnostic boundary.
+        ScheduledActionPlanner<FrontierWorldState> exact = new ScheduledActionPlanner<>() {
+            @Override public List<io.farfrontier.palemirror.frontier.v3.api.ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {
+                return base.scheduledPlanner().plan(state, action);
+            }
+            @Override public List<io.farfrontier.palemirror.frontier.v3.api.ProposedEvent> plan(FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                return base.scheduledPlanner().plan(state, action, at);
+            }
+        };
         return new FrontierEngineConfiguration<>(base.worldId(), base.initialState(), base.initialInstant(),
-                base.commandPlanner(), base.scheduledPlanner(), base.reducer(), base.stateCodec(),
+                base.commandPlanner(), exact, base.reducer(), base.stateCodec(),
                 base.projectionMapper(), base.limits(), List.of(ResidentNeedProcess.firstReviewAfter(
                         resident, 0L, base.initialState().bootstrap().ruleset().residentLife())),
                 base.transactionCommitter(), base.stateValidator(), base.executionMetrics(),

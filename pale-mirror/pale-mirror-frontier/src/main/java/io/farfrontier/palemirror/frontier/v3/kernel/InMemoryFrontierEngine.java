@@ -72,7 +72,14 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
         if(retained!=null && retained.calculation().ready())
             result.add(new ScheduledApplicationTurn.Prepared(first,retained.owner().orElseThrow(),retained.service(),retained.urgency()));
         else result.add(new ScheduledApplicationTurn.Admission(first));
-        for(var value:pendingAdvice.values())if(!value.action().equals(first) && value.calculation().ready()
+        for(var candidate:readyApplicationCandidates(target))if(!candidate.action().equals(first))result.add(candidate);
+        return List.copyOf(result);
+    }
+    /** Only the bounded, already-admitted owner set may displace unpublished
+     * exact work. No new preparation is admitted through this capability. */
+    private List<ScheduledApplicationTurn.Candidate> readyApplicationCandidates(SimInstant target) {
+        var result=new ArrayList<ScheduledApplicationTurn.Candidate>();
+        for(var value:pendingAdvice.values())if(value.calculation().ready()
                 && value.action().dueAt().compareTo(target)<=0
                 && schedules.readiness(value.action())==FrontierAdvisoryStatus.Readiness.READY)
             result.add(new ScheduledApplicationTurn.Prepared(value.action(),value.owner().orElseThrow(),value.service(),value.urgency()));
@@ -366,7 +373,8 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
             ScheduledAction action;
             ScheduledApplicationTurn application=null;
             try (FrontierExecutionMetrics.Span ignored = measure(FrontierExecutionMetrics.Stage.SCHEDULE_ALLOCATION, "due-actions", worldId.value())) {
-                if (pendingCalculation == null) {
+                if (pendingCalculation == null || scheduledPlanner.arbitratesApplications()
+                        && admissionIndex.remainingExecutionChecks()>0 && pendingAdvice.values().stream().anyMatch(value -> value.calculation().ready())) {
                     schedules.refreshReadiness(target, admissionIndex.remainingChecks(),
                             candidate -> {
                                 var decision = admissionIndex.assess(state, candidate);
@@ -374,9 +382,13 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                                 return decision;
                             }, candidate -> admissionIndex.wakeKeys(state, candidate));
                     var first=schedules.firstReady();
-                    if(first==null)action=null;
+                    int availableWeight=budget.maxWeight()-weight;
+                    List<ScheduledApplicationTurn.Candidate> candidates;
+                    if(pendingCalculation==null)candidates=first==null?List.of():applicationCandidates(first,target);
+                    else candidates=readyApplicationCandidates(target).stream()
+                            .filter(value->scheduledPlanner.admissionWeight(state,value.action())<=availableWeight).toList();
+                    if(candidates.isEmpty())action=pendingCalculation==null?null:pendingCalculation.action();
                     else {
-                        var candidates=applicationCandidates(first,target);
                         application=scheduledPlanner.applicationTurn(candidates);
                         if(!candidates.contains(application.selected())) {
                             application.close();throw new IllegalStateException("application arbitration selected a foreign action");
@@ -390,6 +402,7 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                 return advanceResult(completed, Optional.empty(), consumption(budget, completed.size() + preparationAttempts, weight));
             }
             if (action == null) break;
+            boolean exactSelected=pendingCalculation!=null && pendingCalculation.action().equals(action);
             try (var applying=application) {
                 if (!schedules.containsExact(action) || action.dueAt().compareTo(target) > 0)
                     throw new IllegalStateException("ready index returned an obsolete or future action: id=" + action.id().value()
@@ -401,15 +414,17 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                 if (cost > budget.maxWeight() - weight) { blocked = action; break; }
                 // A retained calculation already passed admission and owns this
                 // exact immutable predecessor. Polling readiness is not another
-                // execution admission. Accepted commands cancel it before mutation.
-                if (pendingCalculation != null && (pendingCalculation.state() != state
+                // execution admission. Accepted commands and checked Ready
+                // publications cancel it before mutation.
+                if (exactSelected && (pendingCalculation.state() != state
                         || !pendingCalculation.revision().equals(revision) || !pendingCalculation.action().equals(action)))
                     throw new IllegalStateException("scheduled preparation lost its exact canonical predecessor");
-                var decision = pendingCalculation == null ? admissionIndex.recheckSelected(state, action)
+                var decision = !exactSelected ? admissionIndex.recheckSelected(state, action)
                         : ScheduleAdmissionIndex.Decision.READY;
                 if (decision == ScheduleAdmissionIndex.Decision.DEFERRED) { blocked = action; break; }
                 if (decision == ScheduleAdmissionIndex.Decision.HELD) {
-                    cancelExactCalculation(); discardAdvice(action);
+                    if(exactSelected)cancelExactCalculation();
+                    discardAdvice(action);
                     schedules.holdSelected(action, admissionIndex.wakeKeys(state, action), target);
                     continue;
                 }
@@ -419,13 +434,14 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                     return advanceResult(completed, Optional.of(action), consumption(budget, completed.size() + preparationAttempts, weight));
                 }
                 List<ProposedEvent> planned;
-                SimInstant executionAt = pendingCalculation == null
+                SimInstant executionAt = !exactSelected
                         ? laterOf(laterOf(instant, action.dueAt()), schedules.readyNotBefore(action)) : pendingCalculation.instant();
                 if (executionAt.compareTo(target) > 0) throw new IllegalStateException("ready admission lies after execution target");
                 try (var actionTrace = FrontierExecutionMetrics.safelyAction(executionMetrics, worldId, action, revision, executionAt)) {
                 try (FrontierExecutionMetrics.Span ignored = measure(FrontierExecutionMetrics.Stage.SCHEDULE_PLAN, action.kind(), action.subject().value())) {
                     ScheduledPreparation acceptedAdvice = null;
-                    if (pendingCalculation == null) {
+                    ScheduledAdviceService acceptedService=ScheduledAdviceService.ORDINARY;
+                    if (!exactSelected) {
                         // A readiness ticket is consumed when its owner gets a
                         // planning turn, even if shared host capacity has since
                         // disappeared. A parked action cannot keep that ticket
@@ -442,6 +458,7 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                                     : retainedAdvice.capacity();
                             var service = java.util.Objects.requireNonNull(retainedAdvice == null
                                     ? declared.orElseThrow().executionService() : retainedAdvice.service());
+                            acceptedService=service;
                             boolean admittedAdvice = false;
                             if (retainedAdvice == null && adviceSpace(service)
                                     && capacity.getAsBoolean() && !adviceReservations.containsKey(service)) {
@@ -477,7 +494,23 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                             }
                         }
                     }
-                    if (pendingCalculation == null) {
+                    if (!exactSelected) {
+                        if(pendingCalculation!=null) {
+                            if(!(acceptedAdvice instanceof ScheduledPreparation.Ready)) {
+                                // More exact work is not ready publication. Keep
+                                // its canonical action, but do not replace or
+                                // queue behind the ongoing exact calculation.
+                                schedules.holdForCalculation(action,Optional.of(()->pendingCalculation==null),acceptedService,executionAt);
+                                preparationAttempts++;weight=Math.addExact(weight,cost);continue;
+                            }
+                            // Pure, unpublished work owns no effect. The original
+                            // action remains due and will prepare again against
+                            // the resulting current state, just as after a command.
+                            try(var displaced=FrontierExecutionMetrics.safelyDetail(executionMetrics,FrontierExecutionMetrics.Stage.SCHEDULE_PLAN,
+                                    "publication.displaced-exact/"+pendingCalculation.action().kind(),action.subject().value())) {
+                                cancelExactCalculation();
+                            }
+                        }
                         ScheduledCalculation calculation;
                         if (acceptedAdvice != null) calculation = scheduledPlanner.beginPreparation(acceptedAdvice);
                         else if (scheduledPlanner.admissionInPreparation(action)) {
@@ -498,6 +531,10 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                     }
                     planned = List.copyOf(result.orElseThrow());
                     pendingCalculation = null;
+                    // Releasing this exact slot is an actual technical wake,
+                    // including advice which discovered it still needed exact
+                    // work. No extra observed host tick is required for admission.
+                    if(schedules.adviceCapacityWaitCount()>0)refreshAdviceWaits(target,admissionIndex.remainingChecks());
                 }
                 if (planned.isEmpty()) {
                     throw new IllegalStateException("due action emitted no completion event: " + action.id().value());

@@ -24,7 +24,10 @@ on the Minecraft thread; pure preparation consumes immutable evidence only.
 
 Current implementation has one global exact `PendingCalculation` in the kernel,
 a global critical worker lane, and host gates which treat that preparation as a
-canonical predecessor. All three are migration targets. Removing only the
+canonical predecessor. A checked owner `Ready` publication can now displace pure
+unpublished exact preparation while retaining its original canonical action;
+this does not admit new calculations through that legacy barrier. All three
+remaining boundaries are migration targets. Removing only the
 worker lane or replacing the field with a map which invalidates on every world
 revision does not discharge this task.
 
