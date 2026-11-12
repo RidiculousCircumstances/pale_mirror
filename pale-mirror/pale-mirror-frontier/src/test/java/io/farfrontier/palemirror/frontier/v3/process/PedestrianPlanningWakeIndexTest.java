@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlanningWakeIndexTest {
-    @Test void invalidatingAnInspectedPendingAlternativeRejectsTheOldCursorAfterItsDueGenerationIsRebased() throws Exception {
+    @Test void invalidatingAnInspectedPendingAlternativeRejectsTheOldCursorWhenTheAlternativeIsAbsentAgain() throws Exception {
         var index=new PedestrianPlanningWakeIndex();var owner=action("inspection-invalidation-rebase",20);
         var alternative=request(3);var needed=request(20);
         try(var planner=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(planner);
@@ -31,8 +31,9 @@ class PedestrianPlanningWakeIndexTest {
             index.changed(planner.drainChanges(),planner::readFact);
             assertFalse(wait.proof().stillHeld().test(null));
             assertEquals(List.of(owner),index.ready(view(20,owner)));
-            var next=new PedestrianPlanningReady(owner).continuationAt(new SimInstant(20));index.resumed(owner,next);
-            var resumed=PedestrianPlanningContinuations.advisory(next,advice).prepare();
+            // The native host signals an already-due action without changing its canonical generation.
+            index.resumed(owner,owner);
+            var resumed=PedestrianPlanningContinuations.advisory(owner,advice).prepare();
             assertTrue(resumed.hold(null,new SimInstant(21)).isEmpty(),"an invalidated negative read cannot resurrect when the alternative is absent again");
             assertTrue(resumed.revalidate(null,new SimInstant(21)).isEmpty());
         }

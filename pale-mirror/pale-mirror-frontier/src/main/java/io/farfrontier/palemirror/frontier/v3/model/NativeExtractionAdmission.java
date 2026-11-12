@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
 import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import java.util.*;
@@ -35,8 +36,8 @@ public final class NativeExtractionAdmission {
             return Optional.of(selection);
         }
     }
-    /** CPU progress belongs to one unfinished owner preparation. One geometric
-     * target is inspected per advance; an unresolved route retains its existing
+    /** CPU progress belongs to one unfinished owner preparation. Cheap targets
+     * share a bounded CPU slice; an unresolved route retains its existing
      * routing owner and cannot become a completed negative selection. */
     public static final class Preparation {
         private static final List<FacilityFacing> OUTWARD=List.of(FacilityFacing.NORTH,FacilityFacing.EAST,FacilityFacing.SOUTH,FacilityFacing.WEST);
@@ -65,23 +66,28 @@ public final class NativeExtractionAdmission {
         public Optional<Prepared> advance() {
             if(completed!=null)return Optional.of(completed);
             if(candidate>=candidates.size())return finish(Optional.empty());
-            var prospect=candidates.get(candidate);
-            if(!state.siteUses().available(prospect.area(),SiteUseState.Kind.EXTRACTION,home)) {
-                candidate++;direction=0;distance=1;
-                return candidate>=candidates.size()?finish(Optional.empty()):Optional.empty();
+            var budget=PreparationSliceBudget.bounded(256);
+            while(budget.tryAcquire()) {
+                var prospect=candidates.get(candidate);
+                if(!state.siteUses().available(prospect.area(),SiteUseState.Kind.EXTRACTION,home)) {
+                    candidate++;direction=0;distance=1;
+                    if(candidate>=candidates.size())return finish(Optional.empty());
+                    continue;
+                }
+                var outward=OUTWARD.get(direction);int step=distance;
+                Optional<NativeExtractionSiteOpened> opening=Optional.empty();
+                var source=prospect.source();int x=source.x()+outward.x()*step,z=source.z()+outward.z()*step;
+                var survey=state.bootstrap().terrain().surveyedTerrain().orElseThrow();var height=survey.data().groundAt(x,z);
+                if(height.isPresent() && height.getAsInt()==source.y()+step-2) {
+                    var target=new NativeMineralTarget(prospect.area(),prospect.material().id(),source,outward,new SurfaceAnchor(new BlockPosition(x,height.getAsInt(),z)));
+                    opening=admit(target);
+                }
+                if(++distance>state.bootstrap().ruleset().extraction().nativeSources().orElseThrow().maximumInitialDepth()+2) {
+                    distance=1;if(++direction==OUTWARD.size()) { direction=0;candidate++; }
+                }
+                if(opening.isPresent() || candidate>=candidates.size())return finish(opening);
             }
-            var outward=OUTWARD.get(direction);int step=distance;
-            Optional<NativeExtractionSiteOpened> opening=Optional.empty();
-            var source=prospect.source();int x=source.x()+outward.x()*step,z=source.z()+outward.z()*step;
-            var survey=state.bootstrap().terrain().surveyedTerrain().orElseThrow();var height=survey.data().groundAt(x,z);
-            if(height.isPresent() && height.getAsInt()==source.y()+step-2) {
-                var target=new NativeMineralTarget(prospect.area(),prospect.material().id(),source,outward,new SurfaceAnchor(new BlockPosition(x,height.getAsInt(),z)));
-                opening=admit(target);
-            }
-            if(++distance>state.bootstrap().ruleset().extraction().nativeSources().orElseThrow().maximumInitialDepth()+2) {
-                distance=1;if(++direction==OUTWARD.size()) { direction=0;candidate++; }
-            }
-            return opening.isPresent() || candidate>=candidates.size()?finish(opening):Optional.empty();
+            return Optional.empty();
         }
         private Optional<Prepared> finish(Optional<NativeExtractionSiteOpened> opening) {
             inputs=conditional?Optional.of(request.requested().isEmpty()?new Inputs(List.of()):inputs(state,home,routeRead)):Optional.empty();

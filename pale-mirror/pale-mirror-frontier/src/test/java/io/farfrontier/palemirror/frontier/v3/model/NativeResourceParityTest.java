@@ -12,6 +12,22 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Source parity, real land geometry and registration/recovery boundary; these are unit sources, not native-world evidence. */
 class NativeResourceParityTest {
+    @Test void revokedCpuGrantPreservesNativeProspectProgressAndTheSelectedOpening() {
+        var initial=wornFieldWorld();var home=initial.bootstrap().settlements().getFirst().id();
+        var state=reviewed(initial,home,1);
+        assertTrue(ProductionStockDemand.read(state,home,"minecraft:cobblestone",1).requested());
+        var preparation=NativeExtractionAdmission.prepare(state,home,1);
+        try(var grant=io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(()->false)) {
+            assertTrue(preparation.advance().isEmpty(),"one rejected surface cannot establish absent mineral access");
+        }
+        Optional<NativeExtractionAdmission.Prepared> result=Optional.empty();
+        for(int turn=0;turn<100_000 && result.isEmpty();turn++)result=preparation.advance();
+        assertTrue(result.isPresent(),"renewed service must finish the retained finite scan");
+        var selected=result.orElseThrow().select(state,home,1).orElseThrow().proposal();
+        assertTrue(selected.isPresent(),"the funded stone opening must remain reachable after yielding");
+        assertEquals(NativeExtractionAdmission.proposal(state,home,1),selected);
+        assertTrue(state.extractionSites().deposits().isEmpty(),"CPU progress grants no mine or inventory authority");
+    }
     @Test void deepSurveyedRampClearsTheSweptHeadroomAndRetainsTraversableEdgesAfterRecovery() {
         var state=world();var home=state.bootstrap().settlements().getFirst().id();
         NativeMiningBlueprint.Plan plan=null;NativeMineralTarget target=null;

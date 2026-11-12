@@ -127,6 +127,13 @@ Guard post/search selection, patrol graph/path/capacity exploration, evasion
 search, interaction-station enumeration and maneuver candidates consume this contract. Remaining algorithms require explicit integration; binding a grant
 does not magically preempt uncooperative code.
 
+Native mineral prospect exploration groups up to 256 cheap candidate checks in
+one shared slice, rather than returning the owner mailbox after every height or
+permission probe. CPU exhaustion retains its candidate, direction and distance;
+an unresolved route still leaves through the existing external-wait boundary.
+This does not bound an indivisible blueprint compilation or migrate the remaining
+extraction staffing/publication fallbacks.
+
 Guard post selection also retains the nested service-turnover calculation:
 exit neighbours, waiting surfaces and the connected-area walk share the same
 grant. Resumption enters the unfinished child before charging its parent again,
