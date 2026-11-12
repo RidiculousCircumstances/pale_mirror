@@ -50,12 +50,15 @@ record FrontierV3ActorActuation(ActorActuationId id, Source source) {
     }
     private static void require(ActorActuationFacts state, ActorActuationId id, FrontierV3ActorCarrierComposition.Declaration declaration) {
         state.require(id);
+        requireDeclaration(state, id.body(), declaration);
+    }
+    private static void requireDeclaration(ActorActuationFacts state, ActorBodyId body, FrontierV3ActorCarrierComposition.Declaration declaration) {
         var actor = state.location();
-        if (!declaration.actorId().equals(id.body().actorId())
-                || declaration.epoch() != id.body().physicalEpoch()
+        if (!declaration.actorId().equals(body.actorId())
+                || declaration.epoch() != body.physicalEpoch()
                 || declaration.kind() != actor.kind()
                 || declaration.representation() != FrontierV3ActorCarrierComposition.Representation.LIVE_BODY
-                || !declaration.entityId().equals(ActorBodyId.entityId(state.world(), id.body().actorId())))
+                || !declaration.entityId().equals(ActorBodyId.entityId(state.world(), body.actorId())))
             throw new IllegalArgumentException("actuation does not address this exact live body incarnation");
     }
 
@@ -71,6 +74,18 @@ record FrontierV3ActorActuation(ActorActuationId id, Source source) {
         catch (IllegalArgumentException stale) { return false; }
         requireEnvelope(state, declaration.orElseThrow().actorId(), body);
         return true;
+    }
+
+    /** Pending handoff revokes activity, while its exact body can still stop obsolete native steering. */
+    static boolean currentBody(ActorActuationFacts state, ActorBodyId captured, Mob body) {
+        if (body == null || body.isRemoved() || !body.isAlive() || !state.actorId().equals(captured.actorId())) return false;
+        var declaration = FrontierV3ActorCarrierComposition.declaredBy(body).orElse(null);
+        if (declaration == null || !body.getUUID().equals(ActorBodyId.entityId(state.world(), captured.actorId()))) return false;
+        try {
+            io.farfrontier.palemirror.frontier.v3.model.ActorBodyAuthority.requireRunningBody(state.location(), state.body().orElse(null), captured);
+            requireDeclaration(state, captured, declaration);
+        } catch (IllegalArgumentException stale) { return false; }
+        requireEnvelope(state, captured.actorId(), body); return true;
     }
 
     /** A retained navigation order is revoked by its owner, not by scheduler age. */

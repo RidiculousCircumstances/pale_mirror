@@ -48,8 +48,9 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                 DSL.on(offer).execute((drools, proposal) -> drools.logicalInsert(new Admitted(proposal)))))
                 .addRule(PatternDSL.rule("guard owns one retained equipment visit under its exact loan").build(
                         PatternDSL.pattern(visitHome).expr("sequence capacity", state -> state.operationSequence() < Long.MAX_VALUE && state.revision() < Long.MAX_VALUE),
-                        PatternDSL.pattern(appointment).expr("no pending equipment transfer", value -> value.equipmentTransfer().isEmpty()),
-                        PatternDSL.pattern(visit).expr("exact declared security owner", visitHome, (request, state) -> request.target().equals(state.owner()))
+                        PatternDSL.pattern(appointment).expr("no pending equipment transfer", value -> value.equipmentTransfer().isEmpty() && value.retirement().isEmpty()),
+                        PatternDSL.pattern(visit).expr("exact declared security owner", visitHome, (request, state) -> request.target().equals(state.owner())
+                                        && state.operationSequence() <= Long.MAX_VALUE - (request.kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_RETURN ? 3 : 1))
                                 .expr("current appointment and loan", appointment, (request, value) -> request.duty().equals(value.duty().id())
                                         && request.dutyRevision() == value.duty().revision() && request.equipmentOwner().equals(value.equipmentOwner())
                                         && request.reservation().equals(value.reservation()) && request.expectedItem().id().equals(value.duty().weapon())

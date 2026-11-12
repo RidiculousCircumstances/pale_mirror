@@ -165,7 +165,11 @@ class GuardRecruitmentProtocolTest {
         var unused = closed(observed(next, ExactEquipmentChange.Outcome.UNUSED, 22, new UUID(2, 2)));
         home = home.equipmentSettled(unused);
         assertEquals(GuardDuty.Phase.RETURNING, home.appointments().get(visit.duty()).duty().phase(), "unused return keeps the loan obligation open");
-        assertTrue(GUARD_RULES.admits(home, visit(home, item, claim, true)), "a fresh exact visit may resume a cancelled return");
+        var retryVisit = visit(home, item, claim, true);
+        assertTrue(GUARD_RULES.admits(home, retryVisit), "a fresh exact visit may resume a cancelled return");
+        assertTrue(retryVisit.prepare(home.appointments().get(retryVisit.duty()).duty(), home.lastOperationSequence() + 1).operation().sequence()
+                > home.appointments().get(retryVisit.duty()).lastEquipment().orElseThrow().attempt().afterReturn().orElseThrow().activity().operation().sequence(),
+                "cancelled return must not reuse either reserved successor operation");
     }
     @Test void refusedEquipmentRequestCannotBeReusedAsANewOperationOrInventPickup() {
         var proposal = offer(1, 0, 0); var home = security().opened(proposal); var claim = home.pending().orElseThrow().reserve();
@@ -184,6 +188,50 @@ class GuardRecruitmentProtocolTest {
         var forged = new GuardEquipmentVisit(fresh.target(), fresh.duty(), fresh.dutyRevision(), fresh.kind(), fresh.equipmentOwner(), fresh.expectedItem(),
                 fresh.equipmentRevision(), missing, fresh.actuation(), fresh.endpoint(), fresh.slot(), fresh.custody(), fresh.actorPosition(), fresh.tick());
         assertFalse(GUARD_RULES.admits(home, forged));
+    }
+    @Test void actualReturnedEquipmentReleasesItsLoanBeforeTheBodyCanBeHandedOff() {
+        var proposal = offer(1, 0, 0); var home = security().opened(proposal); var claim = home.pending().orElseThrow().reserve();
+        var authority = resident().opened(claim.activity()).completed();
+        home = home.reserved(proposal.operation()).appointed(proposal.operation(), claim.activity().successor());
+        var item = equipment().apply(claim); var takeVisit = visit(home, item, claim, false);
+        var take = takeVisit.prepare(home.appointments().get(takeVisit.duty()).duty(), home.lastOperationSequence() + 1);
+        home = home.equipmentOpened(takeVisit.dutyRevision(), take); item = item.apply(take);
+        var taken = closed(observed(take, ExactEquipmentChange.Outcome.APPLIED, 30, new UUID(3, 0)));
+        item = item.apply(taken.observed()).apply(taken); home = home.equipmentSettled(taken);
+        var returnVisit = visit(home, item, claim, true);
+        var returning = returnVisit.prepare(home.appointments().get(returnVisit.duty()).duty(), home.lastOperationSequence() + 1);
+        home = home.equipmentOpened(returnVisit.dutyRevision(), returning);
+        var reserved = home.appointments().get(returnVisit.duty()).equipmentTransfer().orElseThrow().afterReturn().orElseThrow();
+        assertEquals(reserved.activity().operation().sequence(), home.lastOperationSequence(), "successor IDs must be reserved before the native return");
+        home = GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.snapshot(home));
+        item = item.apply(returning); var returned = closed(observed(returning, ExactEquipmentChange.Outcome.APPLIED, 31, new UUID(3, 1)));
+        item = item.apply(returned.observed()).apply(returned); home = home.equipmentSettled(returned);
+        var waiting = home.appointments().get(returnVisit.duty()).retirement().orElseThrow();
+        assertEquals(reserved, waiting);
+        var foreignRelease = new ResidentAuthorityChange.Release(new CanonicalOwnerId(new WorldId("test:foreign-retirement"), CanonicalOwnerId.Kind.ACTOR_EXECUTION, PERSON),
+                waiting.activity().operation(), waiting.activity().expectedGeneration(), waiting.activity().execution());
+        assertThrows(IllegalArgumentException.class, () -> new GuardRecruitmentState.Retirement(reserved.loan(), foreignRelease, reserved.phase()));
+        var staleContact = new GuardEquipmentVisit(returnVisit.target(), returnVisit.duty(), home.appointments().get(returnVisit.duty()).duty().revision(),
+                returnVisit.kind(), returnVisit.equipmentOwner(), returnVisit.expectedItem(), returnVisit.equipmentRevision(), returnVisit.reservation(),
+                returnVisit.actuation(), returnVisit.endpoint(), returnVisit.slot(), returnVisit.custody(), returnVisit.actorPosition(), returnVisit.tick());
+        assertFalse(GUARD_RULES.admits(home, staleContact), "retirement fences even an addressed late service contact");
+        var tooEarly = home; var beforeLoan = waiting; assertThrows(IllegalArgumentException.class, () -> tooEarly.retired(returnVisit.duty(), beforeLoan));
+        assertTrue(ITEM_RULES.admits(item, waiting.loan())); item = item.apply(waiting.loan()); assertTrue(item.reservation().isEmpty());
+        home = home.retirementAdvanced(returnVisit.duty(), waiting, GuardRecruitmentState.RetirementPhase.RELEASING_ACTIVITY);
+        assertTrue(ACTIVITY_RULES.admits(authority, waiting.activity())); authority = authority.opened(waiting.activity());
+        assertFalse(authority.permitsActuation(claim.activity().successor()));
+        var activity = new ResidentAuthorityChange.Checkpoint(waiting.activity(), ResidentAuthorityChange.Party.ACTIVITY, SECURITY);
+        assertTrue(ACTIVITY_RULES.admits(authority, activity)); authority = authority.checkpointed(activity);
+        assertFalse(ACTIVITY_RULES.completes(authority), "family completion is no positive physical fence");
+        var physical = new ResidentAuthorityChange.Checkpoint(waiting.activity(), ResidentAuthorityChange.Party.PHYSICAL,
+                new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, PERSON));
+        assertTrue(ACTIVITY_RULES.admits(authority, physical)); authority = authority.checkpointed(physical).completed();
+        assertTrue(authority.current().isEmpty());
+        waiting = home.appointments().get(returnVisit.duty()).retirement().orElseThrow();
+        var retired = new GuardRecruitmentEvent.Retired(returnVisit.duty(), waiting);
+        home = GuardRecruitmentCodec.event(GuardRecruitmentCodec.event(retired)).apply(home);
+        assertTrue(home.appointments().isEmpty()); assertEquals(SWORD, item.item());
+        assertTrue(GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.snapshot(home)).appointments().isEmpty());
     }
     private static GuardEquipmentVisit visit(GuardRecruitmentState state, ExactEquipmentState item, ExactEquipmentChange.Reserve claim, boolean returning) {
         var duty = state.appointments().values().iterator().next().duty();

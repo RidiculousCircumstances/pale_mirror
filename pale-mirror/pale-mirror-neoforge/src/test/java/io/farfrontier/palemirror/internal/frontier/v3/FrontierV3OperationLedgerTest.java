@@ -282,6 +282,25 @@ class FrontierV3OperationLedgerTest {
         assertFalse(recovered.beginAttempt(second.ticket()), "unattempted memory permission does not survive restart");
         assertTrue(recovered.prunable(first.nativeReceipt(BODY)));
     }
+    @Test void physicalHandoffWaitsForEveryEntityEffectAcrossNativeJournalRecovery() throws Exception {
+        var entity = UUID.randomUUID(); var path = directory.resolve("entity-handoff.dat"); var ledger = fresh(path);
+        var participant = new FrontierV3OperationReceipt.Participant(FrontierV3OperationReceipt.Medium.ENTITIES, entity.toString(), 1);
+        var first = ledger.prepare(new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.EQUIPMENT_TRANSFER,
+                new SubjectId("test:first-item"), "take", "a".repeat(64), Set.of(participant)));
+        var second = ledger.prepare(new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.MELEE_ATTACK,
+                new SubjectId("test:guard-duty"), "strike", "b".repeat(64), Set.of(participant)));
+        assertTrue(ledger.hasOpenEntity(entity)); assertFalse(ledger.hasOpenEntity(UUID.randomUUID())); ledger.finish();
+        ledger.applied(first.nativeReceipt(participant));
+        assertTrue(ledger.sealUnattemptedCancellation(second.ticket()));
+        assertTrue(ledger.hasOpenEntity(entity), "positive cancellation still needs its owner to finish"); ledger.finish();
+        var recovered = reopen(path); assertTrue(recovered.hasOpenEntity(entity), "the effect fence is rebuilt from durable native declarations");
+        recovered.closeOwner(second.ticket());
+        assertTrue(recovered.hasOpenEntity(entity), "one closed effect cannot hide another unresolved participant");
+        recovered.saved(first.nativeReceipt(participant)); recovered.closeOwner(first.ticket());
+        assertFalse(recovered.hasOpenEntity(entity));
+        recovered.retire(first.ticket()); recovered.retire(second.ticket()); recovered.finish();
+        assertFalse(reopen(path).hasOpenEntity(entity));
+    }
     @Test void onlyTheLiveAttemptMaySealPositiveNativeRefusal() throws Exception {
         Path path = directory.resolve("refused.dat"); var ledger = fresh(path);
         var refused = ledger.prepare(declaration("refused")); ledger.finish();

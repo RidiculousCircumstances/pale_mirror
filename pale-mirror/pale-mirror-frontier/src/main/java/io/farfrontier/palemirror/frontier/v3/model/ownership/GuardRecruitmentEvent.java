@@ -42,4 +42,13 @@ public sealed interface GuardRecruitmentEvent {
         public EquipmentSettled { Objects.requireNonNull(closed); }
         public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.equipmentSettled(closed); }
     }
+    record RetirementAdvanced(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, GuardRecruitmentState.Retirement expected,
+            GuardRecruitmentState.RetirementPhase phase) implements GuardRecruitmentEvent {
+        public RetirementAdvanced { Objects.requireNonNull(duty); Objects.requireNonNull(expected); Objects.requireNonNull(phase); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.retirementAdvanced(duty, expected, phase); }
+    }
+    record Retired(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, GuardRecruitmentState.Retirement expected) implements GuardRecruitmentEvent {
+        public Retired { Objects.requireNonNull(duty); Objects.requireNonNull(expected); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.retired(duty, expected); }
+    }
 }

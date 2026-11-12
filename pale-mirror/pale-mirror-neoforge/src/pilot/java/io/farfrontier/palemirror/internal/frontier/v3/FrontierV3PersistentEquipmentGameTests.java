@@ -70,9 +70,10 @@ public final class FrontierV3PersistentEquipmentGameTests {
         CompletableFuture<?> operation;
         Refs refs;
         FrontierV3OwnedEquipmentExecutor executor;
+        FrontierV3OwnedActorHandoff handoff;
         ExactEquipmentChange.Transfer take, returning, revoked;
         int phase;
-        boolean finished;
+        boolean finished, handoffEvidenceVisible = true, checkedHandoffFences;
         Driver(GameTestHelper helper, boolean revoke) {
             this.helper = helper; this.revoke = revoke;
             chestPosition = helper.absolutePos(new BlockPos(6, 31, 6));
@@ -105,9 +106,13 @@ public final class FrontierV3PersistentEquipmentGameTests {
             var config = ConfigFactory.parseFile(Path.of(file).toFile()).withFallback(PersistentOwnerRuntimeConfig.defaults(loader)).resolve();
             var setup = org.apache.pekko.actor.setup.ActorSystemSetup.create(org.apache.pekko.actor.BootstrapSetup.create().withClassloader(loader).withConfig(config));
             var root = Behaviors.<Get>setup(context -> {
-                var authoritySink = context.spawnAnonymous(Behaviors.<PersistentResidentAuthority.Projection>receiveMessage(value -> { activityState.set(value.state()); return Behaviors.same(); }));
-                var bodySink = context.spawnAnonymous(Behaviors.<PersistentBodyOwner.Projection>receiveMessage(value -> { bodyState.set(value.state()); return Behaviors.same(); }));
                 var securityRef = new AtomicReference<ActorRef<PersistentSettlementSecurity.Command>>();
+                var authoritySink = context.spawnAnonymous(Behaviors.<PersistentResidentAuthority.Projection>receiveMessage(value -> {
+                    activityState.set(value.state()); var security = securityRef.get();
+                    if (security != null) security.tell(new PersistentSettlementSecurity.ResidentChanged(duty, value));
+                    return Behaviors.same();
+                }));
+                var bodySink = context.spawnAnonymous(Behaviors.<PersistentBodyOwner.Projection>receiveMessage(value -> { bodyState.set(value.state()); return Behaviors.same(); }));
                 var itemSink = context.spawnAnonymous(Behaviors.<PersistentExactEquipment.Projection>receiveMessage(value -> {
                     merge(value.state()); var security = securityRef.get();
                     if (security != null) security.tell(new PersistentSettlementSecurity.EquipmentChanged(value));
@@ -198,6 +203,9 @@ public final class FrontierV3PersistentEquipmentGameTests {
                     case 11 -> {
                         executor.advance(helper.getLevel()); if (itemState.get().transfer().isPresent() || itemState.get().lastSettled().filter(done -> done.observed().transfer().equals(returning)).isEmpty()) return;
                         if (guardState.get().appointments().get(duty).equipmentTransfer().isPresent()) return;
+                        var pending = activityState.get().pending();
+                        if (pending.isEmpty() || !pending.orElseThrow().activityReady() || pending.orElseThrow().physicalReady()) return;
+                        helper.assertTrue(itemState.get().reservation().isEmpty(), "loan must release before the activity handoff");
                         helper.assertValueEqual(itemState.get().item(), initialItem, "the complete return restores source custody, count and condition");
                         helper.assertTrue(resident.getMainHandItem().isEmpty() && FrontierV3ExactItemPresentation.exactMatch(chest.getItem(0), initialItem), "actual native source and hand must agree with canonical return");
                         system.terminate(); operation = system.getWhenTerminated().toCompletableFuture(); phase = 12;
@@ -209,8 +217,7 @@ public final class FrontierV3PersistentEquipmentGameTests {
                         helper.assertTrue(itemState.get().transfer().isEmpty() && itemState.get().lastSettled().orElseThrow().observed().transfer().equals(returning), "native closure survives recovery");
                         var appointment = guardState.get().appointments().get(duty);
                         if (appointment == null || appointment.lastEquipment().flatMap(GuardRecruitmentState.EquipmentCompletion::closed).filter(done -> done.observed().transfer().equals(returning)).isEmpty()) return;
-                        System.out.println("OWNED_EQUIPMENT_NATIVE_PASS namespace=" + incarnation + " revision=" + itemState.get().revision() + " security=" + guardState.get().revision());
-                        system.terminate(); operation = system.getWhenTerminated().toCompletableFuture(); phase = 20;
+                        makeExecutor(); phase = 21;
                     }
                     case 15 -> {
                         if (itemState.get().transfer().isEmpty()) return;
@@ -249,6 +256,26 @@ public final class FrontierV3PersistentEquipmentGameTests {
                         System.out.println("OWNED_EQUIPMENT_REVOKED_PASS namespace=" + incarnation + " revision=" + itemState.get().revision() + " security=" + guardState.get().revision());
                         system.terminate(); operation = system.getWhenTerminated().toCompletableFuture(); phase = 20;
                     }
+                    case 21 -> {
+                        if (!checkedHandoffFences) {
+                            handoffEvidenceVisible = false;
+                            helper.assertValueEqual(handoff.advance(helper.getLevel()), FrontierV3OwnedActorHandoff.Step.WAITING_FACTS,
+                                    "missing owner evidence cannot acknowledge a physical handoff");
+                            handoffEvidenceVisible = true;
+                            var facts = new FrontierV3OwnedActorHandoff.Access(activityState.get(), bodyState.get()).facts();
+                            helper.assertTrue(!FrontierV3ActorActuation.currentBody(facts, new ActorBodyId(person, 2), resident), "another physical epoch cannot quiesce this body");
+                            helper.assertTrue(FrontierV3ActorActuation.currentBody(facts, new ActorBodyId(person, 1), resident), "the pending handoff retains its exact body for quiescence");
+                            helper.assertTrue(!FrontierV3ActorActuation.current(facts, new ActorActuationId(new ActorBodyId(person, 1), activityState.get().current().orElseThrow().execution()), resident),
+                                    "quiescence authority cannot revive the old activity");
+                            checkedHandoffFences = true;
+                        }
+                        handoff.advance(helper.getLevel());
+                        if (!guardState.get().appointments().isEmpty() || activityState.get().current().isPresent() || activityState.get().pending().isPresent()) return;
+                        helper.assertTrue(itemState.get().reservation().isEmpty() && itemState.get().transfer().isEmpty(), "retired guard cannot retain a loan or native transfer");
+                        helper.assertTrue(resident.getMainHandItem().isEmpty() && FrontierV3ExactItemPresentation.exactMatch(chest.getItem(0), initialItem), "retirement cannot manufacture a second return");
+                        System.out.println("OWNED_EQUIPMENT_NATIVE_PASS namespace=" + incarnation + " revision=" + itemState.get().revision() + " security=" + guardState.get().revision());
+                        system.terminate(); operation = system.getWhenTerminated().toCompletableFuture(); phase = 20;
+                    }
                     case 20 -> { finished = true; equipmentRules.close(); authorityRules.close(); guardRules.close(); resident.discard(); helper.succeed(); }
                     default -> throw new IllegalStateException("unknown fixture phase");
                 }
@@ -261,6 +288,10 @@ public final class FrontierV3PersistentEquipmentGameTests {
         }
         void makeExecutor() {
             executor = new FrontierV3OwnedEquipmentExecutor(itemOwner, refs.physicalInput(), system, this,
+                    () -> helper.getLevel().getServer().execute(this::advance), Duration.ofSeconds(3));
+            handoff = new FrontierV3OwnedActorHandoff(physicalOwner, refs.authority(), system,
+                    () -> !handoffEvidenceVisible || bodyState.get() == null || activityState.get() == null ? Optional.empty()
+                        : Optional.of(new FrontierV3OwnedActorHandoff.Access(activityState.get(), bodyState.get())),
                     () -> helper.getLevel().getServer().execute(this::advance), Duration.ofSeconds(3));
         }
         CompletableFuture<PersistentSettlementSecurity.Receipt> prepareEquipment(boolean returning) {

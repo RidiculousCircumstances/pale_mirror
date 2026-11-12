@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Closed business events; no callback, ActorRef, route search or duplicate peer state is serialized. */
 public final class GuardRecruitmentCodec {
-    private static final int FORMAT = 2, MAX_BYTES = 64 * 1024 * 1024;
+    private static final int FORMAT = 3, MAX_BYTES = 64 * 1024 * 1024;
     private GuardRecruitmentCodec() { }
     public static byte[] event(GuardRecruitmentEvent event) {
         return write(out -> {
@@ -26,6 +26,10 @@ public final class GuardRecruitmentCodec {
                 out.writeByte(8); ExactEquipmentCodec.change(out, refused.request());
             } else if (event instanceof GuardRecruitmentEvent.EquipmentSettled settled) {
                 out.writeByte(9); ExactEquipmentCodec.change(out, settled.closed());
+            } else if (event instanceof GuardRecruitmentEvent.RetirementAdvanced advanced) {
+                out.writeByte(10); out.writeUTF(advanced.duty().value()); retirement(out, advanced.expected()); phase(out, advanced.phase());
+            } else if (event instanceof GuardRecruitmentEvent.Retired retired) {
+                out.writeByte(11); out.writeUTF(retired.duty().value()); retirement(out, retired.expected());
             } else throw new IllegalArgumentException("unsupported guard recruitment event");
         });
     }
@@ -36,6 +40,8 @@ public final class GuardRecruitmentCodec {
             if (tag == 7) return new GuardRecruitmentEvent.EquipmentOpened(in.readLong(), transfer(in));
             if (tag == 8) return new GuardRecruitmentEvent.EquipmentRefused(transfer(in));
             if (tag == 9) return new GuardRecruitmentEvent.EquipmentSettled(closed(in));
+            if (tag == 10) return new GuardRecruitmentEvent.RetirementAdvanced(new SubjectId(in.readUTF()), retirement(in), phase(in));
+            if (tag == 11) return new GuardRecruitmentEvent.Retired(new SubjectId(in.readUTF()), retirement(in));
             var offer = ResidentAuthorityCodec.operation(in);
             return switch (tag) {
                 case 2 -> new GuardRecruitmentEvent.Reserved(offer);
@@ -73,6 +79,8 @@ public final class GuardRecruitmentCodec {
                     out.writeByte(switch (done.result()) { case REFUSED -> 1; case PHYSICAL_CLOSED -> 2; });
                     if (done.closed().isPresent()) ExactEquipmentCodec.change(out, done.closed().orElseThrow());
                 }
+                out.writeBoolean(appointment.retirement().isPresent());
+                if (appointment.retirement().isPresent()) retirement(out, appointment.retirement().orElseThrow());
             }
             out.writeBoolean(state.pending().isPresent());
             if (state.pending().isPresent()) {
@@ -102,7 +110,8 @@ public final class GuardRecruitmentCodec {
                         default -> throw new IOException("unknown guard equipment completion");
                     });
                 }
-                var appointment = new GuardRecruitmentState.Appointment(duty, equipment, reservation, waiting, completed);
+                var retirement = in.readBoolean() ? Optional.of(retirement(in)) : Optional.<GuardRecruitmentState.Retirement>empty();
+                var appointment = new GuardRecruitmentState.Appointment(duty, equipment, reservation, waiting, completed, retirement);
                 if (appointments.putIfAbsent(duty.id(), appointment) != null) throw new IOException("duplicate guard appointment");
             }
             Optional<GuardRecruitmentState.Pending> pending = Optional.empty();
@@ -122,9 +131,11 @@ public final class GuardRecruitmentCodec {
     }
     private static void attempt(DataOutputStream out, GuardRecruitmentState.EquipmentAttempt attempt) throws IOException {
         out.writeLong(attempt.dutyRevision()); ExactEquipmentCodec.change(out, attempt.request());
+        out.writeBoolean(attempt.afterReturn().isPresent()); if (attempt.afterReturn().isPresent()) retirement(out, attempt.afterReturn().orElseThrow());
     }
     private static GuardRecruitmentState.EquipmentAttempt attempt(DataInputStream in) throws IOException {
-        return new GuardRecruitmentState.EquipmentAttempt(in.readLong(), transfer(in));
+        long revision = in.readLong(); var request = transfer(in);
+        return new GuardRecruitmentState.EquipmentAttempt(revision, request, in.readBoolean() ? Optional.of(retirement(in)) : Optional.empty());
     }
     private static ExactEquipmentChange.Transfer transfer(DataInputStream in) throws IOException {
         if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.Transfer request)) throw new IOException("guard equipment lost its transfer role");
@@ -133,6 +144,25 @@ public final class GuardRecruitmentCodec {
     private static ExactEquipmentChange.Closed closed(DataInputStream in) throws IOException {
         if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.Closed closed)) throw new IOException("guard equipment lost its resolved native closure");
         return closed;
+    }
+    private static void retirement(DataOutputStream out, GuardRecruitmentState.Retirement retirement) throws IOException {
+        ExactEquipmentCodec.change(out, retirement.loan()); ResidentAuthorityCodec.change(out, retirement.activity()); phase(out, retirement.phase());
+    }
+    private static GuardRecruitmentState.Retirement retirement(DataInputStream in) throws IOException {
+        var loan = ExactEquipmentCodec.change(in); var activity = ResidentAuthorityCodec.change(in);
+        if (!(loan instanceof ExactEquipmentChange.Release release) || !(activity instanceof ResidentAuthorityChange.Release stop))
+            throw new IOException("guard retirement lost its declared resource/activity release roles");
+        return new GuardRecruitmentState.Retirement(release, stop, phase(in));
+    }
+    private static void phase(DataOutputStream out, GuardRecruitmentState.RetirementPhase phase) throws IOException {
+        out.writeByte(switch (phase) { case RELEASING_LOAN -> 1; case RELEASING_ACTIVITY -> 2; case CHECKPOINTING -> 3; case WAITING_PHYSICAL -> 4; });
+    }
+    private static GuardRecruitmentState.RetirementPhase phase(DataInputStream in) throws IOException {
+        return switch (in.readUnsignedByte()) {
+            case 1 -> GuardRecruitmentState.RetirementPhase.RELEASING_LOAN; case 2 -> GuardRecruitmentState.RetirementPhase.RELEASING_ACTIVITY;
+            case 3 -> GuardRecruitmentState.RetirementPhase.CHECKPOINTING; case 4 -> GuardRecruitmentState.RetirementPhase.WAITING_PHYSICAL;
+            default -> throw new IOException("unknown guard retirement phase");
+        };
     }
     private static void format(DataInputStream in) throws IOException {
         if (in.readUnsignedByte() != FORMAT) throw new IOException("unsupported guard recruitment format; create a fresh world");

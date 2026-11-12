@@ -63,6 +63,8 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
     private long nextSequence;
     private boolean quiescing;
     private final Map<Key, UUID> byOwner = new HashMap<>();
+    /** Derived current effect fence. Closed owners may retain native-save receipts without retaining actuation. */
+    private final Map<String, Integer> openEntities = new HashMap<>();
     private record ProtocolOwner(FrontierV3OperationReceipt.Protocol protocol, io.farfrontier.palemirror.frontier.v3.api.SubjectId owner) { }
     private final Map<ProtocolOwner, Set<UUID>> byProtocolOwner = new HashMap<>();
     /** Derived, bounded recovery index; never a second durable operation owner. */
@@ -115,6 +117,7 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
             byProtocolOwner.computeIfAbsent(new ProtocolOwner(value.declaration().protocol(),value.declaration().owner()),ignored->new HashSet<>()).add(ticket);
             if (value.sequence() >= nextSequence) throw new IllegalArgumentException("physical operation beyond issued sequence");
             pendingParticipants = Math.addExact(pendingParticipants, value.declaration().participants().size());
+            if (!value.ownerClosed()) indexEntity(value, 1);
         });
         unused.forEach((ticket, sequence) -> {
             var value = operations.get(ticket);
@@ -147,7 +150,7 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
         if (!canPrepare(declaration)) throw new IllegalStateException("physical operation backlog needs save/recovery; no evidence may be evicted");
         var value = FrontierV3OperationReceipt.prepare(declaration, nextSequence);
         nextSequence = Math.incrementExact(nextSequence);
-        operations.put(value.ticket(), value); byOwner.put(Key.of(declaration), value.ticket());
+        operations.put(value.ticket(), value); byOwner.put(Key.of(declaration), value.ticket()); indexEntity(value, 1);
         byProtocol.computeIfAbsent(declaration.protocol(), ignored -> new LinkedHashSet<>()).add(value.ticket());
         byProtocolOwner.computeIfAbsent(new ProtocolOwner(declaration.protocol(),declaration.owner()),ignored->new HashSet<>()).add(value.ticket());
         pendingParticipants += declaration.participants().size();
@@ -171,6 +174,14 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
     /** Derived exact owner index; no scan of unrelated operations or change to probe order. */
     boolean hasOpen(FrontierV3OperationReceipt.Protocol protocol, io.farfrontier.palemirror.frontier.v3.api.SubjectId owner){
         return byProtocolOwner.getOrDefault(new ProtocolOwner(protocol,owner),Set.of()).stream().anyMatch(ticket->!require(ticket).ownerClosed());
+    }
+    boolean hasOpenEntity(UUID entity) { return openEntities.containsKey(entity.toString()); }
+    private void indexEntity(FrontierV3OperationReceipt value, int delta) {
+        for (var participant : value.declaration().participants()) if (participant.medium() == FrontierV3OperationReceipt.Medium.ENTITIES) {
+            int count = Math.addExact(openEntities.getOrDefault(participant.identity(), 0), delta);
+            if (count < 0) throw new IllegalStateException("native entity effect index underflow");
+            if (count == 0) openEntities.remove(participant.identity()); else openEntities.put(participant.identity(), count);
+        }
     }
     /** Must follow persist(). Even matching preimages do not permit replay after restart. */
     boolean beginAttempt(UUID ticket) {
@@ -316,7 +327,10 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
         replace(require(ticket).closeOwner());
     }
     private void replace(FrontierV3OperationReceipt value) {
-        if (!value.equals(require(value.ticket()))) {
+        var previous = require(value.ticket());
+        if (!value.equals(previous)) {
+            if (!previous.ownerClosed() && value.ownerClosed()) indexEntity(previous, -1);
+            if (previous.ownerClosed() && !value.ownerClosed()) throw new IllegalStateException("closed native actuation cannot reopen");
             if (value.cancelled() || value.ownerClosed() || !value.applied().isEmpty()) {
                 unusedOnStop.remove(value.ticket()); unattempted.remove(value.ticket());
             }
@@ -364,6 +378,7 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
         observedSince.remove(ticket);
         pendingParticipants -= value.declaration().participants().size();
         readySignals.remove(ticket);
+        if (!value.ownerClosed()) indexEntity(value, -1);
         operations.remove(ticket); byOwner.remove(Key.of(value.declaration()), ticket);
         var ownerKey=new ProtocolOwner(value.declaration().protocol(),value.declaration().owner());
         var owned=byProtocolOwner.get(ownerKey);owned.remove(ticket);if(owned.isEmpty())byProtocolOwner.remove(ownerKey);
