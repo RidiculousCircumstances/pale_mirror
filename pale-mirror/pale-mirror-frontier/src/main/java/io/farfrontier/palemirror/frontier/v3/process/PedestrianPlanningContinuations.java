@@ -26,8 +26,10 @@ public final class PedestrianPlanningContinuations {
         public void publish(java.util.function.Predicate<ScheduledAction> retained) {
             if (current != owner) throw new IllegalStateException("planning recovery lost its runtime owner");
             for (var wait : waits) if (retained.test(wait.action()) && !owner.tracks(wait.action())) {
+                if (!wait.advice().inspectionsCurrent()) continue;
                 var ready = wait.advice().acquire();
-                owner.restore(wait.action(), wait.advice().observation().requests(), wait.advice().reads());
+                owner.restore(wait.action(), wait.advice().observation().requests(), wait.advice().reads(), wait.advice().observation().unresolvedInspections());
+                owner.acknowledgeAvailable(wait.action(), PedestrianRoutePlanning::readFact);
                 owner.changed(ready, PedestrianRoutePlanning::readFact);
             }
         }
@@ -88,6 +90,7 @@ public final class PedestrianPlanningContinuations {
             var prepared = PedestrianRoutePlanning.prepare(view, reads, planning);
             return () -> {
                 if (current != index) throw new IllegalStateException("prepared planning lost its runtime owner");
+                if (!prepared.inspectionsCurrent()) return retryInspection(index, action);
                 var ready = prepared.acquire(index == null ? PedestrianCalculationMemory.empty() : index.reads(action));
                 if (index == null) return prepared.observation().result();
                 var result = publish(index, action, prepared.observation(), prepared.update());
@@ -109,6 +112,8 @@ public final class PedestrianPlanningContinuations {
             final java.util.Set<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest> requests = new java.util.LinkedHashSet<>();
             final java.util.Map<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteRequest,
                     io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPlanningService> demands = new java.util.LinkedHashMap<>();
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianInspectionReads inspections =
+                    index == null ? io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianInspectionReads.empty() : index.inspections(action);
         }
         var progress = new SliceReads();
         return ScheduledAdvisory.sliced(advice.executionOwner(), advice.executionService(), advice.executionUrgency(), () -> {
@@ -117,14 +122,21 @@ public final class PedestrianPlanningContinuations {
                 throw new IllegalStateException("a CPU continuation must return its external route wait to the owner");
             progress.update = progress.update.then(slice.update());
             progress.requests.addAll(slice.observation().requests()); progress.demands.putAll(slice.demands());
+            progress.inspections = progress.inspections.merge(slice.observation().unresolvedInspections());
             return slice.observation().result().map(completion -> {
             var prepared = new PedestrianRoutePlanning.Prepared<>(new PedestrianRoutePlanning.Observation<>(completion,
-                    java.util.List.copyOf(progress.requests), progress.update), progress.demands);
+                    java.util.List.copyOf(progress.requests), progress.update, progress.inspections), progress.demands);
             return new ScheduledAdvisory.Completion<FrontierWorldState>() {
-                @Override public String rejectionReason() { return prepared.observation().result().rejectionReason(); }
+                private boolean staleInspection;
+                @Override public String rejectionReason() {
+                    return staleInspection ? prepared.observation().unresolvedInspections().complete()
+                            ? "ROUTE_INSPECTION_CHANGED" : "ROUTE_INSPECTION_CAPACITY" : prepared.observation().result().rejectionReason();
+                }
                 @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<FrontierWorldState>> hold(
                         FrontierWorldState state, SimInstant at) {
                     if (current != index) throw new IllegalStateException("owner wait lost its planning runtime");
+                    staleInspection = !prepared.inspectionsCurrent();
+                    if (staleInspection) { if (index != null) index.obsoleteAdvice(action); return java.util.Optional.empty(); }
                     var waiting = prepared.observation().result().hold(state, at);
                     if (waiting.isEmpty()) return waiting;
                     var wait = waiting.orElseThrow();
@@ -137,6 +149,8 @@ public final class PedestrianPlanningContinuations {
                 }
                 @Override public java.util.Optional<ScheduledPreparation> revalidate(FrontierWorldState state, SimInstant at) {
                     if (current != index) throw new IllegalStateException("advice lost its planning runtime owner");
+                    staleInspection = !prepared.inspectionsCurrent();
+                    if (staleInspection) { if (index != null) index.obsoleteAdvice(action); return java.util.Optional.empty(); }
                     var accepted = prepared.observation().result().revalidate(state, at);
                     if (accepted.isEmpty() && index != null) index.obsoleteAdvice(action);
                     return accepted.map(preparation -> {
@@ -146,12 +160,13 @@ public final class PedestrianPlanningContinuations {
                         if (preparation instanceof ScheduledPreparation.Ready publication) {
                             return new ScheduledPreparation.Ready(() -> {
                                 if (current != index) throw new IllegalStateException("ready advice lost its planning owner");
+                                if (!prepared.inspectionsCurrent()) return retryInspection(index, action);
                                 var observed = PedestrianRoutePlanning.observe(prepared.reads(), publication.completion());
                                 if (index == null) return observed.result();
                                 var requests = new java.util.LinkedHashSet<>(prepared.observation().requests());
                                 requests.addAll(observed.requests());
                                 return publish(index, action, new PedestrianRoutePlanning.Observation<>(observed.result(),
-                                        java.util.List.copyOf(requests)), prepared.update().then(observed.update()),
+                                        java.util.List.copyOf(requests), observed.update(), prepared.observation().unresolvedInspections().merge(observed.unresolvedInspections())), prepared.update().then(observed.update()),
                                         java.util.Optional.of(snapshot));
                             });
                         }
@@ -159,6 +174,7 @@ public final class PedestrianPlanningContinuations {
                             var exact = PedestrianRoutePlanning.prepare(exactView, prepared.reads(), preparation::prepare);
                             return () -> {
                                 if (current != index) throw new IllegalStateException("advice continuation lost its planning owner");
+                                if (!prepared.inspectionsCurrent() || !exact.inspectionsCurrent()) return retryInspection(index, action);
                                 var changes = exact.acquire(index == null ? PedestrianCalculationMemory.empty() : index.reads(action));
                                 var completion = PedestrianRoutePlanning.observe(exact.reads(), exact.observation().result());
                                 if (index == null) return completion.result();
@@ -166,7 +182,8 @@ public final class PedestrianPlanningContinuations {
                                 requests.addAll(exact.observation().requests()); requests.addAll(completion.requests());
                                 var update = prepared.update().then(exact.update()).then(completion.update());
                                 var result = publish(index, action,
-                                        new PedestrianRoutePlanning.Observation<>(completion.result(), java.util.List.copyOf(requests)),
+                                        new PedestrianRoutePlanning.Observation<>(completion.result(), java.util.List.copyOf(requests), completion.update(),
+                                                prepared.observation().unresolvedInspections().merge(exact.observation().unresolvedInspections()).merge(completion.unresolvedInspections())),
                                         update, java.util.Optional.of(snapshot));
                                 index.changed(changes, PedestrianRoutePlanning::readFact); return result;
                             };
@@ -177,17 +194,25 @@ public final class PedestrianPlanningContinuations {
             });
         });
     }
+    /** Operational readiness changed after preparation, without a world event.
+     * No old business effects or new dependencies may escape. Preserve the exact
+     * canonical due generation; recovery can rebuild its disposable preparation. */
+    private static List<ProposedEvent> retryInspection(PedestrianPlanningWakeIndex index, ScheduledAction action) {
+        if (index != null) index.obsoleteAdvice(action);
+        return List.of(new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(), action)));
+    }
     private static io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<FrontierWorldState> wrapWait(
             PedestrianPlanningWakeIndex index, ScheduledAction action,
             PedestrianRoutePlanning.Prepared<ScheduledAdvisory.Completion<FrontierWorldState>> prepared,
             ScheduledAdvisory<FrontierWorldState> advice,
             io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<FrontierWorldState> wait) {
+        var inspections = prepared.observation().unresolvedInspections();
         if (index == null || prepared.observation().requests().isEmpty()) {
             // A canonical refusal must not retain the advisory's whole snapshot
             // just to remember that this actor is waiting for stock/ownership.
             var activated = new boolean[1];
             var proof = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>(action, wait.proof().wakeKeys(),
-                    state -> current == index && wait.proof().stillHeld().test(state));
+                    state -> current == index && inspections.current() && wait.proof().stillHeld().test(state));
             return new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<>(proof, () -> {
                 if (current != index || activated[0]) throw new IllegalStateException("owner wait activated in another runtime or twice");
                 wait.activate().run();
@@ -197,13 +222,13 @@ public final class PedestrianPlanningContinuations {
         }
         var registered = new boolean[1];
         var proof = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>(action, wait.proof().wakeKeys(),
-                state -> current == index && (!registered[0] || index.waiting(action)) && wait.proof().stillHeld().test(state));
+                state -> current == index && inspections.current() && (!registered[0] || index.waiting(action)) && wait.proof().stillHeld().test(state));
         return new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<>(proof, () -> {
             if (current != index || registered[0]) throw new IllegalStateException("owner calculation wait has a stale or repeated activation");
             wait.activate().run();
             var ready = prepared.acquire(index.reads(action));
             var reads = prepared.update().applyTo(index.reads(action));
-            index.retainCalculation(action, prepared.observation().requests(), reads, advice);
+            index.retainCalculation(action, prepared.observation().requests(), reads, advice, prepared.observation().unresolvedInspections());
             registered[0] = true;
             index.acknowledgeAvailable(action, PedestrianRoutePlanning::readFact);
             index.changed(ready, PedestrianRoutePlanning::readFact);
@@ -240,7 +265,8 @@ public final class PedestrianPlanningContinuations {
         if (successor == null) index.remove(action.id());
         else {
             index.stage(action, successor, observation.requests(), calculationOnly
-                    ? reads.applyTo(index.reads(action)) : PedestrianCalculationMemory.empty(), calculationOnly ? advice : java.util.Optional.empty());
+                    ? reads.applyTo(index.reads(action)) : PedestrianCalculationMemory.empty(), calculationOnly ? advice : java.util.Optional.empty(),
+                    calculationOnly ? observation.unresolvedInspections() : io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianInspectionReads.empty());
             index.acknowledgeAvailable(successor, PedestrianRoutePlanning::readFact);
         }
         return result;

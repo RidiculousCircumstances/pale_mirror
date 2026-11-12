@@ -11,6 +11,194 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlanningWakeIndexTest {
+    @Test void inspectionReadinessBeforeSubscriptionIsAcknowledgedWithoutInstallingAlternativeRouteMemory() throws Exception {
+        var index = new PedestrianPlanningWakeIndex(); var owner = action("inspection-already-ready",20);
+        var alternative = request(3); var needed = request(20);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
+            var captured = PedestrianRoutePlanning.observe(() -> PedestrianRoutePlanning.inspectAvailability(() ->
+                    PedestrianRoutePlanning.query(GROUND,alternative.start(),alternative.target()).status()==PedestrianRouteResult.Status.FOUND));
+            planner.query(GROUND,alternative.start(),alternative.target());
+            while (planner.pendingCount()>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
+            var advice = ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
+                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,owner.subject()),
+                    () -> ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner,java.util.Set.of(),state->true)));
+            index.retainCalculation(owner,List.of(needed),PedestrianCalculationMemory.empty(),advice,captured.unresolvedInspections());
+            index.acknowledgeAvailable(owner,planner::readFact);
+            assertEquals(List.of(owner),index.ready(view(20,owner)));
+            assertFalse(index.reads(owner).holdsReadFor(alternative));
+            assertEquals(List.of(needed),index.retainedRequests(new SimInstant(20)));
+            index.remove(owner.id());
+            index.changed(List.of(new PedestrianPlanningChange(alternative,PedestrianPlanningChange.Kind.INVALIDATED)));
+            assertTrue(index.ready(view(20,owner)).isEmpty(),"retiring an owner releases its readiness watches");
+        }
+    }
+    @Test void exactAdviceContinuationRejectsAReadinessChangeAfterItsWorkerHasFinished() throws Exception {
+        var index = new PedestrianPlanningWakeIndex(); var owner = action("exact-advice-inspection",20); var query=request(3);
+        try (var planner = new CooperativePedestrianPlanner(); var binding=PedestrianRoutePlanning.bind(planner);
+                var waits=PedestrianPlanningContinuations.bind(index)) {
+            var advice=ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
+                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,owner.subject()),
+                    () -> (state,at) -> java.util.Optional.of(() -> {
+                        PedestrianRoutePlanning.inspectAvailability(() -> PedestrianRoutePlanning.query(GROUND,query.start(),query.target())
+                                .status()==PedestrianRouteResult.Status.FOUND);
+                        return () -> List.of(new ProposedEvent(owner.subject(),new ScheduleEffect.Cancelled(owner.id())));
+                    }));
+            var prepared=PedestrianPlanningContinuations.advisory(owner,advice).prepare().revalidate(null,new SimInstant(20)).orElseThrow().prepare();
+            planner.query(GROUND,query.start(),query.target());
+            while (planner.pendingCount()>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
+            assertEquals(List.of(new ProposedEvent(owner.subject(),new ScheduleEffect.Rescheduled(owner.id(),owner))),prepared.get());
+        }
+    }
+    @Test void anAcceptedRouteWaitWatchesAlternativeReadinessAndRetainsItsInspectionAcrossResume() throws Exception {
+        var index = new PedestrianPlanningWakeIndex(); var owner = action("inspection-route-wait", 20);
+        var alternative = request(3); var needed = request(20); var phase = new java.util.concurrent.atomic.AtomicInteger();
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner);
+                var waits = PedestrianPlanningContinuations.bind(index)) {
+            var advice = ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
+                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()), () -> {
+                        if (phase.getAndIncrement() == 0) PedestrianRoutePlanning.inspectAvailability(() ->
+                                PedestrianRoutePlanning.query(GROUND, alternative.start(), alternative.target()).status() == PedestrianRouteResult.Status.FOUND);
+                        var result = PedestrianRoutePlanning.query(GROUND, needed.start(), needed.target());
+                        if (result.awaitable()) {
+                            PedestrianRoutePlanning.await(needed);
+                            return ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner, java.util.Set.of(), state -> true));
+                        }
+                        return (state, at) -> java.util.Optional.of(new ScheduledPreparation.Ready(() ->
+                                List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Cancelled(owner.id())))));
+                    });
+            var wait = PedestrianPlanningContinuations.advisory(owner, advice).prepare().hold(null,new SimInstant(20)).orElseThrow();
+            wait.activate().run();
+            assertEquals(1, planner.pendingCount());
+            assertEquals(List.of(needed), index.retainedRequests(new SimInstant(20)), "watching an alternative must not retain its search or result capacity");
+            index.changed(List.of(new PedestrianPlanningChange(alternative, PedestrianPlanningChange.Kind.INVALIDATED)));
+            assertEquals(List.of(owner), index.ready(view(20,owner)), "an accepted owner must wake when its inspected alternative changes");
+            assertFalse(index.reads(owner).holdsReadFor(alternative), "a watch notification cannot fabricate completed route evidence");
+            planner.query(GROUND,alternative.start(),alternative.target());
+            while (planner.pendingCount()>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
+            index.changed(planner.drainChanges(),planner::readFact);
+            var resumed = PedestrianPlanningContinuations.advisory(owner,advice).prepare();
+            assertEquals(2,phase.get(),"resume uses the retained cursor, including its old negative choice");
+            assertTrue(resumed.revalidate(null,new SimInstant(21)).isEmpty());
+            assertEquals(0,index.waitingCount());
+        }
+    }
+    @Test void inspectionSurvivesCpuYieldsAndRejectsAnAlreadyAcceptedCanonicalWait() throws Exception {
+        var index = new PedestrianPlanningWakeIndex(); var owner = action("yielded-inspection", 20); var query = request(3);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner);
+                var waits = PedestrianPlanningContinuations.bind(index)) {
+            var phase = new java.util.concurrent.atomic.AtomicInteger();
+            var advice = ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>sliced(
+                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()), () -> {
+                        if (phase.getAndIncrement() == 0) {
+                            PedestrianRoutePlanning.inspectAvailability(() -> PedestrianRoutePlanning.query(GROUND, query.start(), query.target())
+                                    .status() == PedestrianRouteResult.Status.FOUND);
+                            return java.util.Optional.empty();
+                        }
+                        return java.util.Optional.of(ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner, java.util.Set.of(owner.subject()), state -> true)));
+                    });
+            var prepared = PedestrianPlanningContinuations.advisory(owner, advice);
+            assertTrue(prepared.advance().isEmpty());
+            var completed = prepared.advance().orElseThrow();
+            var wait = completed.hold(null, new SimInstant(20)).orElseThrow();
+            assertTrue(wait.proof().stillHeld().test(null));
+            planner.query(GROUND, query.start(), query.target());
+            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            assertFalse(wait.proof().stillHeld().test(null));
+            assertTrue(completed.hold(null, new SimInstant(21)).isEmpty());
+            assertEquals("ROUTE_INSPECTION_CHANGED", completed.rejectionReason());
+        }
+    }
+    @Test void positiveInspectionAndRawDiagnosticPeeksDoNotRetainUnusedUnresolvedAlternatives() throws Exception {
+        var query = request(3);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner)) {
+            var positive = PedestrianRoutePlanning.prepare(planner.readView(), () -> PedestrianRoutePlanning.inspectAvailability(() -> {
+                assertEquals(PedestrianRoutePlanning.Readiness.UNRESOLVED, PedestrianRoutePlanning.inspectAvailability(() ->
+                        PedestrianRoutePlanning.query(GROUND, query.start(), query.target()).status() == PedestrianRouteResult.Status.FOUND));
+                return true;
+            }));
+            var diagnostic = PedestrianRoutePlanning.prepare(planner.readView(), () -> PedestrianRoutePlanning.peek(GROUND, query.start(), query.target()));
+            assertEquals(PedestrianRoutePlanning.Readiness.READY, positive.observation().result());
+            assertEquals(0, positive.observation().unresolvedInspections().size());
+            assertEquals(0, diagnostic.observation().unresolvedInspections().size());
+            assertTrue(positive.observation().requests().isEmpty()); assertEquals(0, planner.pendingCount());
+            planner.query(GROUND, query.start(), query.target());
+            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            assertTrue(positive.inspectionsCurrent()); assertTrue(diagnostic.inspectionsCurrent());
+        }
+    }
+    @Test void inspectionCapacityRefusesAnIncompleteCertificateWithoutAcquiringRoutesOrLosingTheAction() throws Exception {
+        var index = new PedestrianPlanningWakeIndex(); var owner = action("inspection-capacity", 20);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner);
+                var waits = PedestrianPlanningContinuations.bind(index)) {
+            java.util.function.Supplier<List<ProposedEvent>> business = () -> {
+                PedestrianRoutePlanning.inspectAvailability(() -> {
+                    for (int i=0; i<=PedestrianInspectionReads.MAX_REQUESTS; i++)
+                        PedestrianRoutePlanning.query(GROUND, SurfaceAnchor.at(1,63,i/1024), SurfaceAnchor.at(i%32,63,(i/32)%32));
+                    return false;
+                });
+                return List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Cancelled(owner.id())));
+            };
+            var inspected = PedestrianRoutePlanning.prepare(planner.readView(), business);
+            assertFalse(inspected.observation().unresolvedInspections().complete());
+            assertEquals(PedestrianInspectionReads.MAX_REQUESTS, inspected.observation().unresolvedInspections().size());
+            assertEquals(0, planner.pendingCount()); assertTrue(inspected.observation().requests().isEmpty());
+            assertEquals(List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Rescheduled(owner.id(), owner))),
+                    PedestrianPlanningContinuations.prepare(owner, business).prepare().get());
+            var advice = ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
+                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()), () -> {
+                        business.get(); return (state, at) -> java.util.Optional.of(new ScheduledPreparation.Ready(List::of));
+                    });
+            var rejected = PedestrianPlanningContinuations.advisory(owner, advice).prepare();
+            assertTrue(rejected.revalidate(null, new SimInstant(20)).isEmpty());
+            assertEquals("ROUTE_INSPECTION_CAPACITY", rejected.rejectionReason());
+            var other = ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
+                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("owner:unrelated")),
+                    () -> (state, at) -> java.util.Optional.of(new ScheduledPreparation.Ready(List::of)));
+            assertTrue(PedestrianPlanningContinuations.advisory(action("unrelated",20),other).prepare().revalidate(null,new SimInstant(20)).isPresent());
+        }
+    }
+    @Test void completedAlternativeInvalidatesAnExactChoicesEarlierUnresolvedInspection() throws Exception {
+        var index = new PedestrianPlanningWakeIndex(); var owner = action("stale-inspection", 20); var query = request(3);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner);
+                var waits = PedestrianPlanningContinuations.bind(index)) {
+            var prepared = PedestrianPlanningContinuations.prepare(owner, () -> {
+                assertEquals(PedestrianRoutePlanning.Readiness.UNRESOLVED, PedestrianRoutePlanning.inspectAvailability(() ->
+                        PedestrianRoutePlanning.query(GROUND, query.start(), query.target()).status() == PedestrianRouteResult.Status.FOUND));
+                return List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Cancelled(owner.id())));
+            }).prepare();
+            assertEquals(0, planner.pendingCount(), "a priority inspection cannot acquire the alternative's route");
+            planner.query(GROUND, query.start(), query.target());
+            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            assertEquals(List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Rescheduled(owner.id(), owner))),
+                    prepared.get(), "a changed negative route read must retain the due action, not publish the old business choice");
+            assertEquals(0, index.waitingCount());
+        }
+    }
+    @Test void readyAdviceCannotPublishAfterAnUnresolvedInspectionBecomesCompleted() throws Exception {
+        var index = new PedestrianPlanningWakeIndex(); var owner = action("stale-ready-inspection", 20); var query = request(3);
+        try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner);
+                var waits = PedestrianPlanningContinuations.bind(index)) {
+            var advice = ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
+                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()), () -> {
+                        PedestrianRoutePlanning.inspectAvailability(() -> PedestrianRoutePlanning.query(GROUND, query.start(), query.target())
+                                .status() == PedestrianRouteResult.Status.FOUND);
+                        return (state, at) -> java.util.Optional.of(new ScheduledPreparation.Ready(() ->
+                                List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Cancelled(owner.id())))));
+                    });
+            var completed = PedestrianPlanningContinuations.advisory(owner, advice).prepare();
+            assertEquals(0, planner.pendingCount());
+            var accepted = completed.revalidate(null, new SimInstant(20)).orElseThrow();
+            assertInstanceOf(ScheduledPreparation.Ready.class, accepted);
+            var unrelated = request(8); planner.query(GROUND,unrelated.start(),unrelated.target());
+            while (planner.pendingCount()>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
+            assertTrue(completed.revalidate(null,new SimInstant(20)).isPresent(),"another route's completion is not a global predecessor");
+            planner.query(GROUND, query.start(), query.target());
+            while (planner.pendingCount() > 0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2);
+            assertTrue(completed.revalidate(null, new SimInstant(21)).isEmpty(), "the world can be unchanged while retained opportunity readiness changes");
+            assertEquals(List.of(new ProposedEvent(owner.subject(),new ScheduleEffect.Rescheduled(owner.id(),owner))),accepted.prepare().get(),
+                    "a deferred publication checks the same negative facts again before emitting business effects");
+        }
+    }
     @Test void ownerWaitAcquiresItsExactRouteOnlyAfterAcceptanceAndReleasesOnLateReadiness() throws Exception {
         var index = new PedestrianPlanningWakeIndex(); var owner = action("owner-wait-ready", 20); var query = request(3);
         try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner);

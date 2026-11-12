@@ -2,12 +2,42 @@ package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SettlementLabourAllocationTest {
+    @Test void preparedPreferenceRejectsANewlyExecutableHigherPriorityRouteWithoutWorldMutation() throws Exception {
+        var initial = initial(); var home = initial.bootstrap().settlements().getFirst().id();
+        var actor = SettlementWorkPolicy.permissions(initial, home).workers(ResidentWorkKind.PRODUCTION).stream().sorted().findFirst().orElseThrow();
+        var state = initial.withStrategicPlans(initial.strategicPlans().withWorkPermissions(home,new ResidentWorkPermissions(
+                Map.of(ResidentWorkKind.PRODUCTION,Map.of(actor,2),ResidentWorkKind.LOGISTICS,Map.of(actor,1)),Map.of())));
+        var origin = SurfaceAnchor.at(1,63,1); var target = SurfaceAnchor.at(3,63,1);
+        var geometry = new PedestrianRouteGeometry() {
+            public WorldBounds bounds() { return new WorldBounds(0,0,16,16); }
+            public SurfaceAnchor supportAt(int x,int z) { return SurfaceAnchor.at(x,63,z); }
+            public boolean blocked(SurfaceAnchor surface) { return false; }
+        };
+        var selector = new ResidentWorkSelection(List.of(new ResidentWorkAvailabilityPort() {
+            public ResidentWorkKind kind() { return ResidentWorkKind.LOGISTICS; }
+            public HumanCapability capability() { return HumanCapability.LOGISTICS; }
+            public boolean available(FrontierWorldState s,ResidentProfile resident,long tick) {
+                return PedestrianRoutePlanning.query(geometry,origin,target).status()==PedestrianRouteResult.Status.FOUND;
+            }
+        }));
+        try (var planner=new CooperativePedestrianPlanner(); var binding=PedestrianRoutePlanning.bind(planner)) {
+            var prepared=PedestrianRoutePlanning.prepare(planner.readView(),()->selector.eligible(state,home,ResidentWorkKind.PRODUCTION,HumanCapability.INDUSTRY,200));
+            assertEquals(List.of(actor),prepared.observation().result().stream().map(ResidentProfile::id).toList());
+            assertEquals(0,planner.pendingCount());
+            planner.query(geometry,origin,target);
+            while (planner.pendingCount()>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
+            assertFalse(prepared.inspectionsCurrent());
+            assertTrue(selector.eligible(state,home,ResidentWorkKind.PRODUCTION,HumanCapability.INDUSTRY,200).isEmpty());
+            assertTrue(HumanAssignmentProjection.compile(state).idle(actor));
+        }
+    }
     @Test void missionCannotTakeEveryAuthorizedLocalWorkerRegardlessOfProfession() {
         var state = initial(); var home = state.bootstrap().settlements().getFirst().id();
         var policy = SettlementWorkPolicy.permissions(state, home);

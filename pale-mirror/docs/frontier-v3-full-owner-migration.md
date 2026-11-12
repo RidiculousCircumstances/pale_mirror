@@ -132,6 +132,26 @@ while foreign body movement or foreign title does not invalidate it. Publication
 does not repeat the coordinate search. This completes the coverage boundary for
 the existing roster branches, not actual worker selection or initial staffing.
 
+Read-only higher-priority opportunity probes retain their unresolved negative
+route reads separately from completed route memory. Completion of a relevant
+alternative can invalidate a prepared choice without a canonical world change.
+Only negative probes retain these operational reads; successful probes discard
+unused unresolved alternatives. Geometry and family inputs still require their
+own nominal proofs. Raw diagnostic and routing-cache peeks keep their existing
+behavior.
+
+An accepted continuation carries this evidence across CPU slices and external
+route waits. Its wake index watches relevant changes without acquiring those
+alternative searches, protecting their results or installing them as completed
+route evidence. Readiness predating registration is acknowledged, and retirement
+releases the watches. Stale exact work retains the original due action instead
+of publishing its old business effects; independent advice rejects the stale
+certificate through normal reconsideration. A certificate holds at most 4096
+distinct requests. Overflow is explicit `ROUTE_INSPECTION_CAPACITY` backpressure
+and retains the action; producers exceeding that bound still require batching.
+This closes an operational freshness boundary, not the remaining seven-family
+business proofs, food admission, actual staffing or the full scale acceptance.
+
 The deadline input image is built on the declared worker. Current revalidation
 still owns its exact input comparison; foreign snapshots are not predecessor
 requirements. These producers declare worker admission so missing capabilities
