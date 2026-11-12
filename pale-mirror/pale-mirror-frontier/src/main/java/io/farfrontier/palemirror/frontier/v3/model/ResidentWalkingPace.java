@@ -6,8 +6,12 @@ public final class ResidentWalkingPace {
     public static TravelPace read(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor,
             io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode mode) {
         var resident=java.util.Objects.requireNonNull(state.humanPopulation().resident(actor),"resident pace owner");
-        return new TravelPace(read(state).blocksPerTick()*resident.characteristics().movementModifiers().multiplier()
-                *state.bootstrap().ruleset().locomotion().multiplier(mode)/1000.0);
+        return read(state.bootstrap().ruleset(), resident, mode);
+    }
+    public static TravelPace read(FrontierRuleset rules, ResidentProfile resident,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode mode) {
+        return new TravelPace((1.0/rules.resourceHarvestColdTravelTicksPerEdge())*resident.characteristics().movementModifiers().multiplier()
+                *rules.locomotion().multiplier(mode)/1000.0);
     }
     public static long ticksPerEdge(FrontierWorldState state,io.farfrontier.palemirror.frontier.v3.api.SubjectId actor,
             io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode mode){return Math.max(1L,(long)Math.ceil(1.0/read(state,actor,mode).blocksPerTick()));}

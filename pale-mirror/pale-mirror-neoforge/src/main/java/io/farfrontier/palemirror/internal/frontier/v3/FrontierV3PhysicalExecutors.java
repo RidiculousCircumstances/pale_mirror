@@ -13,6 +13,15 @@ final class FrontierV3PhysicalExecutors {
         // invocation is not authority. Chest custody observers independently verify
         // actual marked blocks. Custody/effect recovery edges stay in ORDINARY.
         var stages = new java.util.ArrayList<>(List.of(
+            independent("owned-resident-bodies", FrontierV3PhysicalExecutorRegistry.Stage.ACTOR, Set.of(), "owned-resident-body-effect", (level, runtime) -> {
+                FrontierV3NativeBodyResidence.restore(level);
+                var bodies = FrontierV3PersistentHosts.bodies(level);
+                if (bodies != null) bodies.advance(level, runtime, new FrontierV3PhysicalTransitionBudget(1_000_000L, System::nanoTime), 16);
+            }),
+            independent("owned-security", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("owned-resident-bodies"), "owned-security-effect", (level, runtime) -> {
+                FrontierV3ConfirmedNativeEvent.tickIndependent(level);
+                var security = FrontierV3PersistentHosts.security(level); if (security != null) security.tick(level, runtime);
+            }),
             responsive("confirmed-native-events", FrontierV3PhysicalExecutorRegistry.Stage.OBSERVATION, Set.of(), "confirmed-native-events", FrontierV3ConfirmedNativeEvent::tick),
             executor("meal-departure-recovery", FrontierV3PhysicalExecutorRegistry.Stage.OBSERVATION, Set.of(), "meal-departure-recovery", FrontierV3ResidentMealDepartureRecovery::tick),
             executor("field-equipment-recovery", FrontierV3PhysicalExecutorRegistry.Stage.OBSERVATION, Set.of(), "field-equipment-recovery", FrontierV3FieldEquipmentExecutor::recoverDeparture),
@@ -114,6 +123,11 @@ final class FrontierV3PhysicalExecutors {
 
     static FrontierV3PhysicalExecutorRegistry registry() { return REGISTRY; }
 
+    private static FrontierV3PhysicalExecutorRegistry.Definition independent(String id, FrontierV3PhysicalExecutorRegistry.Stage stage,
+            Set<String> dependencies, String writeKind, FrontierV3PhysicalExecutorRegistry.Tick tick) {
+        return new FrontierV3PhysicalExecutorRegistry.Definition(id, stage, dependencies, Set.of(writeKind), 1,
+                FrontierV3PhysicalService.INDEPENDENT, FrontierV3PhysicalExecutorRegistry.Admission.REQUIRED, tick);
+    }
     private static FrontierV3PhysicalExecutorRegistry.Definition executor(String id, FrontierV3PhysicalExecutorRegistry.Stage stage,
                                                                             Set<String> dependencies, String writeKind,
                                                                             FrontierV3PhysicalExecutorRegistry.Tick tick) {

@@ -37,6 +37,9 @@ public final class FrontierV3PilotFixtureBootstrap {
         if (!"disposable_lite".equals(profile.allowedRunner())) {
             throw new IllegalStateException("Frontier v3 pilot profile is not allowed for the disposable runner: " + profileId);
         }
+        if (Boolean.getBoolean(FrontierV3PersistentGuardFixture.PROPERTY)) {
+            FrontierV3PersistentGuardFixture.start(event.getServer(), FrontierV3FixtureCatalog.ruleset(profileId)); return;
+        }
         FrontierV3ServerLifecycle.startModDevFixture(event.getServer(),
                 FrontierV3FixtureCatalog.configuration(profileId, new WorldId("frontier:graybox"), event.getServer().overworld().getSeed()));
         FrontierV3CrashBoundaryProbe.requireConfiguredMixinApplication();

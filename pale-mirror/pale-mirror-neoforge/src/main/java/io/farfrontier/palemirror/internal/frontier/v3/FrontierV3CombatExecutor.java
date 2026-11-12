@@ -337,18 +337,16 @@ public final class FrontierV3CombatExecutor {
                                 .filter(order->order.permitsStrike(strike.attack()) && order.target().equals(strike.target()) && order.weapon().equals(strike.weapon())).isPresent()
                             && current.inventory().items().containsKey(strike.weapon())
                             && FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(),current.inventory().items().get(strike.weapon()));
-                },new FrontierV3NativeEffect(()->prepareStrike(level,runtime,fighter,target,strike),()->{
-                    var current=runtime.decodedState().orElseThrow();var policy=current.bootstrap().ruleset().melee();
-                    var permission=CombatComposition.CAPABILITIES.current(current,strike.attacker().execution(),runtime.executionView().orElseThrow().instant().ticks()).orElseThrow();
-                    var allowed=CombatComposition.CAPABILITIES.require(permission.execution()).areaTargets(current,permission,runtime.executionView().orElseThrow().instant().ticks());
-                    boolean hit=applyDeclaredImpact(level,fighter,target,strike,policy,allowed,killed->{
-                        CombatComposition.CAPABILITIES.require(strike.attacker().execution()).targetEnded(current,strike.attacker(),killed)
-                            .ifPresent(fact->FrontierV3ConfirmedNativeEvent.capture(level,fact.subject(),fact.payload()));
-                    });
-                    var receipt=new CompoundTag();receipt.putString("owner",strike.owner().value());receipt.putLong("ordinal",strike.attemptOrdinal());receipt.putBoolean("hit",hit);
-                    fighter.getPersistentData().put(ATTEMPT,receipt);
-                    return FrontierV3NativeEffect.Outcome.APPLIED;
-                }),()->attempt(fighter,strike));
+                },nativeEffect(level,fighter,target,strike,()->prepareStrike(level,runtime,fighter,target,strike),
+                        ()->runtime.decodedState().orElseThrow().bootstrap().ruleset().melee(),()->{
+                            var current=runtime.decodedState().orElseThrow();
+                            var permission=CombatComposition.CAPABILITIES.current(current,strike.attacker().execution(),runtime.executionView().orElseThrow().instant().ticks()).orElseThrow();
+                            return CombatComposition.CAPABILITIES.require(permission.execution()).areaTargets(current,permission,runtime.executionView().orElseThrow().instant().ticks());
+                        },killed->{
+                            var current=runtime.decodedState().orElseThrow();
+                            CombatComposition.CAPABILITIES.require(strike.attacker().execution()).targetEnded(current,strike.attacker(),killed)
+                                .ifPresent(fact->FrontierV3ConfirmedNativeEvent.capture(level,fact.subject(),fact.payload()));
+                        }),()->attempt(fighter,strike));
         FrontierV3CombatTrace.strike(level,fighter,target,strike,"OPERATION",result.status().name());
         if(result.status()==FrontierV3MinecraftOperation.Status.WAITING_DURABILITY) {
             ledger.find(declaration).ifPresent(operation->ledger.notifyWhenDurable(operation.ticket(),
@@ -371,6 +369,25 @@ public final class FrontierV3CombatExecutor {
             FrontierV3CombatPresentation.cancel(level,fighter,strike);
             FrontierV3OperationConfirmation.submitRequired(level,runtime,result.ticket(),new CombatEvent.Completed(strike.owner(),strike.attemptOrdinal(),MeleeOutcome.CANCELLED,strike.before()));
         }
+    }
+    /** Shared native effect for legacy and independently persisted combat intents.
+     * The caller owns permission and durable confirmation; these mechanics have one executor.
+     */
+    static FrontierV3NativeEffect nativeEffect(ServerLevel level,Mob fighter,LivingEntity target,MeleeStrike strike,
+            java.util.function.Supplier<FrontierV3NativeEffect.Admission> preparation,
+            java.util.function.Supplier<MeleeRules> rules,java.util.function.Supplier<Set<CombatTarget>> allowed,
+            java.util.function.Consumer<CombatTarget> killed){
+        return new FrontierV3NativeEffect(preparation,()->{
+            boolean hit=applyDeclaredImpact(level,fighter,target,strike,rules.get(),allowed.get(),killed);
+            var receipt=new CompoundTag();receipt.putString("owner",strike.owner().value());
+            receipt.putLong("ordinal",strike.attemptOrdinal());receipt.putBoolean("hit",hit);
+            fighter.getPersistentData().put(ATTEMPT,receipt);
+            return FrontierV3NativeEffect.Outcome.APPLIED;
+        });
+    }
+    /** Read only this exact native attempt; absence is never proof that no damage happened. */
+    static Optional<MeleeOutcome> observedOutcome(Mob body,MeleeStrike strike){
+        return attempt(body,strike)?Optional.of(body.getPersistentData().getCompound(ATTEMPT).getBoolean("hit")?MeleeOutcome.HIT:MeleeOutcome.MISS):Optional.empty();
     }
     /** Every area participant was declared before durable admission. Current permission may revoke a secondary target. */
     static boolean applyDeclaredImpact(ServerLevel level,Mob fighter,LivingEntity primary,MeleeStrike strike,MeleeRules rules,

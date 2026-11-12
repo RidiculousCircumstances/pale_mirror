@@ -102,15 +102,13 @@ final class FrontierV3AmbientActorExecutor {
         state = runtime.decodedState().orElse(null);
         if (state == null) return;
         FrontierV3AmbientAdmissionPolicy.Session admissionPolicy = admissionPolicy(runtime, state);
-        var independent = FrontierV3PersistentHosts.bodies(level);
-        int independentProbes = independent == null ? 0 : independent.advance(level, runtime, probes, MAX_ACTOR_PROBES_PER_TICK / 2);
         FrontierWorldState handoffState = state;
         FrontierV3AmbientActorReservationHandoff.run(level, runtime, handoffState, admissionPolicy,
                 actorId -> FrontierV3AmbientPendingAdmissions.get(runtime, entityId(handoffState, actorId)) == null);
         state = runtime.decodedState().orElse(null);
         if (state == null) return;
         int admitted = 0;
-        for (SubjectId actorId : FrontierV3ActorProbeSchedule.next(runtime, state, level, MAX_ACTOR_PROBES_PER_TICK - independentProbes,
+        for (SubjectId actorId : FrontierV3ActorProbeSchedule.next(runtime, state, level, MAX_ACTOR_PROBES_PER_TICK,
                 FrontierV3AmbientAdmissionPolicy.MAX_ACTORS_PER_TICK)) {
             if (admitted >= FrontierV3AmbientAdmissionPolicy.MAX_ACTORS_PER_TICK || !probes.tryStart()) {
                 FrontierV3ActorProbeSchedule.defer(runtime, actorId, level.getGameTime());

@@ -26,6 +26,8 @@ public final class FrontierV3SecurityExecutor {
         if(runtime==null||runtime.status().kind()!=FrontierV3RuntimeStatus.Kind.ACTIVE)return;
         var state=runtime.decodedState().orElseThrow();var declaration=FrontierV3ActorCarrierComposition.declaredBy(victim).orElse(null);
         if(declaration==null || declaration.owner()!=FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY)return;
+        var independent=FrontierV3PersistentHosts.security(level);
+        if(independent!=null && independent.observedDamage(level,victim,attacker,damage))return;
         var resident=state.humanPopulation().resident(declaration.actorId());if(resident==null)return;
         var body=new ActorBodyId(resident.id(),declaration.epoch());
         if(!victim.getUUID().equals(ActorBodyId.entityId(state.bootstrap().worldId(),body.actorId())))return;

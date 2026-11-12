@@ -397,6 +397,7 @@ public final class FrontierV3ServerLifecycle {
                 if (active) { runtime.runResponsiveWork(FrontierV3PhysicalWorld.require(server).getGameTime()); FrontierV3PedestrianPlanning.resume(runtime); }
                 // Restore route waits before producers; native time remains queued.
                 if (active && !FrontierV3PedestrianPlanning.recovered(runtime)) return null;
+                if (active) FrontierV3PhysicalExecutors.registry().tickIndependent(FrontierV3PhysicalWorld.require(server), runtime);
                 boolean initialHold = INITIAL_CANONICAL_HOLDS.containsKey(server);
                 boolean absoluteTargetPresent = FAST_FORWARD_TARGETS.containsKey(server);
                 boolean fastForwardRemaining = FAST_FORWARD_QUEUED_TARGETS.containsKey(server);

@@ -200,15 +200,18 @@ final class FrontierV3OperationConfirmation {
                 .map(io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState.class::cast)
                 .map(state -> state.bootstrap().independentlyOwnedResidents()).orElse(java.util.Set.of());
         recover(ledger, () -> ledger.persist(level), canonical(level, runtime, java.util.Optional.empty()),
-                owner -> !independent.contains(owner));
+                operation -> !independent.contains(operation.declaration().owner())
+                    && !(operation.declaration().protocol() == FrontierV3OperationReceipt.Protocol.NATIVE_OBSERVATION
+                        && FrontierV3PersistentHosts.security(level) != null
+                        && FrontierV3PersistentHosts.security(level).ownsHome(operation.declaration().owner())));
     }
     static void recover(FrontierV3OperationLedger ledger, Runnable force, ReceiptBoundary canonical) {
         recover(ledger, force, canonical, ignored -> true);
     }
     private static void recover(FrontierV3OperationLedger ledger, Runnable force, ReceiptBoundary canonical,
-            java.util.function.Predicate<SubjectId> owned) {
+            java.util.function.Predicate<FrontierV3OperationReceipt> owned) {
         for (var entry : ledger.ownerCommands().entrySet()) {
-            if (!owned.test(ledger.require(entry.getKey()).declaration().owner())) continue;
+            if (!owned.test(ledger.require(entry.getKey()))) continue;
             var command = entry.getValue(); canonical.pin(command.id());
             if (ledger.require(entry.getKey()).ownerClosed() || canonical.accepted(command.id())
                     && command.closure() == FrontierV3OperationLedger.OwnerCommand.Closure.AUTOMATIC)

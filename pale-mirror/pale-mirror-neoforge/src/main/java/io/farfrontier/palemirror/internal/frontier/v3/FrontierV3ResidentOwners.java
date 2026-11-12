@@ -120,7 +120,9 @@ final class FrontierV3ResidentOwners {
             var activityOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, resident.settlementId());
             var securityOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, resident.settlementId());
             var initialAuthority = ResidentAuthorityState.vacant(authorityId, Map.of(activityOwner, Set.of(ActorActivityKind.PRESENCE),
-                    securityOwner, Set.of(ActorActivityKind.GUARD)));
+                    securityOwner, Set.of(ActorActivityKind.GUARD)))
+                    .withInitialProfile(HumanPopulation.initialProfile(bootstrap, resident, bootstrap.settlements().stream()
+                        .filter(home -> home.id().equals(resident.settlementId())).findFirst().orElseThrow().residents().indexOf(resident)));
             var name = ActorBodyId.entityId(bootstrap.worldId(), resident.id()).toString();
             var authority = getContext().spawn(PersistentResidentAuthority.create(incarnation, initialAuthority, rules, authorities), "authority-" + name);
             var initialBody = new ActorBodyOwnerState(new ActorBodyState(bodyId,

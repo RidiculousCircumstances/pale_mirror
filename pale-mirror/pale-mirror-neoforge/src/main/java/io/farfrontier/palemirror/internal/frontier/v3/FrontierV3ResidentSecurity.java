@@ -1,0 +1,104 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.combat.CombatTarget;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
+import io.farfrontier.palemirror.frontier.v3.model.security.SecurityEvent;
+import io.farfrontier.palemirror.frontier.v3.model.security.GuardMission;
+import java.util.*;
+import java.util.function.LongSupplier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.*;
+import org.apache.pekko.actor.typed.ActorSystem;
+
+/** Native observation routing only; the persistent security owner decides responses and retains the facts. */
+final class FrontierV3ResidentSecurity {
+    private final FrontierBootstrap bootstrap;
+    private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
+    private final Map<SubjectId, FrontierV3SecurityOwners.Handle> homes;
+    private final FrontierV3SecurityOwners.Bindings bindings;
+    private final Map<SubjectId, FrontierV3OwnedSecurityConfirmation> confirmations;
+    private final Runnable ready;
+    private final ActorSystem<?> system;
+    private final Map<SubjectId, FrontierV3OwnedGuard> guards = new LinkedHashMap<>();
+    private int guardCursor;
+    FrontierV3ResidentSecurity(FrontierBootstrap bootstrap, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents,
+            FrontierV3SecurityOwners.Bindings bindings, ActorSystem<?> system, LongSupplier tick, Runnable ready) {
+        this.bootstrap = Objects.requireNonNull(bootstrap); this.residents = Map.copyOf(residents); this.bindings = Objects.requireNonNull(bindings); this.homes = bindings.homes(); this.ready = Objects.requireNonNull(ready); this.system = system;
+        var receipts = new LinkedHashMap<SubjectId, FrontierV3OwnedSecurityConfirmation>();
+        homes.forEach((id, home) -> receipts.put(id, new FrontierV3OwnedSecurityConfirmation(home, system, tick, ready))); confirmations = Map.copyOf(receipts);
+    }
+    FrontierV3SecurityOwners.Bindings bindings() { return bindings; }
+    boolean ownsHome(SubjectId home) { return homes.containsKey(home); }
+    boolean observedDamage(ServerLevel level, LivingEntity victim, Entity attacker, float damage) {
+        var declaration = FrontierV3ActorCarrierComposition.declaredBy(victim).orElse(null);
+        var resident = declaration == null ? null : residents.get(declaration.actorId());
+        if (resident == null) return false;
+        var body = FrontierV3PersistentHosts.independentBody(level, declaration.actorId()).orElseThrow(
+                () -> new IllegalStateException("native resident damage without a recovered body owner"));
+        if (!victim.getUUID().equals(ActorBodyId.entityId(bootstrap.worldId(), declaration.actorId()))
+                || !FrontierV3ActorBodyRecognition.recorded(level, body, victim)) return true;
+        var exact = new ActorBodyId(declaration.actorId(), declaration.epoch()); body.require(exact);
+        var target = new CombatTarget(attacker instanceof ServerPlayer ? CombatTarget.Kind.PLAYER : CombatTarget.Kind.HOSTILE_MOB,
+                attacker.getUUID(), level.dimension().location().toString());
+        int radius = bootstrap.ruleset().security().observationRadius();
+        var seen = victim.distanceToSqr(attacker) <= radius * (double) radius && victim.hasLineOfSight(attacker)
+                ? Optional.of(position(attacker)) : Optional.<BlockPosition>empty();
+        var home = resident.declaration().settlementId();
+        FrontierV3ConfirmedNativeEvent.capture(level, home, new SecurityEvent.Incident(home, exact, target, position(victim), seen, damage)); return true;
+    }
+    Optional<Boolean> confirm(ServerLevel level, UUID ticket, FrontierPayload fact) {
+        SubjectId home = switch (fact) {
+            case SecurityEvent.Incident incident -> incident.home();
+            case SecurityEvent.ContactEnded ended -> ended.home();
+            default -> null;
+        };
+        var confirmation = home == null ? null : confirmations.get(home);
+        if (confirmation == null) return Optional.empty();
+        var command = FrontierV3OperationLedger.get(level).ownerCommand(ticket).orElseThrow();
+        if (!confirmation.available(command.id())) return Optional.of(false);
+        return Optional.of(FrontierV3OperationConfirmation.submitRecovery(level, confirmation, ticket, fact, ready));
+    }
+    void tick(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
+        var addresses = bindings.combat();
+        for (var entry : addresses.entrySet()) if (!guards.containsKey(entry.getKey())) {
+            var home = homes.values().stream().filter(candidate -> candidate.view().map(value -> value.state().appointments().containsKey(entry.getKey())).orElse(false)).findFirst().orElse(null);
+            if (home != null) guards.put(entry.getKey(), new FrontierV3OwnedGuard(bootstrap, home, entry.getValue(), bindings, residents, system, ready));
+        }
+        if (guards.isEmpty()) return;
+        var ordered = List.copyOf(guards.values()); int count = Math.min(8, ordered.size());
+        var budget = new FrontierV3PhysicalTransitionBudget(1_000_000L, System::nanoTime);
+        for (int index = 0; index < count && budget.tryStart(); index++) {
+            guardCursor = Math.floorMod(guardCursor, ordered.size()); ordered.get(guardCursor).advance(level, runtime); guardCursor++;
+        }
+    }
+    String actorDiagnostic(ServerLevel level, SubjectId actor) {
+        var appointment = homes.values().stream().flatMap(home -> home.view().stream()).flatMap(home -> home.state().appointments().values().stream())
+                .filter(value -> value.duty().execution().actorId().equals(actor)).findFirst().orElse(null);
+        var resident = residents.get(actor);
+        var seed = resident == null ? Optional.<FrontierV3SecurityOwners.EquipmentHandle>empty() : bindings.equipment().values().stream()
+                .filter(item -> item.seed.item().economicOwnerId().equals(resident.declaration().settlementId())).findFirst();
+        var input = seed.map(item -> ",\"equipmentInputPosition\":" + FrontierV3DiagnosticJson.position(BodyPosition.above(item.seed.container().storage().orElseThrow().endpoint().station()))).orElse("");
+        if (appointment == null) return input + ",\"guardPhase\":null";
+        var duty = appointment.duty(); var guard = guards.get(duty.id()); var fight = bindings.combat().get(duty.id());
+        var item = bindings.equipment().get(duty.weapon());
+        var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
+        boolean atPost = entity instanceof Mob mob && duty.mission().filter(mission -> mission.response().isEmpty()
+                && FrontierV3SemanticMovement.arrived(level, mob, mission.post().station())).isPresent();
+        return input + ",\"guardAtPost\":" + atPost + ",\"guardPhase\":\"" + duty.phase() + "\",\"guardMission\":\"" + duty.mission().map(mission -> mission.stage().name()).orElse("NONE")
+                + "\",\"guardGate\":\"" + FrontierV3DiagnosticJson.quote(guard == null ? "RECOVERING" : guard.diagnostic())
+                + "\",\"guardHasResponse\":" + duty.mission().flatMap(GuardMission::response).isPresent()
+                + ",\"combatPending\":" + (fight != null && fight.state().flatMap(io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedCombatState::pending).isPresent())
+                + ",\"guardWeaponDamage\":" + (item == null ? -1 : item.state().map(value -> value.item().condition().damage()).orElse(-1));
+    }
+    String diagnostic() {
+        return "securityOwners=" + homes.size() + " recoveredSecurityOwners=" + homes.values().stream().filter(home -> home.view().isPresent()).count()
+                + " failedSecurityOwners=" + homes.values().stream().filter(FrontierV3SecurityOwners.Handle::failed).count()
+                + " guardControllers=" + guards.size() + " securityDeliveryUnavailable=" + confirmations.values().stream().filter(value -> value.failure().isPresent()).count();
+    }
+    private static BlockPosition position(Entity entity) {
+        return new BlockPosition(net.minecraft.util.Mth.floor(entity.getX()), net.minecraft.util.Mth.floor(entity.getY()) - 1, net.minecraft.util.Mth.floor(entity.getZ()));
+    }
+}

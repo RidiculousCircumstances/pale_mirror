@@ -12,7 +12,7 @@ import java.util.Set;
 public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack item, long revision,
         Map<CanonicalOwnerId, Set<ActorActivityKind>> permittedUses, Map<CanonicalOwnerId, Long> acceptedSequences,
         Optional<ExactEquipmentChange.Reserve> reservation, Optional<ExactEquipmentChange> lastAccepted,
-        Optional<PendingTransfer> transfer, Optional<ExactEquipmentChange.Closed> lastSettled) {
+        Optional<PendingTransfer> transfer, Optional<ExactEquipmentChange.Closed> lastSettled, MeleeEquipmentUse.State meleeUse) {
     public record PendingTransfer(ExactEquipmentChange.Transfer request, Optional<ExactEquipmentChange.Observed> observed) {
         public PendingTransfer {
             Objects.requireNonNull(request); Objects.requireNonNull(observed);
@@ -28,13 +28,15 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack item, l
     }
     public static final int MAX_CONTROLLERS = 8;
     public ExactEquipmentState {
-        Objects.requireNonNull(owner); Objects.requireNonNull(item); Objects.requireNonNull(reservation); Objects.requireNonNull(lastAccepted); Objects.requireNonNull(transfer); Objects.requireNonNull(lastSettled);
+        Objects.requireNonNull(meleeUse); Objects.requireNonNull(owner); Objects.requireNonNull(item); Objects.requireNonNull(reservation); Objects.requireNonNull(lastAccepted); Objects.requireNonNull(transfer); Objects.requireNonNull(lastSettled);
         permittedUses = permittedUses.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
                 Map.Entry::getKey, entry -> Set.copyOf(entry.getValue())));
         acceptedSequences = Map.copyOf(acceptedSequences);
         if (owner.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY || !owner.subject().equals(item.id()) || revision < 0
                 || permittedUses.isEmpty() || permittedUses.size() > MAX_CONTROLLERS || !permittedUses.keySet().equals(acceptedSequences.keySet())
-                || permittedUses.values().stream().anyMatch(Set::isEmpty) || revision == 0 && (reservation.isPresent() || lastAccepted.isPresent() || transfer.isPresent() || lastSettled.isPresent()))
+                || permittedUses.values().stream().anyMatch(Set::isEmpty)
+                || revision == 0 && (reservation.isPresent() || lastAccepted.isPresent() || transfer.isPresent() || lastSettled.isPresent()
+                    || !meleeUse.equals(MeleeEquipmentUse.State.empty())))
             throw new IllegalArgumentException("equipment state lacks its exact item, bounded controllers or initial revision");
         for (var controller : acceptedSequences.entrySet()) {
             if (!controller.getKey().world().equals(owner.world()) || !controller.getKey().subject().equals(item.economicOwnerId())
@@ -63,10 +65,14 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack item, l
                     || sequences.getOrDefault(done.observed().transfer().operation().producer(), -1L) < done.observed().transfer().operation().sequence())
                 throw new IllegalArgumentException("equipment settlement is foreign or from the future");
         });
+        MeleeEquipmentUse.validate(owner, item, revision, reservation, transfer, meleeUse);
         var pending = transfer; var settled = lastSettled;
+        var combatUse = meleeUse;
         lastAccepted.ifPresent(change -> {
             if (!change.target().equals(owner)) throw new IllegalArgumentException("equipment receipt belongs to another owner");
-            if (change instanceof ExactEquipmentChange.Observed observed) {
+            if (change instanceof MeleeEquipmentUse.Prepared || change instanceof MeleeEquipmentUse.Observed || change instanceof MeleeEquipmentUse.Closed) {
+                if (!combatUse.accepted(change)) throw new IllegalArgumentException("equipment receipt lost its exact melee use");
+            } else if (change instanceof ExactEquipmentChange.Observed observed) {
                 if (pending.flatMap(PendingTransfer::observed).filter(observed::equals).isEmpty()) throw new IllegalArgumentException("equipment receipt lost its pending outcome");
             } else if (change instanceof ExactEquipmentChange.Closed closed) {
                 if (!settled.equals(Optional.of(closed))) throw new IllegalArgumentException("equipment receipt lost its exact native closure");
@@ -78,9 +84,11 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack item, l
     public static ExactEquipmentState fresh(CanonicalOwnerId owner, ExactItemStack item,
             Map<CanonicalOwnerId, Set<ActorActivityKind>> permittedUses) {
         var sequences = new java.util.LinkedHashMap<CanonicalOwnerId, Long>(); permittedUses.keySet().forEach(controller -> sequences.put(controller, 0L));
-        return new ExactEquipmentState(owner, item, 0, permittedUses, sequences, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+        return new ExactEquipmentState(owner, item, 0, permittedUses, sequences, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), MeleeEquipmentUse.State.empty());
     }
     public ExactEquipmentState apply(ExactEquipmentChange change) {
+        if (change instanceof MeleeEquipmentUse.Prepared || change instanceof MeleeEquipmentUse.Observed || change instanceof MeleeEquipmentUse.Closed)
+            return MeleeEquipmentUse.apply(this, change);
         if (lastAccepted.equals(Optional.of(change)) || change instanceof ExactEquipmentChange.Reserve reserve && reservation.equals(Optional.of(reserve))
                 || change instanceof ExactEquipmentChange.Closed closed && lastSettled.equals(Optional.of(closed))
                 || change instanceof ExactEquipmentChange.Observed observed && lastSettled.filter(done -> done.observed().equals(observed)).isPresent()) return this;
@@ -99,7 +107,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack item, l
                 throw new IllegalArgumentException("native closure differs from the retained resolved equipment outcome");
             return next(item, acceptedSequences, reservation, change, Optional.empty(), Optional.of(closed));
         }
-        if (transfer.isPresent() || !acceptedSequences.containsKey(change.operation().producer())
+        if (transfer.isPresent() || meleeUse.pending().isPresent() || !acceptedSequences.containsKey(change.operation().producer())
                 || change.operation().sequence() <= acceptedSequences.get(change.operation().producer()))
             throw new IllegalArgumentException("busy, repeated or foreign equipment operation");
         var sequences = new java.util.LinkedHashMap<>(acceptedSequences); sequences.put(change.operation().producer(), change.operation().sequence());
@@ -133,6 +141,6 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack item, l
     private ExactEquipmentState next(ExactItemStack nextItem, Map<CanonicalOwnerId, Long> sequences,
             Optional<ExactEquipmentChange.Reserve> claim, ExactEquipmentChange accepted,
             Optional<PendingTransfer> pending, Optional<ExactEquipmentChange.Closed> settled) {
-        return new ExactEquipmentState(owner, nextItem, Math.incrementExact(revision), permittedUses, sequences, claim, Optional.of(accepted), pending, settled);
+        return new ExactEquipmentState(owner, nextItem, Math.incrementExact(revision), permittedUses, sequences, claim, Optional.of(accepted), pending, settled, meleeUse);
     }
 }

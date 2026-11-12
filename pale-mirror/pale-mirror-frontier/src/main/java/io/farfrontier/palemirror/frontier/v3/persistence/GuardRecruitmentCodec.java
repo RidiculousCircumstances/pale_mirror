@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Closed business events; no callback, ActorRef, route search or duplicate peer state is serialized. */
 public final class GuardRecruitmentCodec {
-    private static final int FORMAT = 3, MAX_BYTES = 64 * 1024 * 1024;
+    private static final int FORMAT = 4, MAX_BYTES = 64 * 1024 * 1024;
     private GuardRecruitmentCodec() { }
     public static byte[] event(GuardRecruitmentEvent event) {
         return write(out -> {
@@ -30,12 +30,25 @@ public final class GuardRecruitmentCodec {
                 out.writeByte(10); out.writeUTF(advanced.duty().value()); retirement(out, advanced.expected()); phase(out, advanced.phase());
             } else if (event instanceof GuardRecruitmentEvent.Retired retired) {
                 out.writeByte(11); out.writeUTF(retired.duty().value()); retirement(out, retired.expected());
+            } else if (event instanceof GuardRecruitmentEvent.NativeObserved observed) {
+                out.writeByte(12); nativeFact(out, observed.observation());
+            } else if (event instanceof GuardRecruitmentEvent.Sighted sighted) {
+                out.writeByte(13); CombatWire.actuation(out, sighted.observer()); CombatWire.target(out, sighted.target());
+                FrontierWorldStateCodec.writePosition(out, sighted.position()); FrontierWorldStateCodec.writePosition(out, sighted.observerPosition()); out.writeLong(sighted.tick());
+            } else if (event instanceof GuardRecruitmentEvent.MissionChanged changed) {
+                out.writeByte(14); CombatWire.id(out, changed.duty()); out.writeLong(changed.expectedRevision()); GuardDutyCodec.mission(out, changed.mission());
+                out.writeBoolean(changed.response().isPresent()); if (changed.response().isPresent()) SecurityStateCodec.response(out, changed.response().orElseThrow()); out.writeLong(changed.tick());
             } else throw new IllegalArgumentException("unsupported guard recruitment event");
         });
     }
     public static GuardRecruitmentEvent event(byte[] bytes) {
         return read(bytes, in -> {
             format(in); int tag = in.readUnsignedByte();
+            if (tag == 12) return new GuardRecruitmentEvent.NativeObserved(nativeFact(in));
+            if (tag == 13) return new GuardRecruitmentEvent.Sighted(CombatWire.actuation(in), CombatWire.target(in),
+                    FrontierWorldStateCodec.readPosition(in), FrontierWorldStateCodec.readPosition(in), in.readLong());
+            if (tag == 14) return new GuardRecruitmentEvent.MissionChanged(CombatWire.id(in), in.readLong(), GuardDutyCodec.mission(in),
+                    in.readBoolean() ? Optional.of(SecurityStateCodec.response(in)) : Optional.empty(), in.readLong());
             if (tag == 1) return new GuardRecruitmentEvent.Opened(offer(in));
             if (tag == 7) return new GuardRecruitmentEvent.EquipmentOpened(in.readLong(), transfer(in));
             if (tag == 8) return new GuardRecruitmentEvent.EquipmentRefused(transfer(in));
@@ -90,6 +103,8 @@ public final class GuardRecruitmentCodec {
             }
             out.writeBoolean(state.lastSettled().isPresent());
             if (state.lastSettled().isPresent()) { offer(out, state.lastSettled().orElseThrow().offer()); out.writeBoolean(state.lastSettled().orElseThrow().appointed()); }
+            SecurityStateCodec.write(out, state.security()); out.writeBoolean(state.lastNative().isPresent());
+            if (state.lastNative().isPresent()) nativeFact(out, state.lastNative().orElseThrow());
         });
     }
     public static GuardRecruitmentState snapshot(byte[] bytes) {
@@ -126,8 +141,21 @@ public final class GuardRecruitmentCodec {
                 pending = Optional.of(new GuardRecruitmentState.Pending(proposal, reservation, acquisition, compensation, phase));
             }
             var settled = in.readBoolean() ? Optional.of(new GuardRecruitmentState.Settled(offer(in), in.readBoolean())) : Optional.<GuardRecruitmentState.Settled>empty();
-            return new GuardRecruitmentState(owner, policy, revision, accepted, operation, appointments, pending, settled);
+            var security = SecurityStateCodec.read(in); var nativeFact = in.readBoolean() ? Optional.of(nativeFact(in)) : Optional.<GuardRecruitmentState.NativeFact>empty();
+            return new GuardRecruitmentState(owner, policy, revision, accepted, operation, appointments, pending, settled, security, nativeFact);
         });
+    }
+    private static void nativeFact(DataOutputStream out, GuardRecruitmentState.NativeFact observation) throws IOException {
+        out.writeUTF(observation.id().value()); out.writeLong(observation.tick()); out.writeUTF(observation.fact().type());
+        var payload = SecurityPayloadCodecs.create().encode(observation.fact()); out.writeInt(payload.length); out.write(payload);
+    }
+    private static GuardRecruitmentState.NativeFact nativeFact(DataInputStream in) throws IOException {
+        var id = new io.farfrontier.palemirror.frontier.v3.api.CommandId(in.readUTF()); long tick = in.readLong(); var type = in.readUTF(); int size = in.readInt();
+        if (size < 0 || size > 65536) throw new IOException("native security fact bound");
+        var payload = in.readNBytes(size); if (payload.length != size) throw new EOFException("truncated native security fact");
+        var event = SecurityPayloadCodecs.create().decode(type, payload);
+        if (!(event instanceof io.farfrontier.palemirror.frontier.v3.model.security.SecurityEvent security)) throw new IOException("foreign native security fact");
+        return new GuardRecruitmentState.NativeFact(id, security, tick);
     }
     private static void attempt(DataOutputStream out, GuardRecruitmentState.EquipmentAttempt attempt) throws IOException {
         out.writeLong(attempt.dutyRevision()); ExactEquipmentCodec.change(out, attempt.request());

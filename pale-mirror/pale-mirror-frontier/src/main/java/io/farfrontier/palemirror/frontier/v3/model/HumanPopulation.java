@@ -129,12 +129,7 @@ public record HumanPopulation(Map<SubjectId, Household> households, Map<SubjectI
                 SubjectId householdId = new SubjectId("household:" + settlement.id().value().substring("settlement:".length()) + "-" + householdOrdinal);
                 households.putIfAbsent(householdId, new Household(householdId, settlement.id()));
                 if (bootstrap.independentlyOwnedResidents().contains(resident.id())) continue;
-                ResidentProfile profile = new ResidentProfile(resident.id(), householdId, settlement.id(), resident.role(),
-                        ResidentNames.create(bootstrap.seed(), resident.id()),
-                        -((long) (18 + (ordinal % 43)) * 24_000L * 360L), skills(resident.role(), ordinal),CombatStyleCatalog.standard().forBirth(bootstrap.seed(),resident.id()),
-            CombatProfileGeneration.create(bootstrap.seed(),resident.id().value().hashCode()));
-                profile = profile.withCharacteristics(ResidentCharacteristics.initial(
-                        bootstrap.ruleset().residentLife(), resident.id()));
+                ResidentProfile profile = initialProfile(bootstrap, resident, ordinal);
                 residents.put(resident.id(), profile);
             }
         }
@@ -151,6 +146,15 @@ public record HumanPopulation(Map<SubjectId, Household> households, Map<SubjectI
                 schedules, Map.of(), Map.of());
     }
 
+    /** Same immutable person declaration for either canonical owner; no legacy population is constructed. */
+    public static ResidentProfile initialProfile(FrontierBootstrap bootstrap, Resident resident, int ordinal) {
+        if (ordinal < 0) throw new IllegalArgumentException("negative resident genesis ordinal");
+        var household = new SubjectId("household:" + resident.settlementId().value().substring("settlement:".length()) + "-" + (ordinal / 4 + 1));
+        return new ResidentProfile(resident.id(), household, resident.settlementId(), resident.role(), ResidentNames.create(bootstrap.seed(), resident.id()),
+                -((long) (18 + (ordinal % 43)) * 24_000L * 360L), skills(resident.role(), ordinal), CombatStyleCatalog.standard().forBirth(bootstrap.seed(), resident.id()),
+                CombatProfileGeneration.create(bootstrap.seed(), resident.id().value().hashCode()))
+                .withCharacteristics(ResidentCharacteristics.initial(bootstrap.ruleset().residentLife(), resident.id()));
+    }
     private static Map<ResidentSkill, Integer> skills(ResidentRole role, int ordinal) {
         java.util.EnumMap<ResidentSkill, Integer> values = new java.util.EnumMap<>(ResidentSkill.class);
         for (ResidentSkill skill : ResidentSkill.values()) values.put(skill, 15 + Math.floorMod(ordinal * 11 + skill.ordinal() * 7, 25));

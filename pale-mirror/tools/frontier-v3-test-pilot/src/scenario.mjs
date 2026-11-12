@@ -646,7 +646,7 @@ function validResolvablePosition(value) {
       || (reference.view === 'forest' && requiredId(reference.id, 'settlement:') && ['firstTree', 'workSource'].includes(reference.field))
       || (reference.view === 'resident_life' && requiredId(reference.id, 'resident:') && ['clinical.bedsidePosition', 'routineGoal', 'routineSeat'].includes(reference.field))
       || (reference.view === 'container' && requiredId(reference.id, 'container:') && reference.field === 'position')
-      || (reference.view === 'actor' && (requiredId(reference.id, 'actor:') || requiredId(reference.id, 'resident:')) && reference.field === 'position')
+      || (reference.view === 'actor' && (requiredId(reference.id, 'actor:') || requiredId(reference.id, 'resident:')) && ['position', 'equipmentInputPosition'].includes(reference.field))
       || (['settlement','settlement_security','settlement_layout'].includes(reference.view) && requiredId(reference.id, 'settlement:')
         && (['farmAnchor', 'routeSurface', 'firstGuardPosition', 'crossbowPosition', 'layout.firstHousingAnchor', 'layout.anchor', 'layout.overviewView'].includes(reference.field)
           || /^layout\.facilities\.(HALL|HOUSING|FARM|WORKSHOP|DEPOT|INFIRMARY|SMELTERY|FORGE|WOODSHOP|KITCHEN|TEXTILE_WORKSHOP)\.(anchor|entrance|secondaryEntrance|exterior|interior|floor|facadeView)$/.test(reference.field)))

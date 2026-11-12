@@ -85,7 +85,8 @@ final class FrontierV3ResidentBodies {
                 + ",\"durabilityUnavailable\":" + body.confirmation.failure().isPresent()
                 + ",\"departurePending\":" + ledger.hasBodyDeparture(actor)
                 + ",\"authorityRecovered\":" + authority.isPresent()
-                + ",\"authorityDead\":" + authority.map(value -> value.state().death().isPresent()).orElse(false) + "}";
+                + ",\"authorityDead\":" + authority.map(value -> value.state().death().isPresent()).orElse(false)
+                + (FrontierV3PersistentHosts.security(level) == null ? "" : FrontierV3PersistentHosts.security(level).actorDiagnostic(level, actor)) + "}";
     }
     String diagnostic(ServerLevel level) {
         long indexed = ordered.stream().filter(body -> level.getEntity(ActorBodyId.entityId(bootstrap.worldId(),
@@ -251,9 +252,15 @@ final class FrontierV3ResidentBodies {
         if (!(retained.consequence() instanceof ActorBodyDied death) || !death.body().equals(new ActorBodyId(state.owner().subject(), epoch)))
             throw new IllegalStateException("foreign retained body fatality");
         if (!FrontierV3OperationConfirmation.submitRecovery(level, body.confirmation, operation.ticket(), death, ready)) return true;
-        // This body currently has no adopted family-owned resources. The native
-        // pre-loot snapshot is retained; no old family reducer may settle it.
-        if (!FrontierV3BodyResourceSnapshot.decode(retained.context()).effects().isEmpty())
+        var resources = FrontierV3BodyResourceSnapshot.decode(retained.context());
+        // A transferred family must settle its own resources before corpse retirement.
+        // Never erase a held item merely because the old family hook has no record of it.
+        if (resources.slots(level).values().stream().anyMatch(stack -> !stack.isEmpty())) {
+            FrontierV3OperationDiagnostics.waiting(level, operation.declaration(),
+                    FrontierV3OperationDiagnostics.Backpressure.OWNER_AFTERMATH, "independent held-resource settlement");
+            return true;
+        }
+        if (!resources.effects().isEmpty())
             throw new IllegalStateException("independent fatality requires its addressed resource owners");
         FrontierV3OperationConfirmation.completeOwner(journal, () -> journal.persist(level), body.confirmation, operation.ticket());
         return true;

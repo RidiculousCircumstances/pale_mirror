@@ -62,11 +62,12 @@ final class FrontierV3PhysicalExecutorRegistry {
     record Diagnostic(String id, Stage stage, List<String> dependencies, List<String> exclusiveWrites, int maxInvocationsPerTick, FrontierV3PhysicalService service) { }
 
     private final List<Definition> ordered;
-    private final List<Definition> responsive, ordinary;
+    private final List<Definition> independent, responsive, ordinary;
     private final List<Diagnostic> diagnostics;
     private final java.util.Map<ServerLevel, FrontierV3PreparationAdmission> preparation = new java.util.WeakHashMap<>();
     private final java.util.Map<ServerLevel, FrontierV3PreparationAdmission.Turn> activePreparation = new java.util.IdentityHashMap<>();
     private static final class Turn {
+        final FrontierV3PhysicalPass independent = new FrontierV3PhysicalPass(System::nanoTime);
         final FrontierV3PhysicalLanes pass = new FrontierV3PhysicalLanes(System::nanoTime);
         FrontierV3PreparationAdmission.Turn preparation;
     }
@@ -82,6 +83,7 @@ final class FrontierV3PhysicalExecutorRegistry {
         for (var definition : ordered) for (var dependency : definition.dependencies())
             if (definition.service() != byId.get(dependency).service())
                 throw new IllegalArgumentException("physical dependency crosses independently serviced lanes: " + definition.id() + " -> " + dependency);
+        independent = ordered.stream().filter(value -> value.service() == FrontierV3PhysicalService.INDEPENDENT).toList();
         responsive = ordered.stream().filter(value -> value.service() == FrontierV3PhysicalService.RESPONSIVE).toList();
         ordinary = ordered.stream().filter(value -> value.service() == FrontierV3PhysicalService.ORDINARY).toList();
         diagnostics = ordered.stream().map(definition -> new Diagnostic(definition.id(), definition.stage(),
@@ -90,6 +92,7 @@ final class FrontierV3PhysicalExecutorRegistry {
     }
 
     void tick(ServerLevel world, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
+        tickIndependent(world, runtime);
         var turn = continuations.computeIfAbsent(runtime, ignored -> new Turn());
         long allowance = (long) (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D);
         if (turn.pass.begin(world.getGameTime())) turn.preparation = preparation.computeIfAbsent(world, ignored -> new FrontierV3PreparationAdmission(
@@ -97,7 +100,14 @@ final class FrontierV3PhysicalExecutorRegistry {
                         .map(Definition::id).toList())).begin(allowance, turn.pass::elapsed);
         run(world, runtime, turn);
     }
+    /** These producers own no legacy canonical facts. An unrelated WAL predecessor cannot gate their physical ports. */
+    void tickIndependent(ServerLevel world, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
+        var turn = continuations.computeIfAbsent(runtime, ignored -> new Turn()); turn.independent.begin(world.getGameTime());
+        turn.independent.run(independent.size(), () -> runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE,
+                index -> invoke(independent.get(index), world, runtime, null));
+    }
     void resume(ServerLevel world, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
+        tickIndependent(world, runtime);
         var turn = continuations.get(runtime);
         if (turn != null && turn.pass.current(world.getGameTime())) run(world, runtime, turn);
     }

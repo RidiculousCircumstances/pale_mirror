@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.internal.frontier.v3.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentChange;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentState;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.MeleeEquipmentUse;
 import io.farfrontier.palemirror.frontier.v3.persistence.ExactEquipmentCodec;
 import java.time.Duration;
 import java.util.Objects;
@@ -33,7 +34,7 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
     public static Behavior<Command> create(UUID incarnation, ExactEquipmentState initial, ExactEquipmentRules rules, ActorRef<Projection> publications) {
         Objects.requireNonNull(incarnation); Objects.requireNonNull(initial); Objects.requireNonNull(rules); Objects.requireNonNull(publications);
         if (initial.revision() != 0 || initial.reservation().isPresent() || initial.lastAccepted().isPresent() || initial.transfer().isPresent() || initial.lastSettled().isPresent()
-                || initial.acceptedSequences().values().stream().anyMatch(sequence -> sequence != 0))
+                || !initial.meleeUse().equals(MeleeEquipmentUse.State.empty()) || initial.acceptedSequences().values().stream().anyMatch(sequence -> sequence != 0))
             throw new IllegalArgumentException("equipment owner requires its exact fresh bootstrap");
         return Behaviors.setup(context -> new PersistentExactEquipment(context, incarnation, initial, rules, publications));
     }
@@ -50,10 +51,12 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
     }
     private Effect<ExactEquipmentChange, ExactEquipmentState> change(ExactEquipmentState state, Change command) {
         var request = command.request();
-        boolean physical = request instanceof ExactEquipmentChange.Observed || request instanceof ExactEquipmentChange.Closed;
-        if (!request.target().equals(state.owner()) || !physical && !state.acceptedSequences().containsKey(request.operation().producer()))
+        boolean physical = request instanceof ExactEquipmentChange.Observed || request instanceof ExactEquipmentChange.Closed
+                || request instanceof MeleeEquipmentUse.Observed || request instanceof MeleeEquipmentUse.Closed;
+        boolean delegated = request instanceof MeleeEquipmentUse.Prepared;
+        if (!request.target().equals(state.owner()) || !physical && !delegated && !state.acceptedSequences().containsKey(request.operation().producer()))
             return Effect().reply(command.replyTo(), new Receipt(Status.REJECTED, state));
-        if (state.lastAccepted().equals(Optional.of(request)) || request instanceof ExactEquipmentChange.Reserve reserve && state.reservation().equals(Optional.of(reserve))
+        if (state.meleeUse().accepted(request) || state.lastAccepted().equals(Optional.of(request)) || request instanceof ExactEquipmentChange.Reserve reserve && state.reservation().equals(Optional.of(reserve))
                 || request instanceof ExactEquipmentChange.Closed closed && state.lastSettled().equals(Optional.of(closed))
                 || request instanceof ExactEquipmentChange.Observed observed && state.lastSettled().filter(done -> done.observed().equals(observed)).isPresent()
                 || request instanceof ExactEquipmentChange.Transfer transfer && state.lastSettled().filter(done -> done.observed().transfer().equals(transfer)).isPresent())

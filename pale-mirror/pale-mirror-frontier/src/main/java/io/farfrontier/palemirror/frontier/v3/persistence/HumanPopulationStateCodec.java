@@ -416,7 +416,7 @@ final class HumanPopulationStateCodec {
         return FrontierWireTags.require(ResidentMigrationBlockReason.class, reason);
     }
 
-    private static void writeProfile(DataOutputStream output, ResidentProfile resident) throws IOException {
+    static void writeProfile(DataOutputStream output, ResidentProfile resident) throws IOException {
         FrontierWorldStateCodec.writeString(output, resident.id().value()); FrontierWorldStateCodec.writeString(output, resident.householdId().value());
         FrontierWorldStateCodec.writeString(output, resident.settlementId().value()); output.writeByte(resident.role().wireTag());
         FrontierWorldStateCodec.writeString(output, resident.name()); output.writeLong(resident.birthTick());
@@ -439,7 +439,7 @@ final class HumanPopulationStateCodec {
         CombatProfileCodec.write(output,resident.combatProfile());
     }
 
-    private static ResidentProfile readProfile(DataInputStream input, boolean hasCapabilityProfile) throws IOException {
+    static ResidentProfile readProfile(DataInputStream input, boolean hasCapabilityProfile) throws IOException {
         SubjectId id = new SubjectId(FrontierWorldStateCodec.readString(input)); SubjectId household = new SubjectId(FrontierWorldStateCodec.readString(input));
         SubjectId settlement = new SubjectId(FrontierWorldStateCodec.readString(input)); int role = input.readUnsignedByte();
         if (role >= ResidentRole.values().length) throw new IllegalArgumentException("unknown resident role");

@@ -20,7 +20,6 @@ final class FrontierV3PhysicalTurn {
         FrontierV3PlayerCustodyRecovery.beginRecovery(runtime);
     }
     static void run(ServerLevel physicalWorld, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
-        FrontierV3NativeBodyResidence.restore(physicalWorld);
         FrontierV3PhysicalExecutors.registry().tick(Objects.requireNonNull(physicalWorld, "physical world"),
                 Objects.requireNonNull(runtime, "runtime"));
         FrontierV3PhysicalStores.advance(physicalWorld);

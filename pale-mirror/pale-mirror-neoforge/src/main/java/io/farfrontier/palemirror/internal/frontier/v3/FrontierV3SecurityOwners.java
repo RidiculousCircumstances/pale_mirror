@@ -1,0 +1,179 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
+import java.util.*;
+import org.apache.pekko.actor.typed.*;
+import org.apache.pekko.actor.typed.javadsl.*;
+
+/** Explicit local security addresses. Publications are read models; persistent children alone mutate their facts. */
+final class FrontierV3SecurityOwners {
+    record Rules(GuardRecruitmentRules recruitment, ExactEquipmentRules equipment, OwnedCombatRules combat) implements AutoCloseable {
+        static Rules create() { return new Rules(new GuardRecruitmentRules(2), new ExactEquipmentRules(2), new OwnedCombatRules(2)); }
+        @Override public void close() { recruitment.close(); equipment.close(); combat.close(); }
+    }
+    sealed interface Command permits Open, Continue, Published, EquipmentPublished, CombatPublished, Stopped { }
+    record Open(ActorRef<Bindings> reply) implements Command { }
+    private record Continue() implements Command { }
+    private record Published(PersistentSettlementSecurity.Projection projection) implements Command { }
+    private record EquipmentPublished(PersistentExactEquipment.Projection projection) implements Command { }
+    private record CombatPublished(PersistentCombat.Projection projection) implements Command { }
+    private record Stopped(CanonicalOwnerId owner) implements Command { }
+    static final class Handle {
+        private final CanonicalOwnerId owner;
+        private final ActorRef<PersistentSettlementSecurity.Command> actor;
+        private volatile PersistentSettlementSecurity.Projection view;
+        private volatile boolean failed;
+        Handle(CanonicalOwnerId owner, ActorRef<PersistentSettlementSecurity.Command> actor) { this.owner = owner; this.actor = actor; }
+        CanonicalOwnerId owner() { return owner; }
+        ActorRef<PersistentSettlementSecurity.Command> actor() { return actor; }
+        Optional<PersistentSettlementSecurity.Projection> view() { return Optional.ofNullable(view); }
+        boolean failed() { return failed; }
+        synchronized void published(PersistentSettlementSecurity.Projection publication) {
+            if (!publication.state().owner().equals(owner) || publication.sequence() != publication.state().revision()) throw new IllegalArgumentException("foreign security publication");
+            if (view != null && publication.sequence() < view.sequence()) return;
+            if (view != null && publication.sequence() == view.sequence() && !publication.equals(view)) {
+                failed = true; throw new IllegalStateException("security publications disagree at the same sequence");
+            }
+            view = publication;
+        }
+    }
+    static final class EquipmentHandle {
+        final ExactEquipmentGenesis seed;
+        final CanonicalOwnerId owner;
+        final ActorRef<PersistentExactEquipment.Command> actor;
+        private volatile PersistentExactEquipment.Projection view;
+        private volatile boolean failed;
+        EquipmentHandle(ExactEquipmentGenesis seed, CanonicalOwnerId owner, ActorRef<PersistentExactEquipment.Command> actor) { this.seed = seed; this.owner = owner; this.actor = actor; }
+        Optional<ExactEquipmentState> state() { return Optional.ofNullable(view).map(PersistentExactEquipment.Projection::state); }
+        boolean failed() { return failed; }
+        synchronized void published(PersistentExactEquipment.Projection next) {
+            if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign equipment publication");
+            if (view != null && next.sequence() < view.sequence()) return;
+            if (view != null && next.sequence() == view.sequence() && !view.equals(next)) { failed = true; throw new IllegalStateException("conflicting equipment publications"); }
+            view = next;
+        }
+    }
+    static final class CombatHandle {
+        final CanonicalOwnerId owner;
+        final ActorRef<PersistentCombat.Command> actor;
+        private volatile PersistentCombat.Projection view;
+        private volatile boolean failed;
+        CombatHandle(CanonicalOwnerId owner, ActorRef<PersistentCombat.Command> actor) { this.owner = owner; this.actor = actor; }
+        Optional<OwnedCombatState> state() { return Optional.ofNullable(view).map(PersistentCombat.Projection::state); }
+        boolean failed() { return failed; }
+        synchronized void published(PersistentCombat.Projection next) {
+            if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign combat publication");
+            if (view != null && next.sequence() < view.sequence()) return;
+            if (view != null && next.sequence() == view.sequence() && !view.equals(next)) { failed = true; throw new IllegalStateException("conflicting combat publications"); }
+            view = next;
+        }
+    }
+    /** One routing writer publishes immutable address maps; native consumers never create an actor. */
+    static final class Bindings {
+        private volatile Map<SubjectId, Handle> homes = Map.of();
+        private volatile Map<SubjectId, EquipmentHandle> equipment = Map.of();
+        private volatile Map<SubjectId, CombatHandle> combat = Map.of();
+        Map<SubjectId, Handle> homes() { return homes; }
+        Map<SubjectId, EquipmentHandle> equipment() { return equipment; }
+        Map<SubjectId, CombatHandle> combat() { return combat; }
+    }
+    static Behavior<Command> create(UUID incarnation, FrontierBootstrap bootstrap,
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment, Rules rules, Runnable ready) {
+        return Behaviors.setup(context -> new Directory(context, incarnation, bootstrap, residents, equipment, rules, ready));
+    }
+    private static final class Directory extends AbstractBehavior<Command> {
+        private final UUID incarnation;
+        private final FrontierBootstrap bootstrap;
+        private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
+        private final List<ExactEquipmentGenesis> equipment;
+        private final Rules rules;
+        private final Runnable ready;
+        private final Map<SubjectId, Handle> homes = new LinkedHashMap<>();
+        private final Map<SubjectId, EquipmentHandle> items = new LinkedHashMap<>();
+        private final Map<SubjectId, CombatHandle> fights = new LinkedHashMap<>();
+        private final Bindings bindings = new Bindings();
+        private final ActorRef<PersistentSettlementSecurity.Projection> publications;
+        private final ActorRef<PersistentExactEquipment.Projection> equipmentPublications;
+        private final ActorRef<PersistentCombat.Projection> combatPublications;
+        private ActorRef<Bindings> reply;
+        private int offset;
+        Directory(ActorContext<Command> context, UUID incarnation, FrontierBootstrap bootstrap,
+                Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment, Rules rules, Runnable ready) {
+            super(context); this.incarnation = incarnation; this.bootstrap = bootstrap; this.residents = Map.copyOf(residents);
+            this.equipment = List.copyOf(equipment); this.rules = rules; this.ready = ready;
+            if (equipment.size() > bootstrap.residentCount() || equipment.stream().map(seed -> seed.item().id()).distinct().count() != equipment.size())
+                throw new IllegalArgumentException("bounded equipment genesis has duplicate items");
+            publications = context.messageAdapter(PersistentSettlementSecurity.Projection.class, Published::new);
+            equipmentPublications = context.messageAdapter(PersistentExactEquipment.Projection.class, EquipmentPublished::new);
+            combatPublications = context.messageAdapter(PersistentCombat.Projection.class, CombatPublished::new);
+        }
+        @Override public Receive<Command> createReceive() {
+            return newReceiveBuilder().onMessage(Open.class, message -> {
+                if (reply != null) throw new IllegalStateException("security directory opened twice");
+                reply = message.reply(); getContext().getSelf().tell(new Continue()); return this;
+            }).onMessage(Continue.class, ignored -> {
+                int end = Math.min(equipment.size() + bootstrap.settlements().size(), offset + 8);
+                while (offset < end) {
+                    if (offset < equipment.size()) spawn(equipment.get(offset)); else spawn(bootstrap.settlements().get(offset - equipment.size())); offset++;
+                }
+                if (offset < equipment.size() + bootstrap.settlements().size()) getContext().getSelf().tell(new Continue());
+                else { bindings.homes = Map.copyOf(homes); bindings.equipment = Map.copyOf(items); reply.tell(bindings); }
+                return this;
+            }).onMessage(Published.class, message -> {
+                var publication = message.projection(); homes.get(publication.state().owner().subject()).published(publication);
+                for (var appointment : publication.state().appointments().values()) {
+                    var duty = appointment.duty();
+                    if (!fights.containsKey(duty.id())) spawnCombat(duty);
+                }
+                ready.run(); return this;
+            }).onMessage(EquipmentPublished.class, message -> {
+                var publication = message.projection(); var item = items.get(publication.state().owner().subject()); item.published(publication);
+                var home = homes.get(publication.state().item().economicOwnerId());
+                if (home != null) home.actor().tell(new PersistentSettlementSecurity.EquipmentChanged(publication));
+                publication.state().meleeUse().lastClosed().ifPresent(closed -> {
+                    var fight = fights.get(closed.observed().request().operation().producer().subject());
+                    if (fight != null) fight.actor.tell(new PersistentCombat.EquipmentChanged(publication, closed.observed().atTick()));
+                });
+                ready.run(); return this;
+            }).onMessage(CombatPublished.class, message -> {
+                fights.get(message.projection().state().owner().subject()).published(message.projection()); ready.run(); return this;
+            }).onMessage(Stopped.class, message -> {
+                var owner = message.owner();
+                if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_SECURITY) homes.get(owner.subject()).failed = true;
+                else if (owner.kind() == CanonicalOwnerId.Kind.EXACT_CUSTODY) items.get(owner.subject()).failed = true;
+                else fights.get(owner.subject()).failed = true;
+                ready.run(); return this;
+            }).build();
+        }
+        private Map<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>> equipmentPeers(SubjectId home) {
+            var result = new LinkedHashMap<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>>();
+            items.values().stream().filter(item -> item.seed.item().economicOwnerId().equals(home)).forEach(item -> result.put(item.owner, item.actor)); return Map.copyOf(result);
+        }
+        private void spawn(ExactEquipmentGenesis seed) {
+            var initial = seed.initial(bootstrap.worldId());
+            var actor = getContext().spawn(PersistentExactEquipment.create(incarnation, initial, rules.equipment(), equipmentPublications), "item-" + key(seed.item().id()));
+            items.put(seed.item().id(), new EquipmentHandle(seed, initial.owner(), actor)); getContext().watchWith(actor, new Stopped(initial.owner()));
+        }
+        private void spawn(Settlement home) {
+            var owner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, home.id());
+            var people = new LinkedHashMap<CanonicalOwnerId, ActorRef<PersistentResidentAuthority.Command>>();
+            for (var person : home.residents()) {
+                var address = residents.get(person.id()); if (address != null) people.put(address.authorityId(), address.authority());
+            }
+            var actor = getContext().spawn(PersistentSettlementSecurity.create(incarnation, GuardRecruitmentState.fresh(owner, bootstrap.ruleset()),
+                    bootstrap.ruleset().tools(), rules.recruitment(), new PersistentSettlementSecurity.Peers(people, equipmentPeers(home.id())),
+                    new PersistentSettlementSecurity.PeerSettings(java.time.Duration.ofSeconds(3), 2, java.time.Duration.ofMillis(50)), publications), "security-" + key(home.id()));
+            homes.put(home.id(), new Handle(owner, actor)); getContext().watchWith(actor, new Stopped(owner));
+        }
+        private void spawnCombat(GuardDuty duty) {
+            if (!items.containsKey(duty.weapon())) throw new IllegalStateException("guard appointment references an unbound resource owner");
+            var owner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.COMBAT, duty.id());
+            var actor = getContext().spawn(PersistentCombat.create(incarnation, owner, bootstrap.ruleset().melee(), rules.combat(), equipmentPeers(duty.home()), combatPublications), "combat-" + key(duty.id()));
+            fights.put(duty.id(), new CombatHandle(owner, actor)); bindings.combat = Map.copyOf(fights); getContext().watchWith(actor, new Stopped(owner));
+        }
+        private static UUID key(SubjectId id) { return UUID.nameUUIDFromBytes(id.value().getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+    }
+}

@@ -1,0 +1,21 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.*;
+
+/** Finite immutable resource input, distinct from a native presence, transfer or equipment acquisition outcome. */
+public record ExactEquipmentGenesis(ExactItemStack item, ContainerRecord container, ContainerSurface surface, PhysicalCustodyLease custody) {
+    public ExactEquipmentGenesis {
+        Objects.requireNonNull(item); Objects.requireNonNull(container); Objects.requireNonNull(surface); Objects.requireNonNull(custody);
+        if (!(item.custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(container.id())
+                || slot.slot() >= container.slotCount() || !surface.containerId().equals(container.id()) || !surface.fixed()
+                || !custody.objectId().equals(container.id()) || custody.status() != PhysicalCustodyLeaseStatus.ACQUIRED
+                || container.storage().isEmpty() || !container.storage().orElseThrow().endpoint().settlementId().equals(item.economicOwnerId()))
+            throw new IllegalArgumentException("equipment genesis lost its exact declared storage input");
+    }
+    public ExactEquipmentState initial(io.farfrontier.palemirror.frontier.v3.api.WorldId world) {
+        var owner = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id());
+        return ExactEquipmentState.fresh(owner, item,
+                Map.of(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, item.economicOwnerId()), Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.GUARD)));
+    }
+}

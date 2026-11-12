@@ -14,7 +14,7 @@ import java.util.Optional;
 
 /** Domain values for Pekko's byte-array event/snapshot adapters. No journal or delivery implementation. */
 public final class ResidentAuthorityCodec {
-    private static final int FORMAT = 3, MAX_BYTES = 32 * 1024;
+    private static final int FORMAT = 4, MAX_BYTES = 32 * 1024;
     private ResidentAuthorityCodec() { }
 
     public static byte[] event(ResidentAuthorityEvent value) {
@@ -70,6 +70,8 @@ public final class ResidentAuthorityCodec {
             }
             out.writeBoolean(state.lastCompleted().isPresent());
             if (state.lastCompleted().isPresent()) change(out, state.lastCompleted().orElseThrow());
+            out.writeBoolean(state.profile().isPresent());
+            if (state.profile().isPresent()) HumanPopulationStateCodec.writeProfile(out, state.profile().orElseThrow());
         });
     }
     public static ResidentAuthorityState snapshot(byte[] bytes) {
@@ -97,7 +99,8 @@ public final class ResidentAuthorityCodec {
             var pending = in.readBoolean() ? Optional.of(new ResidentAuthorityState.Pending(change(in),
                     in.readBoolean(), in.readBoolean(), in.readBoolean())) : Optional.<ResidentAuthorityState.Pending>empty();
             var completed = in.readBoolean() ? Optional.of(change(in)) : Optional.<ResidentAuthorityChange>empty();
-            return new ResidentAuthorityState(owner, death, sequences, permissions, generation, current, chain, pending, completed);
+            var profile = in.readBoolean() ? Optional.of(HumanPopulationStateCodec.readProfile(in, true)) : Optional.<io.farfrontier.palemirror.frontier.v3.model.ResidentProfile>empty();
+            return new ResidentAuthorityState(owner, death, sequences, permissions, generation, current, chain, pending, completed, profile);
         });
     }
     static void change(DataOutputStream out, ResidentAuthorityChange change) throws IOException {

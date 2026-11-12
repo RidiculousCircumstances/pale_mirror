@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 2, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 3, MAX_BYTES = 128 * 1024;
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
         return write(out -> { out.writeByte(FORMAT); change(out, change); });
@@ -18,6 +18,7 @@ public final class ExactEquipmentCodec {
         out.writeByte(switch (change) {
             case ExactEquipmentChange.Reserve ignored -> 1; case ExactEquipmentChange.Release ignored -> 2;
             case ExactEquipmentChange.Transfer ignored -> 3; case ExactEquipmentChange.Observed ignored -> 4; case ExactEquipmentChange.Closed ignored -> 5;
+            case MeleeEquipmentUse.Prepared ignored -> 6; case MeleeEquipmentUse.Observed ignored -> 7; case MeleeEquipmentUse.Closed ignored -> 8;
         });
         ResidentAuthorityCodec.owner(out, change.target()); ResidentAuthorityCodec.operation(out, change.operation());
         switch (change) {
@@ -37,6 +38,18 @@ public final class ExactEquipmentCodec {
                 out.writeLong(observed.nativeTicket().getMostSignificantBits()); out.writeLong(observed.nativeTicket().getLeastSignificantBits()); out.writeUTF(observed.nativeFingerprint());
             }
             case ExactEquipmentChange.Closed closed -> change(out, closed.observed());
+            case MeleeEquipmentUse.Prepared request -> {
+                ResidentAuthorityCodec.operation(out, request.reservation()); out.writeLong(request.expectedRevision());
+                ExactItemStateCodec.write(out, request.expectedItem()); CombatWire.strike(out, request.strike());
+            }
+            case MeleeEquipmentUse.Observed observed -> {
+                change(out, observed.request());
+                out.writeByte(switch (observed.outcome()) { case APPLIED -> 1; case UNUSED -> 2; case AMBIGUOUS -> 3; });
+                out.writeBoolean(observed.impact().isPresent()); if (observed.impact().isPresent()) out.writeByte(observed.impact().orElseThrow().wireTag());
+                out.writeBoolean(observed.condition().isPresent()); if (observed.condition().isPresent()) CombatWire.condition(out, observed.condition().orElseThrow());
+                out.writeLong(observed.atTick()); CombatWire.uuid(out, observed.nativeTicket()); out.writeUTF(observed.nativeFingerprint());
+            }
+            case MeleeEquipmentUse.Closed closed -> change(out, closed.observed());
         }
     }
     static ExactEquipmentChange change(DataInputStream in) throws IOException { return change(in, 0); }
@@ -70,6 +83,23 @@ public final class ExactEquipmentCodec {
                 if (!(receipt instanceof ExactEquipmentChange.Observed observed) || !target.equals(observed.target())) throw new IOException("native equipment closure lacks its exact outcome");
                 yield new ExactEquipmentChange.Closed(observed, operation);
             }
+            case 6 -> new MeleeEquipmentUse.Prepared(target, operation, ResidentAuthorityCodec.operation(in), in.readLong(),
+                    ExactItemStateCodec.read(in), CombatWire.strike(in));
+            case 7 -> {
+                if (!(change(in, depth + 1) instanceof MeleeEquipmentUse.Prepared request) || !target.equals(request.target()))
+                    throw new IOException("melee equipment outcome lacks its exact use");
+                var outcome = switch (in.readUnsignedByte()) { case 1 -> ExactEquipmentChange.Outcome.APPLIED; case 2 -> ExactEquipmentChange.Outcome.UNUSED;
+                    case 3 -> ExactEquipmentChange.Outcome.AMBIGUOUS; default -> throw new IOException("unknown melee equipment outcome"); };
+                var impact = in.readBoolean() ? Optional.of(io.farfrontier.palemirror.frontier.v3.model.combat.MeleeOutcome.require(in.readUnsignedByte()))
+                        : Optional.<io.farfrontier.palemirror.frontier.v3.model.combat.MeleeOutcome>empty();
+                var condition = in.readBoolean() ? Optional.of(CombatWire.condition(in)) : Optional.<io.farfrontier.palemirror.frontier.v3.model.ItemCondition>empty();
+                yield new MeleeEquipmentUse.Observed(request, operation, outcome, impact, condition, in.readLong(), CombatWire.uuid(in), in.readUTF());
+            }
+            case 8 -> {
+                if (!(change(in, depth + 1) instanceof MeleeEquipmentUse.Observed observed) || !target.equals(observed.target()))
+                    throw new IOException("melee equipment closure lacks its exact outcome");
+                yield new MeleeEquipmentUse.Closed(observed, operation);
+            }
             default -> throw new IOException("unknown equipment event");
         };
     }
@@ -93,6 +123,12 @@ public final class ExactEquipmentCodec {
                 if (transfer.observed().isPresent()) change(out, transfer.observed().orElseThrow());
             }
             out.writeBoolean(state.lastSettled().isPresent()); if (state.lastSettled().isPresent()) change(out, state.lastSettled().orElseThrow());
+            out.writeBoolean(state.meleeUse().pending().isPresent());
+            if (state.meleeUse().pending().isPresent()) {
+                var use = state.meleeUse().pending().orElseThrow(); change(out, use.request());
+                out.writeBoolean(use.observed().isPresent()); if (use.observed().isPresent()) change(out, use.observed().orElseThrow());
+            }
+            out.writeBoolean(state.meleeUse().lastClosed().isPresent()); if (state.meleeUse().lastClosed().isPresent()) change(out, state.meleeUse().lastClosed().orElseThrow());
         });
     }
     public static ExactEquipmentState snapshot(byte[] bytes) {
@@ -132,7 +168,22 @@ public final class ExactEquipmentCodec {
                 if (!(change(in) instanceof ExactEquipmentChange.Closed closed)) throw new IOException("equipment settlement is not a native closure");
                 settled = Optional.of(closed);
             }
-            return new ExactEquipmentState(owner, item, revision, permissions, sequences, claim, receipt, pending, settled);
+            Optional<MeleeEquipmentUse.Pending> use = Optional.empty();
+            if (in.readBoolean()) {
+                if (!(change(in) instanceof MeleeEquipmentUse.Prepared request)) throw new IOException("pending melee use lacks its typed intention");
+                Optional<MeleeEquipmentUse.Observed> observed = Optional.empty();
+                if (in.readBoolean()) {
+                    if (!(change(in) instanceof MeleeEquipmentUse.Observed value)) throw new IOException("pending melee outcome is not an observation");
+                    observed = Optional.of(value);
+                }
+                use = Optional.of(new MeleeEquipmentUse.Pending(request, observed));
+            }
+            Optional<MeleeEquipmentUse.Closed> used = Optional.empty();
+            if (in.readBoolean()) {
+                if (!(change(in) instanceof MeleeEquipmentUse.Closed value)) throw new IOException("melee equipment receipt is not a closure");
+                used = Optional.of(value);
+            }
+            return new ExactEquipmentState(owner, item, revision, permissions, sequences, claim, receipt, pending, settled, new MeleeEquipmentUse.State(use, used));
         });
     }
     private static void format(DataInputStream in) throws IOException {

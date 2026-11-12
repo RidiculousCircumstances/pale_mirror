@@ -18,10 +18,15 @@ import org.apache.pekko.pattern.Patterns;
 /** Ordinary-world persistent host lifecycle. Native admission cannot precede the exact PG registration and native routing witness. */
 final class FrontierV3PersistentHost implements AutoCloseable {
     static final String CONFIG_PROPERTY = "pale_mirror.frontier_v3.persistence.config";
-    enum Phase { HASHING_GENESIS, NATIVE_ADDRESS, DATABASE_REGISTRATION, NATIVE_PERMISSIONS, NATIVE_CONFIRMATION, RESIDENT_OWNERS, REGISTERED, FAILED, STOPPED }
-    private sealed interface Command permits Start, OpenResidents { }
+    enum Phase { HASHING_GENESIS, NATIVE_ADDRESS, DATABASE_REGISTRATION, NATIVE_PERMISSIONS, NATIVE_CONFIRMATION, RESIDENT_OWNERS, SECURITY_OWNERS, REGISTERED, FAILED, STOPPED }
+    private sealed interface Command permits Start, OpenResidents, OpenSecurity { }
     private record Start(WorldRegistration declaration, ActorRef<ActorRef<PersistentWorldRegistration.Command>> reply) implements Command { }
     private record OpenResidents(ResidentAuthorityRules rules, ActorRef<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> reply) implements Command { }
+    private record OpenSecurity(FrontierV3SecurityOwners.Rules rules, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents,
+            ActorRef<FrontierV3SecurityOwners.Bindings> reply) implements Command { }
+    private final CompletableFuture<FrontierV3SecurityOwners.Rules> securityRules;
+    private CompletableFuture<FrontierV3SecurityOwners.Bindings> securityBindings;
+    private FrontierV3ResidentSecurity security;
     private final ServerLevel level;
     private final FrontierV3WorldGenesis.Prepared genesis;
     private final ActorSystem<Command> system;
@@ -40,7 +45,9 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private Throwable failure;
     private boolean hostAdmitted;
 
-    FrontierV3PersistentHost(ServerLevel level, FrontierV3WorldGenesis.Prepared genesis) {
+    FrontierV3PersistentHost(ServerLevel level, FrontierV3WorldGenesis.Prepared genesis) { this(level, genesis, List.of()); }
+    FrontierV3PersistentHost(ServerLevel level, FrontierV3WorldGenesis.Prepared genesis, List<ExactEquipmentGenesis> equipment) {
+        var declaredEquipment = List.copyOf(equipment);
         this.level = Objects.requireNonNull(level); this.genesis = Objects.requireNonNull(genesis);
         var path = Path.of(System.getProperty(CONFIG_PROPERTY, "config/pale-mirror-persistence.conf")).toAbsolutePath().normalize();
         try {
@@ -62,21 +69,36 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 if (context.getChild("residents").isPresent()) throw new IllegalStateException("resident owners opened twice");
                 var directory = context.spawn(FrontierV3ResidentOwners.create(command.declaration().incarnation(), genesis.bootstrap(), open.rules(), () -> ready.run()), "residents");
                 context.watch(directory); directory.tell(new FrontierV3ResidentOwners.Open(open.reply())); return Behaviors.same();
+            }).onMessage(OpenSecurity.class, open -> {
+                if (context.getChild("security").isPresent()) throw new IllegalStateException("security owners opened twice");
+                var directory = context.spawn(FrontierV3SecurityOwners.create(command.declaration().incarnation(), genesis.bootstrap(), open.residents(), declaredEquipment, open.rules(), () -> ready.run()), "security");
+                context.watch(directory); directory.tell(new FrontierV3SecurityOwners.Open(open.reply())); return Behaviors.same();
             }).onSignal(Terminated.class, stopped -> {
                 throw new IllegalStateException("persistent world registration or resident routing owner stopped");
             }).build();
         }).build());
         system = ActorSystem.create(root, "PM-WorldHost", setup);
         // Pure immutable hashing stays off the Minecraft thread. It accesses no level or mutable world state.
-        digest = CompletableFuture.supplyAsync(genesis.bootstrap()::canonicalSha256, system.executionContext());
+        digest = CompletableFuture.supplyAsync(() -> {
+            if (declaredEquipment.isEmpty()) return genesis.bootstrap().canonicalSha256();
+            try {
+                var hash = java.security.MessageDigest.getInstance("SHA-256");
+                hash.update(genesis.bootstrap().canonicalSha256().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                hash.update(io.farfrontier.palemirror.frontier.v3.persistence.ExactEquipmentGenesisCodec.encode(declaredEquipment));
+                return HexFormat.of().formatHex(hash.digest());
+            } catch (java.security.NoSuchAlgorithmException missing) { throw new IllegalStateException("SHA-256 unavailable", missing); }
+        }, system.executionContext());
         // Library initialization is not a Minecraft-thread operation or a per-resident rule compilation.
         residentRules = genesis.bootstrap().independentlyOwnedResidents().isEmpty() ? CompletableFuture.completedFuture(null)
                 : CompletableFuture.supplyAsync(() -> new ResidentAuthorityRules(2), system.executionContext());
+        securityRules = CompletableFuture.supplyAsync(FrontierV3SecurityOwners.Rules::create, system.executionContext());
+        system.getWhenTerminated().thenCombine(securityRules, (ignored, rules) -> { rules.close(); return null; });
         system.getWhenTerminated().thenCombine(residentRules, (ignored, rules) -> { if (rules != null) rules.close(); return null; });
     }
     Phase phase() { return phase; }
     Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents() { return residents; }
     FrontierV3ResidentBodies bodies() { return bodies; }
+    FrontierV3ResidentSecurity security() { return security; }
     CompletableFuture<Void> recoveredBodies(Set<SubjectId> actors) {
         return ownerAddresses.thenCompose(addresses -> CompletableFuture.allOf(actors.stream()
                 .map(addresses::get).filter(Objects::nonNull).map(FrontierV3ResidentOwners.ResidentHandle::recovered)
@@ -98,7 +120,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 && person.bodyView().isPresent() && person.authorityView().isPresent()).count();
         long failed = residents.values().stream().filter(FrontierV3ResidentOwners.ResidentHandle::failed).count();
         return "independentResidentOwners=" + residents.size() + " recovered=" + recovered + " failed=" + failed
-                + (bodies == null ? "" : " " + bodies.diagnostic(level));
+                + (bodies == null ? "" : " " + bodies.diagnostic(level)) + (security == null ? "" : " " + security.diagnostic());
     }
     ActorSystem<?> actorSystem() { return system; }
     void onReady(Runnable signal) { ready = Objects.requireNonNull(signal); signal.run(); }
@@ -158,6 +180,18 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                         throw new IllegalStateException("resident owner addresses differ from sealed genesis assignment");
                     bodies = new FrontierV3ResidentBodies(genesis.bootstrap(), residents, system, () -> ready.run());
                     ownerAddresses.complete(residents);
+                    phase = Phase.SECURITY_OWNERS;
+                }
+                case SECURITY_OWNERS -> {
+                    if (!securityRules.isDone()) return false;
+                    if (securityBindings == null) {
+                        securityBindings = AskPattern.<Command, FrontierV3SecurityOwners.Bindings>ask(system,
+                                response -> new OpenSecurity(securityRules.join(), residents, response), Duration.ofSeconds(10), system.scheduler()).toCompletableFuture();
+                        return false;
+                    }
+                    if (!securityBindings.isDone()) return false;
+                    security = new FrontierV3ResidentSecurity(genesis.bootstrap(), residents, securityBindings.join(), system,
+                            level::getGameTime, () -> ready.run());
                     phase = Phase.REGISTERED; return true;
                 }
                 case REGISTERED -> { return true; }

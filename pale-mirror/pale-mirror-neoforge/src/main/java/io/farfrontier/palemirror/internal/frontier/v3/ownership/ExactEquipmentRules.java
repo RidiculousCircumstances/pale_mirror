@@ -30,6 +30,11 @@ public final class ExactEquipmentRules implements AutoCloseable {
         var transfer = DSL.declarationOf(ExactEquipmentChange.Transfer.class, "transfer");
         var observed = DSL.declarationOf(ExactEquipmentChange.Observed.class, "observed");
         var closed = DSL.declarationOf(ExactEquipmentChange.Closed.class, "closed");
+        var useState = DSL.declarationOf(MeleeEquipmentUse.State.class, "melee-use-state");
+        var usePending = DSL.declarationOf(MeleeEquipmentUse.Pending.class, "melee-use-pending");
+        var use = DSL.declarationOf(MeleeEquipmentUse.Prepared.class, "melee-use");
+        var useObserved = DSL.declarationOf(MeleeEquipmentUse.Observed.class, "melee-use-observed");
+        var useClosed = DSL.declarationOf(MeleeEquipmentUse.Closed.class, "melee-use-closed");
         var model = new ModelImpl()
                 .addRule(PatternDSL.rule("declared local equipment operation").build(
                         PatternDSL.pattern(equipment).expr("revision capacity", item -> item.revision() < Long.MAX_VALUE),
@@ -39,7 +44,7 @@ public final class ExactEquipmentRules implements AutoCloseable {
                                         && request.operation().sequence() > sender.lastAccepted()),
                         DSL.on(change).execute((drools, request) -> drools.logicalInsert(new Basis(request)))))
                 .addRule(PatternDSL.rule("reserve vacant exact source for a declared activity use").build(
-                        PatternDSL.pattern(basis), PatternDSL.pattern(equipment), PatternDSL.pattern(producer), DSL.not(PatternDSL.pattern(claim)), DSL.not(PatternDSL.pattern(pending)),
+                        PatternDSL.pattern(basis), PatternDSL.pattern(equipment), PatternDSL.pattern(producer), DSL.not(PatternDSL.pattern(claim)), DSL.not(PatternDSL.pattern(pending)), DSL.not(PatternDSL.pattern(usePending)),
                         PatternDSL.pattern(reserve).expr("same request", basis, (request, admitted) -> request.equals(admitted.change()))
                                 .expr("exact revision and preimage", equipment, (request, item) -> request.expectedRevision() == item.revision()
                                         && request.expectedItem().equals(item.item()) && item.item().custody() instanceof InventoryCustody.ContainerSlot slot
@@ -48,13 +53,13 @@ public final class ExactEquipmentRules implements AutoCloseable {
                                         && sender.uses().contains(request.activity().activity().kind())),
                         DSL.on(reserve).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
                 .addRule(PatternDSL.rule("release only the current exact claim").build(
-                        PatternDSL.pattern(basis), PatternDSL.pattern(claim), DSL.not(PatternDSL.pattern(pending)),
+                        PatternDSL.pattern(basis), PatternDSL.pattern(claim), DSL.not(PatternDSL.pattern(pending)), DSL.not(PatternDSL.pattern(usePending)),
                         PatternDSL.pattern(equipment).expr("equipment returned to storage", item -> item.item().custody() instanceof InventoryCustody.ContainerSlot),
                         PatternDSL.pattern(release).expr("same request", basis, (request, admitted) -> request.equals(admitted.change()))
                                 .expr("exact retained reservation", claim, (request, retained) -> request.reservation().equals(retained.reservation().operation())),
                         DSL.on(release).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
                 .addRule(PatternDSL.rule("retain one exact equipment handoff intention").build(
-                        PatternDSL.pattern(basis), PatternDSL.pattern(claim), PatternDSL.pattern(equipment), PatternDSL.pattern(producer), DSL.not(PatternDSL.pattern(pending)),
+                        PatternDSL.pattern(basis), PatternDSL.pattern(claim), PatternDSL.pattern(equipment), PatternDSL.pattern(producer), DSL.not(PatternDSL.pattern(pending)), DSL.not(PatternDSL.pattern(usePending)),
                         PatternDSL.pattern(transfer).expr("same transfer request", basis, (request, admitted) -> request.equals(admitted.change()))
                                 .expr("same unmodified item and revision", equipment, (request, item) -> request.expectedRevision() == item.revision() && request.expectedItem().equals(item.item()))
                                 .expr("same reserved borrower", claim, (request, retained) -> ExactEquipmentState.borrowerMatches(retained.reservation(), request))
@@ -66,6 +71,28 @@ public final class ExactEquipmentRules implements AutoCloseable {
                         PatternDSL.pattern(observed).expr("same native request", pending, (request, retained) -> retained.accepts(request))
                                 .expr("same resource owner", equipment, (request, item) -> request.target().equals(item.owner())),
                         DSL.on(observed).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
+                .addRule(PatternDSL.rule("retain one use of the exact borrowed melee weapon").build(
+                        PatternDSL.pattern(equipment).expr("revision capacity", item -> item.revision() < Long.MAX_VALUE),
+                        PatternDSL.pattern(claim), PatternDSL.pattern(useState),
+                        DSL.not(PatternDSL.pattern(pending)), DSL.not(PatternDSL.pattern(usePending)),
+                        PatternDSL.pattern(use).expr("same resource preimage", equipment, (request, item) -> request.target().equals(item.owner())
+                                && request.expectedRevision() == item.revision() && request.expectedItem().equals(item.item()))
+                                .expr("declared loan borrower", claim, (request, retained) -> MeleeEquipmentUse.borrowerMatches(retained.reservation(), request))
+                                .expr("fresh loan use", useState, (request, retained) -> retained.fresh(request)),
+                        DSL.on(use).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
+                .addRule(PatternDSL.rule("observe only the retained melee weapon effect").build(
+                        PatternDSL.pattern(equipment).expr("revision capacity", item -> item.revision() < Long.MAX_VALUE),
+                        PatternDSL.pattern(usePending), PatternDSL.pattern(useObserved)
+                                .expr("same pending native use", usePending, (request, retained) -> retained.accepts(request))
+                                .expr("same resource owner", equipment, (request, item) -> request.target().equals(item.owner())),
+                        DSL.on(useObserved).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
+                .addRule(PatternDSL.rule("close only the resolved melee weapon effect").build(
+                        PatternDSL.pattern(equipment).expr("revision capacity", item -> item.revision() < Long.MAX_VALUE),
+                        PatternDSL.pattern(usePending), PatternDSL.pattern(useClosed)
+                                .expr("same resolved native use", usePending, (request, retained) -> retained.resolved()
+                                        && retained.observed().equals(java.util.Optional.of(request.observed())))
+                                .expr("same resource owner", equipment, (request, item) -> request.target().equals(item.owner())),
+                        DSL.on(useClosed).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
                 .addRule(PatternDSL.rule("close only the durably resolved native transfer").build(
                         PatternDSL.pattern(equipment).expr("revision capacity", item -> item.revision() < Long.MAX_VALUE), PatternDSL.pattern(pending),
                         PatternDSL.pattern(closed).expr("same resolved native result", pending, (request, retained) -> retained.resolved()
@@ -80,7 +107,8 @@ public final class ExactEquipmentRules implements AutoCloseable {
         try {
             session.insert(new Equipment(state.owner(), state.item(), state.revision()));
             state.acceptedSequences().forEach((owner, sequence) -> session.insert(new Producer(owner, sequence, state.permittedUses().get(owner))));
-            state.reservation().ifPresent(reserve -> session.insert(new Claim(reserve))); state.transfer().ifPresent(session::insert); session.insert(request);
+            state.reservation().ifPresent(reserve -> session.insert(new Claim(reserve))); state.transfer().ifPresent(session::insert);
+            session.insert(state.meleeUse()); state.meleeUse().pending().ifPresent(session::insert); session.insert(request);
             if (session.fireAllRules(8) == 8) throw new IllegalStateException("equipment rule activation bound exceeded");
             return session.getObjects(Admitted.class::isInstance).stream().map(Admitted.class::cast).anyMatch(result -> result.change().equals(request));
         } finally { session.dispose(); }

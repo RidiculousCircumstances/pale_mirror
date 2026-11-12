@@ -7,7 +7,8 @@ public record OwnerOperationId(CanonicalOwnerId producer, Kind kind, long sequen
     public enum Kind {
         ACTIVITY_ACQUIRE(1), ACTIVITY_RELEASE(2), ACTIVITY_RESUME(3), ACTIVITY_RETIRE(4),
         EQUIPMENT_RESERVE(5), EQUIPMENT_RELEASE(6), GUARD_RECRUITMENT_OFFER(7),
-        EQUIPMENT_TRANSFER(8), EQUIPMENT_NATIVE_OUTCOME(9), EQUIPMENT_NATIVE_CLOSED(10);
+        EQUIPMENT_TRANSFER(8), EQUIPMENT_NATIVE_OUTCOME(9), EQUIPMENT_NATIVE_CLOSED(10),
+        MELEE_EQUIPMENT_USE(11), MELEE_EQUIPMENT_OUTCOME(12), MELEE_EQUIPMENT_CLOSED(13);
         private final int wireTag;
         Kind(int wireTag) { this.wireTag = wireTag; }
         public int wireTag() { return wireTag; }

@@ -24,7 +24,16 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** Security's durable recruitment chain; item and resident owners advance independently of an economic round. */
 public final class PersistentSettlementSecurity extends EventSourcedBehavior<PersistentSettlementSecurity.Command, GuardRecruitmentEvent, GuardRecruitmentState> {
     public sealed interface Command permits Consider, Read, EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
-            TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable { }
+            TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sighting, SelectMission { }
+    public record ObserveNative(GuardRecruitmentState.NativeFact fact, ActorRef<Receipt> replyTo) implements Command {
+        public ObserveNative { Objects.requireNonNull(fact); Objects.requireNonNull(replyTo); }
+    }
+    public record Sighting(GuardRecruitmentEvent.Sighted fact, ActorRef<Receipt> replyTo) implements Command {
+        public Sighting { Objects.requireNonNull(fact); Objects.requireNonNull(replyTo); }
+    }
+    public record SelectMission(GuardRecruitmentEvent.MissionChanged selected, ActorRef<Receipt> replyTo) implements Command {
+        public SelectMission { Objects.requireNonNull(selected); Objects.requireNonNull(replyTo); }
+    }
     public record Consider(GuardRecruitmentOffer offer, ActorRef<Receipt> replyTo) implements Command {
         public Consider { Objects.requireNonNull(offer); Objects.requireNonNull(replyTo); }
     }
@@ -101,6 +110,16 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     @Override public CommandHandler<Command, GuardRecruitmentEvent, GuardRecruitmentState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState().onCommand(Consider.class, this::consider)
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state)))
+                .onCommand(ObserveNative.class, (state, command) -> {
+                    var observation = command.fact();
+                    if (state.lastNative().filter(value -> value.id().equals(observation.id())).isPresent())
+                        return Effect().reply(command.replyTo(), new Receipt(state.lastNative().equals(Optional.of(observation)) ? Status.CURRENT : Status.REFUSED, state));
+                    if (observation.fact() instanceof io.farfrontier.palemirror.frontier.v3.model.security.SecurityEvent.Incident incident
+                            && !peers.residents().containsKey(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, incident.victim().actorId())))
+                        return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
+                    return observe(state, new GuardRecruitmentEvent.NativeObserved(observation), command.replyTo());
+                }).onCommand(Sighting.class, (state, command) -> observe(state, command.fact(), command.replyTo()))
+                .onCommand(SelectMission.class, (state, command) -> observe(state, command.selected(), command.replyTo()))
                 .onCommand(PrepareEquipment.class, this::prepareEquipment)
                 .onCommand(EquipmentChanged.class, (state, command) -> equipmentChanged(state, command.projection()))
                 .onCommand(ResidentChanged.class, this::residentChanged)
@@ -139,6 +158,11 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     // recovery/backoff and retries the same operation, not a new offer.
                     throw new IllegalStateException("guard peer unavailable; retained intent will resume", failure.cause());
                 }).build();
+    }
+    private Effect<GuardRecruitmentEvent, GuardRecruitmentState> observe(GuardRecruitmentState state, GuardRecruitmentEvent event, ActorRef<Receipt> reply) {
+        try { event.apply(state); }
+        catch (IllegalArgumentException refused) { return Effect().reply(reply, new Receipt(Status.REFUSED, state)); }
+        return Effect().persist(event).thenRun(this::publish).thenReply(reply, next -> new Receipt(Status.CURRENT, next));
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> consider(GuardRecruitmentState state, Consider command) {
         var offer = command.offer();

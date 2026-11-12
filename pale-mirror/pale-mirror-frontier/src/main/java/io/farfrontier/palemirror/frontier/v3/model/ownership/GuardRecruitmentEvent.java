@@ -6,6 +6,24 @@ import java.util.Objects;
 /** Addressed peer outcomes advance the retained business operation, not an incidental callback generation. */
 public sealed interface GuardRecruitmentEvent {
     GuardRecruitmentState apply(GuardRecruitmentState state);
+    record NativeObserved(GuardRecruitmentState.NativeFact observation) implements GuardRecruitmentEvent {
+        public NativeObserved { Objects.requireNonNull(observation); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.nativeObserved(observation); }
+    }
+    record Sighted(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId observer,
+            io.farfrontier.palemirror.frontier.v3.model.combat.CombatTarget target,
+            io.farfrontier.palemirror.frontier.v3.model.BlockPosition position, io.farfrontier.palemirror.frontier.v3.model.BlockPosition observerPosition, long tick)
+            implements GuardRecruitmentEvent {
+        public Sighted { Objects.requireNonNull(observer); Objects.requireNonNull(target); Objects.requireNonNull(position); Objects.requireNonNull(observerPosition); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.sighted(observer, target, position, observerPosition, tick); }
+    }
+
+    record MissionChanged(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, long expectedRevision,
+            io.farfrontier.palemirror.frontier.v3.model.security.GuardMission mission,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Response> response, long tick) implements GuardRecruitmentEvent {
+        public MissionChanged { Objects.requireNonNull(duty); Objects.requireNonNull(mission); Objects.requireNonNull(response); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.mission(duty, expectedRevision, mission, response, tick); }
+    }
     record Opened(GuardRecruitmentOffer offer) implements GuardRecruitmentEvent {
         public Opened { Objects.requireNonNull(offer); }
         public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.opened(offer); }

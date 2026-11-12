@@ -14,7 +14,17 @@ import java.util.Set;
 public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDeathNotice> death,
         Map<CanonicalOwnerId, Long> acceptedSequences, Map<CanonicalOwnerId, Set<ActorActivityKind>> permittedActivities,
         long generation, Optional<Grant> current, List<Grant> continuations, Optional<Pending> pending,
-        Optional<ResidentAuthorityChange> lastCompleted) {
+        Optional<ResidentAuthorityChange> lastCompleted, Optional<io.farfrontier.palemirror.frontier.v3.model.ResidentProfile> profile) {
+    public ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDeathNotice> death,
+            Map<CanonicalOwnerId, Long> acceptedSequences, Map<CanonicalOwnerId, Set<ActorActivityKind>> permittedActivities,
+            long generation, Optional<Grant> current, List<Grant> continuations, Optional<Pending> pending, Optional<ResidentAuthorityChange> lastCompleted) {
+        this(owner, death, acceptedSequences, permittedActivities, generation, current, continuations, pending, lastCompleted, Optional.empty());
+    }
+    public ResidentAuthorityState withInitialProfile(io.farfrontier.palemirror.frontier.v3.model.ResidentProfile initial) {
+        if (generation != 0 || current.isPresent() || pending.isPresent() || lastCompleted.isPresent() || death.isPresent() || profile.isPresent())
+            throw new IllegalArgumentException("person declaration can be supplied only to its unused genesis authority");
+        return new ResidentAuthorityState(owner, death, acceptedSequences, permittedActivities, generation, current, continuations, pending, lastCompleted, Optional.of(initial));
+    }
     public static final int MAX_CONTROLLERS = 8;
     public record Grant(ResidentAuthorityChange.Acquire request, ActorExecutionId execution) {
         public Grant {
@@ -46,6 +56,8 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
     }
 
     public ResidentAuthorityState {
+        Objects.requireNonNull(profile);
+        if (profile.filter(value -> !value.id().equals(owner.subject())).isPresent()) throw new IllegalArgumentException("foreign resident profile");
         Objects.requireNonNull(owner); Objects.requireNonNull(death);
         acceptedSequences = Map.copyOf(acceptedSequences);
         permittedActivities = permittedActivities.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
@@ -105,7 +117,7 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
     public ResidentAuthorityState opened(ResidentAuthorityChange change) {
         var sequences = accept(change);
         return new ResidentAuthorityState(owner, death, sequences, permittedActivities, generation, current,
-                continuations, Optional.of(Pending.opened(change)), lastCompleted);
+                continuations, Optional.of(Pending.opened(change)), lastCompleted, profile);
     }
     private Map<CanonicalOwnerId, Long> accept(ResidentAuthorityChange change) {
         if (pending.isPresent() || !change.target().equals(owner) || change.expectedGeneration() != generation
@@ -129,7 +141,7 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
             throw new IllegalArgumentException("continuation retired by a foreign controller");
         var chain = new ArrayList<>(continuations); chain.remove(retained);
         return new ResidentAuthorityState(owner, death, sequences, permittedActivities, generation, current,
-                chain, Optional.empty(), Optional.of(change));
+                chain, Optional.empty(), Optional.of(change), profile);
     }
     public ResidentAuthorityState checkpointed(ResidentAuthorityChange.Checkpoint acknowledgement) {
         var retained = pending.orElseThrow(() -> new IllegalArgumentException("checkpoint without retained handoff"));
@@ -159,10 +171,10 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
         if (!notice.target().equals(owner)) throw new IllegalArgumentException("death notice belongs to another resident authority");
         if (death.isPresent() && !death.equals(Optional.of(notice))) throw new IllegalArgumentException("resident already retains another terminal notice");
         return new ResidentAuthorityState(owner, Optional.of(notice), acceptedSequences, permittedActivities, generation,
-                Optional.empty(), List.of(), Optional.empty(), lastCompleted);
+                Optional.empty(), List.of(), Optional.empty(), lastCompleted, profile);
     }
     private ResidentAuthorityState copy(long nextGeneration, Optional<Grant> next, List<Grant> chain,
             Optional<Pending> waiting, Optional<ResidentAuthorityChange> completed) {
-        return new ResidentAuthorityState(owner, death, acceptedSequences, permittedActivities, nextGeneration, next, chain, waiting, completed);
+        return new ResidentAuthorityState(owner, death, acceptedSequences, permittedActivities, nextGeneration, next, chain, waiting, completed, profile);
     }
 }
