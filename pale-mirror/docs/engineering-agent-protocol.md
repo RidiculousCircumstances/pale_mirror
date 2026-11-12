@@ -193,6 +193,52 @@ ceremony. Apply them while choosing and implementing work:
    to the claim. This is a finite acceptance decision, not an indefinite proof
    campaign.
 
+## Test strategy and maintenance
+
+Standing user decision (2026-11-12): integration-first gameplay verification,
+risk-based selection, targeted stateful/property checks for ownership and
+recovery, and cheap focused checks where they are sufficient. These complement
+one another; no fixed pyramid ratios, coverage quotas or test-count targets.
+
+- Prioritize a complete ordinary chain through the changed production entry
+  point and its real collaborators. Check its terminal/successor behaviour early;
+  do not postpone integration until every helper has its own test. Use a real
+  Minecraft server, database or process restart when that boundary is the risk;
+  a pure calculation does not require the whole server.
+- Add a permanent test for a concrete reachable failure or required invariant,
+  with an observable expected result and distinct value beyond existing checks.
+  Choose the cheapest environment that can detect it. For a bug fix, establish
+  that the regression check detects the original defect before the correction
+  (or on the same bounded check with the correction removed). Do not add tests
+  for trivial delegation or unchanged behaviour merely because a file changed.
+  A concise test name/comment or ordinary change explanation suffices; no new
+  form, registry or approval step is required.
+- Assert the contract, not internal call order, private structure or incidental
+  iteration counts. Expected results/properties must not simply be calculated
+  by repeating the production algorithm under test. Static architecture checks
+  should inspect actual dependencies where possible; source-text presence is
+  not evidence that the named behaviour executes.
+- Arrange prerequisites explicitly, then let production own scheduling, wake
+  delivery, admission and execution. A test that manually supplies a wake or
+  skips ScheduleEffect checks only that local boundary, not automatic progress.
+  Manual aiStep loops likewise do not establish ordinary tick timing or shared
+  traffic behaviour. Keep component evidence labelled at its actual scope.
+- Cover safety and progress: reject foreign/stale/duplicate effects, and verify
+  that an eligible operation advances when its required dependencies succeed.
+  Use the process's semantic progress/deadline contract and finite hang bounds;
+  eventual completion after an arbitrary huge loop is not latency evidence.
+  Performance claims require measured relevant cost/delay under contention.
+- Use generated action sequences/properties when event ordering creates the
+  risk (retry, cancellation, handoff, duplicate acknowledgement, interruption,
+  restart). Prefer maintained tooling, retain reproducible failures and shrink
+  them when supported. A reference model must be independent of the algorithm
+  being checked; simulated behaviour does not prove native I/O or physics.
+- Maintain tests as code: merge overlapping cases with no distinct diagnostic
+  value, share stable setup where that improves clarity, and remove checks of
+  retired mechanics. A weak test protecting a live unique risk needs repair or
+  replacement, not blind deletion. Retain relevant negative/recovery coverage;
+  neither a red test nor an assumed deletion percentage proves redundancy.
+
 ## Diagnosis and verification economy
 
 Start from the strongest observed contradiction and trace the relevant owner,

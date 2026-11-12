@@ -199,6 +199,16 @@ semantic change, not the file's classification alone. Reuse applicable existing
 coverage; a comment, formatting or behavior-preserving edit does not by itself
 require a new negative test or another runtime campaign.
 
+## Test selection and maintenance
+
+Use the [test strategy](docs/engineering-agent-protocol.md#test-strategy-and-maintenance):
+prioritize complete ordinary gameplay chains, select checks by concrete product
+risk, and use stateful property tests for ownership/recovery sequences where
+they add value. Keep cheap focused checks for calculations and boundaries.
+Every permanent test needs a distinct failure it can detect and an observable
+expected result; test counts and coverage targets do not justify more tests.
+Preserve useful coverage while merging duplicates or retiring obsolete checks.
+
 ## Frontier v3 causal-test workflow
 
 For iterative diagnosis and repair, choose direct code analysis, focused tests,
