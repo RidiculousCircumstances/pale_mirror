@@ -163,9 +163,12 @@ public final class PersistentResidentAuthority extends EventSourcedBehavior<Pers
                 throw new IllegalArgumentException("misdelivered or conflicting terminal notice");
         } catch (IllegalArgumentException | java.io.UncheckedIOException invalid) {
             context.getLog().error("Rejected body-owner delivery for {}: {}", state.owner(), invalid.toString());
-            // Do not acknowledge a foreign/invalid fact. Its sender must be repaired;
-            // treating this as success would discard the only durable obligation.
-            return Effect().none();
+            // Do not acknowledge a foreign/invalid fact. Recreate the consumer
+            // through supervision so this unconfirmed foreign delivery cannot
+            // occupy its only slot forever and block the legitimate body owner.
+            // Canonical activity survives recovery; the bad sender retains its
+            // unconfirmed obligation instead of receiving a false success.
+            throw new IllegalStateException("invalid durable body delivery", invalid);
         }
         if (!state.alive()) return Effect().none().thenRun(ignored -> command.delivery().confirmTo().tell(ConsumerController.confirmed()));
         return Effect().persist(new ResidentAuthorityEvent.Died(notice)).thenRun(this::publish)
