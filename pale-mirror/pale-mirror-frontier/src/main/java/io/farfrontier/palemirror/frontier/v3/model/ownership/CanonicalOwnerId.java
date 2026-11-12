@@ -1,0 +1,26 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.api.WorldId;
+import java.util.Objects;
+
+/** Producer-declared durable authority, distinct from a volatile worker address. */
+public record CanonicalOwnerId(WorldId world, Kind kind, SubjectId subject) {
+    public enum Kind {
+        ACTOR_EXECUTION(1), SETTLEMENT_SECURITY(2), EXACT_CUSTODY(3), COMBAT(4),
+        SETTLEMENT_ACTIVITY(5), PHYSICAL_EXECUTION(6);
+        private final int wireTag;
+        Kind(int wireTag) { this.wireTag = wireTag; }
+        public int wireTag() { return wireTag; }
+        public static Kind require(int tag) {
+            for (var kind : values()) if (kind.wireTag == tag) return kind;
+            throw new IllegalArgumentException("unknown canonical owner kind");
+        }
+    }
+
+    public CanonicalOwnerId {
+        Objects.requireNonNull(world, "owner world");
+        Objects.requireNonNull(kind, "owner kind");
+        Objects.requireNonNull(subject, "owner subject");
+    }
+}

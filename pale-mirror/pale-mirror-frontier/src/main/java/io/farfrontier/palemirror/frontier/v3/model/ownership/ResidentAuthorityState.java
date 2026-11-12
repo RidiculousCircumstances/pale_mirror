@@ -1,0 +1,155 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecution;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/** One resident's activity authority. Pending handoff fences actuation; it grants no successor permission. */
+public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDeathNotice> death,
+        Map<CanonicalOwnerId, Long> acceptedSequences, long generation, Optional<Grant> current, List<Grant> continuations, Optional<Pending> pending,
+        Optional<ResidentAuthorityChange> lastCompleted) {
+    public static final int MAX_CONTROLLERS = 8;
+    public record Grant(ResidentAuthorityChange.Acquire request, ActorExecutionId execution) {
+        public Grant {
+            Objects.requireNonNull(request); Objects.requireNonNull(execution);
+            if (!request.successor().equals(execution))
+                throw new IllegalArgumentException("grant differs from its admitted request");
+        }
+        public CanonicalOwnerId controller() { return request.operation().producer(); }
+    }
+    public record Pending(ResidentAuthorityChange change, boolean activityReady, boolean physicalReady, boolean resumeReady) {
+        public Pending {
+            Objects.requireNonNull(change);
+            if (change instanceof ResidentAuthorityChange.Retire) throw new IllegalArgumentException("paused retirement does not hand off current actuation");
+        }
+        public static Pending opened(ResidentAuthorityChange change) {
+            boolean vacant = change.predecessor().isEmpty();
+            boolean resuming = change instanceof ResidentAuthorityChange.Acquire acquire
+                    && acquire.admission() == ResidentAuthorityChange.Admission.RESUME;
+            return new Pending(change, vacant, vacant, !resuming);
+        }
+        public Pending acknowledged(ResidentAuthorityChange.Party party) {
+            return switch (party) {
+                case ACTIVITY -> new Pending(change, true, physicalReady, resumeReady);
+                case PHYSICAL -> new Pending(change, activityReady, true, resumeReady);
+                case RESUMING_ACTIVITY -> new Pending(change, activityReady, physicalReady, true);
+            };
+        }
+        public boolean ready() { return activityReady && physicalReady && resumeReady; }
+    }
+
+    public ResidentAuthorityState {
+        Objects.requireNonNull(owner); Objects.requireNonNull(death);
+        acceptedSequences = Map.copyOf(acceptedSequences);
+        Objects.requireNonNull(current); continuations = List.copyOf(continuations);
+        Objects.requireNonNull(pending); Objects.requireNonNull(lastCompleted);
+        if (owner.kind() != CanonicalOwnerId.Kind.ACTOR_EXECUTION || generation < 0)
+            throw new IllegalArgumentException("resident authority requires its declared owner and generation");
+        if (acceptedSequences.isEmpty() || acceptedSequences.size() > MAX_CONTROLLERS)
+            throw new IllegalArgumentException("resident activity controllers must be declared and bounded");
+        for (var entry : acceptedSequences.entrySet()) {
+            if (!entry.getKey().world().equals(owner.world()) || entry.getValue() < 0
+                    || entry.getKey().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY
+                        && entry.getKey().kind() != CanonicalOwnerId.Kind.SETTLEMENT_SECURITY
+                        && entry.getKey().kind() != CanonicalOwnerId.Kind.COMBAT)
+                throw new IllegalArgumentException("foreign or non-activity controller");
+        }
+        if (generation == 0 && (current.isPresent() || !continuations.isEmpty() || lastCompleted.isPresent()))
+            throw new IllegalArgumentException("unused resident authority cannot retain completed authority");
+        if (death.isPresent() && (current.isPresent() || !continuations.isEmpty() || pending.isPresent()))
+            throw new IllegalArgumentException("dead resident cannot retain execution authority");
+        if (generation > 0) new ActorExecution(owner.subject(), generation, current.map(Grant::execution),
+                continuations.stream().map(Grant::execution).toList());
+        death.ifPresent(notice -> {
+            if (!notice.target().equals(owner)) throw new IllegalArgumentException("foreign terminal activity revocation");
+        });
+        var grants = new ArrayList<>(continuations); current.ifPresent(grants::add);
+        for (var grant : grants) if (!grant.controller().world().equals(owner.world()) || !grant.request().target().equals(owner)
+                || acceptedSequences.getOrDefault(grant.controller(), -1L) < grant.request().operation().sequence())
+            throw new IllegalArgumentException("execution grant lacks its declared owner or accepted operation");
+        pending.ifPresent(value -> {
+            if (!value.change().target().equals(owner) || value.change().expectedGeneration() != generation
+                    || !value.change().predecessor().equals(current.map(Grant::execution))
+                    || !value.change().operation().producer().world().equals(owner.world()))
+                throw new IllegalArgumentException("handoff lost its exact local predecessor");
+        });
+    }
+
+    public static ResidentAuthorityState vacant(CanonicalOwnerId owner,
+            Set<CanonicalOwnerId> controllers) {
+        var sequences = new java.util.LinkedHashMap<CanonicalOwnerId, Long>();
+        controllers.forEach(controller -> sequences.put(controller, 0L));
+        return new ResidentAuthorityState(owner, Optional.empty(), sequences, 0, Optional.empty(), List.of(), Optional.empty(), Optional.empty());
+    }
+    public boolean permitsActuation(ActorExecutionId execution) {
+        return alive() && pending.isEmpty()
+                && current.map(Grant::execution).equals(Optional.of(execution));
+    }
+
+    /** Replay validates event structure. Rule eligibility is decided before persistence. */
+    public ResidentAuthorityState opened(ResidentAuthorityChange change) {
+        var sequences = accept(change);
+        return new ResidentAuthorityState(owner, death, sequences, generation, current,
+                continuations, Optional.of(Pending.opened(change)), lastCompleted);
+    }
+    private Map<CanonicalOwnerId, Long> accept(ResidentAuthorityChange change) {
+        if (pending.isPresent() || !change.target().equals(owner) || change.expectedGeneration() != generation
+                || !change.predecessor().equals(current.map(Grant::execution)))
+            throw new IllegalArgumentException("persisted handoff has a foreign local predecessor");
+        var sequences = new java.util.LinkedHashMap<>(acceptedSequences);
+        var previous = sequences.get(change.operation().producer());
+        if (previous == null || change.operation().sequence() <= previous)
+            throw new IllegalArgumentException("activity operation repeats or lacks its declared producer");
+        sequences.put(change.operation().producer(), change.operation().sequence());
+        return sequences;
+    }
+    public ResidentAuthorityState retired(ResidentAuthorityChange.Retire change) {
+        var sequences = accept(change);
+        var retained = continuations.stream().filter(grant -> grant.execution().equals(change.continuation())).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("retirement lacks its exact paused execution"));
+        if (!retained.controller().equals(change.operation().producer()))
+            throw new IllegalArgumentException("continuation retired by a foreign controller");
+        var chain = new ArrayList<>(continuations); chain.remove(retained);
+        return new ResidentAuthorityState(owner, death, sequences, generation, current,
+                chain, Optional.empty(), Optional.of(change));
+    }
+    public ResidentAuthorityState checkpointed(ResidentAuthorityChange.Checkpoint acknowledgement) {
+        var retained = pending.orElseThrow(() -> new IllegalArgumentException("checkpoint without retained handoff"));
+        if (!retained.change().equals(acknowledgement.change())) throw new IllegalArgumentException("foreign handoff checkpoint");
+        return copy(generation, current, continuations,
+                Optional.of(retained.acknowledged(acknowledgement.party())), lastCompleted);
+    }
+    public ResidentAuthorityState completed() {
+        var retained = pending.orElseThrow(() -> new IllegalArgumentException("completion without retained handoff"));
+        if (!retained.ready()) throw new IllegalArgumentException("handoff has unacknowledged obligations");
+        var change = retained.change();
+        if (change instanceof ResidentAuthorityChange.Release)
+            return copy(generation, Optional.empty(), continuations, Optional.empty(), Optional.of(change));
+        var acquire = (ResidentAuthorityChange.Acquire) change;
+        var chain = new ArrayList<>(continuations);
+        if (acquire.admission() == ResidentAuthorityChange.Admission.SUSPEND) chain.addFirst(current.orElseThrow());
+        if (acquire.admission() == ResidentAuthorityChange.Admission.RESUME) {
+            if (chain.isEmpty() || !acquire.continuation().equals(Optional.of(chain.getFirst().execution())))
+                throw new IllegalArgumentException("resume lost its exact immediate continuation");
+            chain.removeFirst();
+        }
+        var next = new Grant(acquire, acquire.successor());
+        return copy(next.execution().generation(), Optional.of(next), chain, Optional.empty(), Optional.of(change));
+    }
+    public boolean alive() { return death.isEmpty(); }
+    public ResidentAuthorityState died(ResidentDeathNotice notice) {
+        if (!notice.target().equals(owner)) throw new IllegalArgumentException("death notice belongs to another resident authority");
+        if (death.isPresent() && !death.equals(Optional.of(notice))) throw new IllegalArgumentException("resident already retains another terminal notice");
+        return new ResidentAuthorityState(owner, Optional.of(notice), acceptedSequences, generation,
+                Optional.empty(), List.of(), Optional.empty(), lastCompleted);
+    }
+    private ResidentAuthorityState copy(long nextGeneration, Optional<Grant> next, List<Grant> chain,
+            Optional<Pending> waiting, Optional<ResidentAuthorityChange> completed) {
+        return new ResidentAuthorityState(owner, death, acceptedSequences, nextGeneration, next, chain, waiting, completed);
+    }
+}

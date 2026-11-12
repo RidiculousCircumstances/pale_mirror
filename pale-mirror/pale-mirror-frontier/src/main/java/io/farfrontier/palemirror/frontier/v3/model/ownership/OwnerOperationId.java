@@ -1,0 +1,23 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import java.util.Objects;
+
+/** A retained semantic operation; delivery retries reuse the complete same value. */
+public record OwnerOperationId(CanonicalOwnerId producer, Kind kind, long sequence) {
+    public enum Kind {
+        ACTIVITY_ACQUIRE(1), ACTIVITY_RELEASE(2), ACTIVITY_RESUME(3), ACTIVITY_RETIRE(4);
+        private final int wireTag;
+        Kind(int wireTag) { this.wireTag = wireTag; }
+        public int wireTag() { return wireTag; }
+        public static Kind require(int tag) {
+            for (var kind : values()) if (kind.wireTag == tag) return kind;
+            throw new IllegalArgumentException("unknown owner operation kind");
+        }
+    }
+
+    public OwnerOperationId {
+        Objects.requireNonNull(producer, "operation producer");
+        Objects.requireNonNull(kind, "operation kind");
+        if (sequence < 1) throw new IllegalArgumentException("operation sequence must be positive");
+    }
+}
