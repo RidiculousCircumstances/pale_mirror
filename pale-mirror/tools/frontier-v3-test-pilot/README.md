@@ -71,6 +71,20 @@ container for `visit`, rather than teleporting into its solid block.
 
 ## Profiles and isolation
 
+`scenarios/live-owned-body-birth.json` and `live-owned-body-recovery.json`
+are the two ordinary-server segments for persistent resident body adoption.
+Use a fresh packaged server with seed139 and `frontier-v3-textiles-terrain-r32`,
+PostgreSQL persistence, and the full-pack client. Do not use the isolated runner's
+fixture bootstrap for this claim. The first segment naturally loads Leon Moss's
+home, checks the new owner's first body incarnation, then delivers one ordinary
+empty-hand player hit and requires both native and owner health19. Stop the
+server process normally after that client exits, retain the same JAR/world/DB,
+start a fresh server process, and run the recovery segment. It requires the same
+body UUID/epoch at health19 and another real hit reaching18. Retain the process
+exit/start evidence and both manifests together; either client manifest alone
+does not prove process recovery. These checks establish physical observation and
+continuation, not voluntary work, guard response, COLD handoff or load capacity.
+
 The retained economy observation is split into
 `retained-hot-cold-economy-soak.json` and
 `retained-hot-cold-economy-soak-followup.json`. Run the follow-up on the same

@@ -31,8 +31,6 @@ public final class FrontierV3ServerLifecycle {
     private static final String PILOT_RUN_ID_PROPERTY = "pale_mirror.frontier_v3.pilot.run_id";
     private static final String PILOT_INITIAL_CANONICAL_HOLD_PROPERTY = "pale_mirror.frontier_v3.pilot.initial_canonical_hold";
     private static final Map<MinecraftServer, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection>> RUNTIMES = new IdentityHashMap<>();
-    private record PersistentHostBinding(FrontierV3PersistentHost host, FrontierV3WorldGenesis.Prepared genesis) { }
-    private static final Map<MinecraftServer, PersistentHostBinding> PERSISTENT_HOSTS = new IdentityHashMap<>();
     private static final Map<MinecraftServer, Boolean> STOPPING = new IdentityHashMap<>();
     private static final Map<MinecraftServer, FrontierV3FastForwardInterval> FAST_FORWARD_QUEUED_TARGETS = new IdentityHashMap<>();
     private static final Map<MinecraftServer, Long> FAST_FORWARD_TARGETS = new IdentityHashMap<>();
@@ -113,8 +111,8 @@ public final class FrontierV3ServerLifecycle {
         if (!ownsPhysicalWorld(server)) return "Frontier v3 is not selected for this server.";
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(server);
         if (runtime == null) {
-            var hosted = PERSISTENT_HOSTS.get(server);
-            if (hosted != null) return "Frontier v3 persistent startup: " + hosted.host().phase() + ".";
+            var hosted = FrontierV3PersistentHosts.get(server);
+            if (hosted != null) return "Frontier v3 persistent startup: " + hosted.phase() + ".";
             return "Frontier v3 owns Graybox, but no active runtime is available; inspect the server log.";
         }
         FrontierV3RuntimeStatus runtimeStatus = runtime.status();
@@ -124,7 +122,8 @@ public final class FrontierV3ServerLifecycle {
         }
         return runtime.projection(ProjectionQuery.summary())
                 .map(FrontierV3ServerLifecycle::formatStatus)
-                .orElse("Frontier v3 is ACTIVE, but its immutable status projection is unavailable.");
+                .orElse("Frontier v3 is ACTIVE, but its immutable status projection is unavailable.")
+                + (FrontierV3PersistentHosts.contains(server) ? " | " + FrontierV3PersistentHosts.get(server).residentStatus() : "");
     }
     public static String diagnostic(MinecraftServer server, String view, String id) {
         return FrontierV3ServerDiagnostic.render(server, RUNTIMES.get(server), view, id);
@@ -172,13 +171,13 @@ public final class FrontierV3ServerLifecycle {
     }
     public static void start(MinecraftServer server) {
         Objects.requireNonNull(server, "server");
-        if (RUNTIMES.containsKey(server) || PERSISTENT_HOSTS.containsKey(server)) return;
+        if (RUNTIMES.containsKey(server) || FrontierV3PersistentHosts.contains(server)) return;
         clearFastForwardState(server);
         if (!enabled()) return;
         ServerLevel physicalWorld = FrontierV3PhysicalWorld.require(server);
         // Genesis supplies immutable world input. It must not choose the
         // canonical engine or construct its global mutable state before host selection.
-        startGenesis(server, FrontierV3WorldGenesis.prepare(physicalWorld, FrontierV3WorldgenSettings.ruleset()));
+        FrontierV3PersistentHosts.start(server, FrontierV3WorldGenesis.prepare(physicalWorld, FrontierV3WorldgenSettings.ruleset()));
     }
     static void startModDevFixture(MinecraftServer server,
                                    io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> configuration) {
@@ -189,7 +188,7 @@ public final class FrontierV3ServerLifecycle {
         FrontierV3PhysicalWorld.require(server);
         startConfigured(server, configuration);
     }
-    private static void startConfigured(MinecraftServer server,
+    static void startConfigured(MinecraftServer server,
                                         io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> configuration) {
         FrontierV3NativeFieldOwnership.forget(server);
         FrontierV3NativeActorOwnership.forget(server);
@@ -228,10 +227,12 @@ public final class FrontierV3ServerLifecycle {
         }
         RUNTIMES.put(server, runtime);
         var readyRuntime = runtime;
-        FrontierV3CanonicalResumption.bind(server, runtime,
+        var resume = FrontierV3CanonicalResumption.bind(server, runtime,
                 () -> !stopping(server) && RUNTIMES.get(server) == readyRuntime, () -> ordinaryTime(server),
                 () -> FrontierV3PhysicalExecutors.registry().resume(FrontierV3PhysicalWorld.require(server), readyRuntime),
                 () -> stopQuarantined(server, readyRuntime));
+        var persistent = FrontierV3PersistentHosts.get(server);
+        if (persistent != null) persistent.onReady(resume);
         if (runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE && Boolean.getBoolean(PILOT_INITIAL_CANONICAL_HOLD_PROPERTY)) {
             INITIAL_CANONICAL_HOLDS.put(server, Boolean.TRUE);
         }
@@ -273,36 +274,6 @@ public final class FrontierV3ServerLifecycle {
             PaleMirrorMod.LOGGER.error("Frontier v3 development runtime quarantined at startup: {}", runtime.status().detail().orElse("unknown"));
         }
         FrontierV3StartupExposure.requireActive(runtime.status(), startupFailure);
-    }
-    private static void startGenesis(MinecraftServer server, FrontierV3WorldGenesis.Prepared genesis) {
-        var host = new FrontierV3PersistentHost(FrontierV3PhysicalWorld.require(server), genesis);
-        if (PERSISTENT_HOSTS.putIfAbsent(server, new PersistentHostBinding(host, genesis)) != null) {
-            host.close(); throw new IllegalStateException("ordinary persistent host started twice");
-        }
-        advancePersistentHost(server);
-    }
-    private static boolean advancePersistentHost(MinecraftServer server) {
-        var hosted = PERSISTENT_HOSTS.get(server);
-        if (hosted == null) return true; // Explicit moddev entry owns its separate bootstrap.
-        var host = hosted.host();
-        try {
-            boolean registered = host.advance();
-            if (host.phase() == FrontierV3PersistentHost.Phase.FAILED)
-                throw new IllegalStateException("persistent world startup failed", host.failure().orElse(null));
-            if (registered && host.claimRegisteredHost()) {
-                // Only world registration is adopted in this increment. Resident,
-                // item and hive execution still have their existing sole writer;
-                // this explicit delegation is removed by the connected owner cut.
-                var genesis = hosted.genesis();
-                startConfigured(server, io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldConfigurationFactory.create(genesis.bootstrap(), genesis.forest()));
-                PaleMirrorMod.LOGGER.info("PMV3_PERSISTENT_WORLD_REGISTERED namespace={} world={}", host.incarnation(), genesis.bootstrap().worldId());
-            }
-            return registered;
-        } catch (RuntimeException error) {
-            host.fail(error); beginStopping(server);
-            PaleMirrorMod.LOGGER.error("Frontier v3 persistent host rejected startup or lost its owner", error);
-            server.halt(false); return false;
-        }
     }
     static io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection>
     initialConfiguration(io.farfrontier.palemirror.frontier.v3.api.WorldId worldId, long seed) {
@@ -410,7 +381,7 @@ public final class FrontierV3ServerLifecycle {
     }
     public static void tick(MinecraftServer server) {
         if (stopping(server)) return;
-        if (!advancePersistentHost(server)) return;
+        if (!FrontierV3PersistentHosts.advance(server)) return;
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(server);
         if (runtime == null) return;
         try (var hostTurn = FrontierV3HostTiming.beginPmTurn(runtime.executionMetrics())) {
@@ -497,8 +468,7 @@ public final class FrontierV3ServerLifecycle {
     }
     public static void stop(MinecraftServer server) {
         try {
-            var hosted = PERSISTENT_HOSTS.remove(server);
-            if (hosted != null) hosted.host().close();
+            FrontierV3PersistentHosts.stop(server);
             FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(server);
             if (runtime != null) releaseRuntime(server, runtime);
             else FrontierV3PhysicalStores.finish(server);
@@ -769,50 +739,23 @@ public final class FrontierV3ServerLifecycle {
         };
     }
     public static JoinFirewallProof observeSourceJoin(ServerLevel level, Entity entity) {
-        Objects.requireNonNull(level, "level"); Objects.requireNonNull(entity, "entity");
-        if (!FrontierV3PhysicalWorld.isPhysical(level)) return new JoinFirewallProof(EntityJoinAdmission.NOT_MANAGED, false);
-        var runtime = FrontierV3ActorCarrierComposition.declaredBy(entity).isPresent()
-                ? runtimeForNativeMutation(level.getServer()) : RUNTIMES.get(level.getServer());
-        return runtime == null ? passiveSourceJoin(level, entity) : observeSourceJoin(level, runtime, entity);
-    } // Both the host and isolated native runtimes use the same real join boundary.
-    static JoinFirewallProof passiveSourceJoin(ServerLevel level, Entity entity) {
-        return new JoinFirewallProof(EntityJoinAdmission.NOT_MANAGED,
-                FrontierV3NativeActorOwnership.recognizes(level, entity));
+        return FrontierV3ActorSourceAdmission.observeSourceJoin(level, entity);
     }
-    static JoinFirewallProof observeSourceJoin(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-                                               Entity entity) {
-        Objects.requireNonNull(level, "level"); Objects.requireNonNull(runtime, "runtime"); Objects.requireNonNull(entity, "entity");
-        if (runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE)
-            return new JoinFirewallProof(EntityJoinAdmission.NOT_MANAGED, runtime.passiveOwnershipState()
-                    .map(state -> FrontierV3ActorBodyController.recognizesPassiveBody(level, state, entity)).orElse(false));
-        FrontierV3ActorBodyController.observeJoin(level, runtime, entity);
-        JoinFirewallProof proof = observeSourceJoin(runtime, entity);
-        if (proof.verifiedV3Carrier() && proof.lifecycleAdmission() != EntityJoinAdmission.DUPLICATE_UNINDEXED)
-            FrontierV3ActorBodyController.confirmPresent(level, runtime, entity);
-        return proof;
+    static JoinFirewallProof passiveSourceJoin(ServerLevel level, Entity entity) {
+        return FrontierV3ActorSourceAdmission.passiveSourceJoin(level, entity);
+    }
+    static JoinFirewallProof observeSourceJoin(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, Entity entity) {
+        return FrontierV3ActorSourceAdmission.observeSourceJoin(level, runtime, entity);
     }
     static JoinFirewallProof observeSourceJoin(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, Entity entity) {
-        Objects.requireNonNull(runtime, "runtime"); Objects.requireNonNull(entity, "entity");
-        return composeSourceJoin(() -> observeEntityJoin(runtime, entity),
-                () -> entity.level() instanceof ServerLevel level && runtime.decodedState()
-                        .map(state -> FrontierV3ActorBodyController.recognizesSourceJoin(level,state,entity)).orElse(false));
+        return FrontierV3ActorSourceAdmission.observeSourceJoin(runtime, entity);
     }
     static JoinFirewallProof observeSourceJoin(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-                                               FrontierV3AmbientCarrierRecognition.ManagedCarrier carrier,
-                                               EntityJoinAdmission lifecycleAdmission) {
-        Objects.requireNonNull(runtime, "runtime"); Objects.requireNonNull(carrier, "carrier");
-        Objects.requireNonNull(lifecycleAdmission, "lifecycle admission");
-        return composeSourceJoin(() -> lifecycleAdmission, () -> recognizesManagedAmbientCarrier(runtime, carrier));
+            FrontierV3AmbientCarrierRecognition.ManagedCarrier carrier, EntityJoinAdmission lifecycleAdmission) {
+        return FrontierV3ActorSourceAdmission.observeSourceJoin(runtime, carrier, lifecycleAdmission);
     }
-    static JoinFirewallProof composeSourceJoin(Supplier<EntityJoinAdmission> lifecycle,
-                                               BooleanSupplier recognition) {
-        Objects.requireNonNull(lifecycle, "lifecycle action"); Objects.requireNonNull(recognition, "recognition action");
-        try {
-            return FrontierGrayboxPlan.withoutStructuralDerivation(
-                    () -> new JoinFirewallProof(lifecycle.get(), recognition.getAsBoolean()));
-        } catch (FrontierGrayboxPlan.StructuralDerivationForbiddenException forbidden) {
-            return new JoinFirewallProof(EntityJoinAdmission.NOT_MANAGED, false);
-        }
+    static JoinFirewallProof composeSourceJoin(Supplier<EntityJoinAdmission> lifecycle, BooleanSupplier recognition) {
+        return FrontierV3ActorSourceAdmission.composeSourceJoin(lifecycle, recognition);
     }
     /** Settle only a rejected pre-index join bridge; durable custody is not released. */
     public static void observeRejectedJoin(ServerLevel level, Entity entity) {
@@ -841,6 +784,10 @@ public final class FrontierV3ServerLifecycle {
     }
     public static boolean recognizesManagedCarrier(ServerLevel level, Entity entity) {
         Objects.requireNonNull(level, "level"); Objects.requireNonNull(entity, "entity");
+        var independent = FrontierV3PersistentHosts.bodies(level);
+        var declaration = FrontierV3ActorCarrierComposition.declaredBy(entity).orElse(null);
+        if (independent != null && declaration != null && independent.owns(declaration.actorId()))
+            return independent.state(declaration.actorId()).filter(body -> FrontierV3ActorBodyRecognition.recorded(level, body, entity)).isPresent();
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(level.getServer());
         return FrontierV3PhysicalWorld.isPhysical(level) && runtime != null && runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE
                 && (recognizesManagedAmbientCarrier(runtime, FrontierV3AmbientCarrierRecognition.ManagedCarrier.from(entity))
@@ -854,6 +801,10 @@ public final class FrontierV3ServerLifecycle {
     public static boolean commitLivingDeath(ServerLevel level, Entity entity, Entity source,
             Runnable nativeDeath, java.util.function.BooleanSupplier died) {
         Objects.requireNonNull(level, "level"); Objects.requireNonNull(entity, "entity");
+        var independent = FrontierV3PersistentHosts.bodies(level);
+        var declaration = FrontierV3ActorCarrierComposition.declaredBy(entity).orElse(null);
+        if (independent != null && declaration != null && independent.owns(declaration.actorId()))
+            return independent.commitDeath(level, entity, source, nativeDeath, died);
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = runtimeForNativeMutation(level.getServer());
         if (!FrontierV3PhysicalWorld.isPhysical(level) || runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return false;
         return FrontierV3ActorBodyController.commitDeath(level, runtime, entity, source, nativeDeath, died);
@@ -874,6 +825,9 @@ public final class FrontierV3ServerLifecycle {
         if (entity.getRemovalReason() != Entity.RemovalReason.UNLOADED_TO_CHUNK
                 || !FrontierV3PhysicalWorld.isPhysical(level)
                 || FrontierV3ActorCarrierComposition.declaredByUnloading(entity).isEmpty()) return false;
+        var independent = FrontierV3PersistentHosts.bodies(level);
+        var declaration = FrontierV3ActorCarrierComposition.declaredByUnloading(entity).orElseThrow();
+        if (independent != null && independent.owns(declaration.actorId())) return independent.leave(level, entity);
         var runtime = runtimeForNativeMutation(level.getServer());
         return runtime != null && runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE
                 && FrontierV3ActorBodyController.observeLeave(level, runtime, entity);

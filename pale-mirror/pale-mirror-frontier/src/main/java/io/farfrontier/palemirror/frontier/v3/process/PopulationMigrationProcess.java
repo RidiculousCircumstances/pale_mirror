@@ -135,7 +135,7 @@ public final class PopulationMigrationProcess {
                 .min(Comparator.comparingLong((Household value) -> state.humanPopulation().residents().values().stream().filter(personInHome -> personInHome.householdId().equals(value.id())).count())
                         .thenComparing(Household::id)).orElseThrow();
         int arrivalOrdinal = Math.toIntExact(SettlementFacilityCapability.livingResidents(state, target.id())
-                + state.humanPopulation().inboundHousingReservations(target.id()));
+                + state.humanPopulation().inboundHousingReservations(target.id())) + state.bootstrap().independentHomeReservations(target.id());
         BlockPosition arrival = FrontierSettlementActorSlots.residentSlot(state.bootstrap().bounds(), state.bootstrap().terrain(), target,
                 Math.toIntExact(SettlementFacilityCapability.housingCapacity(state, target.id())), arrivalOrdinal);
         try {
@@ -161,10 +161,10 @@ public final class PopulationMigrationProcess {
 
     private static boolean displaced(FrontierWorldState state, Settlement settlement) { return overflow(state, settlement) > 0; }
     private static int overflow(FrontierWorldState state, Settlement settlement) {
-        return Math.max(0, SettlementFacilityCapability.livingResidents(state, settlement.id()) - SettlementFacilityCapability.housingCapacity(state, settlement.id()));
+        return Math.max(0, SettlementFacilityCapability.livingResidents(state, settlement.id()) - SettlementFacilityCapability.legacyHousingCapacity(state, settlement.id()));
     }
     private static int freeBeds(FrontierWorldState state, Settlement settlement) {
-        return Math.max(0, Math.toIntExact(SettlementFacilityCapability.housingCapacity(state, settlement.id())
+        return Math.max(0, Math.toIntExact(SettlementFacilityCapability.legacyHousingCapacity(state, settlement.id())
                 - SettlementFacilityCapability.livingResidents(state, settlement.id()) - state.humanPopulation().inboundHousingReservations(settlement.id())));
     }
     private static boolean corridorPassable(FrontierWorldState state, Settlement source, Settlement destination) {

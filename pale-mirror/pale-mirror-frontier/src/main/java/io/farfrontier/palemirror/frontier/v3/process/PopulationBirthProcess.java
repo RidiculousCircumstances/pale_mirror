@@ -36,7 +36,7 @@ public final class PopulationBirthProcess {
                     : new CompletionInputs(state.bootstrap(), job, state.humanPopulation().households().get(job.householdId()),
                             state.humanPopulation().resident(job.resident().id()), state.actorLocations().get(job.resident().id()),
                             SettlementFacilityCapability.livingResidents(state, job.settlementId()),
-                            SettlementFacilityCapability.housingCapacity(state, job.settlementId()));
+                            SettlementFacilityCapability.legacyHousingCapacity(state, job.settlementId()));
         }
     }
 
@@ -102,7 +102,7 @@ public final class PopulationBirthProcess {
         var food = food(state, settlement); if (food.isEmpty()) return empty;
         var household = household(state, settlement.id()); if (household == null) return empty;
         int placementOrdinal = Math.toIntExact(state.humanPopulation().residents().values().stream()
-                .filter(resident -> resident.settlementId().equals(settlement.id())).count());
+                .filter(resident -> resident.settlementId().equals(settlement.id())).count()) + state.bootstrap().independentHomeReservations(settlement.id());
         var position = FrontierSettlementActorSlots.residentSlot(state.bootstrap().bounds(), state.bootstrap().terrain(), settlement,
                 SettlementFacilityCapability.housingCapacity(state, settlement.id()), placementOrdinal);
         return new ReviewDecision(settlement.id(), ordinal, Optional.of(new BirthSelection(household, food.orElseThrow(), position)));
@@ -167,7 +167,7 @@ public final class PopulationBirthProcess {
     }
 
     private static boolean hasHousing(FrontierWorldState state, SubjectId settlementId) {
-        return SettlementFacilityCapability.livingResidents(state, settlementId) < SettlementFacilityCapability.housingCapacity(state, settlementId);
+        return SettlementFacilityCapability.livingResidents(state, settlementId) < SettlementFacilityCapability.legacyHousingCapacity(state, settlementId);
     }
 
     private static Optional<ColdResourceConsumption> food(FrontierWorldState state, Settlement settlement) {

@@ -128,6 +128,7 @@ public record HumanPopulation(Map<SubjectId, Household> households, Map<SubjectI
                 Resident resident = settlement.residents().get(ordinal);
                 SubjectId householdId = new SubjectId("household:" + settlement.id().value().substring("settlement:".length()) + "-" + householdOrdinal);
                 households.putIfAbsent(householdId, new Household(householdId, settlement.id()));
+                if (bootstrap.independentlyOwnedResidents().contains(resident.id())) continue;
                 ResidentProfile profile = new ResidentProfile(resident.id(), householdId, settlement.id(), resident.role(),
                         ResidentNames.create(bootstrap.seed(), resident.id()),
                         -((long) (18 + (ordinal % 43)) * 24_000L * 360L), skills(resident.role(), ordinal),CombatStyleCatalog.standard().forBirth(bootstrap.seed(),resident.id()),
@@ -137,9 +138,17 @@ public record HumanPopulation(Map<SubjectId, Household> households, Map<SubjectI
                 residents.put(resident.id(), profile);
             }
         }
-        return new HumanPopulation(households, residents, Map.of(), healthy(residents), normalQuarantines(residents),
+        // Household identities and town policies keep their existing owners;
+        // assigning a person does not transfer these separate canonical facts.
+        var quarantines = new LinkedHashMap<SubjectId, SettlementQuarantine>();
+        var schedules = new LinkedHashMap<SubjectId, SettlementDailySchedule>();
+        bootstrap.settlements().forEach(home -> {
+            quarantines.put(home.id(), SettlementQuarantine.normalAt(0L));
+            schedules.put(home.id(), SettlementDailySchedule.from(bootstrap.ruleset().residentLife()));
+        });
+        return new HumanPopulation(households, residents, Map.of(), healthy(residents), quarantines,
                 Map.of(), Map.of(), nourished(residents, bootstrap.ruleset().residentLife()), Map.of(),
-                initialSchedules(residents, bootstrap.ruleset().residentLife()), Map.of(), Map.of());
+                schedules, Map.of(), Map.of());
     }
 
     private static Map<ResidentSkill, Integer> skills(ResidentRole role, int ordinal) {

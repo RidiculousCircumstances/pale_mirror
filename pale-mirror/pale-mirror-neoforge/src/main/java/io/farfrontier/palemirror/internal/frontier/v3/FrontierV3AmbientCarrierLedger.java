@@ -91,6 +91,7 @@ final class FrontierV3AmbientCarrierLedger extends SavedData implements Frontier
     synchronized boolean currentBodyResidence(SubjectId actor, long generation) {
         return generation > 0L && java.util.Objects.equals(bodyResidences.get(actor), generation);
     }
+    synchronized long bodyResidence(SubjectId actor) { return bodyResidences.getOrDefault(actor, 0L); }
     synchronized boolean knownBodyResidence(SubjectId actor, long generation) {
         return generation > 0L && bodyResidences.containsKey(actor) && generation <= bodyResidences.get(actor);
     }
@@ -274,6 +275,7 @@ final class FrontierV3AmbientCarrierLedger extends SavedData implements Frontier
         var actor = expected.identity().actorId();
         if (expected.phase() != FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED
                 || !expected.equals(firstAdmissions.get(actor)) || recovered.actorLocations().containsKey(actor)
+                || recovered.bootstrap().independentlyOwnedResidents().contains(actor)
                 || !expected.identity().entityId().equals(io.farfrontier.palemirror.frontier.v3.model.SceneLease
                     .deterministicEntityId(recovered.bootstrap().worldId(), actor))
                 || carriers.containsKey(actor) || pendingAdoptions.containsKey(actor)

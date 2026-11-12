@@ -67,9 +67,13 @@ final class FrontierV3ServerDiagnostic {
         java.util.Optional<FrontierV3AmbientAdmissionDiagnostic> admission = java.util.Optional.empty();
         if ("actor".equals(view)) {
             try {
+                var actor = new io.farfrontier.palemirror.frontier.v3.api.SubjectId(id);
+                var level = FrontierV3PhysicalWorld.require(server);
+                var independent = FrontierV3PersistentHosts.bodies(level);
+                if (independent != null && independent.owns(actor))
+                    return FrontierV3DiagnosticJson.bounded(view, id, checkpoint, independent.diagnostic(level, checkpoint, actor));
                 admission = java.util.Optional.of(FrontierV3AmbientActorExecutor.admissionDiagnostic(
-                        FrontierV3PhysicalWorld.require(server), runtime, state,
-                        new io.farfrontier.palemirror.frontier.v3.api.SubjectId(id)));
+                        level, runtime, state, actor));
             } catch (IllegalArgumentException failure) {
                 return FrontierV3DiagnosticJson.inspectionFailure(view, id, checkpoint, failure);
             }

@@ -1,0 +1,134 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
+import java.util.*;
+import org.apache.pekko.actor.typed.*;
+import org.apache.pekko.actor.typed.javadsl.*;
+
+/** Local Pekko child addresses and read-only publications. PostgreSQL owners alone mutate the facts. */
+final class FrontierV3ResidentOwners {
+    sealed interface Command permits Open, Continue, AuthorityPublished, BodyPublished, OwnerStopped { }
+    record Open(ActorRef<Map<SubjectId, ResidentHandle>> reply) implements Command { }
+    private record Continue() implements Command { }
+    private record AuthorityPublished(PersistentResidentAuthority.Projection value) implements Command { }
+    private record BodyPublished(PersistentBodyOwner.Projection value) implements Command { }
+    private record OwnerStopped(CanonicalOwnerId owner) implements Command { }
+
+    static final class ResidentHandle {
+        private final Resident declaration;
+        private final CanonicalOwnerId authorityId, bodyId;
+        private final ActorRef<PersistentResidentAuthority.Command> authority;
+        private final ActorRef<PersistentBodyOwner.Command> body;
+        // The registry actor is the sole writer. Native readers never synthesize a newer publication.
+        private volatile PersistentResidentAuthority.Projection authorityView;
+        private volatile PersistentBodyOwner.Projection bodyView;
+        private volatile boolean failed;
+        private final java.util.concurrent.CompletableFuture<Void> recovered = new java.util.concurrent.CompletableFuture<>();
+        private ResidentHandle(Resident declaration, CanonicalOwnerId authorityId, CanonicalOwnerId bodyId,
+                ActorRef<PersistentResidentAuthority.Command> authority, ActorRef<PersistentBodyOwner.Command> body) {
+            this.declaration = declaration;
+            this.authorityId = authorityId; this.bodyId = bodyId; this.authority = authority; this.body = body;
+        }
+        Resident declaration() { return declaration; }
+        CanonicalOwnerId authorityId() { return authorityId; }
+        CanonicalOwnerId bodyId() { return bodyId; }
+        ActorRef<PersistentResidentAuthority.Command> authority() { return authority; }
+        ActorRef<PersistentBodyOwner.Command> body() { return body; }
+        Optional<PersistentResidentAuthority.Projection> authorityView() { return Optional.ofNullable(authorityView); }
+        Optional<PersistentBodyOwner.Projection> bodyView() { return Optional.ofNullable(bodyView); }
+        boolean failed() { return failed; }
+        java.util.concurrent.CompletableFuture<Void> recovered() { return recovered; }
+        private void accept(PersistentResidentAuthority.Projection next) {
+            if (!next.state().owner().equals(authorityId)) throw new IllegalArgumentException("foreign resident authority publication");
+            var prior = authorityView;
+            if (prior != null && prior.sequence() > next.sequence()) return;
+            if (prior != null && prior.sequence() == next.sequence() && !prior.equals(next)) {
+                failed = true; return;
+            }
+            authorityView = next;
+            if (bodyView != null) recovered.complete(null);
+        }
+        private void accept(PersistentBodyOwner.Projection next) {
+            if (!next.state().body().owner().equals(bodyId)) throw new IllegalArgumentException("foreign resident body publication");
+            var prior = bodyView;
+            if (prior != null && prior.sequence() > next.sequence()) return;
+            if (prior != null && prior.sequence() == next.sequence() && !prior.equals(next)) {
+                failed = true; return;
+            }
+            bodyView = next;
+            if (authorityView != null) recovered.complete(null);
+        }
+    }
+
+    static Behavior<Command> create(UUID incarnation, FrontierBootstrap bootstrap, ResidentAuthorityRules rules, Runnable ready) {
+        return Behaviors.setup(context -> new Directory(context, incarnation, bootstrap, rules, ready));
+    }
+    private static final class Directory extends AbstractBehavior<Command> {
+        private final UUID incarnation;
+        private final FrontierBootstrap bootstrap;
+        private final ResidentAuthorityRules rules;
+        private final Runnable ready;
+        private final List<Resident> residents;
+        private final Map<SubjectId, ResidentHandle> handles = new LinkedHashMap<>();
+        private final ActorRef<PersistentResidentAuthority.Projection> authorities;
+        private final ActorRef<PersistentBodyOwner.Projection> bodies;
+        private ActorRef<Map<SubjectId, ResidentHandle>> reply;
+        private int next;
+        private Directory(ActorContext<Command> context, UUID incarnation, FrontierBootstrap bootstrap, ResidentAuthorityRules rules, Runnable ready) {
+            super(context); this.incarnation = incarnation; this.bootstrap = bootstrap; this.rules = rules; this.ready = ready;
+            residents = bootstrap.settlements().stream().flatMap(home -> home.residents().stream())
+                    .filter(person -> bootstrap.independentlyOwnedResidents().contains(person.id())).sorted(Comparator.comparing(Resident::id)).toList();
+            // One adapter per message class: each publication carries its own exact owner.
+            // Registering a closure for every person would replace Pekko's previous adapter.
+            authorities = context.messageAdapter(PersistentResidentAuthority.Projection.class, AuthorityPublished::new);
+            bodies = context.messageAdapter(PersistentBodyOwner.Projection.class, BodyPublished::new);
+        }
+        @Override public Receive<Command> createReceive() {
+            return newReceiveBuilder().onMessage(Open.class, message -> {
+                if (reply != null) throw new IllegalStateException("resident owner directory opened twice");
+                reply = message.reply(); getContext().getSelf().tell(new Continue()); return this;
+            }).onMessage(Continue.class, ignored -> {
+                int end = Math.min(residents.size(), next + 16);
+                while (next < end) { spawn(residents.get(next)); next++; }
+                if (next < residents.size()) getContext().getSelf().tell(new Continue());
+                else reply.tell(Map.copyOf(handles));
+                return this;
+            }).onMessage(AuthorityPublished.class, message -> {
+                require(message.value().state().owner()).accept(message.value()); ready.run(); return this;
+            }).onMessage(BodyPublished.class, message -> {
+                require(message.value().state().body().owner()).accept(message.value()); ready.run(); return this;
+            }).onMessage(OwnerStopped.class, message -> {
+                var handle = require(message.owner()); handle.failed = true;
+                handle.recovered.completeExceptionally(new IllegalStateException("resident owner stopped during recovery"));
+                ready.run(); return this;
+            }).build();
+        }
+        private ResidentHandle require(CanonicalOwnerId owner) {
+            var handle = handles.get(owner.subject());
+            if (handle == null || !owner.equals(handle.authorityId()) && !owner.equals(handle.bodyId()))
+                throw new IllegalArgumentException("unbound resident owner publication");
+            return handle;
+        }
+        private void spawn(Resident resident) {
+            var authorityId = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, resident.id());
+            var bodyId = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, resident.id());
+            var activityOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, resident.settlementId());
+            var securityOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, resident.settlementId());
+            var initialAuthority = ResidentAuthorityState.vacant(authorityId, Map.of(activityOwner, Set.of(ActorActivityKind.PRESENCE),
+                    securityOwner, Set.of(ActorActivityKind.GUARD)));
+            var name = ActorBodyId.entityId(bootstrap.worldId(), resident.id()).toString();
+            var authority = getContext().spawn(PersistentResidentAuthority.create(incarnation, initialAuthority, rules, authorities), "authority-" + name);
+            var initialBody = new ActorBodyOwnerState(new ActorBodyState(bodyId,
+                    ActorLocation.standingOn(new SurfaceAnchor(resident.home()), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
+                    FencedRecoveryState.empty()), Optional.empty());
+            var body = getContext().spawn(PersistentBodyOwner.create(incarnation, initialBody, bootstrap.bounds(), authority, bodies), "body-" + name);
+            handles.put(resident.id(), new ResidentHandle(resident, authorityId, bodyId, authority, body));
+            getContext().watchWith(authority, new OwnerStopped(authorityId)); getContext().watchWith(body, new OwnerStopped(bodyId));
+        }
+    }
+}

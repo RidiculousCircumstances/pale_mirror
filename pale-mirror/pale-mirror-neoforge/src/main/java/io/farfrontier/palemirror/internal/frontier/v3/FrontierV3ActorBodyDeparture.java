@@ -68,10 +68,15 @@ record FrontierV3ActorBodyDeparture(FrontierV3ActorCarrierComposition.Declaratio
 
     boolean current(FrontierWorldState state) {
         var actor = state.actorLocations().get(identity.actorId());
-        return actor != null && (actor.body().equals(canonicalBody) && actor.condition().health().equals(canonicalHealth)
+        return actor != null && actor.condition().status() == ActorLifeStatus.ALIVE
+                && current(ActorBodyAuthority.ownedState(state, identity.actorId()));
+    }
+
+    boolean current(ActorBodyState state) {
+        var actor = state.location();
+        return (actor.body().equals(canonicalBody) && actor.condition().health().equals(canonicalHealth)
                     || actor.body().equals(observed.body()) && actor.condition().health().equals(observed.health()))
-                && FrontierV3ActorBodyController.recognizesDeclaration(state,
-                    identity.liveBody(identity.owner(), 0L, identity.epoch()));
+                && FrontierV3ActorBodyRecognition.declaration(state, identity.liveBody(identity.owner(), 0L, identity.epoch()));
     }
 
     /** A dependent saved inventory may drain after body retirement, never after reincarnation. */

@@ -29,7 +29,8 @@ final class FrontierWorldInitialState {
     }
     static FrontierWorldState create(FrontierBootstrap bootstrap) {
         Map<SubjectId, ActorLocation> actors = new LinkedHashMap<>(); HumanPopulation population = HumanPopulation.bootstrap(bootstrap);
-        bootstrap.settlements().forEach(settlement -> settlement.residents().forEach(resident -> actors.put(resident.id(), ActorLocation.standingOn(new SurfaceAnchor(resident.home()), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER))));
+        bootstrap.settlements().forEach(settlement -> bootstrap.legacyResidents(settlement).forEach(resident ->
+                actors.put(resident.id(), ActorLocation.standingOn(new SurfaceAnchor(resident.home()), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER))));
         HiveColony colony = HiveColony.empty().withBioformLifecycles(initialBioformLifecycles(bootstrap));
         bootstrap.hive().bioforms().forEach(bioform -> {
             BioformLifecycle lifecycle = colony.bioformLifecycles().get(bioform.id());

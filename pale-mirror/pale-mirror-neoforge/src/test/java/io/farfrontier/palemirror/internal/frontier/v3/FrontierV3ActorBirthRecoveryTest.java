@@ -46,6 +46,26 @@ class FrontierV3ActorBirthRecoveryTest {
             assertEquals(before, ledger.save(new CompoundTag(), null));
         }
     }
+    @Test void independentResidentIsPublishedOutsideTheLegacyRegistryAndCannotBeRetired() {
+        var published = permit("resident:1-1"); var unborn = permit("resident:unpublished");
+        var recovered = FrontierWorldState.initial(STATE.bootstrap().withIndependentResidents(
+                java.util.Set.of(published.identity().actorId())));
+        assertFalse(recovered.actorLocations().containsKey(published.identity().actorId()));
+        var ledger = FrontierV3AmbientCarrierLedger.emptyForTest();
+        assertTrue(ledger.registerFirstAdmission(published)); assertTrue(ledger.registerFirstAdmission(unborn));
+        assertFalse(ledger.retireUnbornPermission(recovered, published));
+        assertFalse(ledger.retireUnbornPermissions(recovered, java.util.List.of(unborn, published)),
+                "mixed ownership cannot partially delete an unpublished legacy permission");
+        assertEquals(unborn, ledger.firstAdmission(unborn.identity().actorId()).orElseThrow());
+        var saves = new AtomicInteger();
+        assertEquals(1, FrontierV3ActorBirthRecovery.retireUnpublished(recovered, ledger, saves::incrementAndGet));
+        assertEquals(1, saves.get());
+        assertEquals(java.util.List.of(published), ledger.firstAdmissions());
+        var reloaded = FrontierV3AmbientCarrierLedger.load(ledger.save(new CompoundTag(), null), null);
+        assertEquals(0, FrontierV3ActorBirthRecovery.retireUnpublished(recovered, reloaded,
+                () -> fail("independent permission survives repeated recovery")));
+        assertEquals(published, reloaded.firstAdmission(published.identity().actorId()).orElseThrow());
+    }
     @Test void foreignWorldIdentityIsNotAnUnpublishedBirthInThisWorld() {
         var ledger = FrontierV3AmbientCarrierLedger.emptyForTest(); var actor = new SubjectId("resident:unpublished");
         var foreign = FrontierV3ActorFirstAdmission.neverCreated(new FrontierV3ActorFirstAdmission.Identity(actor,

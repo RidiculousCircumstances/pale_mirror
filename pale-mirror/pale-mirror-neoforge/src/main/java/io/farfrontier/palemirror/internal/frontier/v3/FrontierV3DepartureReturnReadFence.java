@@ -22,11 +22,12 @@ final class FrontierV3DepartureReturnReadFence {
         if (!FrontierV3PhysicalWorld.isPhysical(level)) return source;
         if (!level.getServer().isSameThread()) throw new IllegalStateException("entity read admission outside server thread");
         var actors = FrontierV3AmbientCarrierLedger.get(level, FrontierV3PhysicalWorld.WORLD_ID);
+        var ownersReady = FrontierV3PersistentHosts.bodyReadiness(level);
         PENDING_READS.reserve(level, chunk);
         return beforeDeserialize(source, deserializer, raw -> {
             try {
                 FrontierV3OperationEntityColumns.loaded(level, chunk, raw.orElse(null));
-                return actors.publishStoredReturnFence(chunk, raw.orElse(null));
+                return actors.publishStoredReturnFence(chunk, raw.orElse(null)).thenCompose(ignored -> ownersReady.apply(raw));
             }
             catch (RuntimeException publicationFailure) {
                 PaleMirrorMod.LOGGER.error("Entity return-read fence could not be published chunk={}; vanilla load held", chunk, publicationFailure);

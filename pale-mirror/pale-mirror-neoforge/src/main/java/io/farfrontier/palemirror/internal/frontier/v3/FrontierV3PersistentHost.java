@@ -18,12 +18,20 @@ import org.apache.pekko.pattern.Patterns;
 /** Ordinary-world persistent host lifecycle. Native admission cannot precede the exact PG registration and native routing witness. */
 final class FrontierV3PersistentHost implements AutoCloseable {
     static final String CONFIG_PROPERTY = "pale_mirror.frontier_v3.persistence.config";
-    enum Phase { HASHING_GENESIS, NATIVE_ADDRESS, DATABASE_REGISTRATION, NATIVE_CONFIRMATION, REGISTERED, FAILED, STOPPED }
-    private record Start(WorldRegistration declaration, ActorRef<ActorRef<PersistentWorldRegistration.Command>> reply) { }
+    enum Phase { HASHING_GENESIS, NATIVE_ADDRESS, DATABASE_REGISTRATION, NATIVE_PERMISSIONS, NATIVE_CONFIRMATION, RESIDENT_OWNERS, REGISTERED, FAILED, STOPPED }
+    private sealed interface Command permits Start, OpenResidents { }
+    private record Start(WorldRegistration declaration, ActorRef<ActorRef<PersistentWorldRegistration.Command>> reply) implements Command { }
+    private record OpenResidents(ResidentAuthorityRules rules, ActorRef<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> reply) implements Command { }
     private final ServerLevel level;
     private final FrontierV3WorldGenesis.Prepared genesis;
-    private final ActorSystem<Start> system;
+    private final ActorSystem<Command> system;
     private final CompletableFuture<String> digest;
+    private final CompletableFuture<ResidentAuthorityRules> residentRules;
+    private CompletableFuture<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> residentBindings;
+    private Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents = Map.of();
+    private FrontierV3ResidentBodies bodies;
+    private final CompletableFuture<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> ownerAddresses = new CompletableFuture<>();
+    private volatile Runnable ready = () -> { };
     private Phase phase = Phase.HASHING_GENESIS;
     private FrontierV3WorldNamespace namespace;
     private FrontierV3WorldNamespace.Stamp stamp;
@@ -45,20 +53,55 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 || !config.getString("pekko.persistence.r2dbc.dialect").equals("postgres"))
             throw new IllegalArgumentException("persistent host requires its declared PostgreSQL/R2DBC plugins");
         var setup = ActorSystemSetup.create(BootstrapSetup.create().withClassloader(loader).withConfig(config));
-        var root = Behaviors.<Start>receive((context, command) -> {
+        var root = Behaviors.<Command>setup(context -> Behaviors.receive(Command.class).onMessage(Start.class, command -> {
             var child = context.spawn(PersistentWorldRegistration.create(command.declaration()), "world-registration");
             context.watch(child); command.reply().tell(child);
-            return Behaviors.receive(Start.class).onMessage(Start.class, repeated -> {
+            return Behaviors.receive(Command.class).onMessage(Start.class, repeated -> {
                 throw new IllegalStateException("persistent host registration started twice");
+            }).onMessage(OpenResidents.class, open -> {
+                if (context.getChild("residents").isPresent()) throw new IllegalStateException("resident owners opened twice");
+                var directory = context.spawn(FrontierV3ResidentOwners.create(command.declaration().incarnation(), genesis.bootstrap(), open.rules(), () -> ready.run()), "residents");
+                context.watch(directory); directory.tell(new FrontierV3ResidentOwners.Open(open.reply())); return Behaviors.same();
             }).onSignal(Terminated.class, stopped -> {
-                throw new IllegalStateException("persistent world registration owner stopped");
+                throw new IllegalStateException("persistent world registration or resident routing owner stopped");
             }).build();
-        });
+        }).build());
         system = ActorSystem.create(root, "PM-WorldHost", setup);
         // Pure immutable hashing stays off the Minecraft thread. It accesses no level or mutable world state.
         digest = CompletableFuture.supplyAsync(genesis.bootstrap()::canonicalSha256, system.executionContext());
+        // Library initialization is not a Minecraft-thread operation or a per-resident rule compilation.
+        residentRules = genesis.bootstrap().independentlyOwnedResidents().isEmpty() ? CompletableFuture.completedFuture(null)
+                : CompletableFuture.supplyAsync(() -> new ResidentAuthorityRules(2), system.executionContext());
+        system.getWhenTerminated().thenCombine(residentRules, (ignored, rules) -> { if (rules != null) rules.close(); return null; });
     }
     Phase phase() { return phase; }
+    Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents() { return residents; }
+    FrontierV3ResidentBodies bodies() { return bodies; }
+    CompletableFuture<Void> recoveredBodies(Set<SubjectId> actors) {
+        return ownerAddresses.thenCompose(addresses -> CompletableFuture.allOf(actors.stream()
+                .map(addresses::get).filter(Objects::nonNull).map(FrontierV3ResidentOwners.ResidentHandle::recovered)
+                .toArray(CompletableFuture[]::new)));
+    }
+    CompletableFuture<Void> recoveredBodies(Set<SubjectId> actors, FrontierV3AmbientCarrierLedger nativeHistory) {
+        return recoveredBodies(actors).thenRun(() -> {
+            for (var actor : actors) {
+                var handle = residents.get(actor); if (handle == null) continue;
+                var body = handle.bodyView().orElseThrow().state().body();
+                if (body.recovery().current().isEmpty() && body.recovery().tombstones().isEmpty()
+                        && nativeHistory.firstAdmission(actor).filter(permission -> permission.attemptGeneration() > 0).isPresent())
+                    throw new IllegalStateException("saved body lost its PostgreSQL owner history: " + actor.value());
+            }
+        });
+    }
+    String residentStatus() {
+        long recovered = residents.values().stream().filter(person -> !person.failed()
+                && person.bodyView().isPresent() && person.authorityView().isPresent()).count();
+        long failed = residents.values().stream().filter(FrontierV3ResidentOwners.ResidentHandle::failed).count();
+        return "independentResidentOwners=" + residents.size() + " recovered=" + recovered + " failed=" + failed
+                + (bodies == null ? "" : " " + bodies.diagnostic(level));
+    }
+    ActorSystem<?> actorSystem() { return system; }
+    void onReady(Runnable signal) { ready = Objects.requireNonNull(signal); signal.run(); }
     Optional<Throwable> failure() { return Optional.ofNullable(failure); }
     boolean advance() {
         if (!level.getServer().isSameThread()) throw new IllegalStateException("host lifecycle outside Minecraft thread");
@@ -76,7 +119,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 case NATIVE_ADDRESS -> {
                     if (!nativeWrite.isDone()) return false; nativeWrite.join();
                     var address = stamp; var declaration = address.declaration();
-                    var ref = AskPattern.<Start, ActorRef<PersistentWorldRegistration.Command>>ask(system,
+                    var ref = AskPattern.<Command, ActorRef<PersistentWorldRegistration.Command>>ask(system,
                             reply -> new Start(declaration, reply), Duration.ofSeconds(10), system.scheduler());
                     registration = ref.thenCompose(actor -> Patterns.retry(() -> AskPattern.<PersistentWorldRegistration.Command, PersistentWorldRegistration.Receipt>ask(
                             actor, PersistentWorldRegistration.Read::new, Duration.ofSeconds(10), system.scheduler()), 2, Duration.ofMillis(100), system)
@@ -94,10 +137,28 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     var receipt = registration.join();
                     if (receipt.status() != PersistentWorldRegistration.Status.REGISTERED || !receipt.registration().equals(Optional.of(stamp.declaration())))
                         throw new IllegalStateException("PostgreSQL registration conflicts with the exact native world");
+                    nativeWrite = residentAdmissionPrefix(); phase = Phase.NATIVE_PERMISSIONS;
+                }
+                case NATIVE_PERMISSIONS -> {
+                    if (!nativeWrite.isDone()) return false; nativeWrite.join();
                     namespace.registered(stamp.declaration()); nativeWrite = namespace.persistAsync(level); phase = Phase.NATIVE_CONFIRMATION;
                 }
                 case NATIVE_CONFIRMATION -> {
-                    if (!nativeWrite.isDone()) return false; nativeWrite.join(); phase = Phase.REGISTERED; return true;
+                    if (!nativeWrite.isDone() || !residentRules.isDone()) return false;
+                    nativeWrite.join(); var rules = residentRules.join();
+                    if (rules == null) { phase = Phase.REGISTERED; return true; }
+                    residentBindings = AskPattern.<Command, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>>ask(system,
+                            reply -> new OpenResidents(rules, reply), Duration.ofSeconds(10), system.scheduler()).toCompletableFuture();
+                    phase = Phase.RESIDENT_OWNERS;
+                }
+                case RESIDENT_OWNERS -> {
+                    if (!residentBindings.isDone()) return false;
+                    residents = residentBindings.join();
+                    if (!residents.keySet().equals(genesis.bootstrap().independentlyOwnedResidents()))
+                        throw new IllegalStateException("resident owner addresses differ from sealed genesis assignment");
+                    bodies = new FrontierV3ResidentBodies(genesis.bootstrap(), residents, system, () -> ready.run());
+                    ownerAddresses.complete(residents);
+                    phase = Phase.REGISTERED; return true;
                 }
                 case REGISTERED -> { return true; }
                 case FAILED, STOPPED -> { return false; }
@@ -105,14 +166,40 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             return false;
         } catch (RuntimeException error) {
             failure = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-            phase = Phase.FAILED; system.terminate(); return false;
+            phase = Phase.FAILED; ownerAddresses.completeExceptionally(failure); system.terminate(); return false;
         }
     }
     boolean claimRegisteredHost() {
         if (phase != Phase.REGISTERED || hostAdmitted) return false;
         hostAdmitted = true; return true;
     }
-    void fail(Throwable error) { failure = Objects.requireNonNull(error); phase = Phase.FAILED; system.terminate(); }
+    private CompletableFuture<Long> residentAdmissionPrefix() {
+        var bootstrap = genesis.bootstrap();
+        if (bootstrap.independentlyOwnedResidents().isEmpty()) return CompletableFuture.completedFuture(0L);
+        var ledger = FrontierV3AmbientCarrierLedger.get(level, bootstrap.worldId());
+        var permissions = bootstrap.independentlyOwnedResidents().stream().sorted().map(person ->
+                FrontierV3ActorFirstAdmission.neverCreated(new FrontierV3ActorFirstAdmission.Identity(person,
+                        io.farfrontier.palemirror.frontier.v3.model.ActorKind.RESIDENT,
+                        io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(bootstrap.worldId(), person)))).toList();
+        if (stamp.registered()) {
+            for (var permission : permissions) {
+                var retained = ledger.firstAdmission(permission.identity().actorId()).orElseThrow(
+                        () -> new IllegalStateException("acknowledged world lost its resident's native admission history"));
+                if (!retained.identity().equals(permission.identity())) throw new IllegalStateException("foreign resident native admission history");
+            }
+        } else if (!ledger.registerFirstAdmissions(permissions)) {
+            // No body may run before the world acknowledgement. Used/conflicting
+            // permissions in this prefix cannot be reclassified as a fresh birth.
+            throw new IllegalStateException("initial resident permissions contradict physical history");
+        }
+        return ledger.persistAsync(level, bootstrap.worldId());
+    }
+    void fail(Throwable error) {
+        failure = Objects.requireNonNull(error); phase = Phase.FAILED; ownerAddresses.completeExceptionally(error); system.terminate();
+    }
     UUID incarnation() { if (stamp == null) throw new IllegalStateException("world namespace not ready"); return stamp.declaration().incarnation(); }
-    @Override public void close() { phase = Phase.STOPPED; digest.cancel(false); system.terminate(); }
+    @Override public void close() {
+        phase = Phase.STOPPED; ownerAddresses.completeExceptionally(new IllegalStateException("world host stopped"));
+        digest.cancel(false); system.terminate();
+    }
 }

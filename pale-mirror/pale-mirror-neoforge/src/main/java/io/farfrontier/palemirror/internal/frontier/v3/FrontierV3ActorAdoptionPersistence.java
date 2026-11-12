@@ -43,6 +43,10 @@ final class FrontierV3ActorAdoptionPersistence {
             if (state == null) return;
             var ledger = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
             int acknowledged = index.batch.acknowledgeSaved(ticket, ledger, (declaration, residence) -> {
+                if (state.bootstrap().independentlyOwnedResidents().contains(declaration.actorId()))
+                    return FrontierV3PersistentHosts.independentBody(level, declaration.actorId())
+                            .filter(body -> FrontierV3ActorBodyRecognition.declaration(body, declaration)
+                                && ledger.currentBodyResidence(declaration.actorId(), residence)).isPresent();
                 // The saved actor can outlive this physical incarnation. A late
                 // save is evidence for its exact body, not for a retired epoch.
                 if (!state.fencedRecovery().current().containsKey(

@@ -11,6 +11,7 @@ final class FrontierV3ActorBirthRecovery {
         // Bounded permission journal only, not a discovery scan or a second actor roster.
         var candidates = ledger.firstAdmissions().stream()
                 .filter(permission -> permission.phase() == FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED
+                        && !recovered.bootstrap().independentlyOwnedResidents().contains(permission.identity().actorId())
                         && !recovered.actorLocations().containsKey(permission.identity().actorId()))
                 .toList();
         if (!ledger.retireUnbornPermissions(recovered, candidates))

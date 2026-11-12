@@ -20,7 +20,16 @@ public final class PersistentOwnerRuntimeConfig {
                     .withFallback(ConfigFactory.defaultReference(modLoader));
             // Local provider: packaging the official serializer and its library
             // closure does not enable a cluster or create one thread per actor.
-            return ConfigFactory.parseString("pekko.actor.provider = local").withFallback(defaults);
+            // A recovered local database must be probed promptly. The inherited
+            // snapshot-store default holds its breaker open for60s, even after
+            // PostgreSQL returns; ordinary body observation then stays stale.
+            // Keep the library's breaker, failure threshold and actor backoff.
+            // Explicit installation configuration may override these defaults.
+            return ConfigFactory.parseString("""
+                    pekko.actor.provider = local
+                    pekko.persistence.r2dbc.journal.circuit-breaker.reset-timeout = 2s
+                    pekko.persistence.r2dbc.snapshot.circuit-breaker.reset-timeout = 2s
+                    """).withFallback(defaults);
         } catch (ClassNotFoundException missing) { throw new IllegalStateException("persistent owner runtime library is unavailable", missing); }
     }
 }

@@ -9,14 +9,19 @@ import java.util.UUID;
  * two independent WAL writes as one transaction. Neither payload nor job is interpreted. */
 final class FrontierV3OperationConfirmation {
     enum Outcome { CONFIRMED, AWAITING_NATIVE_EVIDENCE, AWAITING_PHYSICAL_DURABILITY, AWAITING_CANONICAL_COMMIT, REJECTED }
-    interface Canonical {
+    /** The coordinator needs exact durable acceptance, not a legacy WAL receipt shape. */
+    interface ReceiptBoundary {
         void pin(CommandId id);
         void release(CommandId id);
-        java.util.Optional<CommandReceipt> receipt(CommandId id);
+        boolean accepted(CommandId id);
         CommandResult submit(CommandId id, SubjectId owner, FrontierPayload consequence);
         default void afterCommit(CommandResult result, Runnable continuation) {
             if (result instanceof CommandResult.Accepted) continuation.run();
         }
+    }
+    interface Canonical extends ReceiptBoundary {
+        java.util.Optional<CommandReceipt> receipt(CommandId id);
+        @Override default boolean accepted(CommandId id) { return receipt(id).isPresent(); }
     }
     interface Durability {
         boolean prepared(UUID ticket);
@@ -40,6 +45,23 @@ final class FrontierV3OperationConfirmation {
         };
     }
     private FrontierV3OperationConfirmation() { }
+    /** Same native coordinator for an independently persisted canonical owner. */
+    static boolean submitRecovery(ServerLevel level, ReceiptBoundary canonical, UUID ticket,
+            FrontierPayload consequence, Runnable ready) {
+        var ledger = FrontierV3OperationLedger.get(level);
+        if (!FrontierV3MinecraftOperation.recoverOutcome(level, ticket)) return false;
+        var durability = new Durability() {
+            public boolean prepared(UUID expected) {
+                ledger.persistAsync(level); ledger.notifyWhenDurable(expected, ready);
+                return ledger.durableOperation(expected);
+            }
+            public void closed(Runnable release) {
+                var saved = ledger.persistAsync(level);
+                ledger.afterDurable(saved, () -> { release.run(); ready.run(); });
+            }
+        };
+        return submitRecovery(ledger, durability, canonical, ticket, consequence);
+    }
     static boolean submit(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime, UUID ticket, FrontierPayload consequence) {
         return submit(level, runtime, ticket, consequence, java.util.Optional.empty());
     }
@@ -71,13 +93,13 @@ final class FrontierV3OperationConfirmation {
         if (!FrontierV3MinecraftOperation.recoverOutcome(level, ticket)) return Outcome.AWAITING_NATIVE_EVIDENCE;
         return submitOutcome(ledger, durability(level, runtime, ledger), canonical(level, runtime, java.util.Optional.empty()), ticket, consequence);
     }
-    static boolean submit(FrontierV3OperationLedger ledger, Runnable force, Canonical canonical, UUID ticket, FrontierPayload consequence) {
+    static boolean submit(FrontierV3OperationLedger ledger, Runnable force, ReceiptBoundary canonical, UUID ticket, FrontierPayload consequence) {
         return submitOutcome(ledger, force, canonical, ticket, consequence) == Outcome.CONFIRMED;
     }
-    static Outcome submitOutcome(FrontierV3OperationLedger ledger, Runnable force, Canonical canonical, UUID ticket, FrontierPayload consequence) {
+    static Outcome submitOutcome(FrontierV3OperationLedger ledger, Runnable force, ReceiptBoundary canonical, UUID ticket, FrontierPayload consequence) {
         return submitOutcome(ledger, synchronous(force), canonical, ticket, consequence);
     }
-    static Outcome submitOutcome(FrontierV3OperationLedger ledger, Durability durability, Canonical canonical, UUID ticket, FrontierPayload consequence) {
+    static Outcome submitOutcome(FrontierV3OperationLedger ledger, Durability durability, ReceiptBoundary canonical, UUID ticket, FrontierPayload consequence) {
         var operation = ledger.require(ticket);
         if (!ledger.nativeOutcomeAvailable(ticket)) return Outcome.AWAITING_NATIVE_EVIDENCE;
         if (operation.ownerClosed()) return Outcome.CONFIRMED;
@@ -89,7 +111,7 @@ final class FrontierV3OperationConfirmation {
         ledger.bindOwnerCommand(ticket, command);
         if (!durability.prepared(ticket)) return Outcome.AWAITING_PHYSICAL_DURABILITY;
         canonical.pin(command.id());
-        if (canonical.receipt(command.id()).isEmpty()) {
+        if (!canonical.accepted(command.id())) {
             var result = canonical.submit(command.id(), operation.declaration().owner(), consequence);
             if (!(result instanceof CommandResult.Accepted)) {
                 if (result instanceof CommandResult.Pending pending && pending.reason() == CommandResult.Pending.Reason.DURABILITY
@@ -113,12 +135,12 @@ final class FrontierV3OperationConfirmation {
         var ledger = FrontierV3OperationLedger.get(level);
         return completeOwner(ledger, () -> ledger.persist(level), canonical(level, runtime, java.util.Optional.empty()), ticket);
     }
-    static boolean completeOwner(FrontierV3OperationLedger ledger, Runnable force, Canonical canonical, UUID ticket) {
+    static boolean completeOwner(FrontierV3OperationLedger ledger, Runnable force, ReceiptBoundary canonical, UUID ticket) {
         var command = ledger.ownerCommand(ticket).orElseThrow();
         if (command.closure() != FrontierV3OperationLedger.OwnerCommand.Closure.EXPLICIT_OWNER)
             throw new IllegalArgumentException("operation does not declare explicit owner closure");
         canonical.pin(command.id());
-        if (canonical.receipt(command.id()).isEmpty()) { canonical.release(command.id()); return false; }
+        if (!canonical.accepted(command.id())) { canonical.release(command.id()); return false; }
         close(ledger, force, canonical, ticket, command); return true;
     }
     /** The owner validates its recovery consequence. The coordinator first proves that
@@ -129,18 +151,18 @@ final class FrontierV3OperationConfirmation {
         if (!FrontierV3MinecraftOperation.recoverOutcome(level, ticket)) return false;
         return submitRecovery(ledger, durability(level, runtime, ledger), canonical(level, runtime, binding), ticket, consequence);
     }
-    static boolean submitRecovery(FrontierV3OperationLedger ledger, Runnable force, Canonical canonical,
+    static boolean submitRecovery(FrontierV3OperationLedger ledger, Runnable force, ReceiptBoundary canonical,
             UUID ticket, FrontierPayload consequence) {
         return submitRecovery(ledger, synchronous(force), canonical, ticket, consequence);
     }
-    static boolean submitRecovery(FrontierV3OperationLedger ledger, Durability durability, Canonical canonical,
+    static boolean submitRecovery(FrontierV3OperationLedger ledger, Durability durability, ReceiptBoundary canonical,
             UUID ticket, FrontierPayload consequence) {
         if (!ledger.nativeOutcomeAvailable(ticket)) return false;
         if (ledger.require(ticket).ownerClosed()) return true;
         var retained = ledger.ownerCommand(ticket);
         if (retained.isPresent()) {
             var previous = retained.orElseThrow(); canonical.pin(previous.id());
-            if (canonical.receipt(previous.id()).isPresent()) {
+            if (canonical.accepted(previous.id())) {
                 if (previous.closure() == FrontierV3OperationLedger.OwnerCommand.Closure.AUTOMATIC)
                     close(ledger, durability, canonical, ticket, previous);
                 return true;
@@ -174,22 +196,31 @@ final class FrontierV3OperationConfirmation {
     /** Must run before the first startup command/advance can expire canonical receipts. */
     static void recover(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime) {
         var ledger = FrontierV3OperationLedger.get(level);
-        recover(ledger, () -> ledger.persist(level), canonical(level, runtime, java.util.Optional.empty()));
+        var independent = runtime.decodedState().filter(io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState.class::isInstance)
+                .map(io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState.class::cast)
+                .map(state -> state.bootstrap().independentlyOwnedResidents()).orElse(java.util.Set.of());
+        recover(ledger, () -> ledger.persist(level), canonical(level, runtime, java.util.Optional.empty()),
+                owner -> !independent.contains(owner));
     }
-    static void recover(FrontierV3OperationLedger ledger, Runnable force, Canonical canonical) {
+    static void recover(FrontierV3OperationLedger ledger, Runnable force, ReceiptBoundary canonical) {
+        recover(ledger, force, canonical, ignored -> true);
+    }
+    private static void recover(FrontierV3OperationLedger ledger, Runnable force, ReceiptBoundary canonical,
+            java.util.function.Predicate<SubjectId> owned) {
         for (var entry : ledger.ownerCommands().entrySet()) {
+            if (!owned.test(ledger.require(entry.getKey()).declaration().owner())) continue;
             var command = entry.getValue(); canonical.pin(command.id());
-            if (ledger.require(entry.getKey()).ownerClosed() || canonical.receipt(command.id()).isPresent()
+            if (ledger.require(entry.getKey()).ownerClosed() || canonical.accepted(command.id())
                     && command.closure() == FrontierV3OperationLedger.OwnerCommand.Closure.AUTOMATIC)
                 close(ledger, force, canonical, entry.getKey(), command);
-            else if (canonical.receipt(command.id()).isEmpty()) canonical.release(command.id());
+            else if (!canonical.accepted(command.id())) canonical.release(command.id());
         }
     }
-    private static void close(FrontierV3OperationLedger ledger, Runnable force, Canonical canonical,
+    private static void close(FrontierV3OperationLedger ledger, Runnable force, ReceiptBoundary canonical,
             UUID ticket, FrontierV3OperationLedger.OwnerCommand command) {
         close(ledger, synchronous(force), canonical, ticket, command);
     }
-    private static void close(FrontierV3OperationLedger ledger, Durability durability, Canonical canonical,
+    private static void close(FrontierV3OperationLedger ledger, Durability durability, ReceiptBoundary canonical,
             UUID ticket, FrontierV3OperationLedger.OwnerCommand command) {
         if (ledger.require(ticket).declaration().protocol() == FrontierV3OperationReceipt.Protocol.NATIVE_OBSERVATION)
             io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_NATIVE_FACT_COMMITTED ticket={} owner={} type={}",

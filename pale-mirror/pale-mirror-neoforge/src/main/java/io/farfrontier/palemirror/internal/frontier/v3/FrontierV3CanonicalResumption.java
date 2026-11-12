@@ -21,12 +21,13 @@ final class FrontierV3CanonicalResumption {
         try { action.run(); }
         finally { NATIVE_TICKS.remove(server); }
     }
-    static void bind(MinecraftServer server, FrontierV3ServerRuntime<?, ?> runtime,
+    static Runnable bind(MinecraftServer server, FrontierV3ServerRuntime<?, ?> runtime,
             BooleanSupplier admitted, BooleanSupplier ordinaryTime, Runnable physicalContinuation, Runnable checkFailure) {
         if (TURNS.containsKey(server)) throw new IllegalStateException("canonical resumption already bound");
         var turn = new FrontierV3ReadyTurn(runtime.traceWorld(), task -> server.tell(new TickTask(server.getTickCount(), task)),
                 () -> resume(server, runtime, admitted, ordinaryTime, physicalContinuation, checkFailure));
         TURNS.put(server, turn); runtime.onReady(turn::signal, turn::diagnostic);
+        return turn::signal;
     }
     /** No native-tick reentry, invented time, physical replay or renewed allowance. */
     private static void resume(MinecraftServer server, FrontierV3ServerRuntime<?, ?> runtime,

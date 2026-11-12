@@ -43,7 +43,8 @@ final class FrontierStateSchema {
     // Navigation retains independent medium and support-contact safety; old cells reject.
     // Exact witnessed sub-cell departure poses survive native unload and COLD continuation.
     // Native ranged observations retain actual firing range, independently of rounded cell anchors.
-    static final int VERSION = 361;
+    // Genesis assigns independent resident owners before any legacy mutable state is created.
+    static final int VERSION = 362;
     private static final int MAGIC = 0x4656334D;
     private FrontierStateSchema() { }
     static void write(DataOutputStream output) throws IOException {

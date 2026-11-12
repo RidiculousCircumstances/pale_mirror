@@ -26,11 +26,15 @@ final class FrontierV3BodyResourceSnapshot {
     }
     static FrontierV3BodyResourceSnapshot capture(ServerLevel level, FrontierWorldState state, Mob body,
             List<FrontierV3OperationAftermath> effects) {
+        return capture(level, body, FrontierV3AttachedStorageDeathResources.capture(level, state, body), effects);
+    }
+    static FrontierV3BodyResourceSnapshot capture(ServerLevel level, Mob body, CompoundTag attached,
+            List<FrontierV3OperationAftermath> effects) {
         var slots = new CompoundTag();
         for (var slot : FrontierV3ActorResourceSlots.supportedSlots(body))
             slots.put(key(slot), FrontierV3ActorResourceSlots.get(body, slot).saveOptional(level.registryAccess()));
         var image = new CompoundTag(); image.putInt("format", 2); image.put("slots", slots);
-        image.put("attached", FrontierV3AttachedStorageDeathResources.capture(level, state, body));
+        image.put("attached", attached.copy());
         var plans = new ListTag(); effects.forEach(effect -> plans.add(effect.save())); image.put("effects", plans);
         return new FrontierV3BodyResourceSnapshot(image);
     }

@@ -41,7 +41,7 @@ final class ScheduledSubjectExistence {
             var ids = new HashSet<SubjectId>(); var bootstrap = state.bootstrap();
             ids.add(bootstrap.hive().id());
             bootstrap.settlements().forEach(settlement -> {
-                ids.add(settlement.id()); settlement.residents().forEach(resident -> ids.add(resident.id()));
+                ids.add(settlement.id()); bootstrap.legacyResidents(settlement).forEach(resident -> ids.add(resident.id()));
             });
             bootstrap.hive().bioforms().forEach(actor -> ids.add(actor.id()));
             bootstrap.hive().organs().forEach(organ -> ids.add(organ.id()));

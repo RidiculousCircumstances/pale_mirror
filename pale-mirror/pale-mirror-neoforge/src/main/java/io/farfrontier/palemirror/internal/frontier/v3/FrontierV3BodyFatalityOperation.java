@@ -16,8 +16,18 @@ final class FrontierV3BodyFatalityOperation {
 
     static java.util.UUID commit(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
             Mob body, ActorBodyDied consequence, List<FrontierV3OperationAftermath> aftermath, Runnable nativeDeath, BooleanSupplier died) {
-        var participant = FrontierV3OperationEntityParticipant.current(body, consequence.body().physicalEpoch());
         var world = runtime.decodedState().orElseThrow().bootstrap().worldId();
+        var snapshot = FrontierV3BodyResourceSnapshot.capture(level, runtime.decodedState().orElseThrow(), body, aftermath);
+        var ticket = commit(level, world, body, consequence, snapshot, nativeDeath, died);
+        FrontierV3OperationConfirmation.submit(level, runtime, ticket, consequence,
+                () -> snapshot.settle(level, runtime, ticket));
+        return ticket;
+    }
+    /** Common native death actuator; a caller's canonical owner closes the retained occurrence. */
+    static java.util.UUID commit(ServerLevel level, io.farfrontier.palemirror.frontier.v3.api.WorldId world,
+            Mob body, ActorBodyDied consequence, FrontierV3BodyResourceSnapshot snapshot,
+            Runnable nativeDeath, BooleanSupplier died) {
+        var participant = FrontierV3OperationEntityParticipant.current(body, consequence.body().physicalEpoch());
         var declaration = new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.BODY_FATALITY,
                 consequence.body().actorId(), world.value() + "/epoch:" + consequence.body().physicalEpoch()
                         + "/residence:" + body.getPersistentData().getLong(FrontierV3ActorBodyController.RESIDENCE_KEY),
@@ -25,7 +35,6 @@ final class FrontierV3BodyFatalityOperation {
         var ledger = FrontierV3OperationLedger.get(level);
         if (!ledger.canPrepare(declaration)) throw new IllegalStateException("body fatality cannot lose its durable intent under backpressure");
         var operation = ledger.prepare(declaration);
-        var snapshot = FrontierV3BodyResourceSnapshot.capture(level, runtime.decodedState().orElseThrow(), body, aftermath);
         ledger.retainOwnerIntent(operation.ticket(), new FrontierV3OperationLedger.OwnerCommand(
                 new CommandId("physical-operation:" + operation.ticket()), consequence,
                 FrontierV3OperationLedger.OwnerCommand.Closure.EXPLICIT_OWNER,
@@ -38,8 +47,6 @@ final class FrontierV3BodyFatalityOperation {
                 + operation.ticket() + " " + result.status());
         // The native death is already witnessed. Retained explicit-owner recovery owns
         // settlement even if this host turn cannot yet publish its canonical consequence.
-        FrontierV3OperationConfirmation.submit(level, runtime, operation.ticket(), consequence,
-                () -> snapshot.settle(level, runtime, operation.ticket()));
         return operation.ticket();
     }
 
@@ -95,6 +102,7 @@ final class FrontierV3BodyFatalityOperation {
         if (runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE || runtime.decodedState().isEmpty()) return;
         var ledger = FrontierV3OperationLedger.get(level);
         for (var operation : ledger.probe(FrontierV3OperationReceipt.Protocol.BODY_FATALITY, 8)) {
+            if (runtime.decodedState().orElseThrow().bootstrap().independentlyOwnedResidents().contains(operation.declaration().owner())) continue;
             var retained = ledger.ownerCommand(operation.ticket()).orElseThrow(
                     () -> new IllegalStateException("body fatality lost its exact pre-effect consequence"));
             if (!(retained.consequence() instanceof ActorBodyDied consequence)

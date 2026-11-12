@@ -14,7 +14,12 @@ import java.util.Set;
 
 /** Immutable, fresh-world-only v3 bootstrap manifest. */
 public record FrontierBootstrap(WorldId worldId, long seed, WorldBounds bounds, List<Settlement> settlements, Hive hive, FrontierRuleset ruleset,
-                                TerrainSurfacePlan terrain, Map<SubjectId, ResourceFieldLayout> initialFieldLayouts) {
+                                TerrainSurfacePlan terrain, Map<SubjectId, ResourceFieldLayout> initialFieldLayouts,
+                                Set<SubjectId> independentlyOwnedResidents) {
+    public FrontierBootstrap(WorldId worldId, long seed, WorldBounds bounds, List<Settlement> settlements, Hive hive,
+            FrontierRuleset ruleset, TerrainSurfacePlan terrain, Map<SubjectId, ResourceFieldLayout> initialFieldLayouts) {
+        this(worldId, seed, bounds, settlements, hive, ruleset, terrain, initialFieldLayouts, Set.of());
+    }
     public FrontierBootstrap(WorldId worldId, long seed, WorldBounds bounds, List<Settlement> settlements, Hive hive) {
         this(worldId, seed, bounds, settlements, hive, FrontierRulesets.production(), TerrainSurfacePlan.uniform(63));
     }
@@ -34,6 +39,11 @@ public record FrontierBootstrap(WorldId worldId, long seed, WorldBounds bounds, 
         terrain = Objects.requireNonNull(terrain, "terrain surface plan");
         if(terrain.preparation()!=ruleset.genesis().sitePreparation())throw new IllegalArgumentException("bootstrap terrain has foreign site preparation permission");
         initialFieldLayouts = Map.copyOf(Objects.requireNonNull(initialFieldLayouts, "initial field layouts"));
+        independentlyOwnedResidents = Set.copyOf(Objects.requireNonNull(independentlyOwnedResidents));
+        var declaredResidents = settlements.stream().flatMap(home -> home.residents().stream()).map(Resident::id)
+                .collect(java.util.stream.Collectors.toSet());
+        if (!declaredResidents.containsAll(independentlyOwnedResidents))
+            throw new IllegalArgumentException("independent resident owner must name an exact genesis resident");
         if (initialFieldLayouts.size() > Math.multiplyExact(settlements.size(), ruleset.fields().crops().size()))
             throw new IllegalArgumentException("initial field layout manifest exceeds settlement count");
         for (var entry : initialFieldLayouts.entrySet()) {
@@ -73,6 +83,19 @@ public record FrontierBootstrap(WorldId worldId, long seed, WorldBounds bounds, 
 
     public int residentCount() { return settlements.stream().mapToInt(settlement -> settlement.residents().size()).sum(); }
     public int bioformCount() { return hive.bioforms().size(); }
+    public boolean independentResidentLife() { return independentlyOwnedResidents.size() == residentCount(); }
+    /** Immutable owner assignment, never a copy of another owner's current facts. */
+    public FrontierBootstrap withIndependentResidents(Set<SubjectId> residents) {
+        return new FrontierBootstrap(worldId, seed, bounds, settlements, hive, ruleset, terrain, initialFieldLayouts, residents);
+    }
+    public List<Resident> legacyResidents(Settlement settlement) {
+        return settlement.residents().stream().filter(resident -> !independentlyOwnedResidents.contains(resident.id())).toList();
+    }
+    /** These initial home slots belong to the independent owner, including while it is unavailable. */
+    public int independentHomeReservations(SubjectId settlement) {
+        return settlements.stream().filter(home -> home.id().equals(settlement)).flatMap(home -> home.residents().stream())
+                .map(Resident::id).filter(independentlyOwnedResidents::contains).mapToInt(ignored -> 1).sum();
+    }
 
     /** Stable digest for golden tests and bootstrap diagnostics, independent of collection iteration. */
     public String canonicalSha256() {
@@ -109,6 +132,7 @@ public record FrontierBootstrap(WorldId worldId, long seed, WorldBounds bounds, 
                 .append(':').append(bioform.chassis()).append(':').append(bioform.mutations()).append(':').append(bioform.assignment()); });
         initialFieldLayouts.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry ->
                 text.append("|field:").append(entry.getKey().value()).append(':').append(entry.getValue().fingerprint()));
+        independentlyOwnedResidents.stream().sorted().forEach(id -> text.append("|independent-resident:").append(id.value()));
         return text.toString();
     }
 

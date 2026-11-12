@@ -67,6 +67,10 @@ public final class SettlementFacilityCapability {
                 .filter(resident -> resident.settlementId().equals(settlementId))
                 .filter(resident -> state.actorLocations().get(resident.id()).condition().status() == ActorLifeStatus.ALIVE).count());
     }
+    /** Legacy placement cannot spend home capacity assigned to another canonical owner. */
+    public static int legacyHousingCapacity(FrontierWorldState state, SubjectId settlementId) {
+        return Math.max(0, housingCapacity(state, settlementId) - state.bootstrap().independentHomeReservations(settlementId));
+    }
 
     public record Capability(StructureKind kind, StructureCondition condition, int residentCapacity, int workCapacity) {
         public Capability {

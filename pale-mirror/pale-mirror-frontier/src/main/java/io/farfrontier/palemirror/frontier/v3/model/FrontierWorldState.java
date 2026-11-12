@@ -344,6 +344,7 @@ public FrontierWorldState(FrontierBootstrap bootstrap, Map<SubjectId, ActorLocat
         Objects.requireNonNull(siteUses, "site uses"); Objects.requireNonNull(security, "security"); Objects.requireNonNull(combat, "combat");
         Objects.requireNonNull(navigationGeometry, "navigation geometry");
         if (!fullValidationDeferred()) {
+            FrontierComponentValidation.validateResidentOwnership(bootstrap, actorLocations, humanPopulation, actorExecutions);
             // Cross-owner checks belong to the pre-WAL publication barrier. Unpublished
             // previews must not repeatedly audit unchanged executions for a terrain fact.
             FrontierComponentValidation.validateLandAndWork(bootstrap, extractionSites, forest, actorExecutions, humanPopulation);
@@ -445,6 +446,7 @@ public FrontierWorldState(FrontierBootstrap bootstrap, Map<SubjectId, ActorLocat
         OwnedChecks.SETTLEMENT_POLICIES.validate(() -> FrontierWorldStateSupport.validateSettlementPolicies(bootstrap, humanPopulation), bootstrap, humanPopulation);
         BOOTSTRAP_RESIDENTS.validate(() -> {
           for (Settlement settlement : bootstrap.settlements()) for (Resident bootstrapResident : settlement.residents()) {
+            if (bootstrap.independentlyOwnedResidents().contains(bootstrapResident.id())) continue;
             ResidentProfile profile = humanPopulation.resident(bootstrapResident.id());
             // Bootstrap defines an exact person's immutable identity, not their permanent home.
             // A completed v3 migration deliberately changes the profile's household/settlement.

@@ -1,0 +1,115 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentBodyOwner;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import org.apache.pekko.actor.typed.ActorSystem;
+import org.apache.pekko.actor.typed.javadsl.AskPattern;
+import org.apache.pekko.pattern.Patterns;
+
+/** Adapts the body's own durable receipt to the common physical coordinator.
+ * No legacy transaction/receipt is fabricated or written. One retained request
+ * and one pinned native consequence prevent a later inspection losing its ack.
+ */
+final class FrontierV3OwnedBodyConfirmation implements FrontierV3OperationConfirmation.ReceiptBoundary {
+    private final FrontierV3ResidentOwners.ResidentHandle resident;
+    private final ActorSystem<?> system;
+    private final Runnable ready;
+    private ActorBodyOwnerEvent request;
+    private CompletableFuture<PersistentBodyOwner.Receipt> reply;
+    private ActorBodyOwnerState acknowledged;
+    private CommandId pinned;
+    private Throwable failure;
+    private long retryAfter;
+
+    FrontierV3OwnedBodyConfirmation(FrontierV3ResidentOwners.ResidentHandle resident, ActorSystem<?> system, Runnable ready) {
+        this.resident = Objects.requireNonNull(resident); this.system = Objects.requireNonNull(system); this.ready = Objects.requireNonNull(ready);
+    }
+    Optional<ActorBodyOwnerState> current() {
+        poll();
+        return published();
+    }
+    Optional<ActorBodyOwnerState> published() {
+        var published = resident.bodyView().map(PersistentBodyOwner.Projection::state).orElse(null);
+        if (acknowledged == null) return Optional.ofNullable(published);
+        if (published == null || acknowledged.sequence() > published.sequence()) return Optional.of(acknowledged);
+        if (published.sequence() == acknowledged.sequence() && !published.equals(acknowledged))
+            throw new IllegalStateException("same body sequence has conflicting durable publications");
+        return Optional.of(published);
+    }
+    Optional<Throwable> failure() { return Optional.ofNullable(failure); }
+    boolean pending() { return request != null; }
+    boolean waiting() { poll(); return request != null; }
+    boolean pinned() { return pinned != null; }
+    @Override public void pin(CommandId id) {
+        if (pinned != null && !pinned.equals(id)) throw new IllegalStateException("body already retains another native consequence");
+        pinned = Objects.requireNonNull(id);
+    }
+    @Override public void release(CommandId id) {
+        if (pinned != null && !pinned.equals(id)) throw new IllegalArgumentException("foreign body receipt release");
+        pinned = null;
+    }
+    @Override public boolean accepted(CommandId id) {
+        return current().flatMap(ActorBodyOwnerState::lastAccepted).filter(event -> event.operation().equals(identity(id))).isPresent();
+    }
+    @Override public CommandResult submit(CommandId id, SubjectId owner, FrontierPayload consequence) {
+        if (!resident.bodyId().subject().equals(owner)) throw new IllegalArgumentException("native consequence names another body owner");
+        var state = current().orElseThrow();
+        if (!accepted(id)) {
+            var observed = consequence;
+            if (consequence instanceof io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyDied died) {
+                // Native fatality is a retained physical occurrence. An earlier
+                // in-flight inspection may commit first; apply that same death
+                // to this owner's latest baseline, never replay native death.
+                state.body().require(died.body());
+                observed = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyDied(died.body(),
+                        state.body().location().body(), state.body().location().condition().health(),
+                        died.observedBody(), died.expectedExecution(), died.cause());
+            }
+            change(id, new ActorBodyOwnerEvent.Observed(observed));
+        }
+        // The common coordinator re-reads accepted(id) on its continuation. An
+        // actor ask is not a legacy Accepted transaction or an external effect.
+        return new CommandResult.Pending(id, new Revision(state.sequence()), CommandResult.Pending.Reason.DURABILITY);
+    }
+    boolean change(CommandId id, ActorBodyOwnerEvent.Change change) {
+        var state = current().orElseThrow();
+        if (accepted(id)) return true;
+        if (pinned != null && !pinned.equals(id) || request != null) return false;
+        request = new ActorBodyOwnerEvent(resident.bodyId(), identity(id), state.sequence(), change);
+        send(); return false;
+    }
+    private UUID identity(CommandId id) {
+        return UUID.nameUUIDFromBytes((resident.bodyId().world().value() + "/" + resident.bodyId().subject().value()
+                + "/" + id.value()).getBytes(StandardCharsets.UTF_8));
+    }
+    private void send() {
+        var retained = request;
+        reply = Patterns.retry(() -> AskPattern.<PersistentBodyOwner.Command, PersistentBodyOwner.Receipt>ask(resident.body(),
+                response -> new PersistentBodyOwner.Change(retained, response), Duration.ofSeconds(3), system.scheduler()),
+                2, Duration.ofMillis(100), system).toCompletableFuture();
+        reply.whenComplete((ignored, error) -> ready.run());
+    }
+    private void poll() {
+        if (request == null) return;
+        if (reply == null) {
+            if (System.nanoTime() >= retryAfter) send();
+            return;
+        }
+        if (!reply.isDone()) return;
+        try {
+            var receipt = reply.join();
+            if (!receipt.state().body().owner().equals(resident.bodyId())) throw new IllegalStateException("foreign body actor receipt");
+            if (receipt.status() != PersistentBodyOwner.Status.COMPLETED || !receipt.state().lastAccepted().equals(Optional.of(request)))
+                throw new IllegalStateException("body consequence was not durably accepted: " + receipt.status());
+            acknowledged = receipt.state(); request = null; reply = null; failure = null;
+        } catch (CompletionException unavailable) {
+            // A lost reply never creates a new operation identity or native retry.
+            failure = unavailable.getCause(); reply = null; retryAfter = System.nanoTime() + Duration.ofMillis(200).toNanos();
+        }
+    }
+}

@@ -546,12 +546,12 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
         for (int index = 0; index < bootstrap.settlements().size(); index++) {
             actions.add(StrategicObjectiveProcess.review(bootstrap.settlements().get(index).id(), 1,
                     cadence.settlementStrategicInitialReviewTick() + index * cadence.settlementInitialStagger()));
-            actions.add(PopulationBirthProcess.review(bootstrap.settlements().get(index).id(), 1,
+            if (!bootstrap.independentResidentLife()) actions.add(PopulationBirthProcess.review(bootstrap.settlements().get(index).id(), 1,
                     cadence.populationBirthInitialReviewTick() + index * cadence.settlementInitialStagger()));
         }
         for (Settlement settlement : bootstrap.settlements()) {
             actions.add(GoodsParticipantProcess.review(settlement.id(), bootstrap.ruleset().goodsTrade().supplyPlanning().enabled() ? 1 : bootstrap.ruleset().goodsTrade().reviewInterval()));
-            for (Resident resident : settlement.residents()) {
+            for (Resident resident : bootstrap.legacyResidents(settlement)) {
                 int metabolism = ResidentCharacteristics.initial(bootstrap.ruleset().residentLife(),
                         resident.id()).effectiveMetabolismPermille(0L);
                 actions.add(ResidentNeedProcess.review(resident.id(), ResidentNutrition.nourishedAtTick(0L)
@@ -559,7 +559,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
                 actions.add(ResidentActivityProcess.review(resident.id(), 1L));
             }
         }
-        actions.add(PopulationMigrationProcess.review(1, cadence.populationMigrationInitialReviewTick()));
+        if (!bootstrap.independentResidentLife()) actions.add(PopulationMigrationProcess.review(1, cadence.populationMigrationInitialReviewTick()));
         FrontierResourceSitePlan.compile(bootstrap).keySet().stream().sorted()
                 .forEach(site -> actions.add(ResourceSiteProcess.preparation(site, cadence.resourceInitialPreparationTick())));
         // Scout cadence must depend only on scout order. Unrelated resident timers must not
