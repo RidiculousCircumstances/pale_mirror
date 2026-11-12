@@ -29,6 +29,7 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 public final class FrontierV3PersistentGuardFixture {
     static final String PROPERTY = "pale_mirror.frontier_v3.pilot.persistent_guard";
     private static final Map<MinecraftServer, Input> INPUTS = new WeakHashMap<>();
+    private enum RecallKind { UNISSUED, ISSUED }
     private static final class Input {
         final FrontierBootstrap bootstrap;
         final Resident person;
@@ -39,8 +40,10 @@ public final class FrontierV3PersistentGuardFixture {
         GuardRecruitmentState.Appointment recallAppointment;
         long armedAt = -1;
         int recallRefusals;
-        boolean recallAccepted, returnedStockObserved, recallTerminal;
+        boolean recallAccepted, nativeStoredStockObserved, recallTerminal;
         String recallTrace;
+        RecallKind recallKind;
+        boolean unissuedRecallCompleted;
         boolean prepared, settled, probeDone, equipmentDeathStaged, equipmentDeathQueued;
         CompletableFuture<PersistentSettlementSecurity.Receipt> equipmentDeathReply;
         GuardEquipmentVisit equipmentDeathVisit;
@@ -129,7 +132,8 @@ public final class FrontierV3PersistentGuardFixture {
             input.prepared = true;
         }
         if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_input")) {
-            if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_recall_input")) economicRecall(server, input);
+            if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_recall_input")
+                    || Boolean.getBoolean("pale_mirror.frontier_v3.pilot.unissued_guard_recall_input")) economicRecall(server, input);
             return;
         }
         var initialStation = Boolean.getBoolean("pale_mirror.frontier_v3.pilot.stored_guard_death") ? new SurfaceAnchor(station.support().offset(0, 0, -6)) : station;
@@ -180,11 +184,22 @@ public final class FrontierV3PersistentGuardFixture {
             if (state.appointments().size() != 1 || policy.pending().isPresent()) return;
             var appointment = state.appointments().values().iterator().next(); var duty = appointment.duty();
             var body = level.getEntity(ActorBodyId.entityId(input.bootstrap.worldId(), duty.execution().actorId()));
-            if (duty.phase() != GuardDuty.Phase.ON_DUTY || duty.mission().isEmpty() || state.security().response(duty.id()).isPresent()
-                    || !(body instanceof Mob mob) || !FrontierV3ExactItemPresentation.exactMatch(mob.getMainHandItem(), item.item())
-                    || item.transfer().isPresent()) return;
-            if (input.armedAt < 0) { input.armedAt = level.getGameTime(); return; }
-            if (level.getGameTime() - input.armedAt < 80) return;
+            boolean unissued = Boolean.getBoolean("pale_mirror.frontier_v3.pilot.unissued_guard_recall_input") && !input.unissuedRecallCompleted;
+            if (unissued) {
+                var person = host.residents().get(duty.execution().actorId());
+                if (duty.phase() != GuardDuty.Phase.EQUIPPING || item.transfer().isPresent() || item.meleeUse().pending().isPresent()
+                        || !(item.item().custody() instanceof InventoryCustody.ContainerSlot)
+                        || item.reservation().filter(value -> value.operation().equals(appointment.reservation())).isEmpty()
+                        || person == null || person.bodyView().isEmpty() || FrontierV3BodyVacancy.read(level, person.bodyView().orElseThrow().state()).isEmpty()) return;
+                input.recallKind = RecallKind.UNISSUED;
+            } else {
+                if (duty.phase() != GuardDuty.Phase.ON_DUTY || duty.mission().isEmpty() || state.security().response(duty.id()).isPresent()
+                        || !(body instanceof Mob mob) || !FrontierV3ExactItemPresentation.exactMatch(mob.getMainHandItem(), item.item())
+                        || item.transfer().isPresent()) return;
+                if (input.armedAt < 0) { input.armedAt = level.getGameTime(); return; }
+                if (level.getGameTime() - input.armedAt < 80) return;
+                input.recallKind = RecallKind.ISSUED;
+            }
             input.recallAppointment = appointment;
         }
         var original = input.recallAppointment; var execution = original.duty().execution();
@@ -203,8 +218,8 @@ public final class FrontierV3PersistentGuardFixture {
                 economic.published(new PersistentSettlementEconomy.Projection(receipt.state().revision(), receipt.state())); input.recalled = null; return;
             }
             input.recallAccepted = true;
-            PaleMirrorMod.LOGGER.info("PMV3_ECONOMIC_RECALL_INPUT actor={} execution={} reservation={} policyRevision={} target={} prerequisiteOnly=true",
-                    execution.actorId(), execution, original.reservation(), receipt.state().revision(), receipt.state().guardTarget());
+            PaleMirrorMod.LOGGER.info("PMV3_ECONOMIC_RECALL_INPUT actor={} execution={} reservation={} policyRevision={} target={} kind={} prerequisiteOnly=true",
+                    execution.actorId(), execution, original.reservation(), receipt.state().revision(), receipt.state().guardTarget(), input.recallKind);
         }
         var owner = host.residents().get(execution.actorId());
         if (owner == null || owner.authorityView().isEmpty()) return;
@@ -212,19 +227,29 @@ public final class FrontierV3PersistentGuardFixture {
         var position = input.equipment.surface().position();
         var block = level.getBlockEntity(new BlockPos(position.x(), position.y(), position.z()));
         Integer nativeStored = block instanceof ChestBlockEntity chest ? chest.getItem(0).getCount() : null;
-        if (block instanceof ChestBlockEntity chest && FrontierV3ExactItemPresentation.exactMatch(chest.getItem(0), item.item())) input.returnedStockObserved = true;
+        if (block instanceof ChestBlockEntity chest && FrontierV3ExactItemPresentation.exactMatch(chest.getItem(0), item.item())) input.nativeStoredStockObserved = true;
         boolean oldGrant = authority.current().stream().anyMatch(value -> value.execution().equals(execution))
                 || authority.continuations().stream().anyMatch(value -> value.execution().equals(execution));
         boolean oldLoan = item.reservation().filter(value -> value.operation().equals(original.reservation())).isPresent();
-        String trace = (appointment == null ? "ABSENT" : appointment.duty().phase() + ":" + appointment.retirement().map(value -> value.phase().name()).orElse("NONE"))
+        String trace = (appointment == null ? "ABSENT" : appointment.duty().phase() + ":" + appointment.retirement().map(value -> value.phase().name())
+                .orElseGet(() -> appointment.storedRecall().map(value -> "STORED_" + value.release().phase()).orElse("NONE")))
                 + "/loan=" + oldLoan + "/grant=" + oldGrant + "/pending=" + authority.pending().map(value -> value.activityReady() + ":" + value.physicalReady()).orElse("NONE")
                 + "/stock=" + nativeStored;
         if (!trace.equals(input.recallTrace)) {
             input.recallTrace = trace;
-            PaleMirrorMod.LOGGER.info("PMV3_ECONOMIC_RECALL_OBSERVED actor={} execution={} state={} exactReturnedStockObserved={}", execution.actorId(), execution, trace, input.returnedStockObserved);
+            PaleMirrorMod.LOGGER.info("PMV3_ECONOMIC_RECALL_OBSERVED actor={} execution={} kind={} state={} exactNativeStoredStockObserved={}", execution.actorId(), execution, input.recallKind, trace, input.nativeStoredStockObserved);
         }
         boolean oldRole = appointment != null && appointment.duty().execution().equals(execution);
-        if (!oldRole && !oldLoan && !oldGrant && authority.pending().isEmpty() && input.returnedStockObserved) {
+        if (!oldRole && !oldLoan && !oldGrant && authority.pending().isEmpty() && input.nativeStoredStockObserved) {
+            if (input.recallKind == RecallKind.UNISSUED) {
+                if (owner.bodyView().isEmpty() || FrontierV3BodyVacancy.read(level, owner.bodyView().orElseThrow().state()).isEmpty()) return;
+                PaleMirrorMod.LOGGER.info("PMV3_ECONOMIC_UNISSUED_RECALL_TERMINAL actor={} execution={} reservation={} authorityGeneration={}"
+                                + " exactNativeStoredStockPreserved=true positiveColdVacancy=true oldRoleAbsent=true oldLoanAbsent=true oldGrantAbsent=true noPendingHandoff=true",
+                        execution.actorId(), execution, original.reservation(), authority.generation());
+                input.unissuedRecallCompleted = true; input.recallAppointment = null; input.recalled = null; input.recallAccepted = false;
+                input.nativeStoredStockObserved = false; input.armedAt = -1; input.recallRefusals = 0; input.recallTrace = null; input.recallKind = null;
+                return;
+            }
             input.recallTerminal = true;
             PaleMirrorMod.LOGGER.info("PMV3_ECONOMIC_RECALL_TERMINAL actor={} execution={} reservation={} authorityGeneration={} exactReturnedStockObserved=true oldRoleAbsent=true oldLoanAbsent=true oldGrantAbsent=true noPendingHandoff=true",
                     execution.actorId(), execution, original.reservation(), authority.generation());
