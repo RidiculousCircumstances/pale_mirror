@@ -1,0 +1,76 @@
+{
+  "schema": 1,
+  "id": "live_owned_guard_pending_return_death_recovery",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmownerprobe"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1560,
+        "y": 64,
+        "z": -1352
+      },
+      "settleMs": 1000
+    }
+  ],
+  "actions": [
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "status": "ok",
+        "life": "DEAD",
+        "authorityDead": true,
+        "guardPhase": null,
+        "inputEquipmentLoanHeld": false,
+        "inputEquipmentStored": false,
+        "inputEquipmentNativeStoredCount": 0,
+        "equipmentDeathClosed": true,
+        "bodyFatalityPending": false,
+        "inputEquipmentTransferPending": false,
+        "inputEquipmentLastOutcome": "UNUSED",
+        "equipmentDeathPending": false,
+        "equipmentLoanHeld": false,
+        "equipmentCustody": "WORLD_CARRIER",
+        "nativeEquipmentCarrier": true,
+        "nativeEquipmentCarrierCount": 1,
+        "equipmentDamage": 0
+      },
+      "timeoutMs": 20000
+    },
+    {
+      "type": "look",
+      "position": {
+        "x": -1560,
+        "y": 64,
+        "z": -1366
+      }
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-1"
+    }
+  ],
+  "assertions": [],
+  "frames": [
+    {
+      "after": 2,
+      "name": "unused-return-and-exact-drop-after-process-recovery",
+      "presentation": "clean"
+    }
+  ]
+}

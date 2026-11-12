@@ -88,7 +88,9 @@ final class FrontierV3ResidentSecurity {
             if (container instanceof net.minecraft.world.Container slots) for (int slot = 0; slot < slots.getContainerSize(); slot++)
                 if (FrontierV3ExactItemPresentation.exactMatch(slots.getItem(slot), value.seed.item())) count += slots.getItem(slot).getCount();
             return ",\"inputEquipmentLoanHeld\":" + state.reservation().isPresent() + ",\"inputEquipmentStored\":"
-                    + (state.item().custody() instanceof InventoryCustody.ContainerSlot) + ",\"inputEquipmentNativeStoredCount\":" + count;
+                    + (state.item().custody() instanceof InventoryCustody.ContainerSlot) + ",\"inputEquipmentNativeStoredCount\":" + count
+                    + ",\"inputEquipmentTransferPending\":" + state.transfer().isPresent() + ",\"inputEquipmentLastOutcome\":\""
+                    + state.lastSettled().map(done -> done.observed().outcome().name()).orElse("NONE") + "\"";
         })).orElse("");
         input += deathDiagnostic(level, actor);
         if (appointment == null) return input + ",\"guardPhase\":null";

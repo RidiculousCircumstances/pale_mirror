@@ -34,7 +34,10 @@ public final class FrontierV3PersistentGuardFixture {
         final Resident person;
         final ExactEquipmentGenesis equipment;
         CompletableFuture<PersistentSettlementSecurity.Receipt> offered;
-        boolean prepared, settled, probeDone;
+        boolean prepared, settled, probeDone, equipmentDeathStaged, equipmentDeathQueued;
+        CompletableFuture<PersistentSettlementSecurity.Receipt> equipmentDeathReply;
+        GuardEquipmentVisit equipmentDeathVisit;
+        int equipmentPreparationRefusals;
         net.minecraft.server.level.ServerPlayer probeTarget;
         net.minecraft.world.phys.Vec3 probePlayerPosition;
         net.minecraft.world.level.GameType probePlayerMode;
@@ -67,7 +70,11 @@ public final class FrontierV3PersistentGuardFixture {
     }
     @SubscribeEvent public static void tick(ServerTickEvent.Post event) {
         var server = event.getServer(); var input = INPUTS.get(server); if (input == null) return;
-        if (input.settled) { if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.missing_melee_target")) probeUnused(server, input); return; }
+        if (input.settled) {
+            if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.missing_melee_target")) probeUnused(server, input);
+            if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.pending_guard_return_death")) equipmentDeath(server, input, PhysicalIntentKind.EQUIPMENT_RETURN);
+            return;
+        }
         var level = FrontierV3PhysicalWorld.require(server); var host = FrontierV3PersistentHosts.get(server);
         if (host == null || host.phase() != FrontierV3PersistentHost.Phase.REGISTERED) return;
         var owner = host.residents().get(input.person.id());
@@ -113,7 +120,7 @@ public final class FrontierV3PersistentGuardFixture {
             resident.teleportTo(start.x() + 0.5, start.y() + 1, start.z() + 0.5); input.prepared = true;
         }
         var initialStation = Boolean.getBoolean("pale_mirror.frontier_v3.pilot.stored_guard_death") ? new SurfaceAnchor(station.support().offset(0, 0, -6)) : station;
-        if (!owner.bodyView().orElseThrow().state().body().location().supportingSurface().equals(initialStation)) return;
+        if (input.offered == null && !owner.bodyView().orElseThrow().state().body().location().supportingSurface().equals(initialStation)) return;
         if (input.offered == null) {
             var sponsor = new CanonicalOwnerId(input.bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, input.person.settlementId());
             var offer = new GuardRecruitmentOffer(security.owner(), new OwnerOperationId(sponsor, OwnerOperationId.Kind.GUARD_RECRUITMENT_OFFER, 1),
@@ -125,10 +132,67 @@ public final class FrontierV3PersistentGuardFixture {
         }
         if (!input.offered.isDone()) return;
         if (input.offered.join().status() == PersistentSettlementSecurity.Status.REFUSED) throw new IllegalStateException("prepared guard employment input refused");
+        if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.pending_guard_issue_death")) equipmentDeath(server, input, PhysicalIntentKind.EQUIPMENT_ISSUE);
         if (security.view().orElseThrow().state().appointments().values().stream().anyMatch(value -> value.duty().phase() == GuardDuty.Phase.ON_DUTY)) {
             input.settled = true;
             PaleMirrorMod.LOGGER.info("PMV3_PREPARED_OWNER_GUARD_READY actor={} station={} inputComplete=true gameplayResponseUnproved=true", input.person.id(), station);
         }
+    }
+    /** Prepare a real retained transfer while its ordinary approach is physically blocked.
+     * Only a subsequent real player attack supplies death; production must resolve the transfer and loan.
+     */
+    private static void equipmentDeath(MinecraftServer server, Input input, PhysicalIntentKind kind) {
+        if (input.equipmentDeathQueued) {
+            if (!input.equipmentDeathReply.isDone()) return;
+            var receipt = input.equipmentDeathReply.join();
+            if (receipt.status() != PersistentSettlementSecurity.Status.REFUSED) return;
+            var current = receipt.state().appointments().get(input.equipmentDeathVisit.duty());
+            PaleMirrorMod.LOGGER.warn("PMV3_PENDING_EQUIPMENT_INPUT_REFUSED kind={} expectedRevision={} actualRevision={} phase={} transferPending={} sameExecution={}",
+                    kind, input.equipmentDeathVisit.dutyRevision(), current == null ? -1 : current.duty().revision(),
+                    current == null ? "ABSENT" : current.duty().phase(), current != null && current.equipmentTransfer().isPresent(),
+                    current != null && current.duty().execution().equals(input.equipmentDeathVisit.actuation().execution()));
+            if (++input.equipmentPreparationRefusals > 8) throw new IllegalStateException("equipment input repeatedly refused; inspect retained owner revisions");
+            // No effect was admitted. Select again from the actual owner's receipt;
+            // an accepted intention is never replaced by this preparation retry.
+            var home = FrontierV3PersistentHosts.get(server).security().bindings().homes().get(input.person.settlementId());
+            home.published(new PersistentSettlementSecurity.Projection(receipt.state().revision(), receipt.state()));
+            input.equipmentDeathQueued = false; input.equipmentDeathReply = null; return;
+        }
+        var host = FrontierV3PersistentHosts.get(server); if (host == null || host.security() == null) return;
+        var level = FrontierV3PhysicalWorld.require(server); var addresses = host.security().bindings();
+        var home = addresses.homes().get(input.person.settlementId()); var owner = host.residents().get(input.person.id());
+        var resource = addresses.equipment().get(input.equipment.item().id());
+        if (home == null || home.view().isEmpty() || owner.bodyView().isEmpty() || owner.authorityView().isEmpty() || resource == null || resource.state().isEmpty()) return;
+        var appointment = home.view().orElseThrow().state().appointments().values().stream()
+                .filter(value -> value.duty().execution().actorId().equals(input.person.id())).findFirst().orElse(null);
+        if (appointment == null || appointment.equipmentTransfer().isPresent() || appointment.retirement().isPresent()) return;
+        var duty = appointment.duty(); var item = resource.state().orElseThrow();
+        if (duty.phase() != (kind == PhysicalIntentKind.EQUIPMENT_ISSUE ? GuardDuty.Phase.EQUIPPING : GuardDuty.Phase.ON_DUTY)
+                || item.transfer().isPresent() || item.meleeUse().pending().isPresent()) return;
+        var entity = level.getEntity(ActorBodyId.entityId(input.bootstrap.worldId(), input.person.id()));
+        if (!(entity instanceof Mob resident) || !resident.isAlive()) return;
+        var body = owner.bodyView().orElseThrow().state().body(); var authority = owner.authorityView().orElseThrow().state();
+        var binding = body.recovery().current().get(ActorBodyId.recoveryBindingId(input.person.id())); if (binding == null) return;
+        var facts = ActorActuationFacts.owned(body.owner(), body.location(), Optional.of(binding), authority);
+        var actuation = new ActorActuationId(new ActorBodyId(input.person.id(), binding.authorityEpoch()), duty.execution());
+        if (!FrontierV3ActorActuation.current(facts, actuation, resident)) return;
+        var station = input.equipment.container().storage().orElseThrow().endpoint().station();
+        if (kind == PhysicalIntentKind.EQUIPMENT_RETURN && !input.equipmentDeathStaged) {
+            var start = station.support().offset(0, 0, -6);
+            for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+                if (Math.abs(dx) != 2 && Math.abs(dz) != 2) continue;
+                for (int dy = 1; dy <= 3; dy++) level.setBlock(new BlockPos(start.x() + dx, start.y() + dy, start.z() + dz), Blocks.GLASS.defaultBlockState(), 3);
+            }
+            resident.teleportTo(start.x() + .5, start.y() + 1, start.z() + .5); input.equipmentDeathStaged = true; return;
+        }
+        var visit = new GuardEquipmentVisit(home.owner(), duty.id(), duty.revision(), kind, resource.owner, item.item(), item.revision(), appointment.reservation(),
+                actuation, input.equipment.container().storage().orElseThrow().endpoint(), (InventoryCustody.ContainerSlot) input.equipment.item().custody(), input.equipment.custody(),
+                new FixedPosition(FixedScalar.whole(resident.getBlockX()), FixedScalar.whole(resident.getBlockY()), FixedScalar.whole(resident.getBlockZ())), level.getGameTime());
+        input.equipmentDeathVisit = visit;
+        input.equipmentDeathReply = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
+                reply -> new PersistentSettlementSecurity.PrepareEquipment(visit, reply), Duration.ofSeconds(3), host.actorSystem().scheduler()).toCompletableFuture();
+        input.equipmentDeathQueued = true;
+        PaleMirrorMod.LOGGER.info("PMV3_PENDING_EQUIPMENT_DEATH_INPUT actor={} kind={} preEffectIntentionOnly=true noNativeOutcome=true", input.person.id(), kind);
     }
     /** Arranged pre-effect input for a real native boundary test, never a terminal outcome.
      * A real observed target disappears before an independently persisted strike reaches Minecraft.
