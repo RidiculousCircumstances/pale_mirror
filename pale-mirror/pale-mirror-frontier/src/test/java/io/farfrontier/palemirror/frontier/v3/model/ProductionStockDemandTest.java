@@ -125,7 +125,11 @@ class ProductionStockDemandTest {
         var ledger = state.inventory().fungibleResources().issue(new ResourceLot(lot, owner, kind, quantity, "test:stock", List.of()),
                 new CustodyAccount(temporary, new ResourceCustody.WorldCarrier(UUID.nameUUIDFromBytes(suffix.getBytes(java.nio.charset.StandardCharsets.UTF_8))),
                         Map.of(lot, quantity), Map.of()));
-        ledger = ledger.transfer(temporary, ReferenceContainerCustody.scopeId(FrontierWorldState.depotId(owner)), Map.of(lot, quantity), Map.of());
+        var depot = FrontierWorldState.depotId(owner);
+        var destination = FungibleResourceCustodySupport.accountAtContainer(state, depot);
+        ledger = destination.isPresent() ? ledger.transfer(temporary, destination.orElseThrow().id(), Map.of(lot, quantity), Map.of())
+                : ledger.transferToNewAccount(temporary, new CustodyAccount(ReferenceContainerCustody.scopeId(depot),
+                    new ResourceCustody.Container(depot), Map.of(lot, quantity), Map.of()));
         return state.withInventory(state.inventory().withFungibleResources(ledger));
     }
 }

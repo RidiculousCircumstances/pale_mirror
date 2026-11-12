@@ -13,35 +13,164 @@ final class BakeryJobAdmission {
 
     /** Family-owned probe for executable public or own-account production; no speculative job is retained. */
     static boolean availableWork(FrontierWorldState state, ResidentProfile resident, long atTick) {
-        try { return availableOpportunity(state, resident, atTick); }
+        try { return availableOpportunity(state, resident, atTick).isPresent(); }
         catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable pending) { return false; }
     }
-    private static boolean availableOpportunity(FrontierWorldState state, ResidentProfile resident, long atTick) {
+    private record Opportunity(StrategicTask task, StrategicObjective objective, BakeryBatchSelection batch, ProductionJob job) { }
+    private record Machine(ContainerRecord record, boolean usable) { }
+    private static java.util.Map<SubjectId, Machine> machines(FrontierWorldState state, SubjectId facility) {
+        var result = new java.util.HashMap<SubjectId, Machine>();
+        for (var record : ProductionStationDirectory.inFacility(state.inventory(), facility)) {
+            var spec = record.productionStation().orElseThrow();
+            result.put(spec.id(), new Machine(record, state.productionStations().machines().containsKey(spec.id())
+                    && !ReferenceContainerCustody.blocksCanonicalUse(state, record.id())));
+        }
+        return java.util.Map.copyOf(result);
+    }
+    private static boolean unavailableWithoutDiscovery(FrontierWorldState state, SubjectId home, long now) {
+        var tasks = state.strategicPlans().tasksOwnedBy(home).stream().filter(task -> task.kind() == StrategicTaskKind.PRODUCE_AT_STATION
+                && task.status() == StrategicTaskStatus.PENDING).filter(task -> {
+                    var kind = state.strategicPlans().objectives().get(task.objectiveId()).kind();
+                    return kind == StrategicObjectiveKind.SETTLEMENT_PRODUCE_BREAD || kind == StrategicObjectiveKind.SETTLEMENT_COMPANY_PRODUCTION;
+                }).toList();
+        if (tasks.isEmpty()) return true;
+        var workshop = ProductionProcess.workshop(FrontierWorldStateSupport.settlement(state.bootstrap(), home));
+        if (!FacilityFunctionAvailability.mayUse(state, workshop.id())
+                || !SettlementCommitmentComposition.ADMISSION.facilityAvailable(state, workshop.id())
+                || ProductionStationSelection.usable(state, workshop.id(), BakeryRecipes.BREAD).isEmpty()) return true;
+        return state.bootstrap().ruleset().goodsTrade().supplyPlanning().economics().isPresent()
+                && tasks.stream().noneMatch(task -> state.strategicPlans().objectives().get(task.objectiveId()).kind()
+                    == StrategicObjectiveKind.SETTLEMENT_COMPANY_PRODUCTION)
+                && !ProductionStockDemand.read(state, home, SettlementFoodPolicy.BREAD, now).requested();
+    }
+    private static Optional<Opportunity> availableOpportunity(FrontierWorldState state, ResidentProfile resident, long atTick) {
         var settlement = FrontierWorldStateSupport.settlement(state.bootstrap(), resident.settlementId());
         var workshop = ProductionProcess.workshop(settlement);
         if (!FacilityFunctionAvailability.mayUse(state, workshop.id())
-                || !SettlementCommitmentComposition.ADMISSION.facilityAvailable(state, workshop.id())) return false;
-        for (var task : state.strategicPlans().tasksOwnedBy(settlement.id()).stream()
-                .filter(task -> task.ownerId().equals(settlement.id()) && task.kind() == StrategicTaskKind.PRODUCE_AT_STATION
+                || !SettlementCommitmentComposition.ADMISSION.facilityAvailable(state, workshop.id())) return Optional.empty();
+        for (var task : tasks(state, settlement.id())) {
+            var selected = opportunityForTask(state, resident, atTick, settlement, workshop, task);
+            if (selected.isPresent()) return selected;
+        }
+        return Optional.empty();
+    }
+    private static List<StrategicTask> tasks(FrontierWorldState state, SubjectId home) {
+        return state.strategicPlans().tasksOwnedBy(home).stream()
+                .filter(task -> task.ownerId().equals(home) && task.kind() == StrategicTaskKind.PRODUCE_AT_STATION
                         && task.status() == StrategicTaskStatus.PENDING)
-                .sorted(java.util.Comparator.comparing(StrategicTask::id)).toList()) {
+                .sorted(java.util.Comparator.comparing(StrategicTask::id)).toList();
+    }
+    private static Optional<Opportunity> opportunityForTask(FrontierWorldState state, ResidentProfile resident, long atTick,
+            Settlement settlement, SettlementStructure workshop, StrategicTask task) {
             var objective = state.strategicPlans().objectives().get(task.objectiveId());
             if (objective == null) throw new IllegalArgumentException("bakery opportunity lost its exact strategic objective");
             if (objective.kind() != StrategicObjectiveKind.SETTLEMENT_PRODUCE_BREAD
-                    && objective.kind() != StrategicObjectiveKind.SETTLEMENT_COMPANY_PRODUCTION) continue;
+                    && objective.kind() != StrategicObjectiveKind.SETTLEMENT_COMPANY_PRODUCTION) return Optional.empty();
             var rights = objective.kind() == StrategicObjectiveKind.SETTLEMENT_COMPANY_PRODUCTION
                     ? CompanyBakeryPlanning.requestingCompany(state, settlement.id(), atTick).map(CompanyBakeryPlanning::rights)
                     : Optional.of(ProductionRights.publicService(settlement.id()));
-            if (rights.isEmpty()) continue;
+            if (rights.isEmpty()) return Optional.empty();
             var batch = BakeryBatchSelection.admissible(state, rights.orElseThrow(), atTick);
             if (batch.isEmpty() || batch.orElseThrow().fungibleInput().filter(input ->
-                    !ProductionResourceCustody.canStart(state, input, batch.orElseThrow().quantity())).isPresent()) continue;
+                    !ProductionResourceCustody.canStart(state, input, batch.orElseThrow().quantity())).isPresent()) return Optional.empty();
             var job = batch.orElseThrow().exactInput().isPresent()
                     ? exact(state, task, settlement, workshop, batch.orElseThrow().exactInput().orElseThrow(), resident, rights.orElseThrow())
                     : fungible(state, task, settlement, workshop, batch.orElseThrow().fungibleInput().orElseThrow(), resident, rights.orElseThrow());
-            if (ProductionCommercialProcess.canReserve(state, job)) return true;
+            if (ProductionCommercialProcess.canReserve(state, job)) return Optional.of(new Opportunity(task, objective, batch.orElseThrow(), job));
+        return Optional.empty();
+    }
+
+    /** A positive witness is enough for this family's preference. Keep the actual
+     * proposed order and its access receipt; publication never chooses another
+     * batch, destination, employee or route. This is availability evidence only:
+     * actual production start keeps its own custody/authority admission. */
+    static ResidentWorkAvailabilityPort.ReadCalculation prepareAvailability(FrontierWorldState state, ResidentProfile resident, long atTick) {
+        return new ResidentWorkAvailabilityPort.ReadCalculation() {
+            private boolean initialized, done;
+            private List<StrategicTask> candidates;
+            private int cursor;
+            private Opportunity chosen;
+            private Optional<ResidentWorkAvailabilityPort.Read> result = Optional.empty();
+            public boolean advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+                if (done) return true;
+                if (!budget.tryAcquire()) return false;
+                try {
+                    if (!initialized) {
+                        initialized = true;
+                        if (unavailableWithoutDiscovery(state, resident.settlementId(), atTick)) {
+                            result = Optional.of(new ResidentWorkAvailabilityPort.Read(state.bootstrap(), resident, ResidentWorkKind.PRODUCTION, atTick, false,
+                                    Optional.empty(), (current, now) -> unavailableWithoutDiscovery(current, resident.settlementId(), now)));
+                            done = true; return true;
+                        }
+                        candidates = tasks(state, resident.settlementId()); return false;
+                    }
+                    if (chosen == null) {
+                        var home = FrontierWorldStateSupport.settlement(state.bootstrap(), resident.settlementId());
+                        var workshop = ProductionProcess.workshop(home);
+                        chosen = opportunityForTask(state, resident, atTick, home, workshop, candidates.get(cursor++)).orElse(null);
+                        if (chosen == null && cursor >= candidates.size()) { done = true; return true; }
+                        return false;
+                    }
+                    result = positiveRead(state, resident, atTick, chosen); done = true; return true;
+                } catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable pending) {
+                    done = true; return true;
+                }
+            }
+            public Optional<ResidentWorkAvailabilityPort.Read> result() {
+                if (!done) throw new IllegalStateException("bakery opportunity calculation is not complete");
+                return result;
+            }
+        };
+    }
+    private static Optional<ResidentWorkAvailabilityPort.Read> positiveRead(FrontierWorldState state, ResidentProfile resident, long atTick, Opportunity chosen) {
+            var job = chosen.job();
+            boolean publicWork = job.rights().mode() == ProductionRights.Mode.PUBLIC_PRODUCTION;
+            if (publicWork && state.bootstrap().ruleset().goodsTrade().supplyPlanning().economics().isEmpty()) return Optional.empty();
+            var access = StationWorkAdmissionNavigation.propose(state, job);
+            var actor = io.farfrontier.palemirror.frontier.v3.model.execution.ActorPreparationInputs.capture(state, resident.id());
+            var station = ProductionStationDirectory.require(state.inventory(), job.stationWork().orElseThrow().stationId());
+            var declarations = machines(state, job.facilityId());
+            var expiry = publicWork ? state.companies().goodsTrade().participants().economicState(resident.settlementId()).accepted()
+                    .map(SettlementEconomicPlan::reviewAtTick) : Optional.<Long>empty();
+            return Optional.of(new ResidentWorkAvailabilityPort.Read(state.bootstrap(), resident, ResidentWorkKind.PRODUCTION, atTick, true, expiry,
+                    (current, now) -> positiveCurrent(current, chosen, access, actor, station, declarations, now)));
+    }
+    private static boolean positiveCurrent(FrontierWorldState state, Opportunity chosen,
+            io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianAccessReceipt access,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorPreparationInputs actor,
+            ContainerRecord station, java.util.Map<SubjectId, Machine> declarations, long now) {
+        var job = chosen.job(); var work = job.stationWork().orElseThrow();
+        if (!chosen.task().equals(state.strategicPlans().tasks().get(chosen.task().id()))
+                || !chosen.objective().equals(state.strategicPlans().objectives().get(chosen.objective().id()))
+                || !state.actorLocations().containsKey(actor.actorId())
+                || !actor.equals(io.farfrontier.palemirror.frontier.v3.model.execution.ActorPreparationInputs.capture(state, actor.actorId()))
+                || !declarations.equals(machines(state, job.facilityId()))
+                || !state.productionStations().machines().containsKey(work.stationId())
+                || !station.equals(state.inventory().containers().get(station.id()))
+                || ReferenceContainerCustody.blocksCanonicalUse(state, station.id())
+                || !FacilityFunctionAvailability.mayUse(state, job.facilityId())
+                || !SettlementCommitmentComposition.ADMISSION.facilityAvailable(state, job.facilityId())) return false;
+        if (job.rights().mode() == ProductionRights.Mode.PUBLIC_PRODUCTION
+                && !ProductionStockDemand.read(state, job.settlementId(), SettlementFoodPolicy.BREAD, now).requested()) return false;
+        if (job.rights().mode() == ProductionRights.Mode.COMPANY_OWN_ACCOUNT
+                && !state.companies().goodsTrade().participants().participants().containsKey(job.rights().resourceOwner().id())) return false;
+        if (chosen.batch().exactInput().isPresent()) {
+            var item = chosen.batch().exactInput().orElseThrow();
+            if (!item.equals(state.inventory().items().get(item.id()))
+                    || ResourceSiteHarvestLineage.hasPendingOutputReceipt(state.resourceSites().sites().values(), item.id())) return false;
+        } else {
+            var input = chosen.batch().fungibleInput().orElseThrow();
+            if (!ProductionResourceCustody.canStart(state, input, input.quantity())) return false;
+            for (var id : input.lotQuantities().keySet()) {
+                var lot = state.inventory().fungibleResources().lots().get(id);
+                if (lot == null || !lot.economicOwnerId().equals(job.rights().resourceOwner().id()) || !lot.itemKind().equals("minecraft:wheat")) return false;
+            }
         }
-        return false;
+        try {
+            if (!ProductionOutputCapacity.canAdmitBatch(state, job.rights(), chosen.batch().quantity(), chosen.batch().sourceContainer(state))
+                    || !ProductionCommercialProcess.canReserve(state, job)) return false;
+            StationWorkAdmissionNavigation.require(state, job, access); return true;
+        } catch (IllegalArgumentException stale) { return false; }
     }
 
     static ResidentWorkProvider<ProductionJob> provider(StrategicTask task, Settlement settlement,

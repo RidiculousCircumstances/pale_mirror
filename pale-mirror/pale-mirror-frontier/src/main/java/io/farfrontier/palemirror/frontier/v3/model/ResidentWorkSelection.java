@@ -47,27 +47,65 @@ public final class ResidentWorkSelection {
     }
     public Optional<Preference> readPreference(FrontierWorldState state, ResidentProfile resident,
             ResidentWorkKind requested, long atTick) {
-        if (atTick < 0) throw new IllegalArgumentException("work preference needs canonical time");
-        var policy = SettlementWorkPolicy.permissions(state, resident.settlementId());
-        int priority = policy.priority(requested, resident.id());
-        var reads = new java.util.ArrayList<ResidentWorkAvailabilityPort.Read>();
-        for (var port : opportunities) {
-            if (port.kind() == requested || !policy.permits(port.kind(), resident.id())
-                    || policy.priority(port.kind(), resident.id()) >= priority || resident.capability(port.capability()) <= 0) continue;
-            var captured = new java.util.ArrayList<ResidentWorkAvailabilityPort.Read>(1);
-            var readiness = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.inspectAvailability(() -> {
-                port.read(state, resident, atTick).ifPresent(captured::add);
-                return !captured.isEmpty() && captured.getFirst().available();
-            });
-            if (captured.isEmpty()) return Optional.empty();
-            var read = captured.getFirst();
-            if (read.kind() != port.kind() || !read.resident().equals(resident) || read.bootstrap() != state.bootstrap() || read.atTick() != atTick)
-                throw new IllegalArgumentException("work opportunity proof changed its declared family, resident or clock");
-            reads.add(read);
-            if (readiness == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.Readiness.READY)
-                return Optional.of(new Preference(state, resident, requested, atTick, reads, false));
+        var preparation = preparePreference(state, resident, requested, atTick);
+        while (!preparation.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline())) {
+            if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException("work preference interrupted");
         }
-        return Optional.of(new Preference(state, resident, requested, atTick, reads, true));
+        return preparation.result();
+    }
+    public PreferencePreparation preparePreference(FrontierWorldState state, ResidentProfile resident, ResidentWorkKind requested, long atTick) {
+        if (atTick < 0) throw new IllegalArgumentException("work preference needs canonical time");
+        return new PreferencePreparation(state, resident, requested, atTick);
+    }
+    /** The selector owns only family order and nominal results. Each family owns
+     * its own retained algorithm cursor and acquires the shared CPU budget. */
+    public final class PreferencePreparation {
+        private final FrontierWorldState snapshot;
+        private final ResidentProfile resident;
+        private final ResidentWorkKind requested;
+        private final long at;
+        private final ResidentWorkPermissions policy;
+        private final java.util.ArrayList<ResidentWorkAvailabilityPort.Read> reads = new java.util.ArrayList<>();
+        private int cursor;
+        private ResidentWorkAvailabilityPort.ReadCalculation calculation;
+        private boolean done;
+        private Optional<Preference> result = Optional.empty();
+        private PreferencePreparation(FrontierWorldState snapshot, ResidentProfile resident, ResidentWorkKind requested, long at) {
+            this.snapshot = snapshot; this.resident = resident; this.requested = requested; this.at = at;
+            policy = SettlementWorkPolicy.permissions(snapshot, resident.settlementId());
+        }
+        public boolean advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+            if (done) return true;
+            int priority = policy.priority(requested, resident.id());
+            while (cursor < opportunities.size()) {
+                var port = opportunities.get(cursor);
+                if (port.kind() == requested || !policy.permits(port.kind(), resident.id())
+                        || policy.priority(port.kind(), resident.id()) >= priority || resident.capability(port.capability()) <= 0) {
+                    cursor++; continue;
+                }
+                if (calculation == null) calculation = port.prepareRead(snapshot, resident, at);
+                boolean[] complete = {false};
+                var readiness = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.inspectAvailability(() -> {
+                    complete[0] = calculation.advance(budget);
+                    return complete[0] && calculation.result().map(ResidentWorkAvailabilityPort.Read::available).orElse(false);
+                });
+                if (!complete[0]) return false;
+                var captured = calculation.result();
+                if (captured.isEmpty()) { done = true; return true; }
+                var read = captured.orElseThrow();
+                if (read.kind() != port.kind() || !read.resident().equals(resident) || read.bootstrap() != snapshot.bootstrap() || read.atTick() != at)
+                    throw new IllegalArgumentException("work opportunity proof changed its declared family, resident or clock");
+                reads.add(read); calculation = null; cursor++;
+                if (readiness == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.Readiness.READY) {
+                    result = Optional.of(new Preference(snapshot, resident, requested, at, reads, false)); done = true; return true;
+                }
+            }
+            result = Optional.of(new Preference(snapshot, resident, requested, at, reads, true)); done = true; return true;
+        }
+        public Optional<Preference> result() {
+            if (!done) throw new IllegalStateException("work preference calculation is not complete");
+            return result;
+        }
     }
 
     /** A pending calculation is neither refusal nor permission to speculate over

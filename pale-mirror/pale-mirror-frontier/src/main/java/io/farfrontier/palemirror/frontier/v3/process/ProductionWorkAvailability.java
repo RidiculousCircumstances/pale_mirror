@@ -40,9 +40,54 @@ final class ProductionWorkAvailability {
         return !pending(state, home) || materialsAbsent(state, home);
     }
     static Optional<ResidentWorkAvailabilityPort.Read> read(FrontierWorldState state, ResidentProfile resident, long tick) {
-        if (!unavailableWithoutDiscovery(state, resident.settlementId())) return Optional.empty();
-        return Optional.of(new ResidentWorkAvailabilityPort.Read(state.bootstrap(), resident, ResidentWorkKind.PRODUCTION, tick,
-                false, java.util.Optional.empty(), (current, now) -> unavailableWithoutDiscovery(current, resident.settlementId())));
+        var calculation = prepare(state, resident, tick);
+        while (!calculation.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline())) {
+            if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException("production opportunity interrupted");
+        }
+        return calculation.result();
+    }
+    static ResidentWorkAvailabilityPort.ReadCalculation prepare(FrontierWorldState state, ResidentProfile resident, long tick) {
+        return new ResidentWorkAvailabilityPort.ReadCalculation() {
+            private boolean initialized, done;
+            private ResidentWorkAvailabilityPort.ReadCalculation baking;
+            private Optional<ResidentWorkAvailabilityPort.Read> result = Optional.empty();
+            public boolean advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+                if (done) return true;
+                if (!initialized) {
+                    if (!budget.tryAcquire()) return false;
+                    initialized = true;
+                    if (unavailableWithoutDiscovery(state, resident.settlementId())) {
+                        result = Optional.of(new ResidentWorkAvailabilityPort.Read(state.bootstrap(), resident, ResidentWorkKind.PRODUCTION, tick,
+                                false, Optional.empty(), (current, now) -> unavailableWithoutDiscovery(current, resident.settlementId())));
+                        done = true; return true;
+                    }
+                    baking = BakeryJobAdmission.prepareAvailability(state, resident, tick);
+                    return false;
+                }
+                // The family owns its budget: consuming a second dispatch step here
+                // would starve it when a revoked grant permits just one operation.
+                if (!baking.advance(budget)) return false;
+                var answer = baking.result();
+                if (answer.isEmpty() || answer.orElseThrow().available()) result = answer;
+                else if (!hasOtherPendingWork(state, resident.settlementId())) {
+                    var refusal = answer.orElseThrow();
+                    result = Optional.of(new ResidentWorkAvailabilityPort.Read(state.bootstrap(), resident, ResidentWorkKind.PRODUCTION, tick, false,
+                            refusal.recheckAt(), (current, now) -> !hasOtherPendingWork(current, resident.settlementId()) && refusal.current(current, now)));
+                }
+                done = true; return true;
+            }
+            public Optional<ResidentWorkAvailabilityPort.Read> result() {
+                if (!done) throw new IllegalStateException("production opportunity calculation is not complete");
+                return result;
+            }
+        };
+    }
+    private static boolean hasOtherPendingWork(FrontierWorldState state, SubjectId home) {
+        return state.strategicPlans().tasksOwnedBy(home).stream().filter(task -> task.kind() == StrategicTaskKind.PRODUCE_AT_STATION
+                && task.status() == StrategicTaskStatus.PENDING).anyMatch(task -> {
+                    var kind = state.strategicPlans().objectives().get(task.objectiveId()).kind();
+                    return kind != StrategicObjectiveKind.SETTLEMENT_PRODUCE_BREAD && kind != StrategicObjectiveKind.SETTLEMENT_COMPANY_PRODUCTION;
+                });
     }
     private ProductionWorkAvailability() { }
 }

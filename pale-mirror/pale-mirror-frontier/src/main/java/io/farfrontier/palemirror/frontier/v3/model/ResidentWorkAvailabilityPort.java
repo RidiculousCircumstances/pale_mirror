@@ -11,6 +11,27 @@ public interface ResidentWorkAvailabilityPort {
     default java.util.Optional<Read> read(FrontierWorldState state, ResidentProfile resident, long atTick) {
         return java.util.Optional.empty();
     }
+    /** A CPU yield retains this exact inquiry. Completed empty means an explicit
+     * unported proof, never a business refusal or an unfinished calculation. */
+    interface ReadCalculation {
+        boolean advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget);
+        java.util.Optional<Read> result();
+    }
+    default ReadCalculation prepareRead(FrontierWorldState state, ResidentProfile resident, long atTick) {
+        return new ReadCalculation() {
+            private boolean done;
+            private java.util.Optional<Read> result;
+            public boolean advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+                if (done) return true;
+                if (!budget.tryAcquire()) return false;
+                result = read(state, resident, atTick); done = true; return true;
+            }
+            public java.util.Optional<Read> result() {
+                if (!done) throw new IllegalStateException("work opportunity calculation is not complete");
+                return result;
+            }
+        };
+    }
     record Read(FrontierBootstrap bootstrap, ResidentProfile resident, ResidentWorkKind kind,
                 long atTick, boolean available, java.util.Optional<Long> recheckAt,
                 java.util.function.BiPredicate<FrontierWorldState, Long> inputsCurrent) {

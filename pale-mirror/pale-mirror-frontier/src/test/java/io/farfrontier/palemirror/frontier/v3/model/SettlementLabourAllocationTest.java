@@ -9,6 +9,57 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SettlementLabourAllocationTest {
+    @Test void workPreferenceResumesItsFamilyCursorWithoutRepeatingEarlierWorkOrPublishingAPartialAnswer() throws Exception {
+        var initial = initial(); var home = initial.bootstrap().settlements().getFirst().id();
+        var actor = SettlementWorkPolicy.permissions(initial, home).workers(ResidentWorkKind.PRODUCTION).stream().sorted().findFirst().orElseThrow();
+        var state = initial.withStrategicPlans(initial.strategicPlans().withWorkPermissions(home, new ResidentWorkPermissions(Map.of(
+                ResidentWorkKind.GUARD, Map.of(actor, 3), ResidentWorkKind.PRODUCTION, Map.of(actor, 1), ResidentWorkKind.LOGISTICS, Map.of(actor, 2)), Map.of())));
+        var resident = state.humanPopulation().resident(actor);
+        assertTrue(resident.capability(HumanCapability.INDUSTRY) > 0 && resident.capability(HumanCapability.LOGISTICS) > 0);
+        var preparations = new java.util.concurrent.atomic.AtomicInteger(); var phases = new java.util.concurrent.atomic.AtomicInteger();
+        var later = new java.util.concurrent.atomic.AtomicInteger();
+        var selector = new ResidentWorkSelection(List.of(new ResidentWorkAvailabilityPort() {
+            public ResidentWorkKind kind() { return ResidentWorkKind.PRODUCTION; }
+            public HumanCapability capability() { return HumanCapability.INDUSTRY; }
+            public boolean available(FrontierWorldState s, ResidentProfile person, long tick) { throw new AssertionError("entered legacy inquiry"); }
+            public ReadCalculation prepareRead(FrontierWorldState s, ResidentProfile person, long tick) {
+                preparations.incrementAndGet();
+                return new ReadCalculation() {
+                    int phase;
+                    public boolean advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+                        if (phase == 2) return true;
+                        if (!budget.tryAcquire()) return false;
+                        phases.incrementAndGet(); return ++phase == 2;
+                    }
+                    public java.util.Optional<Read> result() {
+                        if (phase != 2) throw new IllegalStateException("family read is not complete");
+                        return java.util.Optional.of(new Read(s.bootstrap(), person, kind(), tick, false, java.util.Optional.empty(), (current, now) -> true));
+                    }
+                };
+            }
+        }, new ResidentWorkAvailabilityPort() {
+            public ResidentWorkKind kind() { return ResidentWorkKind.LOGISTICS; }
+            public HumanCapability capability() { return HumanCapability.LOGISTICS; }
+            public boolean available(FrontierWorldState s, ResidentProfile person, long tick) { throw new AssertionError("entered legacy inquiry"); }
+            public java.util.Optional<Read> read(FrontierWorldState s, ResidentProfile person, long tick) {
+                later.incrementAndGet();
+                return java.util.Optional.of(new Read(s.bootstrap(), person, kind(), tick, false, java.util.Optional.empty(), (current, now) -> true));
+            }
+        }));
+        var calculation = selector.preparePreference(state, resident, ResidentWorkKind.GUARD, 200);
+        boolean done = false;
+        try (var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(() -> false)) {
+            for (int turn = 0; turn < 8 && !done; turn++) {
+                int before = phases.get() + later.get();
+                done = calculation.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(1));
+                assertTrue(phases.get() + later.get() - before <= 1, "a revoked grant cannot run the following family in the same portion");
+                if (!done) assertThrows(IllegalStateException.class, calculation::result, "CPU yield is not an unsupported or negative answer");
+            }
+        }
+        assertTrue(done, "retained family work must eventually finish even with one work step per portion");
+        assertEquals(1, preparations.get()); assertEquals(2, phases.get()); assertEquals(1, later.get());
+        assertTrue(calculation.result().orElseThrow().preferred()); assertTrue(calculation.result().orElseThrow().current(state, 200));
+    }
     @Test void preparedPreferenceRejectsAnotherFamilyResidentRuntimeOrClockBeforeSelection() {
         var initial = initial(); var home = initial.bootstrap().settlements().getFirst().id();
         var actor = SettlementWorkPolicy.permissions(initial, home).workers(ResidentWorkKind.PRODUCTION).stream().sorted().findFirst().orElseThrow();

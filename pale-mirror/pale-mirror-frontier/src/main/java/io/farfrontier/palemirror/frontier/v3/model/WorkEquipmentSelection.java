@@ -71,12 +71,14 @@ public final class WorkEquipmentSelection {
         private final SurfaceAnchor origin;
         private final EquipmentRequirements requirements;
         private final List<ResourceStorageRouteSearch.Candidate<ExactItemStack>> candidates;
+        private final Map<ExactItemStack, ShipmentEndpoint> eligible;
         private final ResourceStorageRouteSearch<ExactItemStack> routes;
         private Search(FrontierWorldState state,SubjectId owner,SubjectId actor,
                 EquipmentRequirements requirements,Set<SubjectId> unavailable) {
             this.owner=owner;this.actor=actor;
             this.origin=Objects.requireNonNull(state.actorLocations().get(actor),"equipment worker").supportingSurface();this.requirements=requirements;
             candidates=candidates(state,owner,this.origin,requirements,unavailable);
+            eligible=eligible(state,owner,requirements,unavailable);
             routes=new ResourceStorageRouteSearch<>(state,actor,candidates);
         }
         public boolean advance(int operations){return routes.advance(operations);}
@@ -90,10 +92,10 @@ public final class WorkEquipmentSelection {
         /** Positive choices need their own current exact stock and route. A
          * negative choice also retains the full eligible local candidate set. */
         public java.util.function.BiPredicate<FrontierWorldState,Set<SubjectId>> proof() {
-            var selected=selection();var expected=candidates;var requestedOwner=owner;var requestedOrigin=origin;
+            var selected=selection();var expected=eligible;var requestedOwner=owner;
             var requestedRequirements=requirements;var routeProof=routes.proof();
             return (state,unavailable)->(selected.isPresent()?available(state,requestedOwner,selected.orElseThrow().item(),requestedRequirements,unavailable)
-                    :expected.equals(candidates(state,requestedOwner,requestedOrigin,requestedRequirements,unavailable))) && routeProof.test(state);
+                    :expected.equals(eligible(state,requestedOwner,requestedRequirements,unavailable))) && routeProof.test(state);
         }
         public boolean current(FrontierWorldState state,Set<SubjectId> unavailable){return proof().test(state,unavailable);}
     }
@@ -109,6 +111,15 @@ public final class WorkEquipmentSelection {
                 .sorted(Comparator.comparingLong((ExactItemStack item)->distance(origin,endpoint(state,item).station())).thenComparing(ExactItemStack::id))
                 .filter(item->stores.add(endpoint(state,item).containerId()))
                 .map(item->new ResourceStorageRouteSearch.Candidate<>(item,endpoint(state,item))).toList();
+    }
+    /** Refusal validation compares the local source set without sorting or
+     * choosing a representative item at each store again on the writer. */
+    private static Map<ExactItemStack, ShipmentEndpoint> eligible(FrontierWorldState state, SubjectId owner,
+            EquipmentRequirements requirements, Set<SubjectId> unavailable) {
+        var result = new HashMap<ExactItemStack, ShipmentEndpoint>();
+        for (var item : ExactItemReadIndex.owned(state.inventory(), owner))
+            if (available(state, owner, item, requirements, unavailable)) result.put(item, endpoint(state, item));
+        return Map.copyOf(result);
     }
 
     public static boolean available(FrontierWorldState state, SubjectId owner, ExactItemStack item,

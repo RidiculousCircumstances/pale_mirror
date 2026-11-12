@@ -40,6 +40,9 @@ public final class ResidentWorkComposition {
                 public java.util.Optional<Read> read(FrontierWorldState state, ResidentProfile resident, long tick) {
                     return ProductionWorkAvailability.read(state, resident, tick);
                 }
+                public ReadCalculation prepareRead(FrontierWorldState state, ResidentProfile resident, long tick) {
+                    return ProductionWorkAvailability.prepare(state, resident, tick);
+                }
             }, new ResidentWorkAvailabilityPort() {
                 public ResidentWorkKind kind() { return ResidentWorkKind.LOGISTICS; }
                 public HumanCapability capability() { return HumanCapability.LOGISTICS; }

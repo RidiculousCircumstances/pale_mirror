@@ -123,6 +123,58 @@ class GuardAppointmentAdviceTest {
             assertTrue(completed.revalidate(ownStock, new SimInstant(1)).isEmpty(), "new raw material must revoke the sufficient refusal");
         }
     }
+    @Test void taskBackedBakingKeepsItsSelectedInputsAndCapacityWithoutWriterDiscovery() throws Exception {
+        var state = withoutInitialFood(Base.STATE); var owner = home(state);
+        var guards = SettlementWorkPolicy.permissions(state, owner).workers(ResidentWorkKind.GUARD).stream().sorted().toList();
+        var first = guards.getFirst(); var second = guards.getLast();
+        state = state.withStrategicPlans(state.strategicPlans().withWorkPermissions(owner, new ResidentWorkPermissions(Map.of(
+                ResidentWorkKind.GUARD, Map.of(first, 2, second, 2), ResidentWorkKind.PRODUCTION, Map.of(first, 1)), Map.of())));
+        state = addProductionTask(state, owner); state = AcceptedEconomyFixture.publish(state, owner, 0);
+        assertTrue(state.bootstrap().ruleset().goodsTrade().supplyPlanning().economics().isPresent());
+        assertTrue(ProductionStockDemand.read(state, owner, SettlementFoodPolicy.BREAD, 0).requested(), "the published economy really requests baking");
+        var task = state.strategicPlans().tasks().get(new SubjectId("task:appointment-production"));
+        var proposed = ProductionProcess.planStart(state, ProductionProcess.start(task, 0), 0).stream().map(ProposedEvent::payload)
+                .filter(ProductionStarted.class::isInstance).map(ProductionStarted.class::cast).findFirst().orElseThrow().job();
+        // Read-only priority inspection consumes completed geometry evidence;
+        // the actual production planner above establishes that evidence first.
+        var calculation = ResidentWorkComposition.SELECTION.preparePreference(state, state.humanPopulation().resident(first), ResidentWorkKind.GUARD, 0);
+        boolean done = false;
+        try (var grant = io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bind(() -> false)) {
+            for (int portion = 0; portion < 32 && !done; portion++) {
+                done = calculation.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(1));
+                if (!done) assertThrows(IllegalStateException.class, calculation::result);
+            }
+        }
+        assertTrue(done, "the actual bakery family must finish without restarting its selected task after CPU yields");
+        var preference = calculation.result().orElseThrow();
+        assertFalse(preference.preferred());
+        var completed = prepare(state);
+        var receiver = StationWorkStorage.destination(proposed);
+        assertNotEquals(StationWorkStorage.source(proposed), receiver, "this case tests output capacity without freeing its source");
+        var full = state.inventory();
+        while (full.firstFreeSlot(receiver).isPresent()) {
+            int slot = full.firstFreeSlot(receiver).orElseThrow();
+            full = full.store(new ExactItemStack(new SubjectId("item:appointment-full-" + slot), owner, "minecraft:stone", 64,
+                    new InventoryCustody.ContainerSlot(receiver, slot)));
+        }
+        var filled = state.withInventory(full); var noWheat = withoutInitialWheat(state);
+        var demand = ProductionStockDemand.read(state, owner, SettlementFoodPolicy.BREAD, 0);
+        var stocked = stock(state, owner, receiver, ContainerSectionId.STOCK, FoodCatalog.BREAD,
+                Math.toIntExact(Math.addExact(demand.target(), demand.outgoing())), "satisfied-bread-demand");
+        var foreign = state.bootstrap().settlements().getLast().residents().getFirst().id();
+        var unrelated = state.withActorBody(foreign, state.actorLocations().get(foreign).body().offset(1, 0, 0));
+        var satisfied = ResidentWorkComposition.SELECTION.readPreference(stocked, stocked.humanPopulation().resident(first), ResidentWorkKind.GUARD, 1).orElseThrow();
+        assertTrue(satisfied.preferred(), "a pending but satisfied bread task is a complete negative opportunity");
+        try (var forbidden = PedestrianRoutePlanning.bind((geometry, from, to) -> { throw new AssertionError("baking priority restarted route discovery on writer"); })) {
+            assertTrue(preference.current(unrelated, 1));
+            assertEquals(second, appointedActor(assertInstanceOf(ScheduledPreparation.Ready.class, completed.revalidate(unrelated, new SimInstant(1)).orElseThrow())));
+            assertFalse(preference.current(noWheat, 1), "a selected ingredient disappearing revokes the witness");
+            assertFalse(preference.current(filled, 1), "filled selected output cannot inherit old capacity");
+            assertFalse(preference.current(stocked, 1), "satisfied economic demand cannot keep an old production preference");
+            assertFalse(satisfied.current(state, 1), "new unmet demand reopens the task-backed negative answer");
+            assertFalse(preference.current(state, state.companies().goodsTrade().participants().economicState(owner).accepted().orElseThrow().reviewAtTick()));
+        }
+    }
     @Test void productionRefusalIncludesStationInputAndCompanyOwnedMaterial() {
         var state = withoutInitialWheat(Base.STATE); var actor = SettlementWorkPolicy.permissions(state, home(state)).workers(ResidentWorkKind.GUARD).stream().sorted().findFirst().orElseThrow();
         state = state.withStrategicPlans(state.strategicPlans().withWorkPermissions(home(state), new ResidentWorkPermissions(Map.of(
@@ -170,6 +222,43 @@ class GuardAppointmentAdviceTest {
             if (!consumed.isEmpty()) ledger = ledger.destroy(account.id(), consumed, Map.of());
         }
         return state.withInventory(state.inventory().withFungibleResources(ledger));
+    }
+    @Test void exhaustedWeaponRoutesContinueWithTheNextWorkerAndNeverRerunDiscoveryOnTheWriter() throws Exception {
+        var state = Base.STATE; var owner = home(state);
+        var guards = SettlementWorkPolicy.permissions(state, owner).workers(ResidentWorkKind.GUARD).stream().sorted().toList();
+        state = state.withStrategicPlans(state.strategicPlans().withWorkPermissions(owner, new ResidentWorkPermissions(Map.of(
+                ResidentWorkKind.GUARD, Map.of(guards.getFirst(), 1, guards.getLast(), 1)), Map.of())));
+        var home = FrontierWorldStateSupport.settlement(state.bootstrap(), owner);
+        var ground = DeclaredRouteFixtures.openStreet(state, home);
+        var depot = ResourceStorageAccess.at(state, FrontierWorldState.depotId(owner)).endpoint();
+        var knowledge = ResourceStorageNavigation.forDeparture(state, ground, depot).forProfile(UnitNavigationProfile.VILLAGER);
+        var snapshot = state;
+        var origin = java.util.stream.IntStream.range(24, 64).mapToObj(dx -> KnownPedestrianGround.forFrontier(snapshot).at(ground.x() + dx, ground.z()))
+                .filter(knowledge::clearStation).findFirst().orElseThrow();
+        var oneBlocked = state.withActorBody(guards.getFirst(), origin.standingBody());
+        var allBlocked = oneBlocked.withActorBody(guards.getLast(), origin.standingBody());
+        ScheduledAdvisory.Completion<FrontierWorldState> later, exhausted;
+        try (var noPath = PedestrianRoutePlanning.bind((geometry, from, to) -> {
+                if (from.equals(origin)) return new PedestrianRouteResult(PedestrianRouteResult.Status.NO_PATH, List.of(), 0, 0, "test:guard-equipment-exhausted");
+                var search = new HierarchicalPedestrianSearch(geometry, from, to);
+                PedestrianRouteResult route;
+                do { route = search.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * 2); }
+                while (route.status() == PedestrianRouteResult.Status.PLANNING);
+                return route;
+            });
+                var grant = PreparationSliceBudget.bind(() -> false)) {
+            later = prepare(oneBlocked); exhausted = prepare(allBlocked);
+        }
+        try (var forbidden = PedestrianRoutePlanning.bind((geometry, from, to) -> { throw new AssertionError("equipment exhaustion reran route selection on the writer"); })) {
+            var ready = assertInstanceOf(ScheduledPreparation.Ready.class, later.revalidate(oneBlocked, new SimInstant(1)).orElseThrow());
+            var duty = ready.prepare().get().stream().map(ProposedEvent::payload).filter(GuardDutyEvent.Appointed.class::isInstance)
+                    .map(GuardDutyEvent.Appointed.class::cast).findFirst().orElseThrow().duty();
+            assertEquals(guards.getLast(), duty.execution().actorId());
+            var absent = assertInstanceOf(ScheduledPreparation.Ready.class, exhausted.revalidate(allBlocked, new SimInstant(1)).orElseThrow());
+            assertTrue(absent.prepare().get().stream().noneMatch(event -> event.payload() instanceof GuardDutyEvent.Appointed));
+            assertTrue(later.revalidate(state, new SimInstant(1)).isEmpty(), "the earlier worker can now reach the weapon");
+            assertTrue(exhausted.revalidate(oneBlocked, new SimInstant(1)).isEmpty(), "complete refusal must retain every worker's route dependency");
+        }
     }
     @Test void appointmentRouteWaitExpiresAtTheFoodOrScheduleBoundaryWithoutConsumingTheAction() throws Exception {
         var state = Base.STATE; var home = FrontierWorldStateSupport.settlement(state.bootstrap(), home(state));
