@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import net.minecraft.nbt.*;
+import net.minecraft.nbt.Tag;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.*;
@@ -28,6 +29,24 @@ class FrontierV3PhysicalStoresTest {
         return root;
     }
     private static CompoundTag block() { var tag=new CompoundTag(); tag.putString("Name","minecraft:stone"); return tag; }
+    @Test void worldRoutingWitnessCannotAcknowledgeAnotherGenesisOrTreatMalformedRowsAsEmpty() {
+        var owner = new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(WORLD,
+                io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:root"));
+        var declaration = new io.farfrontier.palemirror.frontier.v3.model.ownership.WorldRegistration(owner, UUID.randomUUID(), 139, "a".repeat(64));
+        var root = empty(1, "namespace"); var row = new CompoundTag();
+        row.putByteArray("registration", io.farfrontier.palemirror.frontier.v3.persistence.WorldRegistrationCodec.encode(declaration));
+        row.putBoolean("registered", false); root.getList("namespace", Tag.TAG_COMPOUND).add(row);
+        var ledger = FrontierV3WorldNamespace.load(root, null);
+        var other = new io.farfrontier.palemirror.frontier.v3.model.ownership.WorldRegistration(owner, declaration.incarnation(), 140, "a".repeat(64));
+        assertThrows(IllegalArgumentException.class, () -> ledger.registered(other));
+        assertEquals(root, ledger.save(new CompoundTag(), null));
+        ledger.registered(declaration);
+        assertTrue(ledger.save(new CompoundTag(), null).getList("namespace", Tag.TAG_COMPOUND).getCompound(0).getBoolean("registered"));
+        var wrongRows = new ListTag(); wrongRows.add(StringTag.valueOf("not-an-address")); root.put("namespace", wrongRows);
+        assertThrows(IllegalArgumentException.class, () -> FrontierV3WorldNamespace.load(root, null));
+        root.put("namespace", new ListTag()); root.putString("unrecognized", "value");
+        assertThrows(IllegalArgumentException.class, () -> FrontierV3WorldNamespace.load(root, null));
+    }
     private static ResourceSite field() {
         var slots=new ArrayList<BlockPosition>();
         for (int x=0;x<8;x++) for (int z=0;z<8;z++) slots.add(new BlockPosition(x,64,z));

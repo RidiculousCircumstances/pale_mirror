@@ -31,6 +31,8 @@ public final class FrontierV3ServerLifecycle {
     private static final String PILOT_RUN_ID_PROPERTY = "pale_mirror.frontier_v3.pilot.run_id";
     private static final String PILOT_INITIAL_CANONICAL_HOLD_PROPERTY = "pale_mirror.frontier_v3.pilot.initial_canonical_hold";
     private static final Map<MinecraftServer, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection>> RUNTIMES = new IdentityHashMap<>();
+    private record PersistentHostBinding(FrontierV3PersistentHost host, FrontierV3WorldGenesis.Prepared genesis) { }
+    private static final Map<MinecraftServer, PersistentHostBinding> PERSISTENT_HOSTS = new IdentityHashMap<>();
     private static final Map<MinecraftServer, Boolean> STOPPING = new IdentityHashMap<>();
     private static final Map<MinecraftServer, FrontierV3FastForwardInterval> FAST_FORWARD_QUEUED_TARGETS = new IdentityHashMap<>();
     private static final Map<MinecraftServer, Long> FAST_FORWARD_TARGETS = new IdentityHashMap<>();
@@ -111,6 +113,8 @@ public final class FrontierV3ServerLifecycle {
         if (!ownsPhysicalWorld(server)) return "Frontier v3 is not selected for this server.";
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(server);
         if (runtime == null) {
+            var hosted = PERSISTENT_HOSTS.get(server);
+            if (hosted != null) return "Frontier v3 persistent startup: " + hosted.host().phase() + ".";
             return "Frontier v3 owns Graybox, but no active runtime is available; inspect the server log.";
         }
         FrontierV3RuntimeStatus runtimeStatus = runtime.status();
@@ -168,7 +172,7 @@ public final class FrontierV3ServerLifecycle {
     }
     public static void start(MinecraftServer server) {
         Objects.requireNonNull(server, "server");
-        if (RUNTIMES.containsKey(server)) return;
+        if (RUNTIMES.containsKey(server) || PERSISTENT_HOSTS.containsKey(server)) return;
         clearFastForwardState(server);
         if (!enabled()) return;
         ServerLevel physicalWorld = FrontierV3PhysicalWorld.require(server);
@@ -271,10 +275,34 @@ public final class FrontierV3ServerLifecycle {
         FrontierV3StartupExposure.requireActive(runtime.status(), startupFailure);
     }
     private static void startGenesis(MinecraftServer server, FrontierV3WorldGenesis.Prepared genesis) {
-        // This is the ordinary production host boundary. Keep the existing
-        // engine construction explicit here until the persistent host owns
-        // admission, native saves and the hive boundary; never start both writers.
-        startConfigured(server, io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldConfigurationFactory.create(genesis.bootstrap(), genesis.forest()));
+        var host = new FrontierV3PersistentHost(FrontierV3PhysicalWorld.require(server), genesis);
+        if (PERSISTENT_HOSTS.putIfAbsent(server, new PersistentHostBinding(host, genesis)) != null) {
+            host.close(); throw new IllegalStateException("ordinary persistent host started twice");
+        }
+        advancePersistentHost(server);
+    }
+    private static boolean advancePersistentHost(MinecraftServer server) {
+        var hosted = PERSISTENT_HOSTS.get(server);
+        if (hosted == null) return true; // Explicit moddev entry owns its separate bootstrap.
+        var host = hosted.host();
+        try {
+            boolean registered = host.advance();
+            if (host.phase() == FrontierV3PersistentHost.Phase.FAILED)
+                throw new IllegalStateException("persistent world startup failed", host.failure().orElse(null));
+            if (registered && host.claimRegisteredHost()) {
+                // Only world registration is adopted in this increment. Resident,
+                // item and hive execution still have their existing sole writer;
+                // this explicit delegation is removed by the connected owner cut.
+                var genesis = hosted.genesis();
+                startConfigured(server, io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldConfigurationFactory.create(genesis.bootstrap(), genesis.forest()));
+                PaleMirrorMod.LOGGER.info("PMV3_PERSISTENT_WORLD_REGISTERED namespace={} world={}", host.incarnation(), genesis.bootstrap().worldId());
+            }
+            return registered;
+        } catch (RuntimeException error) {
+            host.fail(error); beginStopping(server);
+            PaleMirrorMod.LOGGER.error("Frontier v3 persistent host rejected startup or lost its owner", error);
+            server.halt(false); return false;
+        }
     }
     static io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection>
     initialConfiguration(io.farfrontier.palemirror.frontier.v3.api.WorldId worldId, long seed) {
@@ -382,6 +410,7 @@ public final class FrontierV3ServerLifecycle {
     }
     public static void tick(MinecraftServer server) {
         if (stopping(server)) return;
+        if (!advancePersistentHost(server)) return;
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(server);
         if (runtime == null) return;
         try (var hostTurn = FrontierV3HostTiming.beginPmTurn(runtime.executionMetrics())) {
@@ -468,6 +497,8 @@ public final class FrontierV3ServerLifecycle {
     }
     public static void stop(MinecraftServer server) {
         try {
+            var hosted = PERSISTENT_HOSTS.remove(server);
+            if (hosted != null) hosted.host().close();
             FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(server);
             if (runtime != null) releaseRuntime(server, runtime);
             else FrontierV3PhysicalStores.finish(server);

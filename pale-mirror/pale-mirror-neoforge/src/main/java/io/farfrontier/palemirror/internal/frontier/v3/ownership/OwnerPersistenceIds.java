@@ -15,7 +15,8 @@ final class OwnerPersistenceIds {
         BODY("resident-body", CanonicalOwnerId.Kind.PHYSICAL_EXECUTION),
         BODY_DEATH_DELIVERY("body-death-delivery", CanonicalOwnerId.Kind.PHYSICAL_EXECUTION),
         EQUIPMENT("exact-equipment", CanonicalOwnerId.Kind.EXACT_CUSTODY),
-        SECURITY("settlement-security", CanonicalOwnerId.Kind.SETTLEMENT_SECURITY);
+        SECURITY("settlement-security", CanonicalOwnerId.Kind.SETTLEMENT_SECURITY),
+        WORLD_REGISTRATION("world-registration", CanonicalOwnerId.Kind.WORLD_REGISTRATION);
         private final String namespace;
         private final CanonicalOwnerId.Kind ownerKind;
         Record(String namespace, CanonicalOwnerId.Kind ownerKind) { this.namespace = namespace; this.ownerKind = ownerKind; }
