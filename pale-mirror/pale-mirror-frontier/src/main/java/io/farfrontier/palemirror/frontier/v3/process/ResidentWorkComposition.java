@@ -52,13 +52,25 @@ public final class ResidentWorkComposition {
                 public ReadCalculation prepareRead(FrontierWorldState state, ResidentProfile resident, long tick) {
                     var shipping = GoodsShipmentAvailability.prepare(state, resident, tick);
                     return new ReadCalculation() {
+                        private ReadCalculation dining;
+                        private java.util.Optional<Read> result = java.util.Optional.empty();
+                        private boolean done;
                         public boolean advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
-                            return shipping.advance(budget);
+                            if(done)return true;
+                            if(dining==null) {
+                                if(!shipping.advance(budget))return false;
+                                var delivery=shipping.result().orElseThrow();
+                                if(delivery.available()){result=java.util.Optional.of(delivery);done=true;return true;}
+                                dining=DiningStorageAvailability.prepare(state,resident,tick);
+                            }
+                            if(!dining.advance(budget))return false;
+                            result=dining.result().filter(Read::available);done=true;return true;
                         }
                         public java.util.Optional<Read> result() {
-                            // One ready branch proves the disjunction. A refused
-                            // delivery alone cannot certify absence of local hauling.
-                            return shipping.result().filter(Read::available);
+                            if(!done)throw new IllegalStateException("logistics opportunity inquiry is not complete");
+                            // One ready branch proves the disjunction. Other local
+                            // hauling families still need their own refusal proofs.
+                            return result;
                         }
                     };
                 }

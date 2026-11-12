@@ -13,11 +13,13 @@ class ResourceHaulingTest {
         var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:bounded-haul-flow"),
                 20260918065L, FrontierRulesets.fuelledQuarryGraybox()));
         var home = state.bootstrap().settlements().getFirst();
-        var source = GoodsParticipantDeclarations.endpoint(home);
+        var source = ResourceStorageAccess.at(state,FrontierWorldState.depotId(home.id())).endpoint();
         var facility = home.structures().stream().filter(value -> value.kind() == StructureKind.WORKSHOP).findFirst().orElseThrow();
-        var station = ProductionStationSpec.grayboxBakery(facility);
+        var station = ProductionStationDirectory.inFacility(state.inventory(),facility.id()).stream()
+                .map(record->record.productionStation().orElseThrow())
+                .filter(value->value.capability()==ProductionStationSpec.Capability.BAKING && value.fuelSlot().isPresent()).findFirst().orElseThrow();
         var receiver = new ShipmentEndpoint.ProductionPort(home.id(), station, ActorContainerItemOrder.StationPort.FUEL,
-                SettlementWorkshopServicePort.forWorkshop(facility).exteriorApproach());
+                SettlementWorkshopServicePort.forWorkplace(facility,station.workplaceId()).exteriorApproach());
         var workers = SettlementWorkforce.candidates(state, home.id(), ResidentWorkKind.LOGISTICS, HumanCapability.LOGISTICS);
         var offer = InternalShipmentPlanning.prepare(state, workers.get(0), source, receiver, "minecraft:coal", 3, 1200).orElseThrow();
         var earlierAccepted = InternalShipmentPlanning.prepare(state, workers.get(1), source, receiver, "minecraft:coal", 1, 1199).orElseThrow();

@@ -6,6 +6,12 @@ import java.util.*;
 /** Automatic-production demand adapter. Common logistics owns claims, movement and transfers. */
 final class AutomaticStationSupply {
     static List<InternalHaulRequest> requests(FrontierWorldState state, ContainerRecord record, long tick) {
+        return requests(state,record,tick,true);
+    }
+    static List<InternalHaulRequest> availabilityRequests(FrontierWorldState state, ContainerRecord record, long tick) {
+        return requests(state,record,tick,false);
+    }
+    private static List<InternalHaulRequest> requests(FrontierWorldState state, ContainerRecord record, long tick, boolean complete) {
         var spec = record.productionStation().orElseThrow();
         var policy = AutomaticStationProduction.policy(state, spec).orElse(null);
         if (policy == null) return List.of();
@@ -23,6 +29,7 @@ final class AutomaticStationSupply {
             for (var destination : ResourceStorageSelection.candidates(state, record.ownerId(), recipe.product().itemKind(),
                     source.station(), Set.of(ResourceStorageRole.WAREHOUSE))) {
                 InternalHaulRequest.select(state,record.ownerId(),source,destination,recipe.product().itemKind(),output).ifPresent(requests::add);
+                if(!complete && !requests.isEmpty())return List.copyOf(requests);
             }
         }
         long missing = ProductionStockDemand.read(state, record.ownerId(), recipe.product().itemKind(), tick).missing();
@@ -43,6 +50,7 @@ final class AutomaticStationSupply {
             if (quantity == 0) continue;
             for (var warehouse : ResourceStorageSelection.candidates(state, record.ownerId(), material.getKey(), input.station(), Set.of(ResourceStorageRole.WAREHOUSE))) {
                 InternalHaulRequest.select(state,record.ownerId(),warehouse,input,material.getKey(),quantity).ifPresent(requests::add);
+                if(!complete && !requests.isEmpty())return List.copyOf(requests);
             }
         }
         return List.copyOf(requests);

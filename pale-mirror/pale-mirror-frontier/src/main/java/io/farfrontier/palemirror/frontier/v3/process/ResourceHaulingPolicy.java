@@ -9,7 +9,10 @@ import java.util.*;
 final class ResourceHaulingPolicy {
     static final String REVIEW = "frontier.resource_hauling.review";
     private record RequestKey(SubjectId home,long tick) { }
-    private static final ImmutableSnapshotView<RequestKey,List<InternalHaulRequest>> REQUESTS = new ImmutableSnapshotView<>(4,128);
+    private enum Stage { DINING, PRODUCTION, CONSOLIDATION, SOURCES }
+    private record StageKey(RequestKey request,Stage stage) { }
+    private static final ImmutableSnapshotView<StageKey,List<InternalHaulRequest>> REQUESTS = new ImmutableSnapshotView<>(4,512);
+    private static final ImmutableSnapshotView<RequestKey,Boolean> AVAILABILITY = new ImmutableSnapshotView<>(4,128);
     static ScheduledAction review(SubjectId home, long tick) {
         return new ScheduledAction(new ScheduleId("schedule:resource-hauling-" + java.util.UUID.nameUUIDFromBytes(
                 home.value().getBytes(java.nio.charset.StandardCharsets.UTF_8))), new SimInstant(tick), 12, home, REVIEW, 1);
@@ -20,20 +23,29 @@ final class ResourceHaulingPolicy {
         }
         return Optional.empty();
     }
-    /** Eligibility and admission share the same real requests; neither invokes pathfinding here. */
+    /** Existence does not need the economic ordering of every later alternative.
+     * Only an actual offer consumes the complete ordered request list. */
     static boolean available(FrontierWorldState state,ResidentProfile worker,long tick) {
-        return !requests(state,worker.settlementId(),tick).isEmpty();
+        var home=worker.settlementId();
+        return AVAILABILITY.get(state,new RequestKey(home,tick),()->!DiningStorageSupply.requests(state,home).isEmpty()
+                || ProductionStationSupply.available(state,home,tick) || !StorageConsolidationSupply.requests(state,home).isEmpty()
+                || !sourceRequests(state,home,tick).isEmpty());
     }
-    private static List<InternalHaulRequest> requests(FrontierWorldState state,SubjectId home,long tick) {
+    private static Iterable<InternalHaulRequest> requests(FrontierWorldState state,SubjectId home,long tick) {
         // The same stock/fuel/receiver question is asked for each free worker.
         // A refused worker changes no input. Any accepted dispatch, withdrawal,
         // custody/geometry change or time boundary needs its own exact query.
-        return REQUESTS.get(state,new RequestKey(home,tick),()->calculateRequests(state,home,tick));
+        // Preserve the existing family order, but do not prepare later choices
+        // after an actual earlier offer has already succeeded or is waiting.
+        return ()->Arrays.stream(Stage.values()).flatMap(stage->REQUESTS.get(state,new StageKey(new RequestKey(home,tick),stage),()->switch(stage) {
+            case DINING->DiningStorageSupply.requests(state,home);
+            case PRODUCTION->ProductionStationSupply.requests(state,home,tick);
+            case CONSOLIDATION->StorageConsolidationSupply.requests(state,home);
+            case SOURCES->sourceRequests(state,home,tick);
+        }).stream()).iterator();
     }
-    private static List<InternalHaulRequest> calculateRequests(FrontierWorldState state,SubjectId home,long tick) {
-        var result=new ArrayList<>(DiningStorageSupply.requests(state,home));
-        result.addAll(ProductionStationSupply.requests(state,home,tick));
-        result.addAll(StorageConsolidationSupply.requests(state,home));
+    private static List<InternalHaulRequest> sourceRequests(FrontierWorldState state,SubjectId home,long tick) {
+        var result=new ArrayList<InternalHaulRequest>();
         var resources=state.inventory().fungibleResources();
         for(var source:ResourceSourceDiscovery.localHaulSources(state,home)) {
             if(source.container().filter(id->ReferenceContainerCustody.blocksCanonicalUse(state,id)).isPresent())continue;
