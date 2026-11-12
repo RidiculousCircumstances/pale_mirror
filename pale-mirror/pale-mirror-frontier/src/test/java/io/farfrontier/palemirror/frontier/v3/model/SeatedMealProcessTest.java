@@ -61,12 +61,17 @@ class SeatedMealProcessTest {
         state = state.withHumanPopulation(state.humanPopulation().accrueHunger(actor, START));
         var expected = ResidentMealProcess.selectSourceAtYield(state, actor, START).orElseThrow();
         var completion = mealAdvice(state, actor).prepare();
+        var planning = ResidentMealOpportunity.readMayPlan(state, actor, START);
+        assertTrue(planning.available()); assertTrue(planning.current(state, START));
         var place = SeatContacts.place(state, home.id(), ((MealDestination.Seat)expected.meal().destination()).id());
         var execution = state.actorExecutions().next(other,
                 io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.MEAL, new SubjectId("claim:other-prepared-meal"));
         var inventory = state.inventory();
+        var previous = state;
         state = state.withHumanPopulation(state.humanPopulation().withSeats(state.humanPopulation().seats().reserve(SeatUse.reserve(execution,place,START+1))));
         assertTrue(completion.revalidate(state,new SimInstant(START+1)).isEmpty());
+        assertFalse(planning.current(state, START+1), "seat-only changes revoke food eligibility evidence without changing stock");
+        assertTrue(ResidentMealOpportunity.planningWakeKeys(previous, state).contains(home.id()), "the changed seat wakes its local food admission");
         assertSame(inventory,state.inventory()); assertFalse(state.humanPopulation().meals().containsKey(actor));
     }
     @Test void detachedMealChoiceRejectsStockClaimedByAnotherOrdinaryMeal() {

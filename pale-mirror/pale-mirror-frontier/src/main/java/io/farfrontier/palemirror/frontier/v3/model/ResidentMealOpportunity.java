@@ -74,6 +74,65 @@ public final class ResidentMealOpportunity {
                         ((ResidentFoodSource.Storage) candidate.foodSource()).containerId())));
     }
 
+    /** The food family alone certifies complete positive and negative eligibility.
+     * Publication checks its local inputs, never another source/portion search. */
+    public static final class PlanningRead {
+        private final FrontierBootstrap bootstrap;
+        private final ResidentProfile resident;
+        private final long at;
+        private final boolean available;
+        private final ResidentMealPlanningInputs inputs;
+        private PlanningRead(FrontierWorldState state, SubjectId actor, long at) {
+            bootstrap = state.bootstrap(); resident = Objects.requireNonNull(state.humanPopulation().resident(actor)); this.at = at;
+            available = mayPlan(state, actor, at); inputs = ResidentMealPlanningInputs.capture(state, actor, at);
+        }
+        public boolean available() { return available; }
+        public java.util.Set<SubjectId> wakeKeys() {
+            var keys = new java.util.HashSet<SubjectId>(); keys.add(resident.id()); keys.add(resident.settlementId());
+            keys.addAll(inputs.pantries().keySet()); keys.addAll(inputs.personal().keySet()); return java.util.Set.copyOf(keys);
+        }
+        public boolean current(FrontierWorldState state, long now) {
+            return state.bootstrap() == bootstrap && now >= at && resident.equals(state.humanPopulation().resident(resident.id()))
+                    && inputs.equals(ResidentMealPlanningInputs.capture(state, resident.id(), Math.max(now, state.humanPopulation().nutrition(resident.id()).lastEvaluatedTick())));
+        }
+    }
+    public static PlanningRead readMayPlan(FrontierWorldState state, SubjectId actor, long at) {
+        return new PlanningRead(state, actor, at);
+    }
+
+    /** Address facts used by food eligibility even when the event subject is a
+     * shipment, account or another resident's seat. These wake keys grant no use. */
+    public static java.util.Set<SubjectId> planningWakeKeys(FrontierWorldState before, FrontierWorldState after) {
+        var keys = new java.util.HashSet<SubjectId>();
+        ImmutableMapChanges.forEach(before.humanPopulation().seats().uses(), after.humanPopulation().seats().uses(), change -> {
+            var left = change.before(); var right = change.after();
+            if (left != null && right != null && left.place().id().equals(right.place().id())) return;
+            if (left != null) keys.add(left.place().home());
+            if (right != null) keys.add(right.place().home());
+        });
+        var old = before.inventory().fungibleResources(); var current = after.inventory().fungibleResources();
+        ImmutableMapChanges.forEach(old.accounts(), current.accounts(), change -> {
+            wakeAccount(change.before(), keys); wakeAccount(change.after(), keys);
+        });
+        ImmutableMapChanges.forEach(old.lots(), current.lots(), change -> {
+            if (change.before() != null) keys.add(change.before().economicOwnerId());
+            if (change.after() != null) keys.add(change.after().economicOwnerId());
+            FungibleAccountReferences.lotHolders(old.accounts(), change.key()).forEach(account -> wakeAccount(account, keys));
+            FungibleAccountReferences.lotHolders(current.accounts(), change.key()).forEach(account -> wakeAccount(account, keys));
+        });
+        ImmutableMapChanges.forEach(old.bindings(), current.bindings(), change -> {
+            if (change.before() != null) wakeAccount(old.accounts().get(change.before().accountId()), keys);
+            if (change.after() != null) wakeAccount(current.accounts().get(change.after().accountId()), keys);
+        });
+        return java.util.Set.copyOf(keys);
+    }
+    private static void wakeAccount(CustodyAccount account, java.util.Set<SubjectId> keys) {
+        if (account == null) return;
+        keys.add(account.id());
+        if (account.custody() instanceof ResourceCustody.Actor actor) keys.add(actor.actorId());
+        if (account.custody() instanceof ResourceCustody.Container container) keys.add(container.containerId());
+    }
+
     public static Optional<Source> find(FrontierWorldState state, SubjectId residentId, long atTick) {
         for (var candidate : candidates(state, residentId, atTick, Optional.empty())) {
             var destination = destination(state, residentId, candidate.foodSource());
@@ -168,7 +227,7 @@ public final class ResidentMealOpportunity {
         return Optional.empty();
     }
 
-    private static boolean sourceCustodyAvailable(FrontierWorldState state,ResidentFoodSource source) {
+    static boolean sourceCustodyAvailable(FrontierWorldState state,ResidentFoodSource source) {
         var bindings=state.inventory().fungibleResources().bindingsAtAccount(source.accountId());
         if(bindings.isEmpty())return true; // Unbound COLD stock has no outstanding physical fence.
         long epoch=bindings.getFirst().authorityEpoch();

@@ -50,7 +50,7 @@ table, payload shape or collection membership.
 | `io.farfrontier.palemirror.frontier.v3.model.security.SecurityReview.KIND` | Conditional current-clock allocation; complete local knowledge and defender inputs |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.REVIEW` | Open |
 | `io.farfrontier.palemirror.frontier.v3.model.clinical.ClinicalContinuation.PROGRESS` | Open |
-| `GuardContinuation.REVIEW` | Partial advice: the funded appointment limit, satisfied coverage, an already appointed approved roster or sufficient absence of stored recruitment weapons prepares only current guard wakes and the next review with local proofs; actual staffing and common higher-opportunity choice remain exact |
+| `GuardContinuation.REVIEW` | Partial advice: roster/coverage and stored-weapon absence use local proofs; supported worker/weapon choices retain candidate and route cursors and publish one appointment, then retain the same due review. Earlier admission, food and higher-work refusals are validated; complete candidate refusal publishes the ordinary next review. Task-backed production/agriculture, logistics/extraction and exhausted equipment-route alternatives retain explicit exact fallback |
 | `GuardContinuation.PROGRESS` | Partial advice: melee patrol/post/search/response/checkpoint/windup and supplied ranged patrol/position choices use local current-clock choices and retained CPU/route cursors; equipment replacement source/receiver choices use shared CPU cursors and addressed route waits; stationary equipment issue/return/clearance and terminal death/withdrawn-unarmed-duty cleanup use local current-clock choices; equipment staffing-release interruption and common maneuver lifecycle use current checkpoints; retained ammunition approach, native-receipt wait, COLD load and cancellation use local supply/custody proofs; pending ranged effects use a local addressed wait and ammunition-source discovery uses shared CPU/route cursors, with actual no-stock patrol fallback; initial staffing remains exact |
 | `CultivationProcessModule.REVIEW` | Partial advice; exact fallback remains |
 | `ProductionStationProcessModule.REVIEW` | Conditional station admission/clock publication; exact operation and receipt/fuel/input waits |
@@ -117,10 +117,32 @@ The common worker selector exposes ordered lazy eligibility for sequential
 consumers. Guard appointment and ordinary offer discovery stop before probing
 unused later workers after capacity is filled or the chosen candidate awaits a
 route. Callers which rank an entire roster still explicitly materialize it.
-This removes an eager discovery prefix; it is neither a CPU continuation nor a
-current-admission certificate. Actual guard staffing still needs its complete
-local activity, higher-opportunity, equipment and time proofs before its exact
-fallback can be removed.
+The iterator itself is neither a CPU continuation nor an admission certificate.
+Guard review owns a separate candidate cursor under the shared slice budget.
+It retains local authorization/ranking facts, refusals for earlier unavailable
+workers, complete ordinary-work and higher-opportunity proofs, and the selected
+actor/equipment facts. Publication checks those facts without repeating ranking,
+food selection or equipment discovery. Releasing an earlier worker or changing
+its priority invalidates a later choice. Complete supported candidate refusal
+also produces Ready advice; the ordinary future review policy is unchanged.
+
+Ordinary-work admission composes the food owner's complete positive/negative
+meal eligibility inputs for hungry residents. These cover personal presentation,
+owned unclaimed food, declared local pantries, physical custody, unordered seat
+availability, shared-service availability inputs and retained clearance evidence.
+Publication neither allocates portions nor sorts a service queue or starts a
+route. The existing per-account binding index replaces a world-binding scan.
+Food account, title, binding and seat changes supply addressed wake keys; semantic
+nutrition and timetable expiry is explicit. Clinical task/wound changes also
+publish their local settlement wake, rather than relying on a task-ID subject.
+
+MEDICAL, FORESTRY and GUARD supply current family opportunity proofs. Production
+can additionally prove refusal when no declared recipe has even its necessary
+raw ingredients under public or local WORKS ownership, including station ports;
+this deliberately conservative check runs no recipe-allocation solver. Production
+and agriculture still lack complete task-backed proofs; logistics/extraction
+and exhausted equipment-route alternatives also retain explicit fallback. Thus
+Guard REVIEW and the full migration remain open, with 18/67 kinds complete.
 
 Guard review coverage now retains its field-centre and forest-watch-point
 cursors across the shared CPU slice budget. Concurrent calculations own their

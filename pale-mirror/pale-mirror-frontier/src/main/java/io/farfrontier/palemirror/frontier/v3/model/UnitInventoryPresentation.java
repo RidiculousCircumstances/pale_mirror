@@ -57,8 +57,7 @@ public final class UnitInventoryPresentation {
         }
         // Retain already observed addresses before allocating any unbound account.
         for (var account : accounts) {
-            var bindings = state.inventory().fungibleResources().bindings().values().stream()
-                    .filter(binding -> binding.accountId().equals(account.id())).toList();
+            var bindings = FungibleBindingReadIndex.forAccount(state.inventory().fungibleResources(), account.id());
             if (bindings.isEmpty()) continue;
             if (bindings.size() != 1) throw new IllegalArgumentException("personal stack has ambiguous physical presentation");
             ActorItemSlot slot = switch (bindings.getFirst().address()) {

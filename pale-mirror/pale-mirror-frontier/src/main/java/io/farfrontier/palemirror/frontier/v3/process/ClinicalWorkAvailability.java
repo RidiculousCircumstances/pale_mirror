@@ -35,5 +35,24 @@ final class ClinicalWorkAvailability {
         return new ResidentWorkAvailabilityPort.Read(state.bootstrap(), resident, ResidentWorkKind.MEDICAL, atTick,
                 inputs.available(), java.util.Optional.empty(), (current, now) -> inputs.equals(Inputs.capture(current, resident)));
     }
+    /** A task's event subject is its task ID, not the settlement whose work
+     * preference changed. Publish that existing local wake address explicitly. */
+    static Set<SubjectId> wakeKeys(FrontierWorldState before, FrontierWorldState after) {
+        var keys = new HashSet<SubjectId>();
+        var previous = before.humanPopulation().clinical(); var current = after.humanPopulation().clinical();
+        ImmutableMapChanges.forEach(previous.tasks(), current.tasks(), change -> {
+            var left = change.before(); var right = change.after();
+            if (left != null && right != null && left.home().equals(right.home()) && left.patient().equals(right.patient())
+                    && left.role() == right.role() && left.actor().equals(right.actor())) return;
+            if (left != null) keys.add(left.home());
+            if (right != null) keys.add(right.home());
+        });
+        ImmutableMapChanges.forEach(previous.wounds(), current.wounds(), change -> {
+            var resident = after.humanPopulation().resident(change.key());
+            if (resident == null) resident = before.humanPopulation().resident(change.key());
+            if (resident != null) keys.add(resident.settlementId());
+        });
+        return Set.copyOf(keys);
+    }
     private ClinicalWorkAvailability() { }
 }

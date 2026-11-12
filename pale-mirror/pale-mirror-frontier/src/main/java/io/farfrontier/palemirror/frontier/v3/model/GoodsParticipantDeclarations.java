@@ -44,7 +44,7 @@ public final class GoodsParticipantDeclarations {
             entry.setValue(new GoodsParticipant(participant.party(), participant.policy(), participant.settlementId(),
                     known, participant.reviewRevision(), participant.decision(), participant.reviewedAtTick(), participant.prices()));
         }
-        return new GoodsParticipantState(map);
+        return new GoodsParticipantState(map, next.planning());
     }
     private static GoodsParticipant.Counterparty publicPeer(Settlement settlement) {
         return new GoodsParticipant.Counterparty(publicParty(settlement.id()), settlement.id());

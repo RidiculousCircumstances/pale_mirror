@@ -5,23 +5,54 @@ import java.util.Optional;
 
 /** Pure first-cut arbitration. An owner adapter, not this selector, proves the safe checkpoint. */
 public final class ResidentActivityCoordinator {
-    /** Sufficient ordinary-work admission which reads no food source or route.
-     * Hungry residents need the food owner's separate feasibility proof. */
-    public static boolean mayStartNourishedWork(FrontierWorldState state,
-            io.farfrontier.palemirror.frontier.v3.api.SubjectId residentId, long dueAt) {
-        var resident = state.humanPopulation().resident(residentId);
-        if (resident == null || state.combat().evasions().containsKey(residentId)
-                || state.humanPopulation().meals().containsKey(residentId) || state.actorMovements().containsKey(residentId)) return false;
-        long now = Math.max(dueAt, state.humanPopulation().nutrition(residentId).lastEvaluatedTick());
-        var rules = state.bootstrap().ruleset().residentLife();
-        return ResidentActivityPreferences.work(state.humanPopulation().schedule(resident.settlementId()), now)
-                    .outranks(ResidentActivityPreferences.Priority.IDLE)
-                && state.humanPopulation().nutrition(residentId).accrueThrough(now, rules,
-                    resident.characteristics().effectiveMetabolismPermille(now)).satietyUnits() >= rules.eatBelowUnits();
-    }
     private ResidentActivityCoordinator() { }
 
-    /** Earlier of the nutrition and timetable boundaries used by nourished work.
+    private record WorkContext(boolean eligible, boolean nourished) {
+        static WorkContext capture(FrontierWorldState state, ResidentProfile resident, long at) {
+            long now = Math.max(at, state.humanPopulation().nutrition(resident.id()).lastEvaluatedTick());
+            boolean eligible = !state.combat().evasions().containsKey(resident.id())
+                    && !state.humanPopulation().meals().containsKey(resident.id()) && !state.actorMovements().containsKey(resident.id())
+                    && ResidentActivityPreferences.work(state.humanPopulation().schedule(resident.settlementId()), now)
+                        .outranks(ResidentActivityPreferences.Priority.IDLE);
+            boolean nourished = state.humanPopulation().nutrition(resident.id()).accrueThrough(now,
+                    state.bootstrap().ruleset().residentLife(), resident.characteristics().effectiveMetabolismPermille(now))
+                    .satietyUnits() >= state.bootstrap().ruleset().residentLife().eatBelowUnits();
+            return new WorkContext(eligible, nourished);
+        }
+    }
+    /** Complete ordinary-work priority, including hungry workers. Food keeps
+     * its own positive/negative eligibility proof; the common arbiter composes it. */
+    public static final class OrdinaryWorkRead {
+        private final FrontierBootstrap bootstrap;
+        private final ResidentProfile resident;
+        private final long at, recheckAt;
+        private final WorkContext context;
+        private final Optional<ResidentMealOpportunity.PlanningRead> food;
+        private OrdinaryWorkRead(FrontierWorldState state, ResidentProfile resident, long at) {
+            bootstrap = state.bootstrap(); this.resident = resident; this.at = at;
+            context = WorkContext.capture(state, resident, at);
+            food = context.eligible() && !context.nourished() ? Optional.of(ResidentMealOpportunity.readMayPlan(state, resident.id(),
+                    Math.max(at, state.humanPopulation().nutrition(resident.id()).lastEvaluatedTick()))) : Optional.empty();
+            recheckAt = nourishedWorkRecheckAt(state, resident.id(), at);
+        }
+        public boolean allowed() { return context.eligible() && (context.nourished() || !food.orElseThrow().available()); }
+        public long recheckAt() { return recheckAt; }
+        public java.util.Set<io.farfrontier.palemirror.frontier.v3.api.SubjectId> wakeKeys() {
+            return food.map(ResidentMealOpportunity.PlanningRead::wakeKeys).orElse(java.util.Set.of(resident.id(), resident.settlementId()));
+        }
+        public boolean current(FrontierWorldState state, long now) {
+            return state.bootstrap() == bootstrap && now >= at && now < recheckAt
+                    && resident.equals(state.humanPopulation().resident(resident.id()))
+                    && context.equals(WorkContext.capture(state, resident, now)) && food.map(read -> read.current(state, now)).orElse(true);
+        }
+    }
+    public static OrdinaryWorkRead readOrdinaryWork(FrontierWorldState state, ResidentProfile resident, long at) {
+        if (at < 0 || !resident.equals(state.humanPopulation().resident(resident.id())))
+            throw new IllegalArgumentException("ordinary work proof requires its current nominal resident and time");
+        return new OrdinaryWorkRead(state, resident, at);
+    }
+
+    /** Earlier of the nutrition and timetable boundaries used by ordinary work.
      * A saved admission cannot hold a route wait across this point unnoticed. */
     public static long nourishedWorkRecheckAt(FrontierWorldState state,
             io.farfrontier.palemirror.frontier.v3.api.SubjectId actor, long atTick) {

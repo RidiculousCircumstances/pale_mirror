@@ -102,6 +102,15 @@ final class GuardReviewAdvice {
                         var staffing = preparation.staffing.result();
                         if (staffing.isPresent())
                             return Optional.of(appointment(bootstrap, inputs, staffing.orElseThrow(), action, at));
+                        var refused = preparation.staffing.absence();
+                        if (refused.isPresent()) return Optional.of((current, now) -> {
+                            if (!inputs.current(current, action.subject()) || !refused.orElseThrow().current(current, now.ticks())) return Optional.empty();
+                            return Optional.of(new ScheduledPreparation.Ready(() -> {
+                                var events = new ArrayList<ProposedEvent>();
+                                for (var appointment : inputs.appointments()) events.add(GuardContinuation.wake(appointment.duty(), now.ticks()));
+                                events.add(GuardWorkProcess.nextReview(current, action, now.ticks())); return List.copyOf(events);
+                            }));
+                        });
                     }
                     return Optional.of((current, now) -> {
                         if (current.bootstrap() != bootstrap || now.compareTo(at) < 0) return Optional.empty();
