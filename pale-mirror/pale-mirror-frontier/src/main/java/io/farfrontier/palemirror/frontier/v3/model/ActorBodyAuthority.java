@@ -220,10 +220,19 @@ public final class ActorBodyAuthority {
     }
     public static void requireActuation(FrontierWorldState state, ActorActuationId actuation) {
         Objects.requireNonNull(actuation, "actuation authority");
-        requireLiving(state, actuation.body().actorId());
-        if (require(state, actuation.body()).phase() != FencedRecoveryPhase.RUNNING)
-            throw new IllegalArgumentException("body actuator requires current running physical custody");
+        requireRunningBody(state.actorLocations().get(actuation.body().actorId()),
+                state.fencedRecovery().current().get(ActorBodyId.recoveryBindingId(actuation.body().actorId())), actuation.body());
         state.actorExecutions().requireCurrent(actuation.execution());
+    }
+    /** Exact physical half of an actuator. Activity authority is independently checked by its owner. */
+    public static void requireRunningBody(ActorLocation location, FencedRecoveryBinding binding, ActorBodyId body) {
+        Objects.requireNonNull(body, "captured body identity");
+        if (location == null || location.condition().status() != ActorLifeStatus.ALIVE
+                || binding == null || !binding.bindingId().equals(ActorBodyId.recoveryBindingId(body.actorId()))
+                || binding.asset() != FencedRecoveryAsset.BODY || !binding.ownerId().equals(body.actorId())
+                || binding.ownerRevision() != 0L || binding.authorityEpoch() != body.physicalEpoch()
+                || binding.phase() != FencedRecoveryPhase.RUNNING)
+            throw new IllegalArgumentException("body actuator requires its exact living running physical incarnation");
     }
     /** An actual body is ready before a process group is ready; no semantic arrival is implied. */
     public static FrontierWorldState present(FrontierWorldState state,

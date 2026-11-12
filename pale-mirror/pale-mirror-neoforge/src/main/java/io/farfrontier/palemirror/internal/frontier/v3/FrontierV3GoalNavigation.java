@@ -51,7 +51,7 @@ final class FrontierV3GoalNavigation {
                 Optional<MovementOrder> retainedOrder, Optional<MovementOrder> activityOrder, Optional<FrontierV3LocalGoalCorrection.Correction> correction,
                 Optional<FrontierV3ServiceApproachNavigation.WaitingDirective> waiting) {
             this.actor = new java.lang.ref.WeakReference<>(Objects.requireNonNull(actor)); this.actuation = Objects.requireNonNull(actuation);
-            this.traversal = io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianPreferences.of(actuation.currentState().get().orElseThrow().bootstrap());
+            this.traversal = actuation.navigation().orElseThrow().traversal();
             this.pace = Objects.requireNonNull(pace);
             if (!Double.isFinite(followingSpacing) || followingSpacing < 0) throw new IllegalArgumentException("invalid following spacing");
             this.followingSpacing = followingSpacing;
@@ -68,7 +68,7 @@ final class FrontierV3GoalNavigation {
                     && retainedOrder.map(actuation::currentMovement).orElse(true)
                     && activityOrder.map(actuation::currentActivityGoal).orElse(true)
                     && waiting.map(directive -> {
-                        try { directive.require(actuation.currentState().get().orElseThrow(), actuation.id()); return true; }
+                        try { actuation.navigation().orElseThrow().requireWaiting(directive, actuation.id()); return true; }
                         catch (IllegalArgumentException stale) { return false; }
                     }).orElse(true)
                     && correction.map(claim->FrontierV3LocalGoalCorrection.current(candidate,actuation,claim.parent())
@@ -82,19 +82,15 @@ final class FrontierV3GoalNavigation {
         @Override Optional<io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianRouteKnowledge> routeKnowledge(Goal goal) {
             var body = actor.get();
             if (body == null || goal.order().isEmpty() || correction.isPresent() || !current(body)) return Optional.empty();
-            var state = actuation.currentState().get().orElseThrow();
+            var navigation = actuation.navigation().orElseThrow();
             if (waiting.filter(directive -> directive.goal().equals(goal)).isPresent())
-                return Optional.of(waiting.orElseThrow().knowledge(state,
+                return Optional.of(navigation.waitingKnowledge(waiting.orElseThrow(),
                         FrontierV3SurfaceObservation.observedBody(body).supportingSurface()).forProfile(profile));
             if (retainedOrder.filter(goal.order().orElseThrow()::equals).isPresent()) {
-                var movement = state.actorMovements().get(actuation.id().body().actorId());
-                return Optional.of(io.farfrontier.palemirror.frontier.v3.process.ActorMovementProviders.require(movement)
-                        .placementKnowledge(state, movement).forProfile(profile));
+                return navigation.movementKnowledge(goal.order().orElseThrow()).map(value -> value.forProfile(profile));
             }
             if (activityOrder.filter(goal.order().orElseThrow()::equals).isPresent())
-                return io.farfrontier.palemirror.frontier.v3.model.ActorExecutionComposition.CAPABILITIES
-                        .require(actuation.id().execution().activityKind())
-                        .navigationKnowledge(state, actuation.id().execution(), goal.order().orElseThrow());
+                return navigation.activityKnowledge(goal.order().orElseThrow());
             return Optional.empty();
         }
     }
@@ -256,7 +252,7 @@ final class FrontierV3GoalNavigation {
     static Result pursueWaiting(ServerLevel level, Mob actor,
             FrontierV3ServiceApproachNavigation.WaitingDirective waiting, FrontierV3ActorActuation actuation) {
         if (!actuation.current(actor)) return new Result(Status.AMBIGUOUS, "stale-waiting-authority", Optional.empty(), Optional.empty());
-        waiting.require(actuation.currentState().get().orElseThrow(), actuation.id());
+        actuation.navigation().orElseThrow().requireWaiting(waiting, actuation.id());
         if (FrontierV3PedestrianCourtesy.active(actor))
             return new Result(Status.IN_PROGRESS, "owner-authorized-spatial-yield", Optional.empty(), Optional.empty());
         return pursueCaptured(level, actor, waiting.goal(), actuation, Optional.empty(), 0, Optional.empty(),
@@ -281,9 +277,7 @@ final class FrontierV3GoalNavigation {
         if (!actuation.current(actor))
             return new Result(Status.AMBIGUOUS, "stale-body-or-execution-authority", Optional.empty(), Optional.empty());
         if(pace.isEmpty()) {
-            var basis=actuation.currentState().get().orElseThrow();
-            pace=io.farfrontier.palemirror.frontier.v3.model.ActorExecutionComposition.CAPABILITIES
-                    .require(actuation.id().execution().activityKind()).navigationPace(basis,actuation.id().execution());
+            pace=actuation.navigation().orElseThrow().pace();
         }
         var previous = ACTUATIONS.get(actor);
         if (previous == null || !previous.id().equals(actuation.id())) {
@@ -342,8 +336,7 @@ final class FrontierV3GoalNavigation {
             FrontierV3PedestrianYieldRequests.Request request) {
         if (!actuation.current(actor) || !request.current(level)
                 || goal.capability() != TraversalCapability.PEDESTRIAN
-                || !io.farfrontier.palemirror.frontier.v3.model.ActorSpatialCourtesy.assess(
-                        actuation.currentState().get().orElseThrow(), actuation.id().execution()).ready()) return false;
+                || !actuation.navigation().orElseThrow().permitsCourtesy()) return false;
         var ancestors = request.continuation().stream().map(link -> link.source().get().getBoundingBox()).toList();
         var profile = actuation.navigationProfile().orElseThrow();
         for (var station : goal.legalStations()) {

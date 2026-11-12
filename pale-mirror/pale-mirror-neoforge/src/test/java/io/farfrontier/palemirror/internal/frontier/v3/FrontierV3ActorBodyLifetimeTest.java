@@ -215,7 +215,7 @@ class FrontierV3ActorBodyLifetimeTest {
         var live = receipt.identity().liveBody(Owner.ACTOR_BODY, 0L, receipt.identity().epoch());
         var body = ActorBodyAuthority.current(state, actor);
         var source = new java.util.concurrent.atomic.AtomicReference<>(Optional.of(state));
-        var permit = new FrontierV3ActorActuation(new ActorActuationId(body, predecessor), source::get);
+        var permit = new FrontierV3ActorActuation(new ActorActuationId(body, predecessor), FrontierV3ActorActuation.fromWorld(predecessor, source::get));
         assertTrue(permit.current(live));
         var successor = state.actorExecutions().next(actor, ActorActivityKind.PRESENCE, actor);
         var changed = ActorExecutionComposition.LIFECYCLE.prepareBegin(state, successor, predecessor.generation())
