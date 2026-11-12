@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolCatalog;
 import io.farfrontier.palemirror.frontier.v3.persistence.GuardRecruitmentCodec;
 import java.time.Duration;
@@ -22,15 +23,24 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** Security's durable recruitment chain; item and resident owners advance independently of an economic round. */
 public final class PersistentSettlementSecurity extends EventSourcedBehavior<PersistentSettlementSecurity.Command, GuardRecruitmentEvent, GuardRecruitmentState> {
-    public sealed interface Command permits Consider, Read, EquipmentReply, ResidentReply, PeerUnavailable { }
+    public sealed interface Command permits Consider, Read, EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged, TransferReply, TransferUnavailable, ResumeEquipment { }
     public record Consider(GuardRecruitmentOffer offer, ActorRef<Receipt> replyTo) implements Command {
         public Consider { Objects.requireNonNull(offer); Objects.requireNonNull(replyTo); }
     }
+    public record PrepareEquipment(GuardEquipmentVisit visit, ActorRef<Receipt> replyTo) implements Command {
+        public PrepareEquipment { Objects.requireNonNull(visit); Objects.requireNonNull(replyTo); }
+    }
+    public record EquipmentChanged(PersistentExactEquipment.Projection projection) implements Command {
+        public EquipmentChanged { Objects.requireNonNull(projection); }
+    }
+    private record TransferReply(UUID lifetime, ExactEquipmentChange.Transfer expected, PersistentExactEquipment.Receipt receipt) implements Command { }
+    private record TransferUnavailable(UUID lifetime, ExactEquipmentChange.Transfer expected, Throwable cause) implements Command { }
+    private record ResumeEquipment(UUID lifetime, java.util.List<SubjectId> duties, int offset) implements Command { }
     public record Read(ActorRef<Receipt> replyTo) implements Command { public Read { Objects.requireNonNull(replyTo); } }
     private record EquipmentReply(UUID lifetime, GuardRecruitmentState.Pending expected, PersistentExactEquipment.Receipt receipt) implements Command { }
     private record ResidentReply(UUID lifetime, GuardRecruitmentState.Pending expected, PersistentResidentAuthority.Receipt receipt) implements Command { }
     private record PeerUnavailable(UUID lifetime, GuardRecruitmentState.Pending expected, Throwable cause) implements Command { }
-    public enum Status { CURRENT, PENDING, APPOINTED, REFUSED }
+    public enum Status { CURRENT, PENDING, APPOINTED, REFUSED, EQUIPMENT_CLOSED }
     public record Receipt(Status status, GuardRecruitmentState state) { }
     public record Projection(long sequence, GuardRecruitmentState state) { }
     /** Deployment supplies peers under their explicit canonical identity; no ID prefixes or global state lookup. */
@@ -84,6 +94,23 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     @Override public CommandHandler<Command, GuardRecruitmentEvent, GuardRecruitmentState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState().onCommand(Consider.class, this::consider)
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state)))
+                .onCommand(PrepareEquipment.class, this::prepareEquipment)
+                .onCommand(EquipmentChanged.class, (state, command) -> equipmentChanged(state, command.projection()))
+                .onCommand(TransferReply.class, this::transferReply)
+                .onCommand(TransferUnavailable.class, (state, failure) -> {
+                    if (!currentTransfer(state, failure.lifetime(), failure.expected())) return Effect().none();
+                    throw new IllegalStateException("guard equipment peer unavailable; exact transfer remains retained", failure.cause());
+                })
+                .onCommand(ResumeEquipment.class, (state, command) -> {
+                    if (!lifetime.equals(command.lifetime())) return Effect().none();
+                    int end = Math.min(command.duties().size(), command.offset() + 16);
+                    for (int index = command.offset(); index < end; index++) {
+                        var appointment = state.appointments().get(command.duties().get(index));
+                        if (appointment != null) appointment.equipmentTransfer().ifPresent(attempt -> requestTransfer(attempt.request()));
+                    }
+                    if (end < command.duties().size()) context.getSelf().tell(new ResumeEquipment(lifetime, command.duties(), end));
+                    return Effect().none();
+                })
                 .onCommand(EquipmentReply.class, this::equipment)
                 .onCommand(ResidentReply.class, this::resident)
                 .onCommand(PeerUnavailable.class, (state, failure) -> {
@@ -103,6 +130,55 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
         return Effect().persist(new GuardRecruitmentEvent.Opened(offer)).thenRun(this::publishAndResume)
                 .thenReply(command.replyTo(), next -> new Receipt(Status.PENDING, next));
+    }
+    private Effect<GuardRecruitmentEvent, GuardRecruitmentState> prepareEquipment(GuardRecruitmentState state, PrepareEquipment command) {
+        var visit = command.visit(); var appointment = state.appointments().get(visit.duty());
+        if (!visit.target().equals(state.owner()) || appointment == null) return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
+        if (appointment.equipmentTransfer().filter(attempt -> GuardEquipmentVisit.of(attempt).equals(visit)).isPresent())
+            return Effect().reply(command.replyTo(), new Receipt(Status.PENDING, state));
+        if (appointment.lastEquipment().filter(done -> GuardEquipmentVisit.of(done.attempt()).equals(visit)).isPresent())
+            return Effect().reply(command.replyTo(), new Receipt(appointment.lastEquipment().orElseThrow().result() == GuardRecruitmentState.EquipmentResult.REFUSED
+                    ? Status.REFUSED : Status.EQUIPMENT_CLOSED, state));
+        if (!peers.equipment().containsKey(visit.equipmentOwner()) || !rules.admits(state, visit))
+            return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
+        ExactEquipmentChange.Transfer request;
+        try { request = visit.prepare(appointment.duty(), Math.incrementExact(state.lastOperationSequence())); }
+        catch (IllegalArgumentException malformed) { return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state)); }
+        return Effect().persist(new GuardRecruitmentEvent.EquipmentOpened(visit.dutyRevision(), request))
+                .thenRun(next -> { publish(next); requestTransfer(request); })
+                .thenReply(command.replyTo(), next -> new Receipt(Status.PENDING, next));
+    }
+    private boolean currentTransfer(GuardRecruitmentState state, UUID responseLifetime, ExactEquipmentChange.Transfer request) {
+        var duty = request.intent().roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.GUARD_DUTY);
+        var appointment = state.appointments().get(duty);
+        return lifetime.equals(responseLifetime) && appointment != null && appointment.equipmentTransfer().filter(attempt -> attempt.request().equals(request)).isPresent();
+    }
+    private Effect<GuardRecruitmentEvent, GuardRecruitmentState> transferReply(GuardRecruitmentState state, TransferReply command) {
+        if (!currentTransfer(state, command.lifetime(), command.expected())) return Effect().none();
+        var receipt = command.receipt(); var request = command.expected();
+        if (!receipt.state().owner().equals(request.target())) throw new IllegalStateException("equipment transfer replied for another item owner");
+        var settled = receipt.state().lastSettled().filter(value -> value.observed().transfer().equals(request));
+        if (settled.isPresent()) return Effect().persist(new GuardRecruitmentEvent.EquipmentSettled(settled.orElseThrow())).thenRun(this::publish);
+        if (receipt.status() == PersistentExactEquipment.Status.COMPLETED
+                && receipt.state().transfer().filter(value -> value.request().equals(request)).isPresent()) return Effect().none();
+        if (receipt.status() == PersistentExactEquipment.Status.REJECTED
+                && receipt.state().acceptedSequences().getOrDefault(state.owner(), 0L) < request.operation().sequence())
+            return Effect().persist(new GuardRecruitmentEvent.EquipmentRefused(request)).thenRun(this::publish);
+        throw new IllegalStateException("equipment reply does not prove this exact transfer, refusal or closure");
+    }
+    private Effect<GuardRecruitmentEvent, GuardRecruitmentState> equipmentChanged(GuardRecruitmentState state, PersistentExactEquipment.Projection projection) {
+        if (projection.sequence() != projection.state().revision()) throw new IllegalArgumentException("invalid equipment projection revision");
+        var closed = projection.state().lastSettled().orElse(null);
+        if (closed == null || !closed.target().equals(projection.state().owner())
+                || !currentTransfer(state, lifetime, closed.observed().transfer())) return Effect().none();
+        return Effect().persist(new GuardRecruitmentEvent.EquipmentSettled(closed)).thenRun(this::publish);
+    }
+    private void requestTransfer(ExactEquipmentChange.Transfer request) {
+        var operationLifetime = lifetime;
+        Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(peers.equipment().get(request.target()),
+                reply -> new PersistentExactEquipment.Change(request, reply), settings.requestTimeout(), context.getSystem().scheduler());
+        context.pipeToSelf(Patterns.retry(send, settings.retries(), settings.retryDelay(), context.getSystem()), (receipt, failure) ->
+                failure == null ? new TransferReply(operationLifetime, request, receipt) : new TransferUnavailable(operationLifetime, request, failure));
     }
     private boolean current(GuardRecruitmentState state, UUID responseLifetime, GuardRecruitmentState.Pending expected) {
         return lifetime.equals(responseLifetime) && state.pending().equals(Optional.of(expected));
@@ -141,9 +217,15 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         else throw new IllegalStateException("resident reply does not establish acquisition or refusal");
         return Effect().persist(event).thenRun(this::publishAndResume);
     }
-    private void publishAndResume(GuardRecruitmentState state) {
+    private void publish(GuardRecruitmentState state) {
         if (lastSequenceNumber(context) != state.revision()) throw new IllegalStateException("security journal diverged from its canonical revision");
-        publications.tell(new Projection(state.revision(), state)); state.pending().ifPresent(this::request);
+        publications.tell(new Projection(state.revision(), state));
+    }
+    private void publishAndResume(GuardRecruitmentState state) { publish(state); state.pending().ifPresent(this::request); }
+    private void recovered(GuardRecruitmentState state) {
+        publishAndResume(state);
+        var waiting = state.appointments().entrySet().stream().filter(entry -> entry.getValue().equipmentTransfer().isPresent()).map(Map.Entry::getKey).toList();
+        if (!waiting.isEmpty()) context.getSelf().tell(new ResumeEquipment(lifetime, waiting, 0));
     }
     private void request(GuardRecruitmentState.Pending attempt) {
         var operationLifetime = lifetime;
@@ -164,7 +246,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state));
     }
     @Override public SignalHandler<GuardRecruitmentState> signalHandler() {
-        return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build();
+        return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::recovered).build();
     }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
     @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(64, 2); }

@@ -30,4 +30,16 @@ public sealed interface GuardRecruitmentEvent {
         public Appointed { Objects.requireNonNull(offer); Objects.requireNonNull(execution); }
         public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.appointed(offer, execution); }
     }
+    record EquipmentOpened(long dutyRevision, ExactEquipmentChange.Transfer request) implements GuardRecruitmentEvent {
+        public EquipmentOpened { Objects.requireNonNull(request); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.equipmentOpened(dutyRevision, request); }
+    }
+    record EquipmentRefused(ExactEquipmentChange.Transfer request) implements GuardRecruitmentEvent {
+        public EquipmentRefused { Objects.requireNonNull(request); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.equipmentRefused(request); }
+    }
+    record EquipmentSettled(ExactEquipmentChange.Closed closed) implements GuardRecruitmentEvent {
+        public EquipmentSettled { Objects.requireNonNull(closed); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.equipmentSettled(closed); }
+    }
 }

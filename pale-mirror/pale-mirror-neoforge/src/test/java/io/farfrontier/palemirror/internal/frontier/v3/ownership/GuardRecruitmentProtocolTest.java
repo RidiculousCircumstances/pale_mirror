@@ -140,6 +140,57 @@ class GuardRecruitmentProtocolTest {
                 new OwnerOperationId(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, new SubjectId("test:other-body")),
                     OwnerOperationId.Kind.EQUIPMENT_NATIVE_OUTCOME, 11), ExactEquipmentChange.Outcome.APPLIED, new UUID(1, 11), "a".repeat(64)));
     }
+    @Test void securityRetainsItsOwnEquipmentOperationAndRequiresTheExactClosedOutcome() {
+        var home = security().opened(offer(1, 0, 0)); var claim = home.pending().orElseThrow().reserve();
+        home = home.reserved(offer(1, 0, 0).operation()); home = home.appointed(offer(1, 0, 0).operation(), claim.activity().successor());
+        var item = equipment().apply(claim); var visit = visit(home, item, claim, false);
+        assertTrue(GUARD_RULES.admits(home, visit));
+        var request = visit.prepare(home.appointments().get(visit.duty()).duty(), home.lastOperationSequence() + 1);
+        var opened = new GuardRecruitmentEvent.EquipmentOpened(visit.dutyRevision(), request);
+        assertEquals(opened, GuardRecruitmentCodec.event(GuardRecruitmentCodec.event(opened)));
+        home = GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.snapshot(opened.apply(home)));
+        assertEquals(visit, GuardEquipmentVisit.of(home.appointments().get(visit.duty()).equipmentTransfer().orElseThrow()));
+        assertEquals(GuardDuty.Phase.EQUIPPING, home.appointments().get(visit.duty()).duty().phase(), "sending the request cannot invent an armed guard");
+        assertFalse(GUARD_RULES.admits(home, visit), "only protocol duplicate acknowledgement, not a fresh allocation, is permitted");
+        item = item.apply(request); var applied = observed(request, ExactEquipmentChange.Outcome.APPLIED, 21, new UUID(2, 1));
+        item = item.apply(applied); var done = closed(applied); item = item.apply(done);
+        home = home.equipmentSettled(done); assertEquals(GuardDuty.Phase.ON_DUTY, home.appointments().get(visit.duty()).duty().phase());
+        var returning = visit(home, item, claim, true); assertTrue(GUARD_RULES.admits(home, returning));
+        var next = returning.prepare(home.appointments().get(visit.duty()).duty(), home.lastOperationSequence() + 1);
+        assertTrue(next.operation().sequence() > request.operation().sequence());
+        home = home.equipmentOpened(returning.dutyRevision(), next); var waiting = home;
+        assertThrows(IllegalArgumentException.class, () -> waiting.equipmentSettled(done), "old pickup closure must not finish a new return");
+        home = GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.snapshot(home));
+        assertEquals(next, home.appointments().get(visit.duty()).equipmentTransfer().orElseThrow().request());
+        var unused = closed(observed(next, ExactEquipmentChange.Outcome.UNUSED, 22, new UUID(2, 2)));
+        home = home.equipmentSettled(unused);
+        assertEquals(GuardDuty.Phase.RETURNING, home.appointments().get(visit.duty()).duty().phase(), "unused return keeps the loan obligation open");
+        assertTrue(GUARD_RULES.admits(home, visit(home, item, claim, true)), "a fresh exact visit may resume a cancelled return");
+    }
+    @Test void refusedEquipmentRequestCannotBeReusedAsANewOperationOrInventPickup() {
+        var proposal = offer(1, 0, 0); var home = security().opened(proposal); var claim = home.pending().orElseThrow().reserve();
+        home = home.reserved(proposal.operation()).appointed(proposal.operation(), claim.activity().successor());
+        var item = equipment().apply(claim); var visit = visit(home, item, claim, false);
+        var request = visit.prepare(home.appointments().get(visit.duty()).duty(), home.lastOperationSequence() + 1);
+        home = home.equipmentOpened(visit.dutyRevision(), request).equipmentRefused(request);
+        home = GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.snapshot(home));
+        var appointment = home.appointments().get(visit.duty());
+        assertEquals(GuardRecruitmentState.EquipmentResult.REFUSED, appointment.lastEquipment().orElseThrow().result());
+        assertEquals(GuardDuty.Phase.EQUIPPING, appointment.duty().phase());
+        assertFalse(GUARD_RULES.admits(home, visit), "a stale visit cannot allocate another operation after explicit refusal");
+        var fresh = visit(home, item, claim, false); assertTrue(GUARD_RULES.admits(home, fresh));
+        assertTrue(fresh.prepare(appointment.duty(), home.lastOperationSequence() + 1).operation().sequence() > request.operation().sequence());
+        var missing = new OwnerOperationId(SECURITY, OwnerOperationId.Kind.EQUIPMENT_RESERVE, claim.operation().sequence() + 1);
+        var forged = new GuardEquipmentVisit(fresh.target(), fresh.duty(), fresh.dutyRevision(), fresh.kind(), fresh.equipmentOwner(), fresh.expectedItem(),
+                fresh.equipmentRevision(), missing, fresh.actuation(), fresh.endpoint(), fresh.slot(), fresh.custody(), fresh.actorPosition(), fresh.tick());
+        assertFalse(GUARD_RULES.admits(home, forged));
+    }
+    private static GuardEquipmentVisit visit(GuardRecruitmentState state, ExactEquipmentState item, ExactEquipmentChange.Reserve claim, boolean returning) {
+        var duty = state.appointments().values().iterator().next().duty();
+        var example = transfer(item, claim, state.lastOperationSequence() + 1, returning);
+        return new GuardEquipmentVisit(SECURITY, duty.id(), duty.revision(), example.intent().kind(), EQUIPMENT, item.item(), item.revision(),
+                claim.operation(), example.actuation(), SOURCE, example.slot(), example.containerCustody(), example.intent().origin(), 0);
+    }
     private static ExactEquipmentState roundTrip(ExactEquipmentState state) { return ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(state)); }
     private static ExactEquipmentChange.Observed observed(ExactEquipmentChange.Transfer request, ExactEquipmentChange.Outcome outcome, long nativeSequence, UUID ticket) {
         return new ExactEquipmentChange.Observed(request, new OwnerOperationId(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, PERSON),

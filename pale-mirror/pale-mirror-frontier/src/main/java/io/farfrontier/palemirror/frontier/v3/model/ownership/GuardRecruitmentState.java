@@ -20,13 +20,49 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         public int rangedTarget(int total) { return GuardEquipment.rangedTarget(rangedPercent, total); }
     }
     /** This reference is a loan obligation, never a second authoritative resource claim. */
-    public record Appointment(GuardDuty duty, CanonicalOwnerId equipmentOwner, OwnerOperationId reservation) {
+    public record Appointment(GuardDuty duty, CanonicalOwnerId equipmentOwner, OwnerOperationId reservation,
+            Optional<EquipmentAttempt> equipmentTransfer, Optional<EquipmentCompletion> lastEquipment) {
+        public Appointment(GuardDuty duty, CanonicalOwnerId equipmentOwner, OwnerOperationId reservation) {
+            this(duty, equipmentOwner, reservation, Optional.empty(), Optional.empty());
+        }
         public Appointment {
             Objects.requireNonNull(duty); Objects.requireNonNull(equipmentOwner); Objects.requireNonNull(reservation);
+            Objects.requireNonNull(equipmentTransfer); Objects.requireNonNull(lastEquipment);
             if (equipmentOwner.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY || !equipmentOwner.subject().equals(duty.weapon())
                     || reservation.kind() != OwnerOperationId.Kind.EQUIPMENT_RESERVE
                     || !reservation.producer().equals(new CanonicalOwnerId(equipmentOwner.world(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, duty.home())))
                 throw new IllegalArgumentException("guard appointment lost its exact resource-side loan");
+            equipmentTransfer.ifPresent(attempt -> {
+                var request = attempt.request();
+                if (!request.target().equals(equipmentOwner) || !request.reservation().equals(reservation)
+                        || !request.actuation().execution().equals(duty.execution()) || !request.endpoint().equals(duty.source())
+                        || !request.intent().id().equals(GuardEquipmentStateSupport.transferId(duty))
+                        || attempt.dutyRevision() != (request.intent().kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_ISSUE
+                            ? duty.revision() : duty.revision() - 1)
+                        || (request.intent().kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_ISSUE
+                            ? duty.phase() != GuardDuty.Phase.EQUIPPING : duty.phase() != GuardDuty.Phase.RETURNING))
+                    throw new IllegalArgumentException("guard transfer lost its exact equipment, execution or visit");
+            });
+            lastEquipment.ifPresent(done -> {
+                if (!done.attempt().request().target().equals(equipmentOwner) || !done.attempt().request().reservation().equals(reservation)
+                        || !done.attempt().request().actuation().execution().actorId().equals(duty.execution().actorId())
+                        || !done.attempt().request().intent().roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.GUARD_DUTY).equals(duty.id())
+                        || done.attempt().dutyRevision() >= duty.revision())
+                    throw new IllegalArgumentException("guard equipment completion lost its loan");
+            });
+        }
+    }
+    public record EquipmentAttempt(long dutyRevision, ExactEquipmentChange.Transfer request) {
+        public EquipmentAttempt { Objects.requireNonNull(request); if (dutyRevision < 1) throw new IllegalArgumentException("missing equipment visit revision"); }
+    }
+    public enum EquipmentResult { REFUSED, PHYSICAL_CLOSED }
+    /** Retained peer proof, never another canonical item/custody value. */
+    public record EquipmentCompletion(EquipmentAttempt attempt, EquipmentResult result, Optional<ExactEquipmentChange.Closed> closed) {
+        public EquipmentCompletion {
+            Objects.requireNonNull(attempt); Objects.requireNonNull(result); Objects.requireNonNull(closed);
+            if ((result == EquipmentResult.PHYSICAL_CLOSED) != closed.isPresent()
+                    || closed.filter(value -> !value.observed().transfer().equals(attempt.request())).isPresent())
+                throw new IllegalArgumentException("guard completion lacks its exact native closure or explicit peer refusal");
         }
     }
     public enum Phase { RESERVING, ACQUIRING, RELEASING }
@@ -58,12 +94,14 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
             var duty = entry.getValue().duty();
             if (!entry.getKey().equals(duty.id()) || !duty.home().equals(owner.subject()) || !entry.getValue().equipmentOwner().world().equals(owner.world())
                     || entry.getValue().reservation().sequence() > lastOperationSequence
+                    || entry.getValue().equipmentTransfer().filter(attempt -> attempt.request().operation().sequence() > lastOperationSequence).isPresent()
+                    || entry.getValue().lastEquipment().filter(done -> done.attempt().request().operation().sequence() > lastOperationSequence).isPresent()
                     || !residents.add(duty.execution().actorId()) || !items.add(duty.weapon()))
                 throw new IllegalArgumentException("guard appointments share a resident/item or name another home");
         }
         pending.ifPresent(attempt -> {
             if (!attempt.offer().target().equals(owner) || attempt.offer().operation().sequence() != acceptedOfferSequence
-                    || attempt.release().operation().sequence() != lastOperationSequence
+                    || attempt.release().operation().sequence() > lastOperationSequence
                     || residents.contains(attempt.offer().residentAuthority().subject()) || items.contains(attempt.offer().item().id()))
                 throw new IllegalArgumentException("guard recruitment lost its exact outstanding offer");
         });
@@ -120,6 +158,47 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
                 GuardDuty.Phase.EQUIPPING, 1, proposal.method());
         var next = new java.util.LinkedHashMap<>(appointments); next.put(duty.id(), new Appointment(duty, proposal.equipmentOwner(), attempt.reserve().operation()));
         return next(next, Optional.empty(), Optional.of(new Settled(proposal, true)));
+    }
+    public GuardRecruitmentState equipmentOpened(long dutyRevision, ExactEquipmentChange.Transfer request) {
+        var dutyId = request.intent().roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.GUARD_DUTY);
+        var appointment = appointments.get(dutyId);
+        if (appointment == null || appointment.duty().revision() != dutyRevision || appointment.equipmentTransfer().isPresent()
+                || !request.operation().producer().equals(owner) || lastOperationSequence == Long.MAX_VALUE
+                || request.operation().sequence() != lastOperationSequence + 1 || !request.target().equals(appointment.equipmentOwner())
+                || !request.reservation().equals(appointment.reservation()) || !request.actuation().execution().equals(appointment.duty().execution()))
+            throw new IllegalArgumentException("guard transfer lost its appointment, retained loan or next producer operation");
+        var duty = appointment.duty();
+        boolean taking = request.intent().kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_ISSUE;
+        if (taking ? duty.phase() != GuardDuty.Phase.EQUIPPING || !request.endpoint().equals(duty.source())
+                : duty.phase() != GuardDuty.Phase.ON_DUTY && duty.phase() != GuardDuty.Phase.RETURNING)
+            throw new IllegalArgumentException("guard cannot perform this equipment transition from its current phase");
+        if (!taking) duty = duty.returning(request.endpoint());
+        var next = new java.util.LinkedHashMap<>(appointments);
+        next.put(dutyId, new Appointment(duty, appointment.equipmentOwner(), appointment.reservation(),
+                Optional.of(new EquipmentAttempt(dutyRevision, request)), appointment.lastEquipment()));
+        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, request.operation().sequence(), next, pending, lastSettled);
+    }
+    public GuardRecruitmentState equipmentRefused(ExactEquipmentChange.Transfer request) {
+        return equipmentFinished(request, Optional.empty());
+    }
+    public GuardRecruitmentState equipmentSettled(ExactEquipmentChange.Closed closed) {
+        return equipmentFinished(closed.observed().transfer(), Optional.of(closed));
+    }
+    private GuardRecruitmentState equipmentFinished(ExactEquipmentChange.Transfer request, Optional<ExactEquipmentChange.Closed> closed) {
+        var dutyId = request.intent().roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.GUARD_DUTY);
+        var appointment = appointments.get(dutyId);
+        if (appointment == null || appointment.equipmentTransfer().filter(attempt -> attempt.request().equals(request)).isEmpty())
+            throw new IllegalArgumentException("equipment result lost the exact outstanding guard attempt");
+        var duty = appointment.duty();
+        boolean equipped = request.intent().kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_ISSUE
+                && closed.filter(value -> value.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED).isPresent();
+        var nextDuty = equipped ? duty.equipped() : new GuardDuty(duty.id(), duty.home(), duty.execution(), duty.weapon(), duty.source(),
+                duty.phase(), Math.incrementExact(duty.revision()), duty.method(), duty.mission());
+        var completed = new EquipmentCompletion(appointment.equipmentTransfer().orElseThrow(),
+                closed.isPresent() ? EquipmentResult.PHYSICAL_CLOSED : EquipmentResult.REFUSED, closed);
+        var next = new java.util.LinkedHashMap<>(appointments);
+        next.put(dutyId, new Appointment(nextDuty, appointment.equipmentOwner(), appointment.reservation(), Optional.empty(), Optional.of(completed)));
+        return next(next, pending, lastSettled);
     }
     private Pending require(OwnerOperationId offer, Phase phase) {
         return pending.filter(attempt -> attempt.offer().operation().equals(offer) && attempt.phase() == phase)

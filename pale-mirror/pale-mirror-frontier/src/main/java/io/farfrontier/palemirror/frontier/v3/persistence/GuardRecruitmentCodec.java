@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Closed business events; no callback, ActorRef, route search or duplicate peer state is serialized. */
 public final class GuardRecruitmentCodec {
-    private static final int FORMAT = 1, MAX_BYTES = 64 * 1024 * 1024;
+    private static final int FORMAT = 2, MAX_BYTES = 64 * 1024 * 1024;
     private GuardRecruitmentCodec() { }
     public static byte[] event(GuardRecruitmentEvent event) {
         return write(out -> {
@@ -20,6 +20,12 @@ public final class GuardRecruitmentCodec {
             else if (event instanceof GuardRecruitmentEvent.Released released) { out.writeByte(5); ResidentAuthorityCodec.operation(out, released.offer()); }
             else if (event instanceof GuardRecruitmentEvent.Appointed appointed) {
                 out.writeByte(6); ResidentAuthorityCodec.operation(out, appointed.offer()); ActorExecutionStateCodec.writeId(out, appointed.execution());
+            } else if (event instanceof GuardRecruitmentEvent.EquipmentOpened opened) {
+                out.writeByte(7); out.writeLong(opened.dutyRevision()); ExactEquipmentCodec.change(out, opened.request());
+            } else if (event instanceof GuardRecruitmentEvent.EquipmentRefused refused) {
+                out.writeByte(8); ExactEquipmentCodec.change(out, refused.request());
+            } else if (event instanceof GuardRecruitmentEvent.EquipmentSettled settled) {
+                out.writeByte(9); ExactEquipmentCodec.change(out, settled.closed());
             } else throw new IllegalArgumentException("unsupported guard recruitment event");
         });
     }
@@ -27,6 +33,9 @@ public final class GuardRecruitmentCodec {
         return read(bytes, in -> {
             format(in); int tag = in.readUnsignedByte();
             if (tag == 1) return new GuardRecruitmentEvent.Opened(offer(in));
+            if (tag == 7) return new GuardRecruitmentEvent.EquipmentOpened(in.readLong(), transfer(in));
+            if (tag == 8) return new GuardRecruitmentEvent.EquipmentRefused(transfer(in));
+            if (tag == 9) return new GuardRecruitmentEvent.EquipmentSettled(closed(in));
             var offer = ResidentAuthorityCodec.operation(in);
             return switch (tag) {
                 case 2 -> new GuardRecruitmentEvent.Reserved(offer);
@@ -56,6 +65,14 @@ public final class GuardRecruitmentCodec {
             out.writeInt(state.appointments().size());
             for (var appointment : state.appointments().values().stream().sorted(Comparator.comparing(value -> value.duty().id())).toList()) {
                 GuardDutyCodec.write(out, appointment.duty()); ResidentAuthorityCodec.owner(out, appointment.equipmentOwner()); ResidentAuthorityCodec.operation(out, appointment.reservation());
+                out.writeBoolean(appointment.equipmentTransfer().isPresent());
+                if (appointment.equipmentTransfer().isPresent()) attempt(out, appointment.equipmentTransfer().orElseThrow());
+                out.writeBoolean(appointment.lastEquipment().isPresent());
+                if (appointment.lastEquipment().isPresent()) {
+                    var done = appointment.lastEquipment().orElseThrow(); attempt(out, done.attempt());
+                    out.writeByte(switch (done.result()) { case REFUSED -> 1; case PHYSICAL_CLOSED -> 2; });
+                    if (done.closed().isPresent()) ExactEquipmentCodec.change(out, done.closed().orElseThrow());
+                }
             }
             out.writeBoolean(state.pending().isPresent());
             if (state.pending().isPresent()) {
@@ -74,7 +91,18 @@ public final class GuardRecruitmentCodec {
             if (count < 0 || count > policy.staffingLimit()) throw new IOException("guard appointment retention bound");
             var appointments = new LinkedHashMap<SubjectId, GuardRecruitmentState.Appointment>();
             for (int index = 0; index < count; index++) {
-                var duty = GuardDutyCodec.read(in); var appointment = new GuardRecruitmentState.Appointment(duty, ResidentAuthorityCodec.owner(in), ResidentAuthorityCodec.operation(in));
+                var duty = GuardDutyCodec.read(in); var equipment = ResidentAuthorityCodec.owner(in); var reservation = ResidentAuthorityCodec.operation(in);
+                var waiting = in.readBoolean() ? Optional.of(attempt(in)) : Optional.<GuardRecruitmentState.EquipmentAttempt>empty();
+                Optional<GuardRecruitmentState.EquipmentCompletion> completed = Optional.empty();
+                if (in.readBoolean()) {
+                    var attempt = attempt(in);
+                    completed = Optional.of(switch (in.readUnsignedByte()) {
+                        case 1 -> new GuardRecruitmentState.EquipmentCompletion(attempt, GuardRecruitmentState.EquipmentResult.REFUSED, Optional.empty());
+                        case 2 -> new GuardRecruitmentState.EquipmentCompletion(attempt, GuardRecruitmentState.EquipmentResult.PHYSICAL_CLOSED, Optional.of(closed(in)));
+                        default -> throw new IOException("unknown guard equipment completion");
+                    });
+                }
+                var appointment = new GuardRecruitmentState.Appointment(duty, equipment, reservation, waiting, completed);
                 if (appointments.putIfAbsent(duty.id(), appointment) != null) throw new IOException("duplicate guard appointment");
             }
             Optional<GuardRecruitmentState.Pending> pending = Optional.empty();
@@ -91,6 +119,20 @@ public final class GuardRecruitmentCodec {
             var settled = in.readBoolean() ? Optional.of(new GuardRecruitmentState.Settled(offer(in), in.readBoolean())) : Optional.<GuardRecruitmentState.Settled>empty();
             return new GuardRecruitmentState(owner, policy, revision, accepted, operation, appointments, pending, settled);
         });
+    }
+    private static void attempt(DataOutputStream out, GuardRecruitmentState.EquipmentAttempt attempt) throws IOException {
+        out.writeLong(attempt.dutyRevision()); ExactEquipmentCodec.change(out, attempt.request());
+    }
+    private static GuardRecruitmentState.EquipmentAttempt attempt(DataInputStream in) throws IOException {
+        return new GuardRecruitmentState.EquipmentAttempt(in.readLong(), transfer(in));
+    }
+    private static ExactEquipmentChange.Transfer transfer(DataInputStream in) throws IOException {
+        if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.Transfer request)) throw new IOException("guard equipment lost its transfer role");
+        return request;
+    }
+    private static ExactEquipmentChange.Closed closed(DataInputStream in) throws IOException {
+        if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.Closed closed)) throw new IOException("guard equipment lost its resolved native closure");
+        return closed;
     }
     private static void format(DataInputStream in) throws IOException {
         if (in.readUnsignedByte() != FORMAT) throw new IOException("unsupported guard recruitment format; create a fresh world");
