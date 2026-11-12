@@ -29,6 +29,12 @@ unconfirmed; do not invent them.
 
 Give concise updates for material progress, decisions or blockers; no mandatory
 Ledger Snapshot or full-ledger dump. Report unrelated findings separately.
+During active work, post a short chat report at least once every 10 minutes:
+what was done, what is in progress, what was achieved, and current problems.
+Report limited or absent progress honestly; long-running operations do not
+suspend this requirement. Preserve the last report time in the continuity ledger
+so context loss does not reset the interval. This supplements ordinary concise
+progress updates and does not require reports while idle or waiting for the user.
 
 ## Project reference skills
 
@@ -135,7 +141,8 @@ Required outcomes and safety boundaries remain binding; the executor chooses
 the implementation and diagnostic sequence. Documentation records material
 decisions and results, not permission to take each ordinary development step.
 
-There is no scheduled self-review/report ceremony or fixed CI-worker count.
+There is no mandatory self-review ceremony or fixed CI-worker count.
+The ten-minute chat progress reports above remain required during active work.
 Use parallelism when useful and reassess a stalled approach based on information
 gain. Neither paperwork nor optional tooling is a prerequisite for source repair.
 This changes workflow only, not product acceptance or safety constraints.
@@ -372,6 +379,9 @@ must never mutate, repair, advance or reclassify canonical state.
 
 ## Architecture rules
 
+- Prefer mature, actively maintained libraries over custom implementations.
+  Before building reusable infrastructure, check existing libraries. Justify
+  custom code with a concrete unmet requirement or integration constraint.
 - Shared coordinators own cross-owner protocol, not participants' internal
   business rules. A generic execution, navigation, custody or recovery owner
   must not inspect a concrete family's job/stage/cursor/recipe to decide its
