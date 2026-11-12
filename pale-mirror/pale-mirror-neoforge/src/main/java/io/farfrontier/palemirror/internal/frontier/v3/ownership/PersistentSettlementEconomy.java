@@ -52,7 +52,8 @@ public final class PersistentSettlementEconomy extends EventSourcedBehavior<Pers
                             return Effect().reply(command.reply(), new Receipt(false, state));
                     }
                     catch (IllegalArgumentException refused) { return Effect().reply(command.reply(), new Receipt(false, state)); }
-                    if (next.permissions().equals(state.permissions()) && next.pending().isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state));
+                    if (next.permissions().equals(state.permissions()) && next.guardTarget() == state.guardTarget() && next.pending().isEmpty())
+                        return Effect().reply(command.reply(), new Receipt(true, state));
                     return Effect().persist(command.decision()).thenRun(updated -> {
                         command.decision().offer().ifPresent(offer -> context.getLog().info("PMV3_ECONOMIC_GUARD_OFFER home={} actor={} operation={} item={} staffing={}",
                                 updated.owner().subject(), offer.residentAuthority().subject(), offer.operation().sequence(), offer.item().id(), offer.desiredStaffing()));

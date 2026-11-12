@@ -71,7 +71,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 context.watch(directory); directory.tell(new FrontierV3ResidentOwners.Open(open.reply())); return Behaviors.same();
             }).onMessage(OpenSecurity.class, open -> {
                 if (context.getChild("security").isPresent()) throw new IllegalStateException("security owners opened twice");
-                var directory = context.spawn(FrontierV3SecurityOwners.create(command.declaration().incarnation(), genesis.bootstrap(), open.residents(), declaredEquipment, open.rules(), () -> ready.run()), "security");
+                var directory = context.spawn(FrontierV3SecurityOwners.create(command.declaration().incarnation(), genesis.bootstrap(), open.residents(), declaredEquipment, open.rules(), () -> ready.run(),
+                        context.getChild("residents").orElseThrow().unsafeUpcast()), "security");
                 context.watch(directory); directory.tell(new FrontierV3SecurityOwners.Open(open.reply())); return Behaviors.same();
             }).onSignal(Terminated.class, stopped -> {
                 throw new IllegalStateException("persistent world registration or resident routing owner stopped");

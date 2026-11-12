@@ -32,13 +32,27 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
     }
     /** This reference is a loan obligation, never a second authoritative resource claim. */
     public record Appointment(GuardDuty duty, CanonicalOwnerId equipmentOwner, OwnerOperationId reservation,
-            Optional<EquipmentAttempt> equipmentTransfer, Optional<EquipmentCompletion> lastEquipment, Optional<Retirement> retirement, Optional<StoredDeath> storedDeath) {
+            Optional<EquipmentAttempt> equipmentTransfer, Optional<EquipmentCompletion> lastEquipment, Optional<Retirement> retirement, Optional<StoredDeath> storedDeath,
+            Optional<StoredRecall> storedRecall) {
+        public Appointment(GuardDuty duty, CanonicalOwnerId equipmentOwner, OwnerOperationId reservation,
+                Optional<EquipmentAttempt> equipmentTransfer, Optional<EquipmentCompletion> lastEquipment, Optional<Retirement> retirement, Optional<StoredDeath> storedDeath) {
+            this(duty, equipmentOwner, reservation, equipmentTransfer, lastEquipment, retirement, storedDeath, Optional.empty());
+        }
         public Appointment(GuardDuty duty, CanonicalOwnerId equipmentOwner, OwnerOperationId reservation) {
             this(duty, equipmentOwner, reservation, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
         }
         public Appointment {
             Objects.requireNonNull(duty); Objects.requireNonNull(equipmentOwner); Objects.requireNonNull(reservation);
             Objects.requireNonNull(equipmentTransfer); Objects.requireNonNull(lastEquipment); Objects.requireNonNull(retirement); Objects.requireNonNull(storedDeath);
+            Objects.requireNonNull(storedRecall);
+            storedRecall.ifPresent(waiting -> {
+                var release = waiting.release();
+                if (duty.phase() != GuardDuty.Phase.RETURNING || equipmentTransfer.isPresent() || retirement.isPresent() || storedDeath.isPresent()
+                        || !release.loan().target().equals(equipmentOwner) || !release.loan().reservation().equals(reservation)
+                        || !release.activity().target().equals(new CanonicalOwnerId(equipmentOwner.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, duty.execution().actorId()))
+                        || !release.activity().execution().equals(duty.execution()))
+                    throw new IllegalArgumentException("unissued recall lost its exact stored loan and resident release");
+            });
             if (equipmentOwner.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY || !equipmentOwner.subject().equals(duty.weapon())
                     || reservation.kind() != OwnerOperationId.Kind.EQUIPMENT_RESERVE
                     || !reservation.producer().equals(new CanonicalOwnerId(equipmentOwner.world(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, duty.home())))
@@ -96,6 +110,15 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         public StoredDeath { Objects.requireNonNull(death); Objects.requireNonNull(loan);
             if (!death.target().world().equals(loan.target().world())) throw new IllegalArgumentException("foreign death loan release"); }
     }
+    /** No physical return is claimed: this retained release is for an unissued, positively stored loan. */
+    public record StoredRecall(Retirement release) {
+        public StoredRecall {
+            Objects.requireNonNull(release);
+            if (release.phase() == RetirementPhase.CLEARING_SERVICE || release.exit().isPresent())
+                throw new IllegalArgumentException("unissued loan cannot claim a post-return service exit");
+        }
+    }
+    public enum ReleaseOrigin { RETURNED_ITEM, UNISSUED_STOCK }
     public enum EquipmentResult { REFUSED, PHYSICAL_CLOSED }
     /** Retained peer proof, never another canonical item/custody value. */
     public record EquipmentCompletion(EquipmentAttempt attempt, EquipmentResult result, Optional<ExactEquipmentChange.Closed> closed) {
@@ -106,17 +129,32 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
                 throw new IllegalArgumentException("guard completion lacks its exact native closure or explicit peer refusal");
         }
     }
-    public enum RetirementPhase { RELEASING_LOAN, RELEASING_ACTIVITY, CHECKPOINTING, WAITING_PHYSICAL }
-    public record Retirement(ExactEquipmentChange.Release loan, ResidentAuthorityChange.Release activity, RetirementPhase phase) {
+    public record ServiceExit(ServiceAccessBoundary boundary, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder order) {
+        public ServiceExit {
+            Objects.requireNonNull(boundary); Objects.requireNonNull(order);
+            if (order.legalStations().stream().anyMatch(surface -> boundary.occupied(surface.standingBody())))
+                throw new IllegalArgumentException("service exit retains an occupied destination");
+        }
+    }
+    public enum RetirementPhase { RELEASING_LOAN, CLEARING_SERVICE, RELEASING_ACTIVITY, CHECKPOINTING, WAITING_PHYSICAL }
+    public record Retirement(ExactEquipmentChange.Release loan, ResidentAuthorityChange.Release activity, RetirementPhase phase, Optional<ServiceExit> exit) {
+        public Retirement(ExactEquipmentChange.Release loan, ResidentAuthorityChange.Release activity, RetirementPhase phase) {
+            this(loan, activity, phase, Optional.empty());
+        }
         public Retirement {
-            Objects.requireNonNull(loan); Objects.requireNonNull(activity); Objects.requireNonNull(phase);
+            Objects.requireNonNull(loan); Objects.requireNonNull(activity); Objects.requireNonNull(phase); Objects.requireNonNull(exit);
             if (!loan.operation().producer().equals(activity.operation().producer())
                     || !loan.target().world().equals(activity.target().world()) || !loan.target().world().equals(loan.operation().producer().world())
                     || loan.operation().sequence() == Long.MAX_VALUE
                     || activity.operation().sequence() != loan.operation().sequence() + 1)
                 throw new IllegalArgumentException("guard retirement lost its exact retained release operations");
+            exit.ifPresent(value -> {
+                if (!value.order().actorId().equals(activity.execution().actorId()) || !value.order().ownerId().equals(activity.execution().activityOwnerId())
+                        || value.order().goalRevision() != activity.operation().sequence() || phase == RetirementPhase.RELEASING_LOAN)
+                    throw new IllegalArgumentException("guard exit lost its exact retained activity release");
+            });
         }
-        public Retirement withPhase(RetirementPhase next) { return new Retirement(loan, activity, next); }
+        public Retirement withPhase(RetirementPhase next) { return new Retirement(loan, activity, next, exit); }
     }
     public enum Phase { RESERVING, ACQUIRING, RELEASING }
     public record Pending(GuardRecruitmentOffer offer, ExactEquipmentChange.Reserve reserve,
@@ -159,6 +197,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
                         .orElse(done.attempt().request().operation().sequence()) > lastOperationSequence).isPresent()
                     || entry.getValue().retirement().filter(waiting -> waiting.activity().operation().sequence() > lastOperationSequence).isPresent()
                     || entry.getValue().storedDeath().filter(waiting -> waiting.loan().operation().sequence() > lastOperationSequence).isPresent()
+                    || entry.getValue().storedRecall().filter(waiting -> waiting.release().activity().operation().sequence() > lastOperationSequence).isPresent()
                     || !residents.add(duty.execution().actorId()) || !items.add(duty.weapon()))
                 throw new IllegalArgumentException("guard appointments share a resident/item or name another home");
         }
@@ -225,7 +264,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
     public GuardRecruitmentState equipmentOpened(long dutyRevision, ExactEquipmentChange.Transfer request) {
         var dutyId = request.intent().roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.GUARD_DUTY);
         var appointment = appointments.get(dutyId);
-        if (appointment == null || appointment.duty().revision() != dutyRevision || appointment.equipmentTransfer().isPresent() || appointment.retirement().isPresent() || appointment.storedDeath().isPresent()
+        if (appointment == null || appointment.duty().revision() != dutyRevision || appointment.equipmentTransfer().isPresent() || appointment.retirement().isPresent() || appointment.storedDeath().isPresent() || appointment.storedRecall().isPresent()
                 || !request.operation().producer().equals(owner) || lastOperationSequence == Long.MAX_VALUE
                 || request.operation().sequence() != lastOperationSequence + 1 || !request.target().equals(appointment.equipmentOwner())
                 || !request.reservation().equals(appointment.reservation()) || !request.actuation().execution().equals(appointment.duty().execution()))
@@ -279,7 +318,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
     public GuardRecruitmentState retirementAdvanced(io.farfrontier.palemirror.frontier.v3.api.SubjectId dutyId, Retirement expected, RetirementPhase phase) {
         var appointment = appointments.get(dutyId);
         if (appointment == null || !appointment.retirement().equals(Optional.of(expected))
-                || !(expected.phase() == RetirementPhase.RELEASING_LOAN && phase == RetirementPhase.RELEASING_ACTIVITY
+                || !(expected.phase() == RetirementPhase.RELEASING_LOAN && (phase == RetirementPhase.RELEASING_ACTIVITY || phase == RetirementPhase.CLEARING_SERVICE)
                     || expected.phase() == RetirementPhase.RELEASING_ACTIVITY && phase == RetirementPhase.CHECKPOINTING
                     || expected.phase() == RetirementPhase.CHECKPOINTING && phase == RetirementPhase.WAITING_PHYSICAL))
             throw new IllegalArgumentException("guard release step lost its exact predecessor");
@@ -287,6 +326,75 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         next.put(dutyId, new Appointment(appointment.duty(), appointment.equipmentOwner(), appointment.reservation(),
                 appointment.equipmentTransfer(), appointment.lastEquipment(), Optional.of(expected.withPhase(phase)), appointment.storedDeath()));
         return next(next, pending, lastSettled);
+    }
+    public GuardRecruitmentState serviceExitPlanned(SubjectId dutyId, Retirement expected, ServiceExit exit) {
+        var appointment = appointments.get(dutyId);
+        if (appointment == null || !appointment.retirement().equals(Optional.of(expected))
+                || expected.phase() != RetirementPhase.CLEARING_SERVICE || expected.exit().isPresent())
+            throw new IllegalArgumentException("service exit lost its retained return and release");
+        var next = new java.util.LinkedHashMap<>(appointments);
+        next.put(dutyId, new Appointment(appointment.duty(), appointment.equipmentOwner(), appointment.reservation(), appointment.equipmentTransfer(),
+                appointment.lastEquipment(), Optional.of(new Retirement(expected.loan(), expected.activity(), expected.phase(), Optional.of(exit))), appointment.storedDeath()));
+        return next(next, pending, lastSettled);
+    }
+    public GuardRecruitmentState serviceExitCleared(SubjectId dutyId, Retirement expected, ActorExecutionId execution, SurfaceAnchor observed) {
+        var appointment = appointments.get(dutyId); var exit = expected.exit().orElse(null);
+        if (appointment == null || !appointment.retirement().equals(Optional.of(expected)) || expected.phase() != RetirementPhase.CLEARING_SERVICE
+                || exit == null || !appointment.duty().execution().equals(execution) || !exit.order().arrivedAt(observed)
+                || !exit.boundary().cleared(observed.standingBody())) throw new IllegalArgumentException("service exit lacks its exact observed arrival");
+        var next = new java.util.LinkedHashMap<>(appointments);
+        next.put(dutyId, new Appointment(appointment.duty(), appointment.equipmentOwner(), appointment.reservation(), appointment.equipmentTransfer(),
+                appointment.lastEquipment(), Optional.of(expected.withPhase(RetirementPhase.RELEASING_ACTIVITY)), appointment.storedDeath()));
+        return next(next, pending, lastSettled);
+    }
+    private Appointment recallable(CanonicalOwnerId sponsor, long policyRevision, SubjectId dutyId, long dutyRevision, GuardDuty.Phase phase) {
+        var appointment = appointments.get(dutyId);
+        if (!sponsor.equals(new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, owner.subject())) || policyRevision < 0
+                || appointment == null || appointment.duty().revision() != dutyRevision || appointment.duty().phase() != phase
+                || appointment.equipmentTransfer().isPresent() || appointment.retirement().isPresent() || appointment.storedDeath().isPresent()
+                || appointment.storedRecall().isPresent() || security.response(dutyId).isPresent())
+            throw new IllegalArgumentException("economic recall lost its exact peaceful appointment or sponsor");
+        return appointment;
+    }
+    public GuardRecruitmentState returnSelected(CanonicalOwnerId sponsor, long policyRevision, SubjectId dutyId, long dutyRevision) {
+        var appointment = recallable(sponsor, policyRevision, dutyId, dutyRevision, GuardDuty.Phase.ON_DUTY);
+        var next = new java.util.LinkedHashMap<>(appointments);
+        next.put(dutyId, new Appointment(appointment.duty().returning(appointment.duty().source()), appointment.equipmentOwner(), appointment.reservation(),
+                Optional.empty(), appointment.lastEquipment(), Optional.empty(), Optional.empty()));
+        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
+                next, pending, lastSettled, security.retired(dutyId), lastNative);
+    }
+    public GuardRecruitmentState storedRecallOpened(CanonicalOwnerId sponsor, long policyRevision, SubjectId dutyId, long dutyRevision, StoredRecall waiting) {
+        var appointment = recallable(sponsor, policyRevision, dutyId, dutyRevision, GuardDuty.Phase.EQUIPPING);
+        var release = waiting.release();
+        if (lastOperationSequence > Long.MAX_VALUE - 2 || release.phase() != RetirementPhase.RELEASING_LOAN
+                || !release.loan().operation().producer().equals(owner) || release.loan().operation().sequence() != lastOperationSequence + 1)
+            throw new IllegalArgumentException("unissued recall lacks its next exact release operations");
+        var next = new java.util.LinkedHashMap<>(appointments);
+        next.put(dutyId, new Appointment(appointment.duty().returning(appointment.duty().source()), appointment.equipmentOwner(), appointment.reservation(),
+                Optional.empty(), appointment.lastEquipment(), Optional.empty(), Optional.empty(), Optional.of(waiting)));
+        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, release.activity().operation().sequence(),
+                next, pending, lastSettled, security.retired(dutyId), lastNative);
+    }
+    public GuardRecruitmentState storedRecallAdvanced(SubjectId dutyId, StoredRecall expected, RetirementPhase phase) {
+        var appointment = appointments.get(dutyId); var release = expected.release();
+        if (appointment == null || !appointment.storedRecall().equals(Optional.of(expected))
+                || !(release.phase() == RetirementPhase.RELEASING_LOAN && phase == RetirementPhase.RELEASING_ACTIVITY
+                    || release.phase() == RetirementPhase.RELEASING_ACTIVITY && phase == RetirementPhase.CHECKPOINTING
+                    || release.phase() == RetirementPhase.CHECKPOINTING && phase == RetirementPhase.WAITING_PHYSICAL))
+            throw new IllegalArgumentException("unissued recall lost its exact release predecessor");
+        var next = new java.util.LinkedHashMap<>(appointments);
+        next.put(dutyId, new Appointment(appointment.duty(), appointment.equipmentOwner(), appointment.reservation(), Optional.empty(), appointment.lastEquipment(),
+                Optional.empty(), Optional.empty(), Optional.of(new StoredRecall(release.withPhase(phase)))));
+        return next(next, pending, lastSettled);
+    }
+    public GuardRecruitmentState storedRecallRetired(SubjectId dutyId, StoredRecall expected) {
+        var appointment = appointments.get(dutyId);
+        if (appointment == null || !appointment.storedRecall().equals(Optional.of(expected)) || expected.release().phase() == RetirementPhase.RELEASING_LOAN)
+            throw new IllegalArgumentException("unissued recall cannot retire an unreleased or foreign loan");
+        var next = new java.util.LinkedHashMap<>(appointments); next.remove(dutyId);
+        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
+                next, pending, lastSettled, security.retired(dutyId), lastNative);
     }
     public GuardRecruitmentState retired(io.farfrontier.palemirror.frontier.v3.api.SubjectId dutyId, Retirement expected) {
         var appointment = appointments.get(dutyId);
@@ -299,7 +407,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
     public GuardRecruitmentState storedDeathOpened(SubjectId dutyId, long dutyRevision, StoredDeath waiting) {
         var appointment = appointments.get(dutyId); var release = waiting.loan();
         if (appointment == null || appointment.duty().revision() != dutyRevision || appointment.equipmentTransfer().isPresent()
-                || appointment.retirement().isPresent() || appointment.storedDeath().isPresent()
+                || appointment.retirement().isPresent() || appointment.storedDeath().isPresent() || appointment.storedRecall().isPresent()
                 || !waiting.death().body().actorId().equals(appointment.duty().execution().actorId())
                 || !release.target().equals(appointment.equipmentOwner()) || !release.reservation().equals(appointment.reservation())
                 || !release.operation().producer().equals(owner) || lastOperationSequence == Long.MAX_VALUE || release.operation().sequence() != lastOperationSequence + 1)
@@ -354,7 +462,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
     public GuardRecruitmentState mission(SubjectId dutyId, long expectedRevision, GuardMission mission, Optional<SecurityState.Response> response, long tick) {
         var appointment = appointments.get(dutyId);
         if (appointment == null || appointment.duty().revision() != expectedRevision || appointment.duty().phase() != GuardDuty.Phase.ON_DUTY
-                || appointment.equipmentTransfer().isPresent() || appointment.retirement().isPresent() || appointment.storedDeath().isPresent()
+                || appointment.equipmentTransfer().isPresent() || appointment.retirement().isPresent() || appointment.storedDeath().isPresent() || appointment.storedRecall().isPresent()
                 || !mission.response().equals(response.map(value -> value.contact().target()))
                 || response.filter(value -> !value.duty().equals(dutyId) || !value.contact().home().equals(owner.subject())
                     || !value.engagement().contains(mission.station()) || !security.contacts().containsKey(value.contact())).isPresent())

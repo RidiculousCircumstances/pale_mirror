@@ -33,7 +33,9 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var appointment = home.view().orElseThrow().state().appointments().get(grant.execution().activityOwnerId());
         if (appointment == null || !appointment.duty().execution().equals(grant.execution()) || !clear(addresses, appointment)) return Optional.empty();
         var duty = appointment.duty();
-        var order = duty.phase() == GuardDuty.Phase.ON_DUTY ? duty.mission().map(ignored -> duty.missionOrder()).orElse(null) : duty.order();
+        var order = appointment.retirement().filter(value -> value.phase() == GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE)
+                .flatMap(GuardRecruitmentState.Retirement::exit).map(GuardRecruitmentState.ServiceExit::order)
+                .orElseGet(() -> duty.phase() == GuardDuty.Phase.ON_DUTY ? duty.mission().map(ignored -> duty.missionOrder()).orElse(null) : duty.order());
         if (order == null || !body.owner().subject().equals(duty.execution().actorId())) return Optional.empty();
         var profile = authority.profile().orElseThrow();
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), profile, LocomotionMode.WALK).blocksPerTick()));
@@ -43,7 +45,11 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
     private static boolean clear(FrontierV3SecurityOwners.Bindings addresses, GuardRecruitmentState.Appointment appointment) {
         var item = addresses.equipment().get(appointment.equipmentOwner().subject());
         var fight = addresses.combat().get(appointment.duty().id());
-        return appointment.equipmentTransfer().isEmpty() && appointment.retirement().isEmpty() && appointment.storedDeath().isEmpty()
+        if (appointment.retirement().filter(value -> value.phase() == GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE && value.exit().isPresent()).isPresent())
+            return item != null && item.owner.equals(appointment.equipmentOwner()) && item.state().filter(value ->
+                    !value.item().custody().equals(new InventoryCustody.Actor(appointment.duty().execution().actorId()))
+                    && value.transfer().isEmpty() && value.meleeUse().pending().isEmpty() && value.death().pending().isEmpty()).isPresent();
+        return appointment.equipmentTransfer().isEmpty() && appointment.retirement().isEmpty() && appointment.storedDeath().isEmpty() && appointment.storedRecall().isEmpty()
                 && item != null && item.owner.equals(appointment.equipmentOwner()) && item.state().filter(value -> value.transfer().isEmpty()
                     && value.meleeUse().pending().isEmpty() && value.death().pending().isEmpty()
                     && value.reservation().filter(loan -> loan.operation().equals(appointment.reservation())).isPresent()).isPresent()

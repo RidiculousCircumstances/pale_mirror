@@ -110,7 +110,7 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
             } catch (java.util.concurrent.CompletionException unavailable) { return false; }
             return false;
         }
-        if (appointment.storedDeath().isPresent() || appointment.retirement().isPresent()) return false; // The owner resumes its retained release and publishes readiness.
+        if (appointment.storedDeath().isPresent() || appointment.retirement().isPresent() || appointment.storedRecall().isPresent()) return false; // The owner resumes its retained release and publishes readiness.
         var future = org.apache.pekko.actor.typed.javadsl.AskPattern.<io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Command,
                 io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Receipt>ask(home.actor(),
                     reply -> new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.RetireStoredDead(duty,

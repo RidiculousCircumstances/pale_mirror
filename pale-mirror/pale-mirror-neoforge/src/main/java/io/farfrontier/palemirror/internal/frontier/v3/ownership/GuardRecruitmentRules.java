@@ -21,6 +21,10 @@ public final class GuardRecruitmentRules implements AutoCloseable {
     public record Admitted(GuardRecruitmentOffer offer) { }
     public record VisitHome(CanonicalOwnerId owner, long operationSequence, long revision) { }
     public record VisitAdmitted(GuardEquipmentVisit visit) { }
+    public enum RecallPurpose { RETURN_ISSUED, RELEASE_UNISSUED }
+    public record RecallInput(GuardRecruitmentState home, SettlementEconomyState policy, GuardRecruitmentState.Appointment appointment,
+            java.util.Optional<ExactEquipmentState> item) { }
+    public record RecallAdmitted(RecallPurpose purpose) { }
     private final KieSessionsPool pool;
     public GuardRecruitmentRules(int workers) {
         if (workers < 1 || workers > 16) throw new IllegalArgumentException("guard rule worker bound");
@@ -30,6 +34,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
         var visitHome = DSL.declarationOf(VisitHome.class, "visitHome");
         var appointment = DSL.declarationOf(GuardRecruitmentState.Appointment.class, "appointment");
         var visit = DSL.declarationOf(GuardEquipmentVisit.class, "visit");
+        var recall = DSL.declarationOf(RecallInput.class, "recall"); var purpose = DSL.declarationOf(RecallPurpose.class, "recallPurpose");
         var model = new ModelImpl().addRule(PatternDSL.rule("funded guard offer has a vacant resident/item and method slot").build(
                 PatternDSL.pattern(home), PatternDSL.pattern(tools), DSL.not(PatternDSL.pattern(waiting)),
                 PatternDSL.pattern(offer)
@@ -48,7 +53,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                 DSL.on(offer).execute((drools, proposal) -> drools.logicalInsert(new Admitted(proposal)))))
                 .addRule(PatternDSL.rule("guard owns one retained equipment visit under its exact loan").build(
                         PatternDSL.pattern(visitHome).expr("sequence capacity", state -> state.operationSequence() < Long.MAX_VALUE && state.revision() < Long.MAX_VALUE),
-                        PatternDSL.pattern(appointment).expr("no pending equipment transfer", value -> value.equipmentTransfer().isEmpty() && value.retirement().isEmpty() && value.storedDeath().isEmpty()),
+                        PatternDSL.pattern(appointment).expr("no pending equipment transfer", value -> value.equipmentTransfer().isEmpty() && value.retirement().isEmpty() && value.storedDeath().isEmpty() && value.storedRecall().isEmpty()),
                         PatternDSL.pattern(visit).expr("exact declared security owner", visitHome, (request, state) -> request.target().equals(state.owner())
                                         && state.operationSequence() <= Long.MAX_VALUE - (request.kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_RETURN ? 3 : 1))
                                 .expr("current appointment and loan", appointment, (request, value) -> request.duty().equals(value.duty().id())
@@ -60,7 +65,34 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                                             ? value.duty().phase() == io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.EQUIPPING && request.endpoint().equals(value.duty().source())
                                             : value.duty().phase() == io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.ON_DUTY
                                                 || value.duty().phase() == io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.RETURNING),
-                        DSL.on(visit).execute((drools, request) -> drools.logicalInsert(new VisitAdmitted(request)))));
+                        DSL.on(visit).execute((drools, request) -> drools.logicalInsert(new VisitAdmitted(request)))))
+                .addRule(PatternDSL.rule("current economic need recalls a peaceful exact guard role").build(
+                        PatternDSL.pattern(recall)
+                                .expr("bounded successor revisions", input -> input.home().revision() < Long.MAX_VALUE && input.appointment().duty().revision() < Long.MAX_VALUE)
+                                .expr("exact economic sponsor and admitted offer lineage", input -> input.policy().owner().equals(new CanonicalOwnerId(
+                                        input.home().owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, input.home().owner().subject()))
+                                        && input.policy().offerSequence() >= input.home().acceptedOfferSequence())
+                                .expr("current peaceful appointment without a competing release", input -> {
+                                    var value = input.appointment(); return value.equals(input.home().appointments().get(value.duty().id()))
+                                            && value.equipmentTransfer().isEmpty() && value.retirement().isEmpty() && value.storedDeath().isEmpty() && value.storedRecall().isEmpty()
+                                            && input.home().security().response(value.duty().id()).isEmpty();
+                                })
+                                .expr("same staffing release policy", input -> io.farfrontier.palemirror.frontier.v3.model.GuardStaffingRelease.requested(
+                                        input.policy().permissions(), input.home().appointments().values().stream().map(GuardRecruitmentState.Appointment::duty)
+                                            .sorted(java.util.Comparator.comparing(io.farfrontier.palemirror.frontier.v3.model.GuardDuty::id)).toList(),
+                                        Math.min(input.home().policy().staffingLimit(), input.policy().guardTarget()), input.appointment().duty())),
+                        PatternDSL.pattern(purpose).expr("explicit issued versus positively stored release", recall, (selected, input) -> {
+                            var phase = input.appointment().duty().phase();
+                            return switch (selected) {
+                                case RETURN_ISSUED -> phase == io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.ON_DUTY
+                                        && input.home().lastOperationSequence() <= Long.MAX_VALUE - 3;
+                                case RELEASE_UNISSUED -> phase == io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.EQUIPPING
+                                        && input.home().lastOperationSequence() <= Long.MAX_VALUE - 2 && input.item().filter(item ->
+                                            item.owner().equals(input.appointment().equipmentOwner()) && item.transfer().isEmpty() && item.meleeUse().pending().isEmpty()
+                                            && item.death().pending().isEmpty() && item.item().custody() instanceof io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot
+                                            && item.reservation().filter(loan -> loan.operation().equals(input.appointment().reservation())).isPresent()).isPresent();
+                            };
+                        }), DSL.on(purpose).execute((drools, selected) -> drools.logicalInsert(new RecallAdmitted(selected)))));
         var config = KieServices.Factory.get().newKieBaseConfiguration(null, GuardRecruitmentRules.class.getClassLoader());
         pool = KieBaseBuilder.createKieBaseFromModel(model, config).newKieSessionsPool(workers);
     }
@@ -85,6 +117,16 @@ public final class GuardRecruitmentRules implements AutoCloseable {
             session.insert(visit);
             if (session.fireAllRules(4) == 4) throw new IllegalStateException("guard equipment rule activation bound exceeded");
             return session.getObjects(VisitAdmitted.class::isInstance).stream().map(VisitAdmitted.class::cast).anyMatch(value -> value.visit().equals(visit));
+        } finally { session.dispose(); }
+    }
+    public java.util.Optional<RecallPurpose> recall(RecallInput input) {
+        var session = pool.newKieSession();
+        try {
+            session.insert(input); session.insert(RecallPurpose.RETURN_ISSUED); session.insert(RecallPurpose.RELEASE_UNISSUED);
+            if (session.fireAllRules(4) == 4) throw new IllegalStateException("guard recall activation bound exceeded");
+            var admitted = session.getObjects(RecallAdmitted.class::isInstance).stream().map(RecallAdmitted.class::cast).toList();
+            if (admitted.size() > 1) throw new IllegalStateException("guard recall has competing physical purposes");
+            return admitted.stream().map(RecallAdmitted::purpose).findFirst();
         } finally { session.dispose(); }
     }
     @Override public void close() { pool.shutdown(); }

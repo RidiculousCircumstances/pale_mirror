@@ -91,6 +91,7 @@ final class FrontierV3OwnedGuardEmployment {
                     for (var stock : input.stock()) {
                         var item = stock.state();
                         if (!stock.nativePresent() || item.reservation().isPresent() || item.transfer().isPresent() || item.meleeUse().pending().isPresent() || item.death().pending().isPresent()
+                                || input.security().appointments().values().stream().anyMatch(value -> value.duty().weapon().equals(item.item().id()))
                                 || !item.item().custody().equals(stock.genesis().item().custody())
                                 || !GuardEquipment.requirements(method).serviceable(rules.tools(), item.item())) continue;
                         options.add(new Choice(stock, method));
@@ -126,7 +127,7 @@ final class FrontierV3OwnedGuardEmployment {
             return true;
         }
         private Optional<Result> completed(Optional<GuardRecruitmentOffer> offer) {
-            return Optional.of(new Result(new SettlementEconomyEvent.Reviewed(input.economy().revision(), permissions, offer)));
+            return Optional.of(new Result(new SettlementEconomyEvent.Reviewed(input.economy().revision(), permissions, target, offer)));
         }
     }
     private final FrontierBootstrap bootstrap;

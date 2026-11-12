@@ -6,13 +6,13 @@ import java.util.*;
 
 /** Current fresh-world format; no recovery of incomplete owner declarations. */
 public final class SettlementEconomyCodec {
-    private static final int FORMAT = 1, MAX_BYTES = 1024 * 1024;
+    private static final int FORMAT = 2, MAX_BYTES = 1024 * 1024;
     private SettlementEconomyCodec() { }
     public static byte[] event(SettlementEconomyEvent event) {
         return write(out -> {
             out.writeByte(FORMAT);
             if (event instanceof SettlementEconomyEvent.Reviewed review) {
-                out.writeByte(1); out.writeLong(review.expectedRevision()); ResidentWorkPermissionsCodec.write(out, review.permissions());
+                out.writeByte(1); out.writeLong(review.expectedRevision()); ResidentWorkPermissionsCodec.write(out, review.permissions()); out.writeInt(review.guardTarget());
                 out.writeBoolean(review.offer().isPresent()); if (review.offer().isPresent()) GuardRecruitmentCodec.offer(out, review.offer().orElseThrow());
             } else if (event instanceof SettlementEconomyEvent.Completed done) {
                 out.writeByte(2); GuardRecruitmentCodec.offer(out, done.offer()); out.writeBoolean(done.appointed());
@@ -22,7 +22,7 @@ public final class SettlementEconomyCodec {
     public static SettlementEconomyEvent event(byte[] bytes) {
         return read(bytes, in -> {
             format(in); return switch (in.readUnsignedByte()) {
-                case 1 -> new SettlementEconomyEvent.Reviewed(in.readLong(), ResidentWorkPermissionsCodec.read(in),
+                case 1 -> new SettlementEconomyEvent.Reviewed(in.readLong(), ResidentWorkPermissionsCodec.read(in), in.readInt(),
                         in.readBoolean() ? Optional.of(GuardRecruitmentCodec.offer(in)) : Optional.empty());
                 case 2 -> new SettlementEconomyEvent.Completed(GuardRecruitmentCodec.offer(in), in.readBoolean());
                 default -> throw new IOException("unknown economic event tag");
@@ -32,7 +32,7 @@ public final class SettlementEconomyCodec {
     public static byte[] snapshot(SettlementEconomyState state) {
         return write(out -> {
             out.writeByte(FORMAT); ResidentAuthorityCodec.owner(out, state.owner()); out.writeLong(state.revision());
-            ResidentWorkPermissionsCodec.write(out, state.permissions()); out.writeLong(state.offerSequence());
+            ResidentWorkPermissionsCodec.write(out, state.permissions()); out.writeInt(state.guardTarget()); out.writeLong(state.offerSequence());
             out.writeBoolean(state.pending().isPresent()); if (state.pending().isPresent()) GuardRecruitmentCodec.offer(out, state.pending().orElseThrow());
             out.writeBoolean(state.lastSettled().isPresent()); if (state.lastSettled().isPresent()) {
                 GuardRecruitmentCodec.offer(out, state.lastSettled().orElseThrow().offer()); out.writeBoolean(state.lastSettled().orElseThrow().appointed());
@@ -41,7 +41,7 @@ public final class SettlementEconomyCodec {
     }
     public static SettlementEconomyState snapshot(byte[] bytes) {
         return read(bytes, in -> {
-            format(in); return new SettlementEconomyState(ResidentAuthorityCodec.owner(in), in.readLong(), ResidentWorkPermissionsCodec.read(in), in.readLong(),
+            format(in); return new SettlementEconomyState(ResidentAuthorityCodec.owner(in), in.readLong(), ResidentWorkPermissionsCodec.read(in), in.readInt(), in.readLong(),
                     in.readBoolean() ? Optional.of(GuardRecruitmentCodec.offer(in)) : Optional.empty(),
                     in.readBoolean() ? Optional.of(new SettlementEconomyState.Settled(GuardRecruitmentCodec.offer(in), in.readBoolean())) : Optional.empty());
         });

@@ -101,6 +101,7 @@ final class FrontierV3ResidentSecurity {
         if (resident != null) {
             var economy = bindings.economies().get(resident.declaration().settlementId());
             input += economy == null ? "" : economy.state().map(value -> ",\"economicOfferSequence\":" + value.offerSequence()
+                    + ",\"economicGuardTarget\":" + value.guardTarget()
                     + ",\"economicOfferPending\":" + value.pending().isPresent()
                     + ",\"economicGuardPermitted\":" + value.permissions().permits(ResidentWorkKind.GUARD, actor)).orElse("");
         }
@@ -119,13 +120,21 @@ final class FrontierV3ResidentSecurity {
             input += ",\"homeGuardCount\":" + roster.size() + ",\"homeArmedGuardCount\":" + armed;
             if (armed == 1 && observed != null) input += ",\"homeGuardPosition\":" + FrontierV3DiagnosticJson.position(BodyPosition.above(new SurfaceAnchor(position(observed))))
                     + ",\"homeGuardUuid\":\"" + observed.getUUID() + "\"";
-            if (roster.size() == 1) input += ",\"homeGuardActor\":\"" + FrontierV3DiagnosticJson.quote(roster.getFirst().duty().execution().actorId().value()) + "\"";
+            if (roster.size() == 1) input += ",\"homeGuardActor\":\"" + FrontierV3DiagnosticJson.quote(roster.getFirst().duty().execution().actorId().value()) + "\""
+                    + ",\"homeGuardGeneration\":" + roster.getFirst().duty().execution().generation();
         }
         input += deathDiagnostic(level, actor);
         if (appointment == null) return input + ",\"guardPhase\":null";
         var duty = appointment.duty(); var guard = guards.get(duty.id()); var fight = bindings.combat().get(duty.id());
         var item = bindings.equipment().get(duty.weapon());
         var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
+        if (entity instanceof Mob observedBody) {
+            var navigation = FrontierV3MinecraftGoalNavigation.observation(observedBody);
+            input += ",\"guardNavigationStatus\":\"" + FrontierV3DiagnosticJson.quote(navigation.status())
+                    + "\",\"guardNavigationReason\":\"" + FrontierV3DiagnosticJson.quote(navigation.reason())
+                    + "\",\"guardNavigationBlockers\":[" + navigation.blockers().stream().map(value -> "\""
+                        + FrontierV3DiagnosticJson.quote(value.actorId().value()) + "\"").collect(java.util.stream.Collectors.joining(",")) + "]";
+        }
         boolean atPost = entity instanceof Mob mob && duty.mission().filter(mission -> mission.response().isEmpty()
                 && FrontierV3SemanticMovement.arrived(level, mob, mission.post().station())).isPresent();
         return input + ",\"guardAtPost\":" + atPost + ",\"guardPhase\":\"" + duty.phase() + "\",\"guardMission\":\"" + duty.mission().map(mission -> mission.stage().name()).orElse("NONE")

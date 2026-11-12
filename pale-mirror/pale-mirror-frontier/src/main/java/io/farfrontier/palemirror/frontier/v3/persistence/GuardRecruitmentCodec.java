@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Closed business events; no callback, ActorRef, route search or duplicate peer state is serialized. */
 public final class GuardRecruitmentCodec {
-    private static final int FORMAT = 6, MAX_BYTES = 64 * 1024 * 1024;
+    private static final int FORMAT = 8, MAX_BYTES = 64 * 1024 * 1024;
     private GuardRecruitmentCodec() { }
     public static byte[] event(GuardRecruitmentEvent event) {
         return write(out -> {
@@ -46,12 +46,35 @@ public final class GuardRecruitmentCodec {
                 out.writeByte(16); CombatWire.id(out, opened.duty()); out.writeLong(opened.dutyRevision()); storedDeath(out, opened.waiting());
             } else if (event instanceof GuardRecruitmentEvent.StoredDeathFinished finished) {
                 out.writeByte(17); CombatWire.id(out, finished.duty()); storedDeath(out, finished.waiting());
+            } else if (event instanceof GuardRecruitmentEvent.ReturnSelected selected) {
+                out.writeByte(18); ResidentAuthorityCodec.owner(out, selected.sponsor()); out.writeLong(selected.policyRevision());
+                CombatWire.id(out, selected.duty()); out.writeLong(selected.dutyRevision());
+            } else if (event instanceof GuardRecruitmentEvent.StoredRecallOpened opened) {
+                out.writeByte(19); ResidentAuthorityCodec.owner(out, opened.sponsor()); out.writeLong(opened.policyRevision());
+                CombatWire.id(out, opened.duty()); out.writeLong(opened.dutyRevision()); retirement(out, opened.waiting().release());
+            } else if (event instanceof GuardRecruitmentEvent.StoredRecallAdvanced advanced) {
+                out.writeByte(20); CombatWire.id(out, advanced.duty()); retirement(out, advanced.expected().release()); phase(out, advanced.phase());
+            } else if (event instanceof GuardRecruitmentEvent.StoredRecallRetired retired) {
+                out.writeByte(21); CombatWire.id(out, retired.duty()); retirement(out, retired.expected().release());
+            } else if (event instanceof GuardRecruitmentEvent.ServiceExitPlanned planned) {
+                out.writeByte(22); CombatWire.id(out, planned.duty()); retirement(out, planned.expected()); exit(out, planned.exit());
+            } else if (event instanceof GuardRecruitmentEvent.ServiceExitCleared cleared) {
+                out.writeByte(23); CombatWire.id(out, cleared.duty()); retirement(out, cleared.expected());
+                ActorExecutionStateCodec.writeId(out, cleared.execution()); FrontierWorldStateCodec.writePosition(out, cleared.observed().support());
             } else throw new IllegalArgumentException("unsupported guard recruitment event");
         });
     }
     public static GuardRecruitmentEvent event(byte[] bytes) {
         return read(bytes, in -> {
             format(in); int tag = in.readUnsignedByte();
+            if (tag == 22) return new GuardRecruitmentEvent.ServiceExitPlanned(CombatWire.id(in), retirement(in), exit(in));
+            if (tag == 23) return new GuardRecruitmentEvent.ServiceExitCleared(CombatWire.id(in), retirement(in), ActorExecutionStateCodec.readId(in),
+                    new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
+            if (tag == 18) return new GuardRecruitmentEvent.ReturnSelected(ResidentAuthorityCodec.owner(in), in.readLong(), CombatWire.id(in), in.readLong());
+            if (tag == 19) return new GuardRecruitmentEvent.StoredRecallOpened(ResidentAuthorityCodec.owner(in), in.readLong(), CombatWire.id(in), in.readLong(),
+                    new GuardRecruitmentState.StoredRecall(retirement(in)));
+            if (tag == 20) return new GuardRecruitmentEvent.StoredRecallAdvanced(CombatWire.id(in), new GuardRecruitmentState.StoredRecall(retirement(in)), phase(in));
+            if (tag == 21) return new GuardRecruitmentEvent.StoredRecallRetired(CombatWire.id(in), new GuardRecruitmentState.StoredRecall(retirement(in)));
             if (tag == 16) return new GuardRecruitmentEvent.StoredDeathOpened(CombatWire.id(in), in.readLong(), storedDeath(in));
             if (tag == 17) return new GuardRecruitmentEvent.StoredDeathFinished(CombatWire.id(in), storedDeath(in));
             if (tag == 15) {
@@ -111,6 +134,7 @@ public final class GuardRecruitmentCodec {
                 out.writeBoolean(appointment.retirement().isPresent());
                 if (appointment.retirement().isPresent()) retirement(out, appointment.retirement().orElseThrow());
                 out.writeBoolean(appointment.storedDeath().isPresent()); if (appointment.storedDeath().isPresent()) storedDeath(out, appointment.storedDeath().orElseThrow());
+                out.writeBoolean(appointment.storedRecall().isPresent()); if (appointment.storedRecall().isPresent()) retirement(out, appointment.storedRecall().orElseThrow().release());
             }
             out.writeBoolean(state.pending().isPresent());
             if (state.pending().isPresent()) {
@@ -143,7 +167,9 @@ public final class GuardRecruitmentCodec {
                     });
                 }
                 var retirement = in.readBoolean() ? Optional.of(retirement(in)) : Optional.<GuardRecruitmentState.Retirement>empty();
-                var appointment = new GuardRecruitmentState.Appointment(duty, equipment, reservation, waiting, completed, retirement, in.readBoolean() ? Optional.of(storedDeath(in)) : Optional.empty());
+                var death = in.readBoolean() ? Optional.of(storedDeath(in)) : Optional.<GuardRecruitmentState.StoredDeath>empty();
+                var recall = in.readBoolean() ? Optional.of(new GuardRecruitmentState.StoredRecall(retirement(in))) : Optional.<GuardRecruitmentState.StoredRecall>empty();
+                var appointment = new GuardRecruitmentState.Appointment(duty, equipment, reservation, waiting, completed, retirement, death, recall);
                 if (appointments.putIfAbsent(duty.id(), appointment) != null) throw new IOException("duplicate guard appointment");
             }
             Optional<GuardRecruitmentState.Pending> pending = Optional.empty();
@@ -202,20 +228,36 @@ public final class GuardRecruitmentCodec {
     }
     private static void retirement(DataOutputStream out, GuardRecruitmentState.Retirement retirement) throws IOException {
         ExactEquipmentCodec.change(out, retirement.loan()); ResidentAuthorityCodec.change(out, retirement.activity()); phase(out, retirement.phase());
+        out.writeBoolean(retirement.exit().isPresent()); if (retirement.exit().isPresent()) exit(out, retirement.exit().orElseThrow());
     }
     private static GuardRecruitmentState.Retirement retirement(DataInputStream in) throws IOException {
         var loan = ExactEquipmentCodec.change(in); var activity = ResidentAuthorityCodec.change(in);
         if (!(loan instanceof ExactEquipmentChange.Release release) || !(activity instanceof ResidentAuthorityChange.Release stop))
             throw new IOException("guard retirement lost its declared resource/activity release roles");
-        return new GuardRecruitmentState.Retirement(release, stop, phase(in));
+        var phase = phase(in);
+        return new GuardRecruitmentState.Retirement(release, stop, phase, in.readBoolean() ? Optional.of(exit(in)) : Optional.empty());
+    }
+    private static void exit(DataOutputStream out, GuardRecruitmentState.ServiceExit exit) throws IOException {
+        var surfaces = exit.boundary().occupiedSurfaces().stream().sorted(Comparator.comparingInt(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor::x)
+                .thenComparingInt(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor::y).thenComparingInt(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor::z)).toList();
+        out.writeInt(surfaces.size()); for (var surface : surfaces) FrontierWorldStateCodec.writePosition(out, surface.support());
+        MovementOrderCodec.write(out, exit.order());
+    }
+    private static GuardRecruitmentState.ServiceExit exit(DataInputStream in) throws IOException {
+        int size = in.readInt(); if (size < 1 || size > io.farfrontier.palemirror.frontier.v3.model.StorageInteractionStations.MAX_STATIONS) throw new IOException("unbounded service exit footprint");
+        var surfaces = new HashSet<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor>();
+        for (int index = 0; index < size; index++) if (!surfaces.add(new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in))))
+            throw new IOException("duplicate service exit surface");
+        return new GuardRecruitmentState.ServiceExit(new io.farfrontier.palemirror.frontier.v3.model.ServiceAccessBoundary(surfaces), MovementOrderCodec.read(in));
     }
     private static void phase(DataOutputStream out, GuardRecruitmentState.RetirementPhase phase) throws IOException {
-        out.writeByte(switch (phase) { case RELEASING_LOAN -> 1; case RELEASING_ACTIVITY -> 2; case CHECKPOINTING -> 3; case WAITING_PHYSICAL -> 4; });
+        out.writeByte(switch (phase) { case RELEASING_LOAN -> 1; case RELEASING_ACTIVITY -> 2; case CHECKPOINTING -> 3; case WAITING_PHYSICAL -> 4; case CLEARING_SERVICE -> 5; });
     }
     private static GuardRecruitmentState.RetirementPhase phase(DataInputStream in) throws IOException {
         return switch (in.readUnsignedByte()) {
             case 1 -> GuardRecruitmentState.RetirementPhase.RELEASING_LOAN; case 2 -> GuardRecruitmentState.RetirementPhase.RELEASING_ACTIVITY;
             case 3 -> GuardRecruitmentState.RetirementPhase.CHECKPOINTING; case 4 -> GuardRecruitmentState.RetirementPhase.WAITING_PHYSICAL;
+            case 5 -> GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE;
             default -> throw new IOException("unknown guard retirement phase");
         };
     }

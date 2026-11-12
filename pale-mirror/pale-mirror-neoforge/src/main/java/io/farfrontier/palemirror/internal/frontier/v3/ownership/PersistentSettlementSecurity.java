@@ -25,7 +25,13 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 public final class PersistentSettlementSecurity extends EventSourcedBehavior<PersistentSettlementSecurity.Command, GuardRecruitmentEvent, GuardRecruitmentState> {
     public sealed interface Command permits Consider, Read, EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
             TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sighting, SelectMission, RetireDead,
-            RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable { }
+            RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved { }
+    public record PlanServiceExit(GuardRecruitmentEvent.ServiceExitPlanned event, ActorRef<Receipt> replyTo) implements Command { }
+    public record ServiceExitObserved(GuardRecruitmentEvent.ServiceExitCleared event,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId actuation,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts facts, ActorRef<Receipt> replyTo) implements Command { }
+    public record ServiceExitColdObserved(GuardRecruitmentEvent.ServiceExitCleared event, ActorBodyOwnerState body,
+            ActorColdTravel.Vacancy vacancy, ResidentAuthorityState authority, ActorRef<Receipt> replyTo) implements Command { }
     public record RetireStoredDead(SubjectId duty, long dutyRevision, ResidentDeathNotice death, ExactEquipmentState equipment, ActorRef<Receipt> replyTo) implements Command {
         public RetireStoredDead { Objects.requireNonNull(duty); Objects.requireNonNull(death); Objects.requireNonNull(equipment); Objects.requireNonNull(replyTo); }
     }
@@ -52,12 +58,15 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     public record EquipmentChanged(PersistentExactEquipment.Projection projection) implements Command {
         public EquipmentChanged { Objects.requireNonNull(projection); }
     }
+    public record EconomyChanged(PersistentSettlementEconomy.Projection projection) implements Command { public EconomyChanged { Objects.requireNonNull(projection); } }
+    public record AuthorityPublished(PersistentResidentAuthority.Projection projection) implements Command { public AuthorityPublished { Objects.requireNonNull(projection); } }
+    private record RecallReadUnavailable(UUID lifetime, CanonicalOwnerId resource, Throwable failure) implements Command { }
     public record ResidentChanged(SubjectId duty, PersistentResidentAuthority.Projection projection) implements Command {
         public ResidentChanged { Objects.requireNonNull(duty); Objects.requireNonNull(projection); }
     }
-    private record RetirementLoanReply(UUID lifetime, SubjectId duty, GuardRecruitmentState.Retirement expected, PersistentExactEquipment.Receipt receipt) implements Command { }
-    private record RetirementAuthorityReply(UUID lifetime, SubjectId duty, GuardRecruitmentState.Retirement expected, PersistentResidentAuthority.Receipt receipt) implements Command { }
-    private record RetirementUnavailable(UUID lifetime, SubjectId duty, GuardRecruitmentState.Retirement expected, Throwable cause) implements Command { }
+    private record RetirementLoanReply(UUID lifetime, SubjectId duty, GuardRecruitmentState.ReleaseOrigin origin, GuardRecruitmentState.Retirement expected, PersistentExactEquipment.Receipt receipt) implements Command { }
+    private record RetirementAuthorityReply(UUID lifetime, SubjectId duty, GuardRecruitmentState.ReleaseOrigin origin, GuardRecruitmentState.Retirement expected, PersistentResidentAuthority.Receipt receipt) implements Command { }
+    private record RetirementUnavailable(UUID lifetime, SubjectId duty, GuardRecruitmentState.ReleaseOrigin origin, GuardRecruitmentState.Retirement expected, Throwable cause) implements Command { }
     private record TransferReply(UUID lifetime, ExactEquipmentChange.Transfer expected, PersistentExactEquipment.Receipt receipt) implements Command { }
     private record TransferUnavailable(UUID lifetime, ExactEquipmentChange.Transfer expected, Throwable cause) implements Command { }
     private record ResumeEquipment(UUID lifetime, java.util.List<SubjectId> duties, int offset) implements Command { }
@@ -95,6 +104,8 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     private final PeerSettings settings;
     private final ActorRef<Projection> publications;
     private final UUID lifetime = UUID.randomUUID();
+    private SettlementEconomyState economicRead;
+    private final java.util.Map<CanonicalOwnerId, PersistentExactEquipment.Projection> equipmentReads = new java.util.HashMap<>();
 
     public static Behavior<Command> create(UUID incarnation, GuardRecruitmentState initial, ToolCatalog tools, GuardRecruitmentRules rules,
             Peers peers, PeerSettings settings, ActorRef<Projection> publications) {
@@ -142,13 +153,53 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 .onCommand(PrepareEquipment.class, this::prepareEquipment)
                 .onCommand(EquipmentChanged.class, (state, command) -> equipmentChanged(state, command.projection()))
                 .onCommand(ResidentChanged.class, this::residentChanged)
+                .onCommand(EconomyChanged.class, this::economyChanged)
+                .onCommand(AuthorityPublished.class, this::authorityPublished)
+                .onCommand(PlanServiceExit.class, (state, command) -> {
+                    GuardRecruitmentState next;
+                    try { next = command.event().apply(state); }
+                    catch (IllegalArgumentException stale) { return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state)); }
+                    return Effect().persist(command.event()).thenRun(this::publish).thenReply(command.replyTo(), updated -> new Receipt(Status.PENDING, updated));
+                })
+                .onCommand(ServiceExitObserved.class, (state, command) -> {
+                    try {
+                        command.facts().require(command.actuation());
+                        if (!command.actuation().execution().equals(command.event().execution())
+                                || !command.facts().location().supportingSurface().equals(command.event().observed()))
+                            return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
+                        command.event().apply(state);
+                    } catch (IllegalArgumentException stale) { return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state)); }
+                    return Effect().persist(command.event()).thenRun(updated -> {
+                        publish(updated); requestRetirement(command.event().duty(), GuardRecruitmentState.ReleaseOrigin.RETURNED_ITEM,
+                                updated.appointments().get(command.event().duty()).retirement().orElseThrow());
+                    }).thenReply(command.replyTo(), updated -> new Receipt(Status.PENDING, updated));
+                })
+                .onCommand(ServiceExitColdObserved.class, (state, command) -> {
+                    try {
+                        command.vacancy().require(command.body().body());
+                        if (!command.body().body().owner().equals(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, command.event().execution().actorId()))
+                                || !command.authority().owner().equals(command.event().expected().activity().target())
+                                || !command.authority().permitsActuation(command.event().execution()) || command.body().travel().isPresent()
+                                || !command.body().body().location().supportingSurface().equals(command.event().observed()))
+                            return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
+                        command.event().apply(state);
+                    } catch (IllegalArgumentException stale) { return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state)); }
+                    return Effect().persist(command.event()).thenRun(updated -> {
+                        publish(updated); requestRetirement(command.event().duty(), GuardRecruitmentState.ReleaseOrigin.RETURNED_ITEM,
+                                updated.appointments().get(command.event().duty()).retirement().orElseThrow());
+                    }).thenReply(command.replyTo(), updated -> new Receipt(Status.PENDING, updated));
+                })
+                .onCommand(RecallReadUnavailable.class, (state, command) -> {
+                    if (!lifetime.equals(command.lifetime())) return Effect().none();
+                    throw new IllegalStateException("recall resource read unavailable; recovery retains exact release", command.failure());
+                })
                 .onCommand(RetirementLoanReply.class, this::retirementLoan)
                 .onCommand(RetirementAuthorityReply.class, (state, command) -> {
-                    if (!currentRetirement(state, command.lifetime(), command.duty(), command.expected())) return Effect().none();
-                    return retirementAuthority(state, command.duty(), command.expected(), command.receipt().state(), false);
+                    if (!currentRetirement(state, command.lifetime(), command.duty(), command.origin(), command.expected())) return Effect().none();
+                    return retirementAuthority(state, command.duty(), command.origin(), command.expected(), command.receipt().state(), false);
                 })
                 .onCommand(RetirementUnavailable.class, (state, command) -> {
-                    if (!currentRetirement(state, command.lifetime(), command.duty(), command.expected())) return Effect().none();
+                    if (!currentRetirement(state, command.lifetime(), command.duty(), command.origin(), command.expected())) return Effect().none();
                     throw new IllegalStateException("guard release peer unavailable; exact releases remain retained", command.cause());
                 })
                 .onCommand(TransferReply.class, this::transferReply)
@@ -162,8 +213,10 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     for (int index = command.offset(); index < end; index++) {
                         var duty = command.duties().get(index); var appointment = state.appointments().get(duty);
                         if (appointment != null) {
+                            readEquipment(appointment.equipmentOwner());
+                            appointment.storedRecall().ifPresent(waiting -> requestRetirement(duty, GuardRecruitmentState.ReleaseOrigin.UNISSUED_STOCK, waiting.release()));
                             appointment.equipmentTransfer().ifPresent(attempt -> requestTransfer(attempt.request()));
-                            appointment.retirement().ifPresent(waiting -> requestRetirement(duty, waiting));
+                            appointment.retirement().ifPresent(waiting -> requestRetirement(duty, GuardRecruitmentState.ReleaseOrigin.RETURNED_ITEM, waiting));
                             appointment.storedDeath().ifPresent(waiting -> requestStoredDeath(duty, waiting));
                         }
                     }
@@ -189,7 +242,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         if (!peers.residents().containsKey(command.death().target()) || !peers.equipment().containsKey(item.owner()))
             return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
         if (appointment == null) return Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state));
-        if (appointment.storedDeath().isPresent() || appointment.retirement().isPresent()) return Effect().reply(command.replyTo(), new Receipt(Status.PENDING, state));
+        if (appointment.storedDeath().isPresent() || appointment.retirement().isPresent() || appointment.storedRecall().isPresent()) return Effect().reply(command.replyTo(), new Receipt(Status.PENDING, state));
         if (appointment.duty().revision() != command.dutyRevision() || appointment.equipmentTransfer().isPresent()
                 || !appointment.duty().execution().actorId().equals(command.death().body().actorId())
                 || !item.owner().equals(appointment.equipmentOwner()) || item.transfer().isPresent() || item.meleeUse().pending().isPresent() || item.death().pending().isPresent()
@@ -270,85 +323,154 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         throw new IllegalStateException("equipment reply does not prove this exact transfer, refusal or closure");
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> equipmentChanged(GuardRecruitmentState state, PersistentExactEquipment.Projection projection) {
-        if (projection.sequence() != projection.state().revision()) throw new IllegalArgumentException("invalid equipment projection revision");
+        if (projection.sequence() != projection.state().revision() || !peers.equipment().containsKey(projection.state().owner()))
+            throw new IllegalArgumentException("invalid equipment projection revision or peer");
+        var prior = equipmentReads.get(projection.state().owner());
+        if (prior != null && projection.sequence() < prior.sequence()) return Effect().none();
+        if (prior != null && projection.sequence() == prior.sequence() && !projection.equals(prior)) throw new IllegalStateException("conflicting equipment publications");
+        equipmentReads.put(projection.state().owner(), projection);
         var closed = projection.state().lastSettled().orElse(null);
         if (closed == null || !closed.target().equals(projection.state().owner())
-                || !currentTransfer(state, lifetime, closed.observed().transfer())) return Effect().none();
+                || !currentTransfer(state, lifetime, closed.observed().transfer())) return recall(state);
         return settleEquipment(closed);
+    }
+    private Effect<GuardRecruitmentEvent, GuardRecruitmentState> economyChanged(GuardRecruitmentState state, EconomyChanged command) {
+        var projection = command.projection(); var policy = projection.state();
+        if (projection.sequence() != policy.revision() || !policy.owner().equals(new CanonicalOwnerId(
+                state.owner().world(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, state.owner().subject())))
+            throw new IllegalArgumentException("recall received a foreign economic publication");
+        if (economicRead != null && policy.revision() < economicRead.revision()) return Effect().none();
+        if (economicRead != null && policy.revision() == economicRead.revision() && !policy.equals(economicRead))
+            throw new IllegalStateException("conflicting economic publications");
+        economicRead = policy; return recall(state);
+    }
+    private Effect<GuardRecruitmentEvent, GuardRecruitmentState> recall(GuardRecruitmentState state) {
+        if (economicRead == null) return Effect().none();
+        if (state.appointments().size() <= Math.min(state.policy().staffingLimit(), economicRead.guardTarget())
+                && state.appointments().values().stream().allMatch(value -> economicRead.permissions().permits(
+                    io.farfrontier.palemirror.frontier.v3.model.ResidentWorkKind.GUARD, value.duty().execution().actorId()))) return Effect().none();
+        for (var appointment : state.appointments().values().stream().sorted(java.util.Comparator.comparing(value -> value.duty().id())).toList()) {
+            var item = Optional.ofNullable(equipmentReads.get(appointment.equipmentOwner())).map(PersistentExactEquipment.Projection::state);
+            var purpose = rules.recall(new GuardRecruitmentRules.RecallInput(state, economicRead, appointment, item));
+            if (purpose.isEmpty()) continue;
+            var duty = appointment.duty();
+            if (purpose.orElseThrow() == GuardRecruitmentRules.RecallPurpose.RETURN_ISSUED)
+                return Effect().persist(new GuardRecruitmentEvent.ReturnSelected(economicRead.owner(), economicRead.revision(), duty.id(), duty.revision())).thenRun(this::publish);
+            var loan = new ExactEquipmentChange.Release(appointment.equipmentOwner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.EQUIPMENT_RELEASE,
+                    state.lastOperationSequence() + 1), appointment.reservation());
+            var activity = new ResidentAuthorityChange.Release(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, duty.execution().actorId()),
+                    new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE, state.lastOperationSequence() + 2), duty.execution().generation(), duty.execution());
+            var waiting = new GuardRecruitmentState.StoredRecall(new GuardRecruitmentState.Retirement(loan, activity, GuardRecruitmentState.RetirementPhase.RELEASING_LOAN));
+            return Effect().persist(new GuardRecruitmentEvent.StoredRecallOpened(economicRead.owner(), economicRead.revision(), duty.id(), duty.revision(), waiting))
+                    .thenRun(next -> { publish(next); requestRetirement(duty.id(), GuardRecruitmentState.ReleaseOrigin.UNISSUED_STOCK, waiting.release()); });
+        }
+        return Effect().none();
+    }
+    private void readEquipment(CanonicalOwnerId resource) {
+        var operationLifetime = lifetime;
+        Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(peers.equipment().get(resource),
+                PersistentExactEquipment.Read::new, settings.requestTimeout(), context.getSystem().scheduler());
+        context.pipeToSelf(Patterns.retry(send, settings.retries(), settings.retryDelay(), context.getSystem()), (receipt, failure) -> failure == null
+                ? new EquipmentChanged(new PersistentExactEquipment.Projection(receipt.state().revision(), receipt.state()))
+                : new RecallReadUnavailable(operationLifetime, resource, failure));
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> settleEquipment(ExactEquipmentChange.Closed closed) {
         var duty = closed.observed().transfer().intent().roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.GUARD_DUTY);
         return Effect().persist(new GuardRecruitmentEvent.EquipmentSettled(closed)).thenRun(next -> {
-            publish(next); next.appointments().get(duty).retirement().ifPresent(waiting -> requestRetirement(duty, waiting));
+            publish(next); next.appointments().get(duty).retirement().ifPresent(waiting -> requestRetirement(duty, GuardRecruitmentState.ReleaseOrigin.RETURNED_ITEM, waiting));
         });
     }
-    private boolean currentRetirement(GuardRecruitmentState state, UUID responseLifetime, SubjectId duty, GuardRecruitmentState.Retirement expected) {
+    private Optional<GuardRecruitmentState.Retirement> release(GuardRecruitmentState state, SubjectId duty, GuardRecruitmentState.ReleaseOrigin origin) {
         var appointment = state.appointments().get(duty);
-        return lifetime.equals(responseLifetime) && appointment != null && appointment.retirement().equals(Optional.of(expected));
+        if (appointment == null) return Optional.empty();
+        return switch (origin) {
+            case RETURNED_ITEM -> appointment.retirement();
+            case UNISSUED_STOCK -> appointment.storedRecall().map(GuardRecruitmentState.StoredRecall::release);
+        };
+    }
+    private boolean currentRetirement(GuardRecruitmentState state, UUID responseLifetime, SubjectId duty,
+            GuardRecruitmentState.ReleaseOrigin origin, GuardRecruitmentState.Retirement expected) {
+        return lifetime.equals(responseLifetime) && release(state, duty, origin).equals(Optional.of(expected));
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> retirementLoan(GuardRecruitmentState state, RetirementLoanReply command) {
-        if (!currentRetirement(state, command.lifetime(), command.duty(), command.expected())) return Effect().none();
+        if (!currentRetirement(state, command.lifetime(), command.duty(), command.origin(), command.expected())) return Effect().none();
         var waiting = command.expected(); var receipt = command.receipt();
         if (waiting.phase() != GuardRecruitmentState.RetirementPhase.RELEASING_LOAN || !receipt.state().owner().equals(waiting.loan().target())
                 || receipt.status() != PersistentExactEquipment.Status.COMPLETED && receipt.status() != PersistentExactEquipment.Status.NO_CURRENT_CLAIM
                 || receipt.state().reservation().filter(claim -> claim.operation().equals(waiting.loan().reservation())).isPresent())
             throw new IllegalStateException("guard retirement lacks its exact released equipment claim");
-        return advanceRetirement(command.duty(), waiting, GuardRecruitmentState.RetirementPhase.RELEASING_ACTIVITY);
+        return advanceRetirement(command.duty(), command.origin(), waiting, command.origin() == GuardRecruitmentState.ReleaseOrigin.RETURNED_ITEM
+                ? GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE : GuardRecruitmentState.RetirementPhase.RELEASING_ACTIVITY);
+    }
+    private Effect<GuardRecruitmentEvent, GuardRecruitmentState> authorityPublished(GuardRecruitmentState state, AuthorityPublished command) {
+        var projection = command.projection();
+        if (projection.sequence() < 0 || !peers.residents().containsKey(projection.state().owner()))
+            throw new IllegalArgumentException("guard publication lost its declared resident authority");
+        var appointments = state.appointments().values().stream()
+                .filter(value -> value.duty().execution().actorId().equals(projection.state().owner().subject())).toList();
+        if (appointments.size() > 1) throw new IllegalStateException("resident publication has competing guard roles");
+        return appointments.isEmpty() ? Effect().none() : residentChanged(state, new ResidentChanged(appointments.getFirst().duty().id(), projection));
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> residentChanged(GuardRecruitmentState state, ResidentChanged command) {
-        var appointment = state.appointments().get(command.duty());
-        if (appointment == null || appointment.retirement().isEmpty()) return Effect().none();
-        return retirementAuthority(state, command.duty(), appointment.retirement().orElseThrow(), command.projection().state(), true);
+        var appointment = state.appointments().get(command.duty()); if (appointment == null) return Effect().none();
+        if (appointment.retirement().isPresent()) return retirementAuthority(state, command.duty(), GuardRecruitmentState.ReleaseOrigin.RETURNED_ITEM,
+                appointment.retirement().orElseThrow(), command.projection().state(), true);
+        if (appointment.storedRecall().isPresent()) return retirementAuthority(state, command.duty(), GuardRecruitmentState.ReleaseOrigin.UNISSUED_STOCK,
+                appointment.storedRecall().orElseThrow().release(), command.projection().state(), true);
+        return Effect().none();
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> retirementAuthority(GuardRecruitmentState state, SubjectId duty,
-            GuardRecruitmentState.Retirement waiting, ResidentAuthorityState authority, boolean fromPublication) {
+            GuardRecruitmentState.ReleaseOrigin origin, GuardRecruitmentState.Retirement waiting, ResidentAuthorityState authority, boolean fromPublication) {
         if (!authority.owner().equals(waiting.activity().target())) throw new IllegalArgumentException("guard release received another resident's authority");
         if (waiting.phase() == GuardRecruitmentState.RetirementPhase.RELEASING_LOAN) return Effect().none();
         boolean retained = authority.current().stream().anyMatch(grant -> grant.execution().equals(waiting.activity().execution()))
                 || authority.continuations().stream().anyMatch(grant -> grant.execution().equals(waiting.activity().execution()));
         boolean released = authority.acceptedSequences().getOrDefault(state.owner(), 0L) == waiting.activity().operation().sequence()
                 && !retained && authority.pending().filter(pending -> pending.change().equals(waiting.activity())).isEmpty();
-        if (!authority.alive() || released)
-            return Effect().persist(new GuardRecruitmentEvent.Retired(duty, waiting)).thenRun(this::publish);
+        if (!authority.alive() || released) {
+            GuardRecruitmentEvent event = switch (origin) {
+                case RETURNED_ITEM -> new GuardRecruitmentEvent.Retired(duty, waiting);
+                case UNISSUED_STOCK -> new GuardRecruitmentEvent.StoredRecallRetired(duty, new GuardRecruitmentState.StoredRecall(waiting));
+            };
+            return Effect().persist(event).thenRun(this::publish);
+        }
         var pending = authority.pending().filter(value -> value.change().equals(waiting.activity()));
         if (pending.isPresent()) {
             if (waiting.phase() == GuardRecruitmentState.RetirementPhase.RELEASING_ACTIVITY)
-                return advanceRetirement(duty, waiting, GuardRecruitmentState.RetirementPhase.CHECKPOINTING);
+                return advanceRetirement(duty, origin, waiting, GuardRecruitmentState.RetirementPhase.CHECKPOINTING);
             if (waiting.phase() == GuardRecruitmentState.RetirementPhase.CHECKPOINTING && pending.orElseThrow().activityReady())
-                return advanceRetirement(duty, waiting, GuardRecruitmentState.RetirementPhase.WAITING_PHYSICAL);
-        } else if (fromPublication && waiting.phase() == GuardRecruitmentState.RetirementPhase.RELEASING_ACTIVITY && authority.permitsActuation(waiting.activity().execution())) {
-            // A rejected/stale peer observation never means completion. Addressed
-            // current authority may wake the same exact retained release.
-            return Effect().none().thenRun(ignored -> requestRetirement(duty, waiting));
-        }
+                return advanceRetirement(duty, origin, waiting, GuardRecruitmentState.RetirementPhase.WAITING_PHYSICAL);
+        } else if (fromPublication && waiting.phase() == GuardRecruitmentState.RetirementPhase.RELEASING_ACTIVITY && authority.permitsActuation(waiting.activity().execution()))
+            return Effect().none().thenRun(ignored -> requestRetirement(duty, origin, waiting));
         return Effect().none();
     }
-    private Effect<GuardRecruitmentEvent, GuardRecruitmentState> advanceRetirement(SubjectId duty, GuardRecruitmentState.Retirement expected,
-            GuardRecruitmentState.RetirementPhase phase) {
-        return Effect().persist(new GuardRecruitmentEvent.RetirementAdvanced(duty, expected, phase)).thenRun(next -> {
-            publish(next); requestRetirement(duty, next.appointments().get(duty).retirement().orElseThrow());
-        });
+    private Effect<GuardRecruitmentEvent, GuardRecruitmentState> advanceRetirement(SubjectId duty, GuardRecruitmentState.ReleaseOrigin origin,
+            GuardRecruitmentState.Retirement expected, GuardRecruitmentState.RetirementPhase phase) {
+        GuardRecruitmentEvent event = switch (origin) {
+            case RETURNED_ITEM -> new GuardRecruitmentEvent.RetirementAdvanced(duty, expected, phase);
+            case UNISSUED_STOCK -> new GuardRecruitmentEvent.StoredRecallAdvanced(duty, new GuardRecruitmentState.StoredRecall(expected), phase);
+        };
+        return Effect().persist(event).thenRun(next -> { publish(next); requestRetirement(duty, origin, release(next, duty, origin).orElseThrow()); });
     }
-    private void requestRetirement(SubjectId duty, GuardRecruitmentState.Retirement waiting) {
+    private void requestRetirement(SubjectId duty, GuardRecruitmentState.ReleaseOrigin origin, GuardRecruitmentState.Retirement waiting) {
         var operationLifetime = lifetime;
         if (waiting.phase() == GuardRecruitmentState.RetirementPhase.RELEASING_LOAN) {
             Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(peers.equipment().get(waiting.loan().target()),
                     reply -> new PersistentExactEquipment.Change(waiting.loan(), reply), settings.requestTimeout(), context.getSystem().scheduler());
             context.pipeToSelf(Patterns.retry(send, settings.retries(), settings.retryDelay(), context.getSystem()), (receipt, failure) -> failure == null
-                    ? new RetirementLoanReply(operationLifetime, duty, waiting, receipt) : new RetirementUnavailable(operationLifetime, duty, waiting, failure));
-        } else if (waiting.phase() != GuardRecruitmentState.RetirementPhase.WAITING_PHYSICAL) {
+                    ? new RetirementLoanReply(operationLifetime, duty, origin, waiting, receipt) : new RetirementUnavailable(operationLifetime, duty, origin, waiting, failure));
+        } else if (waiting.phase() != GuardRecruitmentState.RetirementPhase.WAITING_PHYSICAL && waiting.phase() != GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE) {
             Callable<CompletionStage<PersistentResidentAuthority.Receipt>> send = () -> AskPattern.ask(peers.residents().get(waiting.activity().target()),
                     reply -> waiting.phase() == GuardRecruitmentState.RetirementPhase.RELEASING_ACTIVITY
                         ? new PersistentResidentAuthority.Change(waiting.activity(), reply)
                         : new PersistentResidentAuthority.Checkpoint(new ResidentAuthorityChange.Checkpoint(waiting.activity(), ResidentAuthorityChange.Party.ACTIVITY, initial.owner()), reply),
                     settings.requestTimeout(), context.getSystem().scheduler());
             context.pipeToSelf(Patterns.retry(send, settings.retries(), settings.retryDelay(), context.getSystem()), (receipt, failure) -> failure == null
-                    ? new RetirementAuthorityReply(operationLifetime, duty, waiting, receipt) : new RetirementUnavailable(operationLifetime, duty, waiting, failure));
+                    ? new RetirementAuthorityReply(operationLifetime, duty, origin, waiting, receipt) : new RetirementUnavailable(operationLifetime, duty, origin, waiting, failure));
         } else {
-            // Recovery may have missed the completion publication while stopped.
             context.pipeToSelf(AskPattern.<PersistentResidentAuthority.Command, PersistentResidentAuthority.Receipt>ask(peers.residents().get(waiting.activity().target()),
                     PersistentResidentAuthority.Read::new, settings.requestTimeout(), context.getSystem().scheduler()), (receipt, failure) -> failure == null
-                    ? new RetirementAuthorityReply(operationLifetime, duty, waiting, receipt) : new RetirementUnavailable(operationLifetime, duty, waiting, failure));
+                    ? new RetirementAuthorityReply(operationLifetime, duty, origin, waiting, receipt) : new RetirementUnavailable(operationLifetime, duty, origin, waiting, failure));
         }
     }
     private void requestTransfer(ExactEquipmentChange.Transfer request) {
@@ -402,9 +524,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     private void publishAndResume(GuardRecruitmentState state) { publish(state); state.pending().ifPresent(this::request); }
     private void recovered(GuardRecruitmentState state) {
         publishAndResume(state);
-        var waiting = state.appointments().entrySet().stream()
-                .filter(entry -> entry.getValue().equipmentTransfer().isPresent() || entry.getValue().retirement().isPresent() || entry.getValue().storedDeath().isPresent())
-                .map(Map.Entry::getKey).toList();
+        var waiting = state.appointments().keySet().stream().toList();
         if (!waiting.isEmpty()) context.getSelf().tell(new ResumeEquipment(lifetime, waiting, 0));
     }
     private void request(GuardRecruitmentState.Pending attempt) {

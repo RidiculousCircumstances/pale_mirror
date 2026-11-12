@@ -27,18 +27,25 @@ class SettlementEconomyOfferTest {
         var sponsor = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home.id());
         var guard = permissions.workers(ResidentWorkKind.GUARD).iterator().next(); var offer = offer(sponsor, guard, 1);
         var initial = SettlementEconomyState.fresh(sponsor, ResidentWorkPermissions.none());
-        var opened = new SettlementEconomyEvent.Reviewed(0, permissions, Optional.of(offer));
+        var opened = new SettlementEconomyEvent.Reviewed(0, permissions, 2, Optional.of(offer));
         var retained = SettlementEconomyCodec.event(SettlementEconomyCodec.event(opened)).apply(initial);
         var recovered = SettlementEconomyCodec.snapshot(SettlementEconomyCodec.snapshot(retained));
         assertEquals(Optional.of(offer), recovered.pending()); assertEquals(1, recovered.offerSequence());
-        assertThrows(IllegalArgumentException.class, () -> new SettlementEconomyEvent.Reviewed(recovered.revision(), permissions,
+        assertThrows(IllegalArgumentException.class, () -> new SettlementEconomyEvent.Reviewed(recovered.revision(), permissions, 2,
                 Optional.of(offer(sponsor, guard, 2))).apply(recovered));
         assertThrows(IllegalArgumentException.class, () -> new SettlementEconomyEvent.Completed(offer(sponsor, guard, 2), true).apply(recovered));
         var completed = new SettlementEconomyEvent.Completed(offer, true).apply(recovered);
         assertTrue(completed.pending().isEmpty()); assertTrue(completed.lastSettled().orElseThrow().appointed());
         assertEquals(permissions, completed.permissions()); assertEquals(1, completed.offerSequence());
+        // A demand-only change must survive recovery even if the eligible pool is unchanged.
+        var withdrawn = new SettlementEconomyEvent.Reviewed(completed.revision(), permissions, 0, Optional.empty());
+        var recalled = SettlementEconomyCodec.event(SettlementEconomyCodec.event(withdrawn)).apply(completed);
+        recalled = SettlementEconomyCodec.snapshot(SettlementEconomyCodec.snapshot(recalled));
+        assertEquals(0, recalled.guardTarget()); assertEquals(permissions, recalled.permissions());
+        assertEquals(1, recalled.offerSequence()); assertTrue(recalled.pending().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> new SettlementEconomyEvent.Reviewed(0, permissions, 0, Optional.of(offer)).apply(initial));
         var forbidden = permissions.workers(ResidentWorkKind.AGRICULTURE).iterator().next();
-        assertThrows(IllegalArgumentException.class, () -> new SettlementEconomyEvent.Reviewed(0, permissions,
+        assertThrows(IllegalArgumentException.class, () -> new SettlementEconomyEvent.Reviewed(0, permissions, 2,
                 Optional.of(offer(sponsor, forbidden, 1))).apply(initial));
         byte[] old = SettlementEconomyCodec.snapshot(completed); old[0] = 0;
         assertThrows(IllegalArgumentException.class, () -> SettlementEconomyCodec.snapshot(old));

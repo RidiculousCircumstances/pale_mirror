@@ -12,8 +12,12 @@ import org.apache.pekko.actor.typed.javadsl.*;
 
 /** Local Pekko child addresses and read-only publications. PostgreSQL owners alone mutate the facts. */
 final class FrontierV3ResidentOwners {
-    sealed interface Command permits Open, Continue, AuthorityPublished, BodyPublished, OwnerStopped { }
+    sealed interface Command permits Open, Continue, AuthorityPublished, BodyPublished, OwnerStopped, SubscribeController, ReplayController { }
     record Open(ActorRef<Map<SubjectId, ResidentHandle>> reply) implements Command { }
+    record SubscribeController(CanonicalOwnerId controller, ActorRef<PersistentResidentAuthority.Projection> notifications) implements Command {
+        SubscribeController { Objects.requireNonNull(controller); Objects.requireNonNull(notifications); }
+    }
+    private record ReplayController(CanonicalOwnerId controller, List<SubjectId> actors, int offset) implements Command { }
     private record Continue() implements Command { }
     private record AuthorityPublished(PersistentResidentAuthority.Projection value) implements Command { }
     private record BodyPublished(PersistentBodyOwner.Projection value) implements Command { }
@@ -77,6 +81,7 @@ final class FrontierV3ResidentOwners {
         private final Map<SubjectId, ResidentHandle> handles = new LinkedHashMap<>();
         private final ActorRef<PersistentResidentAuthority.Projection> authorities;
         private final ActorRef<PersistentBodyOwner.Projection> bodies;
+        private final Map<CanonicalOwnerId, ActorRef<PersistentResidentAuthority.Projection>> listeners = new LinkedHashMap<>();
         private ActorRef<Map<SubjectId, ResidentHandle>> reply;
         private int next;
         private Directory(ActorContext<Command> context, UUID incarnation, FrontierBootstrap bootstrap, ResidentAuthorityRules rules, Runnable ready) {
@@ -99,7 +104,25 @@ final class FrontierV3ResidentOwners {
                 else reply.tell(Map.copyOf(handles));
                 return this;
             }).onMessage(AuthorityPublished.class, message -> {
-                require(message.value().state().owner()).accept(message.value()); ready.run(); return this;
+                var handle = require(message.value().state().owner()); handle.accept(message.value());
+                if (!handle.failed) handle.authorityView().ifPresent(value -> value.state().permittedActivities().keySet().forEach(controller -> {
+                    var listener = listeners.get(controller); if (listener != null) listener.tell(value);
+                }));
+                ready.run(); return this;
+            }).onMessage(SubscribeController.class, message -> {
+                if (!message.controller().world().equals(bootstrap.worldId()) || message.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_SECURITY)
+                    throw new IllegalArgumentException("resident controller subscription has a foreign owner");
+                var home = bootstrap.settlements().stream().filter(value -> value.id().equals(message.controller().subject())).findFirst().orElseThrow();
+                var old = listeners.putIfAbsent(message.controller(), message.notifications());
+                if (old != null && !old.equals(message.notifications())) throw new IllegalStateException("resident controller has competing publication consumers");
+                getContext().getSelf().tell(new ReplayController(message.controller(), home.residents().stream().map(Resident::id).toList(), 0)); return this;
+            }).onMessage(ReplayController.class, message -> {
+                int end = Math.min(message.actors().size(), message.offset() + 16); var listener = listeners.get(message.controller());
+                for (int index = message.offset(); index < end; index++) {
+                    var handle = handles.get(message.actors().get(index));
+                    if (handle != null && !handle.failed) handle.authorityView().filter(value -> value.state().permittedActivities().containsKey(message.controller())).ifPresent(listener::tell);
+                }
+                if (end < message.actors().size()) getContext().getSelf().tell(new ReplayController(message.controller(), message.actors(), end)); return this;
             }).onMessage(BodyPublished.class, message -> {
                 require(message.value().state().body().owner()).accept(message.value()); ready.run(); return this;
             }).onMessage(OwnerStopped.class, message -> {

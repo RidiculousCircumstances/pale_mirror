@@ -35,6 +35,12 @@ public final class FrontierV3PersistentGuardFixture {
         final ExactEquipmentGenesis equipment;
         CompletableFuture<PersistentSettlementEconomy.Receipt> offered;
         int employmentPreparationRefusals;
+        CompletableFuture<PersistentSettlementEconomy.Receipt> recalled;
+        GuardRecruitmentState.Appointment recallAppointment;
+        long armedAt = -1;
+        int recallRefusals;
+        boolean recallAccepted, returnedStockObserved, recallTerminal;
+        String recallTrace;
         boolean prepared, settled, probeDone, equipmentDeathStaged, equipmentDeathQueued;
         CompletableFuture<PersistentSettlementSecurity.Receipt> equipmentDeathReply;
         GuardEquipmentVisit equipmentDeathVisit;
@@ -122,7 +128,10 @@ public final class FrontierV3PersistentGuardFixture {
                 resident.teleportTo(start.x() + 0.5, start.y() + 1, start.z() + 0.5);
             input.prepared = true;
         }
-        if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_input")) return;
+        if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_input")) {
+            if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_recall_input")) economicRecall(server, input);
+            return;
+        }
         var initialStation = Boolean.getBoolean("pale_mirror.frontier_v3.pilot.stored_guard_death") ? new SurfaceAnchor(station.support().offset(0, 0, -6)) : station;
         if (input.offered == null && !owner.bodyView().orElseThrow().state().body().location().supportingSurface().equals(initialStation)) return;
         var economy = host.security().bindings().economies().get(input.person.settlementId());
@@ -143,7 +152,7 @@ public final class FrontierV3PersistentGuardFixture {
             roster.put(input.person.id(), input.bootstrap.ruleset().labour().entries().get(ResidentWorkKind.GUARD).priority());
             priorities.put(ResidentWorkKind.GUARD, Map.copyOf(roster));
             var permissions = new ResidentWorkPermissions(priorities, economic.permissions().minimumLocalStaff());
-            var review = new SettlementEconomyEvent.Reviewed(economic.revision(), permissions, Optional.of(offer));
+            var review = new SettlementEconomyEvent.Reviewed(economic.revision(), permissions, offer.desiredStaffing(), Optional.of(offer));
             input.offered = AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
                     reply -> new PersistentSettlementEconomy.Review(review, reply), Duration.ofSeconds(3), host.actorSystem().scheduler()).toCompletableFuture();
         }
@@ -157,6 +166,68 @@ public final class FrontierV3PersistentGuardFixture {
         if (security.view().orElseThrow().state().appointments().values().stream().anyMatch(value -> value.duty().phase() == GuardDuty.Phase.ON_DUTY)) {
             input.settled = true;
             PaleMirrorMod.LOGGER.info("PMV3_PREPARED_OWNER_GUARD_READY actor={} station={} inputComplete=true gameplayResponseUnproved=true", input.person.id(), station);
+        }
+    }
+    /** One arranged demand reduction, never a forced return, release or replacement outcome. */
+    private static void economicRecall(MinecraftServer server, Input input) {
+        if (input.recallTerminal) return;
+        var host = FrontierV3PersistentHosts.get(server); var level = FrontierV3PhysicalWorld.require(server);
+        var addresses = host.security().bindings(); var home = addresses.homes().get(input.person.settlementId());
+        var economic = addresses.economies().get(input.person.settlementId()); var resource = addresses.equipment().get(input.equipment.item().id());
+        if (home == null || home.view().isEmpty() || economic == null || economic.state().isEmpty() || resource == null || resource.state().isEmpty()) return;
+        var state = home.view().orElseThrow().state(); var policy = economic.state().orElseThrow(); var item = resource.state().orElseThrow();
+        if (input.recallAppointment == null) {
+            if (state.appointments().size() != 1 || policy.pending().isPresent()) return;
+            var appointment = state.appointments().values().iterator().next(); var duty = appointment.duty();
+            var body = level.getEntity(ActorBodyId.entityId(input.bootstrap.worldId(), duty.execution().actorId()));
+            if (duty.phase() != GuardDuty.Phase.ON_DUTY || duty.mission().isEmpty() || state.security().response(duty.id()).isPresent()
+                    || !(body instanceof Mob mob) || !FrontierV3ExactItemPresentation.exactMatch(mob.getMainHandItem(), item.item())
+                    || item.transfer().isPresent()) return;
+            if (input.armedAt < 0) { input.armedAt = level.getGameTime(); return; }
+            if (level.getGameTime() - input.armedAt < 80) return;
+            input.recallAppointment = appointment;
+        }
+        var original = input.recallAppointment; var execution = original.duty().execution();
+        if (!input.recallAccepted) {
+            if (input.recalled == null) {
+                if (policy.pending().isPresent()) return;
+                var review = new SettlementEconomyEvent.Reviewed(policy.revision(), policy.permissions(), 0, Optional.empty());
+                input.recalled = AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economic.actor,
+                        reply -> new PersistentSettlementEconomy.Review(review, reply), Duration.ofSeconds(3), host.actorSystem().scheduler()).toCompletableFuture();
+                return;
+            }
+            if (!input.recalled.isDone()) return;
+            var receipt = input.recalled.join();
+            if (!receipt.accepted()) {
+                if (++input.recallRefusals > 8) throw new IllegalStateException("arranged economic demand repeatedly refused");
+                economic.published(new PersistentSettlementEconomy.Projection(receipt.state().revision(), receipt.state())); input.recalled = null; return;
+            }
+            input.recallAccepted = true;
+            PaleMirrorMod.LOGGER.info("PMV3_ECONOMIC_RECALL_INPUT actor={} execution={} reservation={} policyRevision={} target={} prerequisiteOnly=true",
+                    execution.actorId(), execution, original.reservation(), receipt.state().revision(), receipt.state().guardTarget());
+        }
+        var owner = host.residents().get(execution.actorId());
+        if (owner == null || owner.authorityView().isEmpty()) return;
+        var authority = owner.authorityView().orElseThrow().state(); var appointment = state.appointments().get(original.duty().id());
+        var position = input.equipment.surface().position();
+        var block = level.getBlockEntity(new BlockPos(position.x(), position.y(), position.z()));
+        Integer nativeStored = block instanceof ChestBlockEntity chest ? chest.getItem(0).getCount() : null;
+        if (block instanceof ChestBlockEntity chest && FrontierV3ExactItemPresentation.exactMatch(chest.getItem(0), item.item())) input.returnedStockObserved = true;
+        boolean oldGrant = authority.current().stream().anyMatch(value -> value.execution().equals(execution))
+                || authority.continuations().stream().anyMatch(value -> value.execution().equals(execution));
+        boolean oldLoan = item.reservation().filter(value -> value.operation().equals(original.reservation())).isPresent();
+        String trace = (appointment == null ? "ABSENT" : appointment.duty().phase() + ":" + appointment.retirement().map(value -> value.phase().name()).orElse("NONE"))
+                + "/loan=" + oldLoan + "/grant=" + oldGrant + "/pending=" + authority.pending().map(value -> value.activityReady() + ":" + value.physicalReady()).orElse("NONE")
+                + "/stock=" + nativeStored;
+        if (!trace.equals(input.recallTrace)) {
+            input.recallTrace = trace;
+            PaleMirrorMod.LOGGER.info("PMV3_ECONOMIC_RECALL_OBSERVED actor={} execution={} state={} exactReturnedStockObserved={}", execution.actorId(), execution, trace, input.returnedStockObserved);
+        }
+        boolean oldRole = appointment != null && appointment.duty().execution().equals(execution);
+        if (!oldRole && !oldLoan && !oldGrant && authority.pending().isEmpty() && input.returnedStockObserved) {
+            input.recallTerminal = true;
+            PaleMirrorMod.LOGGER.info("PMV3_ECONOMIC_RECALL_TERMINAL actor={} execution={} reservation={} authorityGeneration={} exactReturnedStockObserved=true oldRoleAbsent=true oldLoanAbsent=true oldGrantAbsent=true noPendingHandoff=true",
+                    execution.actorId(), execution, original.reservation(), authority.generation());
         }
     }
     /** Prepare a real retained transfer while its ordinary approach is physically blocked.

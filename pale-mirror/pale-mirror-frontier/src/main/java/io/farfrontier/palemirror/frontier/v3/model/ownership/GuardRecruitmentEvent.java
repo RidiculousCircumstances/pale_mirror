@@ -6,6 +6,33 @@ import java.util.Objects;
 /** Addressed peer outcomes advance the retained business operation, not an incidental callback generation. */
 public sealed interface GuardRecruitmentEvent {
     GuardRecruitmentState apply(GuardRecruitmentState state);
+    record ServiceExitPlanned(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, GuardRecruitmentState.Retirement expected, GuardRecruitmentState.ServiceExit exit) implements GuardRecruitmentEvent {
+        public ServiceExitPlanned { Objects.requireNonNull(duty); Objects.requireNonNull(expected); Objects.requireNonNull(exit); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.serviceExitPlanned(duty, expected, exit); }
+    }
+    record ServiceExitCleared(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, GuardRecruitmentState.Retirement expected,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId execution, io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor observed) implements GuardRecruitmentEvent {
+        public ServiceExitCleared { Objects.requireNonNull(duty); Objects.requireNonNull(expected); Objects.requireNonNull(execution); Objects.requireNonNull(observed); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.serviceExitCleared(duty, expected, execution, observed); }
+    }
+    record ReturnSelected(CanonicalOwnerId sponsor, long policyRevision, io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, long dutyRevision) implements GuardRecruitmentEvent {
+        public ReturnSelected { Objects.requireNonNull(sponsor); Objects.requireNonNull(duty); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.returnSelected(sponsor, policyRevision, duty, dutyRevision); }
+    }
+    record StoredRecallOpened(CanonicalOwnerId sponsor, long policyRevision, io.farfrontier.palemirror.frontier.v3.api.SubjectId duty,
+            long dutyRevision, GuardRecruitmentState.StoredRecall waiting) implements GuardRecruitmentEvent {
+        public StoredRecallOpened { Objects.requireNonNull(sponsor); Objects.requireNonNull(duty); Objects.requireNonNull(waiting); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.storedRecallOpened(sponsor, policyRevision, duty, dutyRevision, waiting); }
+    }
+    record StoredRecallAdvanced(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, GuardRecruitmentState.StoredRecall expected,
+            GuardRecruitmentState.RetirementPhase phase) implements GuardRecruitmentEvent {
+        public StoredRecallAdvanced { Objects.requireNonNull(duty); Objects.requireNonNull(expected); Objects.requireNonNull(phase); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.storedRecallAdvanced(duty, expected, phase); }
+    }
+    record StoredRecallRetired(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, GuardRecruitmentState.StoredRecall expected) implements GuardRecruitmentEvent {
+        public StoredRecallRetired { Objects.requireNonNull(duty); Objects.requireNonNull(expected); }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.storedRecallRetired(duty, expected); }
+    }
     record StoredDeathOpened(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, long dutyRevision, GuardRecruitmentState.StoredDeath waiting) implements GuardRecruitmentEvent {
         public StoredDeathOpened { Objects.requireNonNull(duty); Objects.requireNonNull(waiting); }
         public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.storedDeathOpened(duty, dutyRevision, waiting); }

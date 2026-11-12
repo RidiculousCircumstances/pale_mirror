@@ -55,7 +55,7 @@ public final class ServiceClearanceTargets {
         return new EgressSearch(boundary,knowledge).advance(
                 io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline()).orElseThrow();
     }
-    static final class EgressSearch {
+    public static final class EgressSearch {
         private static final int[][] STEPS={{1,0},{-1,0},{0,1},{0,-1}};
         private final ServiceAccessBoundary boundary;
         private final KnownPedestrianRouteKnowledge knowledge;
@@ -65,11 +65,11 @@ public final class ServiceClearanceTargets {
         private SurfaceAnchor current;
         private int step;
         private Set<SurfaceAnchor> completed;
-        EgressSearch(ServiceAccessBoundary boundary,KnownPedestrianRouteKnowledge knowledge) {
+        public EgressSearch(ServiceAccessBoundary boundary,KnownPedestrianRouteKnowledge knowledge) {
             this.boundary=boundary;this.knowledge=knowledge;occupied=boundary.occupiedSurfaces().iterator();
             completed=EGRESSES.find(List.of(knowledge),boundary).orElse(null);
         }
-        Optional<Set<SurfaceAnchor>> advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+        public Optional<Set<SurfaceAnchor>> advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
             if(completed!=null)return Optional.of(completed);
             while(budget.tryAcquire()) {
                 if(neighbours.hasNext()) {
