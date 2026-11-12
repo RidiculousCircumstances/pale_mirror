@@ -126,6 +126,8 @@ public final class PedestrianPlanningContinuations {
             return slice.observation().result().map(completion -> {
             var prepared = new PedestrianRoutePlanning.Prepared<>(new PedestrianRoutePlanning.Observation<>(completion,
                     java.util.List.copyOf(progress.requests), progress.update, progress.inspections), progress.demands);
+            java.util.function.BooleanSupplier inspectionsCurrent = () -> prepared.inspectionsCurrent()
+                    && (index == null || index.inspections(action).current());
             return new ScheduledAdvisory.Completion<FrontierWorldState>() {
                 private boolean staleInspection;
                 @Override public String rejectionReason() {
@@ -135,7 +137,7 @@ public final class PedestrianPlanningContinuations {
                 @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<FrontierWorldState>> hold(
                         FrontierWorldState state, SimInstant at) {
                     if (current != index) throw new IllegalStateException("owner wait lost its planning runtime");
-                    staleInspection = !prepared.inspectionsCurrent();
+                    staleInspection = !inspectionsCurrent.getAsBoolean();
                     if (staleInspection) { if (index != null) index.obsoleteAdvice(action); return java.util.Optional.empty(); }
                     var waiting = prepared.observation().result().hold(state, at);
                     if (waiting.isEmpty()) return waiting;
@@ -149,7 +151,7 @@ public final class PedestrianPlanningContinuations {
                 }
                 @Override public java.util.Optional<ScheduledPreparation> revalidate(FrontierWorldState state, SimInstant at) {
                     if (current != index) throw new IllegalStateException("advice lost its planning runtime owner");
-                    staleInspection = !prepared.inspectionsCurrent();
+                    staleInspection = !inspectionsCurrent.getAsBoolean();
                     if (staleInspection) { if (index != null) index.obsoleteAdvice(action); return java.util.Optional.empty(); }
                     var accepted = prepared.observation().result().revalidate(state, at);
                     if (accepted.isEmpty() && index != null) index.obsoleteAdvice(action);
@@ -160,7 +162,7 @@ public final class PedestrianPlanningContinuations {
                         if (preparation instanceof ScheduledPreparation.Ready publication) {
                             return new ScheduledPreparation.Ready(() -> {
                                 if (current != index) throw new IllegalStateException("ready advice lost its planning owner");
-                                if (!prepared.inspectionsCurrent()) return retryInspection(index, action);
+                                if (!inspectionsCurrent.getAsBoolean()) return retryInspection(index, action);
                                 var observed = PedestrianRoutePlanning.observe(prepared.reads(), publication.completion());
                                 if (index == null) return observed.result();
                                 var requests = new java.util.LinkedHashSet<>(prepared.observation().requests());
@@ -174,7 +176,7 @@ public final class PedestrianPlanningContinuations {
                             var exact = PedestrianRoutePlanning.prepare(exactView, prepared.reads(), preparation::prepare);
                             return () -> {
                                 if (current != index) throw new IllegalStateException("advice continuation lost its planning owner");
-                                if (!prepared.inspectionsCurrent() || !exact.inspectionsCurrent()) return retryInspection(index, action);
+                                if (!inspectionsCurrent.getAsBoolean() || !exact.inspectionsCurrent()) return retryInspection(index, action);
                                 var changes = exact.acquire(index == null ? PedestrianCalculationMemory.empty() : index.reads(action));
                                 var completion = PedestrianRoutePlanning.observe(exact.reads(), exact.observation().result());
                                 if (index == null) return completion.result();
@@ -222,7 +224,8 @@ public final class PedestrianPlanningContinuations {
         }
         var registered = new boolean[1];
         var proof = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>(action, wait.proof().wakeKeys(),
-                state -> current == index && inspections.current() && (!registered[0] || index.waiting(action)) && wait.proof().stillHeld().test(state));
+                state -> current == index && (registered[0] ? index.inspections(action).current() : inspections.current())
+                        && (!registered[0] || index.waiting(action)) && wait.proof().stillHeld().test(state));
         return new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<>(proof, () -> {
             if (current != index || registered[0]) throw new IllegalStateException("owner calculation wait has a stale or repeated activation");
             wait.activate().run();

@@ -11,6 +11,32 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlanningWakeIndexTest {
+    @Test void invalidatingAnInspectedPendingAlternativeRejectsTheOldCursorAfterItsDueGenerationIsRebased() throws Exception {
+        var index=new PedestrianPlanningWakeIndex();var owner=action("inspection-invalidation-rebase",20);
+        var alternative=request(3);var needed=request(20);
+        try(var planner=new CooperativePedestrianPlanner();var binding=PedestrianRoutePlanning.bind(planner);
+                var waits=PedestrianPlanningContinuations.bind(index)) {
+            planner.query(GROUND,alternative.start(),alternative.target()); // Another admitted caller owns this pending work.
+            var advice=ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
+                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,owner.subject()),()->{
+                        PedestrianRoutePlanning.inspectAvailability(()->PedestrianRoutePlanning.query(GROUND,alternative.start(),alternative.target())
+                                .status()==PedestrianRouteResult.Status.FOUND);
+                        var result=PedestrianRoutePlanning.query(GROUND,needed.start(),needed.target());
+                        if(result.awaitable())PedestrianRoutePlanning.await(needed);
+                        return ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner,java.util.Set.of(),state->true));
+                    });
+            var wait=PedestrianPlanningContinuations.advisory(owner,advice).prepare().hold(null,new SimInstant(20)).orElseThrow();
+            wait.activate().run();
+            planner.discardUnobserved(alternative);
+            index.changed(planner.drainChanges(),planner::readFact);
+            assertFalse(wait.proof().stillHeld().test(null));
+            assertEquals(List.of(owner),index.ready(view(20,owner)));
+            var next=new PedestrianPlanningReady(owner).continuationAt(new SimInstant(20));index.resumed(owner,next);
+            var resumed=PedestrianPlanningContinuations.advisory(next,advice).prepare();
+            assertTrue(resumed.hold(null,new SimInstant(21)).isEmpty(),"an invalidated negative read cannot resurrect when the alternative is absent again");
+            assertTrue(resumed.revalidate(null,new SimInstant(21)).isEmpty());
+        }
+    }
     @Test void inspectionReadinessBeforeSubscriptionIsAcknowledgedWithoutInstallingAlternativeRouteMemory() throws Exception {
         var index = new PedestrianPlanningWakeIndex(); var owner = action("inspection-already-ready",20);
         var alternative = request(3); var needed = request(20);
@@ -25,6 +51,8 @@ class PedestrianPlanningWakeIndexTest {
             index.retainCalculation(owner,List.of(needed),PedestrianCalculationMemory.empty(),advice,captured.unresolvedInspections());
             index.acknowledgeAvailable(owner,planner::readFact);
             assertEquals(List.of(owner),index.ready(view(20,owner)));
+            planner.discardUnobserved(alternative);
+            assertFalse(index.inspections(owner).current(),"acknowledged readiness stays invalid after its shared result is discarded");
             assertFalse(index.reads(owner).holdsReadFor(alternative));
             assertEquals(List.of(needed),index.retainedRequests(new SimInstant(20)));
             index.remove(owner.id());

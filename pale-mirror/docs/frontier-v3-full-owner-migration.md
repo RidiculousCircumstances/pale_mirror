@@ -146,7 +146,11 @@ alternative searches, protecting their results or installing them as completed
 route evidence. Readiness predating registration is acknowledged, and retirement
 releases the watches. Stale exact work retains the original due action instead
 of publishing its old business effects; independent advice rejects the stale
-certificate through normal reconsideration. A certificate holds at most 4096
+certificate through normal reconsideration. A delivered change irreversibly
+invalidates the waiting choice, including across a rebased due generation:
+discarding or evicting the alternative cannot make its former absence current
+again. Detached completions also check the owning wait's delivered certificate.
+A certificate holds at most 4096
 distinct requests. Overflow is explicit `ROUTE_INSPECTION_CAPACITY` backpressure
 and retains the action; producers exceeding that bound still require batching.
 This closes an operational freshness boundary, not the remaining seven-family

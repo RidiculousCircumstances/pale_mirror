@@ -185,7 +185,7 @@ public final class PedestrianPlanningWakeIndex {
             if (read.isPresent()) deliver(new PedestrianPlanningChange(request,
                     PedestrianPlanningChange.Kind.RESULT_AVAILABLE), read);
         }
-        if (!wait.inspections().current() && !runnable.contains(action.id())) ready.add(action.id());
+        if (!waits.get(action.id()).inspections().current()) invalidateInspections(action.id());
     }
     private void deliver(PedestrianPlanningChange change, Optional<PedestrianCalculationMemory.Read> read) {
         for (var id : dependents.getOrDefault(PedestrianDemandKey.of(change.request()), Set.of())) {
@@ -203,7 +203,13 @@ public final class PedestrianPlanningWakeIndex {
             if (!runnable.contains(id)) ready.add(id);
         }
         for (var id : inspectionDependents.getOrDefault(PedestrianDemandKey.of(change.request()), Set.of()))
-            if (!runnable.contains(id)) ready.add(id);
+            invalidateInspections(id);
+    }
+    private void invalidateInspections(ScheduleId id) {
+        var wait = waits.get(id);
+        waits.put(id, new Wait(wait.action(), wait.requests(), wait.origin(), wait.predecessor(),
+                wait.reads(), wait.advice(), wait.inspections().invalidated()));
+        if (!runnable.contains(id)) ready.add(id);
     }
     /** An accepted wake transfers demand to the exact runnable generation. It does
      * not retire sibling calculations before the owner actually resumes. */
