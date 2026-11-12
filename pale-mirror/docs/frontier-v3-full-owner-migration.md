@@ -110,6 +110,15 @@ table, payload shape or collection membership.
 | `frontier.settlement_assault.progress` | Open |
 | `frontier.settlement_assault.combat` | Open |
 
+The common worker selector exposes ordered lazy eligibility for sequential
+consumers. Guard appointment and ordinary offer discovery stop before probing
+unused later workers after capacity is filled or the chosen candidate awaits a
+route. Callers which rank an entire roster still explicitly materialize it.
+This removes an eager discovery prefix; it is neither a CPU continuation nor a
+current-admission certificate. Actual guard staffing still needs its complete
+local activity, higher-opportunity, equipment and time proofs before its exact
+fallback can be removed.
+
 The deadline input image is built on the declared worker. Current revalidation
 still owns its exact input comparison; foreign snapshots are not predecessor
 requirements. These producers declare worker admission so missing capabilities

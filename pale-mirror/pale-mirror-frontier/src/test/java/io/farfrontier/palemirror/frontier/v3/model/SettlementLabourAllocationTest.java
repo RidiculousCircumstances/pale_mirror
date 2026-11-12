@@ -64,8 +64,22 @@ class SettlementLabourAllocationTest {
         assertTrue(HumanAssignmentProjection.compile(changed).idle(actor), "a preference probe never acquires an assignment");
     }
     @Test void pendingDiscoveryWaitsForItsCandidateButKnownUnavailablePathsCanTryOtherWorkers() throws Exception {
-        var state = initial(); var home = state.bootstrap().settlements().getFirst().id();
-        var selector = new ResidentWorkSelection(List.of()); var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var initial = initial(); var home = initial.bootstrap().settlements().getFirst().id();
+        var workers = SettlementWorkPolicy.permissions(initial, home).workers(ResidentWorkKind.PRODUCTION).stream()
+                .filter(id -> initial.humanPopulation().resident(id).capability(HumanCapability.LOGISTICS) > 0).toList();
+        var production = workers.stream().collect(java.util.stream.Collectors.toMap(id -> id, id -> 2));
+        var logistics = workers.stream().collect(java.util.stream.Collectors.toMap(id -> id, id -> 1));
+        var state = initial.withStrategicPlans(initial.strategicPlans().withWorkPermissions(home,
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, production, ResidentWorkKind.LOGISTICS, logistics), Map.of())));
+        var preferences = new java.util.concurrent.atomic.AtomicInteger();
+        var selector = new ResidentWorkSelection(List.of(new ResidentWorkAvailabilityPort() {
+            public ResidentWorkKind kind() { return ResidentWorkKind.LOGISTICS; }
+            public HumanCapability capability() { return HumanCapability.LOGISTICS; }
+            public boolean available(FrontierWorldState current, ResidentProfile resident, long tick) {
+                preferences.incrementAndGet(); return false;
+            }
+        }));
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
         var origin = SurfaceAnchor.at(1, 63, 1); var target = SurfaceAnchor.at(2, 63, 1);
         var geometry = new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteGeometry() {
             public Object version() { return this; }
@@ -88,12 +102,13 @@ class SettlementLabourAllocationTest {
         assertTrue(candidates >= 2);
         for (var status : List.of(io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.NO_PATH)) {
-            calls.set(0);
+            calls.set(0); preferences.set(0);
             try (var binding = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind((g, a, b) ->
                     new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult(status, List.of(), 0, 0, "discovery-boundary"))) {
                 assertTrue(selector.offers(state, home, 200, provider).isEmpty());
                 assertEquals(status == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING ? 1 : candidates,
                         calls.get(), "pending is not a refusal; a proved unavailable candidate does not reserve later workers");
+                assertEquals(calls.get(), preferences.get(), "a suspended selection must not probe jobs for later workers");
             }
         }
     }

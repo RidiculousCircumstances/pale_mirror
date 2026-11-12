@@ -70,7 +70,7 @@ public final class ResidentWorkSelection {
     public <T> List<ResidentWorkOffer<T>> offers(FrontierWorldState state, SubjectId settlementId,
                                                        long atTick, ResidentWorkProvider<T> provider) {
         var offers = new java.util.ArrayList<ResidentWorkOffer<T>>();
-        for (var resident : eligible(state, settlementId, provider.kind(), provider.capability(), atTick)) {
+        for (var resident : eligibleInOrder(state, settlementId, provider.kind(), provider.capability(), atTick)) {
             var discovered = observe(() -> discover(state, resident, atTick, provider));
             discovered.offer().ifPresent(offers::add);
             if (discovered.planning()) break;
@@ -78,15 +78,26 @@ public final class ResidentWorkSelection {
         return List.copyOf(offers);
     }
 
-    /** Candidate capability order is retained; activity and physical authority are checked per candidate. */
+    /** Materialized selection for callers which must rank or inspect the whole roster. */
     public List<ResidentProfile> eligible(FrontierWorldState state, SubjectId settlementId,
                                                  ResidentWorkKind work, HumanCapability capability, long atTick) {
+        var result = new java.util.ArrayList<ResidentProfile>();
+        eligibleInOrder(state, settlementId, work, capability, atTick).forEach(result::add);
+        return List.copyOf(result);
+    }
+
+    /** Preserve capability order, but assess activity, physical authority and
+     * higher-priority work only when the caller reaches that candidate. A chosen
+     * job or pending route must not trigger inquiries for unused later workers.
+     * This is an immutable-snapshot iterator, not a current-admission proof. */
+    public Iterable<ResidentProfile> eligibleInOrder(FrontierWorldState state, SubjectId settlementId,
+                                                 ResidentWorkKind work, HumanCapability capability, long atTick) {
         if (atTick < 0L) throw new IllegalArgumentException("work selection needs canonical time");
-        return SettlementWorkforce.candidates(state, settlementId, work, capability).stream()
+        return () -> SettlementWorkforce.candidates(state, settlementId, work, capability).stream()
                 .filter(resident -> ResidentActivityCoordinator.mayStartOrdinaryWork(state, resident.id(), atTick))
                 .filter(resident -> ActorExecutionCoordinator.ordinaryWorkAdmission(state, resident.id()).permitted())
                 .filter(resident -> preferred(state, resident, work, atTick))
-                .toList();
+                .iterator();
     }
 
     /** Only executable higher-priority opportunities win; an unavailable station cannot trap a resident. */

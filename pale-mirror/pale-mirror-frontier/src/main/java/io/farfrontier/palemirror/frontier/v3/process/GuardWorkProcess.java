@@ -19,9 +19,12 @@ public final class GuardWorkProcess {
                         .map(duty -> duty.execution().actorId()).collect(java.util.stream.Collectors.toSet()));
     }
     public static boolean availableWork(FrontierWorldState state, ResidentProfile resident, long tick) {
-        long living=GuardEquipment.in(state,resident.settlementId()).stream().filter(duty->alive(state,duty)).count();
-        return living<GuardEquipment.staffingLimit(state.bootstrap().ruleset()) && living<GuardEquipment.target(state,resident.settlementId())
-                && GuardEquipment.vacancies(state, resident.settlementId()).stream().anyMatch(method -> WorkEquipmentSelection.hasAvailable(state, resident.settlementId(), GuardEquipment.requirements(method),
+        return availableWork(state, resident.settlementId());
+    }
+    private static boolean availableWork(FrontierWorldState state, SubjectId home) {
+        long living=GuardEquipment.in(state,home).stream().filter(duty->alive(state,duty)).count();
+        return living<GuardEquipment.staffingLimit(state.bootstrap().ruleset()) && living<GuardEquipment.target(state,home)
+                && GuardEquipment.vacancies(state, home).stream().anyMatch(method -> WorkEquipmentSelection.hasAvailable(state, home, GuardEquipment.requirements(method),
                         WorkEquipmentClaimComposition.reserved(state)));
     }
     public static List<ProposedEvent> review(FrontierWorldState initial, ScheduledAction action, long tick) {
@@ -53,8 +56,10 @@ public final class GuardWorkProcess {
                 return Optional.empty();
             }
         };
-        for (var resident : ResidentWorkComposition.SELECTION.eligible(state, action.subject(), ResidentWorkKind.GUARD, HumanCapability.SECURITY, tick)) {
-            if (!availableWork(state, resident, tick)) break;
+        var candidates = ResidentWorkComposition.SELECTION.eligibleInOrder(state, action.subject(),
+                ResidentWorkKind.GUARD, HumanCapability.SECURITY, tick).iterator();
+        while (availableWork(state, action.subject()) && candidates.hasNext()) {
+            var resident = candidates.next();
             ResidentWorkSelection.Discovery<GuardDuty> offered;
             try { offered = ResidentWorkComposition.SELECTION.assess(state, resident, tick, provider); }
             catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
