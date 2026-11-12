@@ -195,6 +195,13 @@ components:
       - automatic test, native-run, profiler or repair execution
       - remote evidence upload, agent memory or acceptance authority
 
+  - name: "owner_runtime_libraries"
+    path: "pale-mirror-runtime-libraries"
+    owns:
+      - "Build-only private dependency packaging for Pekko Persistence R2DBC and executable-model Drools; no game state, rule policy, actor behavior or canonical authority."
+      - "Shadow relocation of private Netty/Reactor/R2DBC/PostgreSQL/ANTLR/Guava, merged services and defaults; shared Pekko/Scala/config/Reactive Streams identities are supplied by NeoForge."
+    must_not_depend_on: ["domain", "frontier_v3", "neoforge", "adapter_api", "visuals"]
+
 runtime_transitions:
   - id: "frontier-v3-greenfield-cutover"
     current_runtime: "frontier_v2_source_graybox"
@@ -274,7 +281,8 @@ invariants:
   - id: "frontier-v3-greenfield-isolation"
     statement: "Frontier v3 is a fresh-world pure-Java runtime in pale-mirror-frontier and must not import, invoke, fixture-gate or share canonical state with pale-mirror-domain, frontier.reference, SourceGraybox, Python, Minecraft or NeoForge. A launch with pale_mirror.frontier_v3.enabled=true exclusively owns pale_mirror:frontier_graybox: frozen v2 is paused, its graybox commands reject, and a v3 quarantine never falls back to v2; v2 remains independently runnable only in a non-v3 launch."
   - id: "frontier-v3-single-writer"
-    statement: "One FrontierEngine mutation lane on the Minecraft server thread owns each v3 world's canonical revision; commands and due actions validate and emit immutable events before an atomic state transition, while workers, adapters, entities, renderers and persistence callbacks never mutate canonical state."
+    lifecycle: "accepted-target-owner-migration-in-progress"
+    statement: "Each admitted canonical owner has exactly one Pekko Typed persistent actor and PersistenceId. Its PostgreSQL/R2DBC events are the sole durable authority for migrated facts; no legacy world WAL or projection may independently mutate those facts. Distinct owners exchange exact typed reservations, operation identities and acknowledgements instead of sharing a global revision/commit barrier. Drools holds disposable owner-local eligibility facts and derived conclusions, rebuilt from persisted owner state. One Minecraft-server-thread executor alone applies physical effects after durable intent and current body/epoch/permission checks. Event recovery never blindly replays native effects: exact outcomes are reconciled, ambiguity is isolated at its owning operation. The previous world-wide FrontierEngine writer describes unmigrated implementation only and must be removed as each connected family transfers ownership. Hive migration is deferred; no migrated resident/combat owner can inherit a hive/economy barrier."
   - id: "frontier-v3-event-time"
     statement: "Frontier v3 time is a monotonic event-driven SimInstant with persisted due actions and deterministic tie breaks; it has no indivisible daily phase, advances while the server runs without players, pauses while the server is stopped, advances skipped sleep only through an explicit command and ignores presentation-only time changes. Bounded differential/recovery verification may request an absolute target SimInstant, but only the server-thread mutation lane admits it against the current checkpoint and advances the ordinary due-action engine exactly to that target; an already-crossed, unbounded or physically unsafe target fails visibly, and client delivery latency never becomes extra requested progress. A known no-op due action durably emits its own cancellation, while an unknown action kind or invalid planner state quarantines rather than disappearing."
   - id: "frontier-v3-hot-cold"

@@ -9,6 +9,49 @@ invariants, and `frontier-v3-seamless-foundation.md` owns implementation order.
 This document specifies their shared HOT/COLD acceptance semantics. Historical
 implementation descriptions are not exceptions to these requirements.
 
+## Persistent owner runtime amendment, 2026-11-12
+
+Accepted target; implementation and native acceptance are in progress. This
+amendment replaces the earlier requirement that one world-wide FrontierEngine
+and its WAL own all canonical mutations. Each explicitly admitted owner has one
+Pekko Typed persistent actor, one stable typed identity and one PersistenceId.
+PostgreSQL through Pekko Persistence R2DBC is the sole event/snapshot authority
+for migrated owner facts. Old WAL/state reducers must lose write authority for
+those facts when a connected family transfers; two decision or persistence
+paths for the same fact are forbidden. Unmigrated and deferred hive behavior is
+not evidence of completed owner migration.
+
+Owners exchange addressed commands, durable reservations and acknowledgements.
+They never mutate another owner's state. Cross-owner membership, operation,
+body/execution generation and transfer authority are declared explicitly;
+ordering one mailbox does not make a multi-owner transfer atomic. Economic
+needs continue to originate work. Drools derives eligibility from explicit
+owner-local base facts and canonical simulation time. A rule session is a
+rebuildable projection, never another durable authority. Hidden full-world
+reads in Java predicates and a second handwritten dependency validator do not
+constitute rule migration. Game algorithms, bounded optimizer cursors and
+physical postcondition checks remain ordinary application code.
+
+One server-thread Minecraft executor applies physical changes after durable
+intent and current native body/epoch/permission/contact validation. Persistence
+callbacks enqueue addressed continuations and never mutate Minecraft. Replay
+rebuilds owner state without repeating native side effects. After an interrupted
+save/effect boundary, the exact owner reconciles observed postconditions and
+retains unresolved ambiguity; a journal acknowledgement is not proof that the
+Minecraft/player save is atomic with that event. Duplicate or foreign receipts
+cannot apply a second action or release a successor's reservation.
+
+The existing CPU-service scheduler and actual-CPU urgency/fairness policy remain
+in scope unchanged; replacing it with Trino/Kyo is deferred. Pure calculations
+and rules run in bounded owner turns, expensive search retains its cursor, and
+route/database waits release workers. A Drools activation-count limit is not a
+wall-time limit. Combat response has an independent owner lane and cannot wait
+for an economy owner's persistence completion. Main-thread effect application
+has its own bounded service budget and performs no heavy tactical/economic
+selection. Final acceptance includes the connected guard/weapon/patrol/combat
+return lifecycle, failure/restart, concurrent HOT/COLD and owner isolation, not
+just a successful library initialization or local rule test.
+
 ## Player promise and limits
 
 ### UAE actor ownership amendment, 2026-10-03
