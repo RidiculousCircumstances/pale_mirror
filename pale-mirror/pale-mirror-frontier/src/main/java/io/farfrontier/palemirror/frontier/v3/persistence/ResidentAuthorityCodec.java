@@ -14,7 +14,7 @@ import java.util.Optional;
 
 /** Domain values for Pekko's byte-array event/snapshot adapters. No journal or delivery implementation. */
 public final class ResidentAuthorityCodec {
-    private static final int FORMAT = 2, MAX_BYTES = 32 * 1024;
+    private static final int FORMAT = 3, MAX_BYTES = 32 * 1024;
     private ResidentAuthorityCodec() { }
 
     public static byte[] event(ResidentAuthorityEvent value) {
@@ -55,6 +55,9 @@ public final class ResidentAuthorityCodec {
                     (java.util.Map.Entry<CanonicalOwnerId, Long> entry) -> entry.getKey().kind().wireTag())
                     .thenComparing(entry -> entry.getKey().subject().value())).toList()) {
                 owner(out, controller.getKey()); out.writeLong(controller.getValue());
+                var activities = state.permittedActivities().get(controller.getKey()); out.writeByte(activities.size());
+                for (var activity : activities.stream().sorted(java.util.Comparator.comparingInt(FrontierWireTags::tag)).toList())
+                    out.writeByte(FrontierWireTags.tag(activity));
             }
             out.writeLong(state.generation()); out.writeBoolean(state.current().isPresent());
             if (state.current().isPresent()) grant(out, state.current().orElseThrow());
@@ -75,8 +78,17 @@ public final class ResidentAuthorityCodec {
             int controllers = in.readUnsignedByte();
             if (controllers > ResidentAuthorityState.MAX_CONTROLLERS) throw new IOException("activity controller bound");
             var sequences = new java.util.LinkedHashMap<CanonicalOwnerId, Long>();
+            var permissions = new java.util.LinkedHashMap<CanonicalOwnerId, java.util.Set<ActorActivityKind>>();
             for (int index = 0; index < controllers; index++) {
-                if (sequences.putIfAbsent(owner(in), in.readLong()) != null) throw new IOException("duplicate activity controller");
+                var controller = owner(in);
+                if (sequences.putIfAbsent(controller, in.readLong()) != null) throw new IOException("duplicate activity controller");
+                int count = in.readUnsignedByte();
+                if (count == 0 || count > ActorActivityKind.values().length) throw new IOException("activity permission bound");
+                var activities = java.util.EnumSet.noneOf(ActorActivityKind.class);
+                for (int permission = 0; permission < count; permission++)
+                    if (!activities.add(FrontierWireTags.require(ActorActivityKind.class, in.readUnsignedByte())))
+                        throw new IOException("duplicate activity permission");
+                permissions.put(controller, java.util.Set.copyOf(activities));
             }
             long generation = in.readLong(); var current = in.readBoolean() ? Optional.of(grant(in)) : Optional.<ResidentAuthorityState.Grant>empty();
             int depth = in.readUnsignedByte(); if (depth > ActorExecution.MAX_CONTINUATIONS) throw new IOException("continuation bound");
@@ -85,7 +97,7 @@ public final class ResidentAuthorityCodec {
             var pending = in.readBoolean() ? Optional.of(new ResidentAuthorityState.Pending(change(in),
                     in.readBoolean(), in.readBoolean(), in.readBoolean())) : Optional.<ResidentAuthorityState.Pending>empty();
             var completed = in.readBoolean() ? Optional.of(change(in)) : Optional.<ResidentAuthorityChange>empty();
-            return new ResidentAuthorityState(owner, death, sequences, generation, current, chain, pending, completed);
+            return new ResidentAuthorityState(owner, death, sequences, permissions, generation, current, chain, pending, completed);
         });
     }
     private static void change(DataOutputStream out, ResidentAuthorityChange change) throws IOException {

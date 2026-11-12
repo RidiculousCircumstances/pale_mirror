@@ -28,7 +28,8 @@ class FrontierV3ActorActuationTest {
         var security = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,
                 state.humanPopulation().resident(actor).settlementId());
         var combat = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.COMBAT, actor);
-        var authority = ResidentAuthorityState.vacant(owner, java.util.Set.of(security, combat));
+        var authority = ResidentAuthorityState.vacant(owner, java.util.Map.of(security, java.util.Set.of(ActorActivityKind.GUARD),
+                combat, java.util.Set.of(ActorActivityKind.SAFETY)));
         var request = new ResidentAuthorityChange.Acquire(owner, new OwnerOperationId(security, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
                 0, Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.GUARD,
                         new io.farfrontier.palemirror.frontier.v3.api.SubjectId("duty:owned-test"),

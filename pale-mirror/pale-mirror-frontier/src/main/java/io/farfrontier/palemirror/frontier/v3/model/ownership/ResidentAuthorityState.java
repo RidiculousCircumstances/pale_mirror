@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecution;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,7 +12,8 @@ import java.util.Set;
 
 /** One resident's activity authority. Pending handoff fences actuation; it grants no successor permission. */
 public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDeathNotice> death,
-        Map<CanonicalOwnerId, Long> acceptedSequences, long generation, Optional<Grant> current, List<Grant> continuations, Optional<Pending> pending,
+        Map<CanonicalOwnerId, Long> acceptedSequences, Map<CanonicalOwnerId, Set<ActorActivityKind>> permittedActivities,
+        long generation, Optional<Grant> current, List<Grant> continuations, Optional<Pending> pending,
         Optional<ResidentAuthorityChange> lastCompleted) {
     public static final int MAX_CONTROLLERS = 8;
     public record Grant(ResidentAuthorityChange.Acquire request, ActorExecutionId execution) {
@@ -46,6 +48,11 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
     public ResidentAuthorityState {
         Objects.requireNonNull(owner); Objects.requireNonNull(death);
         acceptedSequences = Map.copyOf(acceptedSequences);
+        permittedActivities = permittedActivities.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                Map.Entry::getKey, entry -> Set.copyOf(entry.getValue())));
+        if (!permittedActivities.keySet().equals(acceptedSequences.keySet()) || permittedActivities.values().stream().anyMatch(Set::isEmpty))
+            throw new IllegalArgumentException("each resident controller requires its explicit nonempty activity permissions");
+        var permissions = permittedActivities;
         Objects.requireNonNull(current); continuations = List.copyOf(continuations);
         Objects.requireNonNull(pending); Objects.requireNonNull(lastCompleted);
         if (owner.kind() != CanonicalOwnerId.Kind.ACTOR_EXECUTION || generation < 0)
@@ -70,21 +77,24 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
         });
         var grants = new ArrayList<>(continuations); current.ifPresent(grants::add);
         for (var grant : grants) if (!grant.controller().world().equals(owner.world()) || !grant.request().target().equals(owner)
-                || acceptedSequences.getOrDefault(grant.controller(), -1L) < grant.request().operation().sequence())
+                || acceptedSequences.getOrDefault(grant.controller(), -1L) < grant.request().operation().sequence()
+                || !permissions.getOrDefault(grant.controller(), Set.of()).contains(grant.execution().activityKind()))
             throw new IllegalArgumentException("execution grant lacks its declared owner or accepted operation");
         pending.ifPresent(value -> {
             if (!value.change().target().equals(owner) || value.change().expectedGeneration() != generation
                     || !value.change().predecessor().equals(current.map(Grant::execution))
-                    || !value.change().operation().producer().world().equals(owner.world()))
+                    || !value.change().operation().producer().world().equals(owner.world())
+                    || value.change() instanceof ResidentAuthorityChange.Acquire acquire
+                        && !permissions.getOrDefault(acquire.operation().producer(), Set.of()).contains(acquire.activity().kind()))
                 throw new IllegalArgumentException("handoff lost its exact local predecessor");
         });
     }
 
     public static ResidentAuthorityState vacant(CanonicalOwnerId owner,
-            Set<CanonicalOwnerId> controllers) {
+            Map<CanonicalOwnerId, Set<ActorActivityKind>> permissions) {
         var sequences = new java.util.LinkedHashMap<CanonicalOwnerId, Long>();
-        controllers.forEach(controller -> sequences.put(controller, 0L));
-        return new ResidentAuthorityState(owner, Optional.empty(), sequences, 0, Optional.empty(), List.of(), Optional.empty(), Optional.empty());
+        permissions.keySet().forEach(controller -> sequences.put(controller, 0L));
+        return new ResidentAuthorityState(owner, Optional.empty(), sequences, permissions, 0, Optional.empty(), List.of(), Optional.empty(), Optional.empty());
     }
     public boolean permitsActuation(ActorExecutionId execution) {
         return alive() && pending.isEmpty()
@@ -94,13 +104,16 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
     /** Replay validates event structure. Rule eligibility is decided before persistence. */
     public ResidentAuthorityState opened(ResidentAuthorityChange change) {
         var sequences = accept(change);
-        return new ResidentAuthorityState(owner, death, sequences, generation, current,
+        return new ResidentAuthorityState(owner, death, sequences, permittedActivities, generation, current,
                 continuations, Optional.of(Pending.opened(change)), lastCompleted);
     }
     private Map<CanonicalOwnerId, Long> accept(ResidentAuthorityChange change) {
         if (pending.isPresent() || !change.target().equals(owner) || change.expectedGeneration() != generation
                 || !change.predecessor().equals(current.map(Grant::execution)))
             throw new IllegalArgumentException("persisted handoff has a foreign local predecessor");
+        if (change instanceof ResidentAuthorityChange.Acquire acquire
+                && !permittedActivities.getOrDefault(change.operation().producer(), Set.of()).contains(acquire.activity().kind()))
+            throw new IllegalArgumentException("activity producer lacks this declared family permission");
         var sequences = new java.util.LinkedHashMap<>(acceptedSequences);
         var previous = sequences.get(change.operation().producer());
         if (previous == null || change.operation().sequence() <= previous)
@@ -115,7 +128,7 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
         if (!retained.controller().equals(change.operation().producer()))
             throw new IllegalArgumentException("continuation retired by a foreign controller");
         var chain = new ArrayList<>(continuations); chain.remove(retained);
-        return new ResidentAuthorityState(owner, death, sequences, generation, current,
+        return new ResidentAuthorityState(owner, death, sequences, permittedActivities, generation, current,
                 chain, Optional.empty(), Optional.of(change));
     }
     public ResidentAuthorityState checkpointed(ResidentAuthorityChange.Checkpoint acknowledgement) {
@@ -145,11 +158,11 @@ public record ResidentAuthorityState(CanonicalOwnerId owner, Optional<ResidentDe
     public ResidentAuthorityState died(ResidentDeathNotice notice) {
         if (!notice.target().equals(owner)) throw new IllegalArgumentException("death notice belongs to another resident authority");
         if (death.isPresent() && !death.equals(Optional.of(notice))) throw new IllegalArgumentException("resident already retains another terminal notice");
-        return new ResidentAuthorityState(owner, Optional.of(notice), acceptedSequences, generation,
+        return new ResidentAuthorityState(owner, Optional.of(notice), acceptedSequences, permittedActivities, generation,
                 Optional.empty(), List.of(), Optional.empty(), lastCompleted);
     }
     private ResidentAuthorityState copy(long nextGeneration, Optional<Grant> next, List<Grant> chain,
             Optional<Pending> waiting, Optional<ResidentAuthorityChange> completed) {
-        return new ResidentAuthorityState(owner, death, acceptedSequences, nextGeneration, next, chain, waiting, completed);
+        return new ResidentAuthorityState(owner, death, acceptedSequences, permittedActivities, nextGeneration, next, chain, waiting, completed);
     }
 }

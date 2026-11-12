@@ -22,7 +22,8 @@ public final class ResidentAuthorityRules implements AutoCloseable {
     }
     public record Chain(List<ResidentAuthorityState.Grant> grants) { }
     public record Basis(ResidentAuthorityChange change) { }
-    public record ProducerSequence(CanonicalOwnerId producer, long lastAccepted) { }
+    public record ProducerSequence(CanonicalOwnerId producer, long lastAccepted,
+            java.util.Set<io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind> activities) { }
     public record ActivityPolicy(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind kind, Interruption interruption) { }
     public record Admitted(ResidentAuthorityChange change) { }
     public record CheckpointAdmitted(ResidentAuthorityChange.Checkpoint checkpoint) { }
@@ -63,7 +64,9 @@ public final class ResidentAuthorityRules implements AutoCloseable {
                                                 && request.expectedGeneration() < Long.MAX_VALUE)
                                 .expr("exact predecessor", current, (request, active) -> request.predecessor().equals(active.execution()))
                                 .expr("declared producer and unused operation", producer, (request, sequence) ->
-                                        request.operation().producer().equals(sequence.producer()) && request.operation().sequence() > sequence.lastAccepted()),
+                                        request.operation().producer().equals(sequence.producer()) && request.operation().sequence() > sequence.lastAccepted()
+                                                && (!(request instanceof ResidentAuthorityChange.Acquire acquisition)
+                                                    || sequence.activities().contains(acquisition.activity().kind()))),
                         DSL.on(change).execute((drools, request) -> drools.logicalInsert(new Basis(request)))))
                 .addRule(PatternDSL.rule("vacant activity admission").build(
                         PatternDSL.pattern(basis), PatternDSL.pattern(current).expr("vacant", active -> active.grant().isEmpty()),
@@ -171,7 +174,7 @@ public final class ResidentAuthorityRules implements AutoCloseable {
         try {
             session.insert(new Resident(state.owner(), state.alive(), state.generation()));
             session.insert(new Current(state.current())); session.insert(new Chain(state.continuations()));
-            state.acceptedSequences().forEach((producer, sequence) -> session.insert(new ProducerSequence(producer, sequence)));
+            state.acceptedSequences().forEach((producer, sequence) -> session.insert(new ProducerSequence(producer, sequence, state.permittedActivities().get(producer))));
             if (input instanceof ResidentAuthorityChange.Acquire acquisition) session.insert(policies.get(acquisition.activity().kind()));
             state.pending().ifPresent(session::insert);
             if (input != null) session.insert(input);

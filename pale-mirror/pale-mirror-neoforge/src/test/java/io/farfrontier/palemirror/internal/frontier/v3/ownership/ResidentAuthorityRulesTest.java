@@ -25,6 +25,38 @@ class ResidentAuthorityRulesTest {
     private static final ResidentAuthorityRules RULES = new ResidentAuthorityRules(1);
     @AfterAll static void closeRules() { RULES.close(); }
 
+    @Test void registeredControllerCannotAcquireAnotherFamilysActivityBeforeOrAfterRecovery() {
+        var state = initial();
+        for (var snapshot : java.util.List.of(state, ResidentAuthorityCodec.snapshot(ResidentAuthorityCodec.snapshot(state)))) {
+            var wrongWork = acquire(snapshot, SECURITY, 1, ActorActivityKind.PRODUCTION, "work", Interruption.RETAIN_CONTINUATION,
+                    ResidentAuthorityChange.Admission.VACANT);
+            var wrongGuard = acquire(snapshot, WORK, 1, ActorActivityKind.GUARD, "guard", Interruption.RETAIN_CONTINUATION,
+                    ResidentAuthorityChange.Admission.VACANT);
+            for (var wrong : java.util.List.of(wrongWork, wrongGuard)) {
+                assertFalse(RULES.admits(snapshot, wrong), "registration is not permission to act for every family");
+                var event = new ResidentAuthorityEvent.Opened(wrong);
+                assertThrows(IllegalArgumentException.class, () -> ResidentAuthorityCodec.event(ResidentAuthorityCodec.event(event)).apply(snapshot),
+                        "replay must reject the same undeclared producer/family relationship");
+            }
+            assertTrue(RULES.admits(snapshot, acquire(snapshot, SECURITY, 1, ActorActivityKind.GUARD, "guard",
+                    Interruption.RETAIN_CONTINUATION, ResidentAuthorityChange.Admission.VACANT)));
+            assertTrue(RULES.admits(snapshot, acquire(snapshot, WORK, 1, ActorActivityKind.PRODUCTION, "work",
+                    Interruption.RETAIN_CONTINUATION, ResidentAuthorityChange.Admission.VACANT)));
+        }
+        var oldFormat = ResidentAuthorityCodec.snapshot(state); oldFormat[0] = 2;
+        assertThrows(RuntimeException.class, () -> ResidentAuthorityCodec.snapshot(oldFormat), "no implicit permission expansion for old saves");
+    }
+    @Test void bootstrapPermissionInputsCannotBeChangedBehindTheOwner() {
+        var families = new java.util.HashSet<>(Set.of(ActorActivityKind.GUARD));
+        var permissions = new java.util.HashMap<CanonicalOwnerId, Set<ActorActivityKind>>(); permissions.put(SECURITY, families);
+        var state = ResidentAuthorityState.vacant(AUTHORITY, permissions);
+        families.add(ActorActivityKind.PRODUCTION); permissions.clear();
+        assertEquals(java.util.Map.of(SECURITY, Set.of(ActorActivityKind.GUARD)), state.permittedActivities());
+        assertFalse(RULES.admits(state, acquire(state, SECURITY, 1, ActorActivityKind.PRODUCTION, "work",
+                Interruption.RETAIN_CONTINUATION, ResidentAuthorityChange.Admission.VACANT)));
+        assertThrows(IllegalArgumentException.class, () -> ResidentAuthorityState.vacant(AUTHORITY, java.util.Map.of(SECURITY, Set.of())));
+    }
+
     @Test void competingVacantAssignmentsCannotBothAcquireAndOldOperationCannotBeReused() {
         var initial = initial();
         var worker = acquire(initial, WORK, 1, ActorActivityKind.PRODUCTION, "work", Interruption.RETAIN_CONTINUATION,
@@ -108,12 +140,12 @@ class ResidentAuthorityRulesTest {
     @Test void continuationBoundAndTerminalOnlyActivityCannotBeBypassed() {
         var state = working();
         for (int index = 0; index < 4; index++) {
-            var interrupt = acquire(state, COMBAT, index + 1, ActorActivityKind.GUARD, "guard-" + index,
+            var interrupt = acquire(state, SECURITY, index + 1, ActorActivityKind.GUARD, "guard-" + index,
                     Interruption.RETAIN_CONTINUATION, ResidentAuthorityChange.Admission.SUSPEND);
             assertTrue(RULES.admits(state, interrupt));
             state = closeCheckpoints(state.opened(interrupt), state.current().orElseThrow().controller());
         }
-        assertFalse(RULES.admits(state, acquire(state, COMBAT, 5, ActorActivityKind.GUARD, "fifth",
+        assertFalse(RULES.admits(state, acquire(state, SECURITY, 5, ActorActivityKind.GUARD, "fifth",
                 Interruption.RETAIN_CONTINUATION, ResidentAuthorityChange.Admission.SUSPEND)));
         var terminal = completed(initial(), acquire(initial(), WORK, 1, ActorActivityKind.TRANSIT, "terminal",
                 Interruption.TERMINAL_ONLY, ResidentAuthorityChange.Admission.VACANT));
@@ -192,7 +224,9 @@ class ResidentAuthorityRulesTest {
     }
 
     private static ResidentAuthorityState initial() {
-        return ResidentAuthorityState.vacant(AUTHORITY, Set.of(WORK, SECURITY, COMBAT));
+        return ResidentAuthorityState.vacant(AUTHORITY, java.util.Map.of(
+                WORK, Set.of(ActorActivityKind.PRODUCTION, ActorActivityKind.PRESENCE, ActorActivityKind.TRANSIT),
+                SECURITY, Set.of(ActorActivityKind.GUARD), COMBAT, Set.of(ActorActivityKind.SAFETY)));
     }
     private static ResidentAuthorityState working() {
         var state = initial();
