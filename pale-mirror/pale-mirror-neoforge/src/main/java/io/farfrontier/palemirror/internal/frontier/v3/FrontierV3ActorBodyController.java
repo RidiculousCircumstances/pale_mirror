@@ -829,7 +829,7 @@ final class FrontierV3ActorBodyController {
             // Family initializers may prepare independent attached-inventory custody.
             // Do not open that dependent boundary while the insertion permit still
             // waits for disk: loss of HOT demand must remain safely cancellable.
-            ticket = FrontierV3BodyInsertionJournal.prepare(level, state, ledger, request.binding(), admission, body);
+            ticket = FrontierV3BodyInsertionJournal.prepare(level, state.bootstrap().worldId(), ledger, request.binding(), admission, body);
             return Result.DEFERRED; // No server-thread wait or dependent projection.
         }
         body.getPersistentData().putLong(FrontierV3NativeOperationMarkers.LIFETIME,
@@ -904,18 +904,22 @@ final class FrontierV3ActorBodyController {
     /** Exact physical incarnation plus durable history, never UUID absence alone. */
     static Admission admission(FrontierWorldState state, FrontierV3ActorOwnerBinding binding,
                                FrontierV3AmbientCarrierLedger ledger, boolean bodyPresent) {
-        var declaration = binding.declaration();
-        var actor = state.actorLocations().get(declaration.actorId());
-        if (actor == null || actor.kind() != declaration.kind()
+        return admission(ActorBodyAuthority.ownedState(state, binding.declaration().actorId()), binding, ledger, bodyPresent);
+    }
+
+    /** Same admission policy for independently persisted body facts; never assembles a global world image. */
+    static Admission admission(io.farfrontier.palemirror.frontier.v3.model.ActorBodyState state, FrontierV3ActorOwnerBinding binding,
+            FrontierV3AmbientCarrierLedger ledger, boolean bodyPresent) {
+        var declaration = binding.declaration(); var actor = state.location();
+        if (!state.owner().subject().equals(declaration.actorId()) || actor.kind() != declaration.kind()
                 || declaration.representation() != FrontierV3ActorCarrierComposition.Representation.LIVE_BODY
-                || !SceneLease.deterministicEntityId(state.bootstrap().worldId(), declaration.actorId()).equals(declaration.entityId()))
+                || !SceneLease.deterministicEntityId(state.owner().world(), declaration.actorId()).equals(declaration.entityId()))
             throw new IllegalArgumentException("birth declaration does not identify its canonical actor body");
-        var bodyId = ActorBodyAuthority.current(state, declaration.actorId());
-        if (bodyId.physicalEpoch() != declaration.epoch())
-            throw new IllegalArgumentException("birth declaration has a stale physical incarnation");
+        var retained = state.recovery().current().get(ActorBodyId.recoveryBindingId(state.owner().subject()));
+        if (retained == null || retained.authorityEpoch() != declaration.epoch())
+            throw new IllegalArgumentException("birth declaration has an absent or stale physical incarnation");
         if (actor.condition().status() != io.farfrontier.palemirror.frontier.v3.model.ActorLifeStatus.ALIVE
-                || ActorBodyAuthority.require(state, bodyId).phase() != FencedRecoveryPhase.PREPARED
-                || bodyPresent) return Admission.CONFLICT;
+                || retained.phase() != FencedRecoveryPhase.PREPARED || bodyPresent) return Admission.CONFLICT;
         if (ledger.hasDepartureConflict(declaration.actorId())) return Admission.CONFLICT;
         var pending = ledger.pendingAdoption(declaration.actorId()).orElse(null);
         if (pending != null) return pending.matches(binding) ? Admission.DEFERRED : Admission.CONFLICT;

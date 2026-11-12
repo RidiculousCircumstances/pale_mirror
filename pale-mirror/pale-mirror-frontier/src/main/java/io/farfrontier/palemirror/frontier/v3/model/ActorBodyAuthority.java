@@ -160,7 +160,7 @@ public final class ActorBodyAuthority {
     public static FrontierWorldState died(FrontierWorldState state,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyDied observed,
             ActorDeathConsequences consequences, long atTick) {
-        var dead = local(state, observed.body().actorId()).died(observed, state.bootstrap().bounds());
+        var dead = ownedState(state, observed.body().actorId()).died(observed, state.bootstrap().bounds());
         var execution = state.actorExecutions().actors().get(observed.body().actorId());
         var current = execution == null ? java.util.Optional.<io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId>empty()
                 : execution.current();
@@ -184,10 +184,10 @@ public final class ActorBodyAuthority {
         if (!current.equals(observed.expectedExecution()))
             throw new IllegalArgumentException("body inspection has stale execution evidence");
         return state.withChanges(ownedBodyChanges(state,
-                local(state, observed.body().actorId()).inspected(observed, state.bootstrap().bounds())));
+                ownedState(state, observed.body().actorId()).inspected(observed, state.bootstrap().bounds())));
     }
     public static FrontierWorldState running(FrontierWorldState state, ActorBodyId body) {
-        return state.withChanges(ownedBodyChanges(state, local(state, body.actorId()).running(body)));
+        return state.withChanges(ownedBodyChanges(state, ownedState(state, body.actorId()).running(body)));
     }
     public static void requireActuation(FrontierWorldState state, ActorActuationId actuation) {
         Objects.requireNonNull(actuation, "actuation authority");
@@ -209,7 +209,7 @@ public final class ActorBodyAuthority {
     public static FrontierWorldState present(FrontierWorldState state,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyPresent observed) {
         return state.withChanges(ownedBodyChanges(state,
-                local(state, observed.body().actorId()).present(observed, state.bootstrap().bounds())));
+                ownedState(state, observed.body().actorId()).present(observed, state.bootstrap().bounds())));
     }
     /** Includes unstarted/recovery custody: absence of observers never permits a competing writer. */
     public static boolean retainsPhysicalCustody(FrontierWorldState state,
@@ -278,7 +278,8 @@ public final class ActorBodyAuthority {
         return state.withChanges(FrontierWorldStateUpdate.begin().fencedRecovery(
                 state.fencedRecovery().inspectedRunning(binding.bindingId(), body.physicalEpoch())));
     }
-    private static ActorBodyState local(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
+    /** Read-only body facts for physical adapters; extracting them grants no admission or actuation. */
+    public static ActorBodyState ownedState(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
         requireLiving(state, actor);
         var key = ActorBodyId.recoveryBindingId(actor);
         var current = state.fencedRecovery().current().get(key);

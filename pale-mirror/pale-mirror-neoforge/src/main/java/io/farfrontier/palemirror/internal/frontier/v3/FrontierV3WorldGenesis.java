@@ -42,11 +42,6 @@ public final class FrontierV3WorldGenesis {
     public static void unloaded(net.neoforged.neoforge.event.level.LevelEvent.Unload event) {
         if(event.getLevel() instanceof ServerLevel level)LOADED.remove(level);
     }
-    static io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<FrontierWorldState,FrontierWorldProjection>
-    configuration(ServerLevel level,FrontierRuleset rules) {
-        var prepared=prepare(level,rules);
-        return io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldConfigurationFactory.create(prepared.bootstrap(),prepared.forest());
-    }
     static Prepared prepare(ServerLevel level,FrontierRuleset rules) {return OWNERS.get(rules.genesis().provider()).prepare().apply(level,rules);}
     static void validate(ServerLevel level,FrontierBootstrap bootstrap) {OWNERS.get(bootstrap.ruleset().genesis().provider()).validate().accept(level,bootstrap);}
     private FrontierV3WorldGenesis() { }

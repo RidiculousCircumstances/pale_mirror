@@ -2,7 +2,6 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.api.WorldId;
-import io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState;
 import net.minecraft.server.level.ServerLevel;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -66,11 +65,11 @@ final class FrontierV3BodyInsertionJournal {
         public boolean reject(FrontierV3AmbientCarrierLedger ledger) { return ledger.rejectUncreatedAdoption(pending); }
     }
     static Ticket get(ServerLevel level, WorldId world, SubjectId actor) { return PENDING.getOrDefault(level, Map.of()).get(new Key(world, actor)); }
-    static Ticket prepare(ServerLevel level, FrontierWorldState state, FrontierV3AmbientCarrierLedger ledger,
+    static Ticket prepare(ServerLevel level, WorldId world, FrontierV3AmbientCarrierLedger ledger,
                           FrontierV3ActorOwnerBinding binding, FrontierV3ActorBodyController.Admission admission,
                           net.minecraft.world.entity.Mob privateBody) {
         var actor = binding.declaration().actorId();
-        var key = new Key(state.bootstrap().worldId(), actor);
+        var key = new Key(Objects.requireNonNull(world), actor);
         var tickets = PENDING.computeIfAbsent(level, ignored -> new LinkedHashMap<>());
         if (tickets.containsKey(key)) throw new IllegalStateException("duplicate unstarted body ticket");
         if (tickets.size() >= FrontierV3AmbientPendingAdmissions.MAX_ENTRIES || !ledger.canRetainBodyOperation(actor)) return null;

@@ -172,7 +172,9 @@ public final class FrontierV3ServerLifecycle {
         clearFastForwardState(server);
         if (!enabled()) return;
         ServerLevel physicalWorld = FrontierV3PhysicalWorld.require(server);
-        startConfigured(server, initialConfiguration(physicalWorld));
+        // Genesis supplies immutable world input. It must not choose the
+        // canonical engine or construct its global mutable state before host selection.
+        startGenesis(server, FrontierV3WorldGenesis.prepare(physicalWorld, FrontierV3WorldgenSettings.ruleset()));
     }
     static void startModDevFixture(MinecraftServer server,
                                    io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> configuration) {
@@ -268,9 +270,11 @@ public final class FrontierV3ServerLifecycle {
         }
         FrontierV3StartupExposure.requireActive(runtime.status(), startupFailure);
     }
-    private static io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection>
-    initialConfiguration(ServerLevel physicalWorld) {
-        return FrontierV3WorldGenesis.configuration(physicalWorld,FrontierV3WorldgenSettings.ruleset());
+    private static void startGenesis(MinecraftServer server, FrontierV3WorldGenesis.Prepared genesis) {
+        // This is the ordinary production host boundary. Keep the existing
+        // engine construction explicit here until the persistent host owns
+        // admission, native saves and the hive boundary; never start both writers.
+        startConfigured(server, io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldConfigurationFactory.create(genesis.bootstrap(), genesis.forest()));
     }
     static io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection>
     initialConfiguration(io.farfrontier.palemirror.frontier.v3.api.WorldId worldId, long seed) {
