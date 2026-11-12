@@ -129,6 +129,16 @@ public final class FrontierV3CombatTrace {
             row.addProperty("target",order.target().entity().toString());row.addProperty("gate",reason);record(session,"unavailable",row);
         } catch(RuntimeException failure) {failed(session,failure);}
     }
+    static void rangedPreparationProposed(ServerLevel level,CombatOrder order,RangedShot shot) {
+        var session=SESSIONS.get(level.getServer());
+        if(session==null || !session.capture.running() || !session.tracked.contains(order.target().entity()))return;
+        try {
+            var row=base(level);row.addProperty("actor",order.execution().actorId().value());row.addProperty("owner",order.owner().value());
+            row.addProperty("target",order.target().entity().toString());row.addProperty("attempt",shot.attemptOrdinal());
+            row.addProperty("preparedAt",shot.preparedAt());row.addProperty("technique",shot.technique().name());
+            record(session,"ranged_preparation_proposed",row);
+        }catch(RuntimeException failure){failed(session,failure);}
+    }
     static void decision(ServerLevel level,Mob fighter,LivingEntity target,CombatOrder order,MeleeAttack attack,String gate,
             double distance,double separating,double lateral,double targetVelocityX,double targetVelocityZ,boolean canSpend) {
         var session=interested(level,fighter,target);if(session==null)return;
@@ -257,6 +267,14 @@ public final class FrontierV3CombatTrace {
                     var capabilities=io.farfrontier.palemirror.frontier.v3.model.CombatComposition.CAPABILITIES;
                     if(capabilities.supports(current.activityKind()))capabilities.current(state,current,runtime.calendarInstant().orElseThrow()).ifPresent(order->{
                         row.add("combatProfile",FrontierV3CombatProfileView.json(order.profile()));row.addProperty("combatStyle",order.style().id().value());
+                        var sight=combat.ranged().stances().get(owner);
+                        if(sight!=null && sight.observer().execution().equals(current)){
+                            var detail=new JsonObject();detail.addProperty("atTick",sight.atTick());
+                            detail.addProperty("current",sight.current(order,runtime.calendarInstant().orElseThrow(),state.bootstrap().ruleset().ranged()));
+                            detail.addProperty("visible",sight.visible());detail.addProperty("clearShot",sight.clearShot());
+                            detail.addProperty("bodyEpoch",sight.observer().body().physicalEpoch());
+                            detail.add("targetPosition",surface(sight.targetPosition()));row.add("rangedSight",detail);
+                        }
                         var plan=combat.engagements().get(CombatEngagement.Key.of(order));
                         var member=plan==null?null:plan.participants().get(owner);
                         if(member!=null && member.execution().equals(current)){

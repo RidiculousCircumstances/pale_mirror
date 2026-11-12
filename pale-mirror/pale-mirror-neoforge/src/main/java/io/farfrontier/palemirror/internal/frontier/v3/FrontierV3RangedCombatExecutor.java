@@ -27,15 +27,23 @@ final class FrontierV3RangedCombatExecutor {
         long tick=runtime.executionView().orElseThrow().instant().ticks();
         for(var nominated:CombatComposition.CAPABILITIES.orders(state,tick)){
             if(nominated.method()!=CombatMethod.CROSSBOW)continue;
-            state=runtime.decodedState().orElseThrow();var order=CombatComposition.CAPABILITIES.current(state,nominated.execution(),tick).orElse(null);if(order==null)continue;
+            state=runtime.decodedState().orElseThrow();var order=CombatComposition.CAPABILITIES.current(state,nominated.execution(),tick).orElse(null);
+            if(order==null){FrontierV3CombatTrace.unavailable(level,nominated,"RANGED_ORDER_CHANGED");continue;}
             var entity=level.getEntity(ActorBodyId.entityId(state.bootstrap().worldId(),order.execution().actorId()));
             var other=level.getEntity(order.target().entity());
             if(!(entity instanceof Mob fighter) || !(other instanceof LivingEntity target) || !fighter.isAlive() || !target.isAlive()
-                    || target instanceof ServerPlayer player&&(player.isCreative()||player.isSpectator()))continue;
+                    || target instanceof ServerPlayer player&&(player.isCreative()||player.isSpectator())){
+                FrontierV3CombatTrace.unavailable(level,order,"RANGED_TARGET_UNAVAILABLE");continue;
+            }
             FrontierV3ActorActuation permission;
-            try{permission=FrontierV3ActorActuation.capture(state,fighter,order.execution(),runtime::decodedState);}catch(IllegalArgumentException stale){continue;}
-            if(!FrontierV3ActorBodyController.inspectCurrent(level,runtime,fighter)||!permission.current(fighter))continue;
-            state=runtime.decodedState().orElseThrow();order=CombatComposition.CAPABILITIES.current(state,order.execution(),tick).orElse(null);if(order==null)continue;
+            try{permission=FrontierV3ActorActuation.capture(state,fighter,order.execution(),runtime::decodedState);}
+            catch(IllegalArgumentException stale){FrontierV3CombatTrace.unavailable(level,order,"RANGED_BODY_PERMISSION_CHANGED");continue;}
+            if(!FrontierV3ActorBodyController.inspectCurrent(level,runtime,fighter)||!permission.current(fighter)){
+                FrontierV3CombatTrace.unavailable(level,order,"RANGED_BODY_NOT_CURRENT");continue;
+            }
+            var priorOrder=order;
+            state=runtime.decodedState().orElseThrow();order=CombatComposition.CAPABILITIES.current(state,order.execution(),tick).orElse(null);
+            if(order==null){FrontierV3CombatTrace.unavailable(level,priorOrder,"RANGED_ORDER_CHANGED");continue;}
             var use=(CombatUse.Crossbow)order.use();var rules=state.bootstrap().ruleset().ranged();
             boolean visible=fighter.hasLineOfSight(target),clear=visible&&clearShot(level,fighter,target,rules);
             var motion=FrontierV3CombatTargetMotion.observe(fighter,target,permission.id(),visible,rules.sensingTicks());
@@ -48,18 +56,31 @@ final class FrontierV3RangedCombatExecutor {
                     visible&&Math.hypot(motion.x(),motion.z())>0.06,attacking,opening,tick);
             FrontierV3CommandSubmission.propose(runtime,"ranged-sight",order.owner().value(),new RangedEvent.Observed(sight));
             if(visible)FrontierV3CombatFacing.face(fighter,target.getEyePosition());
-            if(state.combat().pending().containsKey(order.owner())||state.combat().recovering(order.owner(),tick))continue;
-            if(!visible||!clear || state.actorMovements().containsKey(order.execution().actorId()) || state.combat().ranged().unsettled(order.owner())
-                    || RangedTactics.relocate(state.combat().ranged(),order,tick) || tick<state.combat().ranged().nextAttack().getOrDefault(order.owner(),0L) || !inRange(fighter,target,rules))continue;
+            if(state.combat().pending().containsKey(order.owner())||state.combat().recovering(order.owner(),tick)){
+                FrontierV3CombatTrace.unavailable(level,order,"RANGED_CONTACT_ATTACK_OR_RECOVERY");continue;
+            }
+            String gate=!visible?"RANGED_NOT_VISIBLE":!clear?"RANGED_LINE_OF_FIRE_BLOCKED"
+                    :state.actorMovements().containsKey(order.execution().actorId())?"RANGED_MOVEMENT_ACTIVE"
+                    :state.combat().ranged().unsettled(order.owner())?"RANGED_OPERATION_PENDING"
+                    :RangedTactics.relocate(state.combat().ranged(),order,tick)?"RANGED_RELOCATION_REQUIRED"
+                    :tick<state.combat().ranged().nextAttack().getOrDefault(order.owner(),0L)?"RANGED_COOLDOWN"
+                    :!inRange(fighter,target,rules)?"RANGED_OUT_OF_RANGE":null;
+            if(gate!=null){FrontierV3CombatTrace.unavailable(level,order,gate);continue;}
             var item=state.inventory().items().get(order.weapon());
-            if(item==null || !(fighter.getMainHandItem().getItem() instanceof CrossbowItem) || !FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(),item))continue;
-            var ammo=Ammunition.spendable(state,order.execution().actorId(),item.economicOwnerId(),use.ammunition());if(ammo.isEmpty())continue;
+            if(item==null || !(fighter.getMainHandItem().getItem() instanceof CrossbowItem) || !FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(),item)){
+                FrontierV3CombatTrace.unavailable(level,order,"RANGED_WEAPON_PRESENTATION_CHANGED");continue;
+            }
+            var ammo=Ammunition.spendable(state,order.execution().actorId(),item.economicOwnerId(),use.ammunition());
+            if(ammo.isEmpty()){FrontierV3CombatTrace.unavailable(level,order,"RANGED_NO_SPENDABLE_AMMUNITION");continue;}
             var b=ammo.orElseThrow();var slot=slot(b.address());var actual=FrontierV3ActorResourceSlots.get(fighter,slot);
-            if(actual.getCount()!=b.quantity()||!net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(actual.getItem()).toString().equals(use.ammunition()))continue;
+            if(actual.getCount()!=b.quantity()||!net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(actual.getItem()).toString().equals(use.ammunition())){
+                FrontierV3CombatTrace.unavailable(level,order,"RANGED_AMMUNITION_PRESENTATION_CHANGED");continue;
+            }
             var shot=new RangedShot(permission.id(),order.method(),order.revision(),order.weapon(),item.condition(),order.target(),targetPort(target).identity().incarnation(),
                     b.accountId(),b.lotQuantities().keySet().stream().min(Comparator.naturalOrder()).orElseThrow(),use.ammunition(),b,tick+1,tick,order.profile(),RangedTactics.choose(state.combat().ranged(),order,sight,
                             tick,rules),order.actorPosition());
             FrontierV3CommandSubmission.propose(runtime,"ranged-prepare",order.owner().value(),new RangedEvent.Prepared(shot));
+            FrontierV3CombatTrace.rangedPreparationProposed(level,order,shot);
         }
     }
     private static void execute(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,FrontierWorldProjection> runtime,RangedShot shot){
