@@ -99,7 +99,13 @@ owner and store: no actor-to-legacy-WAL copy or competing old executor.
 
 At least every ten minutes of active work, report done/verified work, the
 current stage of the full goal, current work, decisions and reasons, obstacles
-and the next concrete result. Preserve the last report time in CONTINUITY.md.
+and the next concrete result. Explain progress since the previous report,
+the evidence and impact of blockers, and the next action to resolve them.
+Include remaining estimates for both the nearest milestone and the full goal,
+with units, basis and uncertainty; explain revisions. If a time estimate has
+no defensible basis, state that explicitly, report the concrete remaining work
+and identify what evidence will enable a better estimate. No invented human-day
+conversion or completion percentage. Preserve the last report time in CONTINUITY.md.
 A stage is complete only when its stated actual-server result is evidenced;
 component tests, code volume and handler counts cannot establish it.
 
@@ -199,6 +205,10 @@ Standing user decision (2026-11-12): integration-first gameplay verification,
 risk-based selection, targeted stateful/property checks for ownership and
 recovery, and cheap focused checks where they are sufficient. These complement
 one another; no fixed pyramid ratios, coverage quotas or test-count targets.
+Subsequent user decision (2026-11-12): preserve the existing test inventory as
+it is. Apply this strategy to new checks; do not proactively rewrite, merge or
+delete existing cases without a further user instruction. The maintenance
+guidance below is not authorization for a retrospective suite cleanup.
 
 - Prioritize a complete ordinary chain through the changed production entry
   point and its real collaborators. Check its terminal/successor behaviour early;
