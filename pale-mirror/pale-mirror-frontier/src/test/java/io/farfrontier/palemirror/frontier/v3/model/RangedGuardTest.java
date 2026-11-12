@@ -281,12 +281,14 @@ class RangedGuardTest {
         var after=new ModelEventDriver().apply(blocked,events,tick);
         assertFalse(after.actorMovements().containsKey(actor));assertEquals(blocked.actorLocations(),after.actorLocations(),"interruption cannot invent arrival at the rejected firing station");
     }
-    private static Aimed aimed(){
+    private static Aimed aimed(){return aimed(10,true,false);}
+    private static Aimed aimed(int distance,boolean withinRange,boolean openStreet){
         var r=guard();var s=r.state();var duty=r.duty();var actor=duty.execution().actorId();
+        if(openStreet)s=s.withActorBody(actor,DeclaredRouteFixtures.openStreet(s,FrontierWorldStateSupport.settlement(s.bootstrap(),duty.home())).standingBody());
         s=ActorBodyAuthority.demand(s,actor);var body=ActorBodyAuthority.current(s,actor);s=ActorBodyAuthority.running(s,body);
         var actuation=new ActorActuationId(body,duty.execution());
         var target=new CombatTarget(CombatTarget.Kind.PLAYER,new UUID(42,19),"pale_mirror:frontier_graybox");
-        var origin=s.actorLocations().get(actor).supportingSurface();var point=origin.offset(10,0,0);
+        var origin=s.actorLocations().get(actor).supportingSurface();var point=origin.offset(distance,0,0);
         s=SecurityTransitions.apply(s,duty.home(),new SecurityEvent.Incident(duty.home(),body,target,origin.support(),Optional.empty(),1),10000);
         s=SecurityTransitions.apply(s,duty.home(),new SecurityEvent.Seen(actuation,new SecurityState.Contact(duty.home(),target,point.support(),10001,1),origin.support()),10001);
         s=new SecurityResponsesAllocated(duty.home(),SecurityAllocation.prepare(SecurityAllocation.inputs(s,duty.home(),10001),10001),10001).apply(s,duty.home(),10001);
@@ -297,11 +299,26 @@ class RangedGuardTest {
         ledger=ledger.rebind(account,body.physicalEpoch(),FungiblePhysicalObservation.bind(ledger,account,body.physicalEpoch(),List.of(stack)));
         s=s.withInventory(s.inventory().withFungibleResources(ledger));
         var order=CombatComposition.CAPABILITIES.current(s,duty.execution(),10001).orElseThrow();
-        s=RangedTransitions.apply(s,duty.id(),new RangedEvent.Observed(new RangedStance(actuation,target,order.targetPosition(),true,true,false,false,false,-1,10001)),10001,CombatComposition.CAPABILITIES);
+        s=RangedTransitions.apply(s,duty.id(),new RangedEvent.Observed(new RangedStance(actuation,target,order.targetPosition(),true,true,withinRange,false,false,false,-1,10001)),10001,CombatComposition.CAPABILITIES);
         var binding=Ammunition.spendable(s,actor,duty.home(),GuardAmmunition.ARROW).orElseThrow();
         var shot=new RangedShot(actuation,CombatMethod.CROSSBOW,duty.revision(),duty.weapon(),s.inventory().items().get(duty.weapon()).condition(),target,7,account,lot,GuardAmmunition.ARROW,binding,10002,10001,
                 order.profile(),RangedTactics.choose(s.combat().ranged(),order,s.combat().ranged().stances().get(duty.id()),10001,s.bootstrap().ruleset().ranged()),origin);
         return new Aimed(s,duty,shot);
+    }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints={5,22})
+    void roundedLegalDistanceCannotHoldOrPrepareAStationOutsideActualRange(int distance){
+        var ready=aimed(distance,true,true);var blocked=aimed(distance,false,true);long tick=10001;
+        var readyOrder=CombatComposition.CAPABILITIES.current(ready.state(),ready.duty().execution(),tick).orElseThrow();
+        var order=CombatComposition.CAPABILITIES.current(blocked.state(),blocked.duty().execution(),tick).orElseThrow();
+        assertTrue(CombatPositioning.legal(blocked.state(),order,order.actorPosition(),tick),"rounded anchors are inside the inclusive firing range");
+        assertTrue(CombatPositioning.holding(ready.state(),readyOrder,tick));
+        assertFalse(CombatPositioning.holding(blocked.state(),order,tick),"native range must not leave a guard holding an unusable firing position");
+        var codec=new FrontierWorldStateCodec();var recovered=codec.decode(codec.encode(blocked.state()));
+        assertFalse(recovered.combat().ranged().stances().get(blocked.duty().id()).withinRange());
+        assertFalse(CombatPositioning.holding(recovered,order,tick));
+        assertThrows(IllegalArgumentException.class,()->RangedTransitions.apply(recovered,blocked.duty().id(),new RangedEvent.Prepared(blocked.shot()),tick,CombatComposition.CAPABILITIES));
+        assertDoesNotThrow(()->RangedTransitions.apply(ready.state(),ready.duty().id(),new RangedEvent.Prepared(ready.shot()),tick,CombatComposition.CAPABILITIES));
     }
     @Test void rangedEmissionDebitsOneArrowAndWeaponWearOnceAcrossRecovery(){
         var r=aimed();var s=RangedTransitions.apply(r.state(),r.duty().id(),new RangedEvent.Prepared(r.shot()),10001,CombatComposition.CAPABILITIES);

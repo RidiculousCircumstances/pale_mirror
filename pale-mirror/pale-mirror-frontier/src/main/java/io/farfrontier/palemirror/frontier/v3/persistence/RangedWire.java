@@ -38,9 +38,9 @@ final class RangedWire {
                 new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));
     }
     static void stance(DataOutputStream out,RangedStance s)throws IOException{actuation(out,s.observer());target(out,s.target());FrontierWorldStateCodec.writePosition(out,s.targetPosition().support());out.writeBoolean(s.visible());
-            out.writeBoolean(s.clearShot());out.writeBoolean(s.approaching());out.writeBoolean(s.moving());out.writeBoolean(s.attacking());out.writeLong(s.openingAt());out.writeLong(s.atTick());}
+            out.writeBoolean(s.clearShot());out.writeBoolean(s.withinRange());out.writeBoolean(s.approaching());out.writeBoolean(s.moving());out.writeBoolean(s.attacking());out.writeLong(s.openingAt());out.writeLong(s.atTick());}
     static RangedStance stance(DataInputStream in)throws IOException{return new RangedStance(actuation(in),target(in),new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)),in.readBoolean(),in.readBoolean(),
-            in.readBoolean(),in.readBoolean(),in.readBoolean(),in.readLong(),in.readLong());}
+            in.readBoolean(),in.readBoolean(),in.readBoolean(),in.readBoolean(),in.readLong(),in.readLong());}
     static void followup(DataOutputStream out,RangedFollowup v)throws IOException{
         ActorExecutionStateCodec.writeId(out,v.execution());id(out,v.weapon());target(out,v.target());FrontierWorldStateCodec.writePosition(out,v.origin().support());out.writeByte(v.technique().tag());out.writeLong(v.atTick());
     }

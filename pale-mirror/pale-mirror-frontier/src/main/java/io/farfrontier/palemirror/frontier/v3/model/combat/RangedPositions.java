@@ -13,7 +13,7 @@ final class RangedPositions implements CombatPositioning.Strategy {
     }
     public boolean holding(FrontierWorldState s,CombatOrder o,long t){
         var sight=s.combat().ranged().stances().get(o.owner());var r=s.bootstrap().ruleset().ranged();
-        return !RangedTactics.relocate(s.combat().ranged(),o,t) && sight!=null && sight.current(o,t,r) && sight.visible() && sight.clearShot() && legal(s,o,o.actorPosition(),t)
+        return !RangedTactics.relocate(s.combat().ranged(),o,t) && sight!=null && sight.current(o,t,r) && sight.visible() && sight.clearShot() && sight.withinRange() && legal(s,o,o.actorPosition(),t)
                 && ActorBodyAuthority.retainsPhysicalCustody(s,o.execution().actorId()) && ActorBodyAuthority.current(s,o.execution().actorId()).equals(sight.observer().body());
     }
     public boolean needsReplacement(FrontierWorldState s,CombatOrder o,long t){
@@ -21,7 +21,7 @@ final class RangedPositions implements CombatPositioning.Strategy {
         var relocation=RangedTactics.followup(s.combat().ranged(),o,t).filter(v->RangedTactics.relocate(s.combat().ranged(),o,t));
         boolean needsRelocation=relocation.filter(v->o.station().filter(p->RangedTactics.relocationStation(v,o,p)).isEmpty()).isPresent();
         return needsRelocation || o.station().filter(p->legal(s,o,p,t) && !s.combat().rejected(o,p,t,s.bootstrap().ruleset().melee())).isEmpty()
-                || sight!=null && sight.current(o,t,r) && (!sight.visible()||!sight.clearShot()) && o.station().filter(p->p.equals(o.actorPosition())).isPresent();
+                || sight!=null && sight.current(o,t,r) && (!sight.visible()||!sight.clearShot()||!sight.withinRange()) && o.station().filter(p->p.equals(o.actorPosition())).isPresent();
     }
     public CombatState reconcile(FrontierWorldState s,CombatState combat,ExactInventory inventory,CombatOrder o,long t,CombatCapabilities capabilities){return combat;}
     public CombatState enlisted(CombatState s,CombatOrder o,long t,MeleeRules rules){return s;}

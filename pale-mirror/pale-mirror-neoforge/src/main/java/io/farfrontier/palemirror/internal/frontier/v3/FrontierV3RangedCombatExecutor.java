@@ -52,7 +52,7 @@ final class FrontierV3RangedCombatExecutor {
             boolean attacking=visible&&target.swinging;
             long opening=same?prior.openingAt():-1;
             if(same&&visible&&(!prior.visible()||prior.attacking()&&!attacking))opening=tick;
-            var sight=new RangedStance(permission.id(),order.target(),order.targetPosition(),visible,clear,visible&&motion.separating() < -0.08,
+            var sight=new RangedStance(permission.id(),order.target(),order.targetPosition(),visible,clear,inRange(fighter,target,rules),visible&&motion.separating() < -0.08,
                     visible&&Math.hypot(motion.x(),motion.z())>0.06,attacking,opening,tick);
             FrontierV3CommandSubmission.propose(runtime,"ranged-sight",order.owner().value(),new RangedEvent.Observed(sight));
             if(visible)FrontierV3CombatFacing.face(fighter,target.getEyePosition());
@@ -64,7 +64,7 @@ final class FrontierV3RangedCombatExecutor {
                     :state.combat().ranged().unsettled(order.owner())?"RANGED_OPERATION_PENDING"
                     :RangedTactics.relocate(state.combat().ranged(),order,tick)?"RANGED_RELOCATION_REQUIRED"
                     :tick<state.combat().ranged().nextAttack().getOrDefault(order.owner(),0L)?"RANGED_COOLDOWN"
-                    :!inRange(fighter,target,rules)?"RANGED_OUT_OF_RANGE":null;
+                    :!sight.withinRange()?"RANGED_OUT_OF_RANGE":null;
             if(gate!=null){FrontierV3CombatTrace.unavailable(level,order,gate);continue;}
             var item=state.inventory().items().get(order.weapon());
             if(item==null || !(fighter.getMainHandItem().getItem() instanceof CrossbowItem) || !FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(),item)){

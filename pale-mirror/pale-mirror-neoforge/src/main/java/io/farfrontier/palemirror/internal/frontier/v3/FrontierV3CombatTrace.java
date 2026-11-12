@@ -271,7 +271,7 @@ public final class FrontierV3CombatTrace {
                         if(sight!=null && sight.observer().execution().equals(current)){
                             var detail=new JsonObject();detail.addProperty("atTick",sight.atTick());
                             detail.addProperty("current",sight.current(order,runtime.calendarInstant().orElseThrow(),state.bootstrap().ruleset().ranged()));
-                            detail.addProperty("visible",sight.visible());detail.addProperty("clearShot",sight.clearShot());
+                            detail.addProperty("visible",sight.visible());detail.addProperty("clearShot",sight.clearShot());detail.addProperty("withinRange",sight.withinRange());
                             detail.addProperty("bodyEpoch",sight.observer().body().physicalEpoch());
                             detail.add("targetPosition",surface(sight.targetPosition()));row.add("rangedSight",detail);
                         }

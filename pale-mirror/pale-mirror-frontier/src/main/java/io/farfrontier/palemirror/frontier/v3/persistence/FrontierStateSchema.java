@@ -42,7 +42,8 @@ final class FrontierStateSchema {
     // Security allocations retain their complete local decision inputs and publication clock.
     // Navigation retains independent medium and support-contact safety; old cells reject.
     // Exact witnessed sub-cell departure poses survive native unload and COLD continuation.
-    static final int VERSION = 360;
+    // Native ranged observations retain actual firing range, independently of rounded cell anchors.
+    static final int VERSION = 361;
     private static final int MAGIC = 0x4656334D;
     private FrontierStateSchema() { }
     static void write(DataOutputStream output) throws IOException {

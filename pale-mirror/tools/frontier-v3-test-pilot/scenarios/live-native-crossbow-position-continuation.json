@@ -140,6 +140,21 @@
       "timeoutMs": 30000
     },
     {
+      "type": "visit_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:2-4",
+          "field": "name"
+        }
+      },
+      "workerId": "resident:2-4",
+      "maxDistance": 128,
+      "timeoutMs": 40000,
+      "standOff": 1.25
+    },
+    {
       "type": "look_nearest_entity",
       "entityType": "minecraft:villager",
       "nameContains": {
@@ -237,7 +252,7 @@
   ],
   "assertions": [
     {
-      "after": 6,
+      "after": 7,
       "view": "actor",
       "id": "resident:2-4",
       "expect": {
@@ -246,7 +261,7 @@
       }
     },
     {
-      "after": 9,
+      "after": 10,
       "view": "settlement_security",
       "id": "settlement:2",
       "expect": {

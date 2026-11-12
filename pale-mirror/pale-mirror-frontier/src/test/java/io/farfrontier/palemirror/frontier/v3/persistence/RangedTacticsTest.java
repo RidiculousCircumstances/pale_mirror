@@ -24,7 +24,7 @@ class RangedTacticsTest {
                 CombatStyleCatalog.standard().require(new CombatStyleId("frontier:"+style)),profile(skill),new CombatUse.Crossbow(CombatMethod.CROSSBOW,CombatSkillId.CROSSBOW,"minecraft:arrow"));
     }
     private static RangedStance sight(CombatOrder order,boolean approach,boolean moving,boolean attacking){return new RangedStance(
-            new ActorActuationId(new ActorBodyId(order.execution().actorId(),1),order.execution()),TARGET,order.targetPosition(),true,true,approach,moving,attacking,-1,100);}
+            new ActorActuationId(new ActorBodyId(order.execution().actorId(),1),order.execution()),TARGET,order.targetPosition(),true,true,true,approach,moving,attacking,-1,100);}
     @Test void eachAcceptedThresholdOpensItsTechniqueAndNeverAnUnlearnedOne(){
         assertArrayEquals(new int[]{0,15,30,45,60,75,90},Arrays.stream(RangedTechnique.values()).mapToInt(RangedTechnique::minimum).toArray());
         for(var move:RangedTechnique.values()){
