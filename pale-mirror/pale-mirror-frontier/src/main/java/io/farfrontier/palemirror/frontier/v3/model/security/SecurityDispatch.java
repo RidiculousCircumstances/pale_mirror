@@ -66,11 +66,15 @@ public final class SecurityDispatch {
                         && local.contains(new SurfaceAnchor(c.position()))))throw new IllegalArgumentException("local reaction lacks a current bounded contact");
                 result.put(guard.duty(),response(guard.duty(),home,local,tick,previous));
             } else {
-                // A lost local sight retains only this guard's already selected finite search.
+                // Retain this guard's already committed bounded response while
+                // the known contact remains in its original envelope. A fresh
+                // report from another guard must not revoke it when personal
+                // harm/sight expires; reinforcement quotas cannot replace local
+                // defence. This grants neither a new local response nor a new leash.
                 var old=previous.get(guard.duty());
                 if(old!=null && old.contact().home().equals(home) && old.engagement().kind().local()
                         && guard.missionTarget().equals(Optional.of(old.contact().target()))
-                        && contacts.stream().anyMatch(c -> c.target().equals(old.contact().target()) && !c.current(tick,rules.contactLifetime())
+                        && contacts.stream().anyMatch(c -> c.target().equals(old.contact().target())
                         && old.engagement().contains(new SurfaceAnchor(c.position()))))result.put(guard.duty(),old);
             }
         }

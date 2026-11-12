@@ -72,6 +72,30 @@ class SecurityDispatchTest {
         assertEquals(2,afterLoss.size());assertTrue(afterLoss.containsKey(candidates.get(4).duty()));
         assertTrue(afterLoss.values().stream().anyMatch(r -> r.engagement().kind()==CombatEnvelope.Kind.REINFORCEMENT));
     }
+    @Test void anExistingLocalResponseSurvivesPersonalMemoryExpiryWhileAnotherDefenderReportsTheContact() {
+        var candidates=guards(3);var c=contact(1,0,200,2);var reacting=candidates.getLast();
+        var original=new SecurityState.Response(reacting.duty(),new SecurityState.ContactKey(HOME,c.target()),100,
+                new CombatEnvelope(c.target(),CombatEnvelope.Kind.SELF_DEFENCE,SurfaceAnchor.at(0,63,0),24));
+        var current=new ArrayList<SecurityDispatch.Candidate>();
+        for(int i=0;i<2;i++) {
+            var guard=candidates.get(i);
+            current.add(new SecurityDispatch.Candidate(guard.duty(),guard.position(),Optional.of(c.target()),
+                    Optional.of(new CombatEnvelope(c.target(),CombatEnvelope.Kind.AREA_DEFENCE,SurfaceAnchor.at(0,63,0),64))));
+        }
+        // The hit victim is still moving to its selected firing station. Its
+        // personal sight and harm memory expired, while the other two defenders
+        // still report the same threat and already fill the reinforcement quota.
+        current.add(new SecurityDispatch.Candidate(reacting.duty(),reacting.position(),Optional.of(c.target()),Optional.empty()));
+        var previous=Map.of(reacting.duty(),original);
+        var retained=select(200,List.of(c),current,previous);
+        assertEquals(3,retained.size());assertEquals(original,retained.get(reacting.duty()),"retain the original scope and history, without renewing its leash");
+        assertFalse(select(200,List.of(c),current,Map.of()).containsKey(reacting.duty()),"a shared report alone cannot enlist another local defender");
+        assertFalse(select(200,List.of(contact(1,25,200,3)),current,previous).containsKey(reacting.duty()),"the original incident envelope is a hard limit");
+        var completed=new ArrayList<>(current);completed.set(2,new SecurityDispatch.Candidate(reacting.duty(),reacting.position(),Optional.empty(),Optional.empty()));
+        assertFalse(select(200,List.of(c),completed,previous).containsKey(reacting.duty()),"a completed response must not restart from retained allocation history");
+        var expired=current.stream().map(guard -> new SecurityDispatch.Candidate(guard.duty(),guard.position(),guard.missionTarget(),Optional.empty())).toList();
+        assertTrue(select(601,List.of(c),expired,previous).isEmpty(),"without any current contact even existing investigation expires");
+    }
     @Test void staleSightingsRetainOnlyExistingInvestigatorsAndExpireWithoutReplacements() {
         var candidates=guards(4);var contact=contact(1,0,100,1);
         var assigned=select(100,List.of(contact),candidates,Map.of());
