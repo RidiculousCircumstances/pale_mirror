@@ -3,6 +3,12 @@
 ext.ownerRuntimeSharedCoordinates = [
         'org.apache.pekko:pekko-actor-typed_2.13:2.0.0',
         'org.apache.pekko:pekko-actor_2.13:2.0.0',
+        // The official durable-delivery serializer lives here even for local peers.
+        'org.apache.pekko:pekko-cluster-typed_2.13:2.0.0',
+        'org.apache.pekko:pekko-cluster_2.13:2.0.0',
+        'org.apache.pekko:pekko-cluster-tools_2.13:2.0.0',
+        'org.apache.pekko:pekko-distributed-data_2.13:2.0.0',
+        'org.apache.pekko:pekko-coordination_2.13:2.0.0',
         'org.apache.pekko:pekko-slf4j_2.13:2.0.0',
         'org.apache.pekko:pekko-persistence-typed_2.13:2.0.0',
         'org.apache.pekko:pekko-persistence_2.13:2.0.0',

@@ -205,7 +205,7 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
     private static FrontierRuleset readRuleset(DataInputStream input) throws IOException {
         return FrontierRulesets.require(readString(input), input.readInt(), readString(input));
     }
-    private static void writeActors(DataOutputStream output, Map<SubjectId, ActorLocation> values) throws IOException {
+    static void writeActors(DataOutputStream output, Map<SubjectId, ActorLocation> values) throws IOException {
         writeCount(output, values.size());
         for (Map.Entry<SubjectId, ActorLocation> entry : values.entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) {
             writeString(output, entry.getKey().value()); output.writeByte(entry.getValue().kind().wireTag()); writeBody(output, entry.getValue().body());
@@ -220,7 +220,7 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
             ActorDeparturePoseCodec.write(output,entry.getValue().departurePose());
         }
     }
-    private static Map<SubjectId, ActorLocation> readActors(DataInputStream input) throws IOException {
+    static Map<SubjectId, ActorLocation> readActors(DataInputStream input) throws IOException {
         Map<SubjectId, ActorLocation> values = new LinkedHashMap<>();
         for (int index = 0, count = readCount(input); index < count; index++) {
             SubjectId id = new SubjectId(readString(input));

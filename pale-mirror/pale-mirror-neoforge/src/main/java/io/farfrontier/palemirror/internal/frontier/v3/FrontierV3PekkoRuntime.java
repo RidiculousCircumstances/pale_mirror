@@ -76,9 +76,7 @@ final class FrontierV3PekkoRuntime implements AutoCloseable {
         // NeoForge puts libraries in PLUGIN and mod classes in TRANSFORMER.
         // The mod loader can load library classes without enumerating their
         // reference.conf resources. Each library supplies its own defaults.
-        var defaults = ConfigFactory.defaultReference(org.apache.pekko.actor.ActorSystem.class.getClassLoader())
-                .withFallback(ConfigFactory.defaultReference(ActorSystem.class.getClassLoader()))
-                .withFallback(ConfigFactory.defaultReference(loader));
+        var defaults = io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentOwnerRuntimeConfig.defaults(loader);
         if (!defaults.hasPath("pekko.loggers") || !defaults.hasPath("pekko.actor.typed.extensions"))
             throw new IllegalStateException("Pekko library reference configuration is unavailable");
         var config = ConfigFactory.parseString("""

@@ -156,67 +156,38 @@ public final class ActorBodyAuthority {
             throw new IllegalArgumentException("body authority is absent, foreign or stale");
         return binding;
     }
-    /** Only an exact observed body-death boundary retires this identity, not job completion. */
-    static FencedRecoveryState death(FencedRecoveryState recovery, ActorBodyId body) {
-        var binding = require(recovery, body);
-        return recovery.retireObservedBodyDeath(binding.bindingId(), body.physicalEpoch(), body.actorId(), 0L);
-    }
     /** One independent physical boundary, with family-owned consequences supplied as a port. */
     public static FrontierWorldState died(FrontierWorldState state,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyDied observed,
             ActorDeathConsequences consequences, long atTick) {
-        requireLiving(state, observed.body().actorId());
-        var actor = state.actorLocations().get(observed.body().actorId());
-        var binding = require(state, observed.body());
-        if (binding.phase() != FencedRecoveryPhase.RUNNING && binding.phase() != FencedRecoveryPhase.AMBIGUOUS)
-            throw new IllegalArgumentException("body death requires an actually admitted incarnation");
-        if (!actor.body().equals(observed.expectedBody()) || !actor.condition().health().equals(observed.expectedHealth()))
-            throw new IllegalArgumentException("body death has a stale canonical baseline");
+        var dead = local(state, observed.body().actorId()).died(observed, state.bootstrap().bounds());
         var execution = state.actorExecutions().actors().get(observed.body().actorId());
         var current = execution == null ? java.util.Optional.<io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId>empty()
                 : execution.current();
         if (!current.equals(observed.expectedExecution()))
             throw new IllegalArgumentException("body death has stale execution evidence");
-        var position = observed.observedBody().orElse(actor.body());
-        FrontierWorldStateSupport.requirePosition(state.bootstrap().bounds(), position.supportingSurface().support());
         var settlement = Objects.requireNonNull(consequences).settle(state, observed.body().actorId(), atTick);
         if (settlement.expectedState() != state
                 || settlement.changes().changedComponents().contains(FrontierWorldStateUpdate.Component.ACTOR_LOCATIONS)
                 || settlement.changes().changedComponents().contains(FrontierWorldStateUpdate.Component.FENCED_RECOVERY)
                 || settlement.changes().changedComponents().contains(FrontierWorldStateUpdate.Component.ACTOR_EXECUTIONS))
             throw new IllegalArgumentException("death consequence port cannot replace physical/common execution authority");
-        var actors = ImmutableLookupMap.withEntry(state.actorLocations(), observed.body().actorId(), actor.deadAt(position));
         return ActorExecutionComposition.LIFECYCLE.preparePassiveDeath(state, observed.body().actorId(), settlement.executions())
-                .commit(state, settlement.changes().actorLocations(actors).fencedRecovery(death(state.fencedRecovery(), observed.body())));
+                .commit(state, settlement.changes().merge(ownedBodyChanges(state, dead)));
     }
     /** Physical observation and eligibility are independent from any family's reconciliation. */
     public static FrontierWorldState inspected(FrontierWorldState state,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected observed) {
-        requireLiving(state, observed.body().actorId());
-        var actor = state.actorLocations().get(observed.body().actorId());
         var execution = state.actorExecutions().actors().get(observed.body().actorId());
         var current = execution == null ? java.util.Optional.<io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId>empty()
                 : execution.current();
-        if (!actor.body().equals(observed.expectedBody()) || !actor.condition().health().equals(observed.expectedHealth())
-                || !current.equals(observed.expectedExecution()) || !actor.departurePose().equals(observed.expectedDeparturePose()))
-            throw new IllegalArgumentException("body inspection has stale canonical or execution evidence");
-        var binding = require(state, observed.body());
-        if (binding.phase() != FencedRecoveryPhase.RUNNING && binding.phase() != FencedRecoveryPhase.AMBIGUOUS)
-            throw new IllegalArgumentException("body inspection cannot admit an uncreated incarnation");
-        FrontierWorldStateSupport.requirePosition(state.bootstrap().bounds(), observed.observedBody().supportingSurface().support());
-        var actors = ImmutableLookupMap.withEntry(state.actorLocations(), observed.body().actorId(), actor.withPhysicalObservation(observed.observedBody(),
-                actor.condition().withHealth(observed.observedHealth()), observed.observedDeparturePose()));
-        var recovery = binding.phase() == FencedRecoveryPhase.AMBIGUOUS
-                && observed.source() == io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected.Source.INDEXED_LIVING
-                ? state.fencedRecovery().inspectedRunning(binding.bindingId(), observed.body().physicalEpoch())
-                : state.fencedRecovery();
-        return state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(actors).fencedRecovery(recovery));
+        if (!current.equals(observed.expectedExecution()))
+            throw new IllegalArgumentException("body inspection has stale execution evidence");
+        return state.withChanges(ownedBodyChanges(state,
+                local(state, observed.body().actorId()).inspected(observed, state.bootstrap().bounds())));
     }
     public static FrontierWorldState running(FrontierWorldState state, ActorBodyId body) {
-        requireLiving(state, body.actorId());
-        var binding = require(state, body);
-        return state.withChanges(FrontierWorldStateUpdate.begin().fencedRecovery(
-                state.fencedRecovery().running(binding.bindingId(), body.physicalEpoch())));
+        return state.withChanges(ownedBodyChanges(state, local(state, body.actorId()).running(body)));
     }
     public static void requireActuation(FrontierWorldState state, ActorActuationId actuation) {
         Objects.requireNonNull(actuation, "actuation authority");
@@ -237,21 +208,8 @@ public final class ActorBodyAuthority {
     /** An actual body is ready before a process group is ready; no semantic arrival is implied. */
     public static FrontierWorldState present(FrontierWorldState state,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyPresent observed) {
-        requireLiving(state, observed.body().actorId());
-        var actor = state.actorLocations().get(observed.body().actorId());
-        var binding = require(state, observed.body());
-        if (!actor.body().equals(observed.expectedBody()) || !actor.condition().health().equals(observed.expectedHealth())
-                || !actor.departurePose().equals(observed.expectedDeparturePose()))
-            throw new IllegalArgumentException("body presence has a stale canonical baseline");
-        if (binding.phase() != FencedRecoveryPhase.PREPARED && binding.phase() != FencedRecoveryPhase.AMBIGUOUS)
-            throw new IllegalArgumentException("body presence requires exact pending admission or inspection");
-        FrontierWorldStateSupport.requirePosition(state.bootstrap().bounds(), observed.observedBody().supportingSurface().support());
-        var actors = ImmutableLookupMap.withEntry(state.actorLocations(), observed.body().actorId(), actor.withPhysicalObservation(observed.observedBody(),
-                actor.condition().withHealth(observed.observedHealth()), observed.observedDeparturePose()));
-        var recovery = binding.phase() == FencedRecoveryPhase.PREPARED
-                ? state.fencedRecovery().running(binding.bindingId(), observed.body().physicalEpoch())
-                : state.fencedRecovery().inspectedRunning(binding.bindingId(), observed.body().physicalEpoch());
-        return state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(actors).fencedRecovery(recovery));
+        return state.withChanges(ownedBodyChanges(state,
+                local(state, observed.body().actorId()).present(observed, state.bootstrap().bounds())));
     }
     /** Includes unstarted/recovery custody: absence of observers never permits a competing writer. */
     public static boolean retainsPhysicalCustody(FrontierWorldState state,
@@ -319,6 +277,32 @@ public final class ActorBodyAuthority {
         var binding = require(state, body);
         return state.withChanges(FrontierWorldStateUpdate.begin().fencedRecovery(
                 state.fencedRecovery().inspectedRunning(binding.bindingId(), body.physicalEpoch())));
+    }
+    private static ActorBodyState local(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
+        requireLiving(state, actor);
+        var key = ActorBodyId.recoveryBindingId(actor);
+        var current = state.fencedRecovery().current().get(key);
+        var retired = state.fencedRecovery().tombstones().get(key);
+        return new ActorBodyState(new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(
+                state.bootstrap().worldId(), io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor),
+                state.actorLocations().get(actor), new FencedRecoveryState(current == null ? java.util.Map.of() : java.util.Map.of(key, current),
+                        retired == null ? java.util.Map.of() : java.util.Map.of(key, retired), state.fencedRecovery().retiredEpochFloor()));
+    }
+    private static FrontierWorldStateUpdate ownedBodyChanges(FrontierWorldState state, ActorBodyState body) {
+        var key = ActorBodyId.recoveryBindingId(body.owner().subject());
+        var prior = state.fencedRecovery(); var next = prior;
+        if (!Objects.equals(prior.current().get(key), body.recovery().current().get(key))
+                || !Objects.equals(prior.tombstones().get(key), body.recovery().tombstones().get(key))
+                || prior.retiredEpochFloor() != body.recovery().retiredEpochFloor()) {
+            var current = new java.util.LinkedHashMap<>(prior.current()); current.remove(key); current.putAll(body.recovery().current());
+            var retired = new java.util.LinkedHashMap<>(prior.tombstones()); retired.remove(key); retired.putAll(body.recovery().tombstones());
+            next = new FencedRecoveryState(current, retired, Math.max(prior.retiredEpochFloor(), body.recovery().retiredEpochFloor()));
+        }
+        var changes = FrontierWorldStateUpdate.begin();
+        if (!state.actorLocations().get(body.owner().subject()).equals(body.location()))
+            changes.actorLocations(ImmutableLookupMap.withEntry(state.actorLocations(), body.owner().subject(), body.location()));
+        if (next != prior) changes.fencedRecovery(next);
+        return changes;
     }
     private static void requireLiving(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
         var location = Objects.requireNonNull(state, "body authority state").actorLocations().get(Objects.requireNonNull(actor));

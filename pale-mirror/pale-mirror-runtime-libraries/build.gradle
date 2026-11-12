@@ -32,7 +32,9 @@ dependencies {
     runtimeBundle 'org.drools:drools-tms:10.2.0'
     // Keep the private bundle's transitive resolution aligned with the exact
     // shared artifacts installed by the NeoForge composition.
-    ownerRuntimeSharedCoordinates.each { runtimeBundle it }
+    // The shared Pekko closure is listed explicitly. Local owners do not enable
+    // Distributed Data storage; its optional native LMDB backend is not bundled.
+    ownerRuntimeSharedCoordinates.each { coordinate -> runtimeBundle(coordinate) { transitive = false } }
 }
 
 tasks.named('shadowJar') {

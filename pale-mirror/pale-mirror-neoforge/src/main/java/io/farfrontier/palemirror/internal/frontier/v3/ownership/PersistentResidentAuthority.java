@@ -12,6 +12,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import org.apache.pekko.actor.typed.ActorRef;
 import org.apache.pekko.actor.typed.Behavior;
+import org.apache.pekko.actor.typed.delivery.ConsumerController;
 import org.apache.pekko.actor.typed.SupervisorStrategy;
 import org.apache.pekko.actor.typed.javadsl.ActorContext;
 import org.apache.pekko.actor.typed.javadsl.Behaviors;
@@ -25,17 +26,26 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** Independent durable resident activity authority. The old world engine is not a persistence participant. */
 public final class PersistentResidentAuthority extends EventSourcedBehavior<PersistentResidentAuthority.Command,
         ResidentAuthorityEvent, ResidentAuthorityState> {
-    public sealed interface Command permits Change, Checkpoint, Death, Read, ContinueHandoff { }
+    public sealed interface Command permits Change, Checkpoint, Read, ContinueHandoff, GetDeathInput, DeliveredDeath, DeathInputStopped { }
+    public record GetDeathInput(ActorRef<DeathInput> replyTo) implements Command {
+        public GetDeathInput { Objects.requireNonNull(replyTo); }
+    }
+    public record DeathInput(CanonicalOwnerId owner, ActorRef<ConsumerController.Command<byte[]>> controller,
+            Optional<ResidentDeathNotice> retainedDeath) {
+        public DeathInput {
+            Objects.requireNonNull(owner); Objects.requireNonNull(controller); Objects.requireNonNull(retainedDeath);
+            if (retainedDeath.filter(notice -> !notice.target().equals(owner)).isPresent())
+                throw new IllegalArgumentException("death input advertises another resident's durable fact");
+        }
+    }
+    private record DeliveredDeath(ConsumerController.Delivery<byte[]> delivery) implements Command { }
+    private record DeathInputStopped() implements Command { }
     private record ContinueHandoff(ResidentAuthorityChange expected) implements Command { }
     public record Change(ResidentAuthorityChange request, ActorRef<Receipt> replyTo) implements Command {
         public Change { Objects.requireNonNull(request); Objects.requireNonNull(replyTo); }
     }
     public record Checkpoint(ResidentAuthorityChange.Checkpoint acknowledgement, ActorRef<Receipt> replyTo) implements Command {
         public Checkpoint { Objects.requireNonNull(acknowledgement); Objects.requireNonNull(replyTo); }
-    }
-    /** Admitted only by the common body's verified fatality path; absence is never a death notice. */
-    public record Death(ResidentDeathNotice notice, ActorRef<Receipt> replyTo) implements Command {
-        public Death { Objects.requireNonNull(notice); Objects.requireNonNull(replyTo); }
     }
     public record Read(ActorRef<Receipt> replyTo) implements Command {
         public Read { Objects.requireNonNull(replyTo); }
@@ -49,19 +59,28 @@ public final class PersistentResidentAuthority extends EventSourcedBehavior<Pers
     private final ResidentAuthorityState initial;
     private final ResidentAuthorityRules rules;
     private final ActorRef<Projection> publications;
+    private final ActorRef<ConsumerController.Command<byte[]>> deathInput;
+    private final String deathProducerId;
 
     public static Behavior<Command> create(UUID worldIncarnation, ResidentAuthorityState initial,
             ResidentAuthorityRules rules, ActorRef<Projection> publications) {
         Objects.requireNonNull(worldIncarnation); Objects.requireNonNull(initial); Objects.requireNonNull(rules); Objects.requireNonNull(publications);
         if (initial.generation() != 0 || initial.pending().isPresent() || !initial.alive())
             throw new IllegalArgumentException("persistent authority bootstrap requires a fresh resident, never adoption of a legacy execution");
-        return Behaviors.setup(context -> new PersistentResidentAuthority(context, worldIncarnation, initial, rules, publications));
+        return Behaviors.supervise(Behaviors.<Command>setup(context ->
+                new PersistentResidentAuthority(context, worldIncarnation, initial, rules, publications)))
+                .onFailure(SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), 0.2));
     }
     private PersistentResidentAuthority(ActorContext<Command> context, UUID worldIncarnation,
             ResidentAuthorityState initial, ResidentAuthorityRules rules, ActorRef<Projection> publications) {
         super(persistenceId(worldIncarnation, initial.owner()),
                 SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), 0.2));
         this.context = context; this.initial = initial; this.rules = rules; this.publications = publications;
+        deathProducerId = PersistentBodyOwner.deathDeliveryId(worldIncarnation, new CanonicalOwnerId(initial.owner().world(),
+                CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, initial.owner().subject())).id();
+        deathInput = context.spawn(ConsumerController.create(), "body-death-input");
+        deathInput.tell(new ConsumerController.Start<>(context.messageAdapter(ConsumerController.deliveryClass(), DeliveredDeath::new)));
+        context.watchWith(deathInput, new DeathInputStopped());
     }
     private static PersistenceId persistenceId(UUID incarnation, CanonicalOwnerId owner) {
         try {
@@ -78,7 +97,12 @@ public final class PersistentResidentAuthority extends EventSourcedBehavior<Pers
         return newCommandHandlerBuilder().forAnyState()
                 .onCommand(Change.class, this::change)
                 .onCommand(Checkpoint.class, this::checkpoint)
-                .onCommand(Death.class, this::death)
+                .onCommand(GetDeathInput.class, (state, command) -> Effect().none().thenRun(ignored ->
+                        command.replyTo().tell(new DeathInput(state.owner(), deathInput, state.death()))))
+                .onCommand(DeliveredDeath.class, this::deliveredDeath)
+                .onCommand(DeathInputStopped.class, (state, command) -> {
+                    throw new IllegalStateException("resident death delivery controller stopped");
+                })
                 .onCommand(ContinueHandoff.class, (state, command) -> {
                     if (state.pending().filter(pending -> pending.change().equals(command.expected())).isEmpty() || !rules.completes(state))
                         return Effect().none();
@@ -128,13 +152,24 @@ public final class PersistentResidentAuthority extends EventSourcedBehavior<Pers
         return Effect().persist(events).thenRun(this::publish)
                 .thenReply(command.replyTo(), updated -> receipt(updated.pending().isPresent() ? Status.PENDING : Status.COMPLETED, request, updated));
     }
-    private Effect<ResidentAuthorityEvent, ResidentAuthorityState> death(ResidentAuthorityState state, Death command) {
-        if (!command.notice().target().equals(state.owner()))
-            return Effect().reply(command.replyTo(), receipt(Status.REJECTED, null, state));
-        if (!state.alive())
-            return Effect().reply(command.replyTo(), receipt(Status.DEAD, null, state));
-        return Effect().persist(new ResidentAuthorityEvent.Died(command.notice())).thenRun(this::publish)
-                .thenReply(command.replyTo(), next -> receipt(Status.DEAD, null, next));
+    private Effect<ResidentAuthorityEvent, ResidentAuthorityState> deliveredDeath(ResidentAuthorityState state, DeliveredDeath command) {
+        ResidentDeathNotice notice;
+        try {
+            if (!command.delivery().producerId().equals(deathProducerId)) throw new IllegalArgumentException("foreign durable body producer");
+            var event = ResidentAuthorityCodec.event(command.delivery().message());
+            if (!(event instanceof ResidentAuthorityEvent.Died died)) throw new IllegalArgumentException("non-death delivery");
+            notice = died.notice();
+            if (!notice.target().equals(state.owner()) || state.death().filter(existing -> !existing.equals(notice)).isPresent())
+                throw new IllegalArgumentException("misdelivered or conflicting terminal notice");
+        } catch (IllegalArgumentException | java.io.UncheckedIOException invalid) {
+            context.getLog().error("Rejected body-owner delivery for {}: {}", state.owner(), invalid.toString());
+            // Do not acknowledge a foreign/invalid fact. Its sender must be repaired;
+            // treating this as success would discard the only durable obligation.
+            return Effect().none();
+        }
+        if (!state.alive()) return Effect().none().thenRun(ignored -> command.delivery().confirmTo().tell(ConsumerController.confirmed()));
+        return Effect().persist(new ResidentAuthorityEvent.Died(notice)).thenRun(this::publish)
+                .thenRun(ignored -> command.delivery().confirmTo().tell(ConsumerController.confirmed()));
     }
     private static Receipt receipt(Status status, ResidentAuthorityChange request, ResidentAuthorityState state) {
         return new Receipt(status, Optional.ofNullable(request), state);
