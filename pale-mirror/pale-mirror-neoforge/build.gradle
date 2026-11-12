@@ -171,9 +171,8 @@ sourceSets {
     }
 }
 
-def pekkoRuntimeCoordinates = ['org.apache.pekko:pekko-actor-typed_2.13:2.0.0',
-        'org.apache.pekko:pekko-actor_2.13:2.0.0', 'org.apache.pekko:pekko-slf4j_2.13:2.0.0',
-        'org.scala-lang:scala-library:2.13.18', 'com.typesafe:config:1.4.9']
+apply from: rootProject.file('gradle/owner-runtime-dependencies.gradle')
+def pekkoRuntimeCoordinates = ownerRuntimeSharedCoordinates
 dependencies {
     implementation project(':pale-mirror-api')
     implementation project(':pale-mirror-domain')
@@ -184,6 +183,9 @@ dependencies {
             transitive = false
             version { strictly coordinate.split(':')[2] }
         }
+    }
+    jarJar(implementation(project(path: ':pale-mirror-runtime-libraries', configuration: 'isolatedRuntime'))) {
+        transitive = false
     }
     pilotImplementation project(':pale-mirror-frontier')
     // Pilot-only crash rendezvous is unit-tested from the ordinary test source set, but never
@@ -464,6 +466,9 @@ dependencies {
             transitive = false
             version { strictly coordinate.split(':')[2] }
         }
+    }
+    additionalRuntimeClasspath(project(path: ':pale-mirror-runtime-libraries', configuration: 'isolatedRuntime')) {
+        transitive = false
     }
 }
 

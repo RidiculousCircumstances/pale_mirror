@@ -1,0 +1,19 @@
+// Shared protocol types must have one identity across NeoForge's library/mod layers.
+// In particular Pekko Streams and R2DBC must see the same Reactive Streams SPI.
+ext.ownerRuntimeSharedCoordinates = [
+        'org.apache.pekko:pekko-actor-typed_2.13:2.0.0',
+        'org.apache.pekko:pekko-actor_2.13:2.0.0',
+        'org.apache.pekko:pekko-slf4j_2.13:2.0.0',
+        'org.apache.pekko:pekko-persistence-typed_2.13:2.0.0',
+        'org.apache.pekko:pekko-persistence_2.13:2.0.0',
+        'org.apache.pekko:pekko-persistence-query_2.13:2.0.0',
+        'org.apache.pekko:pekko-stream_2.13:2.0.0',
+        'org.apache.pekko:pekko-stream-typed_2.13:2.0.0',
+        'org.apache.pekko:pekko-protobuf-v3_2.13:2.0.0',
+        'org.apache.pekko:pekko-remote_2.13:2.0.0',
+        'org.apache.pekko:pekko-pki_2.13:2.0.0',
+        'org.agrona:agrona:2.7.0',
+        'org.reactivestreams:reactive-streams:1.0.4',
+        'org.scala-lang:scala-library:2.13.18',
+        'com.typesafe:config:1.4.9'
+]

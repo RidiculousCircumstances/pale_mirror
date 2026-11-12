@@ -1,0 +1,115 @@
+plugins {
+    id 'java-library'
+    id 'com.gradleup.shadow' version '9.6.1'
+}
+
+apply from: rootProject.file('gradle/owner-runtime-dependencies.gradle')
+
+// Packaging boundary only: game state, rules and actor behaviors remain in their
+// owning modules. Libraries in this artifact must not resolve mod classes through
+// NeoForge's parent PLUGIN loader; callers supply their explicit mod classloader.
+configurations {
+    runtimeBundle {
+        canBeConsumed = false
+        canBeResolved = true
+        // Java executable models need no Eclipse/DRL compiler discovery. Its
+        // commented JavaCompiler service also fails NeoForge module scanning.
+        exclude group: 'org.eclipse.jdt', module: 'ecj'
+        // Minecraft supplies the logging API and backend.
+        exclude group: 'org.slf4j'
+    }
+    isolatedRuntime {
+        canBeConsumed = true
+        canBeResolved = false
+    }
+}
+
+dependencies {
+    runtimeBundle enforcedPlatform('org.apache.pekko:pekko-bom_2.13:2.0.0')
+    runtimeBundle 'org.apache.pekko:pekko-persistence-r2dbc_2.13:2.0.0-M1'
+    runtimeBundle 'org.postgresql:r2dbc-postgresql:1.1.1.RELEASE'
+    runtimeBundle 'org.drools:drools-model-compiler:10.2.0'
+    runtimeBundle 'org.drools:drools-tms:10.2.0'
+    // Keep the private bundle's transitive resolution aligned with the exact
+    // shared artifacts installed by the NeoForge composition.
+    ownerRuntimeSharedCoordinates.each { runtimeBundle it }
+}
+
+tasks.named('shadowJar') {
+    configurations = [project.configurations.runtimeBundle]
+    archiveClassifier = 'isolated'
+    manifest.attributes('Automatic-Module-Name': 'io.farfrontier.palemirror.runtime.libraries')
+    dependencies {
+        ownerRuntimeSharedCoordinates.each { coordinate ->
+            def (libraryGroup, libraryName) = coordinate.split(':')
+            exclude(dependency("${libraryGroup}:${libraryName}:.*"))
+        }
+    }
+    // Preserve the game-provided Netty/ANTLR/Guava. Relocation also rewrites the
+    // private stack's bytecode and service providers; no Minecraft library override.
+    relocate 'io.netty', 'io.farfrontier.palemirror.internal.thirdparty.netty'
+    relocate 'reactor', 'io.farfrontier.palemirror.internal.thirdparty.reactor'
+    relocate 'io.r2dbc', 'io.farfrontier.palemirror.internal.thirdparty.r2dbc'
+    relocate 'org.postgresql', 'io.farfrontier.palemirror.internal.thirdparty.postgresql'
+    relocate 'org.antlr', 'io.farfrontier.palemirror.internal.thirdparty.antlr'
+    relocate 'com.google.common', 'io.farfrontier.palemirror.internal.thirdparty.guava'
+    relocate 'com.google.thirdparty', 'io.farfrontier.palemirror.internal.thirdparty.guava_support'
+    mergeServiceFiles()
+    append 'reference.conf'
+    filesMatching(['META-INF/services/**', 'reference.conf']) {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
+    // The verified transport is Java NIO. Native binaries are neither needed nor
+    // safe to load under the relocated Netty package names.
+    exclude 'META-INF/native/**'
+    exclude 'META-INF/versions/**/module-info.class'
+    exclude 'module-info.class'
+}
+
+artifacts {
+    isolatedRuntime(tasks.named('shadowJar'))
+}
+
+tasks.named('jar') { enabled = false }
+tasks.named('assemble') { dependsOn tasks.named('shadowJar') }
+
+tasks.register('verifyIsolatedRuntime') {
+    group = 'verification'
+    description = 'Checks the module/service boundaries required by the NeoForge owner runtime.'
+    dependsOn tasks.named('shadowJar')
+    def artifact = tasks.named('shadowJar').flatMap { it.archiveFile }
+    inputs.file(artifact)
+    doLast {
+        new java.util.jar.JarFile(artifact.get().asFile).withCloseable { jar ->
+            [
+                    'org/drools/modelcompiler/KieBaseBuilder.class',
+                    'org/drools/tms/TruthMaintenanceSystemFactoryImpl.class',
+                    'org/apache/pekko/persistence/r2dbc/journal/R2dbcJournal.class',
+                    'org/apache/pekko/persistence/r2dbc/snapshot/R2dbcSnapshotStore.class',
+                    'io/farfrontier/palemirror/internal/thirdparty/netty/channel/Channel.class',
+                    'io/farfrontier/palemirror/internal/thirdparty/r2dbc/spi/ConnectionFactory.class',
+                    'META-INF/services/io.farfrontier.palemirror.internal.thirdparty.r2dbc.spi.ConnectionFactoryProvider',
+                    'reference.conf'
+            ].each { name ->
+                if (jar.getEntry(name) == null) throw new GradleException("Owner runtime is missing ${name}")
+            }
+            def forbidden = ['io/netty/', 'org/antlr/', 'com/google/common/', 'reactor/',
+                             'io/r2dbc/', 'org/postgresql/', 'org/reactivestreams/',
+                             'org/scala-lang/', 'scala/', 'org/slf4j/', 'org/eclipse/jdt/']
+            jar.entries().each { entry ->
+                if (entry.name.endsWith('.class') && forbidden.any { entry.name.startsWith(it) }) {
+                    throw new GradleException("Owner runtime leaks a shared/conflicting package: ${entry.name}")
+                }
+            }
+            if (jar.getEntry('org/apache/pekko/actor/typed/ActorSystem.class') != null) {
+                throw new GradleException('Owner runtime duplicates the shared Pekko actor identity')
+            }
+            def defaults = jar.getInputStream(jar.getEntry('reference.conf')).withCloseable { it.getText('UTF-8') }
+            if (!defaults.contains('pekko.persistence.r2dbc')) {
+                throw new GradleException('Owner runtime lost R2DBC reference configuration')
+            }
+        }
+    }
+}
+
+tasks.named('check') { dependsOn tasks.named('verifyIsolatedRuntime') }
