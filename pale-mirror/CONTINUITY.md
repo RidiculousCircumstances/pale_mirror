@@ -1,140 +1,35 @@
-# Active continuity — 2026-11-09
+# Goal / authority
 
-ACTIVE goal: natural-world first vertical, user authorized implementation and asked
-push first. Main alone implements; no subagents. Canonical AGENTS/protocol apply.
-Order: docs/work-orders/PM-NATURAL-WORLD-20261109.md. No token budget.
+ACTIVE unbudgeted full independent-owner Pekko migration. Hive migration deferred, behavior preserved. Only18/67 scheduled kinds complete: do not shrink/recreate/complete goal. Finish all non-hive resident/economy/logistics/combat and kernel/host owner ports. One canonical/WAL writer, durable before native effects, complete nominal local positive/negative/time validation, restart-safe addressed continuations; no global preparation predecessor/heavy writer choice. Shared actual-CPU weighted EEVDF-inspired cooperative scheduling for workers AND writer: gameplay urgency, fairness/starvation guarantees, retained history across yields/external waits, bounded queues/accounting/overload/cancellation/recovery. Algorithms retain cursors under common slice budget. Final HOT/COLD/combat/stalled-owner, scheduler edge/overload and20towns×5 CPU/ready-age/WAL/GC/RAM acceptance OPEN.
 
-Initial push COMPLETE: IMPL feat/baker-carry-orders-20260926 through0375cad25
-(526commits), GOV main through550b2a0f8 (124commits), existing public GitHub remote
-RidiculousCircumstances/pale_mirror. Reviewed outgoing names/blobs; no uncommitted
-WIP pushed. PACK has no remote; user informed, no remote invented. Future push
-not automatically authorized. New branches: IMPL feat/natural-world-settlements-20261109;
-PACK feat/natural-world-20261109. Both retain previous commits; task WIP is present.
+SOLE executor; NO subagents/automatic push. Canonical GOV AGENTS/protocol/Serena/release/server/performance/engine/client references read; reuse unchanged. User rules committed696e33f: mature maintained libraries preferred; concise done/doing/achieved/problems chat report at least every10min of active work. Last formal report2026-11-12T09:02:32Z; ordinary meaningful updates<=60s. Every changed deployment NEW world, no compatibility/save migrations/baseline waivers. Natural-world goal separately paused. Prior rule-only turn made no migration progress; current goal turn PROGRESS with2wired source commits/verification. Preserve full goal.
 
-IMPL /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror, Git root parent,
-HEAD09e9b6903, committed bounded search/3D survey foundation. Unrelated .serena retained.
-PACK /home/rd/proj/minecraft HEAD07db6f4; unrelated .f0v-baseline retained.
-GOV /home/rd/proj/pm-governance main550b2a0f8 has extensive unrelated WIP.
-Own scope: this ledger, named order/archive, future precise natural-world changes.
-Never stage broad GOV directories or whole dirty architecture.yml.
+Detailed retained evidence, exact commands/native identities and failures: [current archive](docs/archive/continuity-20261112-after-hauling-availability.md), earlier archive linked there. Reuse evidence, do not rerun completed deployment scripts.
 
-User requirement: economy owns specialization, production, land development,
-trade, labour and logistics. No assigned supplier/buyer roles, quotas, forced
-routes/trade commands or injected deficits to manufacture acceptance. Geography
-selection may choose natural contrasts. Needs/safety/care retain priority; exact
-committed orders retain continuity. No-demand, affordability, unreachable supply
-and changed-alternative negatives required. Explain absent trade from evidence.
-First cut: existing grain->bread chain; milling/automation are NEXT slice.
-Approved future balance direction3wheat->1bread, approximately2bread/daily meal,
-4x baking work is NOT implemented; nutrition200/work320 remain candidates.
+# Repositories / live
 
-Scope: actual compatible worldgen; bounded coarse-to-fine seed/site selection;
-two settlements and buildings/fields/routes on real terrain; real known land,
-resources and costs supplied to existing planners. No full-map pregen. Native
-normal/negative/restart and performance evidence, reviewed graphical story,
-scoped commits and verified clean deployment required before completion.
+MAIN /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror (Gitroot parent), branch feat/natural-world-settlements-20261109, HEAD5f1695a3d8086ae58412fa19a0aa1c0bfe31bdfe trackedclean; unrelated ../.serena/ and .serena/ preserved. CANDIDATE /home/rd/proj/pale-mirror-work/guard-chain-candidate-20261111/pale-mirror clean detachedcca350da3, deployed baseline behindMAIN. PACK /home/rd/proj/minecraft HEADa2164ea trackedclean/unrelated .f0v-baseline/. GOV extensive unrelated WIP; already-STAGED architecture.yml2added/1removed preserved, never blanket-stage/commit.
 
-Source audit: FrontierBootstrapper defaults TerrainSurfacePlan.uniform(63).
-TerrainSurfacePlan max4096 columns, absent column returns baseline: unsuitable
-as knowledge of natural terrain. FrontierV3ServerLifecycle.initialConfiguration
-currently calls flat bootstrap. AgriculturalFlatGenerator owns synthetic biomes
-and terrain; adding mods alone will not change PM dimension. Terrain RELIEF is
-an authored12town fixture, not natural placement. Existing Visuals genesis has
-bounded generator-only biome/height survey and deterministic workers; reuse
-where sound without reviving its legacy economic/director authority.
-CultivationRules maximumCells1024 is total per settlement, maximumFields4,
-newCells64/search64. FieldDevelopmentLand is existing bounded local survey,
-not multi-seed atlas. Preserve current shared movement/custody/process owners.
+LIVE /home/rd/far-frontier-server, far-frontier-v3-live.service active/running rechecked, Main3409499/Java3409523. NEW worldnatural-owner-ranged-actual-range-seed140-20261112, seed140/r41/schema361. Sourcecca350da3/JARsha256183bbd0912c4c02ba111bc57b6b5727376f00f149ef96bf43e67d0913d8d8def. Authoritative deployment receipt MAINbuild/ranged-actual-range-deployment/deployment.json, DEPLOYMENT_VERIFIED_MIGRATION_OPEN. No service/world mutation this turn. Do not deploy each intermediate helper: finish connected LOGISTICS/guard block first. Native flush/save/all-dimensions-saved/exactexit before any changed install/new-world deployment.
 
-PACK and LIVE currently lack Terralith/Tectonic/Lithostitched/Structurify;
-retired-v3-mod-prefixes explicitly removes them. Chosen candidate exact MC1.21.1
-NeoForge pins verified through official ModrinthAPI: Terralith2.6.2/IY93YaEe,
-Tectonic3.0.26-neoforge-21.1/vNrkxC3z, dependency Lithostitched1.7.13-neoforge-21.1/qPASucBM. All three Packwiz manifests
-pinned by SHA512 and installer-verified on isolated server; PACK validate PASS. Structurify not required for this slice merely
-because historical pack had it. FastNoise1.0.13 active; C2ME optional/off.
-WorldPreview unofficial1.5.6/D2lL0Nws candidate only, not installed/tested.
-ANY-biome aggregate search does not prove connected usable farmland.
+# Current source progress, not deployed
 
-Skills read/applied this turn: pm-worldgen-performance, pm-product-review plus
-review-frame; protocol and relevant performance docs. Serena manual read.
-pm-engine-source, release-verification and test-server-ops+operations-map also
-read/applied/announced. No client needed for
-source audit. Read corresponding runtime/release skills before operational use.
+88650ba30 wired seller-delivery availability: shared slice/candidate/claim cursors, owner-indexed contracts, retained route-read facts, no route acquisition by readiness; closed negatives retire when route becomes ready without canonical event.33affected checks+five gates PASS, build/goods-availability-verification.receipt.json. Stored ready predicates do not retain calculation/full snapshot.
 
-NEW runtime discovery: LIVE is INACTIVE, not active. Journal proves2026-11-08
-22:16:26+05 prior Java1438456 quarantined: IllegalArgumentException meal source
-has no current physical custody <- scheduled resident.activity.review1-9.
-All dimensions saved; RCON stopped; no Java/listening game port. Not caused by
-current changes. World retained for diagnosis; do not restart blindly.
-Separate exploratory server /home/rd/pm-natural-world-probe-server installed
-through PACK installer, started pm-natural-world-probe.service (invocation
-c979d323310c4ddebfa717b9e5b257ec), loopback25585/RCON25586, seed139 fresh
-natural-probe-seed139,2–6G Java22, WIP JAR (NOT release). No client launched.
+6aceda6c1572945c40e2943e083dbbd1034f7e2e (7files253added/20removed): ResourceHaulingPolicy Boolean existence short-circuits families, omits economic ranking; actual offer lazily enumerates stages preserving quantities/order. ProductionStationSupply/AutomaticStationSupply existence early returns. DiningStorageAvailability wired after shipping: local warehouse food/admission/inflight facts, shared budget/cursors; fixed positive or closed negative publication facts, no route/ranking.43tests+five gates PASS, build/hauling-connected-verification.receipt.json and XML build/hauling-connected-results. Tests cover source exclusion not preventing withdrawal, new-stock invalidation, actual guard preference, partial reservation/no duplicate, recovery/COLD pickup/delivery/receipt reopening remainder. Old ResourceHaulingTest fixture repaired to declared depot/machine ports; validation unchanged.
 
-WIP source: NaturalTerrainSearch; one cancellable off-thread native developer
-query; cloned generator/RandomState per seed, actual resource/mod/config SHA256,
-max64reports. Native four-row interpolation sampler reduces repeated mapAll;
-no actual generator settings/chunks changed. Fixed invalid empty resource prefix
-in first exploratory implementation. First fullpack seed139 search96s/3912columns;
-new sampler18s with identical aggregate result and3independent native parity checks.
-Seed14017.4s,2candidates: highlands3584,2304 (93%agri/90%gentle connected samples),
-savanna1024,2048 (43%agri/20%connected),2.6km apart. Shortlists only, not parcels.
-Reports debug/pale-mirror/terrain-search under isolated runtime. One45s owned
-JFR completed debug/terrain-search-first.jfr. Probe server STOPPED normally2026-11-08 23:41:34+05, all dimensions saved,
-Java/ports exited. Last probe ran schema352 WIP JAR;
-source now advances353, so use a new selected world for next-stage binary.
+5f1695a3d8086ae58412fa19a0aa1c0bfe31bdfe (3files183added/4removed): StorageConsolidationAvailability wired after shipping/dining. Retains warehouse/commodity/target/source cursors, local stock/priority/admission/flow facts. Writer compares facts, never re-ranks alternatives. Existing InternalTransportPlanningTest extended: new rows invalidate negative, full preferred receiver invalidates ready result, recovery/inflight cannot reverse cargo. Final suite4+architecture10/five gates PASS41s; build/consolidation-verification.receipt.json and XML build/consolidation-final-results. GuardAppointment13/GuardReview7 PASS reused from initial connected run. javap confirms ready predicate only captures immutable Inputs.
 
-New source SurveyedTerrain: bounded RLE chunk columns, full native cell palette,
-explicit UNKNOWN runs, unknown outside tiles/heights; immutable defensive arrays,
-checksummed exact binary codec, snapshot schema353 rejects352. TerrainSurfacePlan
-optional surveyed provider no plane fallback. BuildingSiteSurvey uses actual3D
-cells; layout skips footprints with unknown support. Common registered surveyed
-geometry preserves multiple levels. Authored pristine geometry supersedes terrain
-but yields to actual retained observations; unknown physical deltas still fence.
-Read-only terrain capture exports one ALREADY LOADED chunk using existing sole
-native shape adapter; contextual/unsupported shapes remain UNKNOWN. Not yet
-native-tested. Capture draft binds seed/dimension and one JVM session.
+Composite LOGISTICS accepts certified positive shipping/dining/consolidation; all-negative remains explicitly UNPORTED until production/raw-source proofs exist. Do not call it a complete refusal or increment18/67. No private checkpoint equals native acceptance.
 
-Focused integration PASS48frontier tests +2adapter tests, package and guardrails
-(/tmp/pm-natural-survey-integration.log). First layout fixture failed because
-unordered foundation selection changed a paving cell while expecting validity;
-choose a deterministic non-paving foundation; paving rejection remains intact.
-Native no-chunk-request sampler parity GameTest PASS1/1,50point comparisons
-across2seeds/negative, nonaligned and revisited rows, plus cancellation;
-/tmp/pm-natural-terrain-native.log. Full targeted integration49frontier PASS,
-source/observation priority and full schema353 state recovery included;
-/tmp/pm-natural-foundation-final-checks.log. Exact JUnit results retained under
-IMPL/build/natural-world/evidence/foundation-junit. Command source/capture tree
-last narrow test PASS1, packagePASS /tmp/pm-terrain-capture-build.log. No natural profile/bootstrap/economy
-integration or release/deployment claim yet. Own GOV architecture keys:
-natural_terrain_search_boundary and surveyed_terrain_boundary; stage only
-own lines, not unrelated WIP. Source checkpoint09e9b6903 committed; receipt docs/verification/natural-world-foundation-20261109.json. No final release claim.
+# Actual remaining contradictions / next actions
 
-Next: complete native sampler/capture/unknown/restart evidence, then connect
-actual terrain and biomes to a retained natural genesis manifest and existing
-production/field/resource owners. Do not treat generated height samples as soil,
-routes, whole solid columns, fixed economic roles or proven suitable plots.
-Worldgen preparation may generate only selected bounded areas as owned genesis
-work; diagnostics/scenario fixtures must not force-load chunks. Full objective
-still requires two true natural settlements, autonomous economics and delivery.
+Initial consolidation aggregate34tests/2fail retained build/consolidation-connected-initial-results. Pantry fixture expected1 but authored template provides6; fixture now explicitly one pantry. Mixed manifest failed receiver approach at InternalTransportPlanning.java46 with LAYERED_SEARCH_RETENTION_LIMIT: pickup succeeds, donkeybody(-1407,64,-1362), source support(-1359,63,-1280) matches known ground/unblocked, receiver support(-1458,67,-1375), width1.396485/height1.5/no passage operation. Exclusive geometry cause UNPROVEN. Receipt build/internal-transport-indoor-approach-open.json. Positive manifest now explicitly declares outdoor receiver priority1000 and asserts actual chosen ID; real queue/claim/codec/crew/asset release passes. This does NOT fix/waive indoor failure. Sourceheight change alone did not fix it; diagnostics retained, temporary instrumentation removed.
 
-Runtime last deployment (currently stopped): LIVE /home/rd/far-frontier-server, user unit
-far-frontier-v3-live.service. Last deploy clean DETACHED source
-/home/rd/proj/pm-restaurant-release-20261108/pale-mirror at0375cad25;
-world northwatch-restaurant-seed139-20261108, seed139/r38/schema352/network10.
-Receipt docs/verification/northwatch-restaurant-furniture-20261108.json;
-metadata /tmp/pm-restaurant-release.json. Rediscover current PID before operating.
-Java22 /home/rd/.local/share/far-frontier/java/temurin-22.0.2+9/bin/java,4–12G.
-Preserve HTTP8092/8094/observatory. No clients or bridges launched; bounded probe-server JFR above completed.
-Fresh disposable world authorized; normal stop, prove saved/exit/ports free,
-install required datapack BEFORE genesis, clean detached release only.
+Next finish production-supply/raw-source certificates and connected guard work selection. Production fuel demand FABRICATION can call EquipmentProductionPlanning.planned -> EquipmentRecipeValuation -> SettlementSourcingMarket.observe -> GoodsProcurementTransport.best (routes, crews, quantity alternatives): do not recompute this on writer or replace it with global predecessor. Need explicit dependencies/continuation, preserving economics. Consolidation/dining use existing contracts, no new generic framework. Ground source discovery also enumerates interaction surfaces: negative validation must not repeat that search.
 
-Previous delivery/research and detailed runtime checksum/evidence retained in
-archive docs/archive/continuity-20261109-before-natural-world.md. Restaurant
-28seats/16DINING12REST, native restart passed; no universal M3 claim.
-Resident audit6391187 retained with historical incidents/baseline test debt.
-Resource-cost report docs/research/resource-cost-balance-20261108.md and JSON:
-NPC3wheat->1bread/80work each; current nutrition1000 wastes most at meal threshold,
-initial128bread/town masks shortages; Create flour pipeline has different yield.
-No resource balance implementation yet. Older numerical field sizes are proposals,
-not canonical economic rates or acceptance targets.
+GuardREVIEW still partial. Otherproduction/equipment/stock, task-backed agriculture, extraction/logistics and nonhive kernel/host remain. Long atomic economic initialization/domestic/prices and global geometry/physical dependencies remain. 9425 common work selection/worker exhaustion and28f8 localresponse retention already committed; do not duplicate wakes. Rangedcca actual-vs-anchor5m contradiction fixed and native exercised (7.8422m owned travel, one shot8.022s); first move1.238s. Earlier36s/13s ranged and melee3004.347671ms/roster5of6 contradictions remain, no full latency closure. FrozenNaturalWorldProfileTest hash fails cleanf089 too, no waiver. Full guardrails/GoodsTrade/hungry meal/native courtesy/authentic-reference/harvest/scene and scale acceptance OPEN.
+
+# Resources / execution
+
+One Gradle worker/Xmx1536m/test4GiB; no concurrent verification Gradles/nativeJFR. All current handles terminal; no owned native/JFR running. JDK21 /home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2; runtimeJava22 /home/rd/.local/share/far-frontier/java/temurin-22.0.2+9/bin/java. RAM37GiBavailable/59, swapstable4.6GiB, disk~42GiBfree. Preserve unrelated services/human clients/JDT1377872. Scratch owning ignored build/ or /home/rd/proj/pale-mirror-work/ only. rg exact paths/APIs before reads; avoid giant output. Native full-pack preparation requires all five documented environment variables in archived ledger or resets to6mods/missingCreate; current correct identity24pinnedmods/20FPS. Capture retention16/16: preserve latest/disputed, archive only identified old complete with verified copy+SHA before unlink. RCON security view settlement_security settlement:2. Exact commands, receipts and consumed scripts are archived.
