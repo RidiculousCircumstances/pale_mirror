@@ -5,7 +5,34 @@ import java.util.Optional;
 
 /** Pure first-cut arbitration. An owner adapter, not this selector, proves the safe checkpoint. */
 public final class ResidentActivityCoordinator {
+    /** Sufficient ordinary-work admission which reads no food source or route.
+     * Hungry residents need the food owner's separate feasibility proof. */
+    public static boolean mayStartNourishedWork(FrontierWorldState state,
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId residentId, long dueAt) {
+        var resident = state.humanPopulation().resident(residentId);
+        if (resident == null || state.combat().evasions().containsKey(residentId)
+                || state.humanPopulation().meals().containsKey(residentId) || state.actorMovements().containsKey(residentId)) return false;
+        long now = Math.max(dueAt, state.humanPopulation().nutrition(residentId).lastEvaluatedTick());
+        var rules = state.bootstrap().ruleset().residentLife();
+        return ResidentActivityPreferences.work(state.humanPopulation().schedule(resident.settlementId()), now)
+                    .outranks(ResidentActivityPreferences.Priority.IDLE)
+                && state.humanPopulation().nutrition(residentId).accrueThrough(now, rules,
+                    resident.characteristics().effectiveMetabolismPermille(now)).satietyUnits() >= rules.eatBelowUnits();
+    }
     private ResidentActivityCoordinator() { }
+
+    /** Earlier of the nutrition and timetable boundaries used by nourished work.
+     * A saved admission cannot hold a route wait across this point unnoticed. */
+    public static long nourishedWorkRecheckAt(FrontierWorldState state,
+            io.farfrontier.palemirror.frontier.v3.api.SubjectId actor, long atTick) {
+        var resident = Objects.requireNonNull(state.humanPopulation().resident(actor));
+        var nutrition = state.humanPopulation().nutrition(actor);
+        long assessedAt = Math.max(atTick, nutrition.lastEvaluatedTick());
+        var rules = state.bootstrap().ruleset().residentLife();
+        int metabolism = resident.characteristics().effectiveMetabolismPermille(assessedAt);
+        return Math.min(nutrition.accrueThrough(assessedAt, rules, metabolism).nextThresholdTick(rules, metabolism),
+                state.humanPopulation().schedule(resident.settlementId()).nextWindowBoundaryAfter(assessedAt));
+    }
 
     /** Admission policy for an as-yet-unassigned worker; WORK cannot be selected before the job exists. */
     public static boolean mayStartOrdinaryWork(FrontierWorldState state,

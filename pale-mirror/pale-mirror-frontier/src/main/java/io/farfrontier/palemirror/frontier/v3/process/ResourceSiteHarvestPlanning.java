@@ -154,6 +154,18 @@ final class ResourceSiteHarvestPlanning {
         }
         return false;
     }
+    /** No executable or retained harvest task is a complete negative answer.
+     * Task-backed field/tool/route choices retain their separate migration path. */
+    static java.util.Optional<ResidentWorkAvailabilityPort.Read> readAvailability(FrontierWorldState state, ResidentProfile resident, long atTick) {
+        if (hasHarvestTask(state, resident.settlementId())) return java.util.Optional.empty();
+        return java.util.Optional.of(new ResidentWorkAvailabilityPort.Read(state.bootstrap(), resident, ResidentWorkKind.AGRICULTURE, atTick,
+                false, java.util.Optional.empty(), (current, now) -> !hasHarvestTask(current, resident.settlementId())));
+    }
+    private static boolean hasHarvestTask(FrontierWorldState state, SubjectId home) {
+        return state.strategicPlans().tasksOwnedBy(home).stream().anyMatch(task -> task.ownerId().equals(home)
+                && task.kind() == StrategicTaskKind.HARVEST_RESOURCE_SITE
+                && (task.status() == StrategicTaskStatus.PENDING || task.status() == StrategicTaskStatus.ACTIVE));
+    }
 
     private static java.util.Optional<ResourceSiteHarvestStarted> offer(FrontierWorldState state, StrategicTask task,
             ResourceSite site, ResidentProfile farmer, long tick) {

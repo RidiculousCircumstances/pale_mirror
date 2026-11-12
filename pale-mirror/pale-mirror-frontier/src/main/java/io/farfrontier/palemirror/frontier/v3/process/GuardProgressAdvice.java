@@ -159,7 +159,7 @@ final class GuardProgressAdvice {
                     long checkedAt=now.ticks();
                     // Contact expiry is owned by SecurityReview. Movement arrival,
                     // body/goal changes and the addressed route result wake this same action.
-                    return Optional.of(ScheduledWait.passive(new ScheduledHold<>(action,Set.of(duty.id(),duty.home(),duty.execution().actorId()),
+                    return Optional.of(ScheduledWait.passive(ScheduledHold.untimed(action,Set.of(duty.id(),duty.home(),duty.execution().actorId()),
                             later->current(later,checkedAt))));
                 }
                 @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState state,SimInstant now) {
@@ -192,11 +192,11 @@ final class GuardProgressAdvice {
         var duty=selected.orElseThrow().duty();var owner=CombatComposition.CAPABILITIES.require(duty.execution()).executionOwner(snapshot,duty.execution());
         return Optional.of(ScheduledAdvisory.owned(owner,ScheduledAdviceService.RESPONSIVE,GuardContinuation.urgency(snapshot,duty),()->{
             var control=RangedWait.capture(snapshot,duty.id());
-            var proof=new ScheduledHold<FrontierWorldState>(action,Set.of(duty.id(),duty.execution().actorId(),duty.home()),
+            var proof=ScheduledHold.<FrontierWorldState>untimed(action,Set.of(duty.id(),duty.execution().actorId(),duty.home()),
                     state->state.bootstrap()==snapshot.bootstrap() && control.equals(RangedWait.capture(state,duty.id())));
             return new ScheduledAdvisory.Completion<FrontierWorldState>() {
                 @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState state,SimInstant now) {
-                    return now.compareTo(at)>=0 && proof.stillHeld().test(state)?Optional.of(ScheduledWait.passive(proof)):Optional.empty();
+                    return now.compareTo(at)>=0 && proof.current(state,now)?Optional.of(ScheduledWait.passive(proof)):Optional.empty();
                 }
                 @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState state,SimInstant now) {return Optional.empty();}
                 @Override public String rejectionReason(){return "GUARD_RANGED_EFFECT_WAIT";}

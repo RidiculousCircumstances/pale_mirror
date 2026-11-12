@@ -45,7 +45,7 @@ public final class ResidentActivityProcess {
         var declared = holdProof(state, action);
         if (declared.isPresent()) return declared.orElseThrow();
         var predecessor = new java.lang.ref.WeakReference<>(state);
-        return new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<>(action, waiting.dependencies(), predecessor::refersTo);
+        return io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold.untimed(action, waiting.dependencies(), predecessor::refersTo);
     }
 
     /** The kernel consumes a refusal proof without inspecting food, jobs or actors. */
@@ -54,7 +54,7 @@ public final class ResidentActivityProcess {
         var mealHold = retainedMealAdmission(state, action);
         if (mealHold.isPresent()) {
             var waiting = mealHold.orElseThrow();
-            return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<>(action,
+            return java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold.untimed(action,
                     waiting.dependencies(), current -> retainedMealAdmission(current, action).filter(waiting::equals).isPresent()));
         }
         var retained = admissionImage(state).values().get(action.id());
@@ -65,7 +65,7 @@ public final class ResidentActivityProcess {
         var actor = action.subject();
         if(waiting.reason()==ResidentActivityAdmission.Reason.SAFETY){
             var safety=state.combat().evasions().get(actor);
-            return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<>(action,waiting.dependencies(),
+            return java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold.untimed(action,waiting.dependencies(),
                     current->current.bootstrap()==bootstrap && java.util.Optional.ofNullable(current.combat().evasions().get(actor)).map(e->e.id().equals(safety.id())).orElse(false)));
         }
         // Only IDLE has a closed, resource-free checkpoint. An assigned owner
@@ -77,14 +77,14 @@ public final class ResidentActivityProcess {
             var dependencies = ImmutableDependencies.of(idleFoodInputs(state, actor));
             boolean inventoryEffect = ActorInventoryInteractionFences.pending(state, actor);
             long now = Math.max(action.dueAt().ticks(), state.humanPopulation().nutrition(actor).lastEvaluatedTick());
-            return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<>(action,
+            return java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold.untimed(action,
                     waiting.dependencies(), current -> current.bootstrap() == bootstrap
                         && dependencies.matches(idleFoodInputs(current, actor))
                         && !HumanAssignmentProjection.compile(current).assignment(actor).active()
                         && !ResidentServiceTurnover.mayPlan(current, actor, now)
                         && ActorInventoryInteractionFences.pending(current, actor) == inventoryEffect));
         }
-        return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<>(
+        return java.util.Optional.of(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold.untimed(
                 action, waiting.dependencies(), current -> current.bootstrap() == bootstrap
                         && retained.dependencies().matches(admissionInputs(current, action.subject()))));
     }

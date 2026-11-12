@@ -276,15 +276,24 @@ class FrontierV3PekkoRuntimeTest {
             engine.advanceTo(at, budget);
             assertTrue(ready.tryAcquire(2,3,TimeUnit.SECONDS), "returning the host turn must flush its admitted work");
             assertEquals(0, engine.canonicalState().state().value(), "worker results have no mutation authority");
-            for (int turn = 0; turn < 16 && !engine.checkpoint().schedules().isEmpty(); turn++) {
-                engine.advanceTo(at,budget);
-                if (engine.hasPendingCalculation()) assertTrue(ready.tryAcquire(3,TimeUnit.SECONDS));
+            var admitted = com.google.gson.JsonParser.parseString(host.diagnostic(false)).getAsJsonObject();
+            assertEquals(1, admitted.get("ownerBatches").getAsLong());
+            assertEquals(2, admitted.get("batchedCalculations").getAsLong());
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            while (!engine.checkpoint().schedules().isEmpty()) {
+                ready.drainPermits();
+                var result = engine.advanceTo(at,budget);
+                assertEquals(io.farfrontier.palemirror.frontier.v3.api.EngineStatus.Kind.ACTIVE, result.status().kind(), result.status().toString());
+                long remaining = deadline - System.nanoTime();
+                assertTrue(remaining > 0, "owner batch did not reach its terminal publication: " + engine.advisoryStatus());
+                var status = engine.advisoryStatus();
+                if (engine.hasPendingCalculation() || status.inFlight() > status.ready())
+                    assertTrue(ready.tryAcquire(remaining,TimeUnit.NANOSECONDS), "pending owner computation supplied no readiness notification");
             }
             assertTrue(engine.checkpoint().schedules().isEmpty());
             assertEquals(3, engine.canonicalState().state().value(), "second exact decision uses the first committed result");
-            var telemetry = com.google.gson.JsonParser.parseString(host.diagnostic(false)).getAsJsonObject();
-            assertEquals(1, telemetry.get("ownerBatches").getAsLong());
-            assertEquals(2, telemetry.get("batchedCalculations").getAsLong());
+            // A legacy exact continuation may be re-prepared after another
+            // exact predecessor. That later turn is not the original batch.
         }
     }
     @Test void failedWorkIsReportedAndNextMessageStillExecutes() throws Exception {

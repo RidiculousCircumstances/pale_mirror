@@ -11,6 +11,30 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PedestrianPlanningWakeIndexTest {
+    @Test void aRouteWaitCannotHideTheExpiryOrInvalidationOfItsOwnersReadProof() throws Exception {
+        for (boolean expire : List.of(false, true)) {
+            var index = new PedestrianPlanningWakeIndex(); var owner = action("owner-proof-boundary", 20); var query = request(3);
+            var current = new java.util.concurrent.atomic.AtomicBoolean(true); var deadline = new SimInstant(25);
+            try (var planner = new CooperativePedestrianPlanner(); var binding = PedestrianRoutePlanning.bind(planner);
+                    var waits = PedestrianPlanningContinuations.bind(index)) {
+                var advice = ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
+                        new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.subject()), () -> {
+                            var route = PedestrianRoutePlanning.query(GROUND, query.start(), query.target());
+                            if (route.awaitable()) PedestrianRoutePlanning.await(query);
+                            return ScheduledAdvisory.Completion.waiting(ScheduledHold.until(owner, java.util.Set.of(owner.subject()), deadline,
+                                    state -> current.get()));
+                        });
+                var waiting = PedestrianPlanningContinuations.advisory(owner, advice).prepare().hold(null, new SimInstant(20)).orElseThrow();
+                waiting.activate().run(); assertTrue(index.waiting(owner)); assertTrue(index.advice(owner).isPresent());
+                var technical = PedestrianPlanningContinuations.technicalHold(null, owner, new SimInstant(24)).orElseThrow();
+                assertEquals(java.util.Optional.of(deadline), technical.recheckAt());
+                if (!expire) current.set(false);
+                assertTrue(PedestrianPlanningContinuations.technicalHold(null, owner, expire ? deadline : new SimInstant(24)).isEmpty());
+                assertFalse(index.waiting(owner)); assertTrue(index.advice(owner).isEmpty());
+                assertFalse(waiting.proof().current(null, new SimInstant(24)));
+            }
+        }
+    }
     @Test void invalidatingAnInspectedPendingAlternativeRejectsTheOldCursorWhenTheAlternativeIsAbsentAgain() throws Exception {
         var index=new PedestrianPlanningWakeIndex();var owner=action("inspection-invalidation-rebase",20);
         var alternative=request(3);var needed=request(20);
@@ -23,7 +47,7 @@ class PedestrianPlanningWakeIndexTest {
                                 .status()==PedestrianRouteResult.Status.FOUND);
                         var result=PedestrianRoutePlanning.query(GROUND,needed.start(),needed.target());
                         if(result.awaitable())PedestrianRoutePlanning.await(needed);
-                        return ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner,java.util.Set.of(),state->true));
+                        return ScheduledAdvisory.Completion.waiting(ScheduledHold.untimed(owner,java.util.Set.of(),state->true));
                     });
             var wait=PedestrianPlanningContinuations.advisory(owner,advice).prepare().hold(null,new SimInstant(20)).orElseThrow();
             wait.activate().run();
@@ -48,8 +72,9 @@ class PedestrianPlanningWakeIndexTest {
             while (planner.pendingCount()>0) planner.advance(HierarchicalPedestrianSearch.MIN_SLICE_WORK*2);
             var advice = ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
                     new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT,owner.subject()),
-                    () -> ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner,java.util.Set.of(),state->true)));
-            index.retainCalculation(owner,List.of(needed),PedestrianCalculationMemory.empty(),advice,captured.unresolvedInspections());
+                    () -> ScheduledAdvisory.Completion.waiting(ScheduledHold.untimed(owner,java.util.Set.of(),state->true)));
+            index.retainCalculation(owner,List.of(needed),PedestrianCalculationMemory.empty(),advice,captured.unresolvedInspections(),
+                    io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold.untimed(owner,java.util.Set.of(), state -> true));
             index.acknowledgeAvailable(owner,planner::readFact);
             assertEquals(List.of(owner),index.ready(view(20,owner)));
             planner.discardUnobserved(alternative);
@@ -90,7 +115,7 @@ class PedestrianPlanningWakeIndexTest {
                         var result = PedestrianRoutePlanning.query(GROUND, needed.start(), needed.target());
                         if (result.awaitable()) {
                             PedestrianRoutePlanning.await(needed);
-                            return ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner, java.util.Set.of(), state -> true));
+                            return ScheduledAdvisory.Completion.waiting(ScheduledHold.untimed(owner, java.util.Set.of(), state -> true));
                         }
                         return (state, at) -> java.util.Optional.of(new ScheduledPreparation.Ready(() ->
                                 List.of(new ProposedEvent(owner.subject(), new ScheduleEffect.Cancelled(owner.id())))));
@@ -123,7 +148,7 @@ class PedestrianPlanningWakeIndexTest {
                                     .status() == PedestrianRouteResult.Status.FOUND);
                             return java.util.Optional.empty();
                         }
-                        return java.util.Optional.of(ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner, java.util.Set.of(owner.subject()), state -> true)));
+                        return java.util.Optional.of(ScheduledAdvisory.Completion.waiting(ScheduledHold.untimed(owner, java.util.Set.of(owner.subject()), state -> true)));
                     });
             var prepared = PedestrianPlanningContinuations.advisory(owner, advice);
             assertTrue(prepared.advance().isEmpty());
@@ -236,7 +261,7 @@ class PedestrianPlanningWakeIndexTest {
                     new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:1")), () -> {
                         assertEquals(PedestrianRouteResult.Status.PLANNING, PedestrianRoutePlanning.query(GROUND, query.start(), query.target()).status());
                         PedestrianRoutePlanning.await(query);
-                        return ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner, java.util.Set.of(), state -> true));
+                        return ScheduledAdvisory.Completion.waiting(ScheduledHold.untimed(owner, java.util.Set.of(), state -> true));
                     });
             var completion = PedestrianPlanningContinuations.advisory(owner, advice).prepare();
             var wait = completion.hold(null, new SimInstant(20)).orElseThrow();
@@ -258,7 +283,7 @@ class PedestrianPlanningWakeIndexTest {
         try (var binding = PedestrianPlanningContinuations.bind(index)) {
             var advice = ScheduledAdvisory.<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>owned(
                     new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:1")),
-                    () -> ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner, java.util.Set.of(), state -> true)));
+                    () -> ScheduledAdvisory.Completion.waiting(ScheduledHold.untimed(owner, java.util.Set.of(), state -> true)));
             wait = PedestrianPlanningContinuations.advisory(owner, advice).prepare().hold(null, new SimInstant(20)).orElseThrow();
             assertTrue(wait.proof().stillHeld().test(null));
         }
@@ -275,7 +300,7 @@ class PedestrianPlanningWakeIndexTest {
                     new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, new SubjectId("settlement:1")), () -> {
                         PedestrianRoutePlanning.query(GROUND, query.start(), query.target());
                         PedestrianRoutePlanning.await(query);
-                        return ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(owner, java.util.Set.of(), state -> true));
+                        return ScheduledAdvisory.Completion.waiting(ScheduledHold.untimed(owner, java.util.Set.of(), state -> true));
                     });
             var wait = PedestrianPlanningContinuations.advisory(owner, advice).prepare().hold(null, new SimInstant(20)).orElseThrow();
             planner.query(GROUND, query.start(), query.target());

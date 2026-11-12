@@ -78,7 +78,7 @@ public interface ScheduledActionPlanner<S> {
 
     /** A common calculation dependency can block dispatch without invoking
      * business policy. It must retain its exact generation and readiness source. */
-    default java.util.Optional<ScheduledHold<S>> technicalHold(S state, ScheduledAction action) {
+    default java.util.Optional<ScheduledHold<S>> technicalHold(S state, ScheduledAction action, SimInstant at) {
         return java.util.Optional.empty();
     }
 

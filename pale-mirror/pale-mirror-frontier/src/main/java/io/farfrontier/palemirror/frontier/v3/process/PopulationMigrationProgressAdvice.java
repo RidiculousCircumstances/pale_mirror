@@ -34,7 +34,7 @@ final class PopulationMigrationProgressAdvice {
         }
     }
     private static ScheduledAdvisory.Completion<FrontierWorldState> waiting(ScheduledAction action, ResidentMigrationJourney journey, Inputs captured) {
-        return ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(action,
+        return ScheduledAdvisory.Completion.waiting(ScheduledHold.untimed(action,
                 Set.of(journey.residentId(), journey.originSettlementId(), journey.destinationSettlementId()),
                 current -> captured.equals(Inputs.capture(current, action.subject()))));
     }

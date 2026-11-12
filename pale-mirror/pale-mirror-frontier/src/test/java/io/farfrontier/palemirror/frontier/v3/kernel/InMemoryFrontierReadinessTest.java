@@ -59,7 +59,7 @@ class InMemoryFrontierReadinessTest {
             public boolean held(Counter state, ScheduledAction action) { checks.incrementAndGet(); return !available.get(); }
             public Set<SubjectId> holdWakeKeys(Counter state, ScheduledAction action) { return Set.of(action.subject()); }
             public Optional<ScheduledHold<Counter>> holdProof(Counter state, ScheduledAction action) {
-                return Optional.of(new ScheduledHold<>(action, Set.of(action.subject()), ignored -> !available.get()));
+                return Optional.of(ScheduledHold.untimed(action, Set.of(action.subject()), ignored -> !available.get()));
             }
             public List<ProposedEvent> plan(Counter state, ScheduledAction action) {
                 return List.of(new ProposedEvent(action.subject(), new Delta(1)));

@@ -17,14 +17,9 @@ final class GuardReviewAdvice {
                 state.actorLocations().get(appointment.execution().actorId()).condition().status());
         return Map.copyOf(result);
     }
-    private record Coverage(boolean fundedLimitReached, Optional<ProtectionObligations.Read> obligations, Map<SubjectId, ActorLifeStatus> lives) {
-        boolean full(FrontierWorldState state, SubjectId home) {
-            if (fundedLimitReached) return true;
-            int required = SecurityCoverage.required(state.bootstrap().ruleset().security(), state.bootstrap().ruleset().resourceHarvestColdTravelTicksPerEdge(),
-                    state.bootstrap().ruleset().labour().entries().containsKey(ResidentWorkKind.GUARD),
-                    new SurfaceAnchor(FrontierWorldStateSupport.settlement(state.bootstrap(), home).anchor()),
-                    obligations.orElseThrow().targets().stream().map(ProtectedTarget::observationAnchor).toList());
-            return lives.values().stream().filter(value -> value == ActorLifeStatus.ALIVE).count() >= GuardEquipment.target(state.bootstrap().ruleset(), required);
+    private record Coverage(int target, Optional<ProtectionObligations.Read> obligations, Map<SubjectId, ActorLifeStatus> lives) {
+        boolean full() {
+            return lives.values().stream().filter(value -> value == ActorLifeStatus.ALIVE).count() >= target;
         }
         boolean current(FrontierWorldState state, SubjectId home, List<Appointment> appointments) {
             return lives.equals(GuardReviewAdvice.lives(state, appointments))
@@ -35,7 +30,7 @@ final class GuardReviewAdvice {
         private static List<Appointment> appointments(FrontierWorldState state, SubjectId home) {
             return GuardEquipment.in(state, home).stream().map(duty -> new Appointment(duty.id(), duty.execution())).toList();
         }
-        boolean full(FrontierWorldState state, SubjectId home) { return coverage.isEmpty() || coverage.orElseThrow().full(state, home); }
+        boolean full() { return coverage.isEmpty() || coverage.orElseThrow().full(); }
         boolean rosterCurrent(FrontierWorldState state, SubjectId home) {
             return approved.equals(SettlementWorkPolicy.permissions(state, home).workers(ResidentWorkKind.GUARD))
                     && appointments.equals(appointments(state, home));
@@ -51,6 +46,7 @@ final class GuardReviewAdvice {
         private boolean allAssigned, limit;
         private ProtectionObligations.Calculation obligations;
         private Inputs inputs;
+        private GuardAppointmentPreparation staffing;
         boolean advance(FrontierWorldState snapshot, SubjectId home) {
             if (inputs != null) return true;
             if (appointments == null) {
@@ -67,8 +63,18 @@ final class GuardReviewAdvice {
                 }
             }
             if (obligations != null && !obligations.advance(PreparationSliceBudget.bounded(256))) return false;
-            inputs = new Inputs(appointments, approved, allAssigned ? Optional.empty()
-                    : Optional.of(new Coverage(limit, obligations == null ? Optional.empty() : Optional.of(obligations.result()), lives)));
+            Optional<Coverage> coverage = Optional.empty();
+            if (!allAssigned) {
+                var territorial = obligations == null ? Optional.<ProtectionObligations.Read>empty() : Optional.of(obligations.result());
+                var rules = snapshot.bootstrap().ruleset();
+                int target = limit ? GuardEquipment.staffingLimit(rules) : GuardEquipment.target(rules,
+                        SecurityCoverage.required(rules.security(), rules.resourceHarvestColdTravelTicksPerEdge(),
+                                rules.labour().entries().containsKey(ResidentWorkKind.GUARD),
+                                new SurfaceAnchor(FrontierWorldStateSupport.settlement(snapshot.bootstrap(), home).anchor()),
+                                territorial.orElseThrow().targets().stream().map(ProtectedTarget::observationAnchor).toList()));
+                coverage = Optional.of(new Coverage(target, territorial, lives));
+            }
+            inputs = new Inputs(appointments, approved, coverage);
             return true;
         }
     }
@@ -87,9 +93,16 @@ final class GuardReviewAdvice {
                 var bootstrap = snapshot.bootstrap(); var preparation = new Preparation();
                 return Optional.of(ScheduledAdvisory.sliced(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, action.subject()), () -> {
                     if (!preparation.advance(snapshot, action.subject())) return Optional.empty();
-                    var inputs = preparation.inputs; boolean full = inputs.full(snapshot, action.subject());
+                    var inputs = preparation.inputs; boolean full = inputs.full();
                     var absent = full ? Optional.<WorkEquipmentSelection.StoredAbsence>empty()
                             : WorkEquipmentSelection.storedAbsence(snapshot, action.subject(), GuardEquipment.RECRUITMENT_REQUIREMENTS);
+                    if (!full && absent.isEmpty()) {
+                        if (preparation.staffing == null) preparation.staffing = new GuardAppointmentPreparation(snapshot, action.subject(), at.ticks(), inputs.coverage().orElseThrow().target());
+                        if (!preparation.staffing.advance()) return Optional.empty();
+                        var staffing = preparation.staffing.result();
+                        if (staffing.isPresent())
+                            return Optional.of(appointment(bootstrap, inputs, staffing.orElseThrow(), action, at));
+                    }
                     return Optional.of((current, now) -> {
                         if (current.bootstrap() != bootstrap || now.compareTo(at) < 0) return Optional.empty();
                         if (!full && absent.isEmpty()) return Optional.of(() -> () -> GuardWorkProcess.review(current, action, now.ticks()));
@@ -102,6 +115,40 @@ final class GuardReviewAdvice {
                             events.add(GuardWorkProcess.nextReview(current, action, now.ticks())); return List.copyOf(events);
                         }));
                     });
+                }));
+            }
+        };
+    }
+    private static ScheduledAdvisory.Completion<FrontierWorldState> appointment(FrontierBootstrap bootstrap, Inputs inputs,
+            GuardAppointmentPreparation.Result staffing, ScheduledAction action, SimInstant capturedAt) {
+        return new ScheduledAdvisory.Completion<>() {
+            private String rejection = "NONE";
+            @Override public String rejectionReason() { return rejection; }
+            @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState current, SimInstant now) {
+                if (!staffing.waiting() || now.compareTo(capturedAt) < 0 || current.bootstrap() != bootstrap
+                        || !inputs.current(current, action.subject()) || !staffing.current(current, now.ticks())) return Optional.empty();
+                var proof = ScheduledHold.<FrontierWorldState>until(action, staffing.wakeKeys(), new SimInstant(staffing.recheckAt(current, now.ticks())),
+                        later -> later.bootstrap() == bootstrap && inputs.current(later, action.subject()) && staffing.current(later, now.ticks()));
+                return Optional.of(ScheduledWait.passive(proof));
+            }
+            @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState current, SimInstant now) {
+                if (current.bootstrap() != bootstrap || now.compareTo(capturedAt) < 0 || !inputs.current(current, action.subject())
+                        || !staffing.current(current, now.ticks())) {
+                    rejection = "GUARD_APPOINTMENT_INPUTS"; return Optional.empty();
+                }
+                if (staffing.waiting()) { rejection = "GUARD_APPOINTMENT_ROUTE_WAIT"; return Optional.empty(); }
+                rejection = "NONE";
+                return Optional.of(new ScheduledPreparation.Ready(() -> {
+                    var events = new ArrayList<ProposedEvent>();
+                    for (var appointment : inputs.appointments()) events.add(GuardContinuation.wake(appointment.duty(), now.ticks()));
+                    var duty = staffing.duty().orElseThrow();
+                    events.add(new ProposedEvent(duty.id(), new GuardDutyEvent.Appointed(duty)));
+                    events.add(GuardContinuation.wake(duty.id(), now.ticks()));
+                    // A successful appointment changes the selection inputs. The
+                    // remaining vacancies continue from current facts under the
+                    // same due review instead of waiting a strategic interval.
+                    events.add(new ProposedEvent(action.subject(), new ScheduleEffect.Rescheduled(action.id(), action)));
+                    return List.copyOf(events);
                 }));
             }
         };

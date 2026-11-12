@@ -79,7 +79,7 @@ final class ActorMovementAdvice {
                     var keys = new HashSet<>(List.of(action.subject(), movement.order().ownerId(), owner.subject()));
                     captured.access().map(ServiceAccessDemand.Identity::pointId).ifPresent(keys::add);
                     long checkedAt=now.ticks();
-                    return Optional.of(ScheduledWait.passive(new ScheduledHold<>(action, keys,later->current(later,checkedAt))));
+                    return Optional.of(ScheduledWait.passive(ScheduledHold.untimed(action, keys,later->current(later,checkedAt))));
                 }
                 @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState state, SimInstant now) {
                     if (now.compareTo(at) < 0 || !decision.validAt(now.ticks())) { rejection = "MOVEMENT_CLOCK"; return Optional.empty(); }

@@ -10,7 +10,7 @@ import java.util.function.Function;
 /** Reconstructible readiness only. Canonical membership and generation belong to the queue. */
 final class ScheduleExecutionIndex {
     private static final long HOLD_AUDIT_TICKS = 1_200L;
-    private record Wait(ScheduledAction action, Set<SubjectId> keys, long auditAt) { }
+    private record Wait(ScheduledAction action, Set<SubjectId> keys, long auditAt, boolean expectedTime) { }
     private final NavigableSet<ScheduledAction> future = new TreeSet<>();
     private final LinkedHashMap<ScheduleId, ScheduledAction> checking = new LinkedHashMap<>();
     private final NavigableSet<ScheduledAction> ready = new TreeSet<>();
@@ -56,11 +56,7 @@ final class ScheduleExecutionIndex {
             var action = ready.pollLast(); future.add(action); readySince.put(action.id(), action.dueAt().ticks());
         }
         promoteDue(now, limit);
-        for (int count = 0; count < limit && !audits.isEmpty() && audits.firstKey() <= now.ticks(); count++) {
-            var action = audits.firstEntry().getValue().first();
-            removeWait(action.id()); checking.put(action.id(), action);
-            readySince.put(action.id(), now.ticks()); auditCandidates.add(action.id());
-        }
+        promoteHoldBoundaries(now, limit);
         // No wake address was declared: inspect fairly, never invent a dependency
         // or let an unchanged refusal stand in front of independently READY work.
         // A cooperative continuation drains the captured polling round. Queue-only
@@ -78,10 +74,19 @@ final class ScheduleExecutionIndex {
             var action = future.pollFirst(); checking.put(action.id(), action);
         }
     }
+    void promoteHoldBoundaries(SimInstant now, int limit) {
+        for (int count = 0; count < limit && !audits.isEmpty() && audits.firstKey() <= now.ticks(); count++) {
+            var action = audits.firstEntry().getValue().first(); var wait = waiting.get(action.id());
+            removeWait(action.id()); checking.put(action.id(), action);
+            readySince.put(action.id(), now.ticks());
+            if (!wait.expectedTime()) auditCandidates.add(action.id());
+        }
+    }
 
     void classify(SimInstant now, int limit,
                   Function<ScheduledAction, ScheduleAdmissionIndex.Decision> assessment,
-                  Function<ScheduledAction, Set<SubjectId>> dependencies) {
+                  Function<ScheduledAction, Set<SubjectId>> dependencies,
+                  Function<ScheduledAction, Optional<SimInstant>> recheckAt) {
         int count = Math.min(limit, checking.size());
         for (int index = 0; index < count; index++) {
             var entry = checking.entrySet().iterator().next();
@@ -92,21 +97,31 @@ final class ScheduleExecutionIndex {
             var decision = assessment.apply(action);
             if (decision == ScheduleAdmissionIndex.Decision.DEFERRED) return;
             checking.remove(action.id());
-            if (decision == ScheduleAdmissionIndex.Decision.HELD) hold(action, dependencies.apply(action), now);
+            var boundary = decision == ScheduleAdmissionIndex.Decision.HELD ? recheckAt.apply(action) : Optional.<SimInstant>empty();
+            if (decision == ScheduleAdmissionIndex.Decision.HELD && boundary.map(at -> at.compareTo(now) > 0).orElse(true))
+                hold(action, dependencies.apply(action), boundary, now);
             else {
+                // Classification may have inspected an older execution instant
+                // while the host advances farther. Recheck at the current
+                // horizon before applying; never park an already expired proof.
+                if (decision == ScheduleAdmissionIndex.Decision.HELD) readySince.put(action.id(), now.ticks());
                 if (auditCandidates.remove(action.id()) && missedWakes < Long.MAX_VALUE) missedWakes++;
                 ready.add(action); readySince.putIfAbsent(action.id(), now.ticks());
             }
         }
     }
 
-    void hold(ScheduledAction action, Set<SubjectId> dependencies, SimInstant now) {
+    void hold(ScheduledAction action, Set<SubjectId> dependencies, Optional<SimInstant> recheckAt, SimInstant now) {
         ready.remove(action); checking.remove(action.id()); removeWait(action.id());
         readySince.remove(action.id()); auditCandidates.remove(action.id());
         var keys = Set.copyOf(dependencies);
         long auditAt = now.ticks() > Long.MAX_VALUE - HOLD_AUDIT_TICKS ? Long.MAX_VALUE : now.ticks() + HOLD_AUDIT_TICKS;
-        waiting.put(action.id(), new Wait(action, keys, auditAt));
-        if (keys.isEmpty()) polled.put(action.id(), action);
+        if (recheckAt.isPresent()) {
+            if (recheckAt.orElseThrow().compareTo(now) <= 0) throw new IllegalArgumentException("cannot park an expired hold");
+            auditAt = Math.min(auditAt, recheckAt.orElseThrow().ticks());
+        }
+        waiting.put(action.id(), new Wait(action, keys, auditAt, recheckAt.isPresent() && recheckAt.orElseThrow().ticks() == auditAt));
+        if (keys.isEmpty() && recheckAt.isEmpty()) polled.put(action.id(), action);
         else {
             for (var key : keys) byDependency.computeIfAbsent(key, ignored -> new HashSet<>()).add(action.id());
             audits.computeIfAbsent(auditAt, ignored -> new TreeSet<>()).add(action);
@@ -193,6 +208,9 @@ final class ScheduleExecutionIndex {
         if (!ready.contains(action)) throw new IllegalArgumentException("action has no ready admission");
         return new SimInstant(readySince.get(action.id()));
     }
+    SimInstant admissionNotBefore(ScheduledAction action) {
+        return new SimInstant(readySince.getOrDefault(action.id(), action.dueAt().ticks()));
+    }
     ScheduledAction firstChecking(SimInstant now) {
         for (var action : checking.values()) if (action.dueAt().compareTo(now) <= 0) return action;
         return !future.isEmpty() && future.first().dueAt().compareTo(now) <= 0 ? future.first() : null;
@@ -220,12 +238,15 @@ final class ScheduleExecutionIndex {
     }
     private void removeWait(ScheduleId id) {
         var wait = waiting.remove(id); polled.remove(id);
-        if (wait == null || wait.keys().isEmpty()) return;
+        if (wait == null) return;
         for (var key : wait.keys()) {
             var ids = byDependency.get(key); ids.remove(id); if (ids.isEmpty()) byDependency.remove(key);
         }
-        var actions = audits.get(wait.auditAt()); actions.remove(wait.action());
-        if (actions.isEmpty()) audits.remove(wait.auditAt());
+        var actions = audits.get(wait.auditAt());
+        if (actions != null) {
+            actions.remove(wait.action());
+            if (actions.isEmpty()) audits.remove(wait.auditAt());
+        }
     }
     int heldCount() { return waiting.size() + calculations.size(); }
     int readyCount() { return ready.size(); }

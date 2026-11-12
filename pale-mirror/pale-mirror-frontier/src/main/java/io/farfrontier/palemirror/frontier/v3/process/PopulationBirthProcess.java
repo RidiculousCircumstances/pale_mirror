@@ -66,7 +66,7 @@ public final class PopulationBirthProcess {
                         throw new IllegalArgumentException("birth permit collides with an admitted output identity");
                     if (input.living() >= input.housing())
                         return io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory.Completion.waiting(
-                                new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<>(action,
+                                io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold.untimed(action,
                                         java.util.Set.of(input.job().settlementId(), input.job().id()),
                                         current -> input.equals(CompletionInputs.capture(current, action.subject()))));
                     return DeadlineScheduledAdvice.capture(owner, state, action, at,

@@ -41,7 +41,7 @@ final class RoutePatrolProgressAdvice {
     private static ScheduledAdvisory.Completion<FrontierWorldState> waiting(ScheduledAction action, Inputs input) {
         var keys = new HashSet<>(input.patrol().memberIds());
         keys.add(input.patrol().taskId()); keys.add(input.patrol().settlementId());
-        return ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(action, keys,
+        return ScheduledAdvisory.Completion.waiting(ScheduledHold.untimed(action, keys,
                 current -> input.equals(Inputs.capture(current, action.subject()))));
     }
     static FrontierScheduledPlanner planner() {

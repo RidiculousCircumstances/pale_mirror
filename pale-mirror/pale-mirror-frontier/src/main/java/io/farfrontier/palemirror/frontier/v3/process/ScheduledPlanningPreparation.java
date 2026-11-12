@@ -26,6 +26,7 @@ final class ScheduledPlanningPreparation {
             io.farfrontier.palemirror.frontier.v3.api.SimInstant instant) {
         String processId = registry.requireScheduledOwner(action.kind());
         java.util.Objects.requireNonNull(planner, "registered advisory planner");
+        PedestrianPlanningContinuations.reconsiderOwnerHold(state, action, instant);
         return planner.advice(state, action, instant)
                 .map(value -> PedestrianPlanningContinuations.advisory(action, value))
                 .map(advice -> ScheduledAdvisory.sliced(advice.executionOwner(), advice.executionService(), advice.executionUrgency(), () -> advice.advance().map(completion ->

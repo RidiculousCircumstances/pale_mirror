@@ -1,0 +1,178 @@
+package io.farfrontier.palemirror.frontier.v3.model;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import io.farfrontier.palemirror.frontier.v3.model.clinical.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.process.*;
+import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class GuardAppointmentAdviceTest {
+    private static final class Base { static final FrontierWorldState STATE = initial(); }
+    private static FrontierWorldState initial() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:guard-appointment-proof"), 139,
+                FrontierRulesets.installed("frontier-v3-clinical-care-r35")));
+        var home = state.bootstrap().settlements().getFirst().id();
+        var selected = state.humanPopulation().residentsIn(home).stream().sorted(Comparator.comparing(ResidentProfile::id)).limit(2).toList();
+        var guards = new LinkedHashMap<SubjectId, Integer>(); var medical = new LinkedHashMap<SubjectId, Integer>();
+        var depot = FrontierWorldState.depotId(home); var station = ResourceStorageAccess.at(state, depot).endpoint().station();
+        for (var resident : selected) {
+            var capabilities = new EnumMap<>(resident.capabilities());
+            capabilities.put(HumanCapability.SECURITY, 50); capabilities.put(HumanCapability.MEDICINE, 50);
+            capabilities.put(HumanCapability.INDUSTRY, 50); capabilities.put(HumanCapability.AGRICULTURE, 50);
+            state = state.withHumanPopulation(state.humanPopulation().withProfile(resident.withCapabilities(capabilities)));
+            guards.put(resident.id(), 2); medical.put(resident.id(), 1);
+            state = state.withActorBody(resident.id(), station.standingBody());
+            var item = new ExactItemStack(new SubjectId("item:appointment/" + resident.id().value().replace(':', '-')), home,
+                    "minecraft:iron_sword", 1, new InventoryCustody.ContainerSlot(depot, state.inventory().firstFreeSlot(depot).orElseThrow()), new ItemCondition(250, 0));
+            state = state.withInventory(state.inventory().store(item));
+        }
+        return state.withStrategicPlans(state.strategicPlans().withWorkPermissions(home,
+                new ResidentWorkPermissions(Map.of(ResidentWorkKind.GUARD, guards, ResidentWorkKind.MEDICAL, medical), Map.of())));
+    }
+    private static SubjectId home(FrontierWorldState state) { return state.bootstrap().settlements().getFirst().id(); }
+    private static ScheduledAction action(FrontierWorldState state) { return GuardContinuation.review(home(state), 0); }
+    private static ScheduledAdvisory.Completion<FrontierWorldState> prepare(FrontierWorldState state) {
+        return FrontierWorldRuntimeDefinition.configuration(state.bootstrap()).scheduledPlanner().advice(state, action(state), new SimInstant(0)).orElseThrow().prepare();
+    }
+    private static FrontierWorldState patient(FrontierWorldState state, SubjectId actor) {
+        var location = state.actorLocations().get(actor);
+        state = state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(ImmutableLookupMap.withEntry(state.actorLocations(), actor,
+                location.withObserved(location.body(), location.condition().withHealth(FixedScalar.whole(12))))));
+        state = ClinicalTransitions.apply(state, actor, new ClinicalEvent.Vitality(actor, Optional.empty(), 1), 1);
+        var id = new SubjectId("clinical:appointment/" + actor.value().replace(':', '-'));
+        var execution = state.actorExecutions().next(actor, ActorActivityKind.CLINICAL_CARE, id);
+        var task = new ClinicalTask(id, state.humanPopulation().resident(actor).settlementId(), actor, execution, ClinicalTask.Role.PATIENT,
+                ClinicalTask.Phase.SELECT, 1, location.supportingSurface(), Optional.empty(), Optional.empty(), 1);
+        return ClinicalTransitions.apply(state, id, new ClinicalEvent.Started(task), 1);
+    }
+    @Test void preparedGuardPriorityRejectsWithdrawnWeaponsAndIgnoresForeignStock() throws Exception {
+        var state = Base.STATE;
+        var actor = SettlementWorkPolicy.permissions(state, home(state)).workers(ResidentWorkKind.GUARD).stream().sorted().findFirst().orElseThrow();
+        state = state.withStrategicPlans(state.strategicPlans().withWorkPermissions(home(state), new ResidentWorkPermissions(Map.of(
+                ResidentWorkKind.GUARD, Map.of(actor, 1), ResidentWorkKind.PRODUCTION, Map.of(actor, 2)), Map.of())));
+        var resident = state.humanPopulation().resident(actor);
+        var priority = ResidentWorkComposition.SELECTION.readPreference(state, resident, ResidentWorkKind.PRODUCTION, 0).orElseThrow();
+        assertFalse(priority.preferred());
+        var taken = state;
+        for (var item : ExactItemReadIndex.stored(state.inventory(), home(state)))
+            if (GuardEquipment.RECRUITMENT_REQUIREMENTS.serviceable(state.bootstrap().ruleset().tools(), item))
+                taken = taken.withInventory(taken.inventory().moveObservedItem(item.id(), item.custody(), new InventoryCustody.Actor(actor)));
+        try (var forbidden = PedestrianRoutePlanning.bind((geometry, from, to) -> { throw new AssertionError("guard priority restarted navigation"); })) {
+            assertFalse(priority.current(taken, 1));
+            var absence = ResidentWorkComposition.SELECTION.readPreference(taken, resident, ResidentWorkKind.PRODUCTION, 1).orElseThrow();
+            assertTrue(absence.preferred());
+            assertFalse(absence.current(state, 1), "restored weapons reopen the negative opportunity");
+            var foreign = state.bootstrap().settlements().getLast().id(); var depot = FrontierWorldState.depotId(foreign);
+            var sword = new ExactItemStack(new SubjectId("item:foreign-guard-priority"), foreign, "minecraft:iron_sword", 1,
+                    new InventoryCustody.ContainerSlot(depot, state.inventory().firstFreeSlot(depot).orElseThrow()), new ItemCondition(250, 0));
+            assertTrue(priority.current(state.withInventory(state.inventory().store(sword)), 1));
+        }
+    }
+    @Test void aNewLocalTaskInvalidatesTheGuardAppointmentButForeignTasksDoNot() throws Exception {
+        var state = Base.STATE; var guards = SettlementWorkPolicy.permissions(state, home(state)).workers(ResidentWorkKind.GUARD);
+        var priority = new LinkedHashMap<SubjectId, Integer>(); var agriculture = new LinkedHashMap<SubjectId, Integer>();
+        var production = new LinkedHashMap<SubjectId, Integer>();
+        for (var actor : guards) { priority.put(actor, 3); production.put(actor, 1); agriculture.put(actor, 2); }
+        state = state.withStrategicPlans(state.strategicPlans().withWorkPermissions(home(state), new ResidentWorkPermissions(Map.of(
+                ResidentWorkKind.GUARD, priority, ResidentWorkKind.PRODUCTION, production, ResidentWorkKind.AGRICULTURE, agriculture), Map.of())));
+        var completed = prepare(state); var foreign = state.bootstrap().settlements().getLast().id();
+        try (var forbidden = PedestrianRoutePlanning.bind((geometry, from, to) -> { throw new AssertionError("task absence was reranked on the writer"); })) {
+            assertInstanceOf(ScheduledPreparation.Ready.class, completed.revalidate(addProductionTask(state, foreign), new SimInstant(1)).orElseThrow());
+            assertTrue(completed.revalidate(addProductionTask(state, home(state)), new SimInstant(1)).isEmpty());
+            var requestedHome = home(state);
+            var site = state.resourceSiteDescriptors().values().stream().filter(value -> value.settlementId().equals(requestedHome)).findFirst().orElseThrow();
+            var objective = new StrategicObjective(new SubjectId("objective:appointment-field"), home(state), StrategicObjectiveKind.SETTLEMENT_HARVEST_RESOURCE_SITE,
+                    Optional.empty(), Optional.of(site.id()), 1, StrategicObjectiveStatus.ACTIVE);
+            var task = new StrategicTask(new SubjectId("task:appointment-field"), objective.id(), home(state), StrategicTaskKind.HARVEST_RESOURCE_SITE,
+                    Optional.empty(), Optional.of(site.id()), List.of(StrategicTaskRequirement.ACTIVE_FARM, StrategicTaskRequirement.AVAILABLE_FARMER,
+                            StrategicTaskRequirement.FREE_DEPOT_SLOT), List.of(), StrategicTaskStatus.PENDING);
+            var changed = state.withStrategicPlans(state.strategicPlans().addObjective(objective).addTask(task));
+            assertTrue(completed.revalidate(changed, new SimInstant(1)).isEmpty());
+        }
+    }
+    private static FrontierWorldState addProductionTask(FrontierWorldState state, SubjectId owner) {
+        var objective = new StrategicObjective(new SubjectId("objective:appointment-production"), owner, StrategicObjectiveKind.SETTLEMENT_PRODUCE_BREAD,
+                Optional.empty(), 1, StrategicObjectiveStatus.ACTIVE);
+        var task = new StrategicTask(new SubjectId("task:appointment-production"), objective.id(), owner, StrategicTaskKind.PRODUCE_AT_STATION,
+                Optional.empty(), List.of(StrategicTaskRequirement.ACTIVE_PRODUCTION_FACILITY, StrategicTaskRequirement.AVAILABLE_PRODUCTION_INPUT), List.of(), StrategicTaskStatus.PENDING);
+        return state.withStrategicPlans(state.strategicPlans().addObjective(objective).addTask(task));
+    }
+    @Test void appointmentRouteWaitExpiresAtTheFoodOrScheduleBoundaryWithoutConsumingTheAction() throws Exception {
+        var state = Base.STATE; var home = FrontierWorldStateSupport.settlement(state.bootstrap(), home(state));
+        var ground = DeclaredRouteFixtures.openStreet(state, home);
+        var depot = ResourceStorageAccess.at(state, FrontierWorldState.depotId(home.id())).endpoint();
+        var knowledge = ResourceStorageNavigation.forDeparture(state, ground, depot).forProfile(UnitNavigationProfile.VILLAGER);
+        var snapshot = state;
+        var origin = java.util.stream.IntStream.range(24, 64).mapToObj(dx -> KnownPedestrianGround.forFrontier(snapshot).at(ground.x() + dx, ground.z()))
+                .filter(knowledge::clearStation).findFirst().orElseThrow();
+        for (var actor : SettlementWorkPolicy.permissions(state, home.id()).workers(ResidentWorkKind.GUARD))
+            state = state.withActorBody(actor, origin.standingBody());
+        ScheduledAdvisory.Completion<FrontierWorldState> completed;
+        try (var pending = PedestrianRoutePlanning.bind((geometry, from, to) -> new PedestrianRouteResult(
+                PedestrianRouteResult.Status.PLANNING, List.of(), 0, 0, "test:guard-appointment-route-pending"))) {
+            completed = prepare(state);
+        }
+        try (var forbidden = PedestrianRoutePlanning.bind((geometry, from, to) -> { throw new AssertionError("waiting appointment restarted route search"); })) {
+            var held = completed.hold(state, new SimInstant(1)).orElseThrow().proof();
+            assertEquals(action(state), held.action()); assertTrue(held.current(state, new SimInstant(1)));
+            var end = held.recheckAt().orElseThrow();
+            assertTrue(end.ticks() > 1); assertFalse(held.current(state, end), "unchanged world bytes do not stop the food clock");
+            assertTrue(completed.revalidate(state, new SimInstant(1)).isEmpty());
+            assertEquals("GUARD_APPOINTMENT_ROUTE_WAIT", completed.rejectionReason());
+        }
+    }
+    @Test void aNewLocalPatientInvalidatesPreparedRecruitmentButForeignCareDoesNot() throws Exception {
+        var state = Base.STATE; var completed = prepare(state);
+        var local = state.humanPopulation().residentsIn(home(state)).stream()
+                .filter(r -> !SettlementWorkPolicy.permissions(state, home(state)).permits(ResidentWorkKind.GUARD, r.id())).findFirst().orElseThrow().id();
+        assertTrue(completed.revalidate(patient(state, local), new SimInstant(1)).isEmpty());
+        var other = state.bootstrap().settlements().getLast().id();
+        var foreign = state.humanPopulation().residentsIn(other).getFirst().id();
+        var current = patient(state, foreign);
+        var independent = prepare(state);
+        try (var forbidden = PedestrianRoutePlanning.bind((geometry, from, to) -> { throw new AssertionError("appointment searched again on the writer"); })) {
+            var ready = assertInstanceOf(ScheduledPreparation.Ready.class, independent.revalidate(current, new SimInstant(1)).orElseThrow());
+            var events = ready.prepare().get();
+            assertEquals(1, events.stream().filter(event -> event.payload() instanceof GuardDutyEvent.Appointed).count());
+            var next = new ModelEventDriver().apply(current, events, 1);
+            assertEquals(current.inventory(), next.inventory(), "appointment promises no weapon transfer");
+        }
+    }
+    @Test void preparedRecruitmentRejectsHungerClaimedStockAndWorkerDeparture() {
+        var state = Base.STATE; var completed = prepare(state);
+        var ready = assertInstanceOf(ScheduledPreparation.Ready.class, completed.revalidate(state, new SimInstant(1)).orElseThrow());
+        var duty = ready.prepare().get().stream().map(ProposedEvent::payload).filter(GuardDutyEvent.Appointed.class::isInstance)
+                .map(GuardDutyEvent.Appointed.class::cast).findFirst().orElseThrow().duty();
+        assertTrue(prepare(state).revalidate(state, new SimInstant(100_000)).isEmpty(), "the current food priority must be rechecked");
+        var moved = state.withActorBody(duty.execution().actorId(), state.actorLocations().get(duty.execution().actorId()).body().offset(1, 0, 0));
+        assertTrue(prepare(state).revalidate(moved, new SimInstant(1)).isEmpty());
+        var item = state.inventory().items().get(duty.weapon());
+        var taken = state.withInventory(state.inventory().moveObservedItem(item.id(), item.custody(), new InventoryCustody.Actor(duty.execution().actorId())));
+        assertTrue(prepare(state).revalidate(taken, new SimInstant(1)).isEmpty());
+    }
+    @Test void theKernelFinishesApprovedAppointmentsWithoutExactPreparationOrDuplicateWeaponClaims() {
+        var state = Base.STATE; var base = FrontierWorldRuntimeDefinition.configuration(state.bootstrap()); var actual = base.scheduledPlanner();
+        var checked = new ScheduledActionPlanner<FrontierWorldState>() {
+            public List<ProposedEvent> plan(FrontierWorldState s, ScheduledAction a) { return actual.plan(s, a); }
+            public Optional<ScheduledAdvisory<FrontierWorldState>> advice(FrontierWorldState s, ScheduledAction a, SimInstant at) { return actual.advice(s, a, at); }
+            public ScheduledCalculation begin(FrontierWorldState s, ScheduledAction a, SimInstant at) { throw new AssertionError("appointment entered exact preparation"); }
+            public ScheduledCalculation beginPreparation(ScheduledPreparation value) { assertInstanceOf(ScheduledPreparation.Ready.class, value); return ScheduledActionPlanner.super.beginPreparation(value); }
+        };
+        var engine = FrontierEngines.createCanonicalStateAccess(new FrontierEngineConfiguration<>(base.worldId(), state, new SimInstant(0), base.commandPlanner(), checked,
+                base.reducer(), base.stateCodec(), base.projectionMapper(), base.limits(), List.of(action(state)), base.transactionCommitter(), base.stateValidator(), base.executionMetrics(), base.kernelQuarantineReporter()));
+        for (int turn = 0; turn < 8 && engine.retainsScheduledAction(action(state)); turn++) {
+            var result = engine.advanceTo(new SimInstant(0), new WorkBudget(1, 1000));
+            assertEquals(EngineStatus.Kind.ACTIVE, result.status().kind(), result.status().toString());
+        }
+        var current = engine.canonicalState().state();
+        assertFalse(engine.retainsScheduledAction(action(state)), "a complete roster keeps its ordinary future review");
+        assertEquals(2, GuardEquipment.in(current, home(state)).size());
+        assertEquals(2, GuardEquipment.in(current, home(state)).stream().map(GuardDuty::weapon).distinct().count());
+        assertEquals(state.inventory(), current.inventory()); assertFalse(engine.hasPendingCalculation());
+    }
+}

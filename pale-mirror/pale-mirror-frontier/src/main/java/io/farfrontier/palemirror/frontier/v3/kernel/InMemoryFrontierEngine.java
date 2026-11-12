@@ -377,10 +377,10 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                         && admissionIndex.remainingExecutionChecks()>0 && pendingAdvice.values().stream().anyMatch(value -> value.calculation().ready())) {
                     schedules.refreshReadiness(target, admissionIndex.remainingChecks(),
                             candidate -> {
-                                var decision = admissionIndex.assess(state, candidate);
+                                var decision = admissionIndex.assess(state, candidate, scheduledExecutionAt(candidate));
                                 if (decision == ScheduleAdmissionIndex.Decision.HELD) discardAdvice(candidate);
                                 return decision;
-                            }, candidate -> admissionIndex.wakeKeys(state, candidate));
+                            }, candidate -> admissionIndex.wakeKeys(state, candidate, scheduledExecutionAt(candidate)), admissionIndex::recheckAt);
                     var first=schedules.firstReady();
                     int availableWeight=budget.maxWeight()-weight;
                     List<ScheduledApplicationTurn.Candidate> candidates;
@@ -419,13 +419,13 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                 if (exactSelected && (pendingCalculation.state() != state
                         || !pendingCalculation.revision().equals(revision) || !pendingCalculation.action().equals(action)))
                     throw new IllegalStateException("scheduled preparation lost its exact canonical predecessor");
-                var decision = !exactSelected ? admissionIndex.recheckSelected(state, action)
+                var decision = !exactSelected ? admissionIndex.recheckSelected(state, action, scheduledExecutionAt(action))
                         : ScheduleAdmissionIndex.Decision.READY;
                 if (decision == ScheduleAdmissionIndex.Decision.DEFERRED) { blocked = action; break; }
                 if (decision == ScheduleAdmissionIndex.Decision.HELD) {
                     if(exactSelected)cancelExactCalculation();
                     discardAdvice(action);
-                    schedules.holdSelected(action, admissionIndex.wakeKeys(state, action), target);
+                    schedules.holdSelected(action, admissionIndex.wakeKeys(state, action, scheduledExecutionAt(action)), admissionIndex.recheckAt(action), scheduledExecutionAt(action));
                     continue;
                 }
                 if (transactions.size() == limits.maxTransactions()) {
@@ -435,7 +435,7 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                 }
                 List<ProposedEvent> planned;
                 SimInstant executionAt = !exactSelected
-                        ? laterOf(laterOf(instant, action.dueAt()), schedules.readyNotBefore(action)) : pendingCalculation.instant();
+                        ? scheduledExecutionAt(action) : pendingCalculation.instant();
                 if (executionAt.compareTo(target) > 0) throw new IllegalStateException("ready admission lies after execution target");
                 try (var actionTrace = FrontierExecutionMetrics.safelyAction(executionMetrics, worldId, action, revision, executionAt)) {
                 try (FrontierExecutionMetrics.Span ignored = measure(FrontierExecutionMetrics.Stage.SCHEDULE_PLAN, action.kind(), action.subject().value())) {
@@ -478,9 +478,9 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                                 var waiting = completion.hold(state, executionAt);
                                 if (waiting.isPresent()) {
                                     var wait = waiting.orElseThrow();
-                                    if (admissionIndex.acceptPreparedHold(state, action, wait.proof())) {
+                                    if (admissionIndex.acceptPreparedHold(state, action, wait.proof(), executionAt)) {
                                         wait.activate().run();
-                                        schedules.holdSelected(action, wait.proof().wakeKeys(), executionAt);
+                                        schedules.holdSelected(action, wait.proof().wakeKeys(), wait.proof().recheckAt(), executionAt);
                                         preparationAttempts++; weight = Math.addExact(weight, cost); continue;
                                     }
                                 } else acceptedAdvice = completion.revalidate(state, executionAt).orElse(null);
@@ -548,11 +548,11 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
                         && unchanged.scheduleId().equals(action.id()) && unchanged.replacement().equals(action)) {
                     preparationAttempts++; weight = Math.addExact(weight, cost);
                     admissionIndex.reconsider(action);
-                    var refusal = admissionIndex.assess(state, action);
+                    var refusal = admissionIndex.assess(state, action, scheduledExecutionAt(action));
                     if (refusal == ScheduleAdmissionIndex.Decision.DEFERRED) { blocked = action; break; }
                     var keys = refusal == ScheduleAdmissionIndex.Decision.HELD
-                            ? admissionIndex.wakeKeys(state, action) : Set.<SubjectId>of();
-                    schedules.holdSelected(action, keys, executionAt);
+                            ? admissionIndex.wakeKeys(state, action, scheduledExecutionAt(action)) : Set.<SubjectId>of();
+                    schedules.holdSelected(action, keys, admissionIndex.recheckAt(action), executionAt);
                     continue;
                 }
                 List<ProposedEvent> events = new ArrayList<>(planned.size() + 1);
@@ -722,6 +722,9 @@ final class InMemoryFrontierEngine<S, P extends FrontierProjection> implements F
         }
     }
 
+    private SimInstant scheduledExecutionAt(ScheduledAction action) {
+        return laterOf(laterOf(instant, action.dueAt()), schedules.admissionNotBefore(action));
+    }
     private static SimInstant laterOf(SimInstant first, SimInstant second) {
         return first.compareTo(second) >= 0 ? first : second;
     }

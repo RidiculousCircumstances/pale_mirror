@@ -8,6 +8,47 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ScheduledAdvisoryKernelTest {
+    @Test void timedOwnerWaitReopensWithoutAWorldEventAndRecoveryKeepsTheOriginalDueAction() {
+        for (var keys : List.of(Set.<SubjectId>of(), Set.of(SUBJECT))) {
+            var action = scheduled("schedule:timed-owner-wait", SUBJECT.value(), 1, 1);
+            var deadline = new SimInstant(5); var prepared = new AtomicInteger();
+            var planner = new ScheduledActionPlanner<Counter>() {
+                public boolean admissionInPreparation(ScheduledAction value) { return true; }
+                public boolean held(Counter state, ScheduledAction value) { throw new AssertionError("timed wait reran host admission"); }
+                public List<ProposedEvent> plan(Counter state, ScheduledAction value) { throw new AssertionError("timed wait entered exact preparation"); }
+                public Optional<ScheduledAdvisory<Counter>> advice(Counter state, ScheduledAction value, SimInstant at) {
+                    return Optional.of(ScheduledAdvisory.owned(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, value.subject()), () -> {
+                        prepared.incrementAndGet();
+                        if (at.compareTo(deadline) < 0) return ScheduledAdvisory.Completion.waiting(
+                                ScheduledHold.until(value, keys, deadline, current -> current.value() == 0));
+                        return (current, now) -> Optional.of(new ScheduledPreparation.Ready(() -> List.of(new ProposedEvent(value.subject(), new Delta(1)))));
+                    }));
+                }
+            };
+            var engine = schedulingEngine(planner, List.of(action)); var budget = new WorkBudget(16, 16);
+            engine.advanceTo(new SimInstant(1), budget);
+            assertEquals(List.of(action), engine.scheduledActions()); assertTrue(engine.transactions().isEmpty());
+            engine.advanceTo(new SimInstant(4), budget);
+            assertEquals(1, prepared.get(), "a declared time boundary must not become per-tick polling");
+            var recovered = FrontierEngines.recoverCanonicalStateAccess(schedulingConfiguration(planner, List.of(action)),
+                    new io.farfrontier.palemirror.frontier.v3.persistence.RecoveryImage(WORLD,
+                            Optional.of(new io.farfrontier.palemirror.frontier.v3.persistence.SnapshotRecord(engine.checkpoint(), 20)), List.of()));
+            assertTrue(recovered.retainsScheduledAction(action), "the disposable wait never replaces its durable action");
+            var result = engine.advanceTo(deadline, budget);
+            assertEquals(EngineStatus.Kind.ACTIVE, result.status().kind(), result.status().toString());
+            recovered.advanceTo(deadline, budget);
+            assertEquals(new Counter(1), engine.canonicalState().state());
+            assertEquals(engine.canonicalState().state(), recovered.canonicalState().state());
+            assertTrue(engine.scheduledActions().isEmpty()); assertFalse(recovered.retainsScheduledAction(action));
+            assertEquals(1, engine.transactions().size(), "expiry is a readiness transition, not a retry WAL entry");
+            assertEquals(1, recovered.canonicalState().revision().value());
+            var fastForward = schedulingEngine(planner, List.of(action));
+            var advanced = fastForward.advanceTo(new SimInstant(10), budget);
+            assertEquals(EngineStatus.Kind.ACTIVE, advanced.status().kind(), advanced.status().toString());
+            assertEquals(new Counter(1), fastForward.canonicalState().state(), "a long horizon cannot park a proof which expires within it");
+            assertTrue(fastForward.scheduledActions().isEmpty());
+        }
+    }
     @Test void checkedReadyOwnerCanPublishWhileAnUnpublishedExactCalculationIsBlocked() {
         for (var outcome : List.of("READY", "STALE", "EXACT_REQUIRED", "NO_NEW_ADMISSION", "NO_WEIGHT", "PENDING_WAL")) {
             var advice = scheduled("schedule:responsive", "subject:responsive", 1, outcome.equals("NO_WEIGHT") ? 2 : 1);
@@ -167,7 +208,7 @@ class ScheduledAdvisoryKernelTest {
                     prepared.incrementAndGet();
                     if (action.equals(waiting) && snapshot.value() < 100) return new ScheduledAdvisory.Completion<>() {
                         public Optional<ScheduledWait<Counter>> hold(Counter current, SimInstant now) {
-                            return Optional.of(new ScheduledWait<>(new ScheduledHold<>(action, Set.of(SUBJECT),
+                            return Optional.of(new ScheduledWait<>(ScheduledHold.untimed(action, Set.of(SUBJECT),
                                     value -> value.value() < 100), activated::incrementAndGet));
                         }
                         public Optional<ScheduledPreparation> revalidate(Counter current, SimInstant now) {
@@ -204,7 +245,7 @@ class ScheduledAdvisoryKernelTest {
                 return Optional.of(() -> new ScheduledAdvisory.Completion<>() {
                     public Optional<ScheduledPreparation> revalidate(Counter current, SimInstant now) { throw new AssertionError("foreign publication"); }
                     public Optional<ScheduledWait<Counter>> hold(Counter current, SimInstant now) {
-                        return Optional.of(new ScheduledWait<>(new ScheduledHold<>(foreign, Set.of(), ignored -> true), activated::incrementAndGet));
+                        return Optional.of(new ScheduledWait<>(ScheduledHold.untimed(foreign, Set.of(), ignored -> true), activated::incrementAndGet));
                     }
                 });
             }
@@ -228,7 +269,7 @@ class ScheduledAdvisoryKernelTest {
                 return Optional.of(ScheduledAdvisory.owned(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, action.subject()), () -> {
                     if (action.equals(first) && snapshot.value() == 0) return new ScheduledAdvisory.Completion<>() {
                         public Optional<ScheduledWait<Counter>> hold(Counter current, SimInstant now) {
-                            return Optional.of(new ScheduledWait<>(new ScheduledHold<>(action, Set.of(SUBJECT), value -> value.value() == 0),
+                            return Optional.of(new ScheduledWait<>(ScheduledHold.untimed(action, Set.of(SUBJECT), value -> value.value() == 0),
                                     activated::incrementAndGet));
                         }
                         public Optional<ScheduledPreparation> revalidate(Counter current, SimInstant now) {
@@ -287,7 +328,7 @@ class ScheduledAdvisoryKernelTest {
                     if (state.value() == 0) return new ScheduledAdvisory.Completion<>() {
                         public Optional<ScheduledPreparation> revalidate(Counter current, SimInstant now) { return Optional.empty(); }
                         public Optional<ScheduledWait<Counter>> hold(Counter current, SimInstant now) {
-                            return Optional.of(new ScheduledWait<>(new ScheduledHold<>(due, Set.of(SUBJECT), value -> value.value() == 0),
+                            return Optional.of(new ScheduledWait<>(ScheduledHold.untimed(due, Set.of(SUBJECT), value -> value.value() == 0),
                                     activated::incrementAndGet));
                         }
                     };

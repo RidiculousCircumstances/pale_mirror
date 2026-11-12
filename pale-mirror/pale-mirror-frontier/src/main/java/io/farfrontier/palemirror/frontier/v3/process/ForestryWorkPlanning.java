@@ -27,4 +27,11 @@ final class ForestryWorkPlanning {
         return WorkEquipmentSelection.hasAvailable(state, resident.settlementId(), EquipmentRequirements.allOf(
                 Set.of(state.bootstrap().ruleset().forestry().tool())), WorkEquipmentClaimComposition.reserved(state));
     }
+    /** This owner predicate reads only local demand, known trees and equipment.
+     * Comparing its answer cannot acquire a route or start an economic plan. */
+    static ResidentWorkAvailabilityPort.Read read(FrontierWorldState state, ResidentProfile resident, long tick) {
+        boolean available = availableWork(state, resident, tick);
+        return new ResidentWorkAvailabilityPort.Read(state.bootstrap(), resident, ResidentWorkKind.FORESTRY, tick,
+                available, java.util.Optional.empty(), (current, now) -> available == availableWork(current, resident, now));
+    }
 }

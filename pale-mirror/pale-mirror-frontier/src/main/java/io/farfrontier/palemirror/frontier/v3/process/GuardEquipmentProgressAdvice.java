@@ -38,7 +38,7 @@ final class GuardEquipmentProgressAdvice {
                 @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState state,SimInstant now) {
                     if(kind!=Kind.RETRY || now.compareTo(at)<0 || !current(state))return Optional.empty();
                     var keys=Set.copyOf(List.of(duty.id(),duty.home(),duty.execution().actorId(),duty.source().containerId(),duty.weapon()));
-                    return Optional.of(ScheduledWait.passive(new ScheduledHold<>(action,keys,this::current)));
+                    return Optional.of(ScheduledWait.passive(ScheduledHold.untimed(action,keys,this::current)));
                 }
                 @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState state,SimInstant now) {
                     if(now.compareTo(at)<0 || !current(state)) {rejection="GUARD_EQUIPMENT_INPUTS";return Optional.empty();}

@@ -22,10 +22,7 @@ public final class GuardWorkProcess {
         return availableWork(state, resident.settlementId());
     }
     private static boolean availableWork(FrontierWorldState state, SubjectId home) {
-        long living=GuardEquipment.in(state,home).stream().filter(duty->alive(state,duty)).count();
-        return living<GuardEquipment.staffingLimit(state.bootstrap().ruleset()) && living<GuardEquipment.target(state,home)
-                && GuardEquipment.vacancies(state, home).stream().anyMatch(method -> WorkEquipmentSelection.hasAvailable(state, home, GuardEquipment.requirements(method),
-                        WorkEquipmentClaimComposition.reserved(state)));
+        return GuardWorkAvailability.available(state, home);
     }
     public static List<ProposedEvent> review(FrontierWorldState initial, ScheduledAction action, long tick) {
         var events = new ArrayList<ProposedEvent>(); var state = initial;

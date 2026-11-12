@@ -29,7 +29,7 @@ class FrontierV3ScheduledPreparationTest {
                             throw new AssertionError("wait changed into an event preparation");
                         }
                         public Optional<ScheduledWait<Integer>> hold(Integer current, SimInstant now) {
-                            return Optional.of(new ScheduledWait<>(new ScheduledHold<>(due, Set.of(action.subject()), candidate -> {
+                            return Optional.of(new ScheduledWait<>(ScheduledHold.until(due, Set.of(action.subject()), new SimInstant(5), candidate -> {
                                 validated.set(Thread.currentThread()); return candidate.equals(value);
                             }), () -> { assertSame(hostThread, Thread.currentThread()); activated.incrementAndGet(); }));
                         }
@@ -45,6 +45,8 @@ class FrontierV3ScheduledPreparationTest {
             assertTrue(ready.await(3, TimeUnit.SECONDS)); assertNotSame(hostThread, computed.get());
             var completion = work.poll().orElseThrow();
             var wait = completion.hold(3, new SimInstant(2)).orElseThrow();
+            assertEquals(Optional.of(new SimInstant(5)), wait.proof().recheckAt());
+            assertTrue(wait.proof().current(3, new SimInstant(4))); assertFalse(wait.proof().current(3, new SimInstant(5)));
             assertFalse(wait.proof().stillHeld().test(4)); assertEquals(0, activated.get());
             assertTrue(wait.proof().stillHeld().test(3)); assertSame(hostThread, validated.get());
             wait.activate().run(); assertEquals(1, activated.get());

@@ -29,7 +29,12 @@ public final class GuardEquipment {
         return percent == 0 || total < 2 ? 0 : Math.min(total - 1, Math.max(1, total * percent / 100));
     }
     public static java.util.List<io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod> vacancies(FrontierWorldState state, SubjectId home) {
-        int total = target(state, home), ranged = rangedTarget(state, home, total);
+        return vacancies(state, home, target(state, home));
+    }
+    /** Reuse a producer's coverage allocation without repeating its territorial search. */
+    public static java.util.List<io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod> vacancies(FrontierWorldState state, SubjectId home, int total) {
+        if (total < 0 || total > staffingLimit(state.bootstrap().ruleset())) throw new IllegalArgumentException("invalid guard staffing target");
+        int ranged = rangedTarget(state, home, total);
         var current = in(state, home).stream().filter(d -> state.actorLocations().get(d.execution().actorId()).condition().status() == ActorLifeStatus.ALIVE).toList();
         var result = new java.util.ArrayList<io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod>();
         for (var method : java.util.List.of(io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.MELEE,

@@ -84,7 +84,7 @@ public final class FrontierWorldConfigurationFactory {
                         @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState current, SimInstant at) {
                             return FrontierWorldState.duringUnpublishedTransition(() ->
                                     io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(() -> completion.hold(current, at)))
-                                    .map(wait -> new ScheduledWait<>(new ScheduledHold<>(wait.proof().action(), wait.proof().wakeKeys(), candidate ->
+                                    .map(wait -> new ScheduledWait<>(new ScheduledHold<>(wait.proof().action(), wait.proof().wakeKeys(), wait.proof().recheckAt(), candidate ->
                                             FrontierWorldState.duringUnpublishedTransition(() ->
                                                     io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(
                                                             () -> wait.proof().stillHeld().test(candidate)))), wait.activate()));
@@ -107,8 +107,8 @@ public final class FrontierWorldConfigurationFactory {
             @Override public boolean admissionInPreparation(ScheduledAction action) {
                 return FrontierWorldProcessCatalog.admissionInPreparation(registry, action);
             }
-            @Override public Optional<ScheduledHold<FrontierWorldState>> technicalHold(FrontierWorldState state, ScheduledAction action) {
-                return FrontierWorldProcessCatalog.technicalHold(registry, state, action);
+            @Override public Optional<ScheduledHold<FrontierWorldState>> technicalHold(FrontierWorldState state, ScheduledAction action, SimInstant at) {
+                return FrontierWorldProcessCatalog.technicalHold(registry, state, action, at);
             }
             @Override public java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>>
                     holdProof(FrontierWorldState state, ScheduledAction action) {

@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.kernel;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.api.SimInstant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -17,8 +18,9 @@ final class ScheduleAdmissionIndex<S> {
     private static final class AssessedHold<S> {
         final ScheduledAction action;
         final S state;
+        final SimInstant at;
         Set<SubjectId> keys;
-        AssessedHold(ScheduledAction action, S state, Set<SubjectId> keys) { this.action = action; this.state = state; this.keys = keys; }
+        AssessedHold(ScheduledAction action, S state, SimInstant at, Set<SubjectId> keys) { this.action = action; this.state = state; this.at = at; this.keys = keys; }
     }
     /** One allocation/commit pass, not reusable knowledge across host turns. */
     private final Map<io.farfrontier.palemirror.frontier.v3.api.ScheduleId, AssessedHold<S>> passHolds = new HashMap<>();
@@ -42,26 +44,26 @@ final class ScheduleAdmissionIndex<S> {
     }
     int remainingChecks() { return remaining; }
     int remainingExecutionChecks() { return executionRemaining; }
-    Decision assess(S state, ScheduledAction action) {
+    Decision assess(S state, ScheduledAction action, SimInstant at) {
         if (remaining == 0) { if (deferred == null) deferred = action; return Decision.DEFERRED; }
         remaining--;
-        return evaluate(state, action);
+        return evaluate(state, action, at);
     }
-    Decision recheckSelected(S state, ScheduledAction action) {
+    Decision recheckSelected(S state, ScheduledAction action, SimInstant at) {
         if (executionRemaining == 0) { deferred = action; return Decision.DEFERRED; }
         executionRemaining--;
-        return evaluate(state, action);
+        return evaluate(state, action, at);
     }
-    private Decision evaluate(S state, ScheduledAction action) {
+    private Decision evaluate(S state, ScheduledAction action, SimInstant at) {
         var assessed = passHolds.get(action.id());
-        if (assessed != null && assessed.action.equals(action) && assessed.state == state) return Decision.HELD;
+        if (assessed != null && assessed.action.equals(action) && assessed.state == state && assessed.at.equals(at)) return Decision.HELD;
         var retained = holds.get(action.id());
-        if (retained != null && retained.action().equals(action) && stillHeld(retained, state)) {
-            remember(state, action, retained.wakeKeys()); return Decision.HELD;
+        if (retained != null && retained.action().equals(action) && stillHeld(retained, state, at)) {
+            remember(state, action, at, retained.wakeKeys()); return Decision.HELD;
         }
         holds.remove(action.id());
-        var technical = planner.technicalHold(state, action);
-        if (technical.isPresent() && acceptPreparedHold(state, action, technical.orElseThrow())) return Decision.HELD;
+        var technical = planner.technicalHold(state, action, at);
+        if (technical.isPresent() && acceptPreparedHold(state, action, technical.orElseThrow(), at)) return Decision.HELD;
         if (planner.admissionInPreparation(action)) return Decision.READY;
         try (var ignored = detail("held", action)) {
             if (!planner.held(state, action)) return Decision.READY;
@@ -70,10 +72,10 @@ final class ScheduleAdmissionIndex<S> {
         // reconciliation must not charge the same held prefix over and over.
         // A new aggregate or schedule generation requires a fresh assessment;
         // a new host turn still requires its owner proof or ordinary reevaluation.
-        remember(state, action, null);
+        remember(state, action, at, null);
         try (var ignored = detail("proof", action)) {
             planner.holdProof(state, action).ifPresent(proof -> {
-                if (!action.equals(proof.action()) || !proof.stillHeld().test(state))
+                if (!action.equals(proof.action()) || !proof.current(state, at))
                     throw new IllegalArgumentException("scheduled hold proof is stale or addresses another action");
                 if (holds.size() >= capacity) holds.clear();
                 holds.put(action.id(), proof);
@@ -82,12 +84,12 @@ final class ScheduleAdmissionIndex<S> {
         }
         return Decision.HELD;
     }
-    boolean acceptPreparedHold(S state, ScheduledAction action, ScheduledHold<S> proof) {
+    boolean acceptPreparedHold(S state, ScheduledAction action, ScheduledHold<S> proof, SimInstant at) {
         if (!action.equals(proof.action())) throw new IllegalArgumentException("owner wait addresses another action generation");
-        if (!stillHeld(proof, state)) return false;
+        if (!stillHeld(proof, state, at)) return false;
         if (holds.size() >= capacity) holds.clear();
         holds.put(action.id(), proof);
-        remember(state, action, proof.wakeKeys());
+        remember(state, action, at, proof.wakeKeys());
         return true;
     }
     java.util.Optional<ScheduledAction> deferredAction() { return java.util.Optional.ofNullable(deferred); }
@@ -103,25 +105,29 @@ final class ScheduleAdmissionIndex<S> {
         };
         if (id != null) { holds.remove(id); passHolds.remove(id); }
     }
-    private void remember(S state, ScheduledAction action, Set<SubjectId> keys) {
+    private void remember(S state, ScheduledAction action, SimInstant at, Set<SubjectId> keys) {
         if (passHolds.size() >= capacity) passHolds.clear();
-        passHolds.put(action.id(), new AssessedHold<>(action, state, keys));
+        passHolds.put(action.id(), new AssessedHold<>(action, state, at, keys));
     }
-    Set<SubjectId> wakeKeys(S state, ScheduledAction action) {
+    Set<SubjectId> wakeKeys(S state, ScheduledAction action, SimInstant at) {
         var assessed = passHolds.get(action.id());
-        if (assessed != null && assessed.action.equals(action) && assessed.state == state) {
+        if (assessed != null && assessed.action.equals(action) && assessed.state == state && assessed.at.equals(at)) {
             if (assessed.keys == null) assessed.keys = Set.copyOf(freshWakeKeys(state, action));
             return assessed.keys;
         }
         var retained = holds.get(action.id());
-        return retained != null && retained.action().equals(action) && stillHeld(retained, state)
+        return retained != null && retained.action().equals(action) && stillHeld(retained, state, at)
                 ? retained.wakeKeys() : freshWakeKeys(state, action);
     }
     private Set<SubjectId> freshWakeKeys(S state, ScheduledAction action) {
         try (var ignored = detail("wake-keys", action)) { return planner.holdWakeKeys(state, action); }
     }
-    private boolean stillHeld(ScheduledHold<S> hold, S state) {
-        try (var ignored = detail("retained-proof", hold.action())) { return hold.stillHeld().test(state); }
+    java.util.Optional<SimInstant> recheckAt(ScheduledAction action) {
+        var hold = holds.get(action.id());
+        return hold != null && hold.action().equals(action) ? hold.recheckAt() : java.util.Optional.empty();
+    }
+    private boolean stillHeld(ScheduledHold<S> hold, S state, SimInstant at) {
+        try (var ignored = detail("retained-proof", hold.action())) { return hold.current(state, at); }
     }
     private FrontierExecutionMetrics.Span detail(String phase, ScheduledAction action) {
         if (!FrontierExecutionMetrics.safelyDetailsEnabled(metrics)) return FrontierExecutionMetrics.noOp().detail(

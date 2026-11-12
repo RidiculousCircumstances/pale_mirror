@@ -58,7 +58,7 @@ final class GuardEquipmentSelectionAdvice {
                 @Override public String rejectionReason(){return rejection;}
                 @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState state,SimInstant now) {
                     if(!waiting || now.compareTo(at)<0 || !current.test(state))return Optional.empty();
-                    return Optional.of(ScheduledWait.passive(new ScheduledHold<>(action,wakeKeys,current)));
+                    return Optional.of(ScheduledWait.passive(ScheduledHold.untimed(action,wakeKeys,current)));
                 }
                 @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState state,SimInstant now) {
                     if(now.compareTo(at)<0 || !current.test(state)){rejection="GUARD_EQUIPMENT_INPUTS";return Optional.empty();}

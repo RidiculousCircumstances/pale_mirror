@@ -57,7 +57,7 @@ final class ProductionStationProcessModule implements FrontierWorldProcessModule
                 && !ProductionStationEnergy.awaitingFuel(state, action.subject())) return Optional.empty();
         var inputs = ProductionStationInputs.capture(state, action.subject());
         var home = ProductionStationDirectory.settlement(state.bootstrap(), inputs.record().productionStation().orElseThrow());
-        return Optional.of(new ScheduledHold<>(action, Set.of(action.subject(), inputs.record().id(), home), inputs::matches));
+        return Optional.of(ScheduledHold.untimed(action, Set.of(action.subject(), inputs.record().id(), home), inputs::matches));
     }
     /** Neither an absent operator-owned operation nor an empty automatic input
      * can become available merely by advancing time. Their exact owners wake them. */

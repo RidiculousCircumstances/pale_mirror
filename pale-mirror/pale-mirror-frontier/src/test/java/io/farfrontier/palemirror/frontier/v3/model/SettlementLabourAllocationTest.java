@@ -9,6 +9,28 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SettlementLabourAllocationTest {
+    @Test void preparedPreferenceRejectsAnotherFamilyResidentRuntimeOrClockBeforeSelection() {
+        var initial = initial(); var home = initial.bootstrap().settlements().getFirst().id();
+        var actor = SettlementWorkPolicy.permissions(initial, home).workers(ResidentWorkKind.PRODUCTION).stream().sorted().findFirst().orElseThrow();
+        var state = initial.withStrategicPlans(initial.strategicPlans().withWorkPermissions(home, new ResidentWorkPermissions(Map.of(
+                ResidentWorkKind.PRODUCTION, Map.of(actor, 2), ResidentWorkKind.LOGISTICS, Map.of(actor, 1)), Map.of())));
+        var resident = state.humanPopulation().resident(actor);
+        var foreign = state.humanPopulation().residentsIn(home).stream().filter(value -> !value.id().equals(actor)).findFirst().orElseThrow();
+        var otherRuntime = FrontierBootstrapper.create(new WorldId("frontier:foreign-work-proof"), 72);
+        for (var declared : List.of(
+                new ResidentWorkAvailabilityPort.Read(state.bootstrap(), resident, ResidentWorkKind.GUARD, 200, false, java.util.Optional.empty(), (current, now) -> true),
+                new ResidentWorkAvailabilityPort.Read(state.bootstrap(), foreign, ResidentWorkKind.LOGISTICS, 200, false, java.util.Optional.empty(), (current, now) -> true),
+                new ResidentWorkAvailabilityPort.Read(otherRuntime, resident, ResidentWorkKind.LOGISTICS, 200, false, java.util.Optional.empty(), (current, now) -> true),
+                new ResidentWorkAvailabilityPort.Read(state.bootstrap(), resident, ResidentWorkKind.LOGISTICS, 201, false, java.util.Optional.empty(), (current, now) -> true))) {
+            var selector = new ResidentWorkSelection(List.of(new ResidentWorkAvailabilityPort() {
+                public ResidentWorkKind kind() { return ResidentWorkKind.LOGISTICS; }
+                public HumanCapability capability() { return HumanCapability.LOGISTICS; }
+                public boolean available(FrontierWorldState current, ResidentProfile person, long now) { throw new AssertionError("foreign proof entered legacy selection"); }
+                public java.util.Optional<Read> read(FrontierWorldState current, ResidentProfile person, long now) { return java.util.Optional.of(declared); }
+            }));
+            assertThrows(IllegalArgumentException.class, () -> selector.readPreference(state, resident, ResidentWorkKind.PRODUCTION, 200));
+        }
+    }
     @Test void preparedPreferenceRejectsANewlyExecutableHigherPriorityRouteWithoutWorldMutation() throws Exception {
         var initial = initial(); var home = initial.bootstrap().settlements().getFirst().id();
         var actor = SettlementWorkPolicy.permissions(initial, home).workers(ResidentWorkKind.PRODUCTION).stream().sorted().findFirst().orElseThrow();

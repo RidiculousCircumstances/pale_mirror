@@ -612,10 +612,10 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
     }
 
     public static java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>> technicalHold(
-            DeterministicProcessRegistry registry, FrontierWorldState state, ScheduledAction action) {
+            DeterministicProcessRegistry registry, FrontierWorldState state, ScheduledAction action, io.farfrontier.palemirror.frontier.v3.api.SimInstant at) {
         registry.requireScheduledOwner(action.kind());
         var planner = java.util.Objects.requireNonNull(SCHEDULED_PLANNERS.get(action.kind()), "scheduled technical-wait owner");
-        return PedestrianPlanningContinuations.technicalHold(action).or(() -> planner.technicalHold(state, action));
+        return PedestrianPlanningContinuations.technicalHold(state, action, at).or(() -> planner.technicalHold(state, action, at));
     }
 
     /** Rebuild volatile dependencies once on runtime admission, without committing or replaying domain effects. */

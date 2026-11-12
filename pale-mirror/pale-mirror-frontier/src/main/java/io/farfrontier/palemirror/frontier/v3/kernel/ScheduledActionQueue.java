@@ -79,16 +79,22 @@ public final class ScheduledActionQueue implements ScheduleReadView {
     }
     void refreshReadiness(SimInstant instant, int maximumChecks,
                           Function<ScheduledAction, ScheduleAdmissionIndex.Decision> assessment,
-                          Function<ScheduledAction, Set<SubjectId>> dependencies) {
+                          Function<ScheduledAction, Set<SubjectId>> dependencies,
+                          Function<ScheduledAction, Optional<SimInstant>> recheckAt) {
         execution.promoteDue(instant, maximumChecks);
-        execution.classify(instant, maximumChecks, assessment, dependencies);
+        execution.promoteHoldBoundaries(instant, maximumChecks);
+        execution.classify(instant, maximumChecks, assessment, dependencies, recheckAt);
     }
     ScheduledAction firstReady() { return execution.firstReady(); }
     SimInstant readyNotBefore(ScheduledAction action) { return execution.readyNotBefore(action); }
+    SimInstant admissionNotBefore(ScheduledAction action) {
+        if (!containsExact(action)) throw new IllegalArgumentException("cannot assess an obsolete action generation");
+        return execution.admissionNotBefore(action);
+    }
     ScheduledAction firstChecking(SimInstant instant) { return execution.firstChecking(instant); }
-    void holdSelected(ScheduledAction action, Set<SubjectId> keys, SimInstant instant) {
+    void holdSelected(ScheduledAction action, Set<SubjectId> keys, Optional<SimInstant> recheckAt, SimInstant instant) {
         if (!containsExact(action)) throw new IllegalArgumentException("cannot hold an obsolete action generation");
-        execution.hold(action, keys, instant);
+        execution.hold(action, keys, recheckAt, instant);
     }
 
     void holdForCalculation(ScheduledAction action, Optional<java.util.function.BooleanSupplier> capacity, SimInstant now) {
@@ -176,14 +182,14 @@ public final class ScheduledActionQueue implements ScheduleReadView {
         Objects.requireNonNull(holdWakeKeys, "hold wake keys");
         Objects.requireNonNull(admissionWeight, "admission weight");
         beginExecutionPass(instant, budget.maxAdmissionEvaluations());
-        refreshReadiness(instant, budget.maxAdmissionEvaluations(), admission, holdWakeKeys);
+        refreshReadiness(instant, budget.maxAdmissionEvaluations(), admission, holdWakeKeys, ignored -> Optional.empty());
         List<ScheduledAction> executed = new ArrayList<>();
         int weight = 0;
         for (ScheduledAction next : execution.readyActions()) {
             var decision = admission.apply(next);
             if (decision == ScheduleAdmissionIndex.Decision.DEFERRED) return new ScheduledWork(executed, next);
             if (decision == ScheduleAdmissionIndex.Decision.HELD) {
-                holdSelected(next, holdWakeKeys.apply(next), instant);
+                holdSelected(next, holdWakeKeys.apply(next), Optional.empty(), instant);
                 continue;
             }
             int cost = admissionWeight.applyAsInt(next);

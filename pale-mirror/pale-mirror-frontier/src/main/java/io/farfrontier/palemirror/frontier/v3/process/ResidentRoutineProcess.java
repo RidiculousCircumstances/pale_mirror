@@ -59,7 +59,7 @@ public final class ResidentRoutineProcess {
           var inputs = ResidentRoutineDecision.Inputs.capture(snapshot, action, at.ticks());
           var selected = ResidentRoutineDecision.select(inputs);
           if (inputs.inventoryPending() || inputs.seat() != null && inputs.seat().pendingBody().isPresent())
-            return ScheduledAdvisory.Completion.waiting(new ScheduledHold<>(action, Set.of(row.actor(), row.home()),
+            return ScheduledAdvisory.Completion.waiting(ScheduledHold.untimed(action, Set.of(row.actor(), row.home()),
                 current -> inputs.equals(ResidentRoutineDecision.Inputs.capture(current, action, at.ticks()))));
           return (current, now) -> {
             if (now.compareTo(at) < 0) return Optional.empty();

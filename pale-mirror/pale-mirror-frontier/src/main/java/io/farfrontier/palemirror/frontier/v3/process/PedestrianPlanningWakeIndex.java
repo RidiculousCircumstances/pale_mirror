@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.api.ScheduleId;
 import io.farfrontier.palemirror.frontier.v3.api.SimInstant;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction;
 import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAdvisory;
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPlanningChange;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianDemandKey;
@@ -18,7 +19,8 @@ public final class PedestrianPlanningWakeIndex {
     private enum Origin { LIVE_CONTINUATION, RECOVERY_PREVIEW }
     private record Wait(ScheduledAction action, List<PedestrianRouteRequest> requests, Origin origin,
                         Optional<ScheduledAction> predecessor, PedestrianCalculationMemory reads,
-                        Optional<ScheduledAdvisory<FrontierWorldState>> advice, PedestrianInspectionReads inspections) { }
+                        Optional<ScheduledAdvisory<FrontierWorldState>> advice, PedestrianInspectionReads inspections,
+                        Optional<ScheduledHold<FrontierWorldState>> ownerHold) { }
     private final Map<ScheduleId, Wait> waits = new LinkedHashMap<>();
     private final Map<PedestrianDemandKey, Set<ScheduleId>> dependents = new LinkedHashMap<>();
     /** Watch-only negative reads never enter calculation retention or delivery memory. */
@@ -46,9 +48,14 @@ public final class PedestrianPlanningWakeIndex {
     }
     /** The exact action is already canonical; parking a calculation changes no deadline. */
     void retainCalculation(ScheduledAction action, List<PedestrianRouteRequest> requests,
-            PedestrianCalculationMemory reads, ScheduledAdvisory<FrontierWorldState> advice, PedestrianInspectionReads inspections) {
+            PedestrianCalculationMemory reads, ScheduledAdvisory<FrontierWorldState> advice, PedestrianInspectionReads inspections,
+            ScheduledHold<FrontierWorldState> ownerHold) {
         if (requests.isEmpty()) throw new IllegalArgumentException("calculation wait requires an exact dependency");
+        if (!ownerHold.action().equals(action)) throw new IllegalArgumentException("owner wait lost its exact calculation generation");
         replace(action, requests, Origin.LIVE_CONTINUATION, Optional.empty(), reads, Optional.of(advice), inspections);
+        var retained = waits.get(action.id());
+        waits.put(action.id(), new Wait(action, retained.requests(), retained.origin(), retained.predecessor(), retained.reads(),
+                retained.advice(), retained.inspections(), Optional.of(ownerHold)));
         // The kernel is accepting a parked continuation, not ordinary due work.
         // Even data already available at activation needs an addressed wake;
         // silently marking this runnable would leave the kernel's hold asleep.
@@ -84,6 +91,10 @@ public final class PedestrianPlanningWakeIndex {
         var wait = waits.get(action.id());
         return wait != null && wait.action().equals(action) ? wait.advice() : Optional.empty();
     }
+    Optional<ScheduledHold<FrontierWorldState>> ownerHold(ScheduledAction action) {
+        var wait = waits.get(action.id());
+        return wait != null && wait.action().equals(action) ? wait.ownerHold() : Optional.empty();
+    }
     PedestrianInspectionReads inspections(ScheduledAction action) {
         var wait = waits.get(action.id());
         return wait != null && wait.action().equals(action) ? wait.inspections() : PedestrianInspectionReads.empty();
@@ -109,7 +120,7 @@ public final class PedestrianPlanningWakeIndex {
         var demands = new LinkedHashMap<PedestrianDemandKey, PedestrianRouteRequest>();
         requests.forEach(request -> demands.put(PedestrianDemandKey.of(request), request));
         var distinct = List.copyOf(demands.values());
-        waits.put(action.id(), new Wait(action, distinct, origin, predecessor, reads, advice, inspections)); retention = null;
+        waits.put(action.id(), new Wait(action, distinct, origin, predecessor, reads, advice, inspections, Optional.empty())); retention = null;
         for (var request : distinct) dependents.computeIfAbsent(PedestrianDemandKey.of(request), ignored -> new LinkedHashSet<>()).add(action.id());
         for (var request : inspections.requests()) inspectionDependents.computeIfAbsent(PedestrianDemandKey.of(request), ignored -> new LinkedHashSet<>()).add(action.id());
     }
@@ -197,7 +208,7 @@ public final class PedestrianPlanningWakeIndex {
                     throw new IllegalStateException("pedestrian calculation delivery failed for " + wait.action().kind()
                             + "/" + wait.action().id().value() + " owner=" + wait.action().subject().value(), failure);
                 }
-                waits.put(id, new Wait(wait.action(), wait.requests(), wait.origin(), wait.predecessor(), delivered, wait.advice(), wait.inspections()));
+                waits.put(id, new Wait(wait.action(), wait.requests(), wait.origin(), wait.predecessor(), delivered, wait.advice(), wait.inspections(), wait.ownerHold()));
                 retention = null;
             }
             if (!runnable.contains(id)) ready.add(id);
@@ -208,7 +219,7 @@ public final class PedestrianPlanningWakeIndex {
     private void invalidateInspections(ScheduleId id) {
         var wait = waits.get(id);
         waits.put(id, new Wait(wait.action(), wait.requests(), wait.origin(), wait.predecessor(),
-                wait.reads(), wait.advice(), wait.inspections().invalidated()));
+                wait.reads(), wait.advice(), wait.inspections().invalidated(), wait.ownerHold()));
         if (!runnable.contains(id)) ready.add(id);
     }
     /** An accepted wake transfers demand to the exact runnable generation. It does
@@ -220,7 +231,7 @@ public final class PedestrianPlanningWakeIndex {
                 || !expected.kind().equals(replacement.kind()) || expected.priority() != replacement.priority()
                 || expected.weight() != replacement.weight())
             throw new IllegalArgumentException("planning resume lost its exact continuation");
-        waits.put(expected.id(), new Wait(replacement, wait.requests(), Origin.LIVE_CONTINUATION, Optional.empty(), wait.reads(), wait.advice(), wait.inspections())); retention = null;
+        waits.put(expected.id(), new Wait(replacement, wait.requests(), Origin.LIVE_CONTINUATION, Optional.empty(), wait.reads(), wait.advice(), wait.inspections(), wait.ownerHold())); retention = null;
         makeRunnable(expected.id());
     }
     private void makeRunnable(ScheduleId id) {

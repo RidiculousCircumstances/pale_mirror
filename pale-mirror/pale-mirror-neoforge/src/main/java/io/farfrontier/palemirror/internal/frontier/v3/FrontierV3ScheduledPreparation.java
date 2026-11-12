@@ -208,7 +208,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
                             var result = completion.hold(current, at).map(wait -> {
                                 var activated = new AtomicBoolean();
                                 return new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<S>(
-                                        new ScheduledHold<S>(wait.proof().action(), wait.proof().wakeKeys(),
+                                        new ScheduledHold<S>(wait.proof().action(), wait.proof().wakeKeys(), wait.proof().recheckAt(),
                                                 candidate -> !closed && wait.proof().stillHeld().test(candidate)), () -> {
                                             requireOpen();
                                             if (!activated.compareAndSet(false, true)) throw new IllegalStateException("owner wait activated twice");
@@ -255,7 +255,7 @@ final class FrontierV3ScheduledPreparation<S> implements ScheduledActionPlanner<
     @Override public Optional<ScheduledPreparation> preparation(S state, ScheduledAction action, SimInstant instant) { return delegate.preparation(state, action, instant); }
     @Override public boolean held(S state, ScheduledAction action) { return delegate.held(state, action); }
     @Override public boolean admissionInPreparation(ScheduledAction action) { return delegate.admissionInPreparation(action); }
-    @Override public Optional<ScheduledHold<S>> technicalHold(S state, ScheduledAction action) { return delegate.technicalHold(state, action); }
+    @Override public Optional<ScheduledHold<S>> technicalHold(S state, ScheduledAction action, SimInstant at) { return delegate.technicalHold(state, action, at); }
     @Override public Optional<ScheduledHold<S>> holdProof(S state, ScheduledAction action) { return delegate.holdProof(state, action); }
     @Override public int admissionWeight(S state, ScheduledAction action) { return delegate.admissionWeight(state, action); }
     @Override public Set<SubjectId> holdWakeKeys(S state, ScheduledAction action) { return delegate.holdWakeKeys(state, action); }

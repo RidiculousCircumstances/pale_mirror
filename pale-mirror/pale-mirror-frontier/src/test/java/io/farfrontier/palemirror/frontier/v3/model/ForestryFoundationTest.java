@@ -12,6 +12,37 @@ class ForestryFoundationTest {
     private static final FrontierBootstrap BOOTSTRAP = FrontierBootstrapper.create(new WorldId("frontier:forest"), 126,
             FrontierRulesets.installed("frontier-v3-forestry-graybox-r28"));
 
+    @Test void preparedWorkPreferenceTracksUsableAxesWithoutInspectingWorkerRoutes() throws Exception {
+        var state = FrontierWorldState.initial(BOOTSTRAP);
+        var home = BOOTSTRAP.ruleset().forestry().patches().getFirst().knownBy();
+        var resident = state.humanPopulation().residentsIn(home).getFirst();
+        var capabilities = new EnumMap<>(resident.capabilities()); capabilities.put(HumanCapability.EXTRACTION, 50);
+        resident = resident.withCapabilities(capabilities);
+        state = state.withHumanPopulation(state.humanPopulation().withProfile(resident));
+        state = state.withStrategicPlans(state.strategicPlans().withWorkPermissions(home, new ResidentWorkPermissions(Map.of(
+                ResidentWorkKind.GUARD, Map.of(resident.id(), 2), ResidentWorkKind.FORESTRY, Map.of(resident.id(), 1)), Map.of())));
+        var selector = io.farfrontier.palemirror.frontier.v3.process.ResidentWorkComposition.SELECTION;
+        try (var forbidden = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind(
+                (geometry, from, to) -> { throw new AssertionError("forestry preference started navigation"); })) {
+            var absent = selector.readPreference(state, resident, ResidentWorkKind.GUARD, 0).orElseThrow();
+            assertTrue(absent.preferred(), "known trees without an available axe cannot win work priority");
+            var depot = FrontierWorldState.depotId(home);
+            var axe = new ExactItemStack(new SubjectId("item:forestry-preference-axe"), home, "minecraft:iron_axe", 1,
+                    new InventoryCustody.ContainerSlot(depot, state.inventory().firstFreeSlot(depot).orElseThrow()), new ItemCondition(250, 0));
+            var supplied = state.withInventory(state.inventory().store(axe));
+            assertFalse(absent.current(supplied, 1), "new local equipment invalidates the negative opportunity");
+            var executable = selector.readPreference(supplied, resident, ResidentWorkKind.GUARD, 1).orElseThrow();
+            assertFalse(executable.preferred());
+            var taken = supplied.withInventory(supplied.inventory().moveObservedItem(axe.id(), axe.custody(), new InventoryCustody.Actor(resident.id())));
+            assertFalse(executable.current(taken, 2), "an axe promised to another activity cannot retain priority");
+            var foreign = BOOTSTRAP.settlements().stream().filter(value -> !value.id().equals(home)).findFirst().orElseThrow().id();
+            var foreignDepot = FrontierWorldState.depotId(foreign);
+            var other = new ExactItemStack(new SubjectId("item:forestry-preference-foreign-axe"), foreign, "minecraft:iron_axe", 1,
+                    new InventoryCustody.ContainerSlot(foreignDepot, state.inventory().firstFreeSlot(foreignDepot).orElseThrow()), new ItemCondition(250, 0));
+            assertTrue(executable.current(supplied.withInventory(supplied.inventory().store(other)), 2));
+        }
+    }
+
     @Test void knowledgeProofIncludesLocalAbsenceButNotForeignCapturesAndRejectsAnotherRuntime() {
         var state = FrontierWorldState.initial(BOOTSTRAP); var patch = BOOTSTRAP.ruleset().forestry().patches().getFirst();
         var home = BOOTSTRAP.settlements().stream().filter(value -> value.id().equals(patch.knownBy())).findFirst().orElseThrow();

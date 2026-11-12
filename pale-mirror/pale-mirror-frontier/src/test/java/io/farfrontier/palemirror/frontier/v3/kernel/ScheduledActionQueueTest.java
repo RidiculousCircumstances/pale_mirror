@@ -115,15 +115,15 @@ class ScheduledActionQueueTest {
             queue.beginExecutionPass(now, 8, io.farfrontier.palemirror.frontier.v3.api.Revision.ZERO);
             queue.refreshReadiness(now, 8, ignored -> {
                 checks.incrementAndGet(); return ScheduleAdmissionIndex.Decision.HELD;
-            }, ignored -> Set.of());
+            }, ignored -> Set.of(), ignored -> Optional.empty());
         }
         assertEquals(13, checks.get(), "unchanged refusals are assessed once across continuations");
         assertEquals(0, queue.pressure(now).checking(), "refilled waiters cannot prevent time advancement");
         queue.beginExecutionPass(now, 8, new io.farfrontier.palemirror.frontier.v3.api.Revision(1));
-        queue.refreshReadiness(now, 8, ignored -> ScheduleAdmissionIndex.Decision.READY, ignored -> Set.of());
+        queue.refreshReadiness(now, 8, ignored -> ScheduleAdmissionIndex.Decision.READY, ignored -> Set.of(), ignored -> Optional.empty());
         assertEquals(8, queue.pressure(now).ready(), "a changed canonical state reopens keyless checks at the same tick");
         queue.beginExecutionPass(new SimInstant(2), 8, new io.farfrontier.palemirror.frontier.v3.api.Revision(1));
-        queue.refreshReadiness(new SimInstant(2), 8, ignored -> ScheduleAdmissionIndex.Decision.READY, ignored -> Set.of());
+        queue.refreshReadiness(new SimInstant(2), 8, ignored -> ScheduleAdmissionIndex.Decision.READY, ignored -> Set.of(), ignored -> Optional.empty());
         assertEquals(13, queue.pressure(new SimInstant(2)).ready(), "advancing time also reopens waiting predicates");
     }
 

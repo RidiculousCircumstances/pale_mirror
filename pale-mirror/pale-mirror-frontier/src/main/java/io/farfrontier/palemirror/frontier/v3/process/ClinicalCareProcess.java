@@ -12,10 +12,7 @@ import java.util.*;
 /** Short dressing procedures and independent patient stays. Shared owners execute every route and transfer. */
 public final class ClinicalCareProcess {
     public static boolean availableWork(FrontierWorldState s,ResidentProfile r){
-        if(ClinicalAuthority.needsCare(s,r.id()))return false;
-        return s.humanPopulation().clinical().tasks().values().stream().filter(t->t.role()==ClinicalTask.Role.PATIENT&&t.home().equals(r.settlementId())&&!t.actor().equals(r.id()))
-            .anyMatch(t->s.humanPopulation().clinical().wounds().get(t.patient())!=null&&s.humanPopulation().clinical().wounds().get(t.patient()).needsDressing(s.bootstrap().ruleset().clinical().quality(r.skill(ResidentSkill.MEDICINE),false))
-                &&s.humanPopulation().clinical().tasks().values().stream().noneMatch(other->other.role()==ClinicalTask.Role.MEDIC&&other.patient().equals(t.patient())));
+        return ClinicalWorkAvailability.available(s,r);
     }
     public static List<ProposedEvent> review(FrontierWorldState initial,ScheduledAction action,long tick){
         var events=new ArrayList<ProposedEvent>();var s=initial;var rules=s.bootstrap().ruleset().clinical();

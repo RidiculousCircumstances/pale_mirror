@@ -56,11 +56,22 @@ public final class PedestrianPlanningContinuations {
         var index = current;
         return index != null && index.waiting(action);
     }
-    static java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>> technicalHold(ScheduledAction action) {
+    static void reconsiderOwnerHold(FrontierWorldState state, ScheduledAction action, SimInstant at) {
+        var index = current;
+        if (index == null) return;
+        var proof = index.ownerHold(action);
+        if (proof.isPresent() && (!proof.orElseThrow().action().equals(action) || !proof.orElseThrow().current(state, at)))
+            index.obsoleteAdvice(action);
+    }
+    static java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>> technicalHold(
+            FrontierWorldState state, ScheduledAction action, SimInstant at) {
+        reconsiderOwnerHold(state, action, at);
         var index = current;
         if (index == null || !index.waiting(action)) return java.util.Optional.empty();
+        var proof = index.ownerHold(action);
         return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<>(action, java.util.Set.of(),
-                state -> current == index && index.waiting(action)));
+                proof.flatMap(io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold::recheckAt),
+                later -> current == index && index.waiting(action) && proof.map(value -> value.stillHeld().test(later)).orElse(true)));
     }
     static void markParked(ScheduledAction action) {
         if (current == null) throw new IllegalStateException("calculation hold has no continuation owner");
@@ -143,7 +154,7 @@ public final class PedestrianPlanningContinuations {
                     if (waiting.isEmpty()) return waiting;
                     var wait = waiting.orElseThrow();
                     if (!wait.proof().action().equals(action)) throw new IllegalArgumentException("owner wait has a foreign planning generation");
-                    if (!wait.proof().stillHeld().test(state)) {
+                    if (!wait.proof().current(state, at)) {
                         if (index != null) index.obsoleteAdvice(action);
                         return java.util.Optional.empty();
                     }
@@ -213,7 +224,7 @@ public final class PedestrianPlanningContinuations {
             // A canonical refusal must not retain the advisory's whole snapshot
             // just to remember that this actor is waiting for stock/ownership.
             var activated = new boolean[1];
-            var proof = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>(action, wait.proof().wakeKeys(),
+            var proof = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>(action, wait.proof().wakeKeys(), wait.proof().recheckAt(),
                     state -> current == index && inspections.current() && wait.proof().stillHeld().test(state));
             return new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<>(proof, () -> {
                 if (current != index || activated[0]) throw new IllegalStateException("owner wait activated in another runtime or twice");
@@ -223,7 +234,7 @@ public final class PedestrianPlanningContinuations {
             });
         }
         var registered = new boolean[1];
-        var proof = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>(action, wait.proof().wakeKeys(),
+        var proof = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledHold<FrontierWorldState>(action, wait.proof().wakeKeys(), wait.proof().recheckAt(),
                 state -> current == index && (registered[0] ? index.inspections(action).current() : inspections.current())
                         && (!registered[0] || index.waiting(action)) && wait.proof().stillHeld().test(state));
         return new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledWait<>(proof, () -> {
@@ -231,7 +242,7 @@ public final class PedestrianPlanningContinuations {
             wait.activate().run();
             var ready = prepared.acquire(index.reads(action));
             var reads = prepared.update().applyTo(index.reads(action));
-            index.retainCalculation(action, prepared.observation().requests(), reads, advice, prepared.observation().unresolvedInspections());
+            index.retainCalculation(action, prepared.observation().requests(), reads, advice, prepared.observation().unresolvedInspections(), wait.proof());
             registered[0] = true;
             index.acknowledgeAvailable(action, PedestrianRoutePlanning::readFact);
             index.changed(ready, PedestrianRoutePlanning::readFact);

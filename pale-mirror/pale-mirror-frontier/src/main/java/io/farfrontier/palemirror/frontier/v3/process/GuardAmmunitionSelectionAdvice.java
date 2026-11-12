@@ -33,7 +33,7 @@ final class GuardAmmunitionSelectionAdvice {
             return Optional.of(new ScheduledAdvisory.Completion<FrontierWorldState>() {
                 @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState state,SimInstant now) {
                     return waiting && now.compareTo(at)>=0 && current.test(state)
-                            ?Optional.of(ScheduledWait.passive(new ScheduledHold<>(action,wakeKeys,current))):Optional.empty();
+                            ?Optional.of(ScheduledWait.passive(ScheduledHold.untimed(action,wakeKeys,current))):Optional.empty();
                 }
                 @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState state,SimInstant now) {
                     if(waiting || now.compareTo(at)<0 || !current.test(state))return Optional.empty();

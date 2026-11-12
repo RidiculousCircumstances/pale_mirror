@@ -13,6 +13,63 @@ public final class ResidentWorkSelection {
             throw new IllegalArgumentException("work preference composition has competing family opportunity owners");
     }
 
+    /** Only the opportunity's family can certify its positive or negative answer. */
+    public static final class Preference {
+        private final FrontierBootstrap bootstrap;
+        private final ResidentProfile resident;
+        private final ResidentWorkKind requested;
+        private final long atTick;
+        private final java.util.Map<ResidentWorkKind, Integer> priorities;
+        private final List<ResidentWorkAvailabilityPort.Read> reads;
+        private final boolean preferred;
+        private Preference(FrontierWorldState state, ResidentProfile resident, ResidentWorkKind requested, long atTick,
+                List<ResidentWorkAvailabilityPort.Read> reads, boolean preferred) {
+            bootstrap = state.bootstrap(); this.resident = resident; priorities = priorities(state, resident);
+            this.requested = requested; this.atTick = atTick; this.reads = List.copyOf(reads); this.preferred = preferred;
+        }
+        public SubjectId residentId() { return resident.id(); }
+        public ResidentWorkKind requested() { return requested; }
+        public boolean preferred() { return preferred; }
+        public java.util.Optional<Long> recheckAt() {
+            return reads.stream().flatMap(read -> read.recheckAt().stream()).min(Long::compareTo);
+        }
+        public boolean current(FrontierWorldState state, long now) {
+            return state.bootstrap() == bootstrap && now >= atTick && resident.equals(state.humanPopulation().resident(resident.id()))
+                    && priorities.equals(priorities(state, resident)) && reads.stream().allMatch(read -> read.current(state, now));
+        }
+        private static java.util.Map<ResidentWorkKind, Integer> priorities(FrontierWorldState state, ResidentProfile resident) {
+            var permissions = SettlementWorkPolicy.permissions(state, resident.settlementId());
+            var result = new java.util.EnumMap<ResidentWorkKind, Integer>(ResidentWorkKind.class);
+            for (var kind : ResidentWorkKind.values()) if (permissions.permits(kind, resident.id()))
+                result.put(kind, permissions.priority(kind, resident.id()));
+            return java.util.Map.copyOf(result);
+        }
+    }
+    public Optional<Preference> readPreference(FrontierWorldState state, ResidentProfile resident,
+            ResidentWorkKind requested, long atTick) {
+        if (atTick < 0) throw new IllegalArgumentException("work preference needs canonical time");
+        var policy = SettlementWorkPolicy.permissions(state, resident.settlementId());
+        int priority = policy.priority(requested, resident.id());
+        var reads = new java.util.ArrayList<ResidentWorkAvailabilityPort.Read>();
+        for (var port : opportunities) {
+            if (port.kind() == requested || !policy.permits(port.kind(), resident.id())
+                    || policy.priority(port.kind(), resident.id()) >= priority || resident.capability(port.capability()) <= 0) continue;
+            var captured = new java.util.ArrayList<ResidentWorkAvailabilityPort.Read>(1);
+            var readiness = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.inspectAvailability(() -> {
+                port.read(state, resident, atTick).ifPresent(captured::add);
+                return !captured.isEmpty() && captured.getFirst().available();
+            });
+            if (captured.isEmpty()) return Optional.empty();
+            var read = captured.getFirst();
+            if (read.kind() != port.kind() || !read.resident().equals(resident) || read.bootstrap() != state.bootstrap() || read.atTick() != atTick)
+                throw new IllegalArgumentException("work opportunity proof changed its declared family, resident or clock");
+            reads.add(read);
+            if (readiness == io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.Readiness.READY)
+                return Optional.of(new Preference(state, resident, requested, atTick, reads, false));
+        }
+        return Optional.of(new Preference(state, resident, requested, atTick, reads, true));
+    }
+
     /** A pending calculation is neither refusal nor permission to speculate over
      * every following worker. Known unavailable geometry can still try another. */
     public record Discovery<T>(Optional<ResidentWorkOffer<T>> offer, boolean planning) {

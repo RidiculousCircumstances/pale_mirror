@@ -24,7 +24,7 @@ final class ProductionStationReviewAdvice {
             var wait = retired ? Optional.<ScheduledHold<FrontierWorldState>>empty() : ProductionStationProcessModule.operationWait(snapshot, action);
             if (wait.isPresent()) return new ScheduledAdvisory.Completion<FrontierWorldState>() {
                 @Override public Optional<ScheduledWait<FrontierWorldState>> hold(FrontierWorldState current, SimInstant now) {
-                    return now.compareTo(at) >= 0 && wait.orElseThrow().stillHeld().test(current)
+                    return now.compareTo(at) >= 0 && wait.orElseThrow().current(current, now)
                             ? Optional.of(new ScheduledWait<>(wait.orElseThrow(), () -> { })) : Optional.empty();
                 }
                 @Override public Optional<ScheduledPreparation> revalidate(FrontierWorldState current, SimInstant now) { return Optional.empty(); }

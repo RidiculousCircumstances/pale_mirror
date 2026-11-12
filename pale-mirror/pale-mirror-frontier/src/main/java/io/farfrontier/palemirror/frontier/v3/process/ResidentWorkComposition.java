@@ -10,11 +10,17 @@ public final class ResidentWorkComposition {
                 public ResidentWorkKind kind(){return ResidentWorkKind.MEDICAL;}
                 public HumanCapability capability(){return HumanCapability.MEDICINE;}
                 public boolean available(FrontierWorldState state,ResidentProfile resident,long tick){return ClinicalCareProcess.availableWork(state,resident);}
+                public java.util.Optional<Read> read(FrontierWorldState state,ResidentProfile resident,long tick) {
+                    return java.util.Optional.of(ClinicalWorkAvailability.read(state,resident,tick));
+                }
             },new ResidentWorkAvailabilityPort() {
                 public ResidentWorkKind kind() { return ResidentWorkKind.GUARD; }
                 public HumanCapability capability() { return HumanCapability.SECURITY; }
                 public boolean available(FrontierWorldState state, ResidentProfile resident, long tick) {
                     return GuardWorkProcess.availableWork(state, resident, tick);
+                }
+                public java.util.Optional<Read> read(FrontierWorldState state, ResidentProfile resident, long tick) {
+                    return java.util.Optional.of(GuardWorkAvailability.read(state, resident, tick));
                 }
             }, new ResidentWorkAvailabilityPort() {
                 public ResidentWorkKind kind() { return ResidentWorkKind.AGRICULTURE; }
@@ -22,12 +28,17 @@ public final class ResidentWorkComposition {
                 public boolean available(FrontierWorldState state, ResidentProfile resident, long tick) {
                     return ResourceSiteHarvestPlanning.availableWork(state, resident, tick);
                 }
+                public java.util.Optional<Read> read(FrontierWorldState state, ResidentProfile resident, long tick) {
+                    return ResourceSiteHarvestPlanning.readAvailability(state, resident, tick);
+                }
             }, new ResidentWorkAvailabilityPort() {
                 public ResidentWorkKind kind() { return ResidentWorkKind.PRODUCTION; }
                 public HumanCapability capability() { return HumanCapability.INDUSTRY; }
                 public boolean available(FrontierWorldState state, ResidentProfile resident, long tick) {
-                    return BakeryJobAdmission.availableWork(state, resident, tick)
-                            || EquipmentJobAdmission.availableWork(state, resident, tick) || StockJobAdmission.availableWork(state, resident, tick);
+                    return ProductionWorkAvailability.available(state, resident, tick);
+                }
+                public java.util.Optional<Read> read(FrontierWorldState state, ResidentProfile resident, long tick) {
+                    return ProductionWorkAvailability.read(state, resident, tick);
                 }
             }, new ResidentWorkAvailabilityPort() {
                 public ResidentWorkKind kind() { return ResidentWorkKind.LOGISTICS; }
@@ -46,6 +57,9 @@ public final class ResidentWorkComposition {
                 public HumanCapability capability() { return HumanCapability.EXTRACTION; }
                 public boolean available(FrontierWorldState state, ResidentProfile resident, long tick) {
                     return ForestryWorkPlanning.availableWork(state, resident, tick);
+                }
+                public java.util.Optional<Read> read(FrontierWorldState state, ResidentProfile resident, long tick) {
+                    return java.util.Optional.of(ForestryWorkPlanning.read(state, resident, tick));
                 }
             }));
     private ResidentWorkComposition() { }
