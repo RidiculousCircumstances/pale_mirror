@@ -101,6 +101,15 @@ class FungibleCustodyReadTest {
         assertTrue(FungibleResourceReadIndex.groundAccounts(original).isEmpty());
         var moved = original.transferToNewAccount(FIRST, account);
         assertEquals(List.of(account), FungibleResourceReadIndex.groundAccounts(moved));
+        var foreign = new SubjectId("settlement:foreign-ground");
+        assertEquals(List.of(account), FungibleResourceReadIndex.groundAccounts(moved, OWNER));
+        assertTrue(FungibleResourceReadIndex.groundAccounts(moved, foreign).isEmpty());
+        var titled = new FungibleResourceLedger(ImmutableLookupMap.withEntry(moved.lots(), LOT_A,
+                moved.lots().get(LOT_A).withEconomicOwner(foreign)), moved.claims(), moved.accounts(), moved.bindings());
+        assertSame(moved.accounts(), titled.accounts(), "title changes need not move or replace the custody account");
+        assertTrue(FungibleResourceReadIndex.groundAccounts(titled, OWNER).isEmpty());
+        assertEquals(List.of(account), FungibleResourceReadIndex.groundAccounts(titled, foreign));
+        assertEquals(List.of(account), FungibleResourceReadIndex.groundAccounts(moved, OWNER), "a title-addressed query cannot poison an immutable predecessor");
         assertEquals(2, FungibleResourceReadIndex.container(moved, container).orElseThrow().lotQuantities().get(LOT_A));
         assertEquals(4, FungibleResourceReadIndex.container(original, container).orElseThrow().lotQuantities().get(LOT_A));
         var claim = new SubjectId("claim:ground");
@@ -129,6 +138,7 @@ class FungibleCustodyReadTest {
                 account.lotQuantities(), account.claimQuantities())));
         var duplicate = new FungibleResourceLedger(original.lots(), original.claims(), rows, original.bindings());
         assertThrows(IllegalArgumentException.class, () -> FungibleResourceReadIndex.actorAccounts(duplicate, ACTOR));
+        assertThrows(IllegalArgumentException.class, () -> FungibleResourceReadIndex.groundAccounts(duplicate, OWNER));
         assertThrows(IllegalArgumentException.class, () -> FungibleResourceCustodySupport.changedContainerHolders(original, duplicate));
         assertEquals(before, FungibleResourceReadIndex.actorAccounts(original, ACTOR));
     }

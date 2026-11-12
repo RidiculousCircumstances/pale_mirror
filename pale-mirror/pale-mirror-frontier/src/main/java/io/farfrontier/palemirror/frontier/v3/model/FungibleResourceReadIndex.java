@@ -99,6 +99,21 @@ final class FungibleResourceReadIndex {
     static List<CustodyAccount> groundAccounts(FungibleResourceLedger ledger) {
         return sorted(at(ledger, GroundQuery.INSTANCE));
     }
+    private record GroundOwners(CustodyAccount account, Set<SubjectId> owners) { }
+    private static final ImmutableReadProjection<FungibleResourceLedger, SubjectId, CustodyAccount, GroundOwners> GROUND_OWNERS =
+            new ImmutableReadProjection<>(FungibleResourceLedger.MAX_ACCOUNTS, FungibleResourceLedger.MAX_LOTS + FungibleResourceLedger.MAX_ACCOUNTS,
+                    List.of(LOTS), (ledger, account) -> account.custody() instanceof ResourceCustody.Ground
+                            ? account.lotQuantities().keySet().stream().map(LOTS::at).toList() : List.of(),
+                    (ledger, account) -> new GroundOwners(account, account.custody() instanceof ResourceCustody.Ground
+                            ? account.lotQuantities().keySet().stream().map(id -> ledger.lots().get(id).economicOwnerId())
+                                .collect(java.util.stream.Collectors.toUnmodifiableSet()) : Set.of()));
+    private static final ImmutableGroupView<SubjectId, GroundOwners, SubjectId> OWNED_GROUND = new ImmutableGroupView<>();
+    /** Closed title-addressed ground query, including a new lot in an unchanged account. */
+    static List<CustodyAccount> groundAccounts(FungibleResourceLedger ledger, SubjectId owner) {
+        requireUniqueContainerSections(ledger);
+        var facts = GROUND_OWNERS.project(GROUND_OWNERS, ledger.accounts(), ledger);
+        return OWNED_GROUND.unorderedRows(OWNED_GROUND, facts, GroundOwners::owners, owner).stream().map(GroundOwners::account).toList();
+    }
 
     private static Image image(FungibleResourceLedger ledger) {
         var current = CURRENT.get();

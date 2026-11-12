@@ -10,13 +10,14 @@ import java.util.HashSet;
 /** Bounded live/terminal transport records; no resource totals, wallets or actor poses. */
 public record ShipmentState(Map<SubjectId, Shipment> shipments, Map<SubjectId, TransportMission> missions, HaulAccumulation accumulation) {
     public static final int MAX_SHIPMENTS = 1024;
-    private sealed interface ReceiveScope permits ReceiptScope, ContainerScope { }
+    private sealed interface ReceiveScope permits ReceiptScope, ContainerScope, SettlementScope { }
     private record ReceiptScope(SubjectId container, String itemKind) implements ReceiveScope { }
     private record ContainerScope(SubjectId container) implements ReceiveScope { }
+    private record SettlementScope(SubjectId settlement) implements ReceiveScope { }
     private static final ImmutableGroupView<SubjectId, Shipment, ReceiveScope> RECEIVERS = new ImmutableGroupView<>();
     private static java.util.Set<ReceiveScope> receiveScopes(Shipment shipment) {
         return java.util.Set.of(new ReceiptScope(shipment.receiver().containerId(), shipment.itemKind()),
-                new ContainerScope(shipment.receiver().containerId()));
+                new ContainerScope(shipment.receiver().containerId()), new SettlementScope(shipment.receiver().settlementId()));
     }
     /** Current declarations only; each consumer owns its status, title and port rules. */
     java.util.List<Shipment> receiving(SubjectId container, String itemKind) {
@@ -26,6 +27,10 @@ public record ShipmentState(Map<SubjectId, Shipment> shipments, Map<SubjectId, T
     public java.util.List<Shipment> receiving(SubjectId container) {
         return RECEIVERS.rows(ShipmentState.class, shipments, ShipmentState::receiveScopes,
                 new ContainerScope(Objects.requireNonNull(container)));
+    }
+    public java.util.List<Shipment> receivingSettlement(SubjectId settlement) {
+        return RECEIVERS.unorderedRows(ShipmentState.class, shipments, ShipmentState::receiveScopes,
+                new SettlementScope(Objects.requireNonNull(settlement)));
     }
     public ShipmentState(Map<SubjectId, Shipment> shipments, Map<SubjectId, TransportMission> missions) {
         this(shipments, missions, HaulAccumulation.empty());

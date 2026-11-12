@@ -54,6 +54,7 @@ public final class ResidentWorkComposition {
                     return new ReadCalculation() {
                         private ReadCalculation dining;
                         private ReadCalculation consolidation;
+                        private ReadCalculation raw;
                         private java.util.Optional<Read> result = java.util.Optional.empty();
                         private boolean done;
                         public boolean advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
@@ -70,8 +71,14 @@ public final class ResidentWorkComposition {
                                 if(food.available()){result=java.util.Optional.of(food);done=true;return true;}
                                 consolidation=StorageConsolidationAvailability.prepare(state,resident,tick);
                             }
-                            if(!consolidation.advance(budget))return false;
-                            result=consolidation.result().filter(Read::available);done=true;return true;
+                            if(raw==null) {
+                                if(!consolidation.advance(budget))return false;
+                                var storage=consolidation.result().orElseThrow();
+                                if(storage.available()){result=java.util.Optional.of(storage);done=true;return true;}
+                                raw=RawHaulAvailability.prepare(state,resident,tick);
+                            }
+                            if(!raw.advance(budget))return false;
+                            result=raw.result().filter(Read::available);done=true;return true;
                         }
                         public java.util.Optional<Read> result() {
                             if(!done)throw new IllegalStateException("logistics opportunity inquiry is not complete");

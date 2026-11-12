@@ -7,6 +7,26 @@ import java.util.function.Predicate;
 /** Shared storage admission. Future-demand ownership is declared by the composition, not discovered here. */
 public final class ContainerStorageAdmission {
     private ContainerStorageAdmission() { }
+    private record StockFacts(ContainerRecord declaration, boolean blocked, ContainerSlotBudget packing,
+                              Set<Integer> reserved, ContainerIncomingStock incoming) {
+        static StockFacts capture(FrontierWorldState state, SubjectId id) {
+            return new StockFacts(state.inventory().containers().get(id), ReferenceContainerCustody.blocksCanonicalUse(state, id),
+                    ContainerStockIndex.budget(state.inventory(), id), ContainerPhysicalReservations.slots(state, id, Optional.empty()),
+                    inbound(state, id, Optional.empty()));
+        }
+    }
+    /** All nominal inputs to ordinary STOCK admission, independent of the item/quantity being assessed. */
+    public static final class StockRead {
+        private final SubjectId container;
+        private final StockFacts facts;
+        private StockRead(FrontierWorldState state, SubjectId container) {
+            this.container = container; facts = StockFacts.capture(state, container);
+        }
+        public boolean current(FrontierWorldState state) {
+            return state.inventory().containers().containsKey(container) && facts.equals(StockFacts.capture(state, container));
+        }
+    }
+    public static StockRead readStock(FrontierWorldState state, SubjectId container) { return new StockRead(state, container); }
     private record ReceiveQuery(SubjectId container, String kind, int quantity, Optional<SubjectId> completing, boolean individual) { }
     private static final ImmutableInputView<Map<ReceiveQuery, Boolean>> RECEIVING = new ImmutableInputView<>();
     private static boolean receiving(FrontierWorldState state, ReceiveQuery query, java.util.function.BooleanSupplier assess) {

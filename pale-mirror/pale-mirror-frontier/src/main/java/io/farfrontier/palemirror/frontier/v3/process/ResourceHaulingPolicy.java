@@ -113,7 +113,7 @@ final class ResourceHaulingPolicy {
                 review(action.subject(), Math.addExact(now, state.bootstrap().ruleset().extraction().reviewTicks())))));
         return List.copyOf(events);
     }
-    private static boolean receiverShortage(FrontierWorldState state, SubjectId home, String kind) {
+    static boolean receiverShortage(FrontierWorldState state, SubjectId home, String kind) {
         var accepted = state.companies().goodsTrade().participants().economicState(home).accepted();
         if (accepted.isEmpty()) return false;
         var need = accepted.orElseThrow().needs().get(kind);
@@ -122,7 +122,7 @@ final class ResourceHaulingPolicy {
         long covered = ResourceStorageSelection.containers(state, home, kind, Set.of(ResourceStorageRole.WAREHOUSE)).stream()
                 .flatMap(id -> FungibleResourceCustodySupport.accountAtContainer(state, id).stream())
                 .mapToLong(account -> ledger.unclaimedQuantity(account.id(), home, kind)).sum();
-        covered += state.shipments().shipments().values().stream().filter(shipment -> !shipment.terminal()
+        covered += state.shipments().receivingSettlement(home).stream().filter(shipment -> !shipment.terminal()
                 && shipment.receiver().settlementId().equals(home) && shipment.itemKind().equals(kind))
                 .mapToLong(Shipment::quantity).sum();
         return need.immediate() > covered;

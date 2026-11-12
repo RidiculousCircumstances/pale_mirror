@@ -65,6 +65,7 @@ class ResourceHaulingTest {
                 FrontierRulesets.installed("frontier-v3-quarry-graybox-r6")));
         var home = initial.bootstrap().settlements().getFirst(); var depot = initial.inventory().containers().get(FrontierWorldState.depotId(home.id()));
         var waitingWorker = SettlementWorkforce.candidates(initial,home.id(),ResidentWorkKind.LOGISTICS,HumanCapability.LOGISTICS).getFirst();
+        var empty = rawRead(initial, waitingWorker, 0); assertFalse(empty.available());
         assertFalse(ResourceHaulingPolicy.available(initial,waitingWorker,1200),"fixture has no misplaced supply before the observed drop");
         var station = depot.storage().orElseThrow().endpoint().station(); var entity = UUID.randomUUID();
         var lot = new ResourceLot(new SubjectId("lot:ground-haul"), home.id(), "minecraft:cobblestone", 8, "test-causal-drop", List.of());
@@ -74,8 +75,30 @@ class ResourceHaulingTest {
         resources = resources.rebind(account.id(), 1, FungiblePhysicalObservation.bind(resources, account.id(), 1,
                 List.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.WorldEntity(entity), lot.itemKind(), 8))));
         var stocked = initial.withInventory(initial.inventory().withFungibleResources(resources));
+        var untracked = rawRead(stocked, waitingWorker, 0);
+        assertFalse(untracked.available()); assertTrue(untracked.recheckAt().isEmpty(), "without a recorded first observation, time alone cannot age this batch");
         var state = new HaulAccumulationReviewed(home.id(),Set.of(new HaulAccumulation.Key(home.id(),account.id(),lot.itemKind())))
                 .apply(stocked,home.id(),0);
+        assertFalse(empty.current(state, 0)); assertFalse(untracked.current(state, 0));
+        var accumulating = rawRead(state, waitingWorker, 0); assertFalse(accumulating.available());
+        long boundary = accumulating.recheckAt().orElseThrow(); assertTrue(boundary > 0 && boundary <= 1200);
+        assertTrue(accumulating.current(state, boundary - 1)); assertFalse(accumulating.current(state, boundary));
+        assertTrue(rawRead(state, waitingWorker, boundary).available(), "time wakes the same stock without a new inventory event");
+        var due = rawRead(state, waitingWorker, 1200); assertTrue(due.available()); assertTrue(due.current(state, 1201));
+        var foreign = initial.bootstrap().settlements().getLast().residents().getLast().id();
+        var foreignMotion = state.withActorBody(foreign, state.actorLocations().get(foreign).body().offset(1, 0, 0));
+        assertTrue(due.current(foreignMotion, 1201), "another owner's movement cannot cancel these local stock/geometry facts");
+        var farBlock = state.actorLocations().get(foreign).supportingSurface().support().offset(0, 1, 0);
+        var remoteGeometry = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved(state.navigationGeometry().revision(),
+                Map.of(farBlock, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.known(
+                        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID)))
+                .apply(state, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved.OWNER);
+        assertTrue(due.current(remoteGeometry, 1201), "a foreign region edit must not invalidate a local ground approach read");
+        var localGeometry = new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved(state.navigationGeometry().revision(),
+                Map.of(station.support().offset(0, 1, 0), io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationObservation.known(
+                        io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationCell.SOLID)))
+                .apply(state, io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationGeometryObserved.OWNER);
+        assertFalse(due.current(localGeometry, 1201), "the ground approach's actual collision region must invalidate its read");
         assertFalse(ResourceHaulingPolicy.available(state,waitingWorker,0),"a small batch still accumulates before its real wait deadline");
         assertTrue(ResourceHaulingPolicy.available(state,waitingWorker,1200),
                 "elapsed accumulation must reopen a request without an inventory change");
@@ -88,6 +111,7 @@ class ResourceHaulingTest {
         var pickupCodecs = io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldPayloadCodecs.create();
         assertEquals(pickup, pickupCodecs.decode(pickup.type(), pickupCodecs.encode(pickup)));
         var partiallyPicked = pickup.apply(state, home.id());
+        assertFalse(due.current(partiallyPicked, 1200), "a real source withdrawal invalidates the retained ready facts");
         assertEquals(Map.of(lot.id(), 5), partiallyPicked.inventory().fungibleResources().accounts().get(account.id()).lotQuantities());
         assertEquals(5, partiallyPicked.inventory().fungibleResources().bindings().values().stream()
                 .filter(binding -> binding.accountId().equals(account.id())).findFirst().orElseThrow().quantity());
@@ -98,6 +122,7 @@ class ResourceHaulingTest {
                 .map(worker -> ResourceHaulingPolicy.offer(state, worker, 1200)).flatMap(Optional::stream).findFirst().orElseThrow();
         assertEquals(ResourceSourceEndpoint.Kind.GROUND, offer.shipment().sender().sourceKind());
         var dispatched = InternalShipmentStateSupport.dispatch(state, home.id(), offer);
+        assertFalse(due.current(dispatched, 1200)); assertFalse(rawRead(dispatched, waitingWorker, 1200).available());
         assertFalse(InternalShipmentStateSupport.flowAvailable(dispatched, account.id(), depot.id(), lot.itemKind()),
                 "continuous small replenishments must not enlist every free resident into the same transport flow");
         assertTrue(InternalShipmentStateSupport.flowAvailable(dispatched, account.id(), depot.id(), "minecraft:coal"),
@@ -144,6 +169,7 @@ class ResourceHaulingTest {
         assertEquals(picked, new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(picked)));
         assertEquals(loss, codecs.decode(loss.type(), codecs.encode(loss)));
         var lost = loss.apply(dispatched, home.id());
+        assertFalse(due.current(lost, 1200)); assertFalse(rawRead(lost, waitingWorker, 1200).available());
         assertFalse(ResourceHaulingPolicy.available(lost,waitingWorker,1200),
                 "a cached due request cannot outlive the actual observed source at the same tick");
         assertTrue(InternalShipmentStateSupport.flowAvailable(lost, account.id(), depot.id(), lot.itemKind()),
@@ -162,5 +188,15 @@ class ResourceHaulingTest {
         assertThrows(IllegalArgumentException.class, () -> loss.apply(lost, home.id()), "a disappearance cannot be charged twice");
         assertThrows(IllegalArgumentException.class, () -> new GroundResourceDestroyed(account.id(), (ResourceCustody.Ground) account.custody(),
                 1, home.id(), UUID.randomUUID(), "UNLOADED_TO_CHUNK", Map.of(lot.id(), 8), Set.of(offer.claim().id())));
+    }
+    private static ResidentWorkAvailabilityPort.Read rawRead(FrontierWorldState state, ResidentProfile worker, long at) throws Exception {
+        try (var forbidden = io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRoutePlanning.bind((geometry, start, target) -> {
+            throw new AssertionError("raw availability acquired a route");
+        })) {
+            var calculation = RawHaulAvailability.prepare(state, worker, at);
+            for (int turn = 0; turn < 16384; turn++) if (calculation.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(1)))
+                return calculation.result().orElseThrow();
+            throw new AssertionError("bounded raw stock inquiry made no progress");
+        }
     }
 }
