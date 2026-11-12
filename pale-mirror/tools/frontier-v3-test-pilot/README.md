@@ -197,17 +197,25 @@ without assigning residents or changing their health, stock or clocks.
 
 Use the cheapest sufficient gate while iterating:
 
+To diagnose one existing native test without running its entire batch, use
+`:pale-mirror-neoforge:runFrontierV3SceneGameTestServer`
+with `-PfrontierV3GameTestSlice=body-lifetime` and, for example,
+`-PfrontierV3GameTestName=scheduledresidentbirthadmitsitsownfirstminecraftbody`.
+The exact name must select one test in the chosen slice; an unknown name fails.
+This explicit diagnostic run also logs the original exception stack, which
+Vanilla's default reporter omits. It uses the same test and disposable native
+runner. A passing named test proves that case, not its batch or ordinary startup.
+
 | Gate | When | Evidence |
 | --- | --- | --- |
-| Fast | each small edit | `npm test` and focused JUnit tests |
+| Fast | affected logic while iterating | relevant Node or focused JUnit checks |
 | Minecraft boundary | changed executor, client packet, persistence or physical observation | relevant GameTest server |
 | Live flow | changed one causal flow | one matching isolated scenario |
-| Milestone/commit | critical Frontier code | repository full critical Gradle gate, then the relevant visible scenario; full-pack visual only when its compatibility/art is in scope |
+| Milestone/release | relevant integration milestone | applicable full critical Gradle gate and causal scenario; full-pack visual when compatibility/art is in scope |
 
-The repository guardrails still require the full critical Gradle gate before a
-commit touching canonical/materialization/test-harness code. The matrix avoids
-running unrelated visual or third-party-pack suites on every local edit; it
-does not weaken that final gate.
+The canonical engineering protocol governs gate selection and evidence reuse.
+A private checkpoint uses focused checks of the changed boundary; it does not
+establish milestone or release acceptance.
 
 
 For a source checkout separated from its current companion pack, select that

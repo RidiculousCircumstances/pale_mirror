@@ -52,15 +52,19 @@ final class FrontierV3BodyOperationIntegration {
     /** Reconcile only exact retained operations. Unknown prepare never regrants birth. */
     static void recover(ServerLevel level, FrontierWorldState state, FrontierV3AmbientCarrierLedger carriers,
             SubjectId actor) {
+        recover(level, state.bootstrap().worldId(), java.util.Optional.ofNullable(state.actorLocations().get(actor)), carriers, actor);
+    }
+    static void recover(ServerLevel level, WorldId world, java.util.Optional<ActorLocation> location,
+            FrontierV3AmbientCarrierLedger carriers, SubjectId actor) {
         var link = carriers.bodyOperation(actor).orElse(null);
         if (link == null) return;
-        if (!link.world().equals(state.bootstrap().worldId())) throw new IllegalArgumentException("foreign recovered body world");
+        if (!link.world().equals(world)) throw new IllegalArgumentException("foreign recovered body world");
         var operations = FrontierV3OperationLedger.get(level); var pending = operations.find(link.operation().ticket());
         if (link.rejected() || pending.filter(FrontierV3OperationReceipt::cancelled).isPresent()) {
-            reject(level, state.bootstrap().worldId(), carriers, link); return;
+            reject(level, world, carriers, link); return;
         }
         if (retired(operations, link) || pending.filter(FrontierV3OperationReceipt::ownerClosed).isPresent()) {
-            carriers.forgetBodyOperation(link); carriers.persist(level, state.bootstrap().worldId()); return;
+            carriers.forgetBodyOperation(link); carriers.persist(level, world); return;
         }
         if (pending.isEmpty()) {
             FrontierV3OperationDiagnostics.result(level, link.operation(), FrontierV3MinecraftOperation.Status.AMBIGUOUS);
@@ -68,13 +72,12 @@ final class FrontierV3BodyOperationIntegration {
         }
         // Canonical fatality supersedes the birth presentation, but never its native
         // save obligation. This also covers a crash after ActorBodyDied was committed.
-        var location = state.actorLocations().get(actor);
-        if (location != null && location.condition().status() == ActorLifeStatus.DEAD && pending.isPresent()
+        if (location.filter(value -> value.condition().status() == ActorLifeStatus.DEAD).isPresent() && pending.isPresent()
                 && FrontierV3MinecraftOperation.recoverOutcome(level, link.operation().ticket())) {
             operations.closeOwner(link.operation().ticket());
             if (operations.require(link.operation().ticket()).retirable()) operations.retire(link.operation().ticket());
             operations.persist(level);
-            carriers.forgetBodyOperation(link); carriers.persist(level, state.bootstrap().worldId());
+            carriers.forgetBodyOperation(link); carriers.persist(level, world);
         }
     }
     static void recover(ServerLevel level, FrontierWorldState state, FrontierV3AmbientCarrierLedger carriers) {

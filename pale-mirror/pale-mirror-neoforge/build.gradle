@@ -256,6 +256,8 @@ neoForge {
                     rootProject.providers.gradleProperty('mod_id').get() + ',minecraft,pale_mirror_visuals'
             systemProperty 'pale_mirror.frontier_v3.game_test_slice',
                     providers.gradleProperty('frontierV3GameTestSlice').getOrElse('scene')
+            systemProperty 'pale_mirror.frontier_v3.game_test_name',
+                    providers.gradleProperty('frontierV3GameTestName').getOrElse('')
         }
         frontierV3EconomyGameTestServer {
             type = 'gameTestServer'

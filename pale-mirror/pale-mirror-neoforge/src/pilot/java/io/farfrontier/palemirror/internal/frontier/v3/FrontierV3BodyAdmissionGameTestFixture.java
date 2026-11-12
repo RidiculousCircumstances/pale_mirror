@@ -13,6 +13,33 @@ import java.util.function.Supplier;
  */
 final class FrontierV3BodyAdmissionGameTestFixture {
     private FrontierV3BodyAdmissionGameTestFixture() { }
+    /** A scheduled preparation may yield; a successful host turn is not its domain completion. */
+    static void advanceUntil(net.minecraft.gametest.framework.GameTestHelper helper,
+            FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, java.util.function.BooleanSupplier complete,
+            Runnable continuation) {
+        advanceUntil(helper, runtime, complete, continuation, 0L);
+    }
+    private static void advanceUntil(net.minecraft.gametest.framework.GameTestHelper helper,
+            FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, java.util.function.BooleanSupplier complete,
+            Runnable continuation, long deadline) {
+        helper.runAfterDelay(1, () -> {
+            try {
+                // GameTest builds the whole batch on the server thread first.
+                // Other tests' constructors cannot consume this wait's deadline.
+                long until = deadline == 0L ? System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10) : deadline;
+                helper.assertTrue(runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE, "birth runtime lost its active owner: " + runtime.status());
+                if (!complete.getAsBoolean()) runtime.advance(1, new io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget(16, 64));
+                if (complete.getAsBoolean()) { continuation.run(); return; }
+                if (System.nanoTime() >= until) {
+                    io.farfrontier.palemirror.PaleMirrorMod.LOGGER.error("PMV3_BIRTH_FIXTURE_STALLED preparation={}", runtime.preparationDiagnostic());
+                    helper.fail("scheduled birth did not publish its exact successor at " + runtime.checkpointImage().orElseThrow().instant());
+                }
+                advanceUntil(helper, runtime, complete, continuation, until);
+            } catch (RuntimeException | Error failure) {
+                FrontierV3AmbientActorExecutor.forget(runtime); runtime.shutdown(); throw failure;
+            }
+        });
+    }
     static void ambientWhenReady(net.minecraft.gametest.framework.GameTestHelper helper,
             Supplier<FrontierV3AmbientActorExecutor.Result> attempt,
             java.util.function.Consumer<FrontierV3AmbientActorExecutor.Result> complete) {

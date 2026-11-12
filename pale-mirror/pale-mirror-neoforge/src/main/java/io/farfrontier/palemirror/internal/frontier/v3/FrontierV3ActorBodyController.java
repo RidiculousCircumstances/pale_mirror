@@ -376,15 +376,20 @@ final class FrontierV3ActorBodyController {
     }
 
     static boolean recognizesDeclaration(FrontierWorldState state, FrontierV3ActorCarrierComposition.Declaration declaration) {
-        if (declaration.representation() != FrontierV3ActorCarrierComposition.Representation.LIVE_BODY)
-            return false;
         var actor = state.actorLocations().get(declaration.actorId());
-        if (actor == null || actor.kind() != declaration.kind()
+        if (actor == null || actor.condition().status() != io.farfrontier.palemirror.frontier.v3.model.ActorLifeStatus.ALIVE) return false;
+        return recognizesDeclaration(ActorBodyAuthority.ownedState(state, declaration.actorId()), declaration);
+    }
+    static boolean recognizesDeclaration(io.farfrontier.palemirror.frontier.v3.model.ActorBodyState state,
+            FrontierV3ActorCarrierComposition.Declaration declaration) {
+        var actor = state.location();
+        if (!state.owner().subject().equals(declaration.actorId())
+                || declaration.representation() != FrontierV3ActorCarrierComposition.Representation.LIVE_BODY
+                || actor.kind() != declaration.kind()
                 || actor.condition().status() != io.farfrontier.palemirror.frontier.v3.model.ActorLifeStatus.ALIVE
-                || !SceneLease.deterministicEntityId(state.bootstrap().worldId(), declaration.actorId()).equals(declaration.entityId()))
-            return false;
-        try { return ActorBodyAuthority.current(state, declaration.actorId()).physicalEpoch() == declaration.epoch(); }
-        catch (IllegalArgumentException absentOrStale) { return false; }
+                || !SceneLease.deterministicEntityId(state.owner().world(), declaration.actorId()).equals(declaration.entityId())) return false;
+        var retained = state.recovery().current().get(ActorBodyId.recoveryBindingId(declaration.actorId()));
+        return retained != null && retained.authorityEpoch() == declaration.epoch();
     }
 
     static boolean recognizesSourceJoin(ServerLevel level,FrontierWorldState state,net.minecraft.world.entity.Entity entity){
@@ -753,16 +758,31 @@ final class FrontierV3ActorBodyController {
     }
 
     static Result materialize(ServerLevel level, FrontierWorldState state, BirthRequest request) {
+        var actor = request.binding().declaration().actorId();
+        var owned = ActorBodyAuthority.ownedState(state, actor);
+        var growth = state.hiveColony().spawnedBioforms().get(actor);
+        var facts = new FrontierV3ActorBirthFacts(owned, java.util.Optional.ofNullable(growth).map(value -> new SurfaceAnchor(value.position())),
+                () -> io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianRouteKnowledge.forFrontier(state)
+                    .forProfile(owned.location().navigationProfile()).geometry(),
+                body -> FrontierV3ActorExactItemProjection.prepareNew(state, actor, body)
+                    && FrontierV3ActorCarryProjection.prepareNew(state, actor, body));
+        return materialize(level, facts, request);
+    }
+
+    static Result materialize(ServerLevel level, FrontierV3ActorBirthFacts facts, BirthRequest request) {
+        var state = facts.body(); var actor = state.location();
         var declaration = request.binding().declaration();
-        var ledger = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
-        FrontierV3BodyOperationIntegration.recover(level, state, ledger, declaration.actorId());
-        var ticket = FrontierV3BodyInsertionJournal.get(level, state.bootstrap().worldId(), declaration.actorId());
+        if (!state.owner().subject().equals(declaration.actorId()))
+            throw new IllegalArgumentException("body birth facts belong to another actor");
+        var ledger = FrontierV3AmbientCarrierLedger.get(level, state.owner().world());
+        FrontierV3BodyOperationIntegration.recover(level, state.owner().world(), java.util.Optional.of(actor), ledger, declaration.actorId());
+        var ticket = FrontierV3BodyInsertionJournal.get(level, state.owner().world(), declaration.actorId());
         if (ticket != null && (!ticket.binding().equals(request.binding()) || !ticket.current(ledger))) return Result.CONFLICT;
         if (ticket != null && !ticket.ready()) return Result.DEFERRED;
         Admission admission = ticket == null ? admission(state, request.binding(), ledger, level.getEntity(declaration.entityId()) != null)
                 : ticket.admission();
         if (ticket != null && (!recognizesDeclaration(state, declaration)
-                || ActorBodyAuthority.require(state, ActorBodyAuthority.current(state, declaration.actorId())).phase() != FencedRecoveryPhase.PREPARED
+                || state.require(new ActorBodyId(declaration.actorId(), declaration.epoch())).phase() != FencedRecoveryPhase.PREPARED
                 || level.getEntity(declaration.entityId()) != null)) return Result.CONFLICT;
         if (admission == Admission.CONFLICT) return Result.CONFLICT;
         if (admission == Admission.DEFERRED
@@ -771,29 +791,29 @@ final class FrontierV3ActorBodyController {
         // demand and owned projections, never their own creation permission.
         Mob body = FrontierV3ActorCarrierFactory.create(
                 FrontierV3ActorCarrierComposition.InventoryEntry.ACTOR_BODY, level, declaration,
-                state.actorLocations().get(declaration.actorId()).condition());
-        var navigationProfile = state.actorLocations().get(declaration.actorId()).navigationProfile();
+                actor.condition());
+        var navigationProfile = actor.navigationProfile();
         if (!navigationProfile.matchesDimensions(body.getBbWidth(), body.getBbHeight()))
             throw new IllegalStateException("declared navigation profile differs from Minecraft body: " + declaration.actorId()
                     + "; declared=" + navigationProfile + "; actual=" + body.getBbWidth() + "x" + body.getBbHeight());
         var surfaces = request.surfaces();
         var permission = request.placementPermission();
-        var retainedContact = state.actorLocations().get(declaration.actorId()).departurePose()
+        var retainedContact = actor.departurePose()
                 .map(io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose::contact);
         if (retainedContact.isPresent() && (request.retainedSpatialPose().isEmpty()
-                || !request.retainedSpatialPose().orElseThrow().equals(state.actorLocations().get(declaration.actorId()).body())
+                || !request.retainedSpatialPose().orElseThrow().equals(actor.body())
                 || !surfaces.getFirst().equals(retainedContact.orElseThrow().support()))) return Result.CONFLICT;
-        var grown = admission == Admission.FIRST && request.requester() == FrontierV3ActorCarrierComposition.InventoryEntry.AMBIENT_BODY
-                ? state.hiveColony().spawnedBioforms().get(declaration.actorId()) : null;
         // Growth declares a nest-relative column. Its first body can settle
         // onto the surveyed native floor in that column, within its drop
         // capability, without creating a different actor or a route arrival.
-        boolean grownFirstContact = grown != null && request.retainedSpatialPose()
-                .filter(pose -> grown.position().equals(pose.supportingSurface().support())).isPresent();
+        boolean grownFirstContact = admission == Admission.FIRST
+                && request.requester() == FrontierV3ActorCarrierComposition.InventoryEntry.AMBIENT_BODY
+                && request.retainedSpatialPose().filter(pose -> facts.firstGrowthSurface()
+                    .filter(pose.supportingSurface()::equals).isPresent()).isPresent();
         if (retainedContact.isEmpty() && (admission == Admission.RECONSTRUCTION || grownFirstContact) && request.retainedSpatialPose().isPresent()) {
             var pose = request.retainedSpatialPose().orElseThrow();
-            if (!state.actorLocations().get(declaration.actorId()).body().equals(pose)) return Result.CONFLICT;
-            var contact = reconstructionContact(state, pose, navigationProfile, surface -> {
+            if (!actor.body().equals(pose)) return Result.CONFLICT;
+            var contact = reconstructionContact(pose, facts.reconstructionGeometry().get(), navigationProfile, surface -> {
                 var support = new BlockPos(surface.x(), surface.y(), surface.z());
                 return support.above().equals(request.standing().apply(level, support))
                         && (surface.y() != pose.y() || FrontierV3SemanticMovement.point(level, surface).y >= pose.y()
@@ -829,7 +849,7 @@ final class FrontierV3ActorBodyController {
             // Family initializers may prepare independent attached-inventory custody.
             // Do not open that dependent boundary while the insertion permit still
             // waits for disk: loss of HOT demand must remain safely cancellable.
-            ticket = FrontierV3BodyInsertionJournal.prepare(level, state.bootstrap().worldId(), ledger, request.binding(), admission, body);
+            ticket = FrontierV3BodyInsertionJournal.prepare(level, state.owner().world(), ledger, request.binding(), admission, body);
             return Result.DEFERRED; // No server-thread wait or dependent projection.
         }
         body.getPersistentData().putLong(FrontierV3NativeOperationMarkers.LIFETIME,
@@ -838,8 +858,7 @@ final class FrontierV3ActorBodyController {
         // Every managed body uses the witnessed resource-transfer port, never autonomous Vanilla pickup.
         body.setCanPickUpLoot(false);
         // Inventory admission belongs to the body owner, not an optional scene/ambient callback.
-        if (!FrontierV3ActorExactItemProjection.prepareNew(state, declaration.actorId(), body)
-                || !FrontierV3ActorCarryProjection.prepareNew(state, declaration.actorId(), body)) return Result.CONFLICT;
+        if (!facts.resources().initialize(body)) return Result.CONFLICT;
         // A resource projection is not allowed to change the complete physical
         // declaration, and must not have admitted or removed its private body.
         if (body.isRemoved() || !body.isAlive() || !body.position().equals(point) || level.getEntity(declaration.entityId()) != null
@@ -850,7 +869,7 @@ final class FrontierV3ActorBodyController {
         var result = FrontierV3BodyOperationIntegration.insert(level, body, ledger, ticket);
         if (result.status() == FrontierV3MinecraftOperation.Status.NOT_APPLIED) {
             FrontierV3BodyInsertionJournal.consume(level, ticket); // A refused precondition may leave the unattempted ticket.
-            FrontierV3BodyOperationIntegration.reject(level, state.bootstrap().worldId(), ledger,
+            FrontierV3BodyOperationIntegration.reject(level, state.owner().world(), ledger,
                     ledger.bodyOperation(declaration.actorId()).orElseThrow());
         }
         // Both admission boundaries restore the exact unused permission on a synchronous

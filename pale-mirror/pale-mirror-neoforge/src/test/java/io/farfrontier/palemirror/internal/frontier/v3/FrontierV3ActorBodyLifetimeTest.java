@@ -11,6 +11,32 @@ import static io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActorCarr
 
 /** Replaces owner-transfer chain tests: activities cannot transfer the body in the first place. */
 class FrontierV3ActorBodyLifetimeTest {
+    @Test void independentBirthFactsRecognizeOnlyTheirOwnLiveIncarnationBeforeNativeAccess() {
+        var state = running(); var original = receipt(state).identity();
+        var live = original.liveBody(Owner.ACTOR_BODY, 0L, original.epoch());
+        var owned = ActorBodyAuthority.ownedState(state, live.actorId());
+        assertTrue(FrontierV3ActorBodyController.recognizesDeclaration(owned, live));
+        assertFalse(FrontierV3ActorBodyController.recognizesDeclaration(owned, original));
+        var next = live.liveBody(Owner.ACTOR_BODY, 0L, live.epoch() + 1);
+        assertFalse(FrontierV3ActorBodyController.recognizesDeclaration(owned, next));
+        var foreign = new Declaration(new SubjectId("resident:foreign"), live.kind(), live.owner(),
+                live.entityId(), live.representation(), live.authorityRevision(), live.epoch());
+        var request = new FrontierV3ActorBodyController.BirthRequest(InventoryEntry.AMBIENT_BODY,
+                FrontierV3ActorOwnerBinding.body(foreign), java.util.List.of(owned.location().body().supportingSurface()),
+                new FrontierV3NavigationScope.ObservedWorld(state.bootstrap().bounds()),
+                (level, support) -> fail("foreign request reached placement"), surface -> fail("foreign request reached permission"),
+                body -> fail("foreign request reached presentation"));
+        var facts = new FrontierV3ActorBirthFacts(owned, Optional.empty(),
+                () -> fail("foreign request evaluated geometry"), body -> fail("foreign request reached resources"));
+        assertThrows(IllegalArgumentException.class, () -> FrontierV3ActorBodyController.materialize(null, facts, request));
+        var retired = ActorBodyAuthority.released(state, ActorBodyAuthority.current(state, live.actorId()));
+        assertFalse(FrontierV3ActorBodyController.recognizesDeclaration(ActorBodyAuthority.ownedState(retired, live.actorId()), live));
+        var death = new ActorBodyDied(ActorBodyAuthority.current(state, live.actorId()), owned.location().body(),
+                owned.location().condition().health(), Optional.empty(), state.actorExecutions().actors().get(live.actorId()).current(), "test");
+        var dead = ActorBodyAuthority.died(state, death, FrontierActorDeathConsequences.INSTANCE, 1L);
+        assertFalse(FrontierV3ActorBodyController.recognizesDeclaration(dead, live),
+                "a corpse must be rejected without asking a living-only extraction port for authority");
+    }
     @Test void observedUnsavedBodyCanBeIndependentlyReprovedWithoutReplacingItsCapturedExecution() {
         var state = running(); var receipt = receipt(state); var actor = receipt.identity().actorId();
         var body = ActorBodyAuthority.current(state, actor); var ledger = ledger(receipt);

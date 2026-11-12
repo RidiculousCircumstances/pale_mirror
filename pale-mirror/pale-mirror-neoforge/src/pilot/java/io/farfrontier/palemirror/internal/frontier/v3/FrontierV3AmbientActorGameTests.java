@@ -244,7 +244,7 @@ public final class FrontierV3AmbientActorGameTests {
         });
     }
 
-    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20000)
     public static void scheduledResidentBirthAdmitsItsOwnFirstMinecraftBody(GameTestHelper helper) {
         var world = new WorldId("frontier:scheduled-resident-first-body");
         var base = configurationAt(helper, world, 91L, new SubjectId("resident:1-1"));
@@ -278,38 +278,38 @@ public final class FrontierV3AmbientActorGameTests {
                         () -> ledger.persist(level, world), new FrontierStoreTransactionCommitter(store)));
         FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, stocked, store.recover(world),
                 () -> ledger.persist(level, world));
-        helper.assertTrue(runtime.advance(100, new io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget(16, 64)).isPresent(),
-                "the ordinary scheduled conception must commit");
-        var job = state(runtime).humanPopulation().birthJobs().values().iterator().next();
-        helper.assertTrue(ledger.firstAdmission(job.resident().id()).isEmpty(), "conception cannot issue a body");
-        helper.assertTrue(runtime.advance(200, new io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget(16, 64)).isPresent(),
-                "the exact scheduled birth must commit");
-        var actor = job.resident().id();
-        helper.assertValueEqual(state(runtime).humanPopulation().resident(actor), job.resident(),
-                "the retained job must create its own resident");
-        helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(),
-                FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED, "birth must issue one unused first-body permission");
-        var lease = AmbientActorProcess.nextLease(state(runtime), actor, runtime.checkpointImage().orElseThrow().instant());
-        FrontierV3CommandSubmission.submit(runtime, "born-resident-ambient-prepare", actor.value(), new AmbientLeasePrepared(lease));
-        var feet = helper.absolutePos(new BlockPos(0, 1, 0)); prepareFloor(level, feet);
-        publishProjectionBeforeManagedJoin(helper, level, runtime);
-        helper.assertValueEqual(FrontierV3BodyAdmissionGameTestFixture.ambient(level, runtime, state(runtime), actor, bodyAt(feet)),
-                FrontierV3AmbientActorExecutor.Result.APPLIED, "the newly born resident must enter Minecraft once");
-        helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(), FrontierV3ActorFirstAdmission.Phase.PENDING,
-                "insertion must keep the save acknowledgement pending");
-        helper.runAfterDelay(1L, () -> {
-            try {
-                var body = level.getEntity(FrontierV3AmbientActorExecutor.entityId(state(runtime), actor));
-                helper.assertTrue(body instanceof Villager && body.isAlive(), "the job's exact new body must be indexed");
-                helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state(runtime), actor, bodyAt(feet)),
-                        FrontierV3AmbientActorExecutor.Result.CURRENT, "repeated admission must reuse that body");
-                helper.assertTrue(level.getEntity(body.getUUID()) == body, "no duplicate resident body may be created");
-                body.discard(); helper.succeed();
-            } finally { FrontierV3AmbientActorExecutor.forget(runtime); runtime.shutdown(); }
+        FrontierV3BodyAdmissionGameTestFixture.advanceUntil(helper, runtime, () -> !state(runtime).humanPopulation().birthJobs().isEmpty(), () -> {
+            var job = state(runtime).humanPopulation().birthJobs().values().iterator().next();
+            helper.assertTrue(ledger.firstAdmission(job.resident().id()).isEmpty(), "conception cannot issue a body");
+            FrontierV3BodyAdmissionGameTestFixture.advanceUntil(helper, runtime, () -> state(runtime).humanPopulation().resident(job.resident().id()) != null, () -> {
+                var actor = job.resident().id();
+                helper.assertValueEqual(state(runtime).humanPopulation().resident(actor), job.resident(),
+                        "the retained job must create its own resident");
+                helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(),
+                        FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED, "birth must issue one unused first-body permission");
+                var lease = AmbientActorProcess.nextLease(state(runtime), actor, runtime.checkpointImage().orElseThrow().instant());
+                FrontierV3CommandSubmission.submit(runtime, "born-resident-ambient-prepare", actor.value(), new AmbientLeasePrepared(lease));
+                var feet = helper.absolutePos(new BlockPos(0, 1, 0)); prepareFloor(level, feet);
+                publishProjectionBeforeManagedJoin(helper, level, runtime);
+                helper.assertValueEqual(FrontierV3BodyAdmissionGameTestFixture.ambient(level, runtime, state(runtime), actor, bodyAt(feet)),
+                        FrontierV3AmbientActorExecutor.Result.APPLIED, "the newly born resident must enter Minecraft once");
+                helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(), FrontierV3ActorFirstAdmission.Phase.PENDING,
+                        "insertion must keep the save acknowledgement pending");
+                helper.runAfterDelay(1L, () -> {
+                    try {
+                        var body = level.getEntity(FrontierV3AmbientActorExecutor.entityId(state(runtime), actor));
+                        helper.assertTrue(body instanceof Villager && body.isAlive(), "the job's exact new body must be indexed");
+                        helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state(runtime), actor, bodyAt(feet)),
+                                FrontierV3AmbientActorExecutor.Result.CURRENT, "repeated admission must reuse that body");
+                        helper.assertTrue(level.getEntity(body.getUUID()) == body, "no duplicate resident body may be created");
+                        body.discard(); helper.succeed();
+                    } finally { FrontierV3AmbientActorExecutor.forget(runtime); runtime.shutdown(); }
+                });
+            });
         });
     }
 
-    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20000)
     public static void scheduledHiveBirthAdmitsItsOwnFirstMinecraftBody(GameTestHelper helper) {
         var world = new WorldId("frontier:scheduled-bioform-first-body");
         var base = configurationAt(helper, world, 93L, new SubjectId("bioform:west-1"));
@@ -337,34 +337,34 @@ public final class FrontierV3AmbientActorGameTests {
                         () -> ledger.persist(level, world), new FrontierStoreTransactionCommitter(store)));
         FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, stocked, store.recover(world),
                 () -> ledger.persist(level, world));
-        helper.assertTrue(runtime.advance(100, new io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget(16, 64)).isPresent(),
-                "ordinary scheduled hive growth must commit its retained job");
-        var job = state(runtime).hiveColony().growthJobs().values().iterator().next();
-        helper.assertTrue(ledger.firstAdmission(job.bioform().id()).isEmpty(), "growth work cannot issue a body before birth");
-        helper.assertTrue(runtime.advance(200, new io.farfrontier.palemirror.frontier.v3.kernel.WorkBudget(16, 64)).isPresent(),
-                "the exact scheduled hive completion must commit");
-        var actor = job.bioform().id();
-        helper.assertValueEqual(state(runtime).hiveColony().spawnedBioforms().get(actor), job.bioform(),
-                "the retired growth job must retain its exact bioform output");
-        helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(),
-                FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED, "birth must issue one unused bioform permission");
-        var lease = AmbientActorProcess.nextLease(state(runtime), actor, runtime.checkpointImage().orElseThrow().instant());
-        FrontierV3CommandSubmission.submit(runtime, "born-bioform-ambient-prepare", actor.value(), new AmbientLeasePrepared(lease));
-        var feet = helper.absolutePos(new BlockPos(0, 1, 0)); prepareFloor(level, feet);
-        publishProjectionBeforeManagedJoin(helper, level, runtime);
-        helper.assertValueEqual(FrontierV3BodyAdmissionGameTestFixture.ambient(level, runtime, state(runtime), actor, bodyAt(feet)),
-                FrontierV3AmbientActorExecutor.Result.APPLIED, "the newly grown bioform must enter Minecraft once");
-        helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(), FrontierV3ActorFirstAdmission.Phase.PENDING,
-                "insertion must wait for actual entity-save acknowledgement");
-        helper.runAfterDelay(1L, () -> {
-            try {
-                var body = level.getEntity(FrontierV3AmbientActorExecutor.entityId(state(runtime), actor));
-                helper.assertTrue(body instanceof Zombie && body.isAlive(), "the job's exact new Zombie must be indexed");
-                helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state(runtime), actor, bodyAt(feet)),
-                        FrontierV3AmbientActorExecutor.Result.CURRENT, "repeated admission must reuse the same bioform body");
-                helper.assertTrue(level.getEntity(body.getUUID()) == body, "no duplicate bioform body may be created");
-                body.discard(); helper.succeed();
-            } finally { FrontierV3AmbientActorExecutor.forget(runtime); runtime.shutdown(); }
+        FrontierV3BodyAdmissionGameTestFixture.advanceUntil(helper, runtime, () -> !state(runtime).hiveColony().growthJobs().isEmpty(), () -> {
+            var job = state(runtime).hiveColony().growthJobs().values().iterator().next();
+            helper.assertTrue(ledger.firstAdmission(job.bioform().id()).isEmpty(), "growth work cannot issue a body before birth");
+            FrontierV3BodyAdmissionGameTestFixture.advanceUntil(helper, runtime, () -> state(runtime).hiveColony().spawnedBioforms().containsKey(job.bioform().id()), () -> {
+                var actor = job.bioform().id();
+                helper.assertValueEqual(state(runtime).hiveColony().spawnedBioforms().get(actor), job.bioform(),
+                        "the retired growth job must retain its exact bioform output");
+                helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(),
+                        FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED, "birth must issue one unused bioform permission");
+                var lease = AmbientActorProcess.nextLease(state(runtime), actor, runtime.checkpointImage().orElseThrow().instant());
+                FrontierV3CommandSubmission.submit(runtime, "born-bioform-ambient-prepare", actor.value(), new AmbientLeasePrepared(lease));
+                var feet = helper.absolutePos(new BlockPos(0, 1, 0)); prepareFloor(level, feet);
+                publishProjectionBeforeManagedJoin(helper, level, runtime);
+                helper.assertValueEqual(FrontierV3BodyAdmissionGameTestFixture.ambient(level, runtime, state(runtime), actor, bodyAt(feet)),
+                        FrontierV3AmbientActorExecutor.Result.APPLIED, "the newly grown bioform must enter Minecraft once");
+                helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(), FrontierV3ActorFirstAdmission.Phase.PENDING,
+                        "insertion must wait for actual entity-save acknowledgement");
+                helper.runAfterDelay(1L, () -> {
+                    try {
+                        var body = level.getEntity(FrontierV3AmbientActorExecutor.entityId(state(runtime), actor));
+                        helper.assertTrue(body instanceof Zombie && body.isAlive(), "the job's exact new Zombie must be indexed");
+                        helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state(runtime), actor, bodyAt(feet)),
+                                FrontierV3AmbientActorExecutor.Result.CURRENT, "repeated admission must reuse the same bioform body");
+                        helper.assertTrue(level.getEntity(body.getUUID()) == body, "no duplicate bioform body may be created");
+                        body.discard(); helper.succeed();
+                    } finally { FrontierV3AmbientActorExecutor.forget(runtime); runtime.shutdown(); }
+                });
+            });
         });
     }
 
