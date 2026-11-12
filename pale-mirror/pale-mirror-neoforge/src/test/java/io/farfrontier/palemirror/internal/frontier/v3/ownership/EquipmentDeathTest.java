@@ -68,5 +68,36 @@ class EquipmentDeathTest {
                     request.death(), request.fatalityTicket(), request.sourceIncarnation(), request.carrier(), request.carrierIncarnation(), request.position()));
             assertEquals(initial.item(), pending.item()); assertEquals(initial.reservation(), pending.reservation());
         }
+    }    @Test void storedDeathReleasesOnlyItsOriginalLoanAndCannotConsumeOrDropTheStoredSword() {
+        var loan = held().reservation().orElseThrow();
+        var item = ExactEquipmentState.fresh(EQUIPMENT, loan.expectedItem(), Map.of(SECURITY, Set.of(ActorActivityKind.GUARD))).apply(loan);
+        var duty = new GuardDuty(DUTY, HOME, ACTIVITY.successor(), ITEM, loan.source(),
+                GuardDuty.Phase.EQUIPPING, 1, io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.MELEE);
+        var home = new GuardRecruitmentState(SECURITY, new GuardRecruitmentState.Policy(1, 0), 1, 1, 3,
+                Map.of(DUTY, new GuardRecruitmentState.Appointment(duty, EQUIPMENT, loan.operation())), Optional.empty(), Optional.empty());
+        var notice = new ResidentDeathNotice(ACTIVITY.target(), PHYSICAL, 2, new ActorBodyId(PERSON, 3));
+        var release = new ExactEquipmentChange.Release(EQUIPMENT, new OwnerOperationId(SECURITY, OwnerOperationId.Kind.EQUIPMENT_RELEASE, 4), loan.operation());
+        var waiting = new GuardRecruitmentState.StoredDeath(notice, release);
+        var opened = new GuardRecruitmentEvent.StoredDeathOpened(DUTY, 1, waiting);
+        var decoded = io.farfrontier.palemirror.frontier.v3.persistence.GuardRecruitmentCodec.event(
+                io.farfrontier.palemirror.frontier.v3.persistence.GuardRecruitmentCodec.event(opened));
+        var pending = decoded.apply(home);
+        pending = io.farfrontier.palemirror.frontier.v3.persistence.GuardRecruitmentCodec.snapshot(
+                io.farfrontier.palemirror.frontier.v3.persistence.GuardRecruitmentCodec.snapshot(pending));
+        assertTrue(pending.appointments().containsKey(DUTY)); assertTrue(item.reservation().isPresent());
+        var other = new SubjectId("test:other-resident");
+        var foreign = new ResidentDeathNotice(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, other), owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, other), 2, new ActorBodyId(other, 3));
+        assertThrows(IllegalArgumentException.class, () -> home.storedDeathOpened(DUTY, 1, new GuardRecruitmentState.StoredDeath(foreign, release)));
+        var wrong = new ExactEquipmentChange.Release(EQUIPMENT, new OwnerOperationId(SECURITY, OwnerOperationId.Kind.EQUIPMENT_RELEASE, 4),
+                new OwnerOperationId(SECURITY, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 2));
+        assertThrows(IllegalArgumentException.class, () -> home.storedDeathOpened(DUTY, 1, new GuardRecruitmentState.StoredDeath(notice, wrong)));
+        try (var rules = new ExactEquipmentRules(1)) {
+            assertTrue(rules.admits(item, release)); var released = apply(item, release);
+            assertEquals(item.item(), released.item()); assertTrue(released.item().custody() instanceof InventoryCustody.ContainerSlot);
+            assertTrue(released.reservation().isEmpty()); assertEquals(1, released.item().count());
+            var done = new GuardRecruitmentEvent.StoredDeathFinished(DUTY, waiting).apply(pending);
+            assertTrue(done.appointments().isEmpty()); assertEquals(released, apply(released, release));
+        }
     }
+
 }

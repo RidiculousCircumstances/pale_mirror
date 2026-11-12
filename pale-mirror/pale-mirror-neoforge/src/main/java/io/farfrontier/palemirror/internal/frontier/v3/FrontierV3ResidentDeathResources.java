@@ -50,6 +50,10 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
         var owner = owners.getFirst(); var resource = addresses.equipment().get(owner.subject());
         if (resource == null || !resource.owner.equals(owner)) throw new IllegalStateException("retained death resource address changed");
         var person = residents.get(death.body().actorId());
+        var item = resource.state().orElse(null);
+        if (item != null && item.item().custody() instanceof InventoryCustody.ContainerSlot
+                && slots.get(hand).isEmpty() && item.transfer().isEmpty() && item.meleeUse().pending().isEmpty() && item.death().pending().isEmpty())
+            return storedDeath(level, person, resource, death);
         if (person.bodyView().map(value -> value.state().body().location().condition().status() == ActorLifeStatus.DEAD).orElse(false)
                 && person.authorityView().flatMap(value -> value.state().death()).filter(value -> value.body().equals(death.body())).isPresent()) {
             if (!disposals.computeIfAbsent(owner, ignored -> new FrontierV3OwnedEquipmentDeath(resource, system, ready)).advance(level, death, fatality)) return false;
@@ -83,5 +87,29 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
             retirements.put(owner, future); future.whenComplete((ignored, error) -> ready.run()); return false;
         }
         return false;
+    }    private boolean storedDeath(ServerLevel level, FrontierV3ResidentOwners.ResidentHandle person,
+            FrontierV3SecurityOwners.EquipmentHandle resource, ActorBodyDied death) {
+        var notice = person.authorityView().flatMap(value -> value.state().death()).filter(value -> value.body().equals(death.body())).orElse(null);
+        if (notice == null) return false;
+        var home = bindings.get().homes().get(person.declaration().settlementId()); if (home == null || home.view().isEmpty()) return false;
+        var duty = death.expectedExecution().orElseThrow().activityOwnerId(); var appointment = home.view().orElseThrow().state().appointments().get(duty);
+        if (appointment == null) { retirements.remove(resource.owner); return true; }
+        if (appointment.equipmentTransfer().isPresent()) return false;
+        var pending = retirements.get(resource.owner);
+        if (pending != null) {
+            if (!pending.isDone()) return false;
+            retirements.remove(resource.owner);
+            try {
+                var receipt = pending.join(); home.published(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Projection(receipt.state().revision(), receipt.state()));
+            } catch (java.util.concurrent.CompletionException unavailable) { return false; }
+            return false;
+        }
+        if (appointment.storedDeath().isPresent() || appointment.retirement().isPresent()) return false; // The owner resumes its retained release and publishes readiness.
+        var future = org.apache.pekko.actor.typed.javadsl.AskPattern.<io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Command,
+                io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Receipt>ask(home.actor(),
+                    reply -> new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.RetireStoredDead(duty,
+                        appointment.duty().revision(), notice, resource.state().orElseThrow(), reply), java.time.Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+        retirements.put(resource.owner, future); future.whenComplete((ignored, error) -> ready.run()); return false;
     }
+
 }

@@ -102,9 +102,18 @@ public final class FrontierV3PersistentGuardFixture {
             if (chest == null) throw new IllegalStateException("prepared guard input chest was not created");
             chest.getPersistentData().putString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY, input.equipment.container().id().value());
             chest.setItem(0, FrontierV3ExactItemPresentation.materializedStack(input.equipment.item())); chest.setChanged();
-            resident.teleportTo(station.x() + 0.5, station.y() + 1, station.z() + 0.5); input.prepared = true;
+            var start = Boolean.getBoolean("pale_mirror.frontier_v3.pilot.stored_guard_death") ? station.support().offset(0, 0, -6) : station.support();
+            if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.stored_guard_death")) {
+                // Arranged ordinary obstacle only. No frozen AI, receipt or outcome injection.
+                for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+                    if (Math.abs(dx) != 2 && Math.abs(dz) != 2) continue;
+                    for (int dy = 1; dy <= 3; dy++) level.setBlock(new BlockPos(start.x() + dx, start.y() + dy, start.z() + dz), Blocks.GLASS.defaultBlockState(), 3);
+                }
+            }
+            resident.teleportTo(start.x() + 0.5, start.y() + 1, start.z() + 0.5); input.prepared = true;
         }
-        if (!owner.bodyView().orElseThrow().state().body().location().supportingSurface().equals(station)) return;
+        var initialStation = Boolean.getBoolean("pale_mirror.frontier_v3.pilot.stored_guard_death") ? new SurfaceAnchor(station.support().offset(0, 0, -6)) : station;
+        if (!owner.bodyView().orElseThrow().state().body().location().supportingSurface().equals(initialStation)) return;
         if (input.offered == null) {
             var sponsor = new CanonicalOwnerId(input.bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, input.person.settlementId());
             var offer = new GuardRecruitmentOffer(security.owner(), new OwnerOperationId(sponsor, OwnerOperationId.Kind.GUARD_RECRUITMENT_OFFER, 1),

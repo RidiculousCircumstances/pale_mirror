@@ -81,6 +81,15 @@ final class FrontierV3ResidentSecurity {
         var seed = resident == null ? Optional.<FrontierV3SecurityOwners.EquipmentHandle>empty() : bindings.equipment().values().stream()
                 .filter(item -> item.seed.item().economicOwnerId().equals(resident.declaration().settlementId())).findFirst();
         var input = seed.map(item -> ",\"equipmentInputPosition\":" + FrontierV3DiagnosticJson.position(BodyPosition.above(item.seed.container().storage().orElseThrow().endpoint().station()))).orElse("");
+        input += seed.flatMap(value -> value.state().map(state -> {
+            var position = value.seed.surface().position(); int count = 0;
+            var container = FrontierV3LoadedWorld.ready(level, new net.minecraft.core.BlockPos(position.x(), position.y(), position.z()))
+                    ? level.getBlockEntity(new net.minecraft.core.BlockPos(position.x(), position.y(), position.z())) : null;
+            if (container instanceof net.minecraft.world.Container slots) for (int slot = 0; slot < slots.getContainerSize(); slot++)
+                if (FrontierV3ExactItemPresentation.exactMatch(slots.getItem(slot), value.seed.item())) count += slots.getItem(slot).getCount();
+            return ",\"inputEquipmentLoanHeld\":" + state.reservation().isPresent() + ",\"inputEquipmentStored\":"
+                    + (state.item().custody() instanceof InventoryCustody.ContainerSlot) + ",\"inputEquipmentNativeStoredCount\":" + count;
+        })).orElse("");
         input += deathDiagnostic(level, actor);
         if (appointment == null) return input + ",\"guardPhase\":null";
         var duty = appointment.duty(); var guard = guards.get(duty.id()); var fight = bindings.combat().get(duty.id());

@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Closed business events; no callback, ActorRef, route search or duplicate peer state is serialized. */
 public final class GuardRecruitmentCodec {
-    private static final int FORMAT = 5, MAX_BYTES = 64 * 1024 * 1024;
+    private static final int FORMAT = 6, MAX_BYTES = 64 * 1024 * 1024;
     private GuardRecruitmentCodec() { }
     public static byte[] event(GuardRecruitmentEvent event) {
         return write(out -> {
@@ -42,12 +42,18 @@ public final class GuardRecruitmentCodec {
                 out.writeByte(15); CombatWire.id(out, died.duty()); ResidentAuthorityCodec.owner(out, died.death().target());
                 ResidentAuthorityCodec.owner(out, died.death().publisher()); out.writeLong(died.death().sourceSequence());
                 CombatWire.id(out, died.death().body().actorId()); out.writeLong(died.death().body().physicalEpoch()); ExactEquipmentCodec.change(out, died.equipment());
+            } else if (event instanceof GuardRecruitmentEvent.StoredDeathOpened opened) {
+                out.writeByte(16); CombatWire.id(out, opened.duty()); out.writeLong(opened.dutyRevision()); storedDeath(out, opened.waiting());
+            } else if (event instanceof GuardRecruitmentEvent.StoredDeathFinished finished) {
+                out.writeByte(17); CombatWire.id(out, finished.duty()); storedDeath(out, finished.waiting());
             } else throw new IllegalArgumentException("unsupported guard recruitment event");
         });
     }
     public static GuardRecruitmentEvent event(byte[] bytes) {
         return read(bytes, in -> {
             format(in); int tag = in.readUnsignedByte();
+            if (tag == 16) return new GuardRecruitmentEvent.StoredDeathOpened(CombatWire.id(in), in.readLong(), storedDeath(in));
+            if (tag == 17) return new GuardRecruitmentEvent.StoredDeathFinished(CombatWire.id(in), storedDeath(in));
             if (tag == 15) {
                 var duty = CombatWire.id(in); var target = ResidentAuthorityCodec.owner(in); var publisher = ResidentAuthorityCodec.owner(in); long sequence = in.readLong();
                 var body = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(CombatWire.id(in), in.readLong());
@@ -104,6 +110,7 @@ public final class GuardRecruitmentCodec {
                 }
                 out.writeBoolean(appointment.retirement().isPresent());
                 if (appointment.retirement().isPresent()) retirement(out, appointment.retirement().orElseThrow());
+                out.writeBoolean(appointment.storedDeath().isPresent()); if (appointment.storedDeath().isPresent()) storedDeath(out, appointment.storedDeath().orElseThrow());
             }
             out.writeBoolean(state.pending().isPresent());
             if (state.pending().isPresent()) {
@@ -136,7 +143,7 @@ public final class GuardRecruitmentCodec {
                     });
                 }
                 var retirement = in.readBoolean() ? Optional.of(retirement(in)) : Optional.<GuardRecruitmentState.Retirement>empty();
-                var appointment = new GuardRecruitmentState.Appointment(duty, equipment, reservation, waiting, completed, retirement);
+                var appointment = new GuardRecruitmentState.Appointment(duty, equipment, reservation, waiting, completed, retirement, in.readBoolean() ? Optional.of(storedDeath(in)) : Optional.empty());
                 if (appointments.putIfAbsent(duty.id(), appointment) != null) throw new IOException("duplicate guard appointment");
             }
             Optional<GuardRecruitmentState.Pending> pending = Optional.empty();
@@ -182,6 +189,16 @@ public final class GuardRecruitmentCodec {
     private static ExactEquipmentChange.Closed closed(DataInputStream in) throws IOException {
         if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.Closed closed)) throw new IOException("guard equipment lost its resolved native closure");
         return closed;
+    }
+    private static void storedDeath(DataOutputStream out, GuardRecruitmentState.StoredDeath waiting) throws IOException {
+        var death = waiting.death(); ResidentAuthorityCodec.owner(out, death.target()); ResidentAuthorityCodec.owner(out, death.publisher());
+        out.writeLong(death.sourceSequence()); CombatWire.id(out, death.body().actorId()); out.writeLong(death.body().physicalEpoch()); ExactEquipmentCodec.change(out, waiting.loan());
+    }
+    private static GuardRecruitmentState.StoredDeath storedDeath(DataInputStream in) throws IOException {
+        var target = ResidentAuthorityCodec.owner(in); var publisher = ResidentAuthorityCodec.owner(in); long sequence = in.readLong();
+        var body = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(CombatWire.id(in), in.readLong());
+        if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.Release release)) throw new IOException("stored death lost its typed release");
+        return new GuardRecruitmentState.StoredDeath(new ResidentDeathNotice(target, publisher, sequence, body), release);
     }
     private static void retirement(DataOutputStream out, GuardRecruitmentState.Retirement retirement) throws IOException {
         ExactEquipmentCodec.change(out, retirement.loan()); ResidentAuthorityCodec.change(out, retirement.activity()); phase(out, retirement.phase());

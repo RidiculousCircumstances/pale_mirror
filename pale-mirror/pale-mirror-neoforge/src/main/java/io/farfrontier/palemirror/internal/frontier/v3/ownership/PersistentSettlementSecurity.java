@@ -24,7 +24,13 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** Security's durable recruitment chain; item and resident owners advance independently of an economic round. */
 public final class PersistentSettlementSecurity extends EventSourcedBehavior<PersistentSettlementSecurity.Command, GuardRecruitmentEvent, GuardRecruitmentState> {
     public sealed interface Command permits Consider, Read, EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
-            TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sighting, SelectMission, RetireDead { }
+            TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sighting, SelectMission, RetireDead,
+            RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable { }
+    public record RetireStoredDead(SubjectId duty, long dutyRevision, ResidentDeathNotice death, ExactEquipmentState equipment, ActorRef<Receipt> replyTo) implements Command {
+        public RetireStoredDead { Objects.requireNonNull(duty); Objects.requireNonNull(death); Objects.requireNonNull(equipment); Objects.requireNonNull(replyTo); }
+    }
+    private record StoredDeathLoanReply(UUID lifetime, SubjectId duty, GuardRecruitmentState.StoredDeath expected, PersistentExactEquipment.Receipt receipt) implements Command { }
+    private record StoredDeathUnavailable(UUID lifetime, SubjectId duty, GuardRecruitmentState.StoredDeath expected, Throwable failure) implements Command { }
     public record RetireDead(GuardRecruitmentEvent.Died fact, ActorRef<Receipt> replyTo) implements Command {
         public RetireDead { Objects.requireNonNull(fact); Objects.requireNonNull(replyTo); }
     }
@@ -113,7 +119,12 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     @Override public CommandHandler<Command, GuardRecruitmentEvent, GuardRecruitmentState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState().onCommand(Consider.class, this::consider)
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state)))
-                .onCommand(RetireDead.class, (state, command) -> {
+                .onCommand(RetireStoredDead.class, this::retireStoredDead)
+                .onCommand(StoredDeathLoanReply.class, this::storedDeathLoan)
+                .onCommand(StoredDeathUnavailable.class, (state, command) -> {
+                    if (!currentStoredDeath(state, command.lifetime(), command.duty(), command.expected())) return Effect().none();
+                    throw new IllegalStateException("stored death loan owner unavailable; retained exact release will resume", command.failure());
+                }).onCommand(RetireDead.class, (state, command) -> {
                     if (!peers.residents().containsKey(command.fact().death().target()) || !peers.equipment().containsKey(command.fact().equipment().target()))
                         return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
                     if (!state.appointments().containsKey(command.fact().duty())) return Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state));
@@ -153,6 +164,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                         if (appointment != null) {
                             appointment.equipmentTransfer().ifPresent(attempt -> requestTransfer(attempt.request()));
                             appointment.retirement().ifPresent(waiting -> requestRetirement(duty, waiting));
+                            appointment.storedDeath().ifPresent(waiting -> requestStoredDeath(duty, waiting));
                         }
                     }
                     if (end < command.duties().size()) context.getSelf().tell(new ResumeEquipment(lifetime, command.duties(), end));
@@ -171,6 +183,45 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         try { event.apply(state); }
         catch (IllegalArgumentException refused) { return Effect().reply(reply, new Receipt(Status.REFUSED, state)); }
         return Effect().persist(event).thenRun(this::publish).thenReply(reply, next -> new Receipt(Status.CURRENT, next));
+    }
+    private Effect<GuardRecruitmentEvent, GuardRecruitmentState> retireStoredDead(GuardRecruitmentState state, RetireStoredDead command) {
+        var appointment = state.appointments().get(command.duty()); var item = command.equipment();
+        if (!peers.residents().containsKey(command.death().target()) || !peers.equipment().containsKey(item.owner()))
+            return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
+        if (appointment == null) return Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state));
+        if (appointment.storedDeath().isPresent() || appointment.retirement().isPresent()) return Effect().reply(command.replyTo(), new Receipt(Status.PENDING, state));
+        if (appointment.duty().revision() != command.dutyRevision() || appointment.equipmentTransfer().isPresent()
+                || !appointment.duty().execution().actorId().equals(command.death().body().actorId())
+                || !item.owner().equals(appointment.equipmentOwner()) || item.transfer().isPresent() || item.meleeUse().pending().isPresent() || item.death().pending().isPresent()
+                || !(item.item().custody() instanceof io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot)
+                || item.reservation().filter(loan -> loan.operation().equals(appointment.reservation())).isEmpty())
+            return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
+        var release = new ExactEquipmentChange.Release(appointment.equipmentOwner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.EQUIPMENT_RELEASE,
+                Math.incrementExact(state.lastOperationSequence())), appointment.reservation());
+        var waiting = new GuardRecruitmentState.StoredDeath(command.death(), release);
+        return Effect().persist(new GuardRecruitmentEvent.StoredDeathOpened(command.duty(), command.dutyRevision(), waiting))
+                .thenRun(next -> { publish(next); requestStoredDeath(command.duty(), waiting); })
+                .thenReply(command.replyTo(), next -> new Receipt(Status.PENDING, next));
+    }
+    private boolean currentStoredDeath(GuardRecruitmentState state, UUID responseLifetime, SubjectId duty, GuardRecruitmentState.StoredDeath expected) {
+        var appointment = state.appointments().get(duty);
+        return lifetime.equals(responseLifetime) && appointment != null && appointment.storedDeath().equals(Optional.of(expected));
+    }
+    private Effect<GuardRecruitmentEvent, GuardRecruitmentState> storedDeathLoan(GuardRecruitmentState state, StoredDeathLoanReply command) {
+        if (!currentStoredDeath(state, command.lifetime(), command.duty(), command.expected())) return Effect().none();
+        var receipt = command.receipt(); var release = command.expected().loan();
+        if (!receipt.state().owner().equals(release.target())
+                || receipt.status() != PersistentExactEquipment.Status.COMPLETED && receipt.status() != PersistentExactEquipment.Status.NO_CURRENT_CLAIM
+                || receipt.state().reservation().filter(loan -> loan.operation().equals(release.reservation())).isPresent())
+            throw new IllegalStateException("stored death requires the actual resource owner's exact absent-claim receipt");
+        return Effect().persist(new GuardRecruitmentEvent.StoredDeathFinished(command.duty(), command.expected())).thenRun(this::publish);
+    }
+    private void requestStoredDeath(SubjectId duty, GuardRecruitmentState.StoredDeath waiting) {
+        var responseLifetime = lifetime;
+        Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(peers.equipment().get(waiting.loan().target()),
+                reply -> new PersistentExactEquipment.Change(waiting.loan(), reply), settings.requestTimeout(), context.getSystem().scheduler());
+        context.pipeToSelf(Patterns.retry(send, settings.retries(), settings.retryDelay(), context.getSystem()), (receipt, failure) -> failure == null
+                ? new StoredDeathLoanReply(responseLifetime, duty, waiting, receipt) : new StoredDeathUnavailable(responseLifetime, duty, waiting, failure));
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> consider(GuardRecruitmentState state, Consider command) {
         var offer = command.offer();
@@ -351,7 +402,9 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     private void publishAndResume(GuardRecruitmentState state) { publish(state); state.pending().ifPresent(this::request); }
     private void recovered(GuardRecruitmentState state) {
         publishAndResume(state);
-        var waiting = state.appointments().entrySet().stream().filter(entry -> entry.getValue().equipmentTransfer().isPresent() || entry.getValue().retirement().isPresent()).map(Map.Entry::getKey).toList();
+        var waiting = state.appointments().entrySet().stream()
+                .filter(entry -> entry.getValue().equipmentTransfer().isPresent() || entry.getValue().retirement().isPresent() || entry.getValue().storedDeath().isPresent())
+                .map(Map.Entry::getKey).toList();
         if (!waiting.isEmpty()) context.getSelf().tell(new ResumeEquipment(lifetime, waiting, 0));
     }
     private void request(GuardRecruitmentState.Pending attempt) {
