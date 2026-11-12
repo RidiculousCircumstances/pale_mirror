@@ -85,6 +85,15 @@ class EquipmentDeathTest {
         pending = io.farfrontier.palemirror.frontier.v3.persistence.GuardRecruitmentCodec.snapshot(
                 io.farfrontier.palemirror.frontier.v3.persistence.GuardRecruitmentCodec.snapshot(pending));
         assertTrue(pending.appointments().containsKey(DUTY)); assertTrue(item.reservation().isPresent());
+        var slot = (InventoryCustody.ContainerSlot) item.item().custody();
+        var custody = new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(slot.containerId()), slot.containerId(), ReferenceContainerCustody.PROVIDER_ID,
+                1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
+        var staleVisit = new GuardEquipmentVisit(SECURITY, DUTY, 1, PhysicalIntentKind.EQUIPMENT_ISSUE, EQUIPMENT, item.item(), item.revision(), loan.operation(),
+                new ActorActuationId(new ActorBodyId(PERSON, 3), ACTIVITY.successor()), loan.source(), slot, custody,
+                new FixedPosition(FixedScalar.ZERO, FixedScalar.whole(64), FixedScalar.ZERO), 1);
+        try (var guardRules = new GuardRecruitmentRules(1)) {
+            assertFalse(guardRules.admits(pending, staleVisit), "an in-flight pre-death visit must be refused before persistence, without restarting its owner");
+        }
         var other = new SubjectId("test:other-resident");
         var foreign = new ResidentDeathNotice(owner(CanonicalOwnerId.Kind.ACTOR_EXECUTION, other), owner(CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, other), 2, new ActorBodyId(other, 3));
         assertThrows(IllegalArgumentException.class, () -> home.storedDeathOpened(DUTY, 1, new GuardRecruitmentState.StoredDeath(foreign, release)));
