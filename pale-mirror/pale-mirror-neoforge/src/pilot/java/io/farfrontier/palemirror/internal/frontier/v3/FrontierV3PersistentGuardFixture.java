@@ -3,7 +3,9 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.PaleMirrorMod;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
-import io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod;
+import io.farfrontier.palemirror.frontier.v3.model.combat.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.security.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import java.time.Duration;
@@ -32,10 +34,17 @@ public final class FrontierV3PersistentGuardFixture {
         final Resident person;
         final ExactEquipmentGenesis equipment;
         CompletableFuture<PersistentSettlementSecurity.Receipt> offered;
-        boolean prepared, settled;
+        boolean prepared, settled, probeDone;
+        net.minecraft.server.level.ServerPlayer probeTarget;
+        net.minecraft.world.phys.Vec3 probePlayerPosition;
+        net.minecraft.world.level.GameType probePlayerMode;
+        MeleeEquipmentUse.Prepared probeRequest;
+        CompletableFuture<PersistentCombat.Receipt> probeReply;
+        long probeAbsentAt;
         Input(FrontierBootstrap bootstrap, Resident person, ExactEquipmentGenesis equipment) { this.bootstrap = bootstrap; this.person = person; this.equipment = equipment; }
     }
     private FrontierV3PersistentGuardFixture() { }
+    @SubscribeEvent public static void stopped(net.neoforged.neoforge.event.server.ServerStoppedEvent event) { INPUTS.remove(event.getServer()); }
     static void start(MinecraftServer server, FrontierRuleset rules) {
         var level = FrontierV3PhysicalWorld.require(server);
         var bootstrap = FrontierBootstrapper.create(FrontierV3PhysicalWorld.WORLD_ID, level.getSeed(), rules);
@@ -57,7 +66,8 @@ public final class FrontierV3PersistentGuardFixture {
                 person.id(), io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(bootstrap.worldId(), person.id()), station, seed.surface().position(), itemId);
     }
     @SubscribeEvent public static void tick(ServerTickEvent.Post event) {
-        var server = event.getServer(); var input = INPUTS.get(server); if (input == null || input.settled) return;
+        var server = event.getServer(); var input = INPUTS.get(server); if (input == null) return;
+        if (input.settled) { if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.missing_melee_target")) probeUnused(server, input); return; }
         var level = FrontierV3PhysicalWorld.require(server); var host = FrontierV3PersistentHosts.get(server);
         if (host == null || host.phase() != FrontierV3PersistentHost.Phase.REGISTERED) return;
         var owner = host.residents().get(input.person.id());
@@ -111,4 +121,100 @@ public final class FrontierV3PersistentGuardFixture {
             PaleMirrorMod.LOGGER.info("PMV3_PREPARED_OWNER_GUARD_READY actor={} station={} inputComplete=true gameplayResponseUnproved=true", input.person.id(), station);
         }
     }
+    /** Arranged pre-effect input for a real native boundary test, never a terminal outcome.
+     * A real observed target disappears before an independently persisted strike reaches Minecraft.
+     * Production owners/executor must close it unused and allow the subsequent ordinary player fight.
+     */
+    private static void probeUnused(MinecraftServer server, Input input) {
+        if (input.probeDone) return;
+        var host = FrontierV3PersistentHosts.get(server); if (host == null || host.security() == null) return;
+        var level = FrontierV3PhysicalWorld.require(server); var bindings = host.security().bindings();
+        var home = bindings.homes().get(input.person.settlementId());
+        var person = host.residents().get(input.person.id()); var resource = bindings.equipment().get(input.equipment.item().id());
+        if (home == null || home.view().isEmpty() || person == null || person.bodyView().isEmpty() || person.authorityView().isEmpty()
+                || resource == null || resource.state().isEmpty()) return;
+        var appointment = home.view().orElseThrow().state().appointments().values().stream()
+                .filter(value -> value.duty().execution().actorId().equals(input.person.id())).findFirst().orElse(null);
+        if (appointment == null || appointment.duty().phase() != GuardDuty.Phase.ON_DUTY) return;
+        var duty = appointment.duty(); var fight = bindings.combat().get(duty.id());
+        if (fight == null || fight.state().isEmpty()) return;
+        if (input.probeRequest == null && fight.state().orElseThrow().lastAttempt() > 0) {
+            input.probeDone = true; // Recovery never injects another arranged intention.
+            PaleMirrorMod.LOGGER.info("PMV3_UNUSED_MELEE_INPUT_RECOVERED actor={} noSetupReplay=true", input.person.id()); return;
+        }
+        if (input.probeRequest != null) {
+            if (!input.probeReply.isDone()) return;
+            if (input.probeReply.join().status() == PersistentCombat.Status.REFUSED) throw new IllegalStateException("unused melee arranged intention refused");
+            var done = fight.state().orElseThrow().lastClosed().filter(value -> value.observed().request().equals(input.probeRequest));
+            if (done.isEmpty()) return;
+            if (level.getGameTime() - input.probeAbsentAt < 240) return; // Declared 12-second absence also crosses body unload/retirement.
+            var item = resource.state().orElseThrow(); var observed = done.orElseThrow().observed();
+            if (observed.outcome() != ExactEquipmentChange.Outcome.UNUSED || !observed.impact().equals(Optional.of(MeleeOutcome.CANCELLED))
+                    || item.meleeUse().pending().isPresent() || !item.item().equals(input.probeRequest.expectedItem())
+                    || level.getEntity(input.probeTarget.getUUID()) != null)
+                throw new IllegalStateException("unused melee did not preserve the exact weapon or close its disappeared target");
+            input.probeTarget.teleportTo(level, input.probePlayerPosition.x, input.probePlayerPosition.y, input.probePlayerPosition.z,
+                    Set.of(), input.probeTarget.getYRot(), input.probeTarget.getXRot());
+            input.probeTarget.setGameMode(input.probePlayerMode);
+            input.probeDone = true;
+            PaleMirrorMod.LOGGER.info("PMV3_UNUSED_MELEE_PROBE_PASS actor={} request={} weaponUnblocked=true wear={} targetAbsent=true",
+                    input.person.id(), input.probeRequest.operation(), item.item().condition().damage());
+            return;
+        }
+        var entity = level.getEntity(ActorBodyId.entityId(input.bootstrap.worldId(), input.person.id()));
+        if (!(entity instanceof Mob fighter) || !fighter.isAlive()) return;
+        var body = person.bodyView().orElseThrow().state().body(); var authority = person.authorityView().orElseThrow().state();
+        var facts = ActorActuationFacts.owned(body.owner(), body.location(),
+                Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(input.person.id()))), authority);
+        var actuation = new ActorActuationId(new ActorBodyId(input.person.id(), facts.body().orElseThrow().authorityEpoch()), duty.execution());
+        if (input.probeTarget == null) {
+            var target = level.players().stream().filter(player -> player.getGameProfile().getName().equals("pmownerprobe")).findFirst().orElse(null);
+            if (target == null) return;
+            // Keep the real observer clear of the post and the guard's return aisle.
+            input.probePlayerPosition = target.position().add(0, 0, 4); input.probePlayerMode = target.gameMode.getGameModeForPlayer();
+            target.teleportTo(level, fighter.getX() + 7, fighter.getY(), fighter.getZ(), Set.of(), target.getYRot(), target.getXRot());
+            target.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            if (level.getEntity(target.getUUID()) != target || !fighter.hasLineOfSight(target))
+                throw new IllegalStateException("unused melee input lacks its actual observed target");
+            input.probeTarget = target;
+            var contact = new SecurityState.Contact(duty.home(), new CombatTarget(CombatTarget.Kind.PLAYER, target.getUUID(), level.dimension().location().toString()),
+                    new BlockPosition(target.getBlockX(), target.getBlockY() - 1, target.getBlockZ()), level.getGameTime(), 1);
+            home.actor().tell(new PersistentSettlementSecurity.Sighting(new GuardRecruitmentEvent.Sighted(actuation,
+                    contact.target(), contact.position(), body.location().supportingSurface().support(), level.getGameTime()),
+                    host.actorSystem().ignoreRef())); return;
+        }
+        if (input.probeRequest == null) {
+            var target = input.probeTarget;
+            if (!target.isAlive() || target.isRemoved()) throw new IllegalStateException("unused melee input target disappeared before its declared cut");
+            var state = home.view().orElseThrow().state();
+            if (duty.mission().flatMap(GuardMission::response).filter(value -> value.entity().equals(target.getUUID())).isEmpty()) return;
+            var item = resource.state().orElseThrow(); var mechanics = fight.state().orElseThrow();
+            if (mechanics.pending().isPresent() || item.meleeUse().pending().isPresent()) throw new IllegalStateException("unused melee input raced another strike");
+            var profile = authority.profile().orElseThrow();
+            var permission = FrontierV3OwnedGuardPlanning.order(input.bootstrap.ruleset(), duty, state, profile, facts,
+                    FrontierV3SurfaceObservation.observedBody(fighter).supportingSurface(), level.getGameTime()).orElseThrow();
+            var strike = new MeleeStrike(duty.id(), duty.revision(), actuation, permission.target(), duty.weapon(), item.item().condition(),
+                    FrontierV3WeaponProfiles.read(fighter.getMainHandItem(), CombatSkillId.SWORD), permission.fallback(),
+                    FrontierV3CombatExecutor.targetPort(target).identity().incarnation(), mechanics.lastAttempt() + 1, level.getGameTime(), profile.combatProfile(), List.of());
+            input.probeRequest = new MeleeEquipmentUse.Prepared(resource.owner,
+                    new OwnerOperationId(fight.owner, OwnerOperationId.Kind.MELEE_EQUIPMENT_USE, strike.attemptOrdinal()),
+                    appointment.reservation(), item.revision(), item.item(), strike,
+                    FrontierV3OperationEntityParticipant.nativeObject(fighter).identity().incarnation());
+            if (FrontierV3OperationLedger.get(level).find(FrontierV3OwnedMeleeExecutor.declaration(input.probeRequest)).isPresent())
+                throw new IllegalStateException("unused melee input already has a native operation");
+            target.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+            target.teleportTo(server.overworld(), 0.5, 100, 0.5, Set.of(), 0, 0);
+            // The actual connected player left the dimension before native admission.
+            // Only the production receipt below may end this arranged input.
+            input.probeAbsentAt = level.getGameTime();
+            input.probeReply = AskPattern.<PersistentCombat.Command, PersistentCombat.Receipt>ask(fight.actor,
+                    reply -> new PersistentCombat.Prepare(input.probeRequest, mechanics.revision(),
+                        new OwnedCombatRules.Permission(duty, authority, item, permission, level.getGameTime()), reply),
+                    Duration.ofSeconds(3), host.actorSystem().scheduler()).toCompletableFuture();
+            PaleMirrorMod.LOGGER.info("PMV3_UNUSED_MELEE_INPUT actor={} target={} nativeOperationAbsent=true expectedWear={} prerequisiteOnly=true",
+                    input.person.id(), target.getUUID(), item.item().condition().damage()); return;
+        }
+
+    }
+
 }

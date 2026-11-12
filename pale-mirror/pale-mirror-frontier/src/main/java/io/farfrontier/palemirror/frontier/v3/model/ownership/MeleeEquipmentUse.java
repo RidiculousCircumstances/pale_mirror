@@ -10,7 +10,7 @@ import java.util.*;
 public final class MeleeEquipmentUse {
     private MeleeEquipmentUse() { }
     public record Prepared(CanonicalOwnerId target, OwnerOperationId operation, OwnerOperationId reservation,
-            long expectedRevision, ExactItemStack expectedItem, MeleeStrike strike) implements ExactEquipmentChange {
+            long expectedRevision, ExactItemStack expectedItem, MeleeStrike strike, long attackerIncarnation) implements ExactEquipmentChange {
         public Prepared {
             Objects.requireNonNull(target); Objects.requireNonNull(operation); Objects.requireNonNull(reservation);
             Objects.requireNonNull(expectedItem); Objects.requireNonNull(strike);
@@ -22,7 +22,7 @@ public final class MeleeEquipmentUse {
                     || !reservation.producer().subject().equals(expectedItem.economicOwnerId())
                     || reservation.producer().kind() != CanonicalOwnerId.Kind.SETTLEMENT_SECURITY
                         && reservation.producer().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY
-                    || expectedRevision < 0 || !expectedItem.id().equals(strike.weapon()) || expectedItem.count() != 1
+                    || expectedRevision < 0 || attackerIncarnation < 1 || !expectedItem.id().equals(strike.weapon()) || expectedItem.count() != 1
                     || !expectedItem.itemKind().equals(strike.profile().itemKind()) || !expectedItem.condition().equals(strike.before())
                     || !expectedItem.custody().equals(new InventoryCustody.Actor(strike.attacker().body().actorId())))
                 throw new IllegalArgumentException("melee equipment use lost its exact loan, weapon, combat owner or body");

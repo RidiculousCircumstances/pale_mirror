@@ -182,6 +182,7 @@ final class FrontierV3OwnedGuard {
         var targetPosition = contact == null ? null : new SurfaceAnchor(contact.position());
         if (!Objects.equals(targetPosition, failedForTarget)) { failedStations.clear(); failedForTarget = targetPosition; }
         var input = new FrontierV3OwnedGuardPlanning.Input(runtime.decodedState().orElseThrow(), home(), appointment, combatState, item, authority, body, actuation.id(), origin, profile,
+                FrontierV3OperationEntityParticipant.current(fighter, actuation.id().body().physicalEpoch()).identity().incarnation(),
                 target == null ? 0 : FrontierV3CombatExecutor.targetPort(target).identity().incarnation(), distance, motion.separating(), motion.lateral(), visible,
                 target == null ? CombatThreatObservation.none() : FrontierV3CombatObservation.observe(fighter, target, actuation.id(), visible,
                     visible && FrontierV3CombatExecutor.threateningSwing(fighter, target, bootstrap.ruleset().melee()), level.getGameTime(), 1),

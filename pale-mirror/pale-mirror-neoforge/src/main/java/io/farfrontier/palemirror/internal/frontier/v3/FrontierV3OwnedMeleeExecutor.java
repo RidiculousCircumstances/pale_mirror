@@ -28,6 +28,7 @@ final class FrontierV3OwnedMeleeExecutor {
             return equipment.meleeUse().pending().filter(value -> value.request().equals(request) && !value.resolved()).isPresent()
                     && FrontierV3ActorActuation.current(actor, strike.attacker(), fighter)
                     && fighter.isAlive() && target.isAlive() && fighter.hasLineOfSight(target)
+                    && FrontierV3OperationEntityParticipant.nativeObject(fighter).identity().incarnation() == request.attackerIncarnation()
                     && FrontierV3CombatExecutor.targetPort(target).identity().incarnation() == strike.targetIncarnation()
                     && FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(), request.expectedItem())
                     && FrontierV3CombatPresentation.preparationAvailable((ServerLevel) fighter.level(), fighter, strike)
@@ -87,36 +88,42 @@ final class FrontierV3OwnedMeleeExecutor {
         var actor = level.getEntity(ActorBodyId.entityId(owner.world(), strike.attacker().body().actorId()));
         var opponent = level.getEntity(strike.target().entity());
         if (retained != null && retained.cancelled()) return report(level, request, retained, Optional.of(MeleeOutcome.CANCELLED));
-        if (!(actor instanceof Mob fighter) || !(opponent instanceof LivingEntity target)) {
-            if (retained == null) return Step.WAITING_FACTS;
-            var cancelled = FrontierV3MinecraftOperation.cancelUnattemptedDeferred(level, retained.declaration());
-            return cancelled.map(value -> report(level, request, value, Optional.of(MeleeOutcome.CANCELLED))).orElse(Step.CONFLICT);
-        }
         if (retained != null && retained.applied().equals(retained.declaration().participants())) {
-            if (!FrontierV3MinecraftOperation.recoverOutcome(level, retained.ticket())) return Step.CONFLICT;
-            return report(level, request, retained, FrontierV3CombatExecutor.observedOutcome(fighter, strike));
+            // A departed/killed target does not invalidate an already witnessed
+            // outcome on this exact native source. Current permission is irrelevant
+            // to observing history; neither a replacement nor absence supplies it.
+            var impact = FrontierV3MinecraftOperation.recoverOutcome(level, retained.ticket())
+                    && actor instanceof Mob fighter
+                    && FrontierV3OperationEntityParticipant.nativeObject(fighter).identity().incarnation() == request.attackerIncarnation()
+                    ? FrontierV3CombatExecutor.observedOutcome((Mob) actor, strike) : Optional.<MeleeOutcome>empty();
+            return report(level, request, retained, impact);
+        }
+        if (!(actor instanceof Mob fighter) || !(opponent instanceof LivingEntity target)) {
+            return withdraw(level, request, retained);
         }
         List<FrontierV3MinecraftOperation.Participant> ports;
         FrontierV3OperationReceipt.Declaration declaration;
         if (retained != null) {
             declaration = retained.declaration(); ports = FrontierV3OperationParticipantLookup.current(level, declaration.participants());
-            if (ports.isEmpty()) return Step.WAITING_FACTS;
+            if (ports.isEmpty()) return withdraw(level, request, retained);
         } else {
             // A replacement native body cannot become an old intent's mutation participant.
             var declared = FrontierV3ActorCarrierComposition.declaredBy(fighter).orElse(null);
-            if (declared == null || declared.epoch() != strike.attacker().body().physicalEpoch()) return Step.WAITING_FACTS;
+            if (declared == null || declared.epoch() != strike.attacker().body().physicalEpoch()) return withdraw(level, request, null);
             var participants = new ArrayList<FrontierV3MinecraftOperation.Participant>();
             participants.add(FrontierV3OperationEntityParticipant.current(fighter, declared.epoch()));
             participants.add(FrontierV3CombatExecutor.targetPort(target));
             for (var victim : strike.additional()) {
                 var entity = level.getEntity(victim.target().entity());
                 if (!(entity instanceof LivingEntity living) || FrontierV3CombatExecutor.targetPort(living).identity().incarnation() != victim.incarnation())
-                    return Step.WAITING_FACTS;
+                    return withdraw(level, request, null);
                 participants.add(FrontierV3CombatExecutor.targetPort(living));
             }
             ports = List.copyOf(participants);
-            declaration = new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.MELEE_ATTACK, strike.owner(), key(request),
-                    fingerprint(request), ports.stream().map(FrontierV3MinecraftOperation.Participant::identity).collect(java.util.stream.Collectors.toSet()));
+            declaration = declaration(request);
+            if (!ports.stream().map(FrontierV3MinecraftOperation.Participant::identity).collect(java.util.stream.Collectors.toSet()).equals(declaration.participants())) {
+                return withdraw(level, request, null);
+            }
         }
         FrontierV3CombatTrace.strike(level, fighter, target, strike, "CANONICAL_READY", "PERSISTENT_OWNERS");
         var result = FrontierV3MinecraftOperation.applyDeferred(level, declaration, ports,
@@ -141,6 +148,15 @@ final class FrontierV3OwnedMeleeExecutor {
         }
         return report(level, request, operation, Optional.empty());
     }
+    private Step withdraw(ServerLevel level, MeleeEquipmentUse.Prepared request, FrontierV3OperationReceipt retained) {
+        // The exact original participants survive disappearance/replacement. The
+        // common executor durably fences unused authority; an actual/ambiguous
+        // attempt still requires its native receipts and is never replayed.
+        var cancelled = FrontierV3MinecraftOperation.cancelUnattemptedDeferred(level,
+                retained == null ? declaration(request) : retained.declaration());
+        if (cancelled.isPresent()) return report(level, request, cancelled.orElseThrow(), Optional.of(MeleeOutcome.CANCELLED));
+        return retained == null ? Step.WAITING_NATIVE : report(level, request, retained, Optional.empty());
+    }
     private Step report(ServerLevel level, MeleeEquipmentUse.Prepared request, FrontierV3OperationReceipt operation, Optional<MeleeOutcome> outcome) {
         var publisher = new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, request.strike().attacker().body().actorId());
         var status = outcome.isEmpty() ? ExactEquipmentChange.Outcome.AMBIGUOUS
@@ -149,7 +165,9 @@ final class FrontierV3OwnedMeleeExecutor {
                 new OwnerOperationId(publisher, OwnerOperationId.Kind.MELEE_EQUIPMENT_OUTCOME, operation.sequence()), status, outcome,
                 outcome.map(request::conditionAfter), source.current().orElseThrow().tick(), operation.ticket(), operation.declaration().fingerprint());
         if (source.current().flatMap(value -> value.equipment().meleeUse().pending()).flatMap(MeleeEquipmentUse.Pending::observed)
-                .filter(observation::equals).isPresent()) return Step.CONFLICT;
+                .filter(previous -> previous.outcome() == observation.outcome() && previous.impact().equals(observation.impact())
+                    && previous.nativeTicket().equals(observation.nativeTicket()) && previous.nativeFingerprint().equals(observation.nativeFingerprint()))
+                .isPresent()) return Step.CONFLICT;
         send(level, observation); return status == ExactEquipmentChange.Outcome.AMBIGUOUS ? Step.CONFLICT : Step.WAITING_CANONICAL;
     }
     private Step close(ServerLevel level, MeleeEquipmentUse.Observed observed) {
@@ -180,16 +198,32 @@ final class FrontierV3OwnedMeleeExecutor {
                 2, Duration.ofMillis(50), system)).toCompletableFuture();
         reply.whenComplete((ignored, error) -> ready.run());
     }
+    /** Complete immutable native identity captured before the canonical intention.
+     * Cancellation uses this same envelope even after either participant disappears.
+     */
+    static FrontierV3OperationReceipt.Declaration declaration(MeleeEquipmentUse.Prepared request) {
+        var strike = request.strike(); var participants = new HashSet<FrontierV3OperationReceipt.Participant>();
+        participants.add(new FrontierV3OperationReceipt.Participant(FrontierV3OperationReceipt.Medium.ENTITIES,
+                ActorBodyId.entityId(request.target().world(), strike.attacker().body().actorId()).toString(), request.attackerIncarnation()));
+        participants.add(targetIdentity(strike.target(), strike.targetIncarnation()));
+        strike.additional().forEach(victim -> participants.add(targetIdentity(victim.target(), victim.incarnation())));
+        return new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.MELEE_ATTACK,
+                strike.owner(), key(request), fingerprint(request), participants);
+    }
+    private static FrontierV3OperationReceipt.Participant targetIdentity(CombatTarget target, long incarnation) {
+        return new FrontierV3OperationReceipt.Participant(switch (target.kind()) {
+            case PLAYER -> FrontierV3OperationReceipt.Medium.PLAYER_HEALTH;
+            case HOSTILE_MOB -> FrontierV3OperationReceipt.Medium.ENTITIES;
+        }, target.entity().toString(), incarnation);
+    }
     private static String key(MeleeEquipmentUse.Prepared request) { return "owned-strike-" + request.strike().attemptOrdinal(); }
     private static boolean valid(MeleeEquipmentUse.Prepared request, FrontierV3OperationReceipt operation) {
-        return operation.declaration().protocol() == FrontierV3OperationReceipt.Protocol.MELEE_ATTACK
-                && operation.declaration().owner().equals(request.strike().owner()) && operation.declaration().operation().equals(key(request))
-                && operation.declaration().fingerprint().equals(fingerprint(request));
+        return operation.declaration().equals(declaration(request));
     }
     private static String fingerprint(MeleeEquipmentUse.Prepared request) {
         try {
             return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(request.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                    .digest(io.farfrontier.palemirror.frontier.v3.persistence.ExactEquipmentCodec.event(request)));
         } catch (java.security.NoSuchAlgorithmException unavailable) { throw new IllegalStateException("SHA-256 unavailable", unavailable); }
     }
 }

@@ -43,7 +43,7 @@ class MeleeEquipmentUseTest {
                 item.item().condition(), new WeaponProfile("minecraft:iron_sword", 6, 13, 3, 1, CombatSkillId.SWORD),
                 MeleeAttack.BASIC_CUT, 1, 1, 0, profile, List.of());
         return new MeleeEquipmentUse.Prepared(EQUIPMENT, new OwnerOperationId(owner(CanonicalOwnerId.Kind.COMBAT, DUTY),
-                OwnerOperationId.Kind.MELEE_EQUIPMENT_USE, 1), LOAN.operation(), item.revision(), item.item(), strike);
+                OwnerOperationId.Kind.MELEE_EQUIPMENT_USE, 1), LOAN.operation(), item.revision(), item.item(), strike, 17);
     }
     private static MeleeEquipmentUse.Observed outcome(MeleeEquipmentUse.Prepared request, ExactEquipmentChange.Outcome outcome,
             Optional<MeleeOutcome> impact, UUID ticket) {

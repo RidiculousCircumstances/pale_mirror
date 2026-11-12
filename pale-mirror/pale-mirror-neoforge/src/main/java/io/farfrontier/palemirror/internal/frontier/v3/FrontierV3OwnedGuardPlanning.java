@@ -12,7 +12,7 @@ import java.util.*;
 final class FrontierV3OwnedGuardPlanning {
     record Input(FrontierWorldState geometrySource, GuardRecruitmentState home, GuardRecruitmentState.Appointment appointment,
             OwnedCombatState combat, ExactEquipmentState equipment, ResidentAuthorityState resident, ActorActuationFacts body, ActorActuationId actuation,
-            SurfaceAnchor origin, WeaponProfile weapon, long targetIncarnation, double distance, double separating, double lateral,
+            SurfaceAnchor origin, WeaponProfile weapon, long attackerIncarnation, long targetIncarnation, double distance, double separating, double lateral,
             boolean visible, CombatThreatObservation threat, Optional<CombatFacing> facing, Set<SurfaceAnchor> failed, long tick) {
         Input { failed = Set.copyOf(failed); }
         Result calculate() {
@@ -56,7 +56,7 @@ final class FrontierV3OwnedGuardPlanning {
                     var strike = new MeleeStrike(duty.id(), duty.revision(), actuation, order.target(), duty.weapon(), item.item().condition(), weapon, attack,
                             targetIncarnation, Math.incrementExact(combat.lastAttempt()), tick, order.profile(), List.of());
                     var request = new MeleeEquipmentUse.Prepared(item.owner(), new OwnerOperationId(combat.owner(), OwnerOperationId.Kind.MELEE_EQUIPMENT_USE,
-                            strike.attemptOrdinal()), appointment.reservation(), item.revision(), item.item(), strike);
+                            strike.attemptOrdinal()), appointment.reservation(), item.revision(), item.item(), strike, attackerIncarnation);
                     return new Result(this, knowledge, Optional.empty(), Optional.of(new Strike(request, order)), "CONTACT_ATTACK");
                 }
             }

@@ -91,6 +91,9 @@ final class FrontierV3ResidentSecurity {
                 + "\",\"guardGate\":\"" + FrontierV3DiagnosticJson.quote(guard == null ? "RECOVERING" : guard.diagnostic())
                 + "\",\"guardHasResponse\":" + duty.mission().flatMap(GuardMission::response).isPresent()
                 + ",\"combatPending\":" + (fight != null && fight.state().flatMap(io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedCombatState::pending).isPresent())
+                + ",\"combatLastAttempt\":" + (fight == null ? 0 : fight.state().map(value -> value.lastAttempt()).orElse(0L))
+                + ",\"combatLastOutcome\":\"" + (fight == null ? "NONE" : fight.state().flatMap(value -> value.lastClosed())
+                    .map(value -> value.observed().impact().orElseThrow().name()).orElse("NONE")) + "\""
                 + ",\"guardWeaponDamage\":" + (item == null ? -1 : item.state().map(value -> value.item().condition().damage()).orElse(-1));
     }
     String diagnostic() {

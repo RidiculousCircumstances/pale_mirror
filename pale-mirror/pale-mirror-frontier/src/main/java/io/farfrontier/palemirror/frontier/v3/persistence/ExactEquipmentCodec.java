@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 3, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 4, MAX_BYTES = 128 * 1024;
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
         return write(out -> { out.writeByte(FORMAT); change(out, change); });
@@ -40,7 +40,7 @@ public final class ExactEquipmentCodec {
             case ExactEquipmentChange.Closed closed -> change(out, closed.observed());
             case MeleeEquipmentUse.Prepared request -> {
                 ResidentAuthorityCodec.operation(out, request.reservation()); out.writeLong(request.expectedRevision());
-                ExactItemStateCodec.write(out, request.expectedItem()); CombatWire.strike(out, request.strike());
+                ExactItemStateCodec.write(out, request.expectedItem()); CombatWire.strike(out, request.strike()); out.writeLong(request.attackerIncarnation());
             }
             case MeleeEquipmentUse.Observed observed -> {
                 change(out, observed.request());
@@ -84,7 +84,7 @@ public final class ExactEquipmentCodec {
                 yield new ExactEquipmentChange.Closed(observed, operation);
             }
             case 6 -> new MeleeEquipmentUse.Prepared(target, operation, ResidentAuthorityCodec.operation(in), in.readLong(),
-                    ExactItemStateCodec.read(in), CombatWire.strike(in));
+                    ExactItemStateCodec.read(in), CombatWire.strike(in), in.readLong());
             case 7 -> {
                 if (!(change(in, depth + 1) instanceof MeleeEquipmentUse.Prepared request) || !target.equals(request.target()))
                     throw new IOException("melee equipment outcome lacks its exact use");

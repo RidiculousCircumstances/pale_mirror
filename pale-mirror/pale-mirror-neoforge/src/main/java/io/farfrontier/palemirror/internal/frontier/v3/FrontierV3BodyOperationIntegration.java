@@ -67,6 +67,11 @@ final class FrontierV3BodyOperationIntegration {
             carriers.forgetBodyOperation(link); carriers.persist(level, world); return;
         }
         if (pending.isEmpty()) {
+            if (operations.isDirty() || !operations.durableReady()) {
+                // A locally removed row does not yet grant durable retirement.
+                // Keep the exact owner link; retry only after the existing journal receipt.
+                operations.persistAsync(level); return;
+            }
             FrontierV3OperationDiagnostics.result(level, link.operation(), FrontierV3MinecraftOperation.Status.AMBIGUOUS);
             return; // Incomplete independent publication grants neither replay nor invented native evidence.
         }

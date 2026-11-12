@@ -6,7 +6,7 @@ import java.util.Optional;
 
 /** Local mechanical history uses the existing shared combat and exact-item wire formats. */
 public final class OwnedCombatCodec {
-    private static final int FORMAT = 1, MAX_BYTES = 1024 * 1024;
+    private static final int FORMAT = 2, MAX_BYTES = 1024 * 1024;
     private OwnedCombatCodec() { }
     public static byte[] event(OwnedCombatEvent event) {
         return write(out -> {

@@ -125,7 +125,11 @@ final class FrontierV3ResidentBodies {
         // consequence until closure. Never require a dead carrier to become alive.
         var admission = ledger.bodyOperation(actor).orElse(null);
         if (admission != null && state.recovery().current().get(ActorBodyId.recoveryBindingId(actor)) != null) {
-            var retained = FrontierV3OperationLedger.get(level).ownerCommand(admission.operation().ticket()).orElse(null);
+            var operations = FrontierV3OperationLedger.get(level);
+            // Retirement can remove the row before its forced receipt is ready.
+            // The integration above owns that retained link and missing-history diagnosis.
+            if (operations.find(admission.operation().ticket()).isEmpty()) return;
+            var retained = operations.ownerCommand(admission.operation().ticket()).orElse(null);
             if (retained != null && retained.consequence() instanceof ActorBodyPresent) {
                 FrontierV3OperationConfirmation.submitRecovery(level, body.confirmation, admission.operation().ticket(), retained.consequence(), ready);
                 return;
