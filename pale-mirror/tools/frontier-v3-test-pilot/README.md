@@ -378,7 +378,9 @@ this check establishes neither a scale result nor full product acceptance.
 `live-owned-guard-ranged-supply.json` uses the existing economic guard input with
 `pale_mirror.frontier_v3.pilot.ranged_guard_input=true`,
 `pale_mirror.frontier_v3.pilot.economic_guard_stock=3` and the declared
-`pale_mirror.frontier_v3.ruleset=frontier-v3-ranged-guards-r34` profile. The input
+`pale_mirror.frontier_v3.pilot.profile=owned-ranged-guards` profile. The existing
+fixture selector resolves both worldgen and simulation to
+`frontier-v3-ranged-guards-r34`; do not leave an older simulation override. The input
 contains two swords, one crossbow and 64 arrows; native source creation is a test
 prerequisite, while appointment, pickup and ammunition transfer use the real
 owners. Recovery preserves the observed input and never refills it. This scene

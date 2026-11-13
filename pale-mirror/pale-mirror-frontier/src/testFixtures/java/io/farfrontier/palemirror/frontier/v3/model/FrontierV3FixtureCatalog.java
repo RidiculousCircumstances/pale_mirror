@@ -44,6 +44,7 @@ public final class FrontierV3FixtureCatalog {
    * Test-only catalog: an alternate immutable ruleset must be named here and in the profile file.
    */
   private static final Map<String, FrontierRuleset> RULESETS = Map.ofEntries(
+          Map.entry("ranged-r34", FrontierRulesets.installed("frontier-v3-ranged-guards-r34")),
           Map.entry("restaurant-r38", FrontierRulesets.installed("frontier-v3-furnished-restaurant-r38")),
           Map.entry("leisure-r37", FrontierRulesets.installed("frontier-v3-leisure-seats-r37")),
           Map.entry("living-r36", FrontierRulesets.installed("frontier-v3-living-residents-r36")),
@@ -64,6 +65,7 @@ public final class FrontierV3FixtureCatalog {
             Map.entry("forestry-r28", FrontierRulesets.installed("frontier-v3-forestry-graybox-r28")),
             Map.entry("quarry-r22", FrontierRulesets.installed("frontier-v3-quarry-graybox-r22")));
     private static final Map<String, BiFunction<WorldId, Long, FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection>>> PROVIDERS = Map.ofEntries(
+            Map.entry("rangedGuardWorld", (world, seed) -> FrontierWorldRuntimeDefinition.configuration(world, seed, RULESETS.get("ranged-r34"))),
             Map.entry("northwatchStationWork", (world, seed) -> fungibleProductionWorkConfiguration(world, seed, false, true, RULESETS.get("clinical-r35"))),
             Map.entry("northwatchRestaurant", NorthwatchRestaurantFixture::configuration),
             Map.entry("northwatchLeisure", NorthwatchLeisureFixture::configuration),
