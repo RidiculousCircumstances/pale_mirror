@@ -95,6 +95,15 @@ diagnostic/edit iterations need not launch it. An early native probe may precede
 a completed implementation when it answers a concrete unresolved question.
 A failed scenario determines the next discriminator/repair; do not escape it by
 beginning a neighbouring family.
+Before implementing a connected slice, establish its source-level transfer map:
+current and intended state owners, command/event producers and consumers,
+continuations after route/I/O waits, native application and recovery boundaries,
+and the replaced writers/calls to remove. Identify engine-dependent unknowns
+separately. Implement the connected changes together, then select focused checks
+and an integrated game run by the remaining uncertainty. Reuse that map instead
+of rediscovering each neighbouring handler during implementation. This requires
+an actionable understanding, not a new mandatory document or exhaustive design
+of unrelated families; an early native discriminator remains valid.
 Record the newly active path, the replaced writer removed and the conditions
 still unverified in the sole continuity ledger. No new card, audit form or
 per-edit test campaign is required. A transferred fact has one canonical
