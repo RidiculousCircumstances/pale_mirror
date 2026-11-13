@@ -384,7 +384,8 @@ fixture selector resolves both worldgen and simulation to
 contains two swords, one crossbow and 64 arrows; native source creation is a test
 prerequisite, while appointment, pickup and ammunition transfer use the real
 owners. Recovery preserves the observed input and never refills it. This scene
-checks supply only; it does not establish shooting, HOT/COLD or crash recovery.
+checks supply, return to the actual post and saved HOT/COLD/HOT pocket retention;
+it does not establish shooting or full-process crash recovery.
 
 Before reusing a captured standalone server command after changing fixture
 declarations, build `:pale-mirror-neoforge:pilotClasses`. `compilePilotJava` alone

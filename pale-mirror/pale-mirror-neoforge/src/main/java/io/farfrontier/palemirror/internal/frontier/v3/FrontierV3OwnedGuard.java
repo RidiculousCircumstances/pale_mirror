@@ -228,9 +228,6 @@ final class FrontierV3OwnedGuard {
                 || !FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(), item.item())) { gate = "WEAPON_UNAVAILABLE"; return; }
         if (duty.method() == CombatMethod.CROSSBOW) {
             if (selectSupply(level, runtime, body, appointment)) return;
-            // Ranged native execution must acquire its actual ammunition and
-            // weapon grants; it cannot enter the melee strike implementation.
-            gate = "WAITING_RANGED_EXECUTION"; return;
         }
         if (perceive(level, fighter, actuation, duty)) {
             if (combatState.pending().isEmpty()) follow(level, fighter, actuation);
@@ -246,6 +243,12 @@ final class FrontierV3OwnedGuard {
                     blockedPatrolGoal(), level.getGameTime());
             if (command == null) follow(level, fighter, actuation);
             return;
+        }
+        if (duty.method() == CombatMethod.CROSSBOW) {
+            // Supply completion releases the service station through the same
+            // peaceful patrol as any guard. Only combat needs the joint ranged
+            // resource/weapon permission; never substitute a melee strike.
+            follow(level, fighter, actuation); gate = "WAITING_RANGED_EXECUTION"; return;
         }
         var encounter = bindings.encounters().get(duty.home());
         if (encounter == null || encounter.failed() || encounter.view().isEmpty()) { gate = "WAITING_COORDINATION_OWNER"; follow(level, fighter, actuation); return; }

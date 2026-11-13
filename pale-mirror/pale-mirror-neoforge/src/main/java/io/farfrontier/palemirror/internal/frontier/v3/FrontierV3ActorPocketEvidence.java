@@ -6,11 +6,9 @@ import net.minecraft.nbt.*;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.item.ItemStack;
 
-/** Exact native pocket layout. Vanilla SimpleContainer saves a bag and reloads
- * through addItem, which merges/reorders stacks. This witness preserves slots,
- * but cannot change the bag, economic quantity, identity or components. */
+/** Read-only evidence of the existing indexed native inventory. Its provider
+ * alone restores slots; this witness never repairs a loaded body or quantity. */
 final class FrontierV3ActorPocketEvidence {
     private static final String KEY="pm_v3_pocket_layout";
     record Pockets(int capacity,Map<Integer,FrontierV3ActorBodyDeparture.HandStack> stacks) {
@@ -74,44 +72,23 @@ final class FrontierV3ActorPocketEvidence {
             if(stack.isPresent())result.put(slot,stack.orElseThrow());
         }
         var pockets=new Pockets(capacity,result);
-        var vanilla=new ArrayList<FrontierV3ActorBodyDeparture.HandStack>();
-        if(entity.contains("Inventory")) {
-            if(!entity.contains("Inventory",Tag.TAG_LIST))throw new IllegalArgumentException("invalid vanilla pocket bag");
-            var inventory=(ListTag)entity.get("Inventory");
-            if(!inventory.isEmpty() && inventory.getElementType()!=Tag.TAG_COMPOUND)throw new IllegalArgumentException("invalid vanilla pocket stack type");
-            if(inventory.size()>capacity)throw new IllegalArgumentException("oversized vanilla pocket bag");
-            for(int row=0;row<inventory.size();row++)vanilla.add(FrontierV3ActorHandEvidence.saved(inventory.getCompound(row))
-                    .orElseThrow(()->new IllegalArgumentException("empty entry in vanilla pocket bag")));
-        }
-        if(!bag(pockets.stacks().values()).equals(bag(vanilla)))throw new IllegalArgumentException("pocket witness differs from the actual saved inventory");
+        if(capacity==8) {
+            if(!rows.equals(FrontierV3ResidentInventoryPersistence.savedSlots(entity,capacity)))
+                throw new IllegalArgumentException("pocket witness differs from the exact saved native slots");
+        } else if(FrontierV3ResidentInventoryPersistence.hasSavedSlots(entity) || entity.contains("Inventory"))
+            throw new IllegalArgumentException("zero-capacity pocket witness has a foreign native inventory provider");
         return pockets;
     }
     static void observeLoad(Entity entity,CompoundTag saved) {
         if(!(entity instanceof Mob body) || FrontierV3ActorCarrierComposition.declaredBy(entity).isEmpty())return;
         try {
             var expected=saved(saved);var actual=observed(body);
-            if(expected.capacity()!=actual.capacity() || !bag(expected.stacks().values()).equals(bag(actual.stacks().values())))
+            if(!expected.equals(actual))
                 throw new IllegalArgumentException("loaded pocket inventory differs from its saved contents");
-            if(expected.equals(actual))return;
-            if(body.isAddedToLevel() || body.isRemoved())
-                throw new IllegalArgumentException("pocket reconstruction requires a private unindexed native load");
-            if(!(body instanceof Villager villager))throw new IllegalArgumentException("pocket witness has another native provider");
-            var rows=saved.getCompound(KEY).getList("stacks",Tag.TAG_COMPOUND);
-            // Parse the complete image before mutating a slot. No partial restore
-            // and no replenishment of missing/changed physical items is allowed.
-            var restored=new ArrayList<ItemStack>();
-            for(int slot=0;slot<expected.capacity();slot++)restored.add(rows.getCompound(slot).isEmpty()?ItemStack.EMPTY
-                    :ItemStack.parse(entity.registryAccess(),rows.getCompound(slot)).orElseThrow());
-            for(int slot=0;slot<expected.capacity();slot++)villager.getInventory().setItem(slot,restored.get(slot));
         } catch(IllegalArgumentException | IllegalStateException | NoSuchElementException conflict) {
             // Preserve unclassified native inventory; ordinary body admission
             // subsequently requires matching positive pocket evidence.
             PaleMirrorMod.LOGGER.warn("PMV3_BODY_POCKET_CONFLICT entity={} reason={}",entity.getUUID(),conflict.getMessage());
         }
-    }
-    private static Map<FrontierV3ActorBodyDeparture.HandStack,Integer> bag(Collection<FrontierV3ActorBodyDeparture.HandStack> stacks) {
-        var result=new HashMap<FrontierV3ActorBodyDeparture.HandStack,Integer>();
-        for(var stack:stacks)result.merge(new FrontierV3ActorBodyDeparture.HandStack(stack.itemKind(),1,stack.exactItemId(),stack.components()),stack.quantity(),Math::addExact);
-        return Map.copyOf(result);
     }
 }

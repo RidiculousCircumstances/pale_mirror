@@ -36,15 +36,7 @@ public final class FrontierV3ResidentInventoryPersistence {
 
     public static void read(AbstractVillager body, CompoundTag entity) {
         if (!managed(body)) return;
-        if (!entity.contains(KEY, Tag.TAG_COMPOUND) || entity.contains("Inventory"))
-            throw new IllegalArgumentException("unsupported managed pocket schema: " + body.getUUID());
-        var inventory = entity.getCompound(KEY);
-        if (!inventory.contains("format", Tag.TAG_INT) || inventory.getInt("format") != FORMAT
-                || !inventory.contains("slots", Tag.TAG_LIST))
-            throw new IllegalArgumentException("invalid indexed pocket format: " + body.getUUID());
-        var slots = inventory.getList("slots", Tag.TAG_COMPOUND);
-        if (!slots.equals(inventory.get("slots")) || slots.size() != body.getInventory().getContainerSize())
-            throw new IllegalArgumentException("invalid indexed pocket capacity: " + body.getUUID());
+        var slots = savedSlots(entity, body.getInventory().getContainerSize());
         var decoded = new java.util.ArrayList<ItemStack>(slots.size());
         for (int index = 0; index < slots.size(); index++) {
             var value = slots.getCompound(index);
@@ -57,5 +49,21 @@ public final class FrontierV3ResidentInventoryPersistence {
         // Validate the entire saved physical image before touching the live inventory.
         body.getInventory().clearContent();
         for (int index = 0; index < decoded.size(); index++) body.getInventory().setItem(index, decoded.get(index));
+    }
+
+    static boolean hasSavedSlots(CompoundTag entity) { return entity.contains(KEY); }
+
+    /** Shared physical schema validation for native load and read-only body evidence. */
+    static ListTag savedSlots(CompoundTag entity, int capacity) {
+        if (!entity.contains(KEY, Tag.TAG_COMPOUND) || entity.contains("Inventory"))
+            throw new IllegalArgumentException("unsupported managed pocket schema");
+        var inventory = entity.getCompound(KEY);
+        if (!inventory.contains("format", Tag.TAG_INT) || inventory.getInt("format") != FORMAT
+                || !inventory.contains("slots", Tag.TAG_LIST))
+            throw new IllegalArgumentException("invalid indexed pocket format");
+        var slots = inventory.getList("slots", Tag.TAG_COMPOUND);
+        if (!slots.equals(inventory.get("slots")) || slots.size() != capacity)
+            throw new IllegalArgumentException("invalid indexed pocket capacity");
+        return slots;
     }
 }
