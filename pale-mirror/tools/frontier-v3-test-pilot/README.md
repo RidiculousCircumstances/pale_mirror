@@ -323,6 +323,12 @@ existing bounded JFR procedure and stop the recorder/client after the case.
 A successful health predicate alone does not identify the replying combatant:
 correlate the exact guard UUID, strike attempt, damage source and complete trace.
 
+Combat captures keep the latest 16 JSONL files in `debug/pale-mirror/combat`.
+Before opening the next file, the sole disk worker deletes the oldest closed
+capture, including files interrupted by a previous process exit. The active
+writer is never evicted. Copy evidence outside this directory when it must
+outlive automatic rotation.
+
 
 ### Exact-subject pursuit review
 

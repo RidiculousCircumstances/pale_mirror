@@ -4,6 +4,7 @@ import com.google.gson.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -13,6 +14,7 @@ final class CombatTraceCapture {
     private static final Gson JSON = new Gson();
     private static final int MAX_EVENTS = 50_000;
     private static final long MAX_EXPORT_BYTES = 128L * 1024 * 1024;
+    private static final int MAX_CAPTURES = 16;
     private static final ThreadPoolExecutor FILES = new ThreadPoolExecutor(1,1,30,TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(4), task -> { var thread=new Thread(task,"pm-combat-trace-files");thread.setDaemon(true);return thread; });
     static { FILES.allowCoreThreadTimeOut(true); }
@@ -67,10 +69,7 @@ final class CombatTraceCapture {
     private Path write(Path directory,int seconds,JsonObject header) {
         try {
             Files.createDirectories(directory);
-            try(var files=Files.list(directory)) {
-                if(files.filter(p->p.getFileName().toString().matches("combat-[0-9a-f-]{36}\\.jsonl")).count()>=16)
-                    throw new IOException("16 combat captures retained; archive completed captures before starting another");
-            }
+            rotate(directory);
             try(var output=Files.newBufferedWriter(json,StandardCharsets.UTF_8,StandardOpenOption.CREATE_NEW)) {
                 header.addProperty("startedAt",Instant.now().toString());output.write(JSON.toJson(header));output.newLine();output.flush();
                 deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(seconds);opened.complete(null);
@@ -93,5 +92,22 @@ final class CombatTraceCapture {
             return json;
         }catch(IOException failure){throw new UncheckedIOException(failure);}
         catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new IllegalStateException("combat export interrupted",interrupted);}
+    }
+
+    /** The sole FILES worker calls this before opening its next capture, after
+     * closing the previous one. An active writer is never a rotation candidate.
+     * Closed incomplete files, including captures left by a crash, also expire.
+     */
+    private static void rotate(Path directory) throws IOException {
+        record Retained(Path path,long modified) { }
+        var retained=new ArrayList<Retained>();
+        try(var files=Files.list(directory)) {
+            for(var path:files.filter(p->p.getFileName().toString().matches("combat-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\\.jsonl")).toList()) {
+                var attributes=Files.readAttributes(path,BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);
+                if(attributes.isRegularFile())retained.add(new Retained(path,attributes.lastModifiedTime().toMillis()));
+            }
+        }
+        retained.sort(Comparator.comparingLong(Retained::modified).thenComparing(value->value.path().getFileName().toString()));
+        for(int index=0;index<=retained.size()-MAX_CAPTURES;index++)Files.delete(retained.get(index).path());
     }
 }
