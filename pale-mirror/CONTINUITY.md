@@ -17,16 +17,16 @@ Nov13 refinement: establish owners/producers/consumers/waits/native/recovery/rem
 map before coding; reuse it. Early engine probes allowed; no mandatory new form.
 Ordinary updates <=60s; full report every10min active with full-goal stage,
 verified versus unproved, problems, next result, defensible remaining estimate.
-Last full report10:12UTC Nov13; next due10:22UTC while active.
+Last full report11:00UTC Nov13; next due11:10UTC while active.
 User briefly paused ~10:04, requested capture ring; explicitly reactivated goal
 ~10:05. Ring completed first, then resumed DB failure check.
-Nearest milestone: close static contact-feedback contradictions then group battle
-and actual native return. Full elapsed estimate unsupported until B/C/D scoped.
+Nearest milestone: complete ranged guard ammunition/shot/body-resource chain.
+Full elapsed estimate unsupported until B/C/D scoped.
 
 # Repositories and runtime
 
 MAIN Git root parent of Implementation; branch feat/natural-world-settlements-20261109,
-HEADdf1f91941; defe76e6d automatic capture ring, df1f91941 outage approach fix;
+HEADf7f277384; local stock/pocket checkpoint, defe76e6d automatic capture ring, df1f91941 outage approach fix;
 6580f0e49 read-only trace race fix/DB outage scene;
 12b1b3412 station feedback,8096d8f87 terminal scene binding. Prior afc6c4b53 body
 handoff fix; 9ebbe6181 exact actor scene binding; e77d06859 paired grant crash scenes.
@@ -35,7 +35,7 @@ ProcurementTravelForecast, SettlementSourcingMarket, expedition/ExpeditionCrewAd
 test/GoodsProcurementTransportTest. Their binary diff SHA
 331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec.
 Preserve .serena/ and ../.serena/. PACK /home/rd/proj/minecraft HEADa2164ea
-tracked clean, unrelated .f0v-baseline/. GOV /home/rd/proj/pm-governance HEAD4e7c2988d (slice map/protocol),
+tracked clean, unrelated .f0v-baseline/. GOV /home/rd/proj/pm-governance HEADbbd68cfd4 (R50/map),
 extensive foreign WIP. Existing STAGED architecture patch MUST remain identical:
 SHA1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
 Selective own hunks/alternate index only; never whole-stage AGENTS/architecture/
@@ -67,8 +67,8 @@ R48 consumerok09:55:06.384/saved EXIT0 09:55:11.163, all3native post returns.
 R47 saved exit0 Nov13 09:31:45.070. Task PG running, no fault gates:
 pm-persistent-owner-combined-20261112 ID1ffd21c026e9ca3daecc74eb4bcc31fc5f2462d51816d1317ddc8d8bd15e4693,
 label pale-mirror.task=persistent-owner-combined-20261112,55438/512MiB/1CPU.
-Verify identity, never print credentials. RAM34GiB available at09:45UTC of59;
-swap5.7/8GiB. One task native client20FPS only.
+Verify identity, never print credentials. RAM29GiB available at11:00UTC of59;
+swap7.9/8GiB. No task native subject currently running; keep one client20FPS when needed.
 
 # Actual progress and remaining scope
 
@@ -177,7 +177,7 @@ OwnedCombatState/ExactEquipment use only melee; arrows still owned by aggregate
 FungibleResourceLedger. Reuse shared RangedTactics/Shot/native prepare/emit,
 not a melee-hit approximation or a parallel arrow counter. Shared fungible owner,
 account/binding/loan/transfer continuations are a required connected boundary;
-no canonical resource implementation written yet. Partial graph RangedShot hints
+new resource owner WIP below, not yet used by archers. Partial graph RangedShot hints
 verified directly via Serena/native executor and actual RangedTransitions.
 C all reachable non-hive production/supply/transport/agriculture/meals/care/leisure/
 kernel-host. D combined HOT/COLD/combat/failures/20towns x5 CPU/queues/ready-age/
@@ -218,4 +218,72 @@ must compose fungible aftermath before archer admission. Map supply/source-loss,
 body HOT/COLD/death and resource/item/mechanical completion before implementing.
 Candidate granularity local settlement resource ledger (short atomic mutations,
 heavy selection on existing fair worker scheduler); boundary/routing still
-needs current producer/consumer mapping. No code or new library framework yet.
+has a bounded local-owner implementation WIP below. No new library/framework added.
+
+
+# Active resource/ammunition WIP, Nov13 11:04UTC
+
+MAIN HEADf7f277384; connected resource checkpoint committed, never deployed.
+Foreign six-file patch and GOV staged architecture patch verified unchanged at
+11:03 (same SHA above). PACK tracked clean. No task game boot since R50.
+
+Added RESOURCE_CUSTODY kind10, stable owner operation tags17..23, ResourceStock
+Change/State/Layout/Genesis + explicit current-format codecs; reuse the entire
+FungibleResourceLedger and personal-supply transfer grammar (no extra arrow
+counter). Local PersistentResourceStock EventSourcedBehavior + ResourceStockRules,
+registration/genesis digest, directory addresses, legacy inventory/source overlap
+rejection. This is currently STATIC unclaimed local warehouse/ground TAKE and
+carried consumption; dynamic/claimed/player/other-family adoption still required.
+Observer registered in the existing INDEPENDENT physical registry at CUSTODY,
+after owned bodies/before owned security: bounded4accounts/1ms, one async ask per
+local owner, no I/O join. Only observes actual declared fixed storage or positively
+recognized RUNNING body/presentation. Mismatch waits visibly, never overwrites.
+Owner prepares account/binding/layout/busy footprint/actor read indexes; directory
+routes them without whole-stock computation. ResourceHandle view publication
+monotonic, older publication cannot regress actor routing. Actor stock-input
+registration is declared from bootstrap resident/home bindings; read actor index
+includes pending transfers even before destination account exists.
+
+Static safety fixes in new WIP: accepted() checks exact target before idempotent
+ack (a foreign release can otherwise match an empty client's last counter);
+carried consume/layout verifies deterministic native UUID, actor, epoch and slot;
+container observation validates exact declared compartment slots. Background
+observation skips pending footprints and remembers unchanged refusals until local
+revision/evidence changes. Diagnostic maps bounded; no extra scheduler.
+
+Engine source confirmed via pm-engine-source/ModLens ac5901e snapshot:
+SimpleContainer.java215..234 fromTag clears then addItem merges/reorders; createTag
+omits empty slots. Added native pocket witness (capacity0/8, exact slot layout)
+in common save/load hook, plus departure/SavedBody/disk-return comparisons.
+Restoring slots requires same kind/count/exact identity/supported components in
+saved vanilla bag AND loaded bag. Missing/old/malformed/changed witness is not
+replenishment permission. Parse whole image before native slot writes. No new
+backward-compatible format. Unsupported native contents remain intact/conflict.
+New OwnedBodyStock uses declared participant read views, blocks travel/departure
+while stock effect pending, checks carried hands/pockets at departure, and admits
+private-body projection only with common exact adoption and older/released
+binding epoch. Actual body snapshot/native restore not game-verified yet.
+
+Compile PASS initial owner10s, directory8s, observer6s, pockets15s, indexed owner6s,
+latest body-resource capability4s (b/ranged-stock-*-compile.log). New substantive
+stateful ResourceStockRecoveryTest covers two independent pending clients,
+AMBIGUOUS -> same-ticket APPLIED, no double consumption after snapshot recovery,
+late old callback during next intent, UNUSED and foreign-scope/stale-body refusal.
+PocketEvidenceTest covers sparse slot7, order-independent vanilla bag, changed
+count/kind/components, missing/old/wrong-type evidence. Existing physical layout,
+independent stored body, ambient carrier persistence and body birth tests also
+PASS: b/ranged-stock-pocket-focused.log,28sec. Latest body adapter also passed existing connected body/pocket checks14s
+(b/ranged-stock-body-focused.log); actual registry composition PASS1s
+(b/ranged-stock-registry-focused.log). Native integrated checking still needed.
+
+Next: connect stock access/supply to retained GuardRecruitment appointment and
+resource owner replies; extend shared native transfer + ranged prepare/emit (do
+not emulate an arrow with melee damage). Both owned resource consumption and exact
+weapon wear grants must be durable before emission; same physical ticket closes
+both. Complete HOT/COLD and death resource aftermath and offline pending-effect
+reconciliation BEFORE enabling complete archer adoption. No gameplay claim from
+these compiles/tests; parent guard, OwnedCombat/ExactEquipment and native fixture
+still melee-only, no stock genesis currently supplied by a game fixture.
+Normative own additions to architecture.yml and execution semantics describe the
+new boundary; still unstaged alongside foreign WIP. Only ledger checkpointed in
+GOV so original staged architecture patch remains byte-identical. Preserve both.
