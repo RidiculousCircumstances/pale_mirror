@@ -413,13 +413,19 @@ one crossbow). Its setup-only `bind_combat_actor` reads the complete current hom
 roster, inspects every candidate and requires exactly one matching supplied,
 ON_DUTY archer. It binds that actor once throughout the client script, assertions
 and ranged review; `subjectBinding` retains the roster and observed readiness.
+There is no wait for a patrolling guard to stop at a post: current duty, supplied
+resources and the received-body rendezvous establish the focused prerequisites.
 An unread candidate cannot establish uniqueness; ambiguity/truncation fails
 visibly. Selection never appoints, equips or replaces a resident.
 
 The focused `exercise_ranged_cover` action captures the actual native attempt and
 preparation start, then chooses a reachable, supported ordinary door position
-whose closed collision shape intersects the received shooter-to-player ray and
-whose open shape clears it. It uses ordinary placement/use packets, requires a
+whose actual `DoorBlock.getStateForPlacement` collision shape intersects the
+received shooter-to-player ray and whose opened shape clears it. The predictor
+uses the same click point, surrounding blocks and player facing as the ordinary
+placement. Vanilla transmits that chosen rotation before the use packet; neither
+hinge nor world blocks are forced. It scans four real player orientations rather
+than requiring both hypothetical hinges to clear a diagonal ray. It uses ordinary placement/use packets, requires a
 fresh blocked-lane observation with the same reload clock and unspent resources,
 opens that exact door with prediction acknowledgement, then requires the same
 attempt APPLIED with 31 arrows and weapon damage 1. A changed attempt/clock/body

@@ -9,7 +9,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
-import net.minecraft.world.level.block.state.properties.DoorHingeSide;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
 /** One ordinary door intervention, correlated to an observed native reload, never a synthetic shot. */
@@ -41,11 +44,13 @@ final class FrontierV3PilotRangedCover {
             Entity shooter = null;
             for (var entity : minecraft.level.entitiesForRendering()) if (entity.getUUID().toString().equals(body)) shooter = entity;
             if (shooter == null) throw new IllegalStateException("cover shooter is not received: " + body);
-            door = placement(minecraft, shooter);
-            if (door == null) throw new IllegalStateException("cover preparation has no reachable supported door crossing the actual firing ray");
-            var delta = shooter.position().subtract(minecraft.player.position());
-            minecraft.player.setYRot(Direction.getNearest(delta.x, 0, delta.z).toYRot());
+            var placement = placement(minecraft, shooter);
+            if (placement == null) throw new IllegalStateException("cover preparation has no reachable supported door crossing the actual firing ray");
+            door = placement.position(); minecraft.player.setYRot(placement.yaw());
             phase = 1; publish("BOUND", current);
+            // Let vanilla send this real player rotation before the placement packet;
+            // DoorBlock derives facing and hinge from that same placement context.
+            return false;
         }
         if (!body.equals(current.getAsJsonObject("physicalAdmission").get("entityUuid").getAsString()))
             throw new IllegalStateException("cover subject body changed during the intervention: " + current);
@@ -81,29 +86,34 @@ final class FrontierV3PilotRangedCover {
         return current.get("guardOwnedArrows").getAsInt() == arrows && current.get("guardNativeArrows").getAsInt() == arrows
                 && current.get("guardWeaponDamage").getAsInt() == damage;
     }
-    private static BlockPos placement(Minecraft minecraft, Entity shooter) {
+    private record Placement(BlockPos position, float yaw) { }
+    private static Placement placement(Minecraft minecraft, Entity shooter) {
         Vec3 from = shooter.getEyePosition(), to = minecraft.player.getBoundingBox().getCenter();
-        var delta = shooter.position().subtract(minecraft.player.position());
-        var facing = Direction.getNearest(delta.x, 0, delta.z);
-        var closed = Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, facing);
-        for (double distance = 1.25; distance <= 3; distance += .125) {
-            var point = to.add(from.subtract(to).normalize().scale(distance));
-            var pos = new BlockPos((int) Math.floor(point.x), minecraft.player.blockPosition().getY(), (int) Math.floor(point.z));
-            if (!FrontierV3ClientChunkReadiness.received(minecraft.level, pos) || !minecraft.level.getBlockState(pos).isAir()
-                    || !minecraft.level.getBlockState(pos.above()).isAir()
-                    || !minecraft.level.getBlockState(pos.below()).isFaceSturdy(minecraft.level, pos.below(), Direction.UP)
-                    || minecraft.player.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(pos).expandTowards(0, 1, 0))) continue;
-            if (closed.getCollisionShape(minecraft.level, pos).clip(from, to, pos) == null
-                    && closed.getCollisionShape(minecraft.level, pos.above()).clip(from, to, pos.above()) == null) continue;
-            boolean opensClear = true;
-            for (var hinge : DoorHingeSide.values()) {
-                var open = closed.setValue(DoorBlock.OPEN, true).setValue(DoorBlock.HINGE, hinge);
-                if (open.getCollisionShape(minecraft.level, pos).clip(from, to, pos) != null
-                        || open.getCollisionShape(minecraft.level, pos.above()).clip(from, to, pos.above()) != null) opensClear = false;
+        float previousYaw = minecraft.player.getYRot();
+        try {
+            for (double distance = 1.25; distance <= 3; distance += .125) {
+                var point = to.add(from.subtract(to).normalize().scale(distance));
+                var pos = new BlockPos((int) Math.floor(point.x), minecraft.player.blockPosition().getY(), (int) Math.floor(point.z));
+                if (!FrontierV3ClientChunkReadiness.received(minecraft.level, pos) || !minecraft.level.getBlockState(pos).isAir()
+                        || !minecraft.level.getBlockState(pos.above()).isAir()
+                        || !minecraft.level.getBlockState(pos.below()).isFaceSturdy(minecraft.level, pos.below(), Direction.UP)
+                        || minecraft.player.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(pos).expandTowards(0, 1, 0))) continue;
+                for (var facing : Direction.Plane.HORIZONTAL) {
+                    minecraft.player.setYRot(facing.toYRot());
+                    var context = new BlockPlaceContext(minecraft.player, InteractionHand.MAIN_HAND, new ItemStack(Blocks.OAK_DOOR),
+                            new BlockHitResult(Vec3.atCenterOf(pos.below()).add(0, .5, 0), Direction.UP, pos.below(), false));
+                    var closed = Blocks.OAK_DOOR.getStateForPlacement(context);
+                    if (closed == null || closed.getValue(DoorBlock.OPEN)) continue;
+                    var open = closed.setValue(DoorBlock.OPEN, true);
+                    if ((closed.getCollisionShape(minecraft.level, pos).clip(from, to, pos) != null
+                            || closed.getCollisionShape(minecraft.level, pos.above()).clip(from, to, pos.above()) != null)
+                            && open.getCollisionShape(minecraft.level, pos).clip(from, to, pos) == null
+                            && open.getCollisionShape(minecraft.level, pos.above()).clip(from, to, pos.above()) == null)
+                        return new Placement(pos, facing.toYRot());
+                }
             }
-            if (opensClear) return pos;
-        }
-        return null;
+            return null;
+        } finally { minecraft.player.setYRot(previousYaw); }
     }
     private void publish(String stage, JsonObject observed) {
         var value = new JsonObject(); value.addProperty("stage", stage); value.addProperty("attempt", attempt);

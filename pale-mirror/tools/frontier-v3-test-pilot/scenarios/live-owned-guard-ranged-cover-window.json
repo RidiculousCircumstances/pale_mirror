@@ -101,45 +101,6 @@
       "timeoutMs": 120000
     },
     {
-      "type": "visit",
-      "dimension": "pale_mirror:frontier_graybox",
-      "position": {
-        "diagnostic": {
-          "view": "actor",
-          "id": "resident:1-22",
-          "field": "position"
-        }
-      },
-      "offset": {
-        "x": 4,
-        "y": 0,
-        "z": 4
-      },
-      "settleMs": 500
-    },
-    {
-      "type": "assert_fixture",
-      "timeoutMs": 90000,
-      "checks": [
-        {
-          "view": "actor",
-          "id": "resident:1-22",
-          "expect": {
-            "guardMethod": "CROSSBOW",
-            "guardPhase": "ON_DUTY",
-            "guardAtPost": true,
-            "guardOwnedArrows": 32,
-            "guardNativeArrows": 32,
-            "guardSupplyPending": false,
-            "guardStockEffectPending": false,
-            "nativeRecorded": true,
-            "bodyPhase": "RUNNING",
-            "birthOwnerPending": false
-          }
-        }
-      ]
-    },
-    {
       "type": "command",
       "command": "/attribute @s minecraft:generic.max_health base set 1000"
     },
