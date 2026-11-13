@@ -61,12 +61,27 @@ public final class GuardRecruitmentCodec {
             } else if (event instanceof GuardRecruitmentEvent.ServiceExitCleared cleared) {
                 out.writeByte(23); CombatWire.id(out, cleared.duty()); retirement(out, cleared.expected());
                 ActorExecutionStateCodec.writeId(out, cleared.execution()); FrontierWorldStateCodec.writePosition(out, cleared.observed().support());
+            } else if (event instanceof GuardRecruitmentEvent.ResponsesAllocated allocated) {
+                out.writeByte(24); out.writeLong(allocated.observationRevision()); out.writeLong(allocated.tick());
+                out.writeLong(allocated.investigationTicks()); out.writeLong(allocated.harmMemoryTicks()); out.writeInt(allocated.responses().size());
+                for (var entry : allocated.responses().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) SecurityStateCodec.response(out, entry.getValue());
             } else throw new IllegalArgumentException("unsupported guard recruitment event");
         });
     }
     public static GuardRecruitmentEvent event(byte[] bytes) {
         return read(bytes, in -> {
             format(in); int tag = in.readUnsignedByte();
+            if (tag == 24) {
+                long observation = in.readLong(), tick = in.readLong(), investigation = in.readLong(), harm = in.readLong();
+                int count = in.readInt();
+                if (count < 0 || count > io.farfrontier.palemirror.frontier.v3.model.SimulationCapacity.MAX_RESIDENTS) throw new IOException("unbounded response roster");
+                var responses = new LinkedHashMap<SubjectId, io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Response>();
+                for (int i = 0; i < count; i++) {
+                    var response = SecurityStateCodec.response(in);
+                    if (responses.putIfAbsent(response.duty(), response) != null) throw new IOException("duplicate response defender");
+                }
+                return new GuardRecruitmentEvent.ResponsesAllocated(responses, observation, tick, investigation, harm);
+            }
             if (tag == 22) return new GuardRecruitmentEvent.ServiceExitPlanned(CombatWire.id(in), retirement(in), exit(in));
             if (tag == 23) return new GuardRecruitmentEvent.ServiceExitCleared(CombatWire.id(in), retirement(in), ActorExecutionStateCodec.readId(in),
                     new io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)));

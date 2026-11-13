@@ -62,38 +62,65 @@ public final class SecurityAllocation {
     private final long evaluatedAt;
     private final Map<SubjectId, SecurityState.Response> selected;
 
-    private SecurityAllocation(Inputs inputs, long evaluatedAt) {
+    private SecurityAllocation(Inputs inputs, long evaluatedAt, Map<SubjectId, SecurityState.Response> selected) {
         this.inputs = Objects.requireNonNull(inputs);
         if (evaluatedAt < 0) throw new IllegalArgumentException("negative security evaluation clock");
         this.evaluatedAt = evaluatedAt;
-        this.selected = select(inputs, evaluatedAt);
+        this.selected = Map.copyOf(selected);
     }
     /** Recovery reconstructs the policy proof from its persisted immutable facts. */
-    public static SecurityAllocation prepare(Inputs inputs, long atTick) { return new SecurityAllocation(inputs, atTick); }
+    public static SecurityAllocation prepare(Inputs inputs, long atTick) { return new Calculation(inputs, atTick).advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline()).orElseThrow(); }
     public Inputs inputs() { return inputs; }
     public long evaluatedAt() { return evaluatedAt; }
 
-    private static Map<SubjectId, SecurityState.Response> select(Inputs inputs, long tick) {
-        var knowledge = inputs.knowledge(); var rules = inputs.rules();
-        var contacts = knowledge.contactsIn(inputs.home());
-        var harms = knowledge.awareness().harmsIn(inputs.home());
-        int staffing = SecurityCoverage.required(rules, inputs.travelTicksPerEdge(), inputs.coverageEnabled(), inputs.anchor(),
-                inputs.areas().stream().map(CombatReactionPolicy.Area::anchor).toList());
-        var guards = inputs.defenders().stream().limit(staffing).filter(Defender::eligible).map(defender -> {
-            var duty = defender.duty(); var actor = duty.execution().actorId();
-            var threats = contacts.stream().filter(c -> c.current(tick, rules.contactLifetime()))
-                    .map(c -> new CombatReactionPolicy.Threat(c.target(), new SurfaceAnchor(c.position()),
-                            knowledge.awareness().sight(inputs.home(), actor, c.target()),
-                            harms.stream().filter(h -> h.key().attacker().equals(c.target())).toList())).toList();
-            var local = CombatReactionPolicy.choose(rules.reactionRules(), actor, defender.position(), inputs.areas(), threats,
-                    knowledge.response(duty.id()).map(SecurityState.Response::engagement), tick);
-            return new SecurityDispatch.Candidate(duty.id(), defender.position(), duty.mission().flatMap(GuardMission::response), local);
-        }).toList();
-        var reinforcement = new SecurityDispatch.Reinforcement(inputs.anchor(), contacts.stream()
-                .filter(c -> SecurityCoverage.distance(inputs.anchor(), new SurfaceAnchor(c.position())) <= rules.homePursuitLimit()
-                        && inputs.areas().stream().anyMatch(area -> area.contains(new SurfaceAnchor(c.position()))))
-                .map(SecurityState.Contact::target).collect(java.util.stream.Collectors.toSet()));
-        return SecurityDispatch.select(rules, inputs.home(), tick, contacts, guards, reinforcement, knowledge.responses());
+    /** One defender reaction or dispatch comparison per work item, with the same policy as synchronous callers. */
+    public static final class Calculation {
+        private final Inputs inputs;
+        private final long tick;
+        private final List<SecurityState.Contact> contacts;
+        private final List<CombatAwareness.Harm> harms;
+        private final List<SecurityDispatch.Candidate> guards = new ArrayList<>();
+        private final Set<CombatTarget> targets = new HashSet<>();
+        private int defender, contact;
+        private Integer staffing;
+        private SecurityDispatchSelection dispatch;
+        private SecurityAllocation completed;
+        public Calculation(Inputs inputs, long tick) {
+            this.inputs = Objects.requireNonNull(inputs); this.tick = tick;
+            if (tick < 0) throw new IllegalArgumentException("negative security evaluation clock");
+            contacts = inputs.knowledge().contactsIn(inputs.home()); harms = inputs.knowledge().awareness().harmsIn(inputs.home());
+        }
+        public Optional<SecurityAllocation> advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget budget) {
+            if (completed != null) return Optional.of(completed);
+            if (staffing == null) {
+                if (!budget.tryAcquire()) return Optional.empty();
+                staffing = SecurityCoverage.required(inputs.rules(), inputs.travelTicksPerEdge(), inputs.coverageEnabled(), inputs.anchor(),
+                        inputs.areas().stream().map(CombatReactionPolicy.Area::anchor).toList());
+            }
+            while (defender < Math.min(staffing, inputs.defenders().size())) {
+                if (!budget.tryAcquire()) return Optional.empty();
+                var read = inputs.defenders().get(defender++); if (!read.eligible()) continue;
+                var duty = read.duty(); var actor = duty.execution().actorId(); var rules = inputs.rules();
+                var threats = contacts.stream().filter(value -> value.current(tick, rules.contactLifetime()))
+                        .map(value -> new CombatReactionPolicy.Threat(value.target(), new SurfaceAnchor(value.position()),
+                                inputs.knowledge().awareness().sight(inputs.home(), actor, value.target()),
+                                harms.stream().filter(harm -> harm.key().attacker().equals(value.target())).toList())).toList();
+                var local = CombatReactionPolicy.choose(rules.reactionRules(), actor, read.position(), inputs.areas(), threats,
+                        inputs.knowledge().response(duty.id()).map(SecurityState.Response::engagement), tick);
+                guards.add(new SecurityDispatch.Candidate(duty.id(), read.position(), duty.mission().flatMap(GuardMission::response), local));
+            }
+            while (contact < contacts.size()) {
+                if (!budget.tryAcquire()) return Optional.empty();
+                var read = contacts.get(contact++); var point = new SurfaceAnchor(read.position());
+                if (SecurityCoverage.distance(inputs.anchor(), point) <= inputs.rules().homePursuitLimit()
+                        && inputs.areas().stream().anyMatch(area -> area.contains(point))) targets.add(read.target());
+            }
+            if (dispatch == null) dispatch = new SecurityDispatchSelection(inputs.rules(), inputs.home(), tick, contacts, guards,
+                    new SecurityDispatch.Reinforcement(inputs.anchor(), targets), inputs.knowledge().responses());
+            var selected = dispatch.advance(budget);
+            if (selected.isEmpty()) return Optional.empty();
+            completed = new SecurityAllocation(inputs, tick, selected.orElseThrow()); return Optional.of(completed);
+        }
     }
 
     /** Crossing any policy lifetime requires a new calculation, even without a publication. */

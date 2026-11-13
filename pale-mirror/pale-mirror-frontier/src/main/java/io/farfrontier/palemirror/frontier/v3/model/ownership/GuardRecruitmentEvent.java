@@ -57,6 +57,16 @@ public sealed interface GuardRecruitmentEvent {
         public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.sighted(observer, target, position, observerPosition, tick); }
     }
 
+    record ResponsesAllocated(java.util.Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId,
+            io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Response> responses,
+            long observationRevision, long tick, long investigationTicks, long harmMemoryTicks) implements GuardRecruitmentEvent {
+        public ResponsesAllocated {
+            responses = java.util.Map.copyOf(responses);
+            if (observationRevision < 0 || tick < 0 || investigationTicks < 1 || investigationTicks > 1200 || harmMemoryTicks < 1 || harmMemoryTicks > 1200)
+                throw new IllegalArgumentException("invalid retained response review");
+        }
+        public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.responsesAllocated(this); }
+    }
     record MissionChanged(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, long expectedRevision,
             io.farfrontier.palemirror.frontier.v3.model.security.GuardMission mission,
             java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Response> response, long tick) implements GuardRecruitmentEvent {

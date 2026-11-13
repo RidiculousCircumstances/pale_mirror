@@ -45,6 +45,13 @@ final class FrontierV3ResidentOwners {
         ActorRef<PersistentBodyOwner.Command> body() { return body; }
         Optional<PersistentResidentAuthority.Projection> authorityView() { return Optional.ofNullable(authorityView); }
         Optional<PersistentBodyOwner.Projection> bodyView() { return Optional.ofNullable(bodyView); }
+        Optional<ActorActuationFacts> actuationFacts() {
+            var physical = bodyView; var activity = authorityView;
+            if (failed || physical == null || activity == null) return Optional.empty();
+            var current = physical.state().body();
+            return Optional.of(ActorActuationFacts.owned(current.owner(), current.location(),
+                    Optional.ofNullable(current.recovery().current().get(ActorBodyId.recoveryBindingId(declaration.id()))), activity.state()));
+        }
         boolean failed() { return failed; }
         java.util.concurrent.CompletableFuture<Void> recovered() { return recovered; }
         private void accept(PersistentResidentAuthority.Projection next) {

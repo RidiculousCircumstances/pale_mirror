@@ -94,6 +94,12 @@ final class FrontierV3SecurityOwners {
         private volatile Map<SubjectId, EconomyHandle> economies = Map.of();
         private volatile Map<SubjectId, EquipmentHandle> equipment = Map.of();
         private volatile Map<SubjectId, CombatHandle> combat = Map.of();
+        private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> responseReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private final Set<SubjectId> responseQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        void responseReady(SubjectId home) { if (responseQueued.add(home)) responseReady.offer(home); }
+        SubjectId pollResponseReady() {
+            var home = responseReady.poll(); if (home != null) responseQueued.remove(home); return home;
+        }
         Map<SubjectId, Handle> homes() { return homes; }
         Map<SubjectId, EconomyHandle> economies() { return economies; }
         Map<SubjectId, EquipmentHandle> equipment() { return equipment; }
@@ -151,7 +157,7 @@ final class FrontierV3SecurityOwners {
                 else { bindings.homes = Map.copyOf(homes); bindings.economies = Map.copyOf(economies); bindings.equipment = Map.copyOf(items); reply.tell(bindings); }
                 return this;
             }).onMessage(Published.class, message -> {
-                var publication = message.projection(); homes.get(publication.state().owner().subject()).published(publication);
+                var publication = message.projection(); homes.get(publication.state().owner().subject()).published(publication); bindings.responseReady(publication.state().owner().subject());
                 economies.get(publication.state().owner().subject()).actor.tell(new PersistentSettlementEconomy.SecurityChanged(publication.state()));
                 var home = homes.get(publication.state().owner().subject());
                 economies.get(home.owner().subject()).state().ifPresent(value -> home.actor().tell(new PersistentSettlementSecurity.EconomyChanged(
@@ -162,16 +168,19 @@ final class FrontierV3SecurityOwners {
                 }
                 ready.run(); return this;
             }).onMessage(EconomyPublished.class, message -> {
-                var owner = message.projection().state().owner(); economies.get(owner.subject()).published(message.projection());
+                var owner = message.projection().state().owner(); economies.get(owner.subject()).published(message.projection()); bindings.responseReady(owner.subject());
                 homes.get(owner.subject()).actor().tell(new PersistentSettlementSecurity.EconomyChanged(message.projection())); ready.run(); return this;
             }).onMessage(ResidentPublished.class, message -> {
                 var publication = message.projection(); var person = residents.get(publication.state().owner().subject());
                 if (person == null || !person.authorityId().equals(publication.state().owner())) throw new IllegalArgumentException("security directory received a foreign resident publication");
-                homes.get(person.declaration().settlementId()).actor().tell(new PersistentSettlementSecurity.AuthorityPublished(publication)); return this;
+                homes.get(person.declaration().settlementId()).actor().tell(new PersistentSettlementSecurity.AuthorityPublished(publication));
+                bindings.responseReady(person.declaration().settlementId()); return this;
             }).onMessage(EquipmentPublished.class, message -> {
                 var publication = message.projection(); var item = items.get(publication.state().owner().subject()); item.published(publication);
                 var home = homes.get(publication.state().item().economicOwnerId());
-                if (home != null) home.actor().tell(new PersistentSettlementSecurity.EquipmentChanged(publication));
+                if (home != null) {
+                    home.actor().tell(new PersistentSettlementSecurity.EquipmentChanged(publication)); bindings.responseReady(home.owner().subject());
+                }
                 publication.state().meleeUse().lastClosed().ifPresent(closed -> {
                     var fight = fights.get(closed.observed().request().operation().producer().subject());
                     if (fight != null) fight.actor.tell(new PersistentCombat.EquipmentChanged(publication, closed.observed().atTick()));

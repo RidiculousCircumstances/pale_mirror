@@ -27,6 +27,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
     public record RecallAdmitted(RecallPurpose purpose) { }
     private record PatrolAdmitted(GuardPatrolPermission input) { }
     private record InvestigationAdmitted(GuardInvestigationPermission input) { }
+    private record ResponseReviewAdmitted(GuardResponseReviewPermission input) { }
     private final KieSessionsPool pool;
     public GuardRecruitmentRules(int workers) {
         if (workers < 1 || workers > 16) throw new IllegalArgumentException("guard rule worker bound");
@@ -39,7 +40,10 @@ public final class GuardRecruitmentRules implements AutoCloseable {
         var recall = DSL.declarationOf(RecallInput.class, "recall"); var purpose = DSL.declarationOf(RecallPurpose.class, "recallPurpose");
         var patrol = DSL.declarationOf(GuardPatrolPermission.class, "patrol");
         var investigation = DSL.declarationOf(GuardInvestigationPermission.class, "investigation");
-        var model = new ModelImpl().addRule(PatternDSL.rule("exact last-seen search and observed pause progression").build(
+        var responseReview = DSL.declarationOf(GuardResponseReviewPermission.class, "responseReview");
+        var model = new ModelImpl().addRule(PatternDSL.rule("dated dispatch with current local participants and knowledge").build(
+                PatternDSL.pattern(responseReview).expr("current role, life, incarnation, loan and local knowledge", GuardResponseReviewPermission::permits),
+                DSL.on(responseReview).execute((drools, input) -> drools.logicalInsert(new ResponseReviewAdmitted(input))))).addRule(PatternDSL.rule("exact last-seen search and observed pause progression").build(
                 PatternDSL.pattern(investigation).expr("current role, sighting and arrival", GuardInvestigationPermission::permits),
                 DSL.on(investigation).execute((drools, input) -> drools.logicalInsert(new InvestigationAdmitted(input))))).addRule(PatternDSL.rule("exact peaceful coverage progression and observed watch arrival").build(
                 PatternDSL.pattern(patrol).expr("current role, declared target or completed arrival", GuardPatrolPermission::permits),
@@ -151,6 +155,14 @@ public final class GuardRecruitmentRules implements AutoCloseable {
             session.insert(input);
             if (session.fireAllRules(4) == 4) throw new IllegalStateException("guard search activation bound exceeded");
             return session.getObjects(InvestigationAdmitted.class::isInstance).stream().map(InvestigationAdmitted.class::cast).anyMatch(value -> value.input().equals(input));
+        } finally { session.dispose(); }
+    }
+    public boolean admitsResponseReview(GuardResponseReviewPermission input) {
+        var session = pool.newKieSession();
+        try {
+            session.insert(input);
+            if (session.fireAllRules(4) == 4) throw new IllegalStateException("security response review activation bound exceeded");
+            return session.getObjects(ResponseReviewAdmitted.class::isInstance).stream().map(ResponseReviewAdmitted.class::cast).anyMatch(value -> value.input().equals(input));
         } finally { session.dispose(); }
     }
     @Override public void close() { pool.shutdown(); }

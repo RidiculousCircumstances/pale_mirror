@@ -34,6 +34,8 @@ public final class FrontierV3PersistentGuardFixture {
         final FrontierBootstrap bootstrap;
         final Resident person;
         final ExactEquipmentGenesis equipment;
+        final List<ExactEquipmentGenesis> stock;
+        boolean recoveredInput, groupTargetClosed;
         CompletableFuture<PersistentSettlementEconomy.Receipt> offered;
         int employmentPreparationRefusals;
         CompletableFuture<PersistentSettlementEconomy.Receipt> recalled;
@@ -57,7 +59,9 @@ public final class FrontierV3PersistentGuardFixture {
         MeleeEquipmentUse.Prepared probeRequest;
         CompletableFuture<PersistentCombat.Receipt> probeReply;
         long probeAbsentAt;
-        Input(FrontierBootstrap bootstrap, Resident person, ExactEquipmentGenesis equipment) { this.bootstrap = bootstrap; this.person = person; this.equipment = equipment; }
+        Input(FrontierBootstrap bootstrap, Resident person, List<ExactEquipmentGenesis> stock) {
+            this.bootstrap = bootstrap; this.person = person; this.stock = List.copyOf(stock); this.equipment = stock.getFirst();
+        }
     }
     private FrontierV3PersistentGuardFixture() { }
     @SubscribeEvent public static void stopped(net.neoforged.neoforge.event.server.ServerStoppedEvent event) { INPUTS.remove(event.getServer()); }
@@ -75,9 +79,15 @@ public final class FrontierV3PersistentGuardFixture {
                 new ContainerSurface(containerId, station.support().offset(1, 1, 0), ContainerSurfaceStatus.ACTIVE),
                 new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(containerId), containerId, ReferenceContainerCustody.PROVIDER_ID,
                     1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null));
-        INPUTS.put(server, new Input(bootstrap, person, seed));
+        int count = Integer.getInteger("pale_mirror.frontier_v3.pilot.economic_guard_stock", 1);
+        if (count < 1 || count > 6 || count > 1 && !Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_input"))
+            throw new IllegalArgumentException("group stock requires the explicit economic fixture and1..6 finite weapons");
+        var stock = new ArrayList<ExactEquipmentGenesis>(); stock.add(seed);
+        for (int i = 1; i < count; i++) stock.add(new ExactEquipmentGenesis(new ExactItemStack(new SubjectId("item:prepared-owner-guard-sword-" + i),
+                home.id(), "minecraft:iron_sword", 1, new InventoryCustody.ContainerSlot(containerId, i), new ItemCondition(250, 0)), container, seed.surface(), seed.custody()));
+        INPUTS.put(server, new Input(bootstrap, person, stock));
         FrontierV3PersistentHosts.start(server, new FrontierV3WorldGenesis.Prepared(bootstrap,
-                io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState.empty()), List.of(seed));
+                io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState.empty()), stock);
         PaleMirrorMod.LOGGER.info("PMV3_PREPARED_OWNER_GUARD_INPUT actor={} uuid={} station={} chest={} item={} prerequisiteOnly=true",
                 person.id(), io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(bootstrap.worldId(), person.id()), station, seed.surface().position(), itemId);
     }
@@ -103,7 +113,7 @@ public final class FrontierV3PersistentGuardFixture {
         if (!input.prepared && (security.view().orElseThrow().state().acceptedOfferSequence() > 0 || item.state().orElseThrow().revision() > 0)) {
             // Durable owner progress means the arranged input already happened.
             // Recovery must never refill the chest, teleport the actor or issue a new employment offer.
-            input.prepared = true; input.settled = true;
+            input.prepared = true; input.settled = true; input.recoveredInput = true;
             PaleMirrorMod.LOGGER.info("PMV3_PREPARED_OWNER_GUARD_RECOVERED actor={} inputPreserved=true noSetupReplay=true", input.person.id()); return;
         }
         if (!input.prepared) {
@@ -121,7 +131,9 @@ public final class FrontierV3PersistentGuardFixture {
             var chest = (ChestBlockEntity) level.getBlockEntity(block);
             if (chest == null) throw new IllegalStateException("prepared guard input chest was not created");
             chest.getPersistentData().putString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY, input.equipment.container().id().value());
-            chest.setItem(0, FrontierV3ExactItemPresentation.materializedStack(input.equipment.item())); chest.setChanged();
+            for (var supplied : input.stock) chest.setItem(((InventoryCustody.ContainerSlot) supplied.item().custody()).slot(),
+                    FrontierV3ExactItemPresentation.materializedStack(supplied.item()));
+            chest.setChanged();
             var start = Boolean.getBoolean("pale_mirror.frontier_v3.pilot.stored_guard_death") ? station.support().offset(0, 0, -6) : station.support();
             if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.stored_guard_death")) {
                 // Arranged ordinary obstacle only. No frozen AI, receipt or outcome injection.
@@ -135,6 +147,7 @@ public final class FrontierV3PersistentGuardFixture {
             input.prepared = true;
         }
         if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_input")) {
+            if (input.stock.size() > 1) prepareGroupTarget(server, input);
             if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_recall_input")
                     || Boolean.getBoolean("pale_mirror.frontier_v3.pilot.unissued_guard_recall_input")) economicRecall(server, input);
             return;
@@ -176,6 +189,60 @@ public final class FrontierV3PersistentGuardFixture {
         }
     }
     /** One arranged demand reduction, never a forced return, release or replacement outcome. */
+    /** Arrange only a healthy civilian's initial pose, before combat. Never run after harm or recovery. */
+    private static void prepareGroupTarget(MinecraftServer server, Input input) {
+        if (input.recoveredInput || input.groupTargetClosed) return;
+        var level = FrontierV3PhysicalWorld.require(server); var host = FrontierV3PersistentHosts.get(server);
+        var target = level.getEntity(ActorBodyId.entityId(input.bootstrap.worldId(), input.person.id()));
+        if (!(target instanceof Mob civilian)) return;
+        if (civilian.getHealth() < civilian.getMaxHealth()) { input.groupTargetClosed = true; return; }
+        var security = host.security().bindings().homes().get(input.person.settlementId());
+        if (security == null || security.view().isEmpty()) return;
+        var roster = security.view().orElseThrow().state().appointments().values();
+        if (roster.size() != input.stock.size()) return;
+        if (roster.stream().anyMatch(value -> value.duty().execution().actorId().equals(input.person.id())))
+            throw new IllegalStateException("group fixture's civilian was economically appointed; select another explicit civilian input");
+        var guards = new ArrayList<Mob>();
+        for (var member : roster) {
+            var body = level.getEntity(ActorBodyId.entityId(input.bootstrap.worldId(), member.duty().execution().actorId()));
+            var item = host.security().bindings().equipment().get(member.duty().weapon());
+            if (!(body instanceof Mob guard) || !guard.isAlive() || member.duty().phase() != GuardDuty.Phase.ON_DUTY
+                    || member.duty().mission().filter(value -> !value.post().target().equals(input.person.settlementId())).isEmpty()
+                    || item == null || item.state().isEmpty() || !FrontierV3ExactItemPresentation.exactMatch(guard.getMainHandItem(), item.state().orElseThrow().item())) return;
+            guards.add(guard);
+        }
+        var facts = host.residents().get(input.person.id()).actuationFacts().orElse(null);
+        if (facts == null || facts.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING).isEmpty()) return;
+        var home = FrontierWorldStateSupport.settlement(input.bootstrap, input.person.settlementId());
+        int[][] offsets = {{0,0},{-32,0},{0,-32},{-32,-32},{32,0},{0,32},{-40,0},{0,-40},{40,0},{0,40},{-40,-40},{-40,40},{40,-40},{40,40},{-60,0},{0,-60},{60,0},{0,60}};
+        for (var offset : offsets) {
+            int x = home.anchor().x() + offset[0], z = home.anchor().z() + offset[1];
+            if (!FrontierV3LoadedWorld.ready(level, new BlockPos(x - 1, 64, z - 1)) || !FrontierV3LoadedWorld.ready(level, new BlockPos(x + 1, 64, z + 1))) continue;
+            int base = input.bootstrap.terrain().supportYAt(x, z);
+            for (int dy = -4; dy <= 8; dy++) {
+                int y = base + dy; var point = new SurfaceAnchor(new BlockPosition(x, y, z));
+                if (guards.stream().anyMatch(guard -> Math.max(Math.abs(guard.getX() - x - 0.5), Math.abs(guard.getZ() - z - 0.5)) > 56)) continue;
+                if (guards.stream().anyMatch(guard -> Math.abs(guard.getX() - x - 0.5) + Math.abs(guard.getY() - y - 1)
+                        + Math.abs(guard.getZ() - z - 0.5) <= input.bootstrap.ruleset().security().observationRadius() + 8)) continue;
+                if (home.structures().stream().noneMatch(value -> new SurfaceAnchor(value.anchor()).manhattanDistance(point) <= input.bootstrap.ruleset().security().pursuitMargin())) continue;
+                var support = new BlockPos(x, y, z);
+                if (!level.getBlockState(support).isFaceSturdy(level, support, net.minecraft.core.Direction.UP)) continue;
+                var box = civilian.getBoundingBox().move(x + 0.5 - civilian.getX(), y + 1 - civilian.getY(), z + 0.5 - civilian.getZ());
+                if (!level.noCollision(civilian, box)) continue;
+                boolean escapeClear = true;
+                for (int dx = -2; dx <= 2 && escapeClear; dx++) for (int dz = -2; dz <= 2; dz++) {
+                    var escapeSupport = new BlockPos(x + 32 + dx, y, z - 32 + dz);
+                    if (!FrontierV3LoadedWorld.ready(level, escapeSupport)
+                            || !level.getBlockState(escapeSupport).isFaceSturdy(level, escapeSupport, net.minecraft.core.Direction.UP)
+                            || !level.noCollision(civilian, box.move(32 + dx, 0, -32 + dz))) { escapeClear = false; break; }
+                }
+                if (!escapeClear) continue;
+                civilian.teleportTo(x + 0.5, y + 1, z + 0.5); input.groupTargetClosed = true;
+                PaleMirrorMod.LOGGER.info("PMV3_GROUP_GUARD_INPUT actor={} position={} finiteWeapons={} prerequisiteOnly=true",
+                        input.person.id(), point, input.stock.size()); return;
+            }
+        }
+    }
     private static void economicRecall(MinecraftServer server, Input input) {
         if (input.recallTerminal) return;
         var host = FrontierV3PersistentHosts.get(server); var level = FrontierV3PhysicalWorld.require(server);

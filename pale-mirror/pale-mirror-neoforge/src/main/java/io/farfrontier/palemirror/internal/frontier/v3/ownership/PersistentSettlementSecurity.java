@@ -25,7 +25,8 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 public final class PersistentSettlementSecurity extends EventSourcedBehavior<PersistentSettlementSecurity.Command, GuardRecruitmentEvent, GuardRecruitmentState> {
     public sealed interface Command permits Consider, Read, EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
             TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sighting, SelectMission, RetireDead,
-            RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved, SelectPatrol, SelectInvestigation { }
+            RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved,
+            SelectPatrol, SelectInvestigation, SelectResponses { }
     public record PlanServiceExit(GuardRecruitmentEvent.ServiceExitPlanned event, ActorRef<Receipt> replyTo) implements Command { }
     public record ServiceExitObserved(GuardRecruitmentEvent.ServiceExitCleared event,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId actuation,
@@ -53,7 +54,14 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts body, boolean arrived, long observationRevision,
             Optional<io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Contact> sighting,
             io.farfrontier.palemirror.frontier.v3.model.security.SecurityRules policy, boolean exhausted, ActorRef<Receipt> replyTo) implements Command { }
-    public record SelectMission(GuardRecruitmentEvent.MissionChanged selected, ActorRef<Receipt> replyTo) implements Command {
+    public record SelectResponses(io.farfrontier.palemirror.frontier.v3.model.security.SecurityAllocation allocation,
+            Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts> observed,
+            Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts> current,
+            Map<SubjectId, ExactEquipmentState> equipment, long tick, ActorRef<Receipt> replyTo) implements Command {
+        public SelectResponses { observed = Map.copyOf(observed); current = Map.copyOf(current); equipment = Map.copyOf(equipment); }
+    }
+    public record SelectMission(GuardRecruitmentEvent.MissionChanged selected, long observationRevision,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Response> expectedResponse, ActorRef<Receipt> replyTo) implements Command {
         public SelectMission { Objects.requireNonNull(selected); Objects.requireNonNull(replyTo); }
     }
     public record Consider(GuardRecruitmentOffer offer, ActorRef<Receipt> replyTo) implements Command {
@@ -167,7 +175,20 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     return rules.admitsInvestigation(permission) ? observe(state, command.selected(), command.replyTo())
                             : Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
                 })
-                .onCommand(SelectMission.class, (state, command) -> observe(state, command.selected(), command.replyTo()))
+                .onCommand(SelectResponses.class, (state, command) -> {
+                    if (economicRead == null || !rules.admitsResponseReview(new GuardResponseReviewPermission(state, command.allocation(),
+                            command.observed(), command.current(), command.equipment(), economicRead.permissions(), command.tick())))
+                        return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
+                    var allocation = command.allocation(); var policy = allocation.inputs().rules();
+                    var event = new GuardRecruitmentEvent.ResponsesAllocated(allocation.responsesAt(command.tick()),
+                            allocation.inputs().knowledge().observationRevision(), command.tick(), policy.investigationTicks(), policy.harmMemoryTicks());
+                    var next = event.apply(state);
+                    return next.security().equals(state.security()) ? Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state))
+                            : observe(state, event, command.replyTo());
+                })
+                .onCommand(SelectMission.class, (state, command) -> state.security().observationRevision() == command.observationRevision()
+                        && state.security().response(command.selected().duty()).equals(command.expectedResponse())
+                            ? observe(state, command.selected(), command.replyTo()) : Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state)))
                 .onCommand(PrepareEquipment.class, this::prepareEquipment)
                 .onCommand(EquipmentChanged.class, (state, command) -> equipmentChanged(state, command.projection()))
                 .onCommand(ResidentChanged.class, this::residentChanged)

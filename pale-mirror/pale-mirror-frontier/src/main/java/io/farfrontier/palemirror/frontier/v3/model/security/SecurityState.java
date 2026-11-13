@@ -37,11 +37,16 @@ public record SecurityState(Map<Relation, Offence> hostility, Map<ContactKey, Co
     }
     public Optional<Response> response(SubjectId duty) { return Optional.ofNullable(responses.get(duty)); }
     public SecurityState allocated(SubjectId home, Map<SubjectId,Response> assigned, long tick, SecurityRules rules) {
+        return allocated(home, assigned, tick, rules.investigationTicks(), rules.harmMemoryTicks());
+    }
+    public SecurityState allocated(SubjectId home, Map<SubjectId,Response> assigned, long tick, long investigationTicks, long harmMemoryTicks) {
+        if (tick < 0 || investigationTicks < 1 || investigationTicks > 1200 || harmMemoryTicks < 1 || harmMemoryTicks > 1200)
+            throw new IllegalArgumentException("invalid dated security retention");
         var next = new LinkedHashMap<>(responses); next.entrySet().removeIf(e -> e.getValue().contact().home().equals(home));
         next.putAll(assigned);
         var kept = new LinkedHashMap<>(contacts);
-        kept.entrySet().removeIf(e -> e.getKey().home().equals(home) && !e.getValue().current(tick,rules.investigationTicks()));
-        return new SecurityState(hostility,kept,next,observationRevision,awareness.pruned(home,tick,rules.investigationTicks(),rules.harmMemoryTicks()));
+        kept.entrySet().removeIf(e -> e.getKey().home().equals(home) && !e.getValue().current(tick,investigationTicks));
+        return new SecurityState(hostility,kept,next,observationRevision,awareness.pruned(home,tick,investigationTicks,harmMemoryTicks));
     }
     public record Relation(SubjectId home, UUID player) { public Relation { Objects.requireNonNull(home); Objects.requireNonNull(player); } }
     public record Offence(long firstTick, long lastTick, long incidents) {

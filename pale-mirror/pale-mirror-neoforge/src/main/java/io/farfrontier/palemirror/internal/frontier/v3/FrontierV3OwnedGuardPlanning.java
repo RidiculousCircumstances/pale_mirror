@@ -28,8 +28,14 @@ final class FrontierV3OwnedGuardPlanning {
                         awareness.sight(duty.home(), duty.execution().actorId(), contact.target()),
                         awareness.harmsIn(duty.home()).stream().filter(harm -> harm.key().attacker().equals(contact.target())).toList())).toList();
             var retained = home.security().response(duty.id()).map(SecurityState.Response::engagement);
-            var envelope = CombatReactionPolicy.choose(rules.security().reactionRules(), duty.execution().actorId(), origin,
+            var local = CombatReactionPolicy.choose(rules.security().reactionRules(), duty.execution().actorId(), origin,
                     List.of(new CombatReactionPolicy.Area(mission.post().station(), rules.security().pursuitMargin())), threats, retained, tick);
+            var assignment = home.security().response(duty.id());
+            var envelope = local.or(() -> assignment.filter(value -> {
+                var contact = home.security().contact(duty.home(), value.contact().target());
+                return contact != null && contact.current(tick, rules.security().contactLifetime())
+                        && value.engagement().contains(new SurfaceAnchor(contact.position()));
+            }).map(SecurityState.Response::engagement));
             if (envelope.isEmpty()) {
                 if (mission.response().isPresent()) return new Result(this, knowledge, Optional.empty(), Optional.empty(), "INVESTIGATION", Purpose.INVESTIGATION);
                 return new Result(this, knowledge, Optional.empty(), Optional.empty(), "COVERAGE", Purpose.COVERAGE);
@@ -74,8 +80,10 @@ final class FrontierV3OwnedGuardPlanning {
                 selected = ranked.stream().findFirst();
             }
             if (selected.isEmpty()) return new Result(this, knowledge, Optional.empty(), Optional.empty(), "WAITING_ATTACK_STATION");
-            var response = new SecurityState.Response(duty.id(), new SecurityState.ContactKey(duty.home(), contact.target()), tick, envelope.orElseThrow());
-            if (!mission.response().equals(Optional.of(contact.target())) || !mission.station().equals(selected.orElseThrow())
+            var response = assignment.filter(value -> value.contact().target().equals(contact.target()) && value.engagement().equals(envelope.orElseThrow()))
+                    .orElseGet(() -> new SecurityState.Response(duty.id(), new SecurityState.ContactKey(duty.home(), contact.target()), tick, envelope.orElseThrow()));
+            if (mission.stage() != GuardMission.Stage.INTERCEPT || !mission.response().equals(Optional.of(contact.target()))
+                    || !mission.station().equals(selected.orElseThrow())
                     || retained.filter(envelope.orElseThrow()::equals).isEmpty())
                 return new Result(this, knowledge, Optional.of(new GuardRecruitmentEvent.MissionChanged(duty.id(), duty.revision(),
                         mission.responding(selected.orElseThrow(), contact.target()), Optional.of(response), tick)), Optional.empty(), "INTERCEPT");

@@ -465,6 +465,20 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
                 appointments, pending, lastSettled, next, lastNative);
     }
+    public GuardRecruitmentState responsesAllocated(GuardRecruitmentEvent.ResponsesAllocated event) {
+        if (event.observationRevision() != security.observationRevision()) throw new IllegalArgumentException("response review lost its exact local knowledge");
+        for (var entry : event.responses().entrySet()) {
+            var appointment = appointments.get(entry.getKey()); var response = entry.getValue(); var contact = security.contacts().get(response.contact());
+            if (contact == null || !contact.current(event.tick(), event.investigationTicks()) || response.assignedAt() > event.tick()
+                    || !response.engagement().contains(new SurfaceAnchor(contact.position())) || appointment == null || !response.duty().equals(entry.getKey()) || !response.contact().home().equals(owner.subject())
+                    || appointment.duty().phase() != GuardDuty.Phase.ON_DUTY || appointment.equipmentTransfer().isPresent()
+                    || appointment.retirement().isPresent() || appointment.storedRecall().isPresent() || appointment.storedDeath().isPresent())
+                throw new IllegalArgumentException("response review lost an eligible local appointment");
+        }
+        var nextSecurity = security.allocated(owner.subject(), event.responses(), event.tick(), event.investigationTicks(), event.harmMemoryTicks());
+        return new GuardRecruitmentState(owner, policy, Math.incrementExact(revision), acceptedOfferSequence, lastOperationSequence,
+                appointments, pending, lastSettled, nextSecurity, lastNative);
+    }
     public GuardRecruitmentState mission(SubjectId dutyId, long expectedRevision, GuardMission mission, Optional<SecurityState.Response> response, long tick) {
         var appointment = appointments.get(dutyId);
         if (appointment == null || appointment.duty().revision() != expectedRevision || appointment.duty().phase() != GuardDuty.Phase.ON_DUTY

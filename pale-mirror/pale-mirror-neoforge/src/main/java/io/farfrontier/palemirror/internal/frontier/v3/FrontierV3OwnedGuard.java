@@ -64,11 +64,7 @@ final class FrontierV3OwnedGuard {
     private GuardRecruitmentState.Appointment appointment() { return home().appointments().get(combat.owner.subject()); }
     private FrontierV3SecurityOwners.EquipmentHandle equipment(SubjectId item) { return bindings.equipment().get(item); }
     private ActorActuationFacts facts(SubjectId actor) {
-        var person = residents.get(actor); if (person == null) return null;
-        var body = person.bodyView().orElse(null); var authority = person.authorityView().orElse(null);
-        if (body == null || authority == null || person.failed()) return null;
-        var state = body.state().body();
-        return ActorActuationFacts.owned(state.owner(), state.location(), Optional.ofNullable(state.recovery().current().get(ActorBodyId.recoveryBindingId(actor))), authority.state());
+        var person = residents.get(actor); return person == null ? null : person.actuationFacts().orElse(null);
     }
     private Optional<FrontierV3ActorActuation.Read> read() {
         var appointment = appointment(); if (appointment == null) return Optional.empty();
@@ -253,7 +249,8 @@ final class FrontierV3OwnedGuard {
                 if (result.mission().isPresent()) {
                     var selected = result.mission().orElseThrow();
                     command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
-                            reply -> new PersistentSettlementSecurity.SelectMission(selected, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture(); wake(command); return;
+                            reply -> new PersistentSettlementSecurity.SelectMission(selected, result.input().home().security().observationRevision(),
+                                    result.input().home().security().response(duty.id()), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture(); wake(command); return;
                 }
                 if (result.strike().isPresent() && result.input().combat().revision() == combatState.revision() && result.input().equipment().revision() == item.revision()) {
                     var strike = result.strike().orElseThrow();

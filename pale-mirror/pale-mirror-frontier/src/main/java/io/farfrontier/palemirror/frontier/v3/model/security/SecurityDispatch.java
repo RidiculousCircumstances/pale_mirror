@@ -50,64 +50,8 @@ public final class SecurityDispatch {
     public static Map<SubjectId,SecurityState.Response> select(SecurityRules rules,SubjectId home,long tick,
             List<SecurityState.Contact> observations,List<Candidate> guards,Reinforcement reinforcement,
             Map<SubjectId,SecurityState.Response> previous) {
-        if(guards.stream().map(Candidate::duty).distinct().count()!=guards.size()
-                || observations.stream().anyMatch(c -> !c.home().equals(home))
-                || observations.stream().map(SecurityState.Contact::target).distinct().count()!=observations.size())
-            throw new IllegalArgumentException("foreign or duplicate dispatch inputs");
-        var contacts=observations.stream().filter(c -> c.current(tick,rules.investigationTicks()))
-                .sorted(Comparator.comparing((SecurityState.Contact c)->!c.current(tick,rules.contactLifetime()))
-                        .thenComparing(c->c.target().kind().wireTag()).thenComparing(c->c.target().entity())
-                        .thenComparing(c->c.target().dimension())).toList();
-        var result=new LinkedHashMap<SubjectId,SecurityState.Response>();
-        for(var guard:guards) {
-            if(guard.localReaction().isPresent()) {
-                var local=guard.localReaction().orElseThrow();
-                if(contacts.stream().noneMatch(c -> c.target().equals(local.target()) && c.current(tick,rules.contactLifetime())
-                        && local.contains(new SurfaceAnchor(c.position()))))throw new IllegalArgumentException("local reaction lacks a current bounded contact");
-                result.put(guard.duty(),response(guard.duty(),home,local,tick,previous));
-            } else {
-                // Retain this guard's already committed bounded response while
-                // the known contact remains in its original envelope. A fresh
-                // report from another guard must not revoke it when personal
-                // harm/sight expires; reinforcement quotas cannot replace local
-                // defence. This grants neither a new local response nor a new leash.
-                var old=previous.get(guard.duty());
-                if(old!=null && old.contact().home().equals(home) && old.engagement().kind().local()
-                        && guard.missionTarget().equals(Optional.of(old.contact().target()))
-                        && contacts.stream().anyMatch(c -> c.target().equals(old.contact().target())
-                        && old.engagement().contains(new SurfaceAnchor(c.position()))))result.put(guard.duty(),old);
-            }
-        }
-        int budget=budget(rules,guards.stream().map(Candidate::position).toList(),
-                contacts.stream().filter(c->reinforcement.targets().contains(c.target())).toList(),result.values(),reinforcement.anchor(),tick),sent=0;
-        for(int slot=0;slot<rules.respondersPerThreat() && sent<budget;slot++)for(var contact:contacts) {
-            if(sent>=budget)break;
-            if(!reinforcement.targets().contains(contact.target()) || result.values().stream()
-                    .filter(r -> r.contact().target().equals(contact.target())).count()>slot)continue;
-            var key=new SecurityState.ContactKey(home,contact.target());var point=new SurfaceAnchor(contact.position());
-            if(SecurityCoverage.distance(reinforcement.anchor(),point)>rules.homePursuitLimit())continue;
-            boolean fresh=contact.current(tick,rules.contactLifetime());
-            var candidates=guards.stream().filter(g -> !result.containsKey(g.duty()))
-                    .filter(g -> fresh || Optional.ofNullable(previous.get(g.duty())).filter(r -> r.contact().equals(key)
-                            && r.engagement().kind()==CombatEnvelope.Kind.REINFORCEMENT).isPresent()
-                            && g.missionTarget().equals(Optional.of(contact.target())))
-                    .sorted(Comparator.comparingLong((Candidate g)->SecurityCoverage.distance(g.position(),point))
-                            .thenComparing(Candidate::duty)).toList();
-            if(candidates.isEmpty())continue;
-            var nearest=candidates.getFirst();
-            var guard=candidates.stream().filter(g -> Optional.ofNullable(previous.get(g.duty())).filter(r -> r.contact().equals(key)).isPresent()
-                            && SecurityCoverage.distance(g.position(),point)<=SecurityCoverage.distance(nearest.position(),point)+rules.reassignmentAdvantage())
-                    .min(Comparator.comparing(Candidate::duty)).orElse(nearest);
-            var engagement=new CombatEnvelope(contact.target(),CombatEnvelope.Kind.REINFORCEMENT,reinforcement.anchor(),rules.homePursuitLimit());
-            result.put(guard.duty(),response(guard.duty(),home,engagement,tick,previous));sent++;
-        }
-        return Map.copyOf(result);
-    }
-    private static SecurityState.Response response(SubjectId duty,SubjectId home,CombatEnvelope engagement,long tick,
-            Map<SubjectId,SecurityState.Response> previous) {
-        var key=new SecurityState.ContactKey(home,engagement.target());
-        return Optional.ofNullable(previous.get(duty)).filter(r -> r.contact().equals(key) && r.engagement().equals(engagement))
-                .orElseGet(() -> new SecurityState.Response(duty,key,tick,engagement));
+        var selection=new SecurityDispatchSelection(rules,home,tick,observations,guards,reinforcement,previous);
+        return selection.advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.inline()).orElseThrow();
     }
     private SecurityDispatch() { }
 }

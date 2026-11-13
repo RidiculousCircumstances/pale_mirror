@@ -25,12 +25,14 @@ final class FrontierV3ResidentSecurity {
     private final Map<SubjectId, FrontierV3OwnedGuard> guards = new LinkedHashMap<>();
     private int guardCursor;
     private final FrontierV3OwnedGuardEmployment employment;
+    private final FrontierV3OwnedSecurityDispatch dispatch;
     FrontierV3ResidentSecurity(FrontierBootstrap bootstrap, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents,
             FrontierV3SecurityOwners.Bindings bindings, ActorSystem<?> system, LongSupplier tick, Runnable ready) {
         this.bootstrap = Objects.requireNonNull(bootstrap); this.residents = Map.copyOf(residents); this.bindings = Objects.requireNonNull(bindings); this.homes = bindings.homes(); this.ready = Objects.requireNonNull(ready); this.system = system;
         var receipts = new LinkedHashMap<SubjectId, FrontierV3OwnedSecurityConfirmation>();
         homes.forEach((id, home) -> receipts.put(id, new FrontierV3OwnedSecurityConfirmation(home, system, tick, ready))); confirmations = Map.copyOf(receipts);
         employment = new FrontierV3OwnedGuardEmployment(bootstrap, residents, bindings, system, ready);
+        dispatch = new FrontierV3OwnedSecurityDispatch(bootstrap, residents, bindings, system, ready);
     }
     FrontierV3SecurityOwners.Bindings bindings() { return bindings; }
     boolean ownsHome(SubjectId home) { return homes.containsKey(home); }
@@ -65,6 +67,7 @@ final class FrontierV3ResidentSecurity {
     }
     void tick(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
         employment.advance(level, runtime);
+        dispatch.advance(level, runtime);
         var addresses = bindings.combat();
         for (var entry : addresses.entrySet()) if (!guards.containsKey(entry.getKey())) {
             var home = homes.values().stream().filter(candidate -> candidate.view().map(value -> value.state().appointments().containsKey(entry.getKey())).orElse(false)).findFirst().orElse(null);
@@ -118,6 +121,45 @@ final class FrontierV3ResidentSecurity {
                             && FrontierV3ExactItemPresentation.exactMatch(mob.getMainHandItem(), value.item())).isPresent()) { armed++; observed = carrier; }
             }
             input += ",\"homeGuardCount\":" + roster.size() + ",\"homeArmedGuardCount\":" + armed;
+            long used = roster.stream().map(value -> bindings.equipment().get(value.duty().weapon())).filter(Objects::nonNull)
+                    .filter(value -> value.state().filter(state -> state.item().condition().damage() > 0).isPresent()).count();
+            input += ",\"homeMultipleGuardWeaponsUsed\":" + (used >= 2);
+            var homeState = local == null ? null : local.view().map(value -> value.state()).orElse(null);
+            var assigned = homeState == null ? Map.<SubjectId, io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Response>of()
+                    : homeState.security().responsesIn(resident.declaration().settlementId());
+            input += ",\"homeUnpostedGuardCount\":" + roster.stream().filter(value -> value.duty().mission()
+                        .filter(mission -> !mission.post().target().equals(resident.declaration().settlementId())).isEmpty()).count()
+                    + ",\"homeResponseCount\":" + assigned.size()
+                    + ",\"homeReinforcementCount\":" + assigned.values().stream().filter(value -> !value.engagement().kind().local()).count()
+                    + ",\"homeReturningGuardCount\":" + roster.stream().filter(value -> value.duty().mission().filter(mission -> mission.stage() == GuardMission.Stage.RETURN).isPresent()).count()
+                    + ",\"homeSearchingGuardCount\":" + roster.stream().filter(value -> value.duty().mission().filter(mission -> mission.stage() == GuardMission.Stage.SEARCH).isPresent()).count();
+            var subjectBody = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
+            long nearbyGuards = subjectBody == null ? -1 : roster.stream().filter(value -> {
+                var guardBody = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), value.duty().execution().actorId()));
+                return guardBody instanceof Mob mob && mob.isAlive() && new SurfaceAnchor(position(mob)).manhattanDistance(new SurfaceAnchor(position(subjectBody)))
+                        <= bootstrap.ruleset().security().observationRadius();
+            }).count();
+            input += ",\"homeGuardsNearActor\":" + nearbyGuards;
+            var visibleRoster = new com.google.gson.JsonArray();
+            for (var member : roster.stream().sorted(Comparator.comparing(value -> value.duty().id())).limit(16).toList()) {
+                var row = new com.google.gson.JsonObject(); var role = member.duty();
+                row.addProperty("actor", role.execution().actorId().value()); row.addProperty("generation", role.execution().generation());
+                row.addProperty("phase", role.phase().name()); row.addProperty("mission", role.mission().map(value -> value.stage().name()).orElse("NONE"));
+                row.addProperty("response", assigned.containsKey(role.id()));
+                var resource = bindings.equipment().get(role.weapon());
+                row.addProperty("weaponDamage", resource == null ? -1 : resource.state().map(value -> value.item().condition().damage()).orElse(-1));
+                row.addProperty("responseKind", Optional.ofNullable(assigned.get(role.id())).map(value -> value.engagement().kind().name()).orElse("NONE"));
+                row.add("post", role.mission().map(value -> com.google.gson.JsonParser.parseString(FrontierV3DiagnosticJson.position(value.post().station().standingBody())))
+                        .orElse(com.google.gson.JsonNull.INSTANCE));
+                var carrier = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), role.execution().actorId()));
+                row.addProperty("nativePresent", carrier != null);
+                row.addProperty("bodyEpoch", carrier == null ? -1 : FrontierV3ActorCarrierComposition.declaredBy(carrier).map(value -> value.epoch()).orElse(-1L));
+                row.addProperty("atPost", carrier instanceof Mob mob && role.mission().filter(value -> value.response().isEmpty()
+                        && FrontierV3SemanticMovement.arrived(level, mob, value.post().station())).isPresent());
+                if (carrier != null) row.add("position", com.google.gson.JsonParser.parseString(FrontierV3DiagnosticJson.position(BodyPosition.above(new SurfaceAnchor(position(carrier))))));
+                visibleRoster.add(row);
+            }
+            input += ",\"homeGuardRosterTruncated\":" + (roster.size() > 16) + ",\"homeGuardRoster\":" + visibleRoster;
             if (armed == 1 && observed != null) input += ",\"homeGuardPosition\":" + FrontierV3DiagnosticJson.position(BodyPosition.above(new SurfaceAnchor(position(observed))))
                     + ",\"homeGuardUuid\":\"" + observed.getUUID() + "\"";
             if (roster.size() == 1) {
@@ -144,6 +186,7 @@ final class FrontierV3ResidentSecurity {
                             .map(surface -> FrontierV3DiagnosticJson.position(surface.standingBody())).collect(java.util.stream.Collectors.joining(",")) + "]";
             }
         }
+        if (resident != null) input += ",\"homeDispatchGate\":\"" + FrontierV3DiagnosticJson.quote(dispatch.diagnostic(resident.declaration().settlementId())) + "\"";
         input += deathDiagnostic(level, actor);
         if (appointment == null) return input + ",\"guardPhase\":null";
         var duty = appointment.duty(); var guard = guards.get(duty.id()); var fight = bindings.combat().get(duty.id());
