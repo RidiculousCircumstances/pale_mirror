@@ -148,8 +148,7 @@
             "nativeRecorded": true,
             "nativeHealth": 19,
             "guardPhase": null,
-            "homeArmedGuardCount": 3,
-            "homeGuardsNearActor": 0
+            "homeArmedGuardCount": 3
           }
         }
       ]
@@ -157,7 +156,13 @@
     {
       "type": "visit_nearest_entity",
       "entityType": "minecraft:villager",
-      "nameContains": "Vera Baker",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-10",
+          "field": "name"
+        }
+      },
       "workerId": "resident:1-10",
       "maxDistance": 96,
       "timeoutMs": 10000,
@@ -182,7 +187,13 @@
     {
       "type": "look_nearest_entity",
       "entityType": "minecraft:villager",
-      "nameContains": "Vera Baker",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-10",
+          "field": "name"
+        }
+      },
       "workerId": "resident:1-10",
       "maxDistance": 8,
       "timeoutMs": 3000
@@ -190,7 +201,13 @@
     {
       "type": "attack_nearest_entity",
       "entityType": "minecraft:villager",
-      "nameContains": "Vera Baker",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-10",
+          "field": "name"
+        }
+      },
       "workerId": "resident:1-10",
       "maxDistance": 4,
       "maxAttacks": 1,
