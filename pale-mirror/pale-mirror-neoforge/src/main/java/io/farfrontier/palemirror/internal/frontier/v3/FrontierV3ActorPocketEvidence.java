@@ -93,6 +93,8 @@ final class FrontierV3ActorPocketEvidence {
             if(expected.capacity()!=actual.capacity() || !bag(expected.stacks().values()).equals(bag(actual.stacks().values())))
                 throw new IllegalArgumentException("loaded pocket inventory differs from its saved contents");
             if(expected.equals(actual))return;
+            if(body.isAddedToLevel() || body.isRemoved())
+                throw new IllegalArgumentException("pocket reconstruction requires a private unindexed native load");
             if(!(body instanceof Villager villager))throw new IllegalArgumentException("pocket witness has another native provider");
             var rows=saved.getCompound(KEY).getList("stacks",Tag.TAG_COMPOUND);
             // Parse the complete image before mutating a slot. No partial restore
