@@ -271,6 +271,8 @@ public final class FrontierV3CombatTrace {
         var binding=FrontierV3ActorOwnerBinding.from(entity);
         if(binding.isPresent() && entity.level() instanceof ServerLevel level) {
             var declaration=binding.orElseThrow().declaration();row.addProperty("actor",declaration.actorId().value());row.addProperty("bodyEpoch",declaration.epoch());
+            var independent=FrontierV3PersistentHosts.security(level);
+            if(entity instanceof Mob mob && independent!=null && independent.traceFacts(mob,declaration.actorId(),declaration.epoch(),row))return row;
             var runtime=FrontierV3ServerLifecycle.runtimeFor(level.getServer());var state=runtime==null?null:runtime.decodedState().orElse(null);
             if(state!=null) {
                 // Distinguish a requested purpose, a selected canonical goal and

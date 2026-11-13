@@ -26,9 +26,9 @@ public sealed interface OwnedCombatEvent {
         public Refused { Objects.requireNonNull(request); if (tick < 0) throw new IllegalArgumentException("negative combat time"); }
         public OwnedCombatState apply(OwnedCombatState state, MeleeRules rules, RangedRules ranged) { return state.refused(request, tick, rules); }
     }
-    record RangedPrepared(RangedEquipmentUse.Prepared request, long expectedRevision) implements OwnedCombatEvent {
-        public RangedPrepared { Objects.requireNonNull(request); if (expectedRevision < 0) throw new IllegalArgumentException("negative combat revision"); }
-        public OwnedCombatState apply(OwnedCombatState state, MeleeRules rules, RangedRules ranged) { return OwnedRangedCombat.prepare(state, request, expectedRevision); }
+    record RangedPrepared(RangedEquipmentUse.Prepared request, long expectedRevision, RangedStance sight) implements OwnedCombatEvent {
+        public RangedPrepared { Objects.requireNonNull(request); Objects.requireNonNull(sight); if (expectedRevision < 0) throw new IllegalArgumentException("negative combat revision"); }
+        public OwnedCombatState apply(OwnedCombatState state, MeleeRules rules, RangedRules ranged) { return OwnedRangedCombat.prepare(state, request, expectedRevision, sight); }
     }
     record RangedPhase(RangedEquipmentUse.Prepared request, OwnedRangedCombat.Phase phase) implements OwnedCombatEvent {
         public RangedPhase { Objects.requireNonNull(request); Objects.requireNonNull(phase); }
@@ -41,6 +41,10 @@ public sealed interface OwnedCombatEvent {
     record RangedClosed(OwnedRangedCombat.Completion completion) implements OwnedCombatEvent {
         public RangedClosed { Objects.requireNonNull(completion); }
         public OwnedCombatState apply(OwnedCombatState state, MeleeRules rules, RangedRules ranged) { return OwnedRangedCombat.closed(state, completion, ranged); }
+    }
+    record RangedNativeClosed(RangedEquipmentUse.Observed observed) implements OwnedCombatEvent {
+        public RangedNativeClosed { Objects.requireNonNull(observed); }
+        public OwnedCombatState apply(OwnedCombatState state, MeleeRules rules, RangedRules ranged) { return OwnedRangedCombat.nativeClosed(state, observed); }
     }
     record RangedRefused(RangedEquipmentUse.Prepared request) implements OwnedCombatEvent {
         public RangedRefused { Objects.requireNonNull(request); }

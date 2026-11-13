@@ -150,6 +150,10 @@ final class FrontierV3RangedCombatExecutor {
     }
     static boolean emitted(Mob actor,RangedShot shot){var marker=actor.getPersistentData().getCompound(EMISSION);
             return marker.getString("owner").equals(shot.owner().value())&&marker.getLong("ordinal")==shot.attemptOrdinal()&&marker.hasUUID("projectile")&&marker.getUUID("projectile").equals(shot.projectileId());}
+    static boolean preparationRetained(Mob actor,RangedShot shot) {
+        var marker=actor.getPersistentData().getCompound(CLOCK);
+        return marker.getString("owner").equals(shot.owner().value()) && marker.getLong("ordinal")==shot.attemptOrdinal();
+    }
     private static boolean permitted(FrontierV3ServerRuntime<FrontierWorldState,FrontierWorldProjection> runtime,RangedShot shot,Mob actor,LivingEntity target){
         var s=runtime.decodedState().orElseThrow();long tick=runtime.executionView().orElseThrow().instant().ticks();
         if(!shot.equals(s.combat().ranged().pending().get(shot.owner()))||target==null||!target.isAlive()||!actor.isAlive()||target instanceof ServerPlayer p&&(p.isCreative()||p.isSpectator()))return false;
@@ -194,10 +198,12 @@ final class FrontierV3RangedCombatExecutor {
         // READY behind expired cover is a positively refused, non-emitted operation, never a late hit.
         return FrontierV3NativeEffect.Admission.READY;
     }
-    private static boolean ammunitionBefore(Mob actor,RangedShot shot){
+    static boolean ammunitionBefore(Mob actor,RangedShot shot){return ammunitionCount(actor,shot,shot.binding().quantity());}
+    static boolean ammunitionCount(Mob actor,RangedShot shot,int count){
         var actual=FrontierV3ActorResourceSlots.get(actor,slot(shot.binding().address()));
+        if(count==0)return actual.isEmpty();
         var expected=net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(shot.ammunition()));
-        return actual.getCount()==shot.binding().quantity() && actual.getItem() instanceof ArrowItem && ItemStack.isSameItemSameComponents(actual,new ItemStack(expected));
+        return actual.getCount()==count && actual.getItem() instanceof ArrowItem && ItemStack.isSameItemSameComponents(actual,new ItemStack(expected));
     }
     static ActorItemSlot slot(PhysicalStackAddress address){return FrontierV3ActorResourceSlots.slot(address);}
     static boolean inRange(Mob actor,LivingEntity target,RangedRules rules){double d=actor.distanceTo(target);return d>=rules.minimumRange()&&d<=rules.maximumRange();}

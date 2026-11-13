@@ -36,6 +36,33 @@ final class FrontierV3ResidentSecurity {
         dispatch = new FrontierV3OwnedSecurityDispatch(bootstrap, residents, bindings, system, ready);
     }
     FrontierV3SecurityOwners.Bindings bindings() { return bindings; }
+    /** Recorder-only projection of already published owners; never wakes or reconciles them. */
+    boolean traceFacts(Mob nativeBody, SubjectId actor, long epoch, com.google.gson.JsonObject row) {
+        var person = residents.get(actor); if (person == null) return false;
+        row.addProperty("ownerModel", "PEKKO_PERSISTENT"); row.addProperty("combatClock", "WORLD");
+        var facts = person.actuationFacts().orElse(null); var activity = person.authorityView().flatMap(value -> value.state().current()).orElse(null);
+        if (facts == null || activity == null || !FrontierV3ActorActuation.current(facts,
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId(new ActorBodyId(actor, epoch), activity.execution()), nativeBody)) return true;
+        var current = activity.execution(); row.addProperty("activity", current.activityKind().name()); row.addProperty("owner", current.activityOwnerId().value());
+        var position = new com.google.gson.JsonObject(); var point = facts.location().supportingSurface();
+        position.addProperty("x", point.x()); position.addProperty("y", point.y()); position.addProperty("z", point.z()); row.add("canonicalPosition", position);
+        var fight = bindings.combat().get(current.activityOwnerId()); var state = fight == null || fight.failed() ? null : fight.state().orElse(null);
+        if (state == null) return true;
+        row.addProperty("combatPending", state.busy()); row.addProperty("combatLastAttempt", state.lastAttempt());
+        state.ranged().pending().filter(value -> value.request().shot().attacker().execution().equals(current)).ifPresent(value -> {
+            var shot = value.request().shot(); row.addProperty("rangedTechnique", shot.technique().name()); row.addProperty("rangedAttempt", shot.attemptOrdinal());
+            row.addProperty("rangedPreparedAt", shot.preparedAt()); row.addProperty("rangedPhase", value.phase().name()); row.addProperty("rangedNativeClosed", value.nativeClosed());
+        });
+        Optional.ofNullable(state.mechanics().ranged().followups().get(current.activityOwnerId())).filter(value -> value.execution().equals(current)).ifPresent(value -> {
+            row.addProperty("lastRangedTechnique", value.technique().name()); row.addProperty("lastRangedEmissionAt", value.atTick());
+        });
+        var home = homes.get(person.declaration().settlementId());
+        var appointment = home == null ? null : home.view().map(value -> value.state().appointments().get(current.activityOwnerId())).orElse(null);
+        var guard = guards.get(current.activityOwnerId());
+        if (appointment != null && guard != null) home.view().flatMap(value -> value.state().security().response(current.activityOwnerId()))
+                .ifPresent(response -> guard.traceMovement(row, appointment.duty(), response.assignedAt()));
+        return true;
+    }
     boolean ownsHome(SubjectId home) { return homes.containsKey(home); }
     boolean observedDamage(ServerLevel level, LivingEntity victim, Entity attacker, float damage) {
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(victim).orElse(null);
@@ -259,6 +286,10 @@ final class FrontierV3ResidentSecurity {
                         == io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockChange.Outcome.AMBIGUOUS
                             ? "WAITING_NATIVE_OUTCOME" : "CLOSING").orElse(value.phase().name())).orElse("NONE")) + "\""
                 + ",\"combatLastAttempt\":" + (fight == null ? 0 : fight.state().map(value -> value.lastAttempt()).orElse(0L))
+                + ",\"combatLastRangedOutcome\":\"" + (fight == null ? "NONE" : fight.state().flatMap(value -> value.ranged().lastClosed())
+                    .map(value -> value.observed().ammunition().outcome().name()).orElse("NONE")) + "\""
+                + ",\"combatRangedHasEmitted\":" + (fight != null && fight.state().map(value ->
+                    Optional.ofNullable(value.mechanics().ranged().followups().get(duty.id())).filter(last -> last.execution().equals(duty.execution())).isPresent()).orElse(false))
                 + ",\"combatLastOutcome\":\"" + (fight == null ? "NONE" : fight.state().flatMap(value -> value.lastClosed())
                     .map(value -> value.observed().impact().orElseThrow().name()).orElse("NONE")) + "\""
                 + ",\"guardWeaponDamage\":" + (item == null ? -1 : item.state().map(value -> value.item().condition().damage()).orElse(-1));

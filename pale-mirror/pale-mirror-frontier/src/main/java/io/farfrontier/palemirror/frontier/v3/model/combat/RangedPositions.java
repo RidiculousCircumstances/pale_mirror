@@ -4,7 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget;
 import java.util.*;
 /** Bounded firing/retreat stations over shared multi-level geometry; never drives an actuator. */
-final class RangedPositions implements CombatPositioning.Strategy {
+public final class RangedPositions implements CombatPositioning.Strategy {
     public CombatMethod method(){return CombatMethod.CROSSBOW;}
     public static double distance(SurfaceAnchor a,SurfaceAnchor b){return Math.sqrt(Math.pow((long)a.x()-b.x(),2)+Math.pow((long)a.y()-b.y(),2)+Math.pow((long)a.z()-b.z(),2));}
     public boolean legal(FrontierWorldState s,CombatOrder o,SurfaceAnchor p,long t){
@@ -30,8 +30,10 @@ final class RangedPositions implements CombatPositioning.Strategy {
     /** Three rings, their bearings and route attempts keep their own cursors.
      * A pending route completes this disposable attempt with its addressed wait;
      * exhausting CPU alone preserves the cursor without publishing a refusal. */
-    static final class Search {
-        private final FrontierWorldState state;
+    public static final class Search {
+        private final FrontierRuleset rules;
+        private final CombatState combat;
+        private final java.util.function.Predicate<SurfaceAnchor> available;
         private final CombatOrder order;
         private final KnownPedestrianRouteKnowledge knowledge;
         private final List<CombatOrder> peers;
@@ -46,42 +48,52 @@ final class RangedPositions implements CombatPositioning.Strategy {
         private boolean unknown;
         private CombatPositionChoice completed;
         Search(FrontierWorldState state,CombatOrder order,KnownPedestrianRouteKnowledge knowledge,List<CombatOrder> peers,long tick,Set<SurfaceAnchor> failed) {
-            this.state=state;this.order=order;this.knowledge=knowledge;this.peers=List.copyOf(peers);this.tick=tick;this.failed=Set.copyOf(failed);
-            relocation=RangedTactics.followup(state.combat().ranged(),order,tick).filter(v->RangedTactics.relocate(state.combat().ranged(),order,tick));
-            if(CombatPositioning.holding(state,order,tick))completed=new CombatPositionChoice(Optional.of(order.actorPosition()),MeleePosition.Reason.RESERVED);
-            var rules=state.bootstrap().ruleset().ranged();int preferred=RangedTactics.preferredRange(order,rules);
+            this(state.bootstrap().ruleset(),state.combat(),order,knowledge,peers,tick,failed,legacyAvailability(state,order,tick),CombatPositioning.holding(state,order,tick));
+        }
+        /** Existing algorithm with explicit owner-local mechanics and spatial access. */
+        public Search(FrontierRuleset rules,CombatState combat,CombatOrder order,KnownPedestrianRouteKnowledge knowledge,List<CombatOrder> peers,
+                long tick,Set<SurfaceAnchor> failed,java.util.function.Predicate<SurfaceAnchor> available,boolean holding) {
+            this.rules=Objects.requireNonNull(rules);this.combat=Objects.requireNonNull(combat);this.available=Objects.requireNonNull(available);
+            this.order=order;this.knowledge=knowledge;this.peers=List.copyOf(peers);this.tick=tick;this.failed=Set.copyOf(failed);
+            relocation=RangedTactics.followup(combat.ranged(),order,tick).filter(v->RangedTactics.relocate(combat.ranged(),order,tick));
+            if(holding && RangedTactics.legalStation(order,order.actorPosition(),rules.ranged()) && available.test(order.actorPosition()))
+                completed=new CombatPositionChoice(Optional.of(order.actorPosition()),MeleePosition.Reason.RESERVED);
+            var rangedRules=rules.ranged();int preferred=RangedTactics.preferredRange(order,rangedRules);
             int outer=relocation.isPresent()?Math.max(preferred+3,(int)Math.ceil(distance(order.actorPosition(),order.targetPosition())+3)):preferred+3;
             double heading=Math.atan2(order.actorPosition().z()-order.targetPosition().z(),order.actorPosition().x()-order.targetPosition().x());
-            for(int radius:new int[]{rules.minimumRange()+1,preferred,Math.min(rules.maximumRange()-1,outer)})for(int i=0;i<16;i++) {
+            for(int radius:new int[]{rangedRules.minimumRange()+1,preferred,Math.min(rangedRules.maximumRange()-1,outer)})for(int i=0;i<16;i++) {
                 double angle=heading+i*Math.PI/8;
                 columns.add(new TerrainColumn(order.targetPosition().x()+(int)Math.round(Math.cos(angle)*radius),
                         order.targetPosition().z()+(int)Math.round(Math.sin(angle)*radius)));
             }
         }
+        private static java.util.function.Predicate<SurfaceAnchor> legacyAvailability(FrontierWorldState state,CombatOrder order,long tick) {
+            var access=ServiceAccessCoordinator.transientDestinations(state,order.execution().actorId());
+            return point->CombatPositioning.available(state,order,point,tick) && access.test(point);
+        }
         Set<TerrainColumn> columns(){return Set.copyOf(columns);}
         Set<SurfaceAnchor> serviceStations(){return Set.copyOf(serviceStations);}
-        Optional<CombatPositionChoice> advance(PreparationSliceBudget budget) {
+        public Optional<CombatPositionChoice> advance(PreparationSliceBudget budget) {
             if(completed!=null)return Optional.of(completed);
-            var access=ServiceAccessCoordinator.transientDestinations(state,order.execution().actorId());
             while(column<columns.size()) {
                 if(!budget.tryAcquire())return Optional.empty();
                 var next=columns.get(column++);var levels=knowledge.surfacesAt(next.x(),next.z());if(levels.isEmpty())unknown=true;
                 serviceStations.addAll(levels);
-                for(var point:levels)if(new RangedPositions().legal(state,order,point,tick) && knowledge.clearStation(point)
+                for(var point:levels)if(RangedTactics.legalStation(order,point,rules.ranged()) && knowledge.clearStation(point)
                         && !failed.contains(point) && !point.equals(order.actorPosition())
-                        && !state.combat().rejected(order,point,tick,state.bootstrap().ruleset().melee())
-                        && CombatPositioning.available(state,order,point,tick)
-                        && relocation.map(v->RangedTactics.relocationStation(v,order,point)).orElse(true) && access.test(point))candidates.add(point);
+                        && !combat.rejected(order,point,tick,rules.melee())
+                        && available.test(point)
+                        && relocation.map(v->RangedTactics.relocationStation(v,order,point)).orElse(true))candidates.add(point);
             }
             if(ranked==null)ranked=candidates.stream().sorted(Comparator.comparingInt(knowledge.geometry()::traversalPenalty)
-                    .thenComparingDouble(point->score(order,point,peers,state.bootstrap().ruleset().ranged()))
+                    .thenComparingDouble(point->score(order,point,peers,rules.ranged()))
                     .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y)).toList();
             while(route<ranked.size()) {
                 if(!budget.tryAcquire())return pending>0?finish(Optional.empty(),MeleePosition.Reason.ROUTE_PENDING):Optional.empty();
                 var station=ranked.get(route++);
                 try {knowledge.plannedBetween(order.actorPosition(),station);return finish(Optional.of(station),MeleePosition.Reason.RESERVED);}
                 catch(KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                    if(unavailable.status()!=PedestrianRouteResult.Status.NO_PATH && ++pending>=state.bootstrap().ruleset().melee().routeRequestLimit())
+                    if(unavailable.status()!=PedestrianRouteResult.Status.NO_PATH && ++pending>=rules.melee().routeRequestLimit())
                         return finish(Optional.empty(),MeleePosition.Reason.ROUTE_PENDING);
                 }
             }

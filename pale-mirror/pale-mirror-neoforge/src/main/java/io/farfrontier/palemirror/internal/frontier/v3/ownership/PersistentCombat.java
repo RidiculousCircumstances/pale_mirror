@@ -15,7 +15,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** Mechanical intent -> exact item preparation -> native closure. Waits retain the same request and occupy no worker. */
 public final class PersistentCombat extends EventSourcedBehavior<PersistentCombat.Command, OwnedCombatEvent, OwnedCombatState> {
     public sealed interface Command permits Prepare, Read, EquipmentChanged, EquipmentReply, Unavailable, CoordinationReply, CoordinationUnavailable,
-            PrepareRanged, RangedOutcome, RangedStockReply, RangedWeaponReply, RangedClosedReply, RangedUnavailable { }
+            PrepareRanged, RangedOutcome, RangedNativeClosed, RangedStockReply, RangedWeaponReply, RangedClosedReply, RangedUnavailable { }
     public record Prepare(MeleeEquipmentUse.Prepared request, long expectedRevision, OwnedCombatRules.Permission permission, ActorRef<Receipt> replyTo) implements Command {
         public Prepare { Objects.requireNonNull(request); Objects.requireNonNull(permission); Objects.requireNonNull(replyTo); }
     }
@@ -24,6 +24,9 @@ public final class PersistentCombat extends EventSourcedBehavior<PersistentComba
     }
     public record RangedOutcome(RangedEquipmentUse.Observed observed, ActorRef<Receipt> replyTo) implements Command {
         public RangedOutcome { Objects.requireNonNull(observed); Objects.requireNonNull(replyTo); }
+    }
+    public record RangedNativeClosed(RangedEquipmentUse.Observed observed, ActorRef<Receipt> replyTo) implements Command {
+        public RangedNativeClosed { Objects.requireNonNull(observed); Objects.requireNonNull(replyTo); }
     }
     private record RangedStockReply(UUID lifetime, RangedEquipmentUse.Prepared expected, PersistentResourceStock.Receipt receipt) implements Command { }
     private record RangedWeaponReply(UUID lifetime, RangedEquipmentUse.Prepared expected, PersistentExactEquipment.Receipt receipt) implements Command { }
@@ -78,6 +81,7 @@ public final class PersistentCombat extends EventSourcedBehavior<PersistentComba
     @Override public CommandHandler<Command, OwnedCombatEvent, OwnedCombatState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState().onCommand(Read.class, (state, command) -> Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state)))
                 .onCommand(PrepareRanged.class, this::prepareRanged).onCommand(RangedOutcome.class, this::rangedOutcome)
+                .onCommand(RangedNativeClosed.class, this::rangedNativeClosed)
                 .onCommand(RangedStockReply.class, this::rangedStock).onCommand(RangedWeaponReply.class, this::rangedWeapon)
                 .onCommand(RangedClosedReply.class, this::rangedClosed)
                 .onCommand(RangedUnavailable.class, (state, command) -> {
@@ -150,7 +154,7 @@ public final class PersistentCombat extends EventSourcedBehavior<PersistentComba
         if (!equipment.containsKey(command.request().target()) || !stock.containsKey(command.request().ammunition().target())
                 || !rules.admits(state, command.request(), command.expectedRevision(), command.permission(), rangedMechanics))
             return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
-        var event = new OwnedCombatEvent.RangedPrepared(command.request(), command.expectedRevision());
+        var event = new OwnedCombatEvent.RangedPrepared(command.request(), command.expectedRevision(), command.permission().sight());
         try { event.apply(state, mechanics, rangedMechanics); }
         catch (IllegalArgumentException refused) { return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state)); }
         return Effect().persist(event).thenRun(next -> { publish(next); requestRanged(next); })
@@ -182,6 +186,16 @@ public final class PersistentCombat extends EventSourcedBehavior<PersistentComba
         else throw new IllegalStateException("ranged stock lost its acknowledged intention");
         return Effect().persist(event).thenRun(next -> { publish(next); next.ranged().pending().ifPresent(ignored -> requestRanged(next)); });
     }
+    private Effect<OwnedCombatEvent, OwnedCombatState> rangedNativeClosed(OwnedCombatState state, RangedNativeClosed command) {
+        if (state.ranged().lastClosed().filter(value -> value.observed().equals(command.observed())).isPresent()
+                || state.ranged().pending().filter(value -> value.nativeClosed() && value.observed().equals(Optional.of(command.observed()))).isPresent())
+            return Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state));
+        var event = new OwnedCombatEvent.RangedNativeClosed(command.observed());
+        try { event.apply(state, mechanics, rangedMechanics); }
+        catch (IllegalArgumentException refused) { return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state)); }
+        return Effect().persist(event).thenRun(next -> { publish(next); requestRanged(next); })
+                .thenReply(command.replyTo(), next -> new Receipt(Status.PENDING, next));
+    }
     private Effect<OwnedCombatEvent, OwnedCombatState> rangedWeapon(OwnedCombatState state, RangedWeaponReply command) {
         if (!rangedCurrent(state, command.lifetime(), command.expected(), OwnedRangedCombat.Phase.WEAPON, Optional.empty())) return Effect().none();
         var receipt = command.receipt(); var request = command.expected();
@@ -210,7 +224,7 @@ public final class PersistentCombat extends EventSourcedBehavior<PersistentComba
         var pending = state.ranged().pending().orElseThrow(); var request = pending.request();
         if (pending.observed().isPresent()) {
             var observed = pending.observed().orElseThrow();
-            if (observed.ammunition().outcome() == ResourceStockChange.Outcome.AMBIGUOUS) return;
+            if (!pending.nativeClosed() || observed.ammunition().outcome() == ResourceStockChange.Outcome.AMBIGUOUS) return;
             var stockClosed = new ResourceStockChange.Closed(observed.ammunition(),
                     new OwnerOperationId(observed.operation().producer(), OwnerOperationId.Kind.RESOURCE_CLOSED, observed.operation().sequence()));
             Optional<RangedEquipmentUse.Closed> weaponClosed = pending.phase() == OwnedRangedCombat.Phase.WEAPON_REFUSED ? Optional.empty()

@@ -41,3 +41,14 @@ test('lost evidence and an attack on a different actor are rejected', () => {
   const foreign = capture(); foreign[1].target = { ...foreign[1].target, actor: 'resident:2-22' };
   assert.throws(() => reviewNativeRangedProgress(foreign, { actor }), /ordinary player damage/);
 });
+
+test('independent owners use their declared world clock rather than an unrelated legacy simulation clock', () => {
+  const rows = capture(); rows[1].simulationTick = 10000; rows[1].worldTick = 100;
+  for (const row of rows) if (row.body) {
+    row.body = { ...row.body, ownerModel: 'PEKKO_PERSISTENT', combatClock: 'WORLD' };
+    if (row.body.canonicalMovement) row.body.canonicalMovement = { ...row.body.canonicalMovement, clock: 'WORLD' };
+  }
+  assert.equal(reviewNativeRangedProgress(rows, { actor }).status, 'PASS');
+  rows[4].body.lastRangedEmissionAt = 99;
+  assert.equal(reviewNativeRangedProgress(rows, { actor }).status, 'FAIL', 'a pre-assault shot stays old in the same clock');
+});

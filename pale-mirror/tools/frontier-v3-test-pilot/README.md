@@ -386,6 +386,15 @@ owners. Recovery preserves the observed input and never refills it. This scene
 checks supply, return to the actual post and saved HOT/COLD/HOT pocket retention;
 it does not establish shooting or full-process crash recovery.
 
+`live-owned-guard-ranged-combat-return.json` extends that same input with an
+ordinary player attack on the supplied archer, an actual projectile emission,
+withdrawal and return to a post. Its ranged-progress review requires recorded
+travel under the guard mission and a mechanical emission in world-clock time;
+the runner result alone does not establish resource reconciliation. Retain the
+native trace and compare actual indexed pockets and weapon damage with the
+published stock/equipment outcomes. The scene does not establish crash recovery,
+scale or full security acceptance.
+
 Before reusing a captured standalone server command after changing fixture
 declarations, build `:pale-mirror-neoforge:pilotClasses`. `compilePilotJava` alone
 does not update the pilot resource catalog. Place a VM profile override after the

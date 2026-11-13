@@ -6,7 +6,7 @@ import java.util.Optional;
 
 /** Local mechanical history uses the existing shared combat and exact-item wire formats. */
 public final class OwnedCombatCodec {
-    private static final int FORMAT = 4, MAX_BYTES = 1024 * 1024;
+    private static final int FORMAT = 5, MAX_BYTES = 1024 * 1024;
     private OwnedCombatCodec() { }
     public static byte[] event(OwnedCombatEvent event) {
         return write(out -> {
@@ -19,11 +19,12 @@ public final class OwnedCombatCodec {
                 case OwnedCombatEvent.Coordinated value -> { out.writeByte(5); ExactEquipmentCodec.change(out, value.request()); }
                 case OwnedCombatEvent.Closed closed -> { out.writeByte(2); ExactEquipmentCodec.change(out, closed.receipt()); out.writeLong(closed.tick()); }
                 case OwnedCombatEvent.Refused refused -> { out.writeByte(3); ExactEquipmentCodec.change(out, refused.request()); out.writeLong(refused.tick()); }
-                case OwnedCombatEvent.RangedPrepared value -> { out.writeByte(6); ExactEquipmentCodec.change(out, value.request()); out.writeLong(value.expectedRevision()); }
+                case OwnedCombatEvent.RangedPrepared value -> { out.writeByte(6); ExactEquipmentCodec.change(out, value.request()); out.writeLong(value.expectedRevision()); RangedWire.stance(out, value.sight()); }
                 case OwnedCombatEvent.RangedPhase value -> { out.writeByte(7); ExactEquipmentCodec.change(out, value.request()); phase(out, value.phase()); }
                 case OwnedCombatEvent.RangedObserved value -> { out.writeByte(8); ExactEquipmentCodec.change(out, value.observed()); }
                 case OwnedCombatEvent.RangedClosed value -> { out.writeByte(9); completion(out, value.completion()); }
                 case OwnedCombatEvent.RangedRefused value -> { out.writeByte(10); ExactEquipmentCodec.change(out, value.request()); }
+                case OwnedCombatEvent.RangedNativeClosed value -> { out.writeByte(11); ExactEquipmentCodec.change(out, value.observed()); }
             }
         });
     }
@@ -36,11 +37,12 @@ public final class OwnedCombatCodec {
                 case 3 -> new OwnedCombatEvent.Refused(prepared(in), in.readLong());
                 case 4 -> new OwnedCombatEvent.CoordinationRequested(prepared(in), in.readLong(), OwnedEncounterCodec.key(in));
                 case 5 -> new OwnedCombatEvent.Coordinated(prepared(in));
-                case 6 -> new OwnedCombatEvent.RangedPrepared(ranged(in), in.readLong());
+                case 6 -> new OwnedCombatEvent.RangedPrepared(ranged(in), in.readLong(), RangedWire.stance(in));
                 case 7 -> new OwnedCombatEvent.RangedPhase(ranged(in), phase(in));
                 case 8 -> new OwnedCombatEvent.RangedObserved(rangedObserved(in));
                 case 9 -> new OwnedCombatEvent.RangedClosed(completion(in));
                 case 10 -> new OwnedCombatEvent.RangedRefused(ranged(in));
+                case 11 -> new OwnedCombatEvent.RangedNativeClosed(rangedObserved(in));
                 default -> throw new IOException("unknown local combat event");
             };
         });
@@ -57,6 +59,7 @@ public final class OwnedCombatCodec {
             if (state.ranged().pending().isPresent()) {
                 var pending = state.ranged().pending().orElseThrow(); ExactEquipmentCodec.change(out, pending.request()); phase(out, pending.phase());
                 out.writeBoolean(pending.observed().isPresent()); if (pending.observed().isPresent()) ExactEquipmentCodec.change(out, pending.observed().orElseThrow());
+                out.writeBoolean(pending.nativeClosed());
             }
             out.writeBoolean(state.ranged().lastClosed().isPresent()); if (state.ranged().lastClosed().isPresent()) completion(out, state.ranged().lastClosed().orElseThrow());
         });
@@ -71,7 +74,7 @@ public final class OwnedCombatCodec {
             if (in.readBoolean()) {
                 var request = ranged(in); var phase = phase(in);
                 var observed = in.readBoolean() ? Optional.of(rangedObserved(in)) : Optional.<RangedEquipmentUse.Observed>empty();
-                shot = Optional.of(new OwnedRangedCombat.Pending(request, phase, observed));
+                shot = Optional.of(new OwnedRangedCombat.Pending(request, phase, observed, in.readBoolean()));
             }
             var shotClosed = in.readBoolean() ? Optional.of(completion(in)) : Optional.<OwnedRangedCombat.Completion>empty();
             return new OwnedCombatState(owner, revision, lastAttempt, tick, mechanics, pending, closed, coordination, new OwnedRangedCombat.State(shot, shotClosed));

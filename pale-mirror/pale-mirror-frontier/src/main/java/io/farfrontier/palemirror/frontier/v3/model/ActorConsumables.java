@@ -16,7 +16,11 @@ public final class ActorConsumables {
     }
     public static Optional<PhysicalStackBinding> spendable(FrontierWorldState state,SubjectId actor,SubjectId title,String kind) {
         var ledger=state.inventory().fungibleResources();
-        return UnitInventory.personalAccounts(state,actor).stream().sorted(Comparator.comparing(CustodyAccount::id))
+        return spendable(ledger,UnitInventory.personalAccounts(state,actor),title,kind);
+    }
+    /** The activity supplies its explicit personal accounts; no implicit work-cargo permission. */
+    public static Optional<PhysicalStackBinding> spendable(FungibleResourceLedger ledger,Collection<CustodyAccount> personal,SubjectId title,String kind) {
+        return personal.stream().sorted(Comparator.comparing(CustodyAccount::id))
                 .filter(a->a.claimQuantities().isEmpty() && ledger.unclaimedQuantity(a.id(),title,kind)>0)
                 .flatMap(a->FungibleBindingReadIndex.forAccount(ledger,a.id()).stream())
                 .filter(b->b.itemKind().equals(kind) && b.claimQuantities().isEmpty()).findFirst();

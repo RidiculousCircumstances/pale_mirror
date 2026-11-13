@@ -128,6 +128,11 @@ class RangedEquipmentUseTest {
             assertThrows(java.io.UncheckedIOException.class, () -> ExactEquipmentCodec.snapshot(obsolete));
         }
     }
+    private static OwnedCombatEvent.RangedPrepared preparation(RangedEquipmentUse.Prepared request, long revision) {
+        var shot = request.shot();
+        var sight = new RangedStance(shot.attacker(), shot.target(), shot.origin().offset(11,0,0), true, true, true, false, false, false, -1, shot.preparedAt());
+        return new OwnedCombatEvent.RangedPrepared(request, revision, sight);
+    }
     private static OwnedCombatState persist(OwnedCombatState state, OwnedCombatEvent event) {
         var decoded = OwnedCombatCodec.event(OwnedCombatCodec.event(event)); assertEquals(event, decoded);
         var next = decoded.apply(state, MeleeRules.initial(), RangedRules.initial());
@@ -136,7 +141,7 @@ class RangedEquipmentUseTest {
     }
     @Test void recoveredCombatWaitCannotSkipPeerPreparationOrCloseOnlyOneParticipant() {
         var request = request(held(), BINDING, 1); var emitted = outcome(request, ResourceStockChange.Outcome.APPLIED, new UUID(10,11));
-        var state = persist(OwnedCombatState.fresh(COMBAT), new OwnedCombatEvent.RangedPrepared(request, 0));
+        var state = persist(OwnedCombatState.fresh(COMBAT), preparation(request, 0));
         var waitingStock = state;
         assertThrows(IllegalArgumentException.class, () -> persist(waitingStock, new OwnedCombatEvent.RangedObserved(emitted)));
         state = persist(state, new OwnedCombatEvent.RangedPhase(request, OwnedRangedCombat.Phase.WEAPON));
@@ -150,16 +155,20 @@ class RangedEquipmentUseTest {
         assertThrows(IllegalArgumentException.class, () -> new OwnedRangedCombat.Completion(emitted, stockClosed, Optional.empty()));
         var both = new OwnedRangedCombat.Completion(emitted, stockClosed,
                 Optional.of(new RangedEquipmentUse.Closed(emitted, op(PHYSICAL, OwnerOperationId.Kind.RANGED_EQUIPMENT_CLOSED, 1))));
+        var unsealed = state;
+        assertThrows(IllegalArgumentException.class, () -> persist(unsealed, new OwnedCombatEvent.RangedClosed(both)),
+                "resource acknowledgements cannot bypass closure of the native effect journal");
+        state = persist(state, new OwnedCombatEvent.RangedNativeClosed(emitted));
         state = persist(state, new OwnedCombatEvent.RangedClosed(both));
         assertFalse(state.busy()); assertEquals(1, state.lastAttempt()); assertEquals(62, state.mechanics().ranged().nextAttack().get(DUTY));
         assertEquals(state, persist(state, new OwnedCombatEvent.RangedClosed(both)));
         assertEquals(state, persist(state, new OwnedCombatEvent.RangedObserved(emitted)));
         var closed = state;
-        assertThrows(IllegalArgumentException.class, () -> persist(closed, new OwnedCombatEvent.RangedPrepared(request, closed.revision())), "attempt numbers never restart");
+        assertThrows(IllegalArgumentException.class, () -> persist(closed, preparation(request, closed.revision())), "attempt numbers never restart");
     }
     @Test void weaponRefusalRetainsStockUntilPositiveNonEmissionAndCannotBecomeAShot() {
         var request = request(held(), BINDING, 1);
-        var state = persist(OwnedCombatState.fresh(COMBAT), new OwnedCombatEvent.RangedPrepared(request, 0));
+        var state = persist(OwnedCombatState.fresh(COMBAT), preparation(request, 0));
         state = persist(state, new OwnedCombatEvent.RangedPhase(request, OwnedRangedCombat.Phase.WEAPON));
         state = persist(state, new OwnedCombatEvent.RangedPhase(request, OwnedRangedCombat.Phase.WEAPON_REFUSED));
         assertTrue(state.busy()); var withdrawing = state;
@@ -167,6 +176,7 @@ class RangedEquipmentUseTest {
         assertThrows(IllegalArgumentException.class, () -> persist(withdrawing, new OwnedCombatEvent.RangedObserved(emitted)));
         var unused = outcome(request, ResourceStockChange.Outcome.UNUSED, new UUID(12,13));
         state = persist(state, new OwnedCombatEvent.RangedObserved(unused));
+        state = persist(state, new OwnedCombatEvent.RangedNativeClosed(unused));
         var closed = new ResourceStockChange.Closed(unused.ammunition(), op(PHYSICAL, OwnerOperationId.Kind.RESOURCE_CLOSED, 1));
         state = persist(state, new OwnedCombatEvent.RangedClosed(new OwnedRangedCombat.Completion(unused, closed, Optional.empty())));
         assertFalse(state.busy()); assertTrue(state.mechanics().ranged().followups().isEmpty());

@@ -16,9 +16,8 @@ final class FrontierV3OwnedGuardPlanning {
             boolean visible, CombatThreatObservation threat, Optional<CombatFacing> facing, Set<SurfaceAnchor> failed,
             OwnedEncounterState coordination, List<CombatOrder> peers, long tick) {
         Input { failed = Set.copyOf(failed); peers = List.copyOf(peers); Objects.requireNonNull(coordination); }
-        Result calculate() {
+        Reaction reaction() {
             var rules = geometrySource.bootstrap().ruleset(); var duty = appointment.duty();
-            var knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(geometrySource, duty.home(), List.of()).forProfile(body.location().navigationProfile());
             // A first response can bookmark the actual current place before a
             // peaceful post was selected. It never turns the weapon source into a patrol post.
             var mission = duty.mission().orElseGet(() -> new GuardMission(ProtectedTarget.Kind.SETTLEMENT,
@@ -37,18 +36,27 @@ final class FrontierV3OwnedGuardPlanning {
                 return contact != null && contact.current(tick, rules.security().contactLifetime())
                         && value.engagement().contains(new SurfaceAnchor(contact.position()));
             }).map(SecurityState.Response::engagement));
-            if (envelope.isEmpty()) {
-                if (mission.response().isPresent()) return new Result(this, knowledge, Optional.empty(), Optional.empty(), "INVESTIGATION", Purpose.INVESTIGATION);
-                return new Result(this, knowledge, Optional.empty(), Optional.empty(), "COVERAGE", Purpose.COVERAGE);
-            }
+            if (envelope.isEmpty()) return new Reaction(mission, assignment, envelope, Optional.empty());
             var contact = home.security().contact(duty.home(), envelope.orElseThrow().target());
             var order = order(rules, duty, home, resident.profile().orElseThrow(), body, origin, tick).orElse(null);
             if (order == null || !mission.response().equals(Optional.of(contact.target()))) {
                 // Contact selection is separate from bounded physical station selection.
                 order = new CombatOrder(duty.execution(), duty.revision(), duty.weapon(), new CombatPartyId(duty.home()), envelope.orElseThrow(),
                         new SurfaceAnchor(contact.position()), contact.atTick(), rules.security().contactLifetime(), origin, body.location().navigationProfile(), Optional.empty(),
-                        rules.melee().styles().require(resident.profile().orElseThrow().combatStyle()), resident.profile().orElseThrow().combatProfile(), meleeUse());
+                        rules.melee().styles().require(resident.profile().orElseThrow().combatStyle()), resident.profile().orElseThrow().combatProfile(), use(duty.method()));
             }
+            return new Reaction(mission, assignment, envelope, Optional.of(order));
+        }
+        Result calculate() {
+            var rules = geometrySource.bootstrap().ruleset(); var duty = appointment.duty();
+            var knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(geometrySource, duty.home(), List.of()).forProfile(body.location().navigationProfile());
+            var reaction = reaction(); var mission = reaction.mission(); var assignment = reaction.assignment(); var envelope = reaction.envelope();
+            if (reaction.order().isEmpty()) {
+                if (mission.response().isPresent()) return new Result(this, knowledge, Optional.empty(), Optional.empty(), "INVESTIGATION", Purpose.INVESTIGATION);
+                return new Result(this, knowledge, Optional.empty(), Optional.empty(), "COVERAGE", Purpose.COVERAGE);
+            }
+            var contact = home.security().contact(duty.home(), envelope.orElseThrow().target()); var order = reaction.order().orElseThrow();
+            var retained = home.security().response(duty.id()).map(SecurityState.Response::engagement);
             var mechanical = combat.mechanics().observed(new CombatState.Armament(duty.execution(), duty.weapon(), weapon));
             boolean opportunity = visible && MeleeTactics.opportunity(weapon, MeleeTactics.attack(weapon, distance, separating, rules.melee()), distance, rules.melee());
             mechanical = mechanical.stance(new MeleeStance(actuation, order.target(), visible && distance <= weapon.reach(), opportunity, tick, facing, threat));
@@ -106,6 +114,7 @@ final class FrontierV3OwnedGuardPlanning {
             return new Result(this, knowledge, Optional.empty(), Optional.empty(), "PURSUIT").observed(observation);
         }
     }
+    record Reaction(GuardMission mission, Optional<SecurityState.Response> assignment, Optional<CombatEnvelope> envelope, Optional<CombatOrder> order) { }
     record Strike(MeleeEquipmentUse.Prepared request, CombatOrder permission) { }
     enum Purpose { COMBAT, COVERAGE, INVESTIGATION }
     record Result(Input input, KnownPedestrianRouteKnowledge knowledge, Optional<GuardRecruitmentEvent.MissionChanged> mission,
@@ -122,12 +131,18 @@ final class FrontierV3OwnedGuardPlanning {
     static Optional<CombatOrder> order(FrontierRuleset rules, GuardDuty duty, GuardRecruitmentState home, ResidentProfile profile,
             ActorActuationFacts body, SurfaceAnchor origin, long tick) {
         var response = home.security().response(duty.id()).orElse(null);
-        if (duty.phase() != GuardDuty.Phase.ON_DUTY || duty.method() != CombatMethod.MELEE || response == null) return Optional.empty();
+        if (duty.phase() != GuardDuty.Phase.ON_DUTY || response == null) return Optional.empty();
         var contact = home.security().contacts().get(response.contact());
         if (contact == null || !contact.current(tick, rules.security().contactLifetime()) || !response.engagement().contains(new SurfaceAnchor(contact.position()))) return Optional.empty();
         return Optional.of(new CombatOrder(duty.execution(), duty.revision(), duty.weapon(), new CombatPartyId(duty.home()), response.engagement(),
                 new SurfaceAnchor(contact.position()), contact.atTick(), rules.security().contactLifetime(), origin, body.location().navigationProfile(),
-                duty.mission().map(GuardMission::station), rules.melee().styles().require(profile.combatStyle()), profile.combatProfile(), meleeUse()));
+                duty.mission().map(GuardMission::station), rules.melee().styles().require(profile.combatStyle()), profile.combatProfile(), use(duty.method())));
+    }
+    private static CombatUse use(CombatMethod method) {
+        return switch (method) {
+            case MELEE -> meleeUse();
+            case CROSSBOW -> new CombatUse.Crossbow(CombatMethod.CROSSBOW, CombatSkillId.CROSSBOW, GuardAmmunition.ARROW);
+        };
     }
     private static CombatUse.Melee meleeUse() { return new CombatUse.Melee(CombatMethod.MELEE, CombatSkillId.SWORD, EnumSet.allOf(MeleeAttack.class), MeleeAttack.BASIC_CUT); }
     private FrontierV3OwnedGuardPlanning() { }

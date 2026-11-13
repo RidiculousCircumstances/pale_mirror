@@ -31,6 +31,8 @@ final class FrontierV3OwnedGuard {
     private final Map<SubjectId, FrontierV3OwnedEquipmentExecutor> transfers = new LinkedHashMap<>();
     private final Map<SubjectId, FrontierV3OwnedMeleeExecutor> strikes = new LinkedHashMap<>();
     private final Map<CanonicalOwnerId, FrontierV3OwnedResourceExecutor> stockTransfers = new LinkedHashMap<>();
+    private FrontierV3OwnedRangedExecutor ranged;
+    private FrontierV3OwnedRangedExecutor.Step rangedStep = FrontierV3OwnedRangedExecutor.Step.IDLE;
     private CompletableFuture<Optional<List<MaterialSourceSelection.Slice>>> supplyPreparation;
     private RangedSupply preparingSupply;
     private ActorActuationId preparingSupplyBody;
@@ -60,14 +62,24 @@ final class FrontierV3OwnedGuard {
     private final FrontierV3OwnedGuardSearch investigation;
     private final FrontierV3OwnedMeleeFootwork footwork;
     private final FrontierV3OwnedGuardSupply supplySearch;
+    private final FrontierV3OwnedGuardRangedPlanning rangedPlanning;
+    private RangedStance rangedSight;
     FrontierV3OwnedGuard(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Handle home, FrontierV3SecurityOwners.CombatHandle combat,
             FrontierV3SecurityOwners.Bindings bindings, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.home = home; this.combat = combat; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         patrol = new FrontierV3OwnedGuardPatrol(ready); investigation = new FrontierV3OwnedGuardSearch(ready); footwork = new FrontierV3OwnedMeleeFootwork(ready);
-        supplySearch = new FrontierV3OwnedGuardSupply(ready);
+        supplySearch = new FrontierV3OwnedGuardSupply(ready); rangedPlanning = new FrontierV3OwnedGuardRangedPlanning(ready);
     }
-    String diagnostic() { return gate + (failure == null ? "" : ":" + failure.getClass().getSimpleName()) + ":stock=" + stockStep; }
+    String diagnostic() { return gate + (failure == null ? "" : ":" + failure.getClass().getSimpleName()) + ":stock=" + stockStep + ":ranged=" + rangedStep; }
     String patrolDiagnostic(GuardDuty duty) { return patrol.diagnostic(duty) + investigation.diagnostic(); }
+    void traceMovement(com.google.gson.JsonObject row, GuardDuty duty, long responseAt) {
+        var order = goal();
+        if (order == null || !order.equals(navigationOrder) || duty.mission().flatMap(GuardMission::response).isEmpty()) return;
+        var move = new com.google.gson.JsonObject(); move.addProperty("provider", "GUARD_MISSION"); move.addProperty("owner", order.ownerId().value());
+        move.addProperty("revision", order.goalRevision()); move.addProperty("issuedAt", responseAt); move.addProperty("issuedAtSource", "SECURITY_RESPONSE");
+        move.addProperty("clock", "WORLD"); move.addProperty("coldTravel", false); row.add("canonicalMovement", move);
+        row.addProperty("approachStatus", navigationStatus == FrontierV3GoalNavigation.Status.BLOCKED ? "BLOCKED" : "RESERVED");
+    }
     private GuardRecruitmentState home() { return home.view().orElseThrow().state(); }
     private GuardRecruitmentState.Appointment appointment() { return home().appointments().get(combat.owner.subject()); }
     private FrontierV3SecurityOwners.EquipmentHandle equipment(SubjectId item) { return bindings.equipment().get(item); }
@@ -101,13 +113,15 @@ final class FrontierV3OwnedGuard {
         if (failure != null || home.failed() || combat.failed() || home.view().isEmpty()) return;
         try { advanceCurrent(level, runtime); }
         catch (RuntimeException conflict) {
-            footwork.clear(); investigation.clear(); failure = conflict; gate = "CONFLICT";
+            footwork.clear(); investigation.clear(); rangedPlanning.clear(); failure = conflict; gate = "CONFLICT";
             io.farfrontier.palemirror.PaleMirrorMod.LOGGER.error("PMV3_OWNED_GUARD_CONFLICT duty={}", combat.owner.subject(), conflict);
         }
     }
     private void advanceCurrent(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
         nativeTick = level.getGameTime();
         // Outstanding effects continue even after appointment or body revocation.
+        installRangedExecutor(level);
+        rangedStep = ranged.advance(level);
         for (var executor : transfers.values()) executor.advance(level);
         for (var executor : strikes.values()) executor.advance(level);
         for (var executor : stockTransfers.values()) {
@@ -130,7 +144,7 @@ final class FrontierV3OwnedGuard {
             else if (reply instanceof PersistentCombat.Receipt receipt) combat.published(new PersistentCombat.Projection(receipt.state().revision(), receipt.state()));
         }
         var appointment = appointment(); var combatState = combat.state().orElse(null);
-        if (appointment == null || combatState == null) { releaseExitPreparation(); patrol.clear(); investigation.clear(); footwork.clear(); supplySearch.clear(); gate = "NO_APPOINTMENT_OR_RECOVERING"; return; }
+        if (appointment == null || combatState == null) { releaseExitPreparation(); patrol.clear(); investigation.clear(); footwork.clear(); supplySearch.clear(); rangedPlanning.clear(); gate = "NO_APPOINTMENT_OR_RECOVERING"; return; }
         var duty = appointment.duty(); var person = residents.get(duty.execution().actorId());
         appointment.stock().ifPresent(stock -> installStockExecutor(stock.access().target()));
         var resource = equipment(duty.weapon()); var item = resource == null ? null : resource.state().orElse(null);
@@ -226,7 +240,7 @@ final class FrontierV3OwnedGuard {
         }
         if (!item.item().custody().equals(new InventoryCustody.Actor(duty.execution().actorId()))
                 || !FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(), item.item())) { gate = "WEAPON_UNAVAILABLE"; return; }
-        if (duty.method() == CombatMethod.CROSSBOW) {
+        if (duty.method() == CombatMethod.CROSSBOW && !combatState.busy()) {
             if (selectSupply(level, runtime, body, appointment)) return;
         }
         if (perceive(level, fighter, actuation, duty)) {
@@ -234,7 +248,7 @@ final class FrontierV3OwnedGuard {
             return;
         }
         if (peaceful(duty, combatState, level.getGameTime())) {
-            investigation.clear();
+            investigation.clear(); rangedPlanning.clear();
             if (plan != null) { plan.cancel(false); plan = null; }
             var observed = FrontierV3SurfaceObservation.observedBody(fighter).supportingSurface();
             boolean arrived = duty.mission().filter(ignored -> duty.missionOrder().arrivedAt(observed)
@@ -243,12 +257,6 @@ final class FrontierV3OwnedGuard {
                     blockedPatrolGoal(), level.getGameTime());
             if (command == null) follow(level, fighter, actuation);
             return;
-        }
-        if (duty.method() == CombatMethod.CROSSBOW) {
-            // Supply completion releases the service station through the same
-            // peaceful patrol as any guard. Only combat needs the joint ranged
-            // resource/weapon permission; never substitute a melee strike.
-            follow(level, fighter, actuation); gate = "WAITING_RANGED_EXECUTION"; return;
         }
         var encounter = bindings.encounters().get(duty.home());
         if (encounter == null || encounter.failed() || encounter.view().isEmpty()) { gate = "WAITING_COORDINATION_OWNER"; follow(level, fighter, actuation); return; }
@@ -263,12 +271,18 @@ final class FrontierV3OwnedGuard {
         boolean visible = hasSight
                 && fighter.distanceToSqr(opponent) <= Math.pow(bootstrap.ruleset().security().observationRadius(), 2);
         if (needsInvestigation(duty, combatState, level.getGameTime())) {
+            rangedPlanning.clear();
             if (plan != null) { plan.cancel(false); plan = null; }
             var observed = FrontierV3SurfaceObservation.observedBody(fighter).supportingSurface();
             advanceInvestigation(runtime, body, duty, duty.missionOrder().arrivedAt(observed)
                     && observed.equals(body.location().supportingSurface()), level.getGameTime());
             if (command == null) follow(level, fighter, actuation);
             return;
+        }
+        if (duty.method() == CombatMethod.CROSSBOW) {
+            if (plan != null) { plan.cancel(false); plan = null; }
+            if (contact != null) rangedSight = observeRanged(level, fighter, actuation, contact, validTarget ? (LivingEntity) opponent : null);
+            if (combatState.busy()) { rangedPlanning.clear(); gate = "RANGED_" + rangedStep; return; }
         }
         if (plan != null) {
             if (!plan.isDone()) { gate = "WAITING_PREPARATION"; follow(level, fighter, actuation); return; }
@@ -311,7 +325,7 @@ final class FrontierV3OwnedGuard {
             }
         }
         var origin = FrontierV3SurfaceObservation.observedBody(fighter).supportingSurface();
-        var profile = FrontierV3WeaponProfiles.read(fighter.getMainHandItem(), CombatSkillId.SWORD);
+        var profile = FrontierV3WeaponProfiles.read(fighter.getMainHandItem(), duty.method() == CombatMethod.CROSSBOW ? CombatSkillId.CROSSBOW : CombatSkillId.SWORD);
         var target = validTarget ? (LivingEntity) opponent : null;
         double distance = target == null ? Double.MAX_VALUE : Math.sqrt(target.getBoundingBox().distanceToSqr(fighter.getEyePosition()));
         var motion = target == null ? new FrontierV3CombatExecutor.ObservedMotion(0, 0, 0, 0) : FrontierV3CombatExecutor.observedMotion(fighter, target, actuation.id(), visible, bootstrap.ruleset().melee().sensingInterval());
@@ -326,9 +340,64 @@ final class FrontierV3OwnedGuard {
                     visible && FrontierV3CombatExecutor.threateningSwing(fighter, target, bootstrap.ruleset().melee()), level.getGameTime(), 1),
                 target == null || !visible ? Optional.empty() : CombatFacing.observed(target.getLookAngle().x, target.getLookAngle().z), failedStations,
                 encounter.view().orElseThrow().state(), encounter.view().orElseThrow().observed().values().stream().map(EncounterParticipant::order).toList(), level.getGameTime());
+        if (duty.method() == CombatMethod.CROSSBOW) {
+            advanceRanged(level, runtime, fighter, actuation, input); return;
+        }
+        rangedPlanning.clear();
         runtime.<FrontierV3OwnedGuardPlanning.Result>prepareRealtimeBatch(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT, duty.home()), List.of(input::calculate))
                 .ifPresent(future -> { plan = future; wake(future); });
         if (!combatState.busy()) follow(level, fighter, actuation);
+    }
+    private RangedStance observeRanged(ServerLevel level, Mob fighter, FrontierV3ActorActuation actuation, SecurityState.Contact contact, LivingEntity target) {
+        var rules = bootstrap.ruleset().ranged(); long tick = level.getGameTime();
+        boolean visible = target != null && fighter.hasLineOfSight(target);
+        boolean clear = visible && FrontierV3RangedCombatExecutor.clearShot(level, fighter, target, rules);
+        var motion = target == null ? new FrontierV3CombatExecutor.ObservedMotion(0,0,0,0)
+                : FrontierV3CombatExecutor.observedMotion(fighter, target, actuation.id(), visible, rules.sensingTicks());
+        boolean same = rangedSight != null && rangedSight.observer().equals(actuation.id()) && rangedSight.target().equals(contact.target())
+                && tick >= rangedSight.atTick() && tick - rangedSight.atTick() <= 2L * rules.sensingTicks();
+        boolean attacking = visible && target.swinging; long opening = same ? rangedSight.openingAt() : -1;
+        if (same && visible && (!rangedSight.visible() || rangedSight.attacking() && !attacking)) opening = tick;
+        return new RangedStance(actuation.id(), contact.target(), new SurfaceAnchor(contact.position()), visible, clear,
+                target != null && FrontierV3RangedCombatExecutor.inRange(fighter, target, rules), visible && motion.separating() < -0.08,
+                visible && Math.hypot(motion.x(), motion.z()) > 0.06, attacking, opening, tick);
+    }
+    private void advanceRanged(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime,
+            Mob fighter, FrontierV3ActorActuation actuation, FrontierV3OwnedGuardPlanning.Input input) {
+        var appointment = input.appointment(); var duty = appointment.duty();
+        var stock = appointment.stock().orElse(null);
+        var handle = stock == null ? null : bindings.resources().get(stock.access().target().subject());
+        var read = handle == null || handle.failed() ? null : handle.read().orElse(null);
+        if (read == null || rangedSight == null) { gate = "RANGED_WAITING_INPUTS"; return; }
+        boolean stationary = !fighter.getNavigation().isInProgress() && fighter.getDeltaMovement().horizontalDistanceSqr() < 0.0025;
+        var result = rangedPlanning.advance(runtime, new FrontierV3OwnedGuardRangedPlanning.Input(input, read.state(),
+                read.actors().getOrDefault(duty.execution().actorId(), List.of()), stock.access(), rangedSight, stationary));
+        if (result.isEmpty()) { gate = "RANGED_PREPARING_POSITION"; follow(level, fighter, actuation); return; }
+        var prepared = result.orElseThrow(); knowledge = prepared.knowledge(); gate = prepared.gate();
+        if (prepared.purpose() == FrontierV3OwnedGuardPlanning.Purpose.COVERAGE) {
+            advancePatrol(runtime, input.body(), duty, duty.mission().filter(ignored -> duty.missionOrder().arrivedAt(input.origin())
+                    && input.origin().equals(input.body().location().supportingSurface())).isPresent(), blockedPatrolGoal(), level.getGameTime());
+        } else if (prepared.purpose() == FrontierV3OwnedGuardPlanning.Purpose.INVESTIGATION) {
+            advanceInvestigation(runtime, input.body(), duty, duty.mission().isPresent() && duty.missionOrder().arrivedAt(input.origin())
+                    && input.origin().equals(input.body().location().supportingSurface()), level.getGameTime());
+        } else if (prepared.mission().isPresent()) {
+            var selected = prepared.mission().orElseThrow();
+            command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
+                    reply -> new PersistentSettlementSecurity.SelectMission(selected,
+                        selected.mission().response().map(target -> prepared.input().common().home().security().contact(duty.home(), target)),
+                        prepared.input().common().home().security().response(duty.id()), bootstrap.ruleset().security(), level.getGameTime(), reply),
+                    Duration.ofSeconds(3), system.scheduler()).toCompletableFuture(); wake(command); return;
+        } else if (prepared.shot().isPresent()) {
+            var captured = prepared.input(); var common = captured.common(); var request = prepared.shot().orElseThrow();
+            if (common.appointment().duty().revision() == duty.revision() && common.actuation().equals(actuation.id())
+                    && common.combat().revision() == input.combat().revision() && common.equipment().revision() == input.equipment().revision()) {
+                command = AskPattern.<PersistentCombat.Command, PersistentCombat.Receipt>ask(combat.actor,
+                        reply -> new PersistentCombat.PrepareRanged(request, common.combat().revision(), new OwnedCombatRules.RangedPermission(
+                            common.appointment().duty(), common.resident(), common.equipment(), captured.stock(), prepared.permission().orElseThrow(), captured.sight(), common.tick()), reply),
+                        Duration.ofSeconds(3), system.scheduler()).toCompletableFuture(); wake(command); return;
+            }
+        }
+        if (command == null) follow(level, fighter, actuation);
     }
     private boolean perceive(ServerLevel level, Mob observer, FrontierV3ActorActuation actuation, GuardDuty duty) {
         if (!Objects.equals(perceptionIncarnation, actuation.id())) { ending.clear(); nextSight = 0; perceptionIncarnation = actuation.id(); }
@@ -485,6 +554,27 @@ final class FrontierV3OwnedGuard {
                         return state != null && state.item().custody().equals(slot) && FrontierV3ExactItemPresentation.exactMatch(actual, state.item());
                     }
                 }, ready, Duration.ofSeconds(3)));
+    }
+    private void installRangedExecutor(ServerLevel level) {
+        if (ranged != null) return;
+        ranged = new FrontierV3OwnedRangedExecutor(combat.owner, combat.actor, system, new FrontierV3OwnedRangedExecutor.Source() {
+            public Optional<FrontierV3OwnedRangedExecutor.Access> current() {
+                var state = combat.state().orElse(null); if (state == null) return Optional.empty();
+                var request = state.ranged().pending().map(OwnedRangedCombat.Pending::request)
+                        .or(() -> state.ranged().lastClosed().map(value -> value.observed().request())).orElse(null);
+                var item = request == null ? null : bindings.equipment().get(request.target().subject());
+                var stock = request == null ? null : bindings.resources().get(request.ammunition().target().subject());
+                var actor = request == null ? null : facts(request.shot().attacker().body().actorId());
+                var entity = request == null ? null : level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), request.shot().attacker().body().actorId()));
+                boolean stationary = entity instanceof Mob mob && !mob.getNavigation().isInProgress() && mob.getDeltaMovement().horizontalDistanceSqr() < 0.0025;
+                return Optional.of(new FrontierV3OwnedRangedExecutor.Access(state,
+                        item == null || item.failed() ? Optional.empty() : item.state(), stock == null || stock.failed() ? Optional.empty() : stock.state(),
+                        Optional.ofNullable(actor), permission(level), stationary, bootstrap.ruleset().ranged(), level.getGameTime()));
+            }
+            public void published(PersistentCombat.Receipt receipt) {
+                combat.published(new PersistentCombat.Projection(receipt.state().revision(), receipt.state()));
+            }
+        }, ready);
     }
     private boolean selectSupply(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime,
             ActorActuationFacts body, GuardRecruitmentState.Appointment appointment) {
@@ -660,7 +750,8 @@ final class FrontierV3OwnedGuard {
         if (FrontierV3LocalGoalCorrection.pursueActivity(level, fighter, actuation)) return;
         var permission = permission(level).orElse(null);
         var target = permission == null ? null : level.getEntity(permission.target().entity());
-        if (target instanceof LivingEntity living && living.isAlive() && fighter.hasLineOfSight(living)) {
+        if (permission != null && permission.method() == CombatMethod.MELEE
+                && target instanceof LivingEntity living && living.isAlive() && fighter.hasLineOfSight(living)) {
             var weapon = FrontierV3WeaponProfiles.read(fighter.getMainHandItem(), CombatSkillId.SWORD);
             if (Math.sqrt(living.getBoundingBox().distanceToSqr(fighter.getEyePosition())) <= weapon.reach()
                     && FrontierV3MeleeReach.clearContact(fighter, living)) {

@@ -18,7 +18,8 @@ export function reviewNativeRangedProgress(rows, { actor, minimumEmissions = 1, 
   let firstEmission, previous, anchor, maximum = 0, ownedSamples = 0;
   for (const row of samples) {
     const body = row.body;
-    if (Number.isSafeInteger(body.lastRangedEmissionAt) && body.lastRangedEmissionAt > hit.simulationTick) {
+    const hitTick = body.combatClock === 'WORLD' ? hit.worldTick : hit.simulationTick;
+    if (Number.isSafeInteger(hitTick) && Number.isSafeInteger(body.lastRangedEmissionAt) && body.lastRangedEmissionAt > hitTick) {
       emissions.add(body.lastRangedEmissionAt);
       firstEmission ??= row;
     }
@@ -26,7 +27,7 @@ export function reviewNativeRangedProgress(rows, { actor, minimumEmissions = 1, 
     const move = body.canonicalMovement;
     const owned = move?.provider === 'GUARD_MISSION' && move.owner === hit.target.owner && body.owner === hit.target.owner && move.coldTravel === false
       && Number.isSafeInteger(move.revision) && move.revision > 0 && Number.isSafeInteger(move.issuedAt)
-      && move.issuedAt > hit.simulationTick && body.approachStatus === 'RESERVED';
+      && move.issuedAt > (move.clock === 'WORLD' ? hit.worldTick : hit.simulationTick) && body.approachStatus === 'RESERVED';
     if (!owned || !Number.isFinite(body.x) || !Number.isFinite(body.z)) { previous = anchor = undefined; continue; }
     const key = JSON.stringify([move.owner, move.issuedAt, move.revision]);
     if (!previous || previous.key !== key) anchor = { x: body.x, z: body.z };
