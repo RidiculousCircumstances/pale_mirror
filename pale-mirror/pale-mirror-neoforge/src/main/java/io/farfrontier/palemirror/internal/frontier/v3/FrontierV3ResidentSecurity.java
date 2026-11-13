@@ -257,6 +257,8 @@ final class FrontierV3ResidentSecurity {
             input += ",\"homeRangedGuardSuppliedCount\":" + supplied;
         }
         input += deathDiagnostic(level, actor);
+        var stockNative=FrontierV3PersistentHosts.stockNative(level);
+        if(stockNative!=null && resident!=null)input+=stockNative.diagnostic(level,resident.declaration().settlementId());
         if (appointment == null) return input + ",\"guardPhase\":null";
         var duty = appointment.duty(); var guard = guards.get(duty.id()); var fight = bindings.combat().get(duty.id());
         input += stockDiagnostic(level, actor, appointment);
@@ -341,7 +343,8 @@ final class FrontierV3ResidentSecurity {
         return ",\"equipmentDeathClosed\":" + owned.death().lastClosed().isPresent()
                 + ",\"equipmentDeathPending\":" + owned.death().pending().isPresent()
                 + ",\"equipmentLoanHeld\":" + owned.reservation().isPresent()
-                + ",\"equipmentCustody\":\"" + (owned.item().custody() instanceof InventoryCustody.WorldCarrier ? "WORLD_CARRIER" : "ACTOR") + "\""
+                + ",\"equipmentCustody\":\"" + (owned.item().custody() instanceof InventoryCustody.WorldCarrier ? "WORLD_CARRIER" : owned.item().custody() instanceof InventoryCustody.Player ? "PLAYER" : "ACTOR") + "\""
+                + ",\"equipmentPickupPending\":"+owned.groundPickup().pending().isPresent()+",\"equipmentPickupClosed\":"+owned.groundPickup().lastClosed().isPresent()
                 + ",\"equipmentCarrierUuid\":\"" + request.carrier() + "\",\"equipmentDamage\":" + owned.item().condition().damage()
                 + ",\"nativeEquipmentCarrierCount\":" + level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                     new net.minecraft.world.phys.AABB(request.position().x() - 16, request.position().y() - 8, request.position().z() - 16,

@@ -13,7 +13,8 @@ public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserv
         ExactEquipmentChange.Transfer, ExactEquipmentChange.Observed, ExactEquipmentChange.Closed,
         MeleeEquipmentUse.Prepared, MeleeEquipmentUse.Observed, MeleeEquipmentUse.Closed,
         EquipmentDeath.Prepared, EquipmentDeath.Observed, EquipmentDeath.Closed,
-        RangedEquipmentUse.Prepared, RangedEquipmentUse.Observed, RangedEquipmentUse.Closed {
+        RangedEquipmentUse.Prepared, RangedEquipmentUse.Observed, RangedEquipmentUse.Closed,
+        EquipmentGroundPickup.Prepared, EquipmentGroundPickup.Observed, EquipmentGroundPickup.Closed {
     CanonicalOwnerId target();
     OwnerOperationId operation();
 

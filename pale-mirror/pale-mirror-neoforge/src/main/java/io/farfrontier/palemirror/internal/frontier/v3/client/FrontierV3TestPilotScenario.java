@@ -516,7 +516,7 @@ final class FrontierV3TestPilotScenario {
                 || (view.equals("resident_life") && requiredId(reference,"id","resident:")&&Set.of("clinical.bedsidePosition", "routineGoal", "routineSeat").contains(diagnosticField))
                 || (view.equals("container") && requiredId(reference, "id", "container:") && diagnosticField.equals("position"))
                 || (view.equals("actor") && (requiredId(reference, "id", "actor:") || requiredId(reference, "id", "resident:"))
-                    && Set.of("position", "equipmentInputPosition", "homeGuardStation").contains(diagnosticField))
+                    && Set.of("position", "equipmentInputPosition", "homeGuardStation", "homeGroundPosition").contains(diagnosticField))
                 || ((view.equals("settlement") || view.equals("settlement_security") || view.equals("settlement_layout")) && requiredId(reference, "id", "settlement:")
                 && (diagnosticField.equals("farmAnchor") || diagnosticField.equals("routeSurface") || diagnosticField.equals("firstGuardPosition") || diagnosticField.equals("crossbowPosition") ||
                         Set.of("layout.firstHousingAnchor","layout.anchor","layout.overviewView").contains(diagnosticField)

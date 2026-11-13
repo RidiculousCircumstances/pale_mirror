@@ -17,11 +17,12 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
     private final Supplier<FrontierV3SecurityOwners.Bindings> bindings;
     private final ActorSystem<?> system;
     private final Runnable ready;
+    private final Supplier<FrontierV3OwnedStockNative> stockNative;
     private final Map<CanonicalOwnerId, FrontierV3OwnedEquipmentDeath> disposals = new HashMap<>();
     private final Map<CanonicalOwnerId, java.util.concurrent.CompletableFuture<io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Receipt>> retirements = new HashMap<>();
     FrontierV3ResidentDeathResources(Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents,
-            Supplier<FrontierV3SecurityOwners.Bindings> bindings, ActorSystem<?> system, Runnable ready) {
-        this.residents = residents; this.bindings = bindings; this.system = system; this.ready = ready;
+            Supplier<FrontierV3SecurityOwners.Bindings> bindings,Supplier<FrontierV3OwnedStockNative> stockNative,ActorSystem<?> system, Runnable ready) {
+        this.residents = residents; this.bindings = bindings;this.stockNative=stockNative; this.system = system; this.ready = ready;
     }
     @Override public boolean prepareBirth(ServerLevel level, Mob body, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
         return FrontierV3ResidentBodyActivities.prepareBirth(level, bindings.get(), actor, body);
@@ -31,29 +32,37 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
     }
     @Override public List<CanonicalOwnerId> capture(ServerLevel level, Mob corpse, ActorBodyDied death) {
         var addresses = bindings.get(); if (addresses == null) return List.of();
-        var person = residents.get(death.body().actorId());
-        var home = addresses.homes().get(person.declaration().settlementId()); if (home == null || home.view().isEmpty()) return List.of();
-        var appointments = home.view().orElseThrow().state().appointments().values().stream()
-                .filter(appointment -> death.expectedExecution().equals(Optional.of(appointment.duty().execution()))).toList();
-        if (appointments.isEmpty()) return List.of();
-        if (appointments.size() != 1) throw new IllegalStateException("resident death has competing equipment appointments");
-        var appointment = appointments.getFirst(); var resource = addresses.equipment().get(appointment.equipmentOwner().subject());
-        if (resource == null || !resource.owner.equals(appointment.equipmentOwner())) throw new IllegalStateException("death lost its declared item owner address");
+        var owners=new LinkedHashSet<CanonicalOwnerId>();
+        // These are read-only incoming edges published by the actual custody
+        // owners. A late security projection cannot erase a live loan/stack.
+        for(var item:addresses.actorEquipment(death.body().actorId()))owners.add(item.owner);
+        for(var stock:addresses.stockInputs(death.body().actorId()))owners.add(stock.owner);
         // The vanilla hand loop skips chance=0 entirely, including damage randomization.
         // Change it only after the fatality snapshot/intent is durable (caller owns timing).
-        return List.of(appointment.equipmentOwner());
+        return List.copyOf(owners);
     }
     @Override public void beforeNativeDeath(Mob corpse, List<CanonicalOwnerId> owners) {
-        if (!owners.isEmpty()) corpse.setDropChance(EquipmentSlot.MAINHAND, 0);
+        if(owners.stream().anyMatch(owner->owner.kind()==CanonicalOwnerId.Kind.EXACT_CUSTODY))corpse.setDropChance(EquipmentSlot.MAINHAND, 0);
     }
     @Override public boolean settled(ServerLevel level, ActorBodyDied death, FrontierV3OperationReceipt fatality, FrontierV3BodyResourceSnapshot snapshot) {
         var owners = snapshot.resourceOwners();
         if (owners.isEmpty()) return snapshot.slots(level).values().stream().allMatch(net.minecraft.world.item.ItemStack::isEmpty);
-        if (owners.size() != 1 || !snapshot.attached().isEmpty() || !snapshot.effects().isEmpty()) return false;
+        if(!snapshot.attached().isEmpty() || !snapshot.effects().isEmpty())return false;
         var slots = snapshot.slots(level); var hand = new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN);
-        if (slots.entrySet().stream().anyMatch(entry -> !entry.getKey().equals(hand) && !entry.getValue().isEmpty())) return false;
         var addresses = bindings.get(); if (addresses == null) return false;
-        var owner = owners.getFirst(); var resource = addresses.equipment().get(owner.subject());
+        var accounted=new HashSet<ActorItemSlot>();var exact=new ArrayList<CanonicalOwnerId>();
+        for(var owner:owners)switch(owner.kind()) {
+            case EXACT_CUSTODY -> exact.add(owner);
+            case RESOURCE_CUSTODY -> {
+                var service=stockNative.get();if(service==null || !service.settledBody(level,owner,death,fatality,snapshot,accounted))return false;
+            }
+            default -> throw new IllegalStateException("unsupported declared resident death resource owner");
+        }
+        if(exact.size()>1)throw new IllegalStateException("resident fatality retained competing exact item owners");
+        if(slots.entrySet().stream().anyMatch(entry->!entry.getValue().isEmpty() && !accounted.contains(entry.getKey())
+                && (exact.isEmpty() || !entry.getKey().equals(hand))))return false;
+        if(exact.isEmpty())return true;
+        var owner = exact.getFirst(); var resource = addresses.equipment().get(owner.subject());
         if (resource == null || !resource.owner.equals(owner)) throw new IllegalStateException("retained death resource address changed");
         var person = residents.get(death.body().actorId());
         var item = resource.state().orElse(null);

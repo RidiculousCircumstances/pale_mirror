@@ -30,7 +30,7 @@ class GuardColdResponseProgressTest {
         var stored = new ExactItemStack(weapon, home, "minecraft:iron_sword", 1, new InventoryCustody.ContainerSlot(source.containerId(), 0), new ItemCondition(250, 0));
         var loan = new ExactEquipmentChange.Reserve(resource, new OwnerOperationId(owner, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), 0, stored, acquire, source);
         var item = new ExactEquipmentState(resource, stored.withCustody(new InventoryCustody.Actor(actor)), 1, Map.of(owner, Set.of(ActorActivityKind.GUARD)),
-                Map.of(owner, 1L), Optional.of(loan), Optional.of(loan), Optional.empty(), Optional.empty(), MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty(), RangedEquipmentUse.State.empty());
+                Map.of(owner, 1L), Optional.of(loan), Optional.of(loan), Optional.empty(), Optional.empty(), MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty(), RangedEquipmentUse.State.empty(), EquipmentGroundPickup.State.empty());
         var duty = new GuardDuty(guard, home, acquire.successor(), weapon, source, GuardDuty.Phase.ON_DUTY, 1, CombatMethod.MELEE).withMission(post);
         var appointment = new GuardRecruitmentState.Appointment(duty, resource, loan.operation(), (duty).source());
         var target = new CombatTarget(CombatTarget.Kind.PLAYER, new UUID(1, 2), "test:world");
@@ -55,7 +55,7 @@ class GuardColdResponseProgressTest {
             var wrongEpoch = new ActorColdTravel.Vacancy(physicalOwner, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 2, 1, 1);
             assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, wrongEpoch, authority, item, 1, contact, policy)));
             var returned = new ExactEquipmentState(item.owner(), stored, item.revision() + 1, item.permittedUses(), item.acceptedSequences(),
-                    item.reservation(), item.lastAccepted(), item.transfer(), item.lastSettled(), item.meleeUse(), item.death(), item.rangedUse());
+                    item.reservation(), item.lastAccepted(), item.transfer(), item.lastSettled(), item.meleeUse(), item.death(), item.rangedUse(), item.groundPickup());
             assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, vacancy, authority, returned, 1, contact, policy)));
             var release = new ResidentAuthorityChange.Release(resident, new OwnerOperationId(owner, OwnerOperationId.Kind.ACTIVITY_RELEASE, 3), 1, acquire.successor());
             assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, vacancy, authority.opened(release), item, 1, contact, policy)));

@@ -20,11 +20,22 @@ public final class FrontierV3GroundItemDestruction {
         CONSUMED_REMOVAL.set(entity.getUUID());
         try { entity.discard(); } finally { CONSUMED_REMOVAL.remove(); }
     }
+    static void nativeRemoval(ItemEntity entity,Runnable callback) {
+        var parent=NATIVE_REMOVAL.get();NATIVE_REMOVAL.set(entity.getUUID());
+        try {callback.run();}finally {if(parent==null)NATIVE_REMOVAL.remove();else NATIVE_REMOVAL.set(parent);}
+    }
     public static boolean before(Entity nativeEntity, Entity.RemovalReason reason) {
         if (!(nativeEntity instanceof ItemEntity entity) || entity.isRemoved()
                 || reason != Entity.RemovalReason.KILLED && reason != Entity.RemovalReason.DISCARDED
                 || !(entity.level() instanceof ServerLevel level) || !FrontierV3PhysicalWorld.isPhysical(level)) return true;
         var runtime = FrontierV3ServerLifecycle.runtimeForNativeMutation(level.getServer());
+        if(entity.getUUID().equals(NATIVE_REMOVAL.get()) || entity.getUUID().equals(CONSUMED_REMOVAL.get()) && entity.getItem().isEmpty())return true;
+        if(FrontierV3OwnedExactAddress.declared(entity.getItem()))return false; // No unmanaged erasure of a persistent exact item.
+        if(FrontierV3OwnedGroundAddress.declared(entity)) {
+            var service=FrontierV3PersistentHosts.stockNative(level);
+            if(runtime!=null && runtime.status().kind()==FrontierV3RuntimeStatus.Kind.ACTIVE && service!=null)service.removal(entity,reason);
+            return false;
+        }
         if (runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return true;
         if (entity.getUUID().equals(NATIVE_REMOVAL.get())) return true;
         return before(level, entity, reason, runtime);

@@ -26,6 +26,14 @@ final class FrontierV3PhysicalExecutors {
                 FrontierV3ConfirmedNativeEvent.tickIndependent(level);
                 var security = FrontierV3PersistentHosts.security(level); if (security != null) security.tick(level, runtime);
             }),
+            independent("owned-stock-disruptions", FrontierV3PhysicalExecutorRegistry.Stage.CUSTODY, Set.of("owned-resident-bodies","owned-resource-stock"), "owned-stock-native", (level,runtime)-> {
+                var stock=FrontierV3PersistentHosts.stockNative(level);
+                if(stock!=null)stock.advance(level,new FrontierV3PhysicalTransitionBudget(1_000_000L,System::nanoTime),8);
+            }),
+            independent("owned-exact-pickup", FrontierV3PhysicalExecutorRegistry.Stage.CUSTODY, Set.of("owned-resident-bodies"), "owned-exact-pickup", (level,runtime)-> {
+                var pickup=FrontierV3PersistentHosts.exactPickup(level);
+                if(pickup!=null)pickup.advance(level,new FrontierV3PhysicalTransitionBudget(1_000_000L,System::nanoTime),8);
+            }),
             responsive("confirmed-native-events", FrontierV3PhysicalExecutorRegistry.Stage.OBSERVATION, Set.of(), "confirmed-native-events", FrontierV3ConfirmedNativeEvent::tick),
             executor("meal-departure-recovery", FrontierV3PhysicalExecutorRegistry.Stage.OBSERVATION, Set.of(), "meal-departure-recovery", FrontierV3ResidentMealDepartureRecovery::tick),
             executor("field-equipment-recovery", FrontierV3PhysicalExecutorRegistry.Stage.OBSERVATION, Set.of(), "field-equipment-recovery", FrontierV3FieldEquipmentExecutor::recoverDeparture),

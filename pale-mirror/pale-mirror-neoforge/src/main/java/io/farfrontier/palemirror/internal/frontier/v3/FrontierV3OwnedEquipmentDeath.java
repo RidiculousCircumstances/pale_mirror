@@ -87,6 +87,7 @@ final class FrontierV3OwnedEquipmentDeath {
         var source = FrontierV3OperationEntityParticipant.current(corpse, request.death().body().physicalEpoch());
         if (source.identity().incarnation() != request.sourceIncarnation()) return false;
         var before = corpse.getMainHandItem().copy(); var stack = before.copy(); FrontierV3ExactItemPresentation.bindWorldCarrier(stack, request.carrier());
+        FrontierV3OwnedExactAddress.bind(stack,request.target());
         var p = request.position(); var drop = new ItemEntity(level, p.x() + .5, p.y() + .25, p.z() + .5, stack); drop.setUUID(request.carrier()); drop.setDefaultPickUpDelay();
         drop.getPersistentData().putLong(FrontierV3NativeOperationMarkers.LIFETIME, request.carrierIncarnation());
         var destination = FrontierV3OperationEntityParticipant.birth(drop); var after = drop.getItem().copy();

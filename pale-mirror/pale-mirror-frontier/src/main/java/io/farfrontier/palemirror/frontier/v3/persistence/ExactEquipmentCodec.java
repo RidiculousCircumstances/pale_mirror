@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 6, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 7, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
@@ -22,6 +22,7 @@ public final class ExactEquipmentCodec {
             case MeleeEquipmentUse.Prepared ignored -> 6; case MeleeEquipmentUse.Observed ignored -> 7; case MeleeEquipmentUse.Closed ignored -> 8;
             case EquipmentDeath.Prepared ignored -> 9; case EquipmentDeath.Observed ignored -> 10; case EquipmentDeath.Closed ignored -> 11;
             case RangedEquipmentUse.Prepared ignored -> 12; case RangedEquipmentUse.Observed ignored -> 13; case RangedEquipmentUse.Closed ignored -> 14;
+            case EquipmentGroundPickup.Prepared ignored -> 15; case EquipmentGroundPickup.Observed ignored -> 16; case EquipmentGroundPickup.Closed ignored -> 17;
         });
         ResidentAuthorityCodec.owner(out, change.target()); ResidentAuthorityCodec.operation(out, change.operation());
         switch (change) {
@@ -70,6 +71,16 @@ public final class ExactEquipmentCodec {
                 change(out, observed.request()); resource(out, observed.ammunition()); out.writeLong(observed.atTick());
             }
             case RangedEquipmentUse.Closed closed -> change(out, closed.observed());
+            case EquipmentGroundPickup.Prepared request -> {
+                out.writeLong(request.expectedRevision()); ExactItemStateCodec.write(out,request.expectedItem());
+                out.writeLong(request.sourceIncarnation()); out.writeInt(request.sourceChunkX()); out.writeInt(request.sourceChunkZ());
+                out.writeLong(request.sourceColumnIncarnation()); CombatWire.uuid(out,request.player()); out.writeLong(request.playerIncarnation());
+            }
+            case EquipmentGroundPickup.Observed observed -> {
+                change(out,observed.request()); out.writeByte(switch(observed.outcome()){case APPLIED -> 1; case UNUSED -> 2; case AMBIGUOUS -> 3;});
+                CombatWire.uuid(out,observed.nativeTicket()); out.writeUTF(observed.nativeFingerprint());
+            }
+            case EquipmentGroundPickup.Closed closed -> change(out,closed.observed());
         }
     }
     static ExactEquipmentChange change(DataInputStream in) throws IOException { return change(in, 0); }
@@ -152,6 +163,19 @@ public final class ExactEquipmentCodec {
                     throw new IOException("ranged weapon closure lost its native observation");
                 yield new RangedEquipmentUse.Closed(observed, operation);
             }
+            case 15 -> new EquipmentGroundPickup.Prepared(target,operation,in.readLong(),ExactItemStateCodec.read(in),in.readLong(),in.readInt(),in.readInt(),in.readLong(),CombatWire.uuid(in),in.readLong());
+            case 16 -> {
+                if(!(change(in,depth+1) instanceof EquipmentGroundPickup.Prepared request) || !target.equals(request.target()))
+                    throw new IOException("exact pickup lost its intention");
+                var outcome=switch(in.readUnsignedByte()){case 1 -> ExactEquipmentChange.Outcome.APPLIED; case 2 -> ExactEquipmentChange.Outcome.UNUSED;
+                    case 3 -> ExactEquipmentChange.Outcome.AMBIGUOUS; default -> throw new IOException("unknown exact pickup outcome");};
+                yield new EquipmentGroundPickup.Observed(request,operation,outcome,CombatWire.uuid(in),in.readUTF());
+            }
+            case 17 -> {
+                if(!(change(in,depth+1) instanceof EquipmentGroundPickup.Observed observed) || !target.equals(observed.target()))
+                    throw new IOException("exact pickup lost its observation");
+                yield new EquipmentGroundPickup.Closed(observed,operation);
+            }
             default -> throw new IOException("unknown equipment event");
         };
     }
@@ -193,6 +217,12 @@ public final class ExactEquipmentCodec {
                 out.writeBoolean(pending.observed().isPresent()); if (pending.observed().isPresent()) change(out, pending.observed().orElseThrow());
             }
             out.writeBoolean(state.rangedUse().lastClosed().isPresent()); if (state.rangedUse().lastClosed().isPresent()) change(out, state.rangedUse().lastClosed().orElseThrow());
+            out.writeBoolean(state.groundPickup().pending().isPresent());
+            if(state.groundPickup().pending().isPresent()) {
+                var pickup=state.groundPickup().pending().orElseThrow(); change(out,pickup.request()); out.writeBoolean(pickup.observed().isPresent());
+                if(pickup.observed().isPresent())change(out,pickup.observed().orElseThrow());
+            }
+            out.writeBoolean(state.groundPickup().lastClosed().isPresent());if(state.groundPickup().lastClosed().isPresent())change(out,state.groundPickup().lastClosed().orElseThrow());
         });
     }
     public static ExactEquipmentState snapshot(byte[] bytes) {
@@ -277,8 +307,23 @@ public final class ExactEquipmentCodec {
                 if (!(change(in) instanceof RangedEquipmentUse.Closed value)) throw new IOException("ranged weapon lost its typed closure");
                 shot = Optional.of(value);
             }
+            Optional<EquipmentGroundPickup.Pending> pickup=Optional.empty();
+            if(in.readBoolean()) {
+                if(!(change(in) instanceof EquipmentGroundPickup.Prepared request))throw new IOException("untyped exact pickup intention");
+                Optional<EquipmentGroundPickup.Observed> observation=Optional.empty();
+                if(in.readBoolean()) {
+                    if(!(change(in) instanceof EquipmentGroundPickup.Observed value))throw new IOException("untyped exact pickup observation");
+                    observation=Optional.of(value);
+                }
+                pickup=Optional.of(new EquipmentGroundPickup.Pending(request,observation));
+            }
+            Optional<EquipmentGroundPickup.Closed> picked=Optional.empty();
+            if(in.readBoolean()) {
+                if(!(change(in) instanceof EquipmentGroundPickup.Closed value))throw new IOException("untyped exact pickup closure");
+                picked=Optional.of(value);
+            }
             return new ExactEquipmentState(owner, item, revision, permissions, sequences, claim, receipt, pending, settled,
-                    new MeleeEquipmentUse.State(use, used), new EquipmentDeath.State(dying, died), new RangedEquipmentUse.State(ranged, shot));
+                    new MeleeEquipmentUse.State(use, used), new EquipmentDeath.State(dying, died), new RangedEquipmentUse.State(ranged, shot), new EquipmentGroundPickup.State(pickup,picked));
         });
     }
     static void resource(DataOutputStream out, ResourceStockChange value) throws IOException {

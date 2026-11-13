@@ -139,10 +139,33 @@ final class FrontierV3SecurityOwners {
         private volatile Map<SubjectId,ResourceHandle> resources=Map.of();
         private volatile Map<SubjectId,Optional<ResourceHandle>> residentStockInputs=Map.of();
         private final Map<SubjectId,List<ResourceHandle>> actorStocks=new java.util.concurrent.ConcurrentHashMap<>();
+        private final Map<SubjectId,List<EquipmentHandle>> actorEquipment=new java.util.concurrent.ConcurrentHashMap<>();
+        List<EquipmentHandle> actorEquipment(SubjectId actor){return actorEquipment.getOrDefault(actor,List.of());}
+        private static Set<SubjectId> equipmentActors(ExactEquipmentState state) {
+            var actors=new HashSet<SubjectId>();state.reservation().ifPresent(reserve->actors.add(reserve.activity().target().subject()));
+            if(state.item().custody() instanceof InventoryCustody.Actor actor)actors.add(actor.actorId());
+            state.death().pending().ifPresent(death->actors.add(death.request().death().body().actorId()));return Set.copyOf(actors);
+        }
+        private void equipmentActors(EquipmentHandle item,Set<SubjectId> before,Set<SubjectId> after) {
+            for(var actor:before)if(!after.contains(actor))actorEquipment.computeIfPresent(actor,(ignored,current)-> {
+                var next=current.stream().filter(value->value!=item).toList();return next.isEmpty()?null:next;
+            });
+            for(var actor:after)if(!before.contains(actor))actorEquipment.compute(actor,(ignored,current)-> {
+                var next=new ArrayList<>(current==null?List.of():current);next.add(item);return List.copyOf(next);
+            });
+        }
         private volatile Map<SubjectId, CombatHandle> combat = Map.of();
         private volatile Map<SubjectId, EncounterHandle> encounters = Map.of();
         private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> responseReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final Set<SubjectId> responseQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> nativeExactReady=new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private final Set<SubjectId> nativeExactQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
+        void nativeExactReady(SubjectId owner){if(nativeExactQueued.add(owner))nativeExactReady.offer(owner);}
+        SubjectId pollNativeExactReady(){var owner=nativeExactReady.poll();if(owner!=null)nativeExactQueued.remove(owner);return owner;}
+        private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> nativeStockReady=new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private final Set<SubjectId> nativeStockQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
+        void nativeStockReady(SubjectId owner){if(nativeStockQueued.add(owner))nativeStockReady.offer(owner);}
+        SubjectId pollNativeStockReady(){var owner=nativeStockReady.poll();if(owner!=null)nativeStockQueued.remove(owner);return owner;}
         void responseReady(SubjectId home) { if (responseQueued.add(home)) responseReady.offer(home); }
         SubjectId pollResponseReady() {
             var home = responseReady.poll(); if (home != null) responseQueued.remove(home); return home;
@@ -268,7 +291,10 @@ final class FrontierV3SecurityOwners {
                 homes.get(person.declaration().settlementId()).actor().tell(new PersistentSettlementSecurity.AuthorityPublished(publication));
                 bindings.responseReady(person.declaration().settlementId()); return this;
             }).onMessage(EquipmentPublished.class, message -> {
-                var publication = message.projection(); var item = items.get(publication.state().owner().subject()); item.published(publication);
+                var publication = message.projection(); var item = items.get(publication.state().owner().subject());
+                var before=item.state().map(Bindings::equipmentActors).orElse(Set.of());item.published(publication);
+                bindings.equipmentActors(item,before,Bindings.equipmentActors(item.state().orElseThrow()));
+                if(item.state().orElseThrow().groundPickup().pending().isPresent())bindings.nativeExactReady(item.owner.subject());
                 var home = homes.get(publication.state().item().economicOwnerId());
                 if (home != null) {
                     home.actor().tell(new PersistentSettlementSecurity.EquipmentChanged(publication)); bindings.responseReady(home.owner().subject());
@@ -282,6 +308,7 @@ final class FrontierV3SecurityOwners {
                 var publication=message.projection();var handle=resources.get(publication.state().owner().subject());
                 var before=handle.read().map(Bindings::stockActors).orElse(Set.of());
                 handle.published(publication);bindings.stockActors(handle,before,Bindings.stockActors(handle.read().orElseThrow()));
+                if(!publication.read().nativeIntentions().isEmpty())bindings.nativeStockReady(handle.owner.subject());
                 var home=homes.get(publication.state().owner().subject());
                 if(home!=null)home.actor().tell(new PersistentSettlementSecurity.StockChanged(publication.state(),publication.changedClients()));
                 bindings.responseReady(publication.state().owner().subject());ready.run();return this;

@@ -19,6 +19,8 @@ public enum FrontierV3DiagnosticView {
     PLANNING("planning", false),
     /** Current online native players only; no canonical movement or inventory ownership. */
     PLAYERS("players", false),
+    /** One explicitly named online player inventory; read-only and permission-gated. */
+    PLAYER_INVENTORY("player_inventory", true),
     /** Closed owner/schema/retention composition and derived pressure; read-only. */
     PHYSICAL_LIFECYCLE("physical_lifecycle", false),
     /** One read-only whole-path counter snapshot for retained structural and infection projection work. */

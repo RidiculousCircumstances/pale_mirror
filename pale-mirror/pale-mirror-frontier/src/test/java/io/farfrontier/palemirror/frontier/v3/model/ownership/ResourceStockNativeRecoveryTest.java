@@ -46,7 +46,7 @@ class ResourceStockNativeRecoveryTest {
     }
     private static ResourceStockNativeEffect.CorpseDrop drop(Stock source) {
         var death=new ActorBodyDied(new ActorBodyId(ACTOR,1),new BodyPosition(1,65,1),FixedScalar.whole(20),Optional.empty(),Optional.empty(),"ordinary native damage");
-        return new ResourceStockNativeEffect.CorpseDrop(source.account(),source.binding(),death,UUID.randomUUID(),1,
+        return new ResourceStockNativeEffect.CorpseDrop(source.account(),source.binding(),death,UUID.randomUUID(),1,1,
                 new ResourceCustody.Ground(UUID.randomUUID(),new BlockPosition(1,65,1)),2);
     }
     private static ResourceStockNativeChange.Observed observed(ResourceStockNativeChange.Prepared request,ResourceStockChange.Outcome outcome,UUID ticket) {
@@ -55,8 +55,8 @@ class ResourceStockNativeRecoveryTest {
     private static ResourceStockNativeChange.Closed closed(ResourceStockNativeChange.Observed observed) {
         return new ResourceStockNativeChange.Closed(observed,new OwnerOperationId(PHYSICAL,OwnerOperationId.Kind.RESOURCE_NATIVE_CLOSED,observed.operation().sequence()));
     }
-    private static ResourceStockNativeChange.Acknowledged acknowledge(ResourceStockNativeChange.Closed closed) {
-        return new ResourceStockNativeChange.Acknowledged(closed,new OwnerOperationId(PHYSICAL,OwnerOperationId.Kind.RESOURCE_NATIVE_ACKNOWLEDGED,closed.operation().sequence()));
+    private static ResourceStockNativeChange.Acknowledged acknowledge(ResourceStockNativeChange.Terminal closed) {
+        return new ResourceStockNativeChange.Acknowledged(closed,new OwnerOperationId(closed.operation().producer(),OwnerOperationId.Kind.RESOURCE_NATIVE_ACKNOWLEDGED,closed.operation().sequence()));
     }
     private static ResourceStockState finish(ResourceStockState state,ResourceStockNativeChange.Prepared request) {
         state=persist(state,request);var result=observed(request,ResourceStockChange.Outcome.APPLIED,request.intentId());
@@ -73,7 +73,7 @@ class ResourceStockNativeRecoveryTest {
         assertEquals(first,state.prepareNative(intention,effect,"a".repeat(64),0),"a lost admission reply retains the same owner-allocated operation");
         assertThrows(IllegalArgumentException.class,()->drop(b),"a foreign actor cannot substitute its body in the disposition");
         var independent=prepare(2,new ResourceStockNativeEffect.GroundExit(other.account(),other.binding(),1,
-                ResourceStockNativeEffect.Exit.PLAYER_PICKUP,Optional.of(UUID.randomUUID()),Map.of(other.lot().id(),1),"ordinary pickup"));
+                ResourceStockNativeEffect.Exit.PLAYER_PICKUP,Optional.of(UUID.randomUUID()),Map.of(other.lot().id(),1),Optional.empty()));
         state=finish(state,independent);assertEquals(40,quantity(state));assertTrue(state.nativeEffects().pending().containsKey(1L));
         var ambiguous=state;
         assertThrows(IllegalArgumentException.class,()->ambiguous.apply(observed(first,ResourceStockChange.Outcome.APPLIED,UUID.randomUUID())));
@@ -83,7 +83,7 @@ class ResourceStockNativeRecoveryTest {
         var carrier=((ResourceStockNativeEffect.CorpseDrop)first.effect()).destination().entityId();
         var account=new SubjectId("custody:world-"+carrier);var binding=state.resources().bindingsAtAccount(account).getFirst();
         var pickup=prepare(3,new ResourceStockNativeEffect.GroundExit(state.resources().accounts().get(account),binding,2,
-                ResourceStockNativeEffect.Exit.PLAYER_PICKUP,Optional.of(UUID.randomUUID()),Map.of(a.lot().id(),12),"ordinary pickup"));
+                ResourceStockNativeEffect.Exit.PLAYER_PICKUP,Optional.of(UUID.randomUUID()),Map.of(a.lot().id(),12),Optional.empty()));
         state=persist(state,pickup);state=persist(state,acknowledge(closed(applied)));
         assertEquals(pickup,state.nativeEffects().pending().get(3L).request(),"late death acknowledgement cannot clear the newer pickup");
         var nextPending=state;
@@ -98,10 +98,10 @@ class ResourceStockNativeRecoveryTest {
         assertFalse(state.resources().accounts().containsKey(other.account().id()));
         binding=state.resources().bindingsAtAccount(account).getFirst();
         state=finish(state,prepare(5,new ResourceStockNativeEffect.GroundExit(state.resources().accounts().get(account),binding,2,
-                ResourceStockNativeEffect.Exit.DESTROYED,Optional.empty(),binding.lotQuantities(),"native fire destruction")));
+                ResourceStockNativeEffect.Exit.DESTROYED,Optional.empty(),binding.lotQuantities(),Optional.of(ResourceStockNativeEffect.Removal.DISCARDED))));
         assertEquals(5,quantity(state));assertFalse(state.resources().accounts().containsKey(account));
         var recovered=state;assertThrows(IllegalArgumentException.class,()->recovered.apply(first),"acknowledged old permission cannot be re-admitted");
-        var incompatible=ResourceStockCodec.snapshot(state);incompatible[0]=2;
+        var incompatible=ResourceStockCodec.snapshot(state);incompatible[0]=3;
         assertThrows(IllegalArgumentException.class,()->ResourceStockCodec.snapshot(incompatible));
     }
 
@@ -125,7 +125,7 @@ class ResourceStockNativeRecoveryTest {
         var foreign=new CanonicalOwnerId(new WorldId("test:foreign"),CanonicalOwnerId.Kind.RESOURCE_CUSTODY,HOME);
         assertThrows(IllegalArgumentException.class,()->new ResourceStockNativeChange.Prepared(foreign,
                 new OwnerOperationId(foreign,OwnerOperationId.Kind.RESOURCE_NATIVE_PREPARE,1),drop.effect(),drop.intentId(),drop.fingerprint()));
-        var altered=new ResourceStockNativeEffect.CorpseDrop(source.account(),source.binding(),((ResourceStockNativeEffect.CorpseDrop)drop.effect()).death(),UUID.randomUUID(),1,
+        var altered=new ResourceStockNativeEffect.CorpseDrop(source.account(),source.binding(),((ResourceStockNativeEffect.CorpseDrop)drop.effect()).death(),UUID.randomUUID(),1,1,
                 new ResourceCustody.Ground(UUID.randomUUID(),new BlockPosition(1,65,1)),2);
         assertThrows(IllegalArgumentException.class,()->dying.apply(prepare(1,altered)),"same sequence cannot replace the exact admitted fatality/carrier");
         assertThrows(IllegalArgumentException.class,()->closed(observed(drop,ResourceStockChange.Outcome.AMBIGUOUS,drop.intentId())));
@@ -154,5 +154,19 @@ class ResourceStockNativeRecoveryTest {
         assertThrows(IllegalArgumentException.class,()->foreignTitle.apply(handoff));
         var bytes=ResourceStockCodec.event(handoff);bytes[2]=99;
         assertThrows(IllegalArgumentException.class,()->ResourceStockCodec.event(bytes));
+    }
+    @Test void cancellationBeforeNativeRegistrationCannotSpendAndOldAcknowledgementCannotClearItsSuccessor() {
+        var source=ground("unregistered",4);var state=initial(source);
+        var effect=new ResourceStockNativeEffect.GroundExit(source.account(),source.binding(),1,ResourceStockNativeEffect.Exit.PLAYER_PICKUP,
+                Optional.of(UUID.randomUUID()),source.binding().lotQuantities(),Optional.empty());
+        var request=state.prepareNative(UUID.randomUUID(),effect,"a".repeat(64),0);state=persist(state,request);
+        var unused=new ResourceStockNativeChange.UnusedBeforeNative(request,new OwnerOperationId(OWNER,OwnerOperationId.Kind.RESOURCE_NATIVE_UNUSED,request.operation().sequence()));
+        state=persist(state,unused);assertEquals(4,quantity(state));assertSame(state,state.apply(unused));
+        var next=state.prepareNative(UUID.randomUUID(),effect,"a".repeat(64),1);state=persist(state,next);
+        state=persist(state,acknowledge(unused));assertEquals(next,state.nativeEffects().pending().get(2L).request());
+        var current=state;
+        assertThrows(IllegalArgumentException.class,()->current.apply(observed(request,ResourceStockChange.Outcome.APPLIED,UUID.randomUUID())));
+        assertThrows(IllegalArgumentException.class,()->current.prepareNative(request.intentId(),effect,request.fingerprint(),0));
+        assertEquals(4,quantity(state));assertEquals(source.binding(),state.resources().bindings().get(source.binding().id()));
     }
 }

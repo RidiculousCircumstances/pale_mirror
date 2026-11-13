@@ -25,6 +25,7 @@ public final class ResourceStockRules implements AutoCloseable {
         var nativeObserved=DSL.declarationOf(ResourceStockNativeChange.Observed.class,"nativeObserved");
         var nativeClosed=DSL.declarationOf(ResourceStockNativeChange.Closed.class,"nativeClosed");
         var nativeAcknowledged=DSL.declarationOf(ResourceStockNativeChange.Acknowledged.class,"nativeAcknowledged");
+        var nativeUnused=DSL.declarationOf(ResourceStockNativeChange.UnusedBeforeNative.class,"nativeUnused");
         var model=new ModelImpl()
             .addRule(PatternDSL.rule("declared local resource owner").build(
                 PatternDSL.pattern(stock).expr("journal capacity",s->s.revision()<Long.MAX_VALUE),
@@ -91,10 +92,16 @@ public final class ResourceStockRules implements AutoCloseable {
                     .expr("exact resolved observation",stock,(c,s)->Optional.ofNullable(s.nativeEffects().pending().get(c.observed().request().operation().sequence()))
                         .filter(p->p.observed().equals(Optional.of(c.observed()))).isPresent()),
                 DSL.on(nativeClosed).execute((drools,c)->drools.logicalInsert(new Admitted(c)))))
+            .addRule(PatternDSL.rule("sole native publisher positively cancels an unregistered preparation").build(
+                PatternDSL.pattern(basis),PatternDSL.pattern(stock),
+                PatternDSL.pattern(nativeUnused).expr("same request",basis,(c,b)->c.equals(b.request()))
+                    .expr("no observed effect",stock,(c,s)->Optional.ofNullable(s.nativeEffects().pending().get(c.request().operation().sequence()))
+                        .filter(p->p.request().equals(c.request()) && p.observed().isEmpty()).isPresent()),
+                DSL.on(nativeUnused).execute((drools,c)->drools.logicalInsert(new Admitted(c)))))
             .addRule(PatternDSL.rule("native resource consumer acknowledges the exact closed reply").build(
                 PatternDSL.pattern(basis),PatternDSL.pattern(stock),
                 PatternDSL.pattern(nativeAcknowledged).expr("same request",basis,(c,b)->c.equals(b.request()))
-                    .expr("exact retained closed reply",stock,(c,s)->c.closed().equals(s.nativeEffects().closed().get(c.closed().observed().request().operation().sequence()))),
+                    .expr("exact retained closed reply",stock,(c,s)->c.closed().equals(s.nativeEffects().closed().get(c.closed().request().operation().sequence()))),
                 DSL.on(nativeAcknowledged).execute((drools,c)->drools.logicalInsert(new Admitted(c)))));
         pool=KieBaseBuilder.createKieBaseFromModel(model).newKieSessionsPool(workers);
     }

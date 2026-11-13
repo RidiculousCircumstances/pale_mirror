@@ -9,6 +9,9 @@ import java.util.*;
  * No old WorldState, activity grant or native effect is manufactured here. */
 public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEffect.CorpseDrop,
         ResourceStockNativeEffect.GroundExit, ResourceStockNativeEffect.GroundHandoff {
+    CustodyAccount expected();
+    PhysicalStackBinding binding();
+    long sourceIncarnation();
     Set<SubjectId> accounts();
     Optional<SubjectId> actor();
     void requireScope(CanonicalOwnerId owner);
@@ -16,7 +19,7 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
     FungibleResourceLedger apply(CanonicalOwnerId owner,FungibleResourceLedger resources);
 
     record CorpseDrop(CustodyAccount expected,PhysicalStackBinding binding,ActorBodyDied death,
-            UUID fatalityTicket,long sourceIncarnation,ResourceCustody.Ground destination,long carrierIncarnation)
+            UUID fatalityTicket,long fatalitySequence,long sourceIncarnation,ResourceCustody.Ground destination,long carrierIncarnation)
             implements ResourceStockNativeEffect {
         public CorpseDrop {
             Objects.requireNonNull(expected);Objects.requireNonNull(binding);Objects.requireNonNull(death);
@@ -24,11 +27,12 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
             if (!expected.custody().equals(new ResourceCustody.Actor(death.body().actorId()))
                     || !(binding.address() instanceof PhysicalStackAddress.ActorStack address)
                     || !address.actorId().equals(death.body().actorId())
-                    || binding.authorityEpoch()!=death.body().physicalEpoch() || sourceIncarnation<1 || carrierIncarnation<1)
+                    || binding.authorityEpoch()!=death.body().physicalEpoch() || fatalitySequence<1 || sourceIncarnation<1 || carrierIncarnation<1)
                 throw new IllegalArgumentException("corpse quantity drop lost its exact body/epoch/native births");
             whole(expected,binding);
         }
-        @Override public Set<SubjectId> accounts(){return Set.of(expected.id(),new SubjectId("custody:world-"+destination.entityId()));}
+        public SubjectId destinationAccountId(){return new SubjectId("custody:world-"+destination.entityId());}
+        @Override public Set<SubjectId> accounts(){return Set.of(expected.id(),destinationAccountId());}
         @Override public Optional<SubjectId> actor(){return Optional.of(death.body().actorId());}
         @Override public void requireScope(CanonicalOwnerId owner) {
             var address=(PhysicalStackAddress.ActorStack)binding.address();
@@ -47,12 +51,13 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
         }
     }
     enum Exit { PLAYER_PICKUP, DESTROYED }
+    enum Removal { KILLED,DISCARDED }
     record GroundExit(CustodyAccount expected,PhysicalStackBinding binding,long sourceIncarnation,
-            Exit exit,Optional<UUID> player,Map<SubjectId,Integer> departed,String cause) implements ResourceStockNativeEffect {
+            Exit exit,Optional<UUID> player,Map<SubjectId,Integer> departed,Optional<Removal> removal) implements ResourceStockNativeEffect {
         public GroundExit {
             Objects.requireNonNull(expected);Objects.requireNonNull(binding);Objects.requireNonNull(exit);Objects.requireNonNull(player);
-            departed=Map.copyOf(departed);Objects.requireNonNull(cause);ground(expected,binding);whole(expected,binding);
-            if (sourceIncarnation<1 || player.isPresent()!=(exit==Exit.PLAYER_PICKUP) || cause.isBlank() || cause.length()>512
+            departed=Map.copyOf(departed);Objects.requireNonNull(removal);ground(expected,binding);whole(expected,binding);
+            if (sourceIncarnation<1 || player.isPresent()!=(exit==Exit.PLAYER_PICKUP) || removal.isPresent()!=(exit==Exit.DESTROYED)
                     || departed.isEmpty() || departed.entrySet().stream().anyMatch(e->e.getValue()<1 || e.getValue()>binding.lotQuantities().getOrDefault(e.getKey(),0))
                     || exit==Exit.DESTROYED && !departed.equals(binding.lotQuantities()))
                 throw new IllegalArgumentException("ground exit lacks its exact native participant or bounded debit");

@@ -106,6 +106,7 @@ final class FrontierV3ServerPhysicalInteractions {
         return true;
     }
     public static ExactCustodyObservation observeExactItemPickup(ServerLevel level, ServerPlayer player, ItemEntity itemEntity) {
+        if(FrontierV3OwnedExactAddress.declared(itemEntity.getItem()))return ExactCustodyObservation.NOT_MANAGED;
         Objects.requireNonNull(level, "level"); Objects.requireNonNull(player, "player"); Objects.requireNonNull(itemEntity, "item entity");
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = FrontierV3ServerLifecycle.runtimeForNativeMutation(level.getServer());
         if (!FrontierV3PhysicalWorld.isPhysical(level) || runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return ExactCustodyObservation.NOT_MANAGED;
@@ -122,6 +123,7 @@ final class FrontierV3ServerPhysicalInteractions {
                         new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.Player(player.getUUID())));
     }
     public static ExactCustodyObservation observeExactItemToss(ServerLevel level, ServerPlayer player, ItemEntity itemEntity) {
+        if(FrontierV3OwnedExactAddress.declared(itemEntity.getItem()))return ExactCustodyObservation.REJECTED;
         Objects.requireNonNull(level, "level"); Objects.requireNonNull(player, "player"); Objects.requireNonNull(itemEntity, "item entity");
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = FrontierV3ServerLifecycle.runtimeForNativeMutation(level.getServer());
         if (!FrontierV3PhysicalWorld.isPhysical(level) || runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return ExactCustodyObservation.NOT_MANAGED;

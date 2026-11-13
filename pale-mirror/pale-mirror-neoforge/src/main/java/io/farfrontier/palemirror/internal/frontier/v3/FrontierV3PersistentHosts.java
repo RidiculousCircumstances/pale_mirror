@@ -90,6 +90,14 @@ final class FrontierV3PersistentHosts {
         if (!FrontierV3PhysicalWorld.isPhysical(level)) return null;
         var host = get(level.getServer()); return host == null ? null : host.stockObservation();
     }
+    static FrontierV3OwnedStockNative stockNative(ServerLevel level) {
+        if(!FrontierV3PhysicalWorld.isPhysical(level))return null;
+        var host=get(level.getServer());return host==null?null:host.stockNative();
+    }
+    static FrontierV3OwnedExactPickup exactPickup(ServerLevel level) {
+        if(!FrontierV3PhysicalWorld.isPhysical(level))return null;
+        var host=get(level.getServer());return host==null?null:host.exactPickup();
+    }
     static Optional<io.farfrontier.palemirror.frontier.v3.model.ActorBodyState> independentBody(ServerLevel level, SubjectId actor) {
         var bodies = bodies(level); return bodies == null ? Optional.empty() : bodies.state(actor);
     }

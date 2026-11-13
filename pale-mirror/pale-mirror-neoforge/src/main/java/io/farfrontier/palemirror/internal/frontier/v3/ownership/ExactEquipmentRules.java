@@ -44,6 +44,9 @@ public final class ExactEquipmentRules implements AutoCloseable {
         var rangedPending = DSL.declarationOf(RangedEquipmentUse.Pending.class, "ranged-pending");
         var rangedObserved = DSL.declarationOf(RangedEquipmentUse.Observed.class, "ranged-observed");
         var rangedClosed = DSL.declarationOf(RangedEquipmentUse.Closed.class, "ranged-closed");
+        var pickup=DSL.declarationOf(EquipmentGroundPickup.Prepared.class,"ground-pickup");
+        var pickupObserved=DSL.declarationOf(EquipmentGroundPickup.Observed.class,"ground-pickup-observed");
+        var pickupClosed=DSL.declarationOf(EquipmentGroundPickup.Closed.class,"ground-pickup-closed");
         var model = new ModelImpl()
                 .addRule(PatternDSL.rule("declared local equipment operation").build(
                         PatternDSL.pattern(equipment).expr("revision capacity", item -> item.revision() < Long.MAX_VALUE),
@@ -141,10 +144,25 @@ public final class ExactEquipmentRules implements AutoCloseable {
                                 && retained.observed().equals(java.util.Optional.of(request.observed())))
                         .expr("same weapon owner", fullState, (request, state) -> request.target().equals(state.owner())),
                 DSL.on(rangedClosed).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("retain the vacant exact ground source for one player").build(
+                PatternDSL.pattern(fullState).expr("revision capacity",state->state.revision()<Long.MAX_VALUE),
+                PatternDSL.pattern(pickup).expr("current idle ground source",fullState,(request,state)->request.matches(state)),
+                DSL.on(pickup).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("observe only the retained exact player pickup").build(
+                PatternDSL.pattern(fullState).expr("revision capacity",state->state.revision()<Long.MAX_VALUE),
+                PatternDSL.pattern(pickupObserved).expr("same retained pickup",fullState,(request,state)->state.groundPickup().pending()
+                    .filter(retainedPickup->retainedPickup.accepts(request)).isPresent()),
+                DSL.on(pickupObserved).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("close only a resolved exact player pickup").build(
+                PatternDSL.pattern(fullState).expr("revision capacity",state->state.revision()<Long.MAX_VALUE),
+                PatternDSL.pattern(pickupClosed).expr("same resolved pickup",fullState,(request,state)->state.groundPickup().pending()
+                    .flatMap(EquipmentGroundPickup.Pending::observed).filter(request.observed()::equals).isPresent()),
+                DSL.on(pickupClosed).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
         var config = KieServices.Factory.get().newKieBaseConfiguration(null, ExactEquipmentRules.class.getClassLoader());
         pool = KieBaseBuilder.createKieBaseFromModel(model, config).newKieSessionsPool(workers);
     }
     public boolean admits(ExactEquipmentState state, ExactEquipmentChange request) {
+        if(state.groundPickup().pending().isPresent() && !(request instanceof EquipmentGroundPickup.Observed) && !(request instanceof EquipmentGroundPickup.Closed))return false;
         if (state.death().pending().isPresent() && !(request instanceof EquipmentDeath.Observed) && !(request instanceof EquipmentDeath.Closed)) return false;
         if (state.rangedUse().pending().isPresent() && !(request instanceof RangedEquipmentUse.Observed) && !(request instanceof RangedEquipmentUse.Closed)) return false;
         var session = pool.newKieSession();

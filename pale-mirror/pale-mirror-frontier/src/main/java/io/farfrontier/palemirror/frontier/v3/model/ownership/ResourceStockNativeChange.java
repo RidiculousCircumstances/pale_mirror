@@ -7,7 +7,10 @@ import java.util.UUID;
  * admits an exact effect, and its declared physical executor witnesses it. */
 public sealed interface ResourceStockNativeChange extends ResourceStockChange permits
         ResourceStockNativeChange.Prepared, ResourceStockNativeChange.Observed,
-        ResourceStockNativeChange.Closed, ResourceStockNativeChange.Acknowledged {
+        ResourceStockNativeChange.Terminal, ResourceStockNativeChange.Acknowledged {
+    sealed interface Terminal extends ResourceStockNativeChange permits Closed,UnusedBeforeNative {
+        Prepared request();
+    }
     record Prepared(CanonicalOwnerId target, OwnerOperationId operation, ResourceStockNativeEffect effect,
             UUID intentId,String fingerprint)
             implements ResourceStockNativeChange {
@@ -32,7 +35,7 @@ public sealed interface ResourceStockNativeChange extends ResourceStockChange pe
         }
         @Override public CanonicalOwnerId target(){return request.target();}
     }
-    record Closed(Observed observed, OwnerOperationId operation) implements ResourceStockNativeChange {
+    record Closed(Observed observed, OwnerOperationId operation) implements Terminal {
         public Closed {
             Objects.requireNonNull(observed); Objects.requireNonNull(operation);
             if (observed.outcome()==ResourceStockChange.Outcome.AMBIGUOUS
@@ -42,10 +45,20 @@ public sealed interface ResourceStockNativeChange extends ResourceStockChange pe
                 throw new IllegalArgumentException("native resource closure lacks its resolved exact observation");
         }
         @Override public CanonicalOwnerId target(){return observed.target();}
+        @Override public Prepared request(){return observed.request();}
+    }
+    /** Positive no-native-registration observation from the sole physical executor. */
+    record UnusedBeforeNative(Prepared request,OwnerOperationId operation) implements Terminal {
+        public UnusedBeforeNative {
+            Objects.requireNonNull(request);Objects.requireNonNull(operation);
+            if(!operation.producer().equals(request.target()) || operation.kind()!=OwnerOperationId.Kind.RESOURCE_NATIVE_UNUSED
+                    || operation.sequence()!=request.operation().sequence())throw new IllegalArgumentException("unused native preparation lost its exact stock intention");
+        }
+        @Override public CanonicalOwnerId target(){return request.target();}
     }
     /** Retire the reply only after its consumer has durably advanced. A high-water
      * mark still rejects the old intention after this bounded receipt is removed. */
-    record Acknowledged(Closed closed, OwnerOperationId operation) implements ResourceStockNativeChange {
+    record Acknowledged(Terminal closed, OwnerOperationId operation) implements ResourceStockNativeChange {
         public Acknowledged {
             Objects.requireNonNull(closed); Objects.requireNonNull(operation);
             if (operation.kind()!=OwnerOperationId.Kind.RESOURCE_NATIVE_ACKNOWLEDGED

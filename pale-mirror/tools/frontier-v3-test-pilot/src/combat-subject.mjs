@@ -1,8 +1,10 @@
 /** Explicit fixture identity binding, never substring replacement or NPC state mutation. */
 export function bindCombatActor(template, actorId) {
-  if (!(template.nativeCombat || template.combatProgress || template.rangedProgress) || !/^resident:[a-z0-9_-]+$/.test(actorId))
+  const declared = (template.nativeCombat ?? template.combatProgress ?? template.rangedProgress)?.actorId
+    ?? template.setup?.find(action => action.type === 'bind_combat_actor')?.templateActor;
+  if (!/^resident:[a-z0-9_-]+$/.test(declared ?? '') || !/^resident:[a-z0-9_-]+$/.test(actorId))
     throw new Error('Combat binding needs a declared combat template and an exact resident id');
-  const previous = (template.nativeCombat ?? template.combatProgress ?? template.rangedProgress).actorId;
+  const previous = declared;
   return bindActorIdentity(template, previous, actorId);
 }
 

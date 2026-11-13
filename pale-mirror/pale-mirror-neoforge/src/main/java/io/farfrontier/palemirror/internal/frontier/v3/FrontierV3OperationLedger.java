@@ -9,6 +9,7 @@ import java.util.*;
  * Each producer remains responsible for validating its exact CURRENT canonical intent. */
 final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
     private static final int MAX_PENDING = 8192;
+    static int maximumPendingOperations(){return MAX_PENDING;}
     private static final int MAX_OWNER_CONTEXT_BYTES = 16 * 1024 * 1024;
     static final int MAX_NATIVE_RECEIPTS = 16384;
     private int pendingParticipants;

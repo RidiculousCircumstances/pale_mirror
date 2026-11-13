@@ -36,6 +36,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents = Map.of();
     private FrontierV3ResidentBodies bodies;
     private FrontierV3OwnedResourceObservation stockObservation;
+    private FrontierV3OwnedStockNative stockNative;
+    private FrontierV3OwnedExactPickup exactPickup;
     private final CompletableFuture<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> ownerAddresses = new CompletableFuture<>();
     private volatile Runnable ready = () -> { };
     private Phase phase = Phase.HASHING_GENESIS;
@@ -106,6 +108,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents() { return residents; }
     FrontierV3ResidentBodies bodies() { return bodies; }
     FrontierV3OwnedResourceObservation stockObservation() { return stockObservation; }
+    FrontierV3OwnedStockNative stockNative(){return stockNative;}
+    FrontierV3OwnedExactPickup exactPickup(){return exactPickup;}
     FrontierV3ResidentSecurity security() { return security; }
     CompletableFuture<Void> recoveredBodies(Set<SubjectId> actors) {
         return ownerAddresses.thenCompose(addresses -> CompletableFuture.allOf(actors.stream()
@@ -188,7 +192,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                         throw new IllegalStateException("resident owner addresses differ from sealed genesis assignment");
                     bodies = new FrontierV3ResidentBodies(genesis.bootstrap(), residents, system, () -> ready.run(),
                             new FrontierV3ResidentDeathResources(residents, () -> securityBindings != null && securityBindings.isDone()
-                                ? securityBindings.join() : null, system, () -> ready.run()),
+                                ? securityBindings.join() : null, ()->stockNative,system, () -> ready.run()),
                             new FrontierV3ResidentBodyActivities(() -> securityBindings != null && securityBindings.isDone() ? securityBindings.join() : null));
                     ownerAddresses.complete(residents);
                     phase = Phase.SECURITY_OWNERS;
@@ -202,6 +206,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     }
                     if (!securityBindings.isDone()) return false;
                     stockObservation = new FrontierV3OwnedResourceObservation(securityBindings.join(),residents,system,() -> ready.run());
+                    stockNative=new FrontierV3OwnedStockNative(securityBindings.join(),system,()->ready.run());
+                    exactPickup=new FrontierV3OwnedExactPickup(securityBindings.join(),system,()->ready.run());
                     security = new FrontierV3ResidentSecurity(genesis.bootstrap(), residents, securityBindings.join(), system,
                             level::getGameTime, () -> ready.run());
                     phase = Phase.REGISTERED; return true;

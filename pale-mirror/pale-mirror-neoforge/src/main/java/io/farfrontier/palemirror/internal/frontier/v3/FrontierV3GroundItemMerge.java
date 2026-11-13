@@ -14,6 +14,16 @@ public final class FrontierV3GroundItemMerge {
         if (source.getUUID().equals(NATIVE_MERGE.get())) return true;
         if (!(source.level() instanceof ServerLevel level) || !FrontierV3PhysicalWorld.isPhysical(level)) return true;
         var runtime = FrontierV3ServerLifecycle.runtimeForNativeMutation(level.getServer());
+        if(FrontierV3OwnedExactAddress.declared(sourceStack) || FrontierV3OwnedExactAddress.declared(destinationStack))return false;
+        if(FrontierV3OwnedGroundAddress.declared(source) || FrontierV3OwnedGroundAddress.declared(destination)) {
+            var service=FrontierV3PersistentHosts.stockNative(level);
+            if(runtime!=null && runtime.status().kind()==FrontierV3RuntimeStatus.Kind.ACTIVE && service!=null)
+                FrontierV3OwnedGroundCallbacks.merge(level,service,destination,destinationStack,source,sourceStack,()-> {
+                    var parent=NATIVE_MERGE.get();NATIVE_MERGE.set(source.getUUID());
+                    try {nativeMerge.run();}finally {if(parent==null)NATIVE_MERGE.remove();else NATIVE_MERGE.set(parent);}
+                });
+            return false;
+        }
         if (runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return true;
         return before(level, runtime, destination, destinationStack, source, sourceStack, nativeMerge);
     }

@@ -1,0 +1,14 @@
+package io.farfrontier.palemirror.internal.frontier.v3.client;
+
+import java.nio.file.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class FrontierV3StockDeathScenarioTest {
+    @Test void realDeathCarrierAcceptsItsPublishedGroundAnchorAndNamedPlayerButRejectsUnknownAnchor() throws java.io.IOException {
+        var source=Files.readString(Path.of("..","tools","frontier-v3-test-pilot","scenarios","live-owned-guard-ranged-stock-death-pickup.json"));
+        assertDoesNotThrow(()->FrontierV3TestPilotScenario.parse(source));
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(source.replace("homeGroundPosition","unknownGroundPosition")));
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(source.replace("player_inventory","unknown_player_inventory")));
+    }
+}

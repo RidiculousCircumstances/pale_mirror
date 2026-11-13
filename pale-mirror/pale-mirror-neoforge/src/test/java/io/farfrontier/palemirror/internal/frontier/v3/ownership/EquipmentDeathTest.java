@@ -25,7 +25,7 @@ class EquipmentDeathTest {
         var source = new ShipmentEndpoint.Storage(HOME, store, SurfaceAnchor.at(0, 63, 0), Optional.empty(), SurfaceAnchor.at(1, 63, 0));
         var loan = new ExactEquipmentChange.Reserve(EQUIPMENT, new OwnerOperationId(SECURITY, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), 0, item, ACTIVITY, source);
         return new ExactEquipmentState(EQUIPMENT, item.withCustody(new InventoryCustody.Actor(PERSON)), 1, Map.of(SECURITY, Set.of(ActorActivityKind.GUARD)),
-                Map.of(SECURITY, 1L), Optional.of(loan), Optional.empty(), Optional.empty(), Optional.empty(), MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty(), RangedEquipmentUse.State.empty());
+                Map.of(SECURITY, 1L), Optional.of(loan), Optional.empty(), Optional.empty(), Optional.empty(), MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty(), RangedEquipmentUse.State.empty(), EquipmentGroundPickup.State.empty());
     }
     private static EquipmentDeath.Prepared request(ExactEquipmentState state) {
         var death = new ActorBodyDied(new ActorBodyId(PERSON, 3), new BodyPosition(1, 64, 0), FixedScalar.whole(1),

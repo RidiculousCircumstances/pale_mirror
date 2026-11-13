@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=3,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=4,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
     public static byte[] event(ResourceStockChange event) { return write(out->{out.writeByte(FORMAT);change(out,event);}); }
     public static ResourceStockChange event(byte[] bytes) { return read(bytes,in->{format(in);return change(in,0);}); }
@@ -186,10 +186,10 @@ public final class ResourceStockCodec {
                 }
                 unique(nativePending,request.operation().sequence(),new ResourceStockNativeState.Pending(request,observed));
             }
-            var nativeClosed=new LinkedHashMap<Long,ResourceStockNativeChange.Closed>();
+            var nativeClosed=new LinkedHashMap<Long,ResourceStockNativeChange.Terminal>();
             for(int i=0,n=count(in,ResourceStockNativeState.MAX_RETAINED);i<n;i++) {
-                if(!(ResourceStockNativeCodec.change(in,0) instanceof ResourceStockNativeChange.Closed value))throw new IOException("native resource closed reply lost its outcome");
-                unique(nativeClosed,value.observed().request().operation().sequence(),value);
+                if(!(ResourceStockNativeCodec.change(in,0) instanceof ResourceStockNativeChange.Terminal value))throw new IOException("native resource closed reply lost its outcome");
+                unique(nativeClosed,value.request().operation().sequence(),value);
             }
             return new ResourceStockState(owner,revision,resources,controllers,access,accessSequences,sequences,pending,closed,new ResourceStockNativeState(admitted,nativePending,nativeClosed));
         });

@@ -27,40 +27,25 @@ final class FrontierV3OwnedStockOperation {
     private final Runnable ready;
     private CompletableFuture<PersistentResourceStock.Receipt> reply;
     private ResourceStockNativeChange sent;
+    private ResourceStockNativeChange.Prepared bound;
     FrontierV3OwnedStockOperation(FrontierV3SecurityOwners.ResourceHandle resource,ActorSystem<?> system,Runnable ready) {
         this.resource=Objects.requireNonNull(resource);this.system=Objects.requireNonNull(system);this.ready=Objects.requireNonNull(ready);
     }
     Step advance(ServerLevel level,ResourceStockNativeChange.Prepared request,FrontierV3OperationReceipt.Declaration declaration,Optional<Attempt> attempt) {
         serverThread(level);Objects.requireNonNull(attempt);
         if(!request.target().equals(resource.owner) || !declaration.owner().equals(resource.owner.subject())
-                || !declaration.operation().equals(request.intentId().toString()) || !declaration.fingerprint().equals(request.fingerprint())
-                || !request.fingerprint().equals(fingerprint(request.effect())))throw new IllegalArgumentException("foreign native resource continuation");
-        if(reply!=null) {
-            if(!reply.isDone())return Step.WAITING_CANONICAL;
-            var completed=reply;reply=null;
-            try {
-                var receipt=completed.join();
-                if(!receipt.state().owner().equals(resource.owner))throw new IllegalStateException("misaddressed native resource reply");
-                if(receipt.status()!=PersistentResourceStock.Status.CURRENT) {
-                    if(sent instanceof ResourceStockNativeChange.Acknowledged acknowledged) {
-                        long key=acknowledged.closed().observed().request().operation().sequence();
-                        if(receipt.state().nativeEffects().admitted()>=key && !receipt.state().nativeEffects().pending().containsKey(key)
-                                && !receipt.state().nativeEffects().closed().containsKey(key)) {sent=null;return Step.ACKNOWLEDGED;}
-                    }
-                    throw new IllegalStateException("resource owner refused its retained native consequence");
-                }
-                if(sent instanceof ResourceStockNativeChange.Acknowledged) {sent=null;return Step.ACKNOWLEDGED;}
-                sent=null;
-            } catch(CompletionException unavailable) {
-                // A lost reply does not allocate another ticket or native effect.
-                send(level,Objects.requireNonNull(sent));return Step.WAITING_CANONICAL;
-            }
-        }
+                || !declaration.operation().equals(request.intentId().toString()) || !declaration.fingerprint().equals(request.fingerprint()))
+            throw new IllegalArgumentException("foreign native resource continuation");
+        if(bound==null) {
+            if(!request.fingerprint().equals(fingerprint(request.effect())))throw new IllegalArgumentException("native resource effect fingerprint changed");
+            bound=request;
+        }else if(!bound.equals(request))throw new IllegalArgumentException("native resource continuation cannot change intention");
+        var received=receive(level);if(received.isPresent())return received.orElseThrow();
         var state=resource.state().orElse(null);if(state==null || resource.failed())return Step.WAITING_FACTS;
         var effects=state.nativeEffects();long key=request.operation().sequence();
         var closed=effects.closed().get(key);
         if(closed!=null) {
-            if(!closed.observed().request().equals(request))throw new IllegalStateException("conflicting closed native resource intention");
+            if(!closed.request().equals(request))throw new IllegalStateException("conflicting closed native resource intention");
             return Step.CLOSED;
         }
         var pending=effects.pending().get(key);
@@ -122,14 +107,34 @@ final class FrontierV3OwnedStockOperation {
         }
         return Step.WAITING_CANONICAL;
     }
-    boolean acknowledge(ServerLevel level,ResourceStockNativeChange.Closed closed) {
-        serverThread(level);
-        if(reply!=null)throw new IllegalStateException("native resource reply cannot be discarded during another continuation");
-        var state=resource.state().orElse(null);if(state==null)return false;
-        if(!closed.equals(state.nativeEffects().closed().get(closed.observed().request().operation().sequence())))return false;
-        send(level,new ResourceStockNativeChange.Acknowledged(closed,
-                new OwnerOperationId(closed.operation().producer(),OwnerOperationId.Kind.RESOURCE_NATIVE_ACKNOWLEDGED,closed.operation().sequence())));
-        return true;
+    Step acknowledge(ServerLevel level,ResourceStockNativeChange.Terminal closed) {
+        serverThread(level);var command=new ResourceStockNativeChange.Acknowledged(closed,
+                new OwnerOperationId(closed.operation().producer(),OwnerOperationId.Kind.RESOURCE_NATIVE_ACKNOWLEDGED,closed.operation().sequence()));
+        var received=receive(level);if(received.isPresent())return received.orElseThrow();
+        var state=resource.state().orElse(null);if(state==null)return Step.WAITING_FACTS;
+        if(!closed.equals(state.nativeEffects().closed().get(closed.request().operation().sequence())))return Step.CONFLICT;
+        send(level,command);return Step.WAITING_CANONICAL;
+    }
+    private Optional<Step> receive(ServerLevel level) {
+        if(reply==null)return Optional.empty();
+        if(!reply.isDone())return Optional.of(Step.WAITING_CANONICAL);
+        var completed=reply;var change=Objects.requireNonNull(sent);reply=null;
+        try {
+            var receipt=completed.join();
+            if(!receipt.state().owner().equals(resource.owner))throw new IllegalStateException("foreign native resource acknowledgement");
+            if(change instanceof ResourceStockNativeChange.Acknowledged acknowledged) {
+                long key=acknowledged.closed().request().operation().sequence();
+                if(receipt.status()==PersistentResourceStock.Status.CURRENT || receipt.state().nativeEffects().admitted()>=key
+                        && !receipt.state().nativeEffects().pending().containsKey(key) && !receipt.state().nativeEffects().closed().containsKey(key)) {
+                    sent=null;return Optional.of(Step.ACKNOWLEDGED);
+                }
+                return Optional.of(Step.CONFLICT);
+            }
+            if(receipt.status()!=PersistentResourceStock.Status.CURRENT)throw new IllegalStateException("resource owner refused its retained native consequence");
+            sent=null;return Optional.empty();
+        }catch(CompletionException unavailable) {
+            send(level,change);return Optional.of(Step.WAITING_CANONICAL);
+        }
     }
     private Step close(ServerLevel level,ResourceStockNativeChange.Observed observed) {
         var journal=FrontierV3OperationLedger.get(level);var operation=journal.find(observed.nativeTicket()).orElse(null);
@@ -151,7 +156,7 @@ final class FrontierV3OwnedStockOperation {
     }
     private static boolean valid(ResourceStockNativeChange.Prepared request,FrontierV3OperationReceipt operation) {
         return operation.declaration().owner().equals(request.target().subject()) && operation.declaration().operation().equals(request.intentId().toString())
-                && operation.declaration().fingerprint().equals(request.fingerprint()) && request.fingerprint().equals(fingerprint(request.effect()));
+                && operation.declaration().fingerprint().equals(request.fingerprint());
     }
     private void observe(ServerLevel level,ResourceStockNativeChange.Prepared request,FrontierV3OperationReceipt operation,ResourceStockChange.Outcome outcome){send(level,observation(request,operation,outcome));}
     private static ResourceStockNativeChange.Observed observation(ResourceStockNativeChange.Prepared request,FrontierV3OperationReceipt operation,ResourceStockChange.Outcome outcome) {

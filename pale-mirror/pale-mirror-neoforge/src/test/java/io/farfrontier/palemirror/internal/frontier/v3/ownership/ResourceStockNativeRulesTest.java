@@ -19,7 +19,7 @@ class ResourceStockNativeRulesTest {
         var binding=new PhysicalStackBinding(new SubjectId("binding:drop"),accountId,new PhysicalStackAddress.WorldEntity(entity),1,"minecraft:arrow",Map.of(lotId,4),Map.of());
         var resources=new FungibleResourceLedger(Map.of(lotId,new ResourceLot(lotId,home,"minecraft:arrow",4,"earned",List.of())),Map.of(),Map.of(accountId,account),Map.of(binding.id(),binding));
         var state=ResourceStockState.fresh(owner,resources,Map.of(security,Set.of(ActorActivityKind.GUARD)));
-        var effect=new ResourceStockNativeEffect.GroundExit(account,binding,1,ResourceStockNativeEffect.Exit.DESTROYED,Optional.empty(),binding.lotQuantities(),"native fire");
+        var effect=new ResourceStockNativeEffect.GroundExit(account,binding,1,ResourceStockNativeEffect.Exit.DESTROYED,Optional.empty(),binding.lotQuantities(),Optional.of(ResourceStockNativeEffect.Removal.KILLED));
         var request=state.prepareNative(UUID.randomUUID(),effect,"a".repeat(64),0);
         try(var rules=new ResourceStockRules(1)) {
             assertTrue(rules.admits(state,request));state=state.apply(request);

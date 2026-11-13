@@ -14,6 +14,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ItemEntity.class)
 abstract class FrontierV3GroundItemMergeMixin {
+    @com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod(method="playerTouch")
+    private void frontierV3$observedTouch(net.minecraft.world.entity.player.Player player,com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> original) {
+        FrontierV3GroundPlayerPickup.touch((ItemEntity)(Object)this,player,()->original.call(player));
+    }
     @Invoker("merge")
     public static void frontierV3$nativeMerge(ItemEntity destination, ItemStack destinationStack, ItemEntity source, ItemStack sourceStack) {
         throw new AssertionError("mixin invoker not applied");

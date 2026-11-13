@@ -16,7 +16,13 @@ public final class FrontierV3GroundInventoryPickup {
     private FrontierV3GroundInventoryPickup() { }
     public static boolean add(Container destination, ItemEntity source, BooleanSupplier nativePickup) {
         if (!(source.level() instanceof ServerLevel level) || !FrontierV3PhysicalWorld.isPhysical(level)) return nativePickup.getAsBoolean();
+        if(FrontierV3OwnedExactAddress.declared(source.getItem()))return false; // Exact container ingress needs its own admitted owner transition.
         var runtime = FrontierV3ServerLifecycle.runtimeForNativeMutation(level.getServer());
+        if(FrontierV3OwnedGroundAddress.declared(source)) {
+            var service=FrontierV3PersistentHosts.stockNative(level);
+            return runtime!=null && runtime.status().kind()==FrontierV3RuntimeStatus.Kind.ACTIVE && service!=null
+                    && FrontierV3OwnedGroundCallbacks.inventory(level,service,destination,source,nativePickup);
+        }
         if (runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return nativePickup.getAsBoolean();
         return add(level, runtime, destination, source, nativePickup);
     }

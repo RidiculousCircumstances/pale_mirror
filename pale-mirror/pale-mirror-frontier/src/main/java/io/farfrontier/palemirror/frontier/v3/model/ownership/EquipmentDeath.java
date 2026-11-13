@@ -101,6 +101,6 @@ public final class EquipmentDeath {
             loan = Optional.empty(); next = new State(Optional.empty(), Optional.of(closed));
         } else throw new IllegalArgumentException("not an equipment death operation");
         return new ExactEquipmentState(state.owner(), item, Math.incrementExact(state.revision()), state.permittedUses(), state.acceptedSequences(),
-                loan, Optional.of(change), state.transfer(), state.lastSettled(), state.meleeUse(), next, state.rangedUse());
+                loan, Optional.of(change), state.transfer(), state.lastSettled(), state.meleeUse(), next, state.rangedUse(), state.groundPickup());
     }
 }

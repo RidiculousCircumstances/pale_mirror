@@ -240,7 +240,7 @@ export function validateScenario(scenario) {
         throw new Error('exercise_ranged_cover needs one exact worker and a finite intervention bound');
       if (action.type === 'bind_combat_actor' && (!requiredId(action.sourceActor, 'resident:')
           || !requiredId(action.templateActor, 'resident:')
-          || action.templateActor !== (scenario.combatProgress ?? scenario.rangedProgress)?.actorId
+          || ((scenario.combatProgress ?? scenario.rangedProgress) && action.templateActor !== (scenario.combatProgress ?? scenario.rangedProgress).actorId)
           || !action.expect || typeof action.expect !== 'object' || Array.isArray(action.expect)
           || !['MELEE', 'CROSSBOW'].includes(action.expect.guardMethod) || action.expect.guardPhase !== 'ON_DUTY'
           || !Number.isInteger(action.timeoutMs) || action.timeoutMs < 1 || action.timeoutMs > 120000))
@@ -589,7 +589,7 @@ function segment(scenario, first, end, setup, includeFirstBoundary) {
 }
 
 function validDiagnosticIdentity(value) {
-  return ['summary', 'performance', 'players', 'projection_work', 'aftermath', 'process', 'process_inventory', 'site', 'field_physical', 'forest', 'settlement', 'settlement_layout', 'settlement_security', 'settlement_population', 'resident_life', 'hive', 'hive_transfer', 'hive_mobilization', 'actor', 'item', 'resource', 'player_resource', 'container', 'reference_container', 'market_order', 'route_construction', 'route_maintenance', 'route_topology', 'physical_delta', 'medical', 'scene', 'intent', 'trace', 'incident', 'transit', 'traversal_foundry', 'hive_foundry', 'recovery', 'first_visibility'].includes(value.view)
+  return ['summary', 'performance', 'players', 'projection_work', 'aftermath', 'process', 'process_inventory', 'site', 'field_physical', 'forest', 'settlement', 'settlement_layout', 'settlement_security', 'settlement_population', 'resident_life', 'hive', 'hive_transfer', 'hive_mobilization', 'actor', 'item', 'resource', 'player_resource', 'player_inventory', 'container', 'reference_container', 'market_order', 'route_construction', 'route_maintenance', 'route_topology', 'physical_delta', 'medical', 'scene', 'intent', 'trace', 'incident', 'transit', 'traversal_foundry', 'hive_foundry', 'recovery', 'first_visibility'].includes(value.view)
     && typeof value.id === 'string' && (['summary', 'performance', 'players', 'projection_work', 'aftermath'].includes(value.view) || Boolean(value.id));
 }
 
@@ -664,7 +664,7 @@ function validResolvablePosition(value) {
       || (reference.view === 'forest' && requiredId(reference.id, 'settlement:') && ['firstTree', 'workSource'].includes(reference.field))
       || (reference.view === 'resident_life' && requiredId(reference.id, 'resident:') && ['clinical.bedsidePosition', 'routineGoal', 'routineSeat'].includes(reference.field))
       || (reference.view === 'container' && requiredId(reference.id, 'container:') && reference.field === 'position')
-      || (reference.view === 'actor' && (requiredId(reference.id, 'actor:') || requiredId(reference.id, 'resident:')) && ['position', 'equipmentInputPosition', 'homeGuardStation'].includes(reference.field))
+      || (reference.view === 'actor' && (requiredId(reference.id, 'actor:') || requiredId(reference.id, 'resident:')) && ['position', 'equipmentInputPosition', 'homeGuardStation', 'homeGroundPosition'].includes(reference.field))
       || (['settlement','settlement_security','settlement_layout'].includes(reference.view) && requiredId(reference.id, 'settlement:')
         && (['farmAnchor', 'routeSurface', 'firstGuardPosition', 'crossbowPosition', 'layout.firstHousingAnchor', 'layout.anchor', 'layout.overviewView'].includes(reference.field)
           || /^layout\.facilities\.(HALL|HOUSING|FARM|WORKSHOP|DEPOT|INFIRMARY|SMELTERY|FORGE|WOODSHOP|KITCHEN|TEXTILE_WORKSHOP)\.(anchor|entrance|secondaryEntrance|exterior|interior|floor|facadeView)$/.test(reference.field)))

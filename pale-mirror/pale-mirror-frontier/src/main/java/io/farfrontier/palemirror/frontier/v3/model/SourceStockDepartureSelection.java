@@ -4,7 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import java.util.*;
 
 /** Source-neutral selection of exact debits and explicitly authorized allocation losses. */
-final class SourceStockDepartureSelection {
+public final class SourceStockDepartureSelection {
     private SourceStockDepartureSelection() { }
     /** Physical accounting selects losses only from explicitly owner-authorized allocations. */
     static Set<SubjectId> claimsNeededForExit(FungibleResourceLedger ledger,
@@ -34,7 +34,7 @@ final class SourceStockDepartureSelection {
     }
 
     /** Selects physical stock exits only after any declared owner-local claim retirement. */
-    static Map<SubjectId, Integer> unclaimedDepartures(FungibleResourceLedger ledger,
+    public static Map<SubjectId, Integer> unclaimedDepartures(FungibleResourceLedger ledger,
                                                                 CustodyAccount account,
                                                                 Map<String, Integer> losses) {
         Map<SubjectId, Integer> pinned = new HashMap<>();

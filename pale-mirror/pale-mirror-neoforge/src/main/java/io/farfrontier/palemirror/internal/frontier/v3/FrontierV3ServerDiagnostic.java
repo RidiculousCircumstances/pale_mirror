@@ -56,6 +56,7 @@ final class FrontierV3ServerDiagnostic {
         if ("planning".equals(view)) return FrontierV3DiagnosticJson.bounded(view, id, checkpoint,
                 FrontierV3PedestrianPlanning.diagnostic(runtime, true));
         if ("players".equals(view)) return FrontierV3PlayerPositionsDiagnostic.render(server, runtime, checkpoint);
+        if("player_inventory".equals(view))return FrontierV3NativePlayerInventoryDiagnostic.render(server,checkpoint,id);
         if ("projection_work".equals(view)) return FrontierV3ProjectionWorkDiagnostic.render(checkpoint, runtime);
         if ("player_resource".equals(view)) return FrontierV3PlayerResourceDiagnostic.render(checkpoint, state, server, id);
         if ("traversal_foundry".equals(view)) return FrontierV3TraversalFoundryDiagnostic.render(checkpoint, state,

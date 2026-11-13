@@ -22,6 +22,7 @@ final class ResourceStockNativeCodec {
             }
             case ResourceStockNativeChange.Closed value -> {out.writeByte(3);change(out,value.observed());ResidentAuthorityCodec.operation(out,value.operation());}
             case ResourceStockNativeChange.Acknowledged value -> {out.writeByte(4);change(out,value.closed());ResidentAuthorityCodec.operation(out,value.operation());}
+            case ResourceStockNativeChange.UnusedBeforeNative value -> {out.writeByte(5);change(out,value.request());ResidentAuthorityCodec.operation(out,value.operation());}
         }
     }
     static ResourceStockNativeChange change(DataInputStream in,int depth)throws IOException {
@@ -41,8 +42,12 @@ final class ResourceStockNativeCodec {
                 yield new ResourceStockNativeChange.Closed(observed,ResidentAuthorityCodec.operation(in));
             }
             case 4 -> {
-                if(!(change(in,depth+1) instanceof ResourceStockNativeChange.Closed closed))throw new IOException("native resource acknowledgement lost its exact closed reply");
+                if(!(change(in,depth+1) instanceof ResourceStockNativeChange.Terminal closed))throw new IOException("native resource acknowledgement lost its exact closed reply");
                 yield new ResourceStockNativeChange.Acknowledged(closed,ResidentAuthorityCodec.operation(in));
+            }
+            case 5 -> {
+                if(!(change(in,depth+1) instanceof ResourceStockNativeChange.Prepared request))throw new IOException("unused native preparation lost its intention");
+                yield new ResourceStockNativeChange.UnusedBeforeNative(request,ResidentAuthorityCodec.operation(in));
             }
             default->throw new IOException("unknown native resource event tag");
         };
@@ -53,13 +58,14 @@ final class ResourceStockNativeCodec {
             case ResourceStockNativeEffect.CorpseDrop value -> {
                 source(out,value.expected(),value.binding(),value.sourceIncarnation());
                 var bytes=BODIES.encode(value.death());out.writeInt(bytes.length);out.write(bytes);
-                CombatWire.uuid(out,value.fatalityTicket());FungibleResourceStateCodec.writeResourceCustody(out,value.destination());out.writeLong(value.carrierIncarnation());
+                CombatWire.uuid(out,value.fatalityTicket());out.writeLong(value.fatalitySequence());FungibleResourceStateCodec.writeResourceCustody(out,value.destination());out.writeLong(value.carrierIncarnation());
             }
             case ResourceStockNativeEffect.GroundExit value -> {
                 source(out,value.expected(),value.binding(),value.sourceIncarnation());
                 out.writeByte(switch(value.exit()){case PLAYER_PICKUP->1;case DESTROYED->2;});
                 out.writeBoolean(value.player().isPresent());if(value.player().isPresent())CombatWire.uuid(out,value.player().orElseThrow());
-                ShipmentStateCodec.lots(out,value.departed());out.writeUTF(value.cause());
+                ShipmentStateCodec.lots(out,value.departed());out.writeBoolean(value.removal().isPresent());
+                if(value.removal().isPresent())out.writeByte(switch(value.removal().orElseThrow()){case KILLED->1;case DISCARDED->2;});
             }
             case ResourceStockNativeEffect.GroundHandoff value -> {
                 source(out,value.expected(),value.binding(),value.sourceIncarnation());
@@ -90,15 +96,20 @@ final class ResourceStockNativeCodec {
         return switch(tag) {
             case 1 -> {
                 int size=in.readInt();if(size<1 || size>32768 || size>in.available())throw new IOException("native resource fatality bound");
-                var death=(ActorBodyDied)BODIES.decode("frontier.actor_body_died",in.readNBytes(size));var ticket=CombatWire.uuid(in);
+                var death=(ActorBodyDied)BODIES.decode("frontier.actor_body_died",in.readNBytes(size));var ticket=CombatWire.uuid(in);long sequence=in.readLong();
                 var custody=FungibleResourceStateCodec.readResourceCustody(in);
                 if(!(custody instanceof ResourceCustody.Ground ground))throw new IOException("native corpse drop lost its declared ground destination");
-                yield new ResourceStockNativeEffect.CorpseDrop(source.account(),source.binding(),death,ticket,source.incarnation(),ground,in.readLong());
+                yield new ResourceStockNativeEffect.CorpseDrop(source.account(),source.binding(),death,ticket,sequence,source.incarnation(),ground,in.readLong());
             }
             case 2 -> {
                 var exit=switch(in.readUnsignedByte()){case 1->ResourceStockNativeEffect.Exit.PLAYER_PICKUP;case 2->ResourceStockNativeEffect.Exit.DESTROYED;default->throw new IOException("unknown ground exit kind");};
                 var player=in.readBoolean()?Optional.of(CombatWire.uuid(in)):Optional.<UUID>empty();
-                yield new ResourceStockNativeEffect.GroundExit(source.account(),source.binding(),source.incarnation(),exit,player,ShipmentStateCodec.lots(in),in.readUTF());
+                var departed=ShipmentStateCodec.lots(in);Optional<ResourceStockNativeEffect.Removal> removal=Optional.empty();
+                if(in.readBoolean())removal=Optional.of(switch(in.readUnsignedByte()) {
+                    case 1->ResourceStockNativeEffect.Removal.KILLED;case 2->ResourceStockNativeEffect.Removal.DISCARDED;
+                    default->throw new IOException("unknown native ground removal reason");
+                });
+                yield new ResourceStockNativeEffect.GroundExit(source.account(),source.binding(),source.incarnation(),exit,player,departed,removal);
             }
             case 3 -> {
                 ResourceStockNativeEffect.Destination destination=switch(in.readUnsignedByte()) {
