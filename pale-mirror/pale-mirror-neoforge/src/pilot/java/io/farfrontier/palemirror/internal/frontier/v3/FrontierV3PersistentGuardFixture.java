@@ -151,7 +151,7 @@ public final class FrontierV3PersistentGuardFixture {
             if (chest == null) throw new IllegalStateException("prepared guard input chest was not created");
             chest.getPersistentData().putString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY, input.equipment.container().id().value());
             for (var supplied : input.stock) chest.setItem(((InventoryCustody.ContainerSlot) supplied.item().custody()).slot(),
-                    FrontierV3ExactItemPresentation.materializedStack(supplied.item()));
+                    FrontierV3OwnedExactAddress.materializedStack(supplied.owner(input.bootstrap.worldId()), supplied.item()));
             if (input.ammunition.isPresent()) chest.setItem(26, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW, 64));
             chest.setChanged();
             var start = Boolean.getBoolean("pale_mirror.frontier_v3.pilot.stored_guard_death") ? station.support().offset(0, 0, -6) : station.support();

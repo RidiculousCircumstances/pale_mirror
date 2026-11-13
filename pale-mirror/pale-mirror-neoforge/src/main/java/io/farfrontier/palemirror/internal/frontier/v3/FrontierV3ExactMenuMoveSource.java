@@ -21,11 +21,15 @@ final class FrontierV3ExactMenuMoveSource {
                 && FrontierV3OwnedExactAddress.declared(menu.getSlot(slot).getItem());
     }
     static boolean affects(ServerPlayer player,AbstractContainerMenu menu,int slot,int button,ClickType kind) {
-        if(touches(menu,slot))return true;
+        return affects(player,menu,slot,button,kind,FrontierV3OwnedExactAddress::declared);
+    }
+    static boolean affects(ServerPlayer player,AbstractContainerMenu menu,int slot,int button,ClickType kind,
+            java.util.function.Predicate<ItemStack> matches) {
+        if(matches.test(menu.getCarried()) || slot>=0 && slot<menu.slots.size() && matches.test(menu.getSlot(slot).getItem()))return true;
         if(kind==ClickType.SWAP && (button>=0 && button<9 || button==40)
-                && FrontierV3OwnedExactAddress.declared(player.getInventory().getItem(button)))return true;
+                && matches.test(player.getInventory().getItem(button)))return true;
         return (kind==ClickType.PICKUP_ALL || kind==ClickType.QUICK_CRAFT)
-                && menu.slots.stream().anyMatch(value->FrontierV3OwnedExactAddress.declared(value.getItem()));
+                && menu.slots.stream().anyMatch(value->matches.test(value.getItem()));
     }
     static Input capture(ServerPlayer player,AbstractContainerMenu menu,int slot,int button,ClickType kind,
             FrontierV3SecurityOwners.Bindings bindings) {

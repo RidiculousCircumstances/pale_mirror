@@ -11,6 +11,9 @@ import net.minecraft.world.item.component.CustomData;
 final class FrontierV3OwnedExactAddress {
     private static final String KEY="pm_v3_exact_owner";
     private FrontierV3OwnedExactAddress() { }
+    static ItemStack materializedStack(CanonicalOwnerId owner, io.farfrontier.palemirror.frontier.v3.model.ExactItemStack item) {
+        var stack=FrontierV3ExactItemPresentation.materializedStack(item);bind(stack,owner);return stack;
+    }
     static boolean declared(ItemStack stack) {
         var data=stack.get(DataComponents.CUSTOM_DATA);return data!=null && data.copyTag().contains(KEY);
     }

@@ -50,6 +50,11 @@ final class FrontierV3ExactItemPresentation {
         return exactMatch(actual, source.withCount(source.count() - 1));
     }
 
+    static boolean marked(ItemStack actual) {
+        var data=actual.get(DataComponents.CUSTOM_DATA);
+        return data!=null && data.copyTag().contains(ITEM_ID_KEY);
+    }
+
     static Optional<SubjectId> itemId(ItemStack actual) {
         CustomData data = actual.get(DataComponents.CUSTOM_DATA);
         if (data == null) return Optional.empty();

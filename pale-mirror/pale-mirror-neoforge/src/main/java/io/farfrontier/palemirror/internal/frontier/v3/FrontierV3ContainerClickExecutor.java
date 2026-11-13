@@ -27,9 +27,13 @@ final class FrontierV3ContainerClickExecutor {
 
     static Admission before(ServerPlayer player, AbstractContainerMenu menu, int slot, int button, ClickType kind,
                             FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
-        if (!FrontierV3ContainerMenuTarget.supported(menu)) return Admission.NOT_OWNED;
         ServerLevel level = player.serverLevel();
         FrontierWorldState state = runtime.decodedState().orElse(null);
+        if (menu != player.inventoryMenu && unknownExactSource(player, menu, slot, button, kind, state)) {
+            PaleMirrorMod.LOGGER.warn("PMV3_CONTAINER_CLICK_REJECTED player={} slot={} kind={} reason=UNKNOWN_NATIVE_EXACT_ITEM",player.getUUID(),slot,kind);
+            return Admission.REJECTED;
+        }
+        if (!FrontierV3ContainerMenuTarget.supported(menu)) return Admission.NOT_OWNED;
         // Once v3 owns the physical world, an unavailable canonical image cannot authorize
         // an untracked edit to a potentially managed chest.
         if (state == null) return Admission.REJECTED;
@@ -73,6 +77,18 @@ final class FrontierV3ContainerClickExecutor {
         witnessLedger.prepare(new FrontierV3ContainerClickTransaction(members));
         witnessLedger.persist(level);
         return Admission.ACCEPTED;
+    }
+
+    /** Native item identity alone never authorizes adopting an unknown item into the legacy writer. */
+    private static boolean unknownExactSource(ServerPlayer player, AbstractContainerMenu menu, int slot, int button,
+            ClickType kind, FrontierWorldState state) {
+        return FrontierV3ExactMenuMoveSource.affects(player,menu,slot,button,kind,stack -> {
+            if (FrontierV3OwnedExactAddress.declared(stack)) return true;
+            if (!FrontierV3ExactItemPresentation.marked(stack)) return false;
+            var id=FrontierV3ExactItemPresentation.itemId(stack).orElse(null);
+            var item=state==null || id==null ? null : state.inventory().items().get(id);
+            return item==null || !FrontierV3ExactItemPresentation.exactMatch(stack,item);
+        });
     }
 
     private static FrontierV3DepotClickWitness prepareMember(ServerPlayer player, AbstractContainerMenu menu,

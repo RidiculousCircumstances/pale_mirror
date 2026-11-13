@@ -53,7 +53,12 @@ final class FrontierV3OwnedExactMenuMove {
     boolean hold(ServerPlayer player,AbstractContainerMenu menu,int slot,int button,ClickType kind) {
         if(players.containsKey(player.getUUID()))return true;
         if(menu==player.inventoryMenu || !FrontierV3ExactMenuMoveSource.affects(player,menu,slot,button,kind))return false;
-        var input=FrontierV3ExactMenuMoveSource.capture(player,menu,slot,button,kind,bindings);
+        FrontierV3ExactMenuMoveSource.Input input;
+        try { input=FrontierV3ExactMenuMoveSource.capture(player,menu,slot,button,kind,bindings); }
+        catch(IllegalArgumentException malformed) {
+            io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_EXACT_MENU_REJECTED player={} slot={} kind={} reason=INVALID_NATIVE_DECLARATION",player.getUUID(),slot,kind);
+            return true;
+        }
         if(input==null || storages.containsKey(input.storage().container().id()) || channels.size()>=FrontierV3OperationLedger.maximumPendingOperations())return true;
         var state=input.owner().state().orElse(null);
         if(state==null || state.retired() || state.reservation().isPresent() || channels.containsKey(input.owner().owner.subject()))return true;
