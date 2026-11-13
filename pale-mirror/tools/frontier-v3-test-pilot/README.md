@@ -428,6 +428,20 @@ correlated stage. This scene proves a cover intervention, not interrupted-shot
 recovery or the whole migration. The standalone economic appointment/supply story
 remains separate evidence.
 
+The cover scene ends after its paired resource closures. Patrol return belongs
+to `live-owned-guard-ranged-combat-return.json`; its player departure must preserve
+the selected guard's required observation scope. A fixed withdrawal coordinate
+from a different roster cannot establish that scope.
+
+The opt-in `ResourceStockJournalIntegrationTest` runs the real production stock
+owner with the installed R2DBC journal and PostgreSQL, stops the whole ActorSystem,
+replays its event into a new system and checks duplicate-request idempotence.
+Provide `PM_OWNER_JOURNAL_TEST_CONFIG=/absolute/disposable/persistence.conf` and run
+`:pale-mirror-neoforge:test --tests '*ResourceStockJournalIntegrationTest'`.
+It uses a fresh UUID namespace; it never resets another world's rows. Without the
+explicit config it is skipped, which is not journal/recovery evidence. The test
+checks the storage-plugin boundary; native crash/effect recovery remains separate.
+
 Preparation, intervention and outcome are separate contracts. `failedPhase` and
 last observed diagnostic data explain which condition was absent; that phase is
 not an automatic product-versus-harness classification. Use minimal actual
