@@ -1532,3 +1532,15 @@ holds replacement of its native container participant. No living resident grant
 or copy in the old canonical inventory is manufactured for a player interaction.
 Other exact-item container and player-loss exits remain migration gaps and cannot
 use a legacy canonical writer or unmanaged bypass.
+
+A native exact item must receive its complete declared owner at its actual
+materialization producer, using the same explicit world/item identity as its
+canonical genesis. Neither native item ID nor membership in a lookup grants
+adoption. Unknown/malformed marks refuse before a legacy unmanaged fallback.
+An armed body's live and saved hand evidence retains that full typed owner;
+private reconstruction uses the declared resource owner and never repairs an
+already-live hand. Equal item IDs from another world do not authorize release.
+A recognized historical ground UUID grants no current actor custody. Unknown
+components still invalidate evidence. The R98/R99 private ChestMenu diagnostic
+proved TAKE/RETURN and normal saved recovery (six new events through a new menu
+incarnation); it does not prove crash-at-effect, other exits or full migration.
