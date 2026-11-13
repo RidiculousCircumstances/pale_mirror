@@ -61,7 +61,12 @@
           "field": "equipmentInputPosition"
         }
       },
-      "settleMs": 1000
+      "settleMs": 1000,
+      "offset": {
+        "x": 6,
+        "y": 0,
+        "z": 6
+      }
     },
     {
       "type": "bind_combat_actor",
