@@ -5,6 +5,10 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorExecutionId;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyOwnerEvent;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyOwnerState;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import java.util.Objects;
@@ -76,6 +80,27 @@ record FrontierV3ActorBodyDeparture(FrontierV3ActorCarrierComposition.Declaratio
         var actor = state.location();
         return (actor.body().equals(canonicalBody) && actor.condition().health().equals(canonicalHealth)
                     || actor.body().equals(observed.body()) && actor.condition().health().equals(observed.health()))
+                && FrontierV3ActorBodyRecognition.declaration(state, identity.liveBody(identity.owner(), 0L, identity.epoch()));
+    }
+
+    /** One inspection may finish after unload captured its published baseline.
+     * Its durable receipt proves that exact intervening transition; arbitrary
+     * movement, COLD travel and another body/execution cannot rebase this witness.
+     */
+    boolean current(ActorBodyOwnerState owner) {
+        var state = owner.body();
+        if (current(state)) return true;
+        var accepted = owner.lastAccepted().orElse(null);
+        if (accepted == null
+                || !(accepted.change() instanceof ActorBodyOwnerEvent.Observed change)
+                || !(change.observation() instanceof ActorBodyInspected inspection)) return false;
+        return inspection.source() == ActorBodyInspected.Source.INDEXED_LIVING
+                && inspection.body().equals(new ActorBodyId(identity.actorId(), identity.epoch()))
+                && inspection.expectedBody().equals(canonicalBody) && inspection.expectedHealth().equals(canonicalHealth)
+                && inspection.expectedExecution().equals(executionAtCapture)
+                && inspection.observedBody().equals(state.location().body())
+                && inspection.observedHealth().equals(state.location().condition().health())
+                && inspection.observedDeparturePose().equals(state.location().departurePose())
                 && FrontierV3ActorBodyRecognition.declaration(state, identity.liveBody(identity.owner(), 0L, identity.epoch()));
     }
 

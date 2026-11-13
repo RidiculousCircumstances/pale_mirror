@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyOwnerState;
 import java.util.*;
 import java.util.function.Supplier;
 import net.minecraft.server.level.ServerLevel;
@@ -9,12 +10,13 @@ import net.minecraft.world.level.ChunkPos;
 
 /** Positive disk evidence only. Canonical departure and resource settlement stay with their owners. */
 final class FrontierV3StoredBodyDeparture {
-    record Access(ActorBodyState body, Optional<ActorExecutionId> execution) {
+    record Access(ActorBodyOwnerState owner, Optional<ActorExecutionId> execution) {
         Access {
-            Objects.requireNonNull(body); Objects.requireNonNull(execution);
-            if (execution.filter(value -> !value.actorId().equals(body.owner().subject())).isPresent())
+            Objects.requireNonNull(owner); Objects.requireNonNull(execution);
+            if (execution.filter(value -> !value.actorId().equals(owner.body().owner().subject())).isPresent())
                 throw new IllegalArgumentException("stored body access names another actor's execution");
         }
+        ActorBodyState body() { return owner.body(); }
     }
     private FrontierV3StoredBodyDeparture() { }
 
@@ -50,8 +52,13 @@ final class FrontierV3StoredBodyDeparture {
 
     static Optional<FrontierV3ActorBodyDeparture> from(Access access, ActorBodyId id,
             FrontierV3SceneDeparturePersistence.SavedBody saved) {
+        return from(access.body(), access.execution(), id, saved);
+    }
+
+    static Optional<FrontierV3ActorBodyDeparture> from(ActorBodyState state, Optional<ActorExecutionId> execution, ActorBodyId id,
+            FrontierV3SceneDeparturePersistence.SavedBody saved) {
         try {
-            var state = access.body(); var actor = state.location(); var phase = state.require(id).phase();
+            var actor = state.location(); var phase = state.require(id).phase();
             if (actor.condition().status() != ActorLifeStatus.ALIVE || !actor.kind().name().equals(saved.kind())
                     || phase != FencedRecoveryPhase.RUNNING && phase != FencedRecoveryPhase.AMBIGUOUS) return Optional.empty();
             var inactive = new FrontierV3ActorCarrierComposition.Declaration(id.actorId(), actor.kind(),
@@ -59,7 +66,7 @@ final class FrontierV3StoredBodyDeparture {
                     FrontierV3ActorCarrierComposition.Representation.INACTIVE_CARRIER, 0L, id.physicalEpoch());
             var receipt = new FrontierV3ActorBodyDeparture(inactive, saved.residenceGeneration(),
                     new SceneMemberPosition(id.actorId(), saved.body(), saved.health()), actor.body(), actor.condition().health(),
-                    access.execution(), saved.offhand(), saved.mainhand(), saved.attachedStorage(), saved.departurePose());
+                    execution, saved.offhand(), saved.mainhand(), saved.attachedStorage(), saved.departurePose());
             return saved.matches(receipt) ? Optional.of(receipt) : Optional.empty();
         } catch (IllegalArgumentException staleOrForeign) { return Optional.empty(); }
     }
@@ -68,7 +75,7 @@ final class FrontierV3StoredBodyDeparture {
             FrontierV3SceneDeparturePersistence.SavedBody saved, Optional<FrontierV3ActorBodyDeparture> recorded) {
         var converted = from(access, id, saved);
         if (converted.isEmpty() || recorded.isEmpty()) return converted;
-        return recorded.filter(receipt -> receipt.current(access.body()) && saved.matches(receipt));
+        return recorded.filter(receipt -> receipt.current(access.owner()) && saved.matches(receipt));
     }
 
     static boolean confirm(ServerLevel level, Access expected, Supplier<Optional<Access>> source, ActorBodyId id,

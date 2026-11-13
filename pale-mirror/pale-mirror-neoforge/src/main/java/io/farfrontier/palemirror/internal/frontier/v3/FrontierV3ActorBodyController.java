@@ -250,13 +250,15 @@ final class FrontierV3ActorBodyController {
         var state = runtime.decodedState().orElse(null);
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(entity).orElse(null);
         if (state == null || declaration == null || !recognizesDeclaration(state, declaration)) return;
-        observeJoin(level, ActorBodyAuthority.ownedState(state, declaration.actorId()), entity,
+        var owned = ActorBodyAuthority.ownedState(state, declaration.actorId());
+        observeJoin(level, owned, entity, receipt -> receipt.current(owned),
                 body -> captureReturnedBody(level, state, body),
                 (expected, actual) -> returnedObservationMatches(state, (Mob) entity, expected, actual));
     }
 
     /** One native residence protocol; callers provide their own resource/return proof. */
     static void observeJoin(ServerLevel level, ActorBodyState state, net.minecraft.world.entity.Entity entity,
+            java.util.function.Predicate<FrontierV3ActorBodyDeparture> departureCurrent,
             java.util.function.Function<Mob, java.util.Optional<FrontierV3ActorBodyDeparture>> returnedCapture,
             java.util.function.BiPredicate<FrontierV3ActorBodyDeparture, FrontierV3ActorBodyDeparture> returnedMatches) {
         FrontierV3BodyObservation.forgetDeparture(entity);
@@ -276,7 +278,7 @@ final class FrontierV3ActorBodyController {
         if (receipt != null) {
             var actual = returnedCapture.apply(body).orElse(null);
             String rejection = actual == null ? "RETURN_CAPTURE_UNAVAILABLE"
-                    : !receipt.current(state) ? "DEPARTURE_NOT_CURRENT"
+                    : !departureCurrent.test(receipt) ? "DEPARTURE_NOT_CURRENT"
                     : receipt.residenceGeneration() != actual.residenceGeneration() ? "RESIDENCE_MISMATCH"
                     : !receipt.identity().equals(actual.identity()) ? "IDENTITY_MISMATCH"
                     : !returnedMatches.test(receipt, actual) ? "OBSERVATION_MISMATCH"
@@ -618,8 +620,8 @@ final class FrontierV3ActorBodyController {
             FrontierV3ActorCarrierComposition.fromCanonical(state, body.actorId(), actor.kind(),
                     FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, ActorBodyId.entityId(state.bootstrap().worldId(), body.actorId()),
                     FrontierV3ActorCarrierComposition.Representation.INACTIVE_CARRIER, 0L, body.physicalEpoch());
-            return FrontierV3StoredBodyDeparture.from(new FrontierV3StoredBodyDeparture.Access(
-                    ActorBodyAuthority.ownedState(state, body.actorId()), FrontierV3ActorBodyDeparture.execution(state, body.actorId())), body, saved);
+            return FrontierV3StoredBodyDeparture.from(ActorBodyAuthority.ownedState(state, body.actorId()),
+                    FrontierV3ActorBodyDeparture.execution(state, body.actorId()), body, saved);
         } catch (IllegalArgumentException staleOrForeign) { return java.util.Optional.empty(); }
     }
 

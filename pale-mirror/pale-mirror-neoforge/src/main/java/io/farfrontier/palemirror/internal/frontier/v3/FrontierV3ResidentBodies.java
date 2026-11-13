@@ -198,7 +198,7 @@ final class FrontierV3ResidentBodies {
         }
         FrontierV3BodyStoredRecovery.offerIndependent(level, runtime, () -> storedAccess(body));
         var departure = ledger.bodyDeparture(actor).orElse(null);
-        if (departure != null && departure.current(state) && ledger.savedBodyDeparture(departure)
+        if (departure != null && departure.current(owner) && ledger.savedBodyDeparture(departure)
                 && !FrontierV3ActorBodyController.departureReadPending(level, departure)
                 && (!state.location().body().equals(departure.observed().body())
                     || !state.location().condition().health().equals(departure.observed().health())
@@ -210,7 +210,7 @@ final class FrontierV3ResidentBodies {
                         departure.executionAtCapture(), state.location().departurePose(), departure.departurePose())));
             return;
         }
-        if (departure != null && departure.current(state) && ledger.savedBodyDeparture(departure)
+        if (departure != null && departure.current(owner) && ledger.savedBodyDeparture(departure)
                 && ledger.currentBodyResidence(actor, departure.residenceGeneration()) && !FrontierV3ActorBodyController.departureReadPending(level, departure)
                 && resources.departureReady(actor, departure)) {
             var physical = state.recovery().current().get(ActorBodyId.recoveryBindingId(actor));
@@ -223,7 +223,7 @@ final class FrontierV3ResidentBodies {
                         departure.observed().body(), departure.observed().health(), currentExecution, state.location().departurePose(), departure.departurePose());
                 FrontierV3BodyDepartureOperation.confirm(level, bootstrap.worldId(), body.confirmation, departure, unloaded,
                         () -> ledger.savedBodyDeparture(departure) && ledger.currentBodyResidence(actor, departure.residenceGeneration())
-                            && departure.current(body.confirmation.published().orElseThrow().body())
+                            && departure.current(body.confirmation.published().orElseThrow())
                             && !FrontierV3ActorBodyController.departureReadPending(level, departure)
                             && level.getEntity(departure.identity().entityId()) == null, ready);
                 return;
@@ -268,17 +268,19 @@ final class FrontierV3ResidentBodies {
         if (body.conflict != null || body.resident.failed() || body.confirmation.pending() || body.confirmation.pinned()) return Optional.empty();
         var authority = body.resident.authorityView();
         if (authority.isEmpty()) return Optional.empty();
-        return body.confirmation.published().map(value -> new FrontierV3StoredBodyDeparture.Access(value.body(),
+        return body.confirmation.published().map(value -> new FrontierV3StoredBodyDeparture.Access(value,
                 authority.orElseThrow().state().current().map(ResidentAuthorityState.Grant::execution)));
     }
     boolean join(ServerLevel level, Entity entity) {
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(entity).orElse(null);
         if (declaration == null || !(entity instanceof Mob nativeBody)) return false;
-        var state = state(declaration.actorId()).orElse(null);
-        if (state == null) return false;
+        var body = byActor.get(declaration.actorId());
+        var owner = body == null ? null : body.confirmation.published().orElse(null);
+        if (owner == null) return false;
+        var state = owner.body();
         if (state.location().condition().status() == ActorLifeStatus.DEAD) return corpse(level, state, nativeBody);
-        FrontierV3ActorBodyController.observeJoin(level, state, entity,
-                body -> capture(level, state, body, false),
+        FrontierV3ActorBodyController.observeJoin(level, state, entity, receipt -> receipt.current(owner),
+                nativeValue -> capture(level, state, nativeValue, false),
                 (expected, actual) -> expected.observed().equals(actual.observed()) && expected.departurePose().equals(actual.departurePose())
                         && expected.attachedStorage().equals(actual.attachedStorage()));
         return FrontierV3ActorBodyRecognition.retained(level, state, nativeBody)

@@ -67,9 +67,9 @@
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "x": -1560,
+        "x": -1510,
         "y": 64,
-        "z": -1348
+        "z": -1390
       },
       "settleMs": 0
     },

@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyOwnerState;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -44,7 +45,7 @@ class FrontierV3IndependentStoredBodyTest {
                 ActorLocation.standingOn(SurfaceAnchor.at(2, 63, 4), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
                 FencedRecoveryState.empty()).prepare(id).running(id);
         var first = new ActorExecutionId(actor, ActorActivityKind.GUARD, new SubjectId("guard:test"), 1);
-        var access = new FrontierV3StoredBodyDeparture.Access(state, Optional.of(first));
+        var access = new FrontierV3StoredBodyDeparture.Access(new ActorBodyOwnerState(state, Optional.empty()), Optional.of(first));
         var hand = new FrontierV3ActorBodyDeparture.HandStack("minecraft:iron_sword", 1, Optional.of(new SubjectId("item:test")));
         var saved = new FrontierV3SceneDeparturePersistence.SavedBody(ActorBodyId.entityId(world, actor), "minecraft:villager", actor.value(),
                 "RESIDENT", "ACTOR_BODY", "LIVE_BODY", 0, 1, 3, state.location().body(), state.location().condition().health(), Optional.empty(), Optional.of(hand));
@@ -54,7 +55,7 @@ class FrontierV3IndependentStoredBodyTest {
         assertTrue(FrontierV3StoredBodyDeparture.from(access, new ActorBodyId(actor, 2), saved).isEmpty(), "old disk bytes cannot prove a successor body");
         assertTrue(FrontierV3StoredBodyDeparture.from(access, new ActorBodyId(new SubjectId("resident:foreign"), 1), saved).isEmpty());
         var successor = new ActorExecutionId(actor, ActorActivityKind.PRESENCE, actor, 2);
-        var next = new FrontierV3StoredBodyDeparture.Access(state, Optional.of(successor));
+        var next = new FrontierV3StoredBodyDeparture.Access(new ActorBodyOwnerState(state, Optional.empty()), Optional.of(successor));
         assertEquals(receipt, FrontierV3StoredBodyDeparture.forConfirmation(next, id, saved, Optional.of(receipt)).orElseThrow(),
                 "positive disk proof confirms the captured departure, not a later activity");
     }
