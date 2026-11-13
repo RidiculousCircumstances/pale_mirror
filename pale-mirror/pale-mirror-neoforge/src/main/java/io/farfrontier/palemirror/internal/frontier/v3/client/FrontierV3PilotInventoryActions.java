@@ -74,8 +74,15 @@ final class FrontierV3PilotInventoryActions {
         }
         if(!present)throw new IllegalStateException("exact destruction source was not received by this native client");
         // A bounded native velocity is an arranged physical condition; movement and persistence remain ordinary.
-        if(action.has("crossChunk") && action.get("crossChunk").getAsBoolean())
+        if(action.has("crossChunk") && action.get("crossChunk").getAsBoolean()) {
+            var position=actor.getAsJsonObject("equipmentCustodyPosition");
+            if(position==null)throw new IllegalStateException("moving loss source lacks its observed native position");
+            double x=position.get("x").getAsDouble(),y=position.get("y").getAsDouble()+64,z=position.get("z").getAsDouble();
+            // Arrange free air so the building cannot stop the requested motion; keep ordinary player demand nearby.
+            minecraft.player.connection.sendCommand("tp "+id+" "+x+" "+y+" "+z);
+            minecraft.player.connection.sendCommand("tp @s "+(x+64)+" "+y+" "+z);
             minecraft.player.connection.sendCommand("data merge entity "+id+" {Motion:[8.0d,0.0d,0.0d]}");
+        }
         minecraft.player.connection.sendCommand("kill "+id);
     }
 
