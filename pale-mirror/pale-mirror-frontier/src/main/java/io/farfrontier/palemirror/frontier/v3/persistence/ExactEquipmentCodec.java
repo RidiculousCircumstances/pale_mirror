@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 11, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 12, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
@@ -125,6 +125,7 @@ public final class ExactEquipmentCodec {
                 out.writeLong(request.expectedRevision()); ExactItemStateCodec.write(out,request.expectedItem());
                 out.writeLong(request.sourceIncarnation()); out.writeInt(request.sourceChunkX()); out.writeInt(request.sourceChunkZ());
                 out.writeLong(request.sourceColumnIncarnation()); CombatWire.uuid(out,request.player()); out.writeLong(request.playerIncarnation());
+                out.writeByte(switch(request.disposition()){case INVENTORY -> 1;case CREATIVE_DISCARD -> 2;});
             }
             case EquipmentGroundPickup.Observed observed -> {
                 change(out,observed.request()); out.writeByte(switch(observed.outcome()){case APPLIED -> 1; case UNUSED -> 2; case AMBIGUOUS -> 3;});
@@ -248,7 +249,10 @@ public final class ExactEquipmentCodec {
                     throw new IOException("ranged weapon closure lost its native observation");
                 yield new RangedEquipmentUse.Closed(observed, operation);
             }
-            case 15 -> new EquipmentGroundPickup.Prepared(target,operation,in.readLong(),ExactItemStateCodec.read(in),in.readLong(),in.readInt(),in.readInt(),in.readLong(),CombatWire.uuid(in),in.readLong());
+            case 15 -> new EquipmentGroundPickup.Prepared(target,operation,in.readLong(),ExactItemStateCodec.read(in),in.readLong(),in.readInt(),in.readInt(),in.readLong(),CombatWire.uuid(in),in.readLong(),switch(in.readUnsignedByte()) {
+                case 1 -> EquipmentGroundPickup.Disposition.INVENTORY;case 2 -> EquipmentGroundPickup.Disposition.CREATIVE_DISCARD;
+                default -> throw new IOException("unknown exact pickup disposition");
+            });
             case 16 -> {
                 if(!(change(in,depth+1) instanceof EquipmentGroundPickup.Prepared request) || !target.equals(request.target()))
                     throw new IOException("exact pickup lost its intention");

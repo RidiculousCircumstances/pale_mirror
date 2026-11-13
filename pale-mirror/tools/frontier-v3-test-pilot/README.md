@@ -2,7 +2,8 @@
 
 This tool proves a normal player's causal effect on Frontier v3. It is not a
 simulation control plane: it sends ordinary client packets and read-only
-`/pale_mirror v3 inspect` commands only.
+`/pale_mirror v3 inspect` queries. Explicit operator prerequisites arrange player
+inputs separately from the subsequent gameplay assertions.
 
 ## Native combat controller
 
@@ -505,3 +506,10 @@ declarations, build `:pale-mirror-neoforge:pilotClasses`. `compilePilotJava` alo
 does not update the pilot resource catalog. Place a VM profile override after the
 generated VM argument file and before the Java main class; an earlier override
 can be replaced by that file's default profile.
+
+A scenario may declare a plain player prerequisite between gameplay phases with
+`{"type":"command","nativeInput":true,"command":"/gamemode spectator"}`. This
+uses the existing operator command transport. The bounded allowlist accepts player
+gamemode, plain `/give @s namespace:item count`, and plain main-hand replacement;
+it rejects other targets, item metadata and canonical mod commands. These records
+arrange input conditions and are not evidence of the subsequent domain outcome.

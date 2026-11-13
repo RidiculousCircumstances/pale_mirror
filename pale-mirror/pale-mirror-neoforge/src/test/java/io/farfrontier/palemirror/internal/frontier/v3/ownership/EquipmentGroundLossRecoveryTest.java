@@ -28,7 +28,7 @@ class EquipmentGroundLossRecoveryTest {
     }
     private static EquipmentGroundPickup.Prepared pickup(ExactEquipmentState state,ExactItemStack source) {
         return new EquipmentGroundPickup.Prepared(state.owner(),new OwnerOperationId(EquipmentGroundPickup.publisher(state.owner()),
-                OwnerOperationId.Kind.EQUIPMENT_PICKUP_PREPARE,state.revision()+1),state.revision(),source,7,-100,-90,8,UUID.randomUUID(),9);
+                OwnerOperationId.Kind.EQUIPMENT_PICKUP_PREPARE,state.revision()+1),state.revision(),source,7,-100,-90,8,UUID.randomUUID(),9,EquipmentGroundPickup.Disposition.INVENTORY);
     }
     @Test void ambiguityCannotDestroyAnItemAndProvenRetirementCannotBecomeAUsableRecoveredStack() {
         var f=fixture();var initial=f.initial();var request=f.loss();var image=initial.item();

@@ -43,6 +43,15 @@ test('scenario separates setup from evidence-bearing actions', () => {
   assert.throws(() => validateScenario({ ...scenario, setup: [{ type: 'break', position: { x: 1, y: 2, z: 3 } }] }), /unsupported setup action/);
 });
 
+test('declared native player prerequisites cannot carry canonical mutations or item metadata', () => {
+  const probe = command => ({...scenario, actions:[{type:'command',nativeInput:true,command}],assertions:[],frames:[]});
+  for(const command of ['/gamemode spectator','/give @s minecraft:cobblestone 2240','/item replace entity @s weapon.mainhand with minecraft:cobblestone 64'])
+    assert.doesNotThrow(()=>validateScenario(probe(command)));
+  for(const command of ['/kill @s','/give @p minecraft:cobblestone 64','/give @s minecraft:iron_sword[minecraft:custom_data={owner:1}] 1','/pale_mirror v3 building paste draft'])
+    assert.throws(()=>validateScenario(probe(command)));
+  assert.throws(()=>validateScenario({...scenario,actions:[{type:'command',command:'/gamemode spectator'}],assertions:[],frames:[]}));
+});
+
 test('terminal assertions cannot await a different view from their exact diagnostic action', () => {
   const value = { ...scenario, actions: [{ type: 'inspect', view: 'resource', id: 'custody:receiver' }],
     assertions: [{ after: 1, view: 'process', id: 'shipment:goods', expect: { status: 'ok' } }], frames: [] };

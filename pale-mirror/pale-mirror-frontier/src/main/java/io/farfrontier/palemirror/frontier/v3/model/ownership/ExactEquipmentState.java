@@ -75,6 +75,10 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
         RangedEquipmentUse.validate(owner, lastItem, revision, reservation, transfer, meleeUse, death, rangedUse);
         EquipmentDeath.validate(owner, lastItem, revision, reservation, transfer, meleeUse, death);
         EquipmentGroundPickup.validate(owner,lastItem,revision,reservation,transfer,meleeUse,rangedUse,death,groundPickup);
+        if(groundPickup.retired() && (reservation.isPresent() || transfer.isPresent() || meleeUse.pending().isPresent()
+                || rangedUse.pending().isPresent() || death.pending().isPresent() || playerToss.pending().isPresent()
+                || groundLoss.active() || groundLoss.retired() || containerMove.pending().isPresent()))
+            throw new IllegalArgumentException("creative-discarded equipment cannot retain another active use");
         EquipmentPlayerToss.validate(owner,lastItem,revision,reservation,transfer,meleeUse,rangedUse,death,playerToss);
         EquipmentGroundLoss.validate(owner,lastItem,revision,reservation,transfer,meleeUse,rangedUse,death,groundPickup,playerToss,groundLoss);
         containerMove.pending().ifPresent(value->{
@@ -123,7 +127,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
                 MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty(), RangedEquipmentUse.State.empty(),
                 EquipmentGroundPickup.State.empty(), EquipmentPlayerToss.State.empty(), EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty());
     }
-    public boolean retired(){return groundLoss.retired();}
+    public boolean retired(){return groundLoss.retired() || groundPickup.retired();}
     public Optional<ExactItemStack> currentItem(){return retired()?Optional.empty():Optional.of(lastItem);}
     /** Historical image is not a resurrectable live stack after a proven loss. */
     public ExactItemStack item(){return currentItem().orElseThrow(()->new IllegalStateException("retired exact item has no current stack"));}
@@ -134,7 +138,8 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
         if(containerMove.pending().isPresent())throw new IllegalArgumentException("exact menu move is outstanding");
         if(change instanceof EquipmentGroundLoss.Prepared || change instanceof EquipmentGroundLoss.Observed || change instanceof EquipmentGroundLoss.Closed)
             return EquipmentGroundLoss.apply(this,change);
-        if(retired() || groundLoss.active())throw new IllegalArgumentException("exact item is retired or its loss is outstanding");
+        if(retired() && !(change instanceof EquipmentGroundPickup.Observed) && !(change instanceof EquipmentGroundPickup.Closed)
+                || groundLoss.active())throw new IllegalArgumentException("exact item is retired or its loss is outstanding");
         if(change instanceof EquipmentPlayerToss.Prepared || change instanceof EquipmentPlayerToss.Observed || change instanceof EquipmentPlayerToss.Closed)
             return EquipmentPlayerToss.apply(this,change);
         if(playerToss.pending().isPresent())throw new IllegalArgumentException("equipment player toss is outstanding");

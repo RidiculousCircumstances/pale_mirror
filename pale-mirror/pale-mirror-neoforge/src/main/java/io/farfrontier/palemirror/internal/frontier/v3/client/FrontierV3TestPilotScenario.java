@@ -60,7 +60,7 @@ final class FrontierV3TestPilotScenario {
             if (!ACTION_TYPES.contains(type)) throw new IllegalArgumentException("unsupported test-pilot action: " + type);
             JsonObject action = element.getAsJsonObject();
             if (!validCausalMilestone(action, causalMilestones) || (type.equals("release_fast_forward_hold") && action.size() != 1) ||
-                    (type.equals("command") && !action.has("command")) ||
+                    (type.equals("command") && !validCommand(action,section)) ||
                     (type.equals("visit") && !validVisit(action)) ||
                     (type.equals("visit_nearest_entity") && !validLookNearestEntity(action)) ||
                     (type.equals("inspect") && !validDiagnosticIdentity(action)) ||
@@ -114,6 +114,19 @@ final class FrontierV3TestPilotScenario {
                 throw new IllegalArgumentException(section + " action " + index + " lacks required position/command");
             }
         }
+    }
+
+    private static boolean validCommand(JsonObject action,String section) {
+        if(!action.has("command") || !action.get("command").isJsonPrimitive() || !action.get("command").getAsJsonPrimitive().isString())return false;
+        var command=action.get("command").getAsString();
+        boolean nativeInput=action.has("nativeInput") && action.get("nativeInput").isJsonPrimitive()
+                && action.get("nativeInput").getAsJsonPrimitive().isBoolean() && action.get("nativeInput").getAsBoolean();
+        boolean playerInput=nativeInput && command.length()<=512 && (command.matches("/gamemode (creative|spectator|survival|adventure)")
+                || command.matches("/give @s [a-z0-9_.-]+:[a-z0-9_./-]+ [1-9][0-9]{0,3}")
+                || command.matches("/item replace entity @s weapon[.]mainhand with [a-z0-9_.-]+:[a-z0-9_./-]+ ([1-9]|[1-5][0-9]|6[0-4])"));
+        if(action.has("nativeInput") && !playerInput)return false;
+        return section.equals("setup")?command.startsWith("/"):playerInput || command.matches(
+                "/pale_mirror v3 building ((export|set|point|equipment|validate|preview|overlay)|layout (export|move|street|connect|validate|overview|overlay|preview)) [^\r\n]+");
     }
 
     /**
@@ -520,7 +533,7 @@ final class FrontierV3TestPilotScenario {
                 || (view.equals("resident_life") && requiredId(reference,"id","resident:")&&Set.of("clinical.bedsidePosition", "routineGoal", "routineSeat").contains(diagnosticField))
                 || (view.equals("container") && requiredId(reference, "id", "container:") && diagnosticField.equals("position"))
                 || (view.equals("actor") && (requiredId(reference, "id", "actor:") || requiredId(reference, "id", "resident:"))
-                    && Set.of("position", "equipmentInputPosition", "homeGuardStation", "homeGroundPosition", "equipmentCustodyPosition").contains(diagnosticField))
+                    && Set.of("position", "equipmentInputPosition", "homeGuardStation", "homeGroundPosition", "equipmentCustodyPosition", "inputEquipmentCarrierPosition").contains(diagnosticField))
                 || ((view.equals("settlement") || view.equals("settlement_security") || view.equals("settlement_layout")) && requiredId(reference, "id", "settlement:")
                 && (diagnosticField.equals("farmAnchor") || diagnosticField.equals("routeSurface") || diagnosticField.equals("firstGuardPosition") || diagnosticField.equals("crossbowPosition") ||
                         Set.of("layout.firstHousingAnchor","layout.anchor","layout.overviewView").contains(diagnosticField)

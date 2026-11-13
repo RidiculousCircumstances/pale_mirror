@@ -208,7 +208,8 @@ public final class ExactEquipmentRules implements AutoCloseable {
     }
     public boolean admits(ExactEquipmentState state, ExactEquipmentChange request) {
         if(state.containerMove().pending().isPresent() && !(request instanceof EquipmentContainerMove.Observed) && !(request instanceof EquipmentContainerMove.Closed))return false;
-        if(state.retired() && !(request instanceof EquipmentGroundLoss.Observed) && !(request instanceof EquipmentGroundLoss.Closed))return false;
+        if(state.retired() && !(request instanceof EquipmentGroundLoss.Observed) && !(request instanceof EquipmentGroundLoss.Closed)
+                && !(request instanceof EquipmentGroundPickup.Observed) && !(request instanceof EquipmentGroundPickup.Closed))return false;
         if(state.groundLoss().active() && !(request instanceof EquipmentGroundLoss.Prepared)
                 && !(request instanceof EquipmentGroundLoss.Observed) && !(request instanceof EquipmentGroundLoss.Closed))return false;
         if(state.playerToss().pending().isPresent() && !(request instanceof EquipmentPlayerToss.Observed) && !(request instanceof EquipmentPlayerToss.Closed))return false;

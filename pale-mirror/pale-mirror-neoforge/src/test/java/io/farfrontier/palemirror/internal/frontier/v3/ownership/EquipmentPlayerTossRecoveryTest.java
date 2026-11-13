@@ -47,12 +47,12 @@ class EquipmentPlayerTossRecoveryTest {
                     ambiguous.nativeTicket(),ambiguous.nativeFingerprint());
             state=persisted(rules,state,applied);assertEquals(next.successor(),state.item());
             var earlyPickup=new EquipmentGroundPickup.Prepared(owner,new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_PICKUP_PREPARE,state.revision()+1),
-                    state.revision(),state.item(),7,1,2,8,player,9);
+                    state.revision(),state.item(),7,1,2,8,player,9,EquipmentGroundPickup.Disposition.INVENTORY);
             assertFalse(rules.admits(state,earlyPickup));var unclosed=state;assertThrows(IllegalArgumentException.class,()->unclosed.apply(earlyPickup));
             var terminal=new EquipmentPlayerToss.Closed(applied,new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_TOSS_CLOSED,75));
             state=persisted(rules,state,terminal);
             var pickup=new EquipmentGroundPickup.Prepared(owner,new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_PICKUP_PREPARE,state.revision()+1),
-                    state.revision(),state.item(),7,1,2,8,player,9);
+                    state.revision(),state.item(),7,1,2,8,player,9,EquipmentGroundPickup.Disposition.INVENTORY);
             state=persisted(rules,state,pickup);assertSame(state,state.apply(terminal));assertEquals(item.condition(),state.item().condition());
             assertEquals(item.economicOwnerId(),state.item().economicOwnerId());assertEquals(1,state.item().count());
             var old=ExactEquipmentCodec.snapshot(state);old[0]=9;assertThrows(java.io.UncheckedIOException.class,()->ExactEquipmentCodec.snapshot(old));

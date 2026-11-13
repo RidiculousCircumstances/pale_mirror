@@ -56,6 +56,10 @@ final class FrontierV3OwnedExactPickup {
             var state=owner.state().orElse(null);if(state==null || state.retired() || state.groundLoss().active() || state.containerMove().pending().isPresent())return false;
             if(state.groundPickup().pending().isPresent())channel=track(owner,state.groundPickup().pending().orElseThrow().request());
             else {
+                int capacity=FrontierV3GroundPlayerPickup.capacity(inventory,stack);
+                if(capacity<1 && !player.hasInfiniteMaterials() || playerItemCount(player,address.subject())!=0
+                        || !FrontierV3ActorHandEvidence.capturable(stack))return false;
+                var disposition=capacity<1?EquipmentGroundPickup.Disposition.CREATIVE_DISCARD:EquipmentGroundPickup.Disposition.INVENTORY;
                 if(!state.item().custody().equals(new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.WorldCarrier(entity.getUUID()))
                         || !FrontierV3ExactItemPresentation.exactMatch(stack,state.item()))return false;
                 var source=FrontierV3OperationEntityParticipant.nativeObject(entity);
@@ -63,7 +67,7 @@ final class FrontierV3OwnedExactPickup {
                 var destination=FrontierV3OperationPlayers.current(player);var publisher=EquipmentGroundPickup.publisher(address);
                 var request=new EquipmentGroundPickup.Prepared(address,new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_PICKUP_PREPARE,state.revision()+1),
                         state.revision(),state.item(),source.identity().incarnation(),entity.chunkPosition().x,entity.chunkPosition().z,
-                        column.identity().incarnation(),player.getUUID(),destination.identity().incarnation());
+                        column.identity().incarnation(),player.getUUID(),destination.identity().incarnation(),disposition);
                 if(!request.matches(state))return false;
                 channel=track(owner,request);send(level,channel,request);return false;
             }
@@ -82,9 +86,9 @@ final class FrontierV3OwnedExactPickup {
                         .filter(p->p.request().equals(current.request) && p.observed().isEmpty()).isPresent() && ItemStack.matches(before,stack),
                 FrontierV3NativeEffect.observed(()-> {
                     result[0]=inventory.add(stack);
-                    if(!stack.isEmpty())return false;
+                    if(!stack.isEmpty() || !destinationMatches(player,current.request))return false;
                     FrontierV3GroundItemDestruction.discardConsumed(entity);return true;
-                }),()->stack.isEmpty() && entity.isRemoved());
+                }),()->stack.isEmpty() && entity.isRemoved() && destinationMatches(player,current.request));
         var journal=FrontierV3OperationLedger.get(level);journal.find(current.declaration).ifPresent(value->journal.notifyWhenDurable(value.ticket(),()->ready(address.subject())));
         ready(address.subject());return result[0];
     }
@@ -184,8 +188,32 @@ final class FrontierV3OwnedExactPickup {
                 || !FrontierV3OwnedExactAddress.declared(entity.getItem()) || !FrontierV3OwnedExactAddress.read(entity.getItem()).equals(request.target())
                 || !FrontierV3ExactItemPresentation.exactMatch(entity.getItem(),request.expectedItem())
                 || !player.getBoundingBox().inflate(1,.5,1).intersects(entity.getBoundingBox()))return false;
+        int capacity=FrontierV3GroundPlayerPickup.capacity(player.getInventory(),entity.getItem());
         return FrontierV3OperationPlayers.current(player).identity().incarnation()==request.playerIncarnation()
-                && (player.hasInfiniteMaterials() || FrontierV3GroundPlayerPickup.capacity(player.getInventory(),entity.getItem())>=1);
+                && playerItemCount(player,request.target().subject())==0 && FrontierV3ActorHandEvidence.capturable(entity.getItem())
+                && switch(request.disposition()) {
+                    case INVENTORY -> capacity>=1;
+                    case CREATIVE_DISCARD -> capacity==0 && player.hasInfiniteMaterials();
+                };
+    }
+    private static int playerItemCount(ServerPlayer player,SubjectId item) {
+        int count=0;
+        for(int slot=0;slot<player.getInventory().getContainerSize();slot++) {
+            var stack=player.getInventory().getItem(slot);
+            if(FrontierV3ExactItemPresentation.itemId(stack).filter(item::equals).isPresent())count+=stack.getCount();
+        }
+        var cursor=player.containerMenu.getCarried();
+        if(FrontierV3ExactItemPresentation.itemId(cursor).filter(item::equals).isPresent())count+=cursor.getCount();
+        return count;
+    }
+    /** Witness of this actual callback only. Recovery still consumes durable native receipts, never a count match. */
+    private static boolean destinationMatches(ServerPlayer player,EquipmentGroundPickup.Prepared request) {
+        if(request.disposition()==EquipmentGroundPickup.Disposition.CREATIVE_DISCARD)return playerItemCount(player,request.target().subject())==0;
+        var expected=FrontierV3OwnedExactAddress.materializedStack(request.target(),request.expectedItem());
+        if(playerItemCount(player,request.target().subject())!=1)return false;
+        for(int slot=0;slot<player.getInventory().getContainerSize();slot++)
+            if(FrontierV3ActorHandEvidence.matches(player.getInventory().getItem(slot),expected))return true;
+        return false;
     }
     private static FrontierV3OperationReceipt.Declaration declaration(EquipmentGroundPickup.Prepared request) {
         String hash;

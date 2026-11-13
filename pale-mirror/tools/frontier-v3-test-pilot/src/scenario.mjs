@@ -222,12 +222,13 @@ export function validateScenario(scenario) {
       const authoring = phase === 'actions' && action?.type === 'command'
         && typeof action.command === 'string' && action.command.length <= 8192
         && /^\/pale_mirror v3 building ((export|set|point|equipment|validate|preview|overlay)|layout (export|move|street|connect|validate|overview|overlay|preview)) [^\r\n]+$/.test(action.command);
-      if (!action || !allowed.has(action.type) && !authoring) throw new Error(`unsupported ${phase} action: ${action?.type}`);
+      if (!action || !allowed.has(action.type) && !authoring && !nativePlayerInput(action)) throw new Error(`unsupported ${phase} action: ${action?.type}`);
       if (action.causalMilestone !== undefined && (typeof action.causalMilestone !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(action.causalMilestone))) {
         throw new Error('causalMilestone needs a stable bounded identifier');
       }
       if (action.causalMilestone !== undefined && causalMilestones.has(action.causalMilestone)) throw new Error('causalMilestone must be unique');
       if (action.causalMilestone !== undefined) causalMilestones.add(action.causalMilestone);
+      if (action.nativeInput !== undefined && !nativePlayerInput(action)) throw new Error('nativeInput needs a declared plain player preparation command');
       if (action.type === 'command' && !String(action.command).startsWith('/')) throw new Error('setup command must start with /');
       if (action.type === 'visit' && (!validDimension(action.dimension) || !validResolvablePosition(action.position)
           || (action.offset !== undefined && (!validPosition(action.offset) || Math.abs(action.offset.x) > 32 || Math.abs(action.offset.y) > 8 || Math.abs(action.offset.z) > 32))
@@ -595,6 +596,15 @@ function segment(scenario, first, end, setup, includeFirstBoundary) {
   };
 }
 
+/** Explicit ordinary player prerequisites, distinct from the later gameplay oracle.
+ * No arbitrary console target, component-bearing item or canonical mod command. */
+function nativePlayerInput(action) {
+  if (action?.type !== 'command' || action.nativeInput !== true || typeof action.command !== 'string' || action.command.length > 512) return false;
+  return /^\/gamemode (creative|spectator|survival|adventure)$/.test(action.command)
+    || /^\/give @s [a-z0-9_.-]+:[a-z0-9_./-]+ [1-9][0-9]{0,3}$/.test(action.command)
+    || /^\/item replace entity @s weapon\.mainhand with [a-z0-9_.-]+:[a-z0-9_./-]+ ([1-9]|[1-5][0-9]|6[0-4])$/.test(action.command);
+}
+
 function validDiagnosticIdentity(value) {
   return ['summary', 'performance', 'players', 'projection_work', 'aftermath', 'process', 'process_inventory', 'site', 'field_physical', 'forest', 'settlement', 'settlement_layout', 'settlement_security', 'settlement_population', 'resident_life', 'hive', 'hive_transfer', 'hive_mobilization', 'actor', 'item', 'resource', 'player_resource', 'player_inventory', 'container', 'reference_container', 'market_order', 'route_construction', 'route_maintenance', 'route_topology', 'physical_delta', 'medical', 'scene', 'intent', 'trace', 'incident', 'transit', 'traversal_foundry', 'hive_foundry', 'recovery', 'first_visibility'].includes(value.view)
     && typeof value.id === 'string' && (['summary', 'performance', 'players', 'projection_work', 'aftermath'].includes(value.view) || Boolean(value.id));
@@ -671,7 +681,7 @@ function validResolvablePosition(value) {
       || (reference.view === 'forest' && requiredId(reference.id, 'settlement:') && ['firstTree', 'workSource'].includes(reference.field))
       || (reference.view === 'resident_life' && requiredId(reference.id, 'resident:') && ['clinical.bedsidePosition', 'routineGoal', 'routineSeat'].includes(reference.field))
       || (reference.view === 'container' && requiredId(reference.id, 'container:') && reference.field === 'position')
-      || (reference.view === 'actor' && (requiredId(reference.id, 'actor:') || requiredId(reference.id, 'resident:')) && ['position', 'equipmentInputPosition', 'homeGuardStation', 'homeGroundPosition', 'equipmentCustodyPosition'].includes(reference.field))
+      || (reference.view === 'actor' && (requiredId(reference.id, 'actor:') || requiredId(reference.id, 'resident:')) && ['position', 'equipmentInputPosition', 'homeGuardStation', 'homeGroundPosition', 'equipmentCustodyPosition', 'inputEquipmentCarrierPosition'].includes(reference.field))
       || (['settlement','settlement_security','settlement_layout'].includes(reference.view) && requiredId(reference.id, 'settlement:')
         && (['farmAnchor', 'routeSurface', 'firstGuardPosition', 'crossbowPosition', 'layout.firstHousingAnchor', 'layout.anchor', 'layout.overviewView'].includes(reference.field)
           || /^layout\.facilities\.(HALL|HOUSING|FARM|WORKSHOP|DEPOT|INFIRMARY|SMELTERY|FORGE|WOODSHOP|KITCHEN|TEXTILE_WORKSHOP)\.(anchor|entrance|secondaryEntrance|exterior|interior|floor|facadeView)$/.test(reference.field)))

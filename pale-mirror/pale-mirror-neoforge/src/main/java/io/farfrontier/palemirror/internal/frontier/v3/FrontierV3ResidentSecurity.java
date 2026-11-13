@@ -324,6 +324,10 @@ final class FrontierV3ResidentSecurity {
             }
             if(FrontierV3ExactItemPresentation.exactMatch(nativePlayer.containerMenu.getCarried(),item))playerCount+=nativePlayer.containerMenu.getCarried().getCount();
         }
+        var carrier=item.custody() instanceof InventoryCustody.WorldCarrier ground?level.getEntity(ground.carrierId()):null;
+        var nativeCarrier=carrier instanceof net.minecraft.world.entity.item.ItemEntity drop && !drop.isRemoved()
+                && FrontierV3ExactItemPresentation.exactMatch(drop.getItem(),item)?drop:null;
+        var pickup=state.groundPickup().pending().map(value->value.request()).orElseGet(()->state.groundPickup().lastClosed().map(value->value.observed().request()).orElse(null));
         String custody=state.retired()?"RETIRED":switch(item.custody()) {
             case InventoryCustody.ContainerSlot ignored -> "CONTAINER";
             case InventoryCustody.Player ignored -> "PLAYER";
@@ -335,7 +339,16 @@ final class FrontierV3ResidentSecurity {
                 +",\"inputEquipmentContainerSlot\":"+(item.custody() instanceof InventoryCustody.ContainerSlot slot?slot.slot():-1)
                 +",\"inputEquipmentNativePlayerCount\":"+playerCount+",\"inputEquipmentMenuMovePending\":"+state.containerMove().pending().isPresent()
                 +",\"inputEquipmentMenuMoveClosed\":"+state.containerMove().lastClosed().isPresent()
-                +",\"inputEquipmentMenuMoveOutcome\":\""+state.containerMove().lastClosed().map(value->value.observed().outcome().name()).orElse("NONE")+"\"";
+                +",\"inputEquipmentMenuMoveOutcome\":\""+state.containerMove().lastClosed().map(value->value.observed().outcome().name()).orElse("NONE")+"\""
+                +",\"inputEquipmentRetired\":"+state.retired()+",\"inputEquipmentPickupPending\":"+state.groundPickup().pending().isPresent()
+                +",\"inputEquipmentPickupClosed\":"+state.groundPickup().lastClosed().isPresent()
+                +",\"inputEquipmentPickupDisposition\":\""+(pickup==null?"NONE":pickup.disposition().name())+"\""
+                +",\"inputEquipmentPickupOutcome\":\""+state.groundPickup().lastClosed().map(value->value.observed().outcome().name()).orElse("NONE")+"\""
+                +",\"inputEquipmentTossPending\":"+state.playerToss().pending().isPresent()+",\"inputEquipmentTossClosed\":"+state.playerToss().lastClosed().isPresent()
+                +",\"inputEquipmentNativeCarrierCount\":"+(nativeCarrier==null?0:nativeCarrier.getItem().getCount())
+                +",\"inputEquipmentCarrierGrounded\":"+(nativeCarrier!=null && nativeCarrier.onGround())
+                +",\"inputEquipmentCarrierPosition\":"+(nativeCarrier==null?"null":FrontierV3DiagnosticJson.position(new BlockPosition(
+                    nativeCarrier.blockPosition().getX(),nativeCarrier.blockPosition().getY(),nativeCarrier.blockPosition().getZ())));
     }
     private record StockRead(String phase,int owned,int nativeCount,boolean supplyPending,boolean effectPending) { }
     private StockRead stockRead(ServerLevel level, SubjectId actor, GuardRecruitmentState.Appointment appointment) {

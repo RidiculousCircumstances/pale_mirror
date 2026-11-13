@@ -26,9 +26,9 @@ class EquipmentGroundPickupRecoveryTest {
         var player=UUID.randomUUID();
         try(var rules=new ExactEquipmentRules(1)) {
             var first=new EquipmentGroundPickup.Prepared(owner,new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_PICKUP_PREPARE,1),
-                    0,item,7,1,2,8,player,9);
+                    0,item,7,1,2,8,player,9,EquipmentGroundPickup.Disposition.INVENTORY);
             state=persisted(rules,state,first);
-            var competing=new EquipmentGroundPickup.Prepared(owner,first.operation(),0,item,7,1,2,8,UUID.randomUUID(),9);
+            var competing=new EquipmentGroundPickup.Prepared(owner,first.operation(),0,item,7,1,2,8,UUID.randomUUID(),9,EquipmentGroundPickup.Disposition.INVENTORY);
             assertFalse(rules.admits(state,competing));var pending=state;assertThrows(IllegalArgumentException.class,()->pending.apply(competing));
             var unused=new EquipmentGroundPickup.Observed(first,new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_PICKUP_OUTCOME,71),
                     ExactEquipmentChange.Outcome.UNUSED,UUID.randomUUID(),"a".repeat(64));
@@ -36,7 +36,7 @@ class EquipmentGroundPickupRecoveryTest {
             var closed=new EquipmentGroundPickup.Closed(unused,new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_PICKUP_CLOSED,71));
             state=persisted(rules,state,closed);assertEquals(item,state.item());
             var second=new EquipmentGroundPickup.Prepared(owner,new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_PICKUP_PREPARE,state.revision()+1),
-                    state.revision(),item,7,1,2,8,player,9);
+                    state.revision(),item,7,1,2,8,player,9,EquipmentGroundPickup.Disposition.INVENTORY);
             state=persisted(rules,state,second);assertSame(state,state.apply(closed));
             var ambiguous=new EquipmentGroundPickup.Observed(second,new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_PICKUP_OUTCOME,75),
                     ExactEquipmentChange.Outcome.AMBIGUOUS,UUID.randomUUID(),"b".repeat(64));
@@ -52,7 +52,7 @@ class EquipmentGroundPickupRecoveryTest {
             var finished=state;assertThrows(IllegalArgumentException.class,()->finished.apply(unused));assertFalse(rules.admits(state,first));
             var old=ExactEquipmentCodec.snapshot(state);old[0]=6;assertThrows(java.io.UncheckedIOException.class,()->ExactEquipmentCodec.snapshot(old));
             assertThrows(IllegalArgumentException.class,()->new EquipmentGroundPickup.Prepared(owner,
-                    new OwnerOperationId(security,OwnerOperationId.Kind.EQUIPMENT_PICKUP_PREPARE,4),3,item,7,1,2,8,player,9));
+                    new OwnerOperationId(security,OwnerOperationId.Kind.EQUIPMENT_PICKUP_PREPARE,4),3,item,7,1,2,8,player,9,EquipmentGroundPickup.Disposition.INVENTORY));
         }
     }
 }
