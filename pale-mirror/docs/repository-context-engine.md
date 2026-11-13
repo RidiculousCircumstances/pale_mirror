@@ -44,9 +44,11 @@ The initial structural engine is the MIT-licensed
 [`DeusData/codebase-memory-mcp`](https://github.com/DeusData/codebase-memory-mcp),
 pinned to a reviewed release identity. It is local, persistent, supports Java
 and Gradle-aware cross-file analysis, and exposes graph/search/trace operations
-without another LLM or API key. The exact v0.8.1 binary already installed on the
-host may bootstrap Pale Mirror only after its digest and MCP handshake match the
-declared pin; the Pale Mirror integration may not depend on Stream Miner's
+without another LLM or API key. The local v0.12.1 executable is pinned by archive/executable digest,
+source commit and MCP handshake. It replaces the earlier v0.8.1-labelled
+installation after observed Java extraction failures and the upstream Java
+registry/performance repair and later resolver, incremental-update and
+resource-accounting fixes; the Pale Mirror integration may not depend on Stream Miner's
 installation directory or mutable configuration.
 
 Alternatives remain deliberately uninstalled:
@@ -75,8 +77,9 @@ The facade must make these bounded questions cheap:
   callees and cross-module dependencies?
 - Given a prospective changed path set, what is the union of affected owners,
   contracts, critical flows and verification families?
-- Is the graph ready for the exact current dirty implementation checkout, or is
-  its result stale, partial, busy or unavailable?
+- Which source snapshot and scope does the graph describe, and is its answer
+  current, stale, partial, busy or unavailable? Can similar implementations be
+  discovered through semantic/similarity relations?
 
 The initial cross-link coverage must include every declared top-level component
 and the complete active F0.6R3 chain: canonical work/assignment/schedule,
@@ -106,20 +109,39 @@ silently classified as unrelated.
 - Output, recursion depth, result count, input size, call duration, cache size
   and concurrent indexing are bounded. Partial results say that they are
   partial.
-- No always-on watcher, UI server or auto-injection hook is required for the
-  first version. Freshness is explicit and incremental; reindex only when the
-  relevant working-tree identity changed.
+- The canonical `CONTINUITY.md` selects the active checkout through its single
+  `Implementation: /absolute/path` declaration, resolved on each request.
+  Content freshness is scoped to that implementation directory, independent of
+  HEAD/staging changes or files outside the scope. Governance is read live.
+- Keep the native persistent graph between sessions. Explicit `index` requests
+  use the vendor's incremental pipeline when an existing compatible graph is
+  available; do not delete its database to force a full rebuild. Use `moderate`
+  mode, including `SIMILAR_TO` and `SEMANTICALLY_RELATED` edges and semantic search.
+- Ordinary queries never synchronously trigger indexing. Static path/change
+  context remains available without a graph. Stale graph results are labelled
+  navigation hints; verify changed dependencies in current source. Refresh
+  after relevant coherent edits when updated graph facts are needed, not per
+  keystroke, before every test or as a task-completion gate. Missing/busy/failed
+  indexing must not stop development. No always-on watcher is required.
+- Index writers use one nonblocking OS lock. Source changes during indexing
+  cannot stamp newer bytes as indexed; a concurrent query/edit reports stale
+  hints rather than claiming current source facts. Limits and failed refreshes
+  remain visible. Do not disable semantic edges without a separate evidenced
+  decision and explicit disclosure.
 - MCP tools are read-only from the repository's perspective and must not create
   interactive approval churn. Codex configuration uses a tool allowlist and the
   documented non-prompting policy for those tools.
 
 ## Agent workflow
 
-For an unfamiliar or cross-layer task, first request one task context. Read the
-returned canonical documents and exact source anchors, then use graph trace or
+For an unfamiliar or cross-layer task, request one bounded path/change or
+matching task context. Read the returned canonical documents and exact source
+anchors, then use graph trace or
 impact queries only for the unresolved ownership path. Before an expensive
 native run, confirm that the proposed evidence carrier spans the affected
-critical flow and that the graph is current for the changed implementation.
+critical flow. Check changed dependencies in source; refresh the graph only
+when the conclusion needs updated indexed facts, without blocking the native
+run merely because an unrelated graph portion is stale.
 
 This is a navigation discipline, not a mandatory query count. Trivial local
 work does not need the engine. A graph result is a hypothesis to verify in
@@ -128,10 +150,12 @@ facts or a user product contradiction.
 
 ## Lifecycle
 
-The current Terra session must have a CLI-equivalent entrypoint because MCP
-catalog changes require a later Codex session to reconnect. A future session
-must receive the same read-only operations through a named Pale Mirror MCP
-server. Both paths use the same pin, roots, cache identity and freshness rules.
+The CLI and the named `pale-mirror-context` MCP server expose the same bounded
+operations, pin, selected roots, cache identity and freshness rules. The local
+Codex connection points at the ledger-selected implementation adapter. Reload
+the MCP connection after updating its launch configuration or running adapter;
+verify actual reported scope and pin rather than assuming a reconnect worked.
+A whole Codex session restart is not an indexing requirement.
 
 The context engine is accepted only after it answers representative F0.6R3
 ownership and caller-path questions against the current dirty worktree, detects

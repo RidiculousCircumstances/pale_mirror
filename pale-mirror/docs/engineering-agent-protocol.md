@@ -287,6 +287,17 @@ isolated confirmations; reuse unchanged green evidence. A passing local boundary
 is not an end-to-end result and does not justify postponing the affected product
 loop until every independent family has been exhaustively retested.
 
+The user's refined 2026-11-13 repository-indexer instruction requires active,
+question-driven use for cross-component ownership/lifecycle, migration, impact
+and analogous-code discovery, including semantic search. Preserve the vendor's
+local graph and prefer native incremental updates after relevant coherent edits
+when changed graph facts are needed. Report scope and freshness explicitly;
+HEAD changes alone do not invalidate identical source. Stale results are useful
+navigation hints only: verify changed dependencies in current source. Queries,
+tests and task closure must not wait for mandatory global reindexing. Static
+context and direct source analysis remain available during index failure or
+refresh. This does not make the graph authoritative or require repeated scans.
+
 Workflow autonomy takes precedence over historical method prescriptions in
 orders and tooling guides: no compulsory all-tools onboarding, context-query
 sequence, per-edit native run or report ceremony. Choose methods for the current

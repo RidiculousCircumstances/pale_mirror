@@ -175,12 +175,28 @@ This changes workflow only, not product acceptance or safety constraints.
 If code contradicts the architecture map, report the mismatch and change one
 side deliberately in the same task. Do not silently let either drift.
 
-The development-only repository context engine joins canonical governance to a
-local structural code graph. Consult `docs/repository-context-engine.md` when
-that capability helps answer an unresolved question. Direct source reading is
-equally valid for cross-layer work; no context query or index refresh is a
-prerequisite. Graph output is not authority. Report unavailability only when it
-affects the task or evidence, and continue from canonical docs and source.
+Standing user instruction (2026-11-13, refined): actively use the repository
+context indexer for cross-component ownership/lifecycle work, migrations,
+impact analysis and finding analogous implementations. Use bounded path/change
+context, qualified call traces, lexical and semantic search where they answer
+the current question, then read the relevant current source. Reuse unchanged
+results. Semantic/similarity edges are part of the normal index, not an optional
+feature to disable merely to shorten indexing.
+
+The sole checkout selector is `Implementation: /absolute/path` in the
+canonical `CONTINUITY.md`. Check the reported scope and indexed content identity;
+HEAD is provenance, not a requirement to rebuild unchanged content. Keep the
+vendor's persistent local graph and use its native incremental indexing after
+relevant coherent source-edit batches when updated graph facts are needed.
+Do not rebuild per keystroke or on an unrelated outer-checkout change. No
+synchronous index refresh is required before every query, test or task closure.
+A stale graph may supply explicitly labelled navigation hints, never current
+facts about changed code; verify those paths/dependencies directly in source.
+Static governance context stays available independently of graph readiness.
+If indexing is busy, unavailable or too costly, report the concrete limitation
+and continue source work. An index refresh must not become a development gate.
+Graph output is advisory; contracts, source and runtime remain authoritative.
+See `docs/repository-context-engine.md` for the bounded local integration.
 
 ## Before changing code
 
