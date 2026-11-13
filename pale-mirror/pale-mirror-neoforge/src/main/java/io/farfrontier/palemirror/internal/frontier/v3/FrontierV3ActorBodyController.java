@@ -613,18 +613,13 @@ final class FrontierV3ActorBodyController {
             ActorBodyId body, FrontierV3SceneDeparturePersistence.SavedBody saved) {
         try {
             var actor = state.actorLocations().get(body.actorId());
-            var phase = ActorBodyAuthority.require(state, body).phase();
-            if (actor == null || actor.condition().status() != io.farfrontier.palemirror.frontier.v3.model.ActorLifeStatus.ALIVE
-                    || phase != FencedRecoveryPhase.RUNNING && phase != FencedRecoveryPhase.AMBIGUOUS) return java.util.Optional.empty();
-            var kind = io.farfrontier.palemirror.frontier.v3.model.ActorKind.valueOf(saved.kind());
-            var inactive = FrontierV3ActorCarrierComposition.fromCanonical(state, body.actorId(), kind,
+            if (actor == null) return java.util.Optional.empty();
+            // Preserve the legacy closed-producer roster check before sharing the typed body proof.
+            FrontierV3ActorCarrierComposition.fromCanonical(state, body.actorId(), actor.kind(),
                     FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, ActorBodyId.entityId(state.bootstrap().worldId(), body.actorId()),
                     FrontierV3ActorCarrierComposition.Representation.INACTIVE_CARRIER, 0L, body.physicalEpoch());
-            var receipt = new FrontierV3ActorBodyDeparture(inactive, saved.residenceGeneration(),
-                    new io.farfrontier.palemirror.frontier.v3.model.SceneMemberPosition(body.actorId(), saved.body(), saved.health()),
-                    actor.body(), actor.condition().health(), FrontierV3ActorBodyDeparture.execution(state, body.actorId()),
-                    saved.offhand(), saved.mainhand(), saved.attachedStorage(),saved.departurePose());
-            return saved.matches(receipt) ? java.util.Optional.of(receipt) : java.util.Optional.empty();
+            return FrontierV3StoredBodyDeparture.from(new FrontierV3StoredBodyDeparture.Access(
+                    ActorBodyAuthority.ownedState(state, body.actorId()), FrontierV3ActorBodyDeparture.execution(state, body.actorId())), body, saved);
         } catch (IllegalArgumentException staleOrForeign) { return java.util.Optional.empty(); }
     }
 

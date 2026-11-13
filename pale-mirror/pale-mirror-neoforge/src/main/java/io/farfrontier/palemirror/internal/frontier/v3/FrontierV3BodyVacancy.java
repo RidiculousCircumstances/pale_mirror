@@ -29,6 +29,7 @@ final class FrontierV3BodyVacancy {
                 || permission.phase() != FrontierV3ActorFirstAdmission.Phase.ESTABLISHED
                 || carrier.identity().epoch() != retired.retiredEpoch() || !carrier.identity().equals(departure.identity())
                 || !ledger.savedBodyDeparture(departure) || !ledger.currentBodyResidence(actor, departure.residenceGeneration())
+                || !ledger.actorDurable(actor)
                 || FrontierV3ActorBodyController.departureReadPending(level, departure)) return Optional.empty();
         return Optional.of(new ActorColdTravel.Vacancy(owner, ActorColdTravel.Vacancy.Kind.FENCED_SAVED,
                 retired.retiredEpoch(), permission.attemptGeneration(), departure.residenceGeneration()));

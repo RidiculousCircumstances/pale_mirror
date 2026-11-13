@@ -70,6 +70,11 @@ final class FrontierV3ResidentBodies {
         return new CommandId(path.toString());
     }
     boolean owns(SubjectId actor) { return byActor.containsKey(actor); }
+    boolean rejectRetiredJoin(ServerLevel level, Entity entity) {
+        var declaration = FrontierV3ActorCarrierComposition.declaredBy(entity).orElse(null);
+        return declaration != null && state(declaration.actorId())
+                .filter(value -> FrontierV3StoredBodyDeparture.rejectRetired(level, value, entity)).isPresent();
+    }
     /** Reads owner publications and native evidence without polling, waking or reconciling them. */
     String diagnostic(ServerLevel level, FrontierScheduleView checkpoint, SubjectId actor) {
         var body = byActor.get(actor);
@@ -110,6 +115,9 @@ final class FrontierV3ResidentBodies {
                 + ",\"bodyNativeConsequencePinned\":" + body.confirmation.pinned()
                 + ",\"durabilityUnavailable\":" + body.confirmation.failure().isPresent()
                 + ",\"departurePending\":" + ledger.hasBodyDeparture(actor)
+                + ",\"bodyDepartureSaved\":" + ledger.bodyDeparture(actor).filter(ledger::savedBodyDeparture).isPresent()
+                + ",\"bodyDepartureConflict\":" + ledger.hasDepartureConflict(actor)
+                + ",\"bodyReturnRead\":" + ledger.returnRead(actor)
                 + ",\"authorityRecovered\":" + authority.isPresent()
                 + ",\"authorityDead\":" + authority.map(value -> value.state().death().isPresent()).orElse(false)
                 + (FrontierV3PersistentHosts.security(level) == null ? "" : FrontierV3PersistentHosts.security(level).actorDiagnostic(level, actor)) + "}";
@@ -126,6 +134,7 @@ final class FrontierV3ResidentBodies {
     }
     int advance(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
             FrontierV3PhysicalTransitionBudget budget, int maximum) {
+        FrontierV3BodyStoredRecovery.progress(level, runtime);
         int count = 0;
         while (count < maximum && count < ordered.size() && budget.tryStart()) {
             var body = ordered.get(cursor); cursor = (cursor + 1) % ordered.size(); count++;
@@ -175,6 +184,7 @@ final class FrontierV3ResidentBodies {
                 throw new IllegalStateException("indexed independent body failed exact ownership proof");
             observe(level, body, state, nativeBody); return;
         }
+        FrontierV3BodyStoredRecovery.offerIndependent(level, runtime, () -> storedAccess(body));
         var departure = ledger.bodyDeparture(actor).orElse(null);
         if (departure != null && departure.current(state) && ledger.savedBodyDeparture(departure)
                 && !FrontierV3ActorBodyController.departureReadPending(level, departure)
@@ -241,6 +251,13 @@ final class FrontierV3ResidentBodies {
         if (result == FrontierV3ActorBodyController.Result.APPLIED
                 && level.getEntity(declaration.entityId()) instanceof Mob admitted)
             observe(level, body, state, admitted);
+    }
+    private static Optional<FrontierV3StoredBodyDeparture.Access> storedAccess(Body body) {
+        if (body.conflict != null || body.resident.failed() || body.confirmation.pending() || body.confirmation.pinned()) return Optional.empty();
+        var authority = body.resident.authorityView();
+        if (authority.isEmpty()) return Optional.empty();
+        return body.confirmation.published().map(value -> new FrontierV3StoredBodyDeparture.Access(value.body(),
+                authority.orElseThrow().state().current().map(ResidentAuthorityState.Grant::execution)));
     }
     boolean join(ServerLevel level, Entity entity) {
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(entity).orElse(null);

@@ -131,6 +131,18 @@ final class FrontierV3AmbientCarrierLedger extends SavedData implements Frontier
         return true;
     }
 
+    /** Only after the exact returning fenced replica has actually been discarded. */
+    synchronized boolean confirmFencedReturnDiscarded(FrontierV3ActorBodyDeparture receipt) {
+        var actor = receipt.identity().actorId();
+        if (!receipt.equals(bodyDepartures.get(actor)) || hasDepartureConflict(actor)
+                || !currentBodyResidence(actor, receipt.residenceGeneration())
+                || !fencesBody(receipt.identity().liveBody(FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, 0L, receipt.identity().epoch()))
+                || !returnReads.remove(actor)) return false;
+        savedBodyDepartures.put(actor, receipt.residenceGeneration()); markDirty(actor); return true;
+    }
+
+    synchronized boolean actorDurable(SubjectId actor) { return !dirtyActors.contains(actor) && writeReceipts.ready(actor); }
+
     /** One durable publication for one positively saved batch, never one whole-ledger write per body. */
     synchronized void publishSavedDepartures(List<FrontierV3ActorBodyDeparture> bodies,
                                List<FrontierV3SceneDeparture> scenes,
@@ -976,23 +988,7 @@ final class FrontierV3AmbientCarrierLedger extends SavedData implements Frontier
     }
     record Carrier(FrontierV3ActorCarrierComposition.Declaration identity, long physicalRevision, long ambientRevision) {
         Carrier { if (identity.representation() != FrontierV3ActorCarrierComposition.Representation.INACTIVE_CARRIER || physicalRevision < 1L || ambientRevision < 0L) throw new IllegalArgumentException("invalid ambient carrier evidence"); }
-        CompoundTag save() {
-            CompoundTag tag = new CompoundTag(); tag.putString("actor", identity.actorId().value()); tag.putUUID("uuid", identity.entityId());
-            tag.putString("kind", identity.kind().name()); tag.putString("owner", identity.owner().name());
-            tag.putString("representation", identity.representation().name()); tag.putLong("bodyRevision", identity.authorityRevision());
-            tag.putLong("revision", physicalRevision);
-            tag.putLong("ambientRevision", ambientRevision); tag.putLong("epoch", identity.epoch()); return tag;
-        }
-        static Carrier load(CompoundTag tag) {
-            if (!tag.contains("actor", Tag.TAG_STRING) || !tag.hasUUID("uuid") || !tag.contains("kind", Tag.TAG_STRING)
-                    || !tag.contains("owner", Tag.TAG_STRING) || !tag.contains("representation", Tag.TAG_STRING)
-                    || !tag.contains("bodyRevision", Tag.TAG_LONG) || !tag.contains("revision", Tag.TAG_LONG) || !tag.contains("ambientRevision", Tag.TAG_LONG)
-                    || !tag.contains("epoch", Tag.TAG_LONG)) throw new IllegalStateException("incomplete v3 ambient carrier evidence");
-            try { return new Carrier(new FrontierV3ActorCarrierComposition.Declaration(new SubjectId(tag.getString("actor")),
-                    ActorKind.valueOf(tag.getString("kind")), FrontierV3ActorCarrierComposition.Owner.valueOf(tag.getString("owner")),
-                    tag.getUUID("uuid"), FrontierV3ActorCarrierComposition.Representation.valueOf(tag.getString("representation")),
-                    tag.getLong("bodyRevision"), tag.getLong("epoch")), tag.getLong("revision"), tag.getLong("ambientRevision")); }
-            catch (IllegalArgumentException invalid) { throw new IllegalStateException("invalid v3 ambient carrier declaration", invalid); }
-        }
+        CompoundTag save() { return FrontierV3CarrierJournalImage.carrier(this); }
+        static Carrier load(CompoundTag tag) { return FrontierV3CarrierJournalImage.carrier(tag); }
     }
 }
