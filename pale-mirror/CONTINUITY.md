@@ -23,16 +23,16 @@ estimate. No supported hourly forecast before joint ranged native/recovery work.
 
 # Repositories and infrastructure
 
-MAIN feat/natural-world-settlements-20261109 HEAD6f104ca33 (ranged combat owner core);
+MAIN feat/natural-world-settlements-20261109 HEADcd9218ce2 (native ranged connection);
 c938ac005 exact ranged weapon participant;05a39e143 removes old runner trace-cap
 preflight;defe76e6d server trace rotation. f08a8e9a9 indexed-pocket fix/supplied
 patrol;7e8bfdf0b native stock take;311ce7458/f7f277384 durable stock foundations.
-Source own WIP NONE after6f104ca33; six foreign MARKET files NEVER edit/stage:
+Source own WIP NONE aftercd9218ce2; six foreign MARKET files NEVER edit/stage:
 GoodsProcurementTransport,GoodsSaleQuotes,ProcurementTravelForecast,
 SettlementSourcingMarket,expedition/ExpeditionCrewAdmission,
 test/GoodsProcurementTransportTest. Binary diff SHA331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec
 reverified13:45. Preserve .serena/ and ../.serena/. PACK /home/rd/proj/minecraft
-tracked clean; unrelated .f0v-baseline/. GOV HEAD6dee008dc before current ledger
+tracked clean; unrelated .f0v-baseline/. GOV HEAD79dd3c3b8 before current ledger
 checkpoint, extensive foreign WIP. STAGED foreign architecture patch must remain
 SHA1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
 Own resource/ranged/pocket normative amendments in worktree architecture.yml and
@@ -41,8 +41,11 @@ Use alternate index for own ledger/archive only. Scratch owning ignored build/
 or /home/rd/proj/pale-mirror-work/. No other top-level pm-* directories.
 
 b=Implementation/build/persistent-owner-migration-20261112. Task native server
-prepared-guard-server:25589 and fullpack private20FPS client BOTH STOPPED. R57 normal
-saved EXIT0 13:18:58.831UTC. No task native/Gradle process pending at last check.
+prepared-guard-server:25589 R58 RUNNING PID3708819; source FROZEN.
+Persistent world READY14:12:10UTC; private20FPS fullpack client launched.
+Fresh world economic-guard-group-r58-seed139-20261113,
+run7643ddc6-6a29-48c5-a2bd-6dffc9ef6e01,source158ad0ddfeac73e5fb1bcfbb755b5c9d99fa013cc4dc4ebc944363f0a2542377.
+R57 normal saved EXIT0 13:18:58.831UTC.
 Task PG last known running/unpaused (revalidate before operation):
 pm-persistent-owner-combined-20261112,
 ID1ffd21c026e9ca3daecc74eb4bcc31fc5f2462d51816d1317ddc8d8bd15e4693,
@@ -79,7 +82,7 @@ run8fc0bea9-b7c3-4db0-8d90-af91bf435be8, source342e14249e8802735a8c4b4c3ac04dd63
 ClientOK13:18:53.650,terminal statusok/seenColdtrue/witnessEpochs[1,2], raw exact
 indexed slot0 arrows32/held crossbow/sourcechest32 in RUNNING bodies both epochs.
 b/r57-supply-native-witness.json,r57-terminal-capture.json,exit/client receipts.
-This proves supply/post/HOT-COLD-HOT only; shooting still UNCONNECTED.
+This proves supply/post/HOT-COLD-HOT only; native shooting now connected in code, unproved.
 
 Stock RESOURCE_CUSTODY owns complete fungible ledger, not an arrow counter.
 ResourceStockCodec2/GuardRecruitmentCodec9/SettlementEconomyCodec3. Security
@@ -119,25 +122,32 @@ limit or claim broadgreen. Broad old FixtureCatalog also FAIL (archive details).
 
 # Immediate next work
 
-Connect TRUE native ranged shot and bounded positioning. Existing
-FrontierV3OwnedGuard still WAITING_RANGED_EXECUTION; Planning.order() MELEE-only.
-Use existing RangedCombatExecutor.prepare/emit/emitted, one RANGED_SHOT native
-journal fingerprint bound to entire RangedEquipmentUse.Prepared. Outstanding
-ranged executor must advance inside existing guard stage BEFORE appointment/body
-revocation early returns. It sends RangedOutcome to combat, which owns peer
-consequences/closures; never submit legacy RangedEvent into world WAL. Exact
-current body/epoch/loan/stock/target/LOS/range remain admission fences; historical
-positive outcome reconciliation must work after permission revocation. Existing
-stock executor already skips non-Transfer; do not add a second consume writer.
+cd9218ce2 connects TRUE native ranged prepare/emit/emitted inside existing guard
+stage, before revocation early returns. No old-world RangedEvent writer. Existing
+RangedPositions.Search factored explicit owner-local inputs with shared algorithm,
+cooperative cursor/route waits/current role/body/equipment/target fences. Actual
+crossbow skill/order, stationary LOS/range/access fences. Missing peer publication
+waits; positive revoked/missing target withdraws only an unattempted shot. One
+RANGED_SHOT fingerprint of exact Prepared, one native ammo decrement/wear/projectile.
+Combat outcome must persist, common native journal owner closure must persist,
+then new RangedNativeClosed must persist BEFORE resource/weapon peer consequences.
+OwnedCombatCodec5, explicit preparation RangedStance; no compatibility.
+Read-only trace derives actual owned guard movement and mechanical emission, WORLD
+clock; no legacy simulation-clock confusion or diagnostic mutation.
 
-Preserve shared RangedPositions.Search algorithm/cursors. Its old constructor
-reads legacy world body/holding/availability/service access; factor explicit local
-inputs for independent owners instead of synthesizing a canonical old-world
-projection or duplicating range search. PreparedCombatPosition wraps that same
-search; preserve legacy callers. Ranged policy chooses techniques/retreats and
-pure legalStation now shared. Actual crossbow order/skill must replace the guard's
-MELEE-only permission branch. Then ordinary new-world archer combat, same-code
-process recovery/fault evidence before B closure; no unready MAIN deployment.
+Current component evidence: b/ranged-connected-final-focused.log PASS1m11s,
+Neo10 +Frontier35 (22RangedGuard,3stock recovery,10architecture); style/pilotClasses
+PASS. Native closure-before-peer edge coverage; Node ranged progress4PASS.
+Existing broad guardrails failures unchanged; this private checkpoint not release.
+
+R58 uses declared live-owned-guard-ranged-combat-return.json and r57 launch method.
+Needs ordinary supply->assault->owned relocation->actual arrow->both resource
+closures->withdrawal/search/return, plus bounded native pockets/weapon witness and
+complete lossless trace review. b/observe-r58-ranged-native.mjs and
+watch-owned-ranged.mjs are read-only ignored tools; watcher normal-stops after any
+client terminal. No shooting/HOT-COLD/process recovery acceptance until observed.
+Then same-code process recovery/fault evidence before B closure. No unready MAIN
+deployment. Revalidate task process/port before source edits/compilation.
 
 Still B quantity corpse/drop/source-loss/player-container aftermath; C clients
 need explicit per-actor execution scope, not one shared settlement activityclient.
@@ -155,6 +165,6 @@ Serena manual read; correct active JDT project. CBM refreshed13:46 current conte
 HEAD6f104ca33, known7partial parses/0unusable (see status for fresh facts); not a
 blocking gate. Ledger selector MUST retain exact Implementation: absolute path.
 
-[Previous ledger](docs/archive/continuity-20261113T1346-ranged-owner-core.md).
+[Previous ledger](docs/archive/continuity-20261113T1412-ranged-native-connected.md).
 [Native stock evidence](docs/archive/continuity-20261113T1308-stock-native-in-progress.md).
 [Earlier migration baseline](docs/archive/continuity-20261113T1207-stock-guard-protocol.md).
