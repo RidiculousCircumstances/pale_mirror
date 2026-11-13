@@ -244,9 +244,12 @@ final class FrontierV3TestPilotScenario {
     }
 
     private static boolean validOptionalIncreasePath(JsonObject action) {
-        if (!action.has("requireIncreaseAt")) return true;
-        return action.get("requireIncreaseAt").isJsonPrimitive()
-                && action.get("requireIncreaseAt").getAsString().matches("[A-Za-z][A-Za-z0-9]*(?:\\.[A-Za-z][A-Za-z0-9]*){0,7}");
+        if (action.has("requireIncreaseAt") && action.has("requireChangeAt")) return false;
+        for (String key : Set.of("requireIncreaseAt", "requireChangeAt")) {
+            if (action.has(key) && (!action.get(key).isJsonPrimitive()
+                    || !action.get(key).getAsString().matches("[A-Za-z][A-Za-z0-9]*(?:\\.[A-Za-z][A-Za-z0-9]*){0,7}"))) return false;
+        }
+        return true;
     }
 
     /** A sub-second cadence is bounded to one visible-client tick and remains read-only. */
@@ -443,7 +446,7 @@ final class FrontierV3TestPilotScenario {
         if (reference.size() != 3 || !validDiagnosticIdentity(reference) || !reference.has("field")
                 || !reference.get("field").isJsonPrimitive() || !reference.get("field").getAsJsonPrimitive().isString()) return false;
         String view = reference.get("view").getAsString(), field = reference.get("field").getAsString();
-        return (view.equals("actor") && field.equals("name") && requiredId(reference, "id", "resident:"))
+        return (view.equals("actor") && Set.of("name", "homeGuardName").contains(field) && requiredId(reference, "id", "resident:"))
                 || ((view.equals("settlement") || view.equals("settlement_security")) && Set.of("firstGuardName","secondGuardName","crossbowName").contains(field) && requiredId(reference, "id", "settlement:"))
                 || (view.equals("scene") && field.equals("primaryActorName"))
                 || (view.equals("site") && field.equals("workerPresentation"));
@@ -494,7 +497,7 @@ final class FrontierV3TestPilotScenario {
                 || (view.equals("resident_life") && requiredId(reference,"id","resident:")&&Set.of("clinical.bedsidePosition", "routineGoal", "routineSeat").contains(diagnosticField))
                 || (view.equals("container") && requiredId(reference, "id", "container:") && diagnosticField.equals("position"))
                 || (view.equals("actor") && (requiredId(reference, "id", "actor:") || requiredId(reference, "id", "resident:"))
-                    && Set.of("position", "equipmentInputPosition").contains(diagnosticField))
+                    && Set.of("position", "equipmentInputPosition", "homeGuardStation").contains(diagnosticField))
                 || ((view.equals("settlement") || view.equals("settlement_security") || view.equals("settlement_layout")) && requiredId(reference, "id", "settlement:")
                 && (diagnosticField.equals("farmAnchor") || diagnosticField.equals("routeSurface") || diagnosticField.equals("firstGuardPosition") || diagnosticField.equals("crossbowPosition") ||
                         Set.of("layout.firstHousingAnchor","layout.anchor","layout.overviewView").contains(diagnosticField)

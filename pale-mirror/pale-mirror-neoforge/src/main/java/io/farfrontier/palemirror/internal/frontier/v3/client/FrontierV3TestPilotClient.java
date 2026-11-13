@@ -714,9 +714,11 @@ public final class FrontierV3TestPilotClient {
         String view = action.get("view").getAsString(); String id = action.get("id").getAsString(); long tick = minecraft.level.getGameTime();
         ObservedDiagnostic observed = diagnostics.get(new DiagnosticIdentity(view, id));
         boolean increased = !action.has("requireIncreaseAt") || diagnosticWaitBaseline != null && observed != null && increasedAtPath(diagnosticWaitBaseline.value(), observed.value(), action.get("requireIncreaseAt").getAsString());
+        boolean changed = !action.has("requireChangeAt") || diagnosticWaitBaseline != null && observed != null
+                && FrontierV3PilotDiagnosticMatcher.changedAtPath(diagnosticWaitBaseline.value(), observed.value(), action.get("requireChangeAt").getAsString());
         boolean freshReceipt = observed != null && (diagnosticWaitBaseline == null
                 || observed.receiptSequence() > diagnosticWaitBaseline.receiptSequence());
-        if (freshReceipt && matches(observed.value(), action.getAsJsonObject("expect")) && increased) { advance("wait_until_diagnostic"); return; }
+        if (freshReceipt && matches(observed.value(), action.getAsJsonObject("expect")) && increased && changed) { advance("wait_until_diagnostic"); return; }
         long pollNanos = action.has("pollIntervalMs") ? action.get("pollIntervalMs").getAsLong() * 1_000_000L : 1_000_000_000L;
         if (System.nanoTime() - diagnosticWaitRequestNanos >= pollNanos) { minecraft.player.connection.sendCommand("pale_mirror v3 inspect " + view + (id.isBlank() ? "" : " " + id)); diagnosticWaitRequestNanos = System.nanoTime(); }
         long timeoutMs = action.get("timeoutMs").getAsLong();

@@ -31,6 +31,12 @@ final class FrontierV3PilotDiagnosticMatcher {
         }
     }
 
+    /** A new receipt must change the declared value; a different counter alone is insufficient. */
+    static boolean changedAtPath(JsonObject baseline, JsonObject actual, String path) {
+        var before = atPath(baseline, path); var after = atPath(actual, path);
+        return before != null && after != null && !before.isJsonNull() && !after.isJsonNull() && !before.equals(after);
+    }
+
     private static JsonElement atPath(JsonObject value, String path) {
         JsonElement current = value;
         for (String segment : path.split("\\.", -1)) {

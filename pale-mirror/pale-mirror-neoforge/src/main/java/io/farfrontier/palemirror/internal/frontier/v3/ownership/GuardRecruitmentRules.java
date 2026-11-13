@@ -25,6 +25,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
     public record RecallInput(GuardRecruitmentState home, SettlementEconomyState policy, GuardRecruitmentState.Appointment appointment,
             java.util.Optional<ExactEquipmentState> item) { }
     public record RecallAdmitted(RecallPurpose purpose) { }
+    private record PatrolAdmitted(GuardPatrolPermission input) { }
     private final KieSessionsPool pool;
     public GuardRecruitmentRules(int workers) {
         if (workers < 1 || workers > 16) throw new IllegalArgumentException("guard rule worker bound");
@@ -35,7 +36,10 @@ public final class GuardRecruitmentRules implements AutoCloseable {
         var appointment = DSL.declarationOf(GuardRecruitmentState.Appointment.class, "appointment");
         var visit = DSL.declarationOf(GuardEquipmentVisit.class, "visit");
         var recall = DSL.declarationOf(RecallInput.class, "recall"); var purpose = DSL.declarationOf(RecallPurpose.class, "recallPurpose");
-        var model = new ModelImpl().addRule(PatternDSL.rule("funded guard offer has a vacant resident/item and method slot").build(
+        var patrol = DSL.declarationOf(GuardPatrolPermission.class, "patrol");
+        var model = new ModelImpl().addRule(PatternDSL.rule("exact peaceful coverage progression and observed watch arrival").build(
+                PatternDSL.pattern(patrol).expr("current role, declared target or completed arrival", GuardPatrolPermission::permits),
+                DSL.on(patrol).execute((drools, input) -> drools.logicalInsert(new PatrolAdmitted(input))))).addRule(PatternDSL.rule("funded guard offer has a vacant resident/item and method slot").build(
                 PatternDSL.pattern(home), PatternDSL.pattern(tools), DSL.not(PatternDSL.pattern(waiting)),
                 PatternDSL.pattern(offer)
                         .expr("exact home and unused economic offer", home, (proposal, state) -> proposal.target().equals(state.owner())
@@ -127,6 +131,14 @@ public final class GuardRecruitmentRules implements AutoCloseable {
             var admitted = session.getObjects(RecallAdmitted.class::isInstance).stream().map(RecallAdmitted.class::cast).toList();
             if (admitted.size() > 1) throw new IllegalStateException("guard recall has competing physical purposes");
             return admitted.stream().map(RecallAdmitted::purpose).findFirst();
+        } finally { session.dispose(); }
+    }
+    public boolean admitsPatrol(GuardPatrolPermission input) {
+        var session = pool.newKieSession();
+        try {
+            session.insert(input);
+            if (session.fireAllRules(4) == 4) throw new IllegalStateException("guard patrol activation bound exceeded");
+            return session.getObjects(PatrolAdmitted.class::isInstance).stream().map(PatrolAdmitted.class::cast).anyMatch(value -> value.input().equals(input));
         } finally { session.dispose(); }
     }
     @Override public void close() { pool.shutdown(); }

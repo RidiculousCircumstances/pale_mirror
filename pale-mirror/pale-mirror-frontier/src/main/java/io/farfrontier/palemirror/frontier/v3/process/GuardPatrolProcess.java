@@ -131,69 +131,23 @@ final class GuardPatrolProcess {
         if(prepared.post==null)prepared.post=new PostSelection(state,duty,ordinal);
         return prepared.post.advance(prepared);
     }
-    /** Only the best eight contacts can be tried by the existing policy. Keep
-     * that exact ordering in a bounded heap instead of sorting every contact. */
+    /** Legacy continuation consumes the same explicit-roster selection as persistent security. */
     private static final class PostSelection {
-        private final FrontierWorldState state; private final GuardDuty duty; private final long ordinal;
-        private final List<ProtectedTarget> targets; private final int offset;
-        private final KnownPedestrianRouteKnowledge knowledge; private final Set<SurfaceAnchor> reserved;
-        private final ServiceBoundaryComposition.TurnoverPreparation turnover;
-        private int trial; private int column; private int height;
-        private List<SurfaceAnchor> surfaces=List.of();
-        private Comparator<SurfaceAnchor> order; private PriorityQueue<SurfaceAnchor> best;
-        private Reachable reachable;
-        private boolean checkingTurnover;
-        PostSelection(FrontierWorldState state,GuardDuty duty,long ordinal) {
-            this.state=state;this.duty=duty;this.ordinal=ordinal;
-            targets=SecurityCoverage.posts(state,duty.home());
-            offset=GuardEquipment.in(state,duty.home()).stream().map(GuardDuty::id).toList().indexOf(duty.id());
-            knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,duty.home(),List.of()).forActor(state,duty.execution().actorId());
-            reserved=GuardEquipment.in(state,duty.home()).stream().filter(other->!other.id().equals(duty.id()))
-                    .flatMap(other->other.mission().stream()).map(GuardMission::station).collect(java.util.stream.Collectors.toSet());
-            turnover=new ServiceBoundaryComposition.TurnoverPreparation(state);
+        private final GuardPostSelection selection;
+        private final long retry;
+        PostSelection(FrontierWorldState state, GuardDuty duty, long ordinal) {
+            selection = new GuardPostSelection(state, duty, ordinal, GuardEquipment.in(state, duty.home()),
+                    KnownPedestrianRouteKnowledge.forPublicJourney(state, duty.home(), List.of()).forActor(state, duty.execution().actorId()),
+                    state.actorLocations().get(duty.execution().actorId()).supportingSurface(), List.of());
+            retry = state.bootstrap().ruleset().security().watchTicks();
         }
         GuardPatrolDecision advance(Preparation prepared) {
-            while(trial<targets.size()) {
-                var target=targets.get(Math.floorMod(ordinal+offset+trial,targets.size()));var origin=target.observationAnchor();
-                if(best==null) {
-                    order=Comparator.comparingInt(knowledge.geometry()::traversalPenalty)
-                            .thenComparingLong((SurfaceAnchor point)->SecurityCoverage.distance(point,origin))
-                            .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y);
-                    best=new PriorityQueue<>(8,order.reversed());
-                }
-                while(column<169 || height<surfaces.size()) {
-                    if(checkingTurnover) {
-                        // The retained inner cursor gets the renewed grant's
-                        // first progress step; the parent must not consume it.
-                        var station=surfaces.get(height);var region=turnover.advance(station,prepared.budget);
-                        if(region.isEmpty())throw CpuYield.INSTANCE;
-                        if(region.orElseThrow().point().isEmpty()) {
-                            if(best.size()<8)best.add(station);
-                            else if(order.compare(station,best.peek())<0){best.poll();best.add(station);}
-                        }
-                        checkingTurnover=false;height++;continue;
-                    }
-                    prepared.take();
-                    if(height>=surfaces.size()) {
-                        int dx=column/13-6,dz=column%13-6;
-                        if(Math.max(Math.abs(dx),Math.abs(dz))<3){column++;continue;}
-                        var cell=origin.offset(dx,0,dz);prepared.touch(cell,0);
-                        surfaces=knowledge.surfacesAt(cell.x(),cell.z());height=0;column++;continue;
-                    }
-                    var station=surfaces.get(height);
-                    if(SecurityCoverage.permitsPost(target,station) && !knowledge.geometry().blocked(station)
-                            && !reserved.contains(station) && !FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(station.support())) {
-                        checkingTurnover=true;continue;
-                    }
-                    height++;
-                }
-                if(reachable==null)reachable=new Reachable(knowledge,state.actorLocations().get(duty.execution().actorId()).supportingSurface(),
-                        best.stream().sorted(order).toList());
-                var selected=reachable.advance(prepared);
-                if(selected.isPresent())return new GuardPatrolDecision.Select(new GuardMission(target.kind(),target.id(),selected.orElseThrow(),ordinal,0,GuardMission.Stage.PATROL),false);
-                trial++;column=0;height=0;surfaces=List.of();best=null;reachable=null;
-            }
-            return new GuardPatrolDecision.Delay(state.bootstrap().ruleset().security().watchTicks());
+            Optional<GuardPostSelection.Result> result;
+            try { result = selection.advance(prepared.budget); }
+            finally { prepared.columns.addAll(selection.columns()); }
+            if (result.isEmpty()) throw CpuYield.INSTANCE;
+            return result.orElseThrow().mission().<GuardPatrolDecision>map(mission -> new GuardPatrolDecision.Select(mission, false))
+                    .orElseGet(() -> new GuardPatrolDecision.Delay(retry));
         }
     }
     private static GuardPatrolDecision start(FrontierWorldState state, ScheduledAction action, GuardDuty duty, long tick,Preparation prepared) {

@@ -427,7 +427,9 @@ export function validateScenario(scenario) {
       if (action.type === 'wait_until_diagnostic' && (!validDiagnosticIdentity(action) || !action.expect || typeof action.expect !== 'object'
           || Array.isArray(action.expect) || !Number.isInteger(action.timeoutMs) || action.timeoutMs < 0
           || (!matureFieldAdmissionWait(action) && action.timeoutMs > 300_000)
+          || (action.requireIncreaseAt !== undefined && action.requireChangeAt !== undefined)
           || (action.requireIncreaseAt !== undefined && !validDiagnosticPath(action.requireIncreaseAt))
+          || (action.requireChangeAt !== undefined && !validDiagnosticPath(action.requireChangeAt))
           || (action.pollIntervalMs !== undefined && (!Number.isInteger(action.pollIntervalMs) || action.pollIntervalMs < 50 || action.pollIntervalMs > 1_000)))) {
         throw new Error('wait_until_diagnostic needs a read-only predicate, a 300000ms bound, or one progressing field-admission bound');
       }
@@ -630,7 +632,7 @@ function validEntityName(value) {
   const reference = value?.diagnostic;
   return value && Object.keys(value).length === 1 && reference && Object.keys(reference).length === 3
     && validDiagnosticIdentity(reference)
-    && ((reference.view === 'actor' && reference.field === 'name' && requiredId(reference.id, 'resident:'))
+    && ((reference.view === 'actor' && ['name', 'homeGuardName'].includes(reference.field) && requiredId(reference.id, 'resident:'))
       || (['settlement','settlement_security'].includes(reference.view) && ['firstGuardName', 'secondGuardName', 'crossbowName'].includes(reference.field) && requiredId(reference.id, 'settlement:'))
       || (reference.view === 'scene' && reference.field === 'primaryActorName')
       || (reference.view === 'site' && reference.field === 'workerPresentation'));
@@ -646,7 +648,7 @@ function validResolvablePosition(value) {
       || (reference.view === 'forest' && requiredId(reference.id, 'settlement:') && ['firstTree', 'workSource'].includes(reference.field))
       || (reference.view === 'resident_life' && requiredId(reference.id, 'resident:') && ['clinical.bedsidePosition', 'routineGoal', 'routineSeat'].includes(reference.field))
       || (reference.view === 'container' && requiredId(reference.id, 'container:') && reference.field === 'position')
-      || (reference.view === 'actor' && (requiredId(reference.id, 'actor:') || requiredId(reference.id, 'resident:')) && ['position', 'equipmentInputPosition'].includes(reference.field))
+      || (reference.view === 'actor' && (requiredId(reference.id, 'actor:') || requiredId(reference.id, 'resident:')) && ['position', 'equipmentInputPosition', 'homeGuardStation'].includes(reference.field))
       || (['settlement','settlement_security','settlement_layout'].includes(reference.view) && requiredId(reference.id, 'settlement:')
         && (['farmAnchor', 'routeSurface', 'firstGuardPosition', 'crossbowPosition', 'layout.firstHousingAnchor', 'layout.anchor', 'layout.overviewView'].includes(reference.field)
           || /^layout\.facilities\.(HALL|HOUSING|FARM|WORKSHOP|DEPOT|INFIRMARY|SMELTERY|FORGE|WOODSHOP|KITCHEN|TEXTILE_WORKSHOP)\.(anchor|entrance|secondaryEntrance|exterior|interior|floor|facadeView)$/.test(reference.field)))

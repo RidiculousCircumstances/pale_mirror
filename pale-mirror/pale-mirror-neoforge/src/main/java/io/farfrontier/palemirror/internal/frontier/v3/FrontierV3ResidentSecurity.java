@@ -122,8 +122,18 @@ final class FrontierV3ResidentSecurity {
                     + ",\"homeGuardUuid\":\"" + observed.getUUID() + "\"";
             if (roster.size() == 1) {
                 var member = roster.getFirst(); var release = member.retirement(); var exit = release.flatMap(value -> value.exit());
+                var guardName = residents.get(member.duty().execution().actorId()).authorityView().flatMap(value -> value.state().profile()).map(value -> value.name()).orElse("");
                 input += ",\"homeGuardActor\":\"" + FrontierV3DiagnosticJson.quote(member.duty().execution().actorId().value()) + "\""
+                        + ",\"homeGuardName\":\"" + FrontierV3DiagnosticJson.quote(guardName) + "\""
                         + ",\"homeGuardGeneration\":" + member.duty().execution().generation()
+                        + ",\"homeGuardMission\":\"" + member.duty().mission().map(value -> value.stage().name()).orElse("NONE") + "\""
+                        + ",\"homeGuardVisitOrdinal\":" + member.duty().mission().map(value -> value.visitOrdinal()).orElse(-1L)
+                        + ",\"homeGuardProtectedTargetId\":\"" + member.duty().mission().map(value -> FrontierV3DiagnosticJson.quote(value.target().value())).orElse("NONE") + "\""
+                        + ",\"homeGuardProtectedTargetKind\":\"" + member.duty().mission().map(value -> value.targetKind().name()).orElse("NONE") + "\""
+                        + ",\"homeGuardWatchUntil\":" + member.duty().mission().map(value -> value.watchUntil()).orElse(0L)
+                        + ",\"homeGuardNativeAtPost\":" + (observed instanceof Mob mob && member.duty().mission().filter(value -> value.response().isEmpty()
+                            && FrontierV3SemanticMovement.arrived(level, mob, value.post().station())).isPresent())
+                        + ",\"homeGuardStation\":" + member.duty().mission().map(value -> FrontierV3DiagnosticJson.position(value.station().standingBody())).orElse("null")
                         + ",\"homeGuardReleasePhase\":\"" + release.map(value -> value.phase().name()).orElse("NONE")
                         + "\",\"homeGuardExitGoalRetained\":" + exit.isPresent()
                         + ",\"homeGuardExitReplanned\":" + exit.filter(value -> value.order().goalRevision() > release.orElseThrow().activity().operation().sequence()).isPresent()
@@ -148,7 +158,7 @@ final class FrontierV3ResidentSecurity {
         }
         boolean atPost = entity instanceof Mob mob && duty.mission().filter(mission -> mission.response().isEmpty()
                 && FrontierV3SemanticMovement.arrived(level, mob, mission.post().station())).isPresent();
-        return input + ",\"guardAtPost\":" + atPost + ",\"guardPhase\":\"" + duty.phase() + "\",\"guardMission\":\"" + duty.mission().map(mission -> mission.stage().name()).orElse("NONE")
+        return input + (guard == null ? "" : guard.patrolDiagnostic(duty)) + ",\"guardAtPost\":" + atPost + ",\"guardPhase\":\"" + duty.phase() + "\",\"guardMission\":\"" + duty.mission().map(mission -> mission.stage().name()).orElse("NONE")
                 + "\",\"guardGate\":\"" + FrontierV3DiagnosticJson.quote(guard == null ? "RECOVERING" : guard.diagnostic())
                 + "\",\"guardHasResponse\":" + duty.mission().flatMap(GuardMission::response).isPresent()
                 + ",\"combatPending\":" + (fight != null && fight.state().flatMap(io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedCombatState::pending).isPresent())

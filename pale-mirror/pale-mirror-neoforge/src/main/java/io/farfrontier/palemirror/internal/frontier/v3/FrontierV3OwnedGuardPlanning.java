@@ -18,10 +18,10 @@ final class FrontierV3OwnedGuardPlanning {
         Result calculate() {
             var rules = geometrySource.bootstrap().ruleset(); var duty = appointment.duty();
             var knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(geometrySource, duty.home(), List.of()).forProfile(body.location().navigationProfile());
-            var mission = duty.mission().orElse(null);
-            if (mission == null) return new Result(this, knowledge,
-                    Optional.of(new GuardRecruitmentEvent.MissionChanged(duty.id(), duty.revision(),
-                        new GuardMission(ProtectedTarget.Kind.SETTLEMENT, duty.home(), duty.source().station(), 0, 0, GuardMission.Stage.PATROL), Optional.empty(), tick)), Optional.empty(), "INITIAL_POST");
+            // A first response can bookmark the actual current place before a
+            // peaceful post was selected. It never turns the weapon source into a patrol post.
+            var mission = duty.mission().orElseGet(() -> new GuardMission(ProtectedTarget.Kind.SETTLEMENT,
+                    duty.home(), origin, 0, 0, GuardMission.Stage.PATROL));
             var awareness = home.security().awareness();
             var threats = home.security().contactsIn(duty.home()).stream().filter(contact -> contact.current(tick, rules.security().contactLifetime()))
                     .map(contact -> new CombatReactionPolicy.Threat(contact.target(), new SurfaceAnchor(contact.position()),
@@ -33,7 +33,7 @@ final class FrontierV3OwnedGuardPlanning {
             if (envelope.isEmpty()) {
                 if (mission.response().isPresent()) return new Result(this, knowledge, Optional.of(new GuardRecruitmentEvent.MissionChanged(
                         duty.id(), duty.revision(), mission.post().mission(), Optional.empty(), tick)), Optional.empty(), "RETURN_TO_POST");
-                return new Result(this, knowledge, Optional.empty(), Optional.empty(), "POST");
+                return new Result(this, knowledge, Optional.empty(), Optional.empty(), "COVERAGE", Purpose.COVERAGE);
             }
             var contact = home.security().contact(duty.home(), envelope.orElseThrow().target());
             var order = order(rules, duty, home, resident.profile().orElseThrow(), body, origin, tick).orElse(null);
@@ -84,7 +84,13 @@ final class FrontierV3OwnedGuardPlanning {
         }
     }
     record Strike(MeleeEquipmentUse.Prepared request, CombatOrder permission) { }
-    record Result(Input input, KnownPedestrianRouteKnowledge knowledge, Optional<GuardRecruitmentEvent.MissionChanged> mission, Optional<Strike> strike, String gate) { }
+    enum Purpose { COMBAT, COVERAGE }
+    record Result(Input input, KnownPedestrianRouteKnowledge knowledge, Optional<GuardRecruitmentEvent.MissionChanged> mission,
+            Optional<Strike> strike, String gate, Purpose purpose) {
+        Result(Input input, KnownPedestrianRouteKnowledge knowledge, Optional<GuardRecruitmentEvent.MissionChanged> mission, Optional<Strike> strike, String gate) {
+            this(input, knowledge, mission, strike, gate, Purpose.COMBAT);
+        }
+    }
     static Optional<CombatOrder> order(FrontierRuleset rules, GuardDuty duty, GuardRecruitmentState home, ResidentProfile profile,
             ActorActuationFacts body, SurfaceAnchor origin, long tick) {
         var response = home.security().response(duty.id()).orElse(null);

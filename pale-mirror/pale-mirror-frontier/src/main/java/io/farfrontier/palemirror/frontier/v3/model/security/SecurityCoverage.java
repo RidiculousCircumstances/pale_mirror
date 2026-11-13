@@ -22,9 +22,12 @@ public final class SecurityCoverage {
         return centres.isEmpty() ? 0 : (int) Math.max(1, Math.floorDiv(Math.addExact(workload, rules.coverageCycleTicks() - 1), rules.coverageCycleTicks()));
     }
     public static List<ProtectedTarget> posts(FrontierWorldState state,SubjectId home) {
+        return posts(state.bootstrap().ruleset().security(), ProtectionObligations.read(state, home));
+    }
+    public static List<ProtectedTarget> posts(SecurityRules rules, List<ProtectedTarget> obligations) {
         var posts=new ArrayList<ProtectedTarget>();
-        for(var target:ProtectionObligations.read(state,home))
-            if(posts.stream().noneMatch(post->distance(post.observationAnchor(),target.observationAnchor())<=state.bootstrap().ruleset().security().observationRadius()/2)) posts.add(target);
+        for(var target:obligations)
+            if(posts.stream().noneMatch(post->distance(post.observationAnchor(),target.observationAnchor())<=rules.observationRadius()/2)) posts.add(target);
         return List.copyOf(posts);
     }
     /** Same current protected-area contract for selection, retained posts and admission. */
