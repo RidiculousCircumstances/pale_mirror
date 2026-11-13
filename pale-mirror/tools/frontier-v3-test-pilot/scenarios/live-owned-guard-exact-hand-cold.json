@@ -28,7 +28,12 @@
           "field": "position"
         }
       },
-      "settleMs": 1000
+      "settleMs": 1000,
+      "offset": {
+        "x": 4,
+        "y": 0,
+        "z": 4
+      }
     },
     {
       "type": "assert_fixture",
