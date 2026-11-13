@@ -31,13 +31,13 @@ fresh world; recovery same frozen code/runtime/world/PG. No source/classes/fixtu
 edits or compile while task games live. No automatic push. Scratch owning ignored
 build or /home/rd/proj/pale-mirror-work. Commit scoped reviewed progress before a
 long experiment, preserving foreign WIP. Reports <=60s for material changes and
-FULL at least10min: last20:42UTC Nov13, next20:52 while active. Include full-goal
+FULL at least10min: last21:11UTC Nov13, next21:21 while active. Include full-goal
 stage, work/results/problems/decisions/next result and estimates. Native scenes
 observed2-3min; full forecast unsupported. Next milestone estimate awaits loss map.
 
 # Repositories and processes
 
-SOURCE HEADae5492151 private checkpoint, own source WIP NONE. c890bc60f added typed
+SOURCE HEAD4d0d4ee13 private checkpoint exact-ground-loss; no own source WIP, not native-proved. c890bc60f added typed
 menu sources; ae5492151 fixed pilot precision. Six foreign MARKET diffs retained:
 GoodsProcurementTransport,GoodsSaleQuotes,ProcurementTravelForecast,
 SettlementSourcingMarket,expedition/ExpeditionCrewAdmission,GoodsProcurementTransportTest.
@@ -98,15 +98,28 @@ keep prior semantics. R86 passed original failed pickup and all subsequent input
 
 # Next unresolved source boundary
 
-Adopt exact ground destruction/loss and container/player exits through the same
-owner, then complete B and continue C/D. Source map started, NO new implementation:
-EntityDepartureMixin -> GroundItemDestruction.before(KILLED/DISCARDED) currently
-returns false for owned exact items; stock's existing removal path already retains
-source/reason, admits its owner, warms native column and closes common operation.
-ExactEquipmentState still requires a live count1 item and InventoryCustody has no
-terminal form. Define explicit retirement/loss with its actual consumers; do not
-fake zero quantity, break durability or add a permissive custody fallback. Trace
-availability/loan/publication/recovery before changing that state shape.
+Exact ground-loss implementation WIP now connected: EquipmentGroundLoss Prepared/
+Observed/Closed, codec10 rejects9, explicit retirement/currentItem vs historical
+lastItem, admission/consumer guards, item-owner wake and registered bounded native
+executor (same main thread/common journal, no new pool). Source removal hook holds
+original callback until durable input; APPLIED retires before Closed. Quantity
+stock and MAIN untouched. Source/action/scenes checkpointed4d0d4ee13; no release claim.
+Reviewer progress_reviewer_loss GPT-6.1-Sol/high found a real continuation defect:
+ItemEntity keeps moving after held setRemoved, Prepared pins old chunk/column.
+Corrected with positively unused native cancellation and durable same-intention
+rebind; absence/unload never means UNUSED. Closed UNUSED retains exclusive source
+and blocks pickup until the same removal finishes, including process recovery.
+Two new compiled-Drools/codec recovery cases cover ambiguity, retirement, late/
+foreign receipts and recovered rebind; focused existing pickup/toss/death/recruitment
+checks + static architecture/isolation/style PASS17s. Initial compiler shadowing
+errors fixed. Later repeated-callback continuation fix compiled/style PASS9s;
+no unnecessary repeat of unchanged domain tests.
+Native proof remains NEXT: new prepared-sword scene destroys the actually observed
+carrier with an ordinary UUID kill; native Motion input arranges chunk crossing.
+Pilot schema+client action wired, both producer/recovery JSON parsers PASS.
+No game launched on this code yet. Next freeze/checkpoint, new-world native probe,
+same-frozen recovery; then close remaining B exits and C/D. Reviewer completed,
+no further review loop. Graph from ae5492151 is stale for WIP; current source owns it.
 
 Cursor pre-effect crash remains OPEN: vanilla Inventory does not save cursor;
 OperationPlayers.snapshot omits inventory receipt bag while cursor nonempty.

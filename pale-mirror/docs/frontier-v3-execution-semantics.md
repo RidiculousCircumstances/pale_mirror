@@ -1508,5 +1508,14 @@ A player save with a nonempty cursor still omits the inventory receipt bag:
 vanilla Inventory does not persist the cursor. Do not claim complete pre-effect
 cursor crash recovery, invent a restore or force UI close to manufacture an
 acknowledgement. Missing/partial evidence remains an unresolved reconciliation
-obligation. Exact-item container/destruction/player-loss exits remain migration
-gaps and cannot use a legacy canonical writer or unmanaged bypass.
+obligation. Exact ground destruction uses this same item owner: its retained native
+KILLED/DISCARDED input prepares the source UUID/incarnation, exact image/revision,
+removal reason and entity-column identity before effect. Positive APPLIED retires
+the live item immediately; the historical image is not usable equipment. Only the
+same resolved native receipt may close the operation, and ambiguity never replays.
+A positively moved same-incarnation source may cancel an explicitly unattempted
+physical binding. UNUSED closes that binding but retains the same typed removal
+intention and exclusive source across owner recovery; a new column preparation
+continues it without replacing item or reason. Absence/unload is not UNUSED.
+Exact-item container and player-loss exits remain migration gaps and cannot use
+a legacy canonical writer or unmanaged bypass.
