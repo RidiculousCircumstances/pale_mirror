@@ -24,13 +24,13 @@ reruns. Prefer prepared inputs for local native tests. Changed code/profile mean
 fresh world; recovery SAME frozen code/runtime/world/PG. NO source/classes/fixture
 edits or compile while task games live. No autopush. Scratch ignored build/ or
 /home/rd/proj/pale-mirror-work/. Checkpoint before long experiments, preserve foreign
-WIP. Reports material<=60s, FULL>=10min: last21:41UTC Nov13, next21:51 while active.
+WIP. Reports material<=60s, FULL>=10min: last22:16UTC Nov13, next22:26 while active.
 Full report includes stage/results/problems/decisions/nextresult/remainingestimate.
 Native runs~2min each; full forecast unsupported until remaining lifecycle cuts map.
 
 # Repositories and processes
 
-SOURCE HEADf7e6152f2, private checkpoint; no own source WIP. 4d0d4ee13 implemented
+SOURCE HEAD845392583 private checkpoint: exact container shift-click; no own source WIP. 4d0d4ee13 implemented
 loss; b5721ce80 binds actual guard; f7e6152f2 arranges airborne moving source.
 Six FOREIGN MARKET diffs retained: GoodsProcurementTransport,GoodsSaleQuotes,
 ProcurementTravelForecast,SettlementSourcingMarket,expedition/ExpeditionCrewAdmission,
@@ -105,6 +105,36 @@ Trace actual container declaration/native ports, successor publication and recov
 before implementing player/container or ground/container handoff. No new campaign.
 Serena targeted ownedContainer body and fresh CBM search/trace used; graph had useful
 lexical leads but many unrelated semantic/call heuristics. Verify actual callers.
+
+# Current container-move increment
+
+845392583 wires EquipmentContainerMove Prepared/Observed/Closed, explicit TAKE/RETURN,
+Storage(record/surface/lease), native container/player/menu incarnations, both slot
+mappings; codec11 rejects10/tags24..26/ops41..43. State.containerMove propagated,
+local Drools/busy/admission guards. Native ExactMenuMoveSource/OwnedExactMenuMove
+uses pinned ChestMenu order and actual clicked reentry, existing bounded registered
+main-thread executor/common player+block receipts. Directory immutable declared
+storage map and changed-state wakes, host/lifecycle/mixin/registry wired. Pending
+palette replacement held. Old canonical click writer bypassed ONLY in exact native
+invocation. SWAP hotbar/offhand and bulk indirect effects guarded; unsupported
+external menus refuse before mutation. Same exact durable publication acknowledges
+ask and wakes closure; does not wait a duplicate3s ask after owner progress.
+One new compiled-Drools/event/snapshot cancellation/ambiguity/recycled-menu-id/
+different-slot return story PASS; existing loss/pickup/toss/death cases and static
+checks PASS14s. Later publication-ready fix compile/static PASS10s. Old tests only
+constructor propagation. Initial diagnostic import/Cargo switch compiler errors
+fixed; no native claim from compiler. No new native run yet.
+Read-only inputEquipment* menu/custody/native-player fields in ResidentSecurity.
+New producer/recovery scenes live-owned-exact-container-move*.json use existing
+open/quick-move out/back actions, parser PASS. Existing profile world=productionr15
+has NO GUARD labour entry (actual Java catalog check PASS); persistent_guard fixture
++economic_guard_input=true/count1 gives finite REAL sword/chest, no assignment.
+No new fixture flag. Scene checks target0/roster0/unclaimed input. Recovery repeats
+exchange through a new menu, not just old counts; no clear/refill/reselection.
+Next frozen checkpoint exists; prepare R94 fresh-world launcher and R95 same-byte
+recovery, run actual native exchange. Record actual source/runtime/PG/item/menu.
+Remaining exact container destruction/automation/other menus/player exits stay B.
+ALL task games STOPPED; R94 not launched yet. CBM f7e6152f2 STALE for this increment.
 
 # Remaining boundaries/tools
 

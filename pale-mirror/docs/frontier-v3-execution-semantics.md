@@ -1517,5 +1517,18 @@ A positively moved same-incarnation source may cancel an explicitly unattempted
 physical binding. UNUSED closes that binding but retains the same typed removal
 intention and exclusive source across owner recovery; a new column preparation
 continues it without replacing item or reason. Absence/unload is not UNUSED.
-Exact-item container and player-loss exits remain migration gaps and cannot use
-a legacy canonical writer or unmanaged bypass.
+An admitted exact player/container shift-click also belongs to the item owner.
+Its preparation declares TAKE/RETURN, the exact source image/revision, storage
+record/surface/lease, native player/block/menu incarnations and both actual slot
+mappings. The registered native ChestMenu provider selects an empty destination
+using the pinned native admission order; it still executes Minecraft's original
+clicked callback. Only that exact invocation bypasses the legacy canonical click
+writer. A changed/recycled menu, changed slot or revoked source cannot substitute
+another transfer. A same-request durable publication may resume or finish the
+operation without waiting again for its ask response. Unsupported external menu
+forms/actions touching owned exact items refuse before mutation; hotbar/offhand
+SWAP and bulk clicks must account for indirect source slots. An in-flight transfer
+holds replacement of its native container participant. No living resident grant
+or copy in the old canonical inventory is manufactured for a player interaction.
+Other exact-item container and player-loss exits remain migration gaps and cannot
+use a legacy canonical writer or unmanaged bypass.
