@@ -273,23 +273,6 @@
       "causalMilestone": "archer_combat_and_investigation_closed"
     },
     {
-      "type": "visit",
-      "dimension": "pale_mirror:frontier_graybox",
-      "position": {
-        "diagnostic": {
-          "view": "actor",
-          "id": "resident:1-22",
-          "field": "position"
-        }
-      },
-      "offset": {
-        "x": 4,
-        "y": 0,
-        "z": 4
-      },
-      "settleMs": 500
-    },
-    {
       "type": "wait_until_diagnostic",
       "view": "actor",
       "id": "resident:1-22",
@@ -312,7 +295,7 @@
   ],
   "assertions": [
     {
-      "after": 11,
+      "after": 10,
       "view": "actor",
       "id": "resident:1-22",
       "expect": {
