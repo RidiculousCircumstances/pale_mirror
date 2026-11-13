@@ -34,8 +34,7 @@ final class FrontierV3OwnedGuard {
     private CompletableFuture<List<FrontierV3OwnedGuardPlanning.Result>> plan;
     private KnownPedestrianRouteKnowledge knowledge;
     private CompletableFuture<List<KnownPedestrianRouteKnowledge>> initialKnowledge;
-    private final Set<SurfaceAnchor> failedStations = new LinkedHashSet<>();
-    private SurfaceAnchor failedForTarget;
+    private final FrontierV3OwnedGuardStations stations = new FrontierV3OwnedGuardStations();
     private long nextSight;
     private long nativeTick;
     private String gate = "RECOVERING";
@@ -226,7 +225,8 @@ final class FrontierV3OwnedGuard {
         var opponent = contact == null ? null : level.getEntity(contact.target().entity());
         boolean validTarget = opponent instanceof LivingEntity living && living.isAlive()
                 && !(living instanceof ServerPlayer player && (player.isCreative() || player.isSpectator()));
-        boolean visible = validTarget && fighter.hasLineOfSight(opponent)
+        boolean hasSight = validTarget && fighter.hasLineOfSight(opponent);
+        boolean visible = hasSight
                 && fighter.distanceToSqr(opponent) <= Math.pow(bootstrap.ruleset().security().observationRadius(), 2);
         if (needsInvestigation(duty, combatState, level.getGameTime())) {
             if (plan != null) { plan.cancel(false); plan = null; }
@@ -281,8 +281,10 @@ final class FrontierV3OwnedGuard {
         var target = validTarget ? (LivingEntity) opponent : null;
         double distance = target == null ? Double.MAX_VALUE : Math.sqrt(target.getBoundingBox().distanceToSqr(fighter.getEyePosition()));
         var motion = target == null ? new FrontierV3CombatExecutor.ObservedMotion(0, 0, 0, 0) : FrontierV3CombatExecutor.observedMotion(fighter, target, actuation.id(), visible, bootstrap.ruleset().melee().sensingInterval());
-        var targetPosition = contact == null ? null : new SurfaceAnchor(contact.position());
-        if (!Objects.equals(targetPosition, failedForTarget)) { failedStations.clear(); failedForTarget = targetPosition; }
+        var blockage = navigationStatus == FrontierV3GoalNavigation.Status.BLOCKED && Objects.equals(navigationOrder, goal())
+                ? navigationBlockReason : Optional.<FrontierV3GoalNavigation.BlockReason>empty();
+        var failedStations = order.map(value -> stations.observe(actuation.id(), value, origin, validTarget && !hasSight,
+                blockage, level.getGameTime(), bootstrap.ruleset().melee())).orElseGet(() -> { stations.clear(); return Set.of(); });
         var input = new FrontierV3OwnedGuardPlanning.Input(runtime.decodedState().orElseThrow(), home(), appointment, combatState, item, authority, body, actuation.id(), origin, profile,
                 FrontierV3OperationEntityParticipant.current(fighter, actuation.id().body().physicalEpoch()).identity().incarnation(),
                 target == null ? 0 : FrontierV3CombatExecutor.targetPort(target).identity().incarnation(), distance, motion.separating(), motion.lateral(), visible,
@@ -439,7 +441,7 @@ final class FrontierV3OwnedGuard {
         var result = FrontierV3GoalNavigation.pursue(level, fighter, FrontierV3GoalNavigation.Goal.routed(order, List.of(), bootstrap.bounds()), actuation);
         navigationOrder = order; navigationBlockReason = result.blockReason(); navigationStatus = result.status(); navigationGate = result.status() + ":" + result.reason();
         if (result.status() == FrontierV3GoalNavigation.Status.BLOCKED) {
-            order.legalStations().forEach(station -> { if (failedStations.size() < 8) failedStations.add(station); }); gate = "ROUTE_BLOCKED:" + result.reason();
+            gate = "ROUTE_BLOCKED:" + result.reason();
         }
         return result.status() == FrontierV3GoalNavigation.Status.ARRIVED;
     }

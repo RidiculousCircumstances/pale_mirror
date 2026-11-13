@@ -27,6 +27,12 @@ public record CombatState(Map<SubjectId,MeleeStrike> pending,Map<SubjectId,Long>
         }
         public boolean matches(CombatOrder order,long tick,MeleeRules rules){return execution.equals(order.execution()) && target.equals(order.target())
                 && targetPosition.equals(order.targetPosition()) && tick>=atTick && tick-atTick<=rules.obstructionTicks();}
+        public static Obstruction blocked(Optional<Obstruction> prior,CombatOrder order,SurfaceAnchor station,long tick,MeleeRules rules){
+            var points=new ArrayList<SurfaceAnchor>();
+            prior.filter(value->value.matches(order,tick,rules)).ifPresent(value->points.addAll(value.stations()));
+            if(!points.contains(station)){if(points.size()==8)points.removeFirst();points.add(station);}
+            return new Obstruction(order.execution(),order.target(),order.targetPosition(),points,tick);
+        }
     }
     public CombatState(Map<SubjectId,MeleeStrike> pending,Map<SubjectId,Long> nextAttack,Map<SubjectId,Armament> armaments,
             Map<SubjectId,Obstruction> obstructions,Map<SubjectId,MeleeStance> stances,Map<SubjectId,MeleePosition> positions){
@@ -151,11 +157,8 @@ public record CombatState(Map<SubjectId,MeleeStrike> pending,Map<SubjectId,Long>
                                 value.owner(),exchange),ranged);
     }
     public CombatState blocked(CombatOrder order,SurfaceAnchor station,long tick,MeleeRules rules){
-        var prior=obstructions.get(order.owner());var points=new ArrayList<SurfaceAnchor>();
-        if(prior!=null && prior.matches(order,tick,rules))points.addAll(prior.stations());
-        if(!points.contains(station)){if(points.size()==8)points.removeFirst();points.add(station);}
         return new CombatState(pending,nextAttack,armaments,ImmutableLookupMap.withEntry(obstructions,order.owner(),
-                new Obstruction(order.execution(),order.target(),order.targetPosition(),points,tick)),stances,positions,evasions,maneuvers,engagements,followups,readiness,exchanges,ranged);
+                Obstruction.blocked(Optional.ofNullable(obstructions.get(order.owner())),order,station,tick,rules)),stances,positions,evasions,maneuvers,engagements,followups,readiness,exchanges,ranged);
     }
     public boolean rejected(CombatOrder order,SurfaceAnchor station,long tick,MeleeRules rules){
         var prior=obstructions.get(order.owner());return prior!=null && prior.matches(order,tick,rules) && prior.stations().contains(station);
