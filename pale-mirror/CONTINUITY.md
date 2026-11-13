@@ -24,7 +24,7 @@ reruns. Prefer prepared inputs for local native tests. Changed code/profile mean
 fresh world; recovery SAME frozen code/runtime/world/PG. NO source/classes/fixture
 edits or compile while task games live. No autopush. Scratch ignored build/ or
 /home/rd/proj/pale-mirror-work/. Checkpoint before long experiments, preserve foreign
-WIP. Reports material<=60s, FULL>=10min: last21:31UTC Nov13, next21:41 while active.
+WIP. Reports material<=60s, FULL>=10min: last21:41UTC Nov13, next21:51 while active.
 Full report includes stage/results/problems/decisions/nextresult/remainingestimate.
 Native runs~2min each; full forecast unsupported until remaining lifecycle cuts map.
 
@@ -93,7 +93,18 @@ column via ordinary player demand; saved regionsr.-4.-3 andr.-3.-3 contain no
 exact sword, player only own netherite sword; unrelated sapling/stick retained.
 b/r92-r93-exact-ground-loss-verification.json joins SQL/codec/native/frozen receipts.
 No crash during effect/UNUSED gap, full B, scale, release or MAIN claim. Do not repeat
-these unchanged checks; next concrete source cut is remaining exact container/player exits.
+these unchanged checks. Next exact container/player cut source map STARTED, no edits:
+DepotMenuClickMixin -> ServerLifecycle.beforeDepotMenuClick -> ContainerClickExecutor
+uses legacy decodedState/DepotClickLedger; ExactContainerIngress requires old inventory
+item state. MenuTarget resolves old WorldState-owned containers; thus migrated exact
+items have no adopted container-click transition. This is an adoption gap, not new
+native proof. GroundInventoryPickup.add explicitly returnsfalse for owned exact.
+OwnedEquipmentExecutor.NativeAccess already retains record/surface/lease, but its
+Transfer requires actor grant and cannot be reused by fabricating a player actor.
+Trace actual container declaration/native ports, successor publication and recovery
+before implementing player/container or ground/container handoff. No new campaign.
+Serena targeted ownedContainer body and fresh CBM search/trace used; graph had useful
+lexical leads but many unrelated semantic/call heuristics. Verify actual callers.
 
 # Remaining boundaries/tools
 
