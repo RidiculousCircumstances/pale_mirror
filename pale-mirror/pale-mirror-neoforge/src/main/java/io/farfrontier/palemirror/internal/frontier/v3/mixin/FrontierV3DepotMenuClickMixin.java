@@ -31,6 +31,10 @@ abstract class FrontierV3DepotMenuClickMixin {
                                               Player player, CallbackInfo callback) {
         frontierV3$managedDepotClick = false;
         if (!(player instanceof ServerPlayer serverPlayer)) return;
+        if(io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.holdExactMenuDrop(
+                (AbstractContainerMenu)(Object)this,slot,button,kind)) {
+            ((AbstractContainerMenu)(Object)this).broadcastFullState();callback.cancel();return;
+        }
         var disposition = FrontierV3ServerLifecycle.beforeDepotMenuClick(serverPlayer,
                 (AbstractContainerMenu) (Object) this, slot, button, kind);
         if (disposition == FrontierV3ServerLifecycle.DepotClickDisposition.REJECTED) {

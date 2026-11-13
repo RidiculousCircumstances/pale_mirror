@@ -11,6 +11,8 @@ test('death and property pickup bind one ready guard without imposing a reply at
   assert.equal(bound.setup.find(a=>a.type==='bind_combat_actor').sourceActor,'resident:1-1');
   assert.equal(bound.actions[0].workerId,'resident:1-10');
   assert.equal(bound.actions.find(a=>a.type==='visit').position.diagnostic.id,'resident:1-10');
+  const forged=structuredClone(scenario);forged.actions.find(a=>a.type==='attempt_player_drop').mode='unknown-source';
+  assert.throws(()=>validateScenario(forged),/attempt_player_drop needs/);
   assert.equal(bound.rangedProgress,undefined);assert.equal(bound.combatProgress,undefined);
   assert.throws(()=>validateScenario({...scenario,setup:[...scenario.setup,scenario.setup.find(a=>a.type==='bind_combat_actor')]}),/one non-controller/);
 });

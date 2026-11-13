@@ -15,5 +15,6 @@ class FrontierV3StockDeathScenarioTest {
         assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(source.replace("homeGroundPosition","unknownGroundPosition")));
         assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(source.replace("equipmentCustodyPosition","unknownEquipmentPosition")));
         assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(source.replace("player_inventory","unknown_player_inventory")));
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(source.replace("\"mode\": \"cursor\"","\"mode\": \"unknown-source\"")));
     }
 }

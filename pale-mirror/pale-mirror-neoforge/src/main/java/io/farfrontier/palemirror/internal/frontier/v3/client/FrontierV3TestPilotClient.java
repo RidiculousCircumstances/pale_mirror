@@ -337,6 +337,7 @@ public final class FrontierV3TestPilotClient {
                     if (target != null) openContainer(minecraft, target, action.get("timeoutMs").getAsLong());
                 }
                 case "quick_move_from_inventory" -> quickMoveFromInventory(minecraft, action);
+                case "attempt_player_drop" -> { FrontierV3PilotInventoryActions.attemptPlayerDrop(minecraft,action);advance(type); }
                 case "click_menu_button" -> { FrontierV3PilotInventoryActions.clickMenuButton(minecraft, action); advance(type); }
                 case "close_container" -> { minecraft.player.closeContainer(); advance(type); }
                 case "quick_move_from_container" -> quickMoveFromContainer(minecraft, action);

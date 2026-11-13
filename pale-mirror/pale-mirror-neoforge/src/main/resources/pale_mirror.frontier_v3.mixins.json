@@ -43,6 +43,7 @@
     "FrontierV3ChunkUnloadQueueMixin",
     "FrontierV3EntitySavePassMixin",
     "FrontierV3PlayerActionMixin",
+    "FrontierV3PlayerDropMixin",
     "FrontierV3PlayerUsePacketMixin",
     "FrontierV3BlockItemAccessor",
     "FrontierV3PlayerTerrainTickMixin",

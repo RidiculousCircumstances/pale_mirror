@@ -11,7 +11,7 @@ import java.util.Set;
 /** Strict, side-effect-free schema boundary shared by the visible client pilot and unit tests. */
 final class FrontierV3TestPilotScenario {
     private static final Set<String> ACTION_TYPES = Set.of(
-            "exercise_ranged_cover", "bind_combat_actor", "wait", "wait_until_block", "wait_until_player_health", "wait_until_diagnostic", "wait_until_harvest_result", "observe_harvest_semantics",
+            "attempt_player_drop", "exercise_ranged_cover", "bind_combat_actor", "wait", "wait_until_block", "wait_until_player_health", "wait_until_diagnostic", "wait_until_harvest_result", "observe_harvest_semantics",
             "assert_complete_resource_site", "fast_forward", "fast_forward_to_instant",
             "release_fast_forward_hold", "command", "inspect", "inspect_client_chunks", "look", "look_nearest_entity",
             "visit_nearest_entity", "walk", "break", "place", "use_item_on", "assert_fixture", "visit", "assert_visible_block", "assert_visible_board",
@@ -102,6 +102,8 @@ final class FrontierV3TestPilotScenario {
                     ((type.equals("quick_move_from_inventory") || type.equals("quick_move_from_container")) && !validQuickMove(action)) ||
                     (type.equals("split_move_from_container") && !validSplitMove(action)) ||
                     (type.equals("move_within_container") && !validContainerReorder(action)) ||
+                    (type.equals("attempt_player_drop") && !(itemKind(action) && positiveStackCount(action,"count")
+                        && action.has("mode") && Set.of("hotbar","slot","cursor").contains(action.get("mode").getAsString()))) ||
                     (type.equals("look") && !resolvablePosition(action, action.has("at") ? "at" : "position")) ||
                     (type.equals("walk") && (!position(action) || action.has("jump") && (!action.get("jump").isJsonPrimitive() || !action.get("jump").getAsJsonPrimitive().isBoolean()))) ||
                     (type.equals("break") && (!resolvablePosition(action, "position")

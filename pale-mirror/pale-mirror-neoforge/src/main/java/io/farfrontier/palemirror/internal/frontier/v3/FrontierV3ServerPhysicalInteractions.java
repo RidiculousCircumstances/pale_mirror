@@ -122,6 +122,16 @@ final class FrontierV3ServerPhysicalInteractions {
                 new io.farfrontier.palemirror.frontier.v3.model.ExactItemCustodyChanged(item.orElseThrow().id(), source,
                         new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.Player(player.getUUID())));
     }
+    /** Temporary refusal before native source removal, until this owner adopts player retoss. */
+    public static boolean holdExactItemDrop(net.minecraft.world.item.ItemStack stack) {
+        return FrontierV3OwnedExactAddress.declared(stack);
+    }
+    public static boolean holdExactMenuDrop(net.minecraft.world.inventory.AbstractContainerMenu menu,int slot,int button,net.minecraft.world.inventory.ClickType kind) {
+        if(slot==-999 && (kind==net.minecraft.world.inventory.ClickType.PICKUP || kind==net.minecraft.world.inventory.ClickType.QUICK_MOVE)
+                && (button==0 || button==1))return holdExactItemDrop(menu.getCarried());
+        return kind==net.minecraft.world.inventory.ClickType.THROW && menu.getCarried().isEmpty()
+                && slot>=0 && slot<menu.slots.size() && holdExactItemDrop(menu.getSlot(slot).getItem());
+    }
     public static ExactCustodyObservation observeExactItemToss(ServerLevel level, ServerPlayer player, ItemEntity itemEntity) {
         if(FrontierV3OwnedExactAddress.declared(itemEntity.getItem()))return ExactCustodyObservation.REJECTED;
         Objects.requireNonNull(level, "level"); Objects.requireNonNull(player, "player"); Objects.requireNonNull(itemEntity, "item entity");

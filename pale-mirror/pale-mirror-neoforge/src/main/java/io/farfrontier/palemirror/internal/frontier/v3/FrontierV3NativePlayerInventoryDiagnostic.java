@@ -17,6 +17,10 @@ final class FrontierV3NativePlayerInventoryDiagnostic {
             if(!stack.isEmpty())totals.merge(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),stack.getCount(),Math::addExact);
         }
         var counts=new JsonObject();totals.forEach(counts::addProperty);json.add("itemCounts",counts);
+        json.addProperty("totalCount",totals.values().stream().mapToInt(Integer::intValue).sum());
+        var carried=player.containerMenu.getCarried();var cursor=new JsonObject();cursor.addProperty("count",carried.getCount());
+        if(!carried.isEmpty())cursor.addProperty("item",net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(carried.getItem()).toString());
+        json.add("carried",cursor);
         return FrontierV3DiagnosticJson.bounded("player_inventory",name,checkpoint,json.toString());
     }
     private FrontierV3NativePlayerInventoryDiagnostic(){ }

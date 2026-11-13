@@ -35,6 +35,31 @@ final class FrontierV3PilotInventoryActions {
         return new QuickMoveResult(false,next,"click submitted");
     }
 
+    /** Sends ordinary player/menu packets once; later server diagnostics decide the outcome. */
+    static void attemptPlayerDrop(Minecraft minecraft,JsonObject action) {
+        var player=minecraft.player;var menu=player.containerMenu;
+        if(menu!=player.inventoryMenu || !menu.getCarried().isEmpty())throw new IllegalStateException("drop probe needs the empty-cursor player menu");
+        var item=ResourceLocation.parse(action.get("item").getAsString());int count=action.get("count").getAsInt();
+        var candidates=menu.slots.stream().filter(slot->slot.container==player.getInventory()
+                && slot.getContainerSlot()<36 && sameStack(slot,item,count)).toList();
+        if(candidates.size()!=1)throw new IllegalStateException("drop probe needs one exact source stack");
+        var source=candidates.getFirst();int slot=menu.slots.indexOf(source);
+        switch(action.get("mode").getAsString()) {
+            case "hotbar" -> {
+                int selected=source.getContainerSlot();if(selected<0 || selected>=9)throw new IllegalStateException("drop source is outside the actual hotbar");
+                player.getInventory().selected=selected;
+                player.connection.send(new net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket(selected));
+                player.drop(true);
+            }
+            case "slot" -> minecraft.gameMode.handleInventoryMouseClick(menu.containerId,slot,1,ClickType.THROW,player);
+            case "cursor" -> {
+                minecraft.gameMode.handleInventoryMouseClick(menu.containerId,slot,0,ClickType.PICKUP,player);
+                minecraft.gameMode.handleInventoryMouseClick(menu.containerId,-999,0,ClickType.PICKUP,player);
+            }
+            default -> throw new IllegalArgumentException("unknown native player drop source");
+        }
+    }
+
     static void clickMenuButton(Minecraft minecraft, JsonObject action) {
         if (minecraft.player.containerMenu == minecraft.player.inventoryMenu)
             throw new IllegalStateException("ordinary menu button requires an open container");
