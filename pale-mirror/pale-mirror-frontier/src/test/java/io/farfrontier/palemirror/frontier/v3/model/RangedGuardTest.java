@@ -189,6 +189,27 @@ class RangedGuardTest {
         assertTrue(completed.revalidate(empty,new SimInstant(10004)).isEmpty(),"empty ammunition returns control to resupply instead of publishing an old patrol choice");
         assertTrue(completed.revalidate(after,new SimInstant(10005)).isEmpty(),"accepted station generation cannot be applied twice");
     }
+    @Test void admittedRangedDestinationSurvivesApproachButNotAnOccupiedOrInvalidDestination() {
+        var fixture=positioning();var state=fixture.state();var duty=fixture.duty();long tick=10003;
+        var original=CombatComposition.CAPABILITIES.current(state,duty.execution(),tick).orElseThrow();var rules=state.bootstrap().ruleset().ranged();
+        var station=original.targetPosition().offset(rules.minimumRange()+1,0,0);
+        var order=new CombatOrder(original.execution(),original.revision(),original.weapon(),original.party(),original.engagement(),
+                original.targetPosition(),original.observedAt(),original.lifetime(),original.actorPosition(),original.navigation(),Optional.of(station),
+                original.style(),original.profile(),original.use());
+        assertTrue(RangedTactics.legalStation(order,station,rules));
+        var sight=new RangedStance(new ActorActuationId(ActorBodyAuthority.current(state,duty.execution().actorId()),duty.execution()),
+                order.target(),order.targetPosition(),true,true,false,false,false,false,-1,tick);
+        assertFalse(RangedTactics.needsReplacement(state.combat().ranged(),order,Optional.of(sight),tick,rules,point->true),
+                "being too close during approach must not discard the already admitted firing destination");
+        assertTrue(RangedTactics.needsReplacement(state.combat().ranged(),order,Optional.of(sight),tick,rules,point->false),
+                "a lost spatial claim still requires a new destination");
+        assertTrue(RangedTactics.needsReplacement(state.combat().ranged(),order.atActorObservation(station),Optional.of(sight),tick,rules,point->true),
+                "failed native range at the destination requires replanning");
+        var moved=new CombatOrder(order.execution(),order.revision(),order.weapon(),order.party(),order.engagement(),station,
+                tick,order.lifetime(),order.actorPosition(),order.navigation(),order.station(),order.style(),order.profile(),order.use());
+        assertTrue(RangedTactics.needsReplacement(state.combat().ranged(),moved,Optional.empty(),tick,rules,point->true),
+                "target movement that invalidates the selected station must not be ignored");
+    }
     @Test void negativeRangedPositionKeepsLocalProofAndExpiresItsRelocationCondition() throws Exception {
         var fixture=positioning();var state=fixture.state();var duty=fixture.duty();long tick=10003;
         var order=CombatComposition.CAPABILITIES.current(state,duty.execution(),tick).orElseThrow();

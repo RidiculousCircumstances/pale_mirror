@@ -9,6 +9,16 @@ public final class RangedTactics {
         double distance = RangedPositions.distance(point, order.targetPosition());
         return order.engagement().contains(point) && distance >= rules.minimumRange() && distance <= rules.maximumRange();
     }
+    /** Keep a legal admitted destination during approach. Bad current sight alone
+     * replaces it only after arrival; another route may restore range/visibility. */
+    public static boolean needsReplacement(RangedState state, CombatOrder order, Optional<RangedStance> sight,
+            long tick, RangedRules rules, java.util.function.Predicate<SurfaceAnchor> usable) {
+        var relocation = followup(state, order, tick).filter(value -> relocate(state, order, tick));
+        boolean wrongRelocation = relocation.filter(value -> order.station().filter(point -> relocationStation(value, order, point)).isEmpty()).isPresent();
+        return wrongRelocation || order.station().filter(point -> legalStation(order, point, rules) && usable.test(point)).isEmpty()
+                || sight.filter(value -> value.current(order, tick, rules) && (!value.visible() || !value.clearShot() || !value.withinRange())).isPresent()
+                    && order.station().filter(order.actorPosition()::equals).isPresent();
+    }
     public static int preferredRange(CombatOrder order,RangedRules rules){
         return Math.clamp(rules.preferredRange()+(order.style().preferredGapMicros()-2200000)/200000,rules.minimumRange()+2,rules.maximumRange()-3);
     }

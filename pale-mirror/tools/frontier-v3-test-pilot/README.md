@@ -397,6 +397,15 @@ native trace and compare actual indexed pockets and weapon damage with the
 published stock/equipment outcomes. The scene does not establish crash recovery,
 scale or full security acceptance.
 
+`live-owned-guard-ranged-combat-recovery.json` is a recovery consumer, never a
+fresh-world setup: first complete the ranged combat/return scene with exactly
+31 carried arrows and weapon damage 1, stop with native save confirmation,
+then restart the same artifact, world and PostgreSQL namespace. The consumer
+checks retained mechanical history, borrowed stock, actual reconstructed pockets
+and weapon condition without another attack or refill. Preserve independent
+native inventory/source witnesses; this quiet restart does not prove recovery
+of an interrupted shot or an ambiguous native effect.
+
 Before reusing a captured standalone server command after changing fixture
 declarations, build `:pale-mirror-neoforge:pilotClasses`. `compilePilotJava` alone
 does not update the pilot resource catalog. Place a VM profile override after the

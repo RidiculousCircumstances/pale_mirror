@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "id": "live_owned_guard_ranged_combat_recovery",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmownerprobe"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 240 0 true"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "position"
+        }
+      },
+      "offset": {
+        "x": 4,
+        "y": 0,
+        "z": 4
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 120000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-22",
+          "expect": {
+            "ownership": "PEKKO_PERSISTENT",
+            "authorityRecovered": true,
+            "guardMethod": "CROSSBOW",
+            "guardPhase": "ON_DUTY",
+            "guardStockAccess": "ACTIVE",
+            "guardOwnedArrows": 31,
+            "guardNativeArrows": 31,
+            "guardWeaponDamage": 1,
+            "combatRangedHasEmitted": true,
+            "combatPending": false,
+            "combatRangedPhase": "NONE",
+            "guardStockEffectPending": false,
+            "bodyPhase": "RUNNING",
+            "birthOwnerPending": false,
+            "nativePresent": true,
+            "nativeRecorded": true
+          }
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "observe_entity_motion",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "name"
+        }
+      },
+      "workerId": "resident:1-22",
+      "id": "recovered_archer_retains_actual_weapon_and_stock",
+      "maxDistance": 96,
+      "durationTicks": 80,
+      "sampleEveryTicks": 2,
+      "timeoutMs": 15000
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 2,
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "ownership": "PEKKO_PERSISTENT",
+        "authorityRecovered": true,
+        "guardMethod": "CROSSBOW",
+        "guardPhase": "ON_DUTY",
+        "guardStockAccess": "ACTIVE",
+        "guardOwnedArrows": 31,
+        "guardNativeArrows": 31,
+        "guardWeaponDamage": 1,
+        "combatRangedHasEmitted": true,
+        "combatPending": false,
+        "combatRangedPhase": "NONE",
+        "guardStockEffectPending": false,
+        "bodyPhase": "RUNNING",
+        "birthOwnerPending": false,
+        "nativePresent": true,
+        "nativeRecorded": true
+      }
+    }
+  ],
+  "frames": []
+}

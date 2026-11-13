@@ -72,6 +72,13 @@ final class FrontierV3OwnedGuardRangedPlanning {
                         c.appointment().reservation(), c.equipment().revision(), c.equipment().item(), shot, consume, c.attackerIncarnation());
                 return Optional.of(result(Optional.empty(), Optional.of(request), "RANGED_PREPARING_SHOT", FrontierV3OwnedGuardPlanning.Purpose.COMBAT));
             }
+            if (!holding && reaction.mission().stage() == GuardMission.Stage.INTERCEPT
+                    && reaction.mission().response().equals(Optional.of(order.target()))
+                    && !RangedTactics.needsReplacement(ranged, order, Optional.of(input.sight()), c.tick(), rules.ranged(),
+                        point -> !c.failed().contains(point) && knowledge.clearStation(point)
+                            && !c.combat().mechanics().rejected(order, point, c.tick(), rules.melee())
+                            && GuardCombatStations.available(c.home(), duty.execution(), point) && service.test(point)))
+                return Optional.of(result(Optional.empty(), Optional.empty(), "RANGED_APPROACHING_STATION", FrontierV3OwnedGuardPlanning.Purpose.COMBAT));
             if (search == null) {
                 search = new RangedPositions.Search(rules, c.combat().mechanics(), order, knowledge, c.peers(), c.tick(), c.failed(),
                         point -> GuardCombatStations.available(c.home(), duty.execution(), point) && service.test(point), holding);
