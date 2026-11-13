@@ -4,23 +4,42 @@ import io.farfrontier.palemirror.frontier.v3.model.ExactItemStack;
 import io.farfrontier.palemirror.frontier.v3.model.InventoryCustody;
 import java.util.*;
 
-/** One retained ordinary hotbar drop; its player source remains intact until native admission. */
+/** One retained ordinary player drop; its declared source remains intact until native admission. */
 public final class EquipmentPlayerToss {
     private EquipmentPlayerToss() { }
+    public sealed interface Source permits SelectedSlot, MenuSlot, MenuCursor { }
+    public record SelectedSlot(int slot) implements Source {
+        public SelectedSlot { if(slot<0 || slot>=9)throw new IllegalArgumentException("invalid selected toss slot"); }
+    }
+    public enum Button { PRIMARY, SECONDARY }
+    public enum CursorAction { PICKUP, QUICK_MOVE }
+    public record MenuSlot(int menuId,long menuIncarnation,int slot,int inventorySlot,Button button) implements Source {
+        public MenuSlot {
+            Objects.requireNonNull(button);
+            if(menuId<0 || menuIncarnation<1 || slot<0 || inventorySlot<0 || inventorySlot>=41)
+                throw new IllegalArgumentException("invalid exact menu slot source");
+        }
+    }
+    public record MenuCursor(int menuId,long menuIncarnation,CursorAction action,Button button) implements Source {
+        public MenuCursor {
+            Objects.requireNonNull(action);Objects.requireNonNull(button);
+            if(menuId<0 || menuIncarnation<1)throw new IllegalArgumentException("invalid exact menu cursor source");
+        }
+    }
     public static CanonicalOwnerId publisher(CanonicalOwnerId item) {
         return new CanonicalOwnerId(item.world(),CanonicalOwnerId.Kind.EXACT_PHYSICAL_EXECUTION,item.subject());
     }
     public record Prepared(CanonicalOwnerId target,OwnerOperationId operation,long expectedRevision,
-            ExactItemStack expectedItem,UUID player,long playerIncarnation,int selectedSlot,
+            ExactItemStack expectedItem,UUID player,long playerIncarnation,Source source,
             UUID carrier,long carrierIncarnation,int destinationChunkX,int destinationChunkZ,long destinationColumnIncarnation) implements ExactEquipmentChange {
         public Prepared {
             Objects.requireNonNull(target);Objects.requireNonNull(operation);Objects.requireNonNull(expectedItem);
-            Objects.requireNonNull(player);Objects.requireNonNull(carrier);
+            Objects.requireNonNull(player);Objects.requireNonNull(carrier);Objects.requireNonNull(source);
             if(target.kind()!=CanonicalOwnerId.Kind.EXACT_CUSTODY || !target.subject().equals(expectedItem.id())
                     || !operation.producer().equals(publisher(target)) || operation.kind()!=OwnerOperationId.Kind.EQUIPMENT_TOSS_PREPARE
                     || expectedRevision<0 || expectedRevision==Long.MAX_VALUE || operation.sequence()!=expectedRevision+1
                     || !expectedItem.custody().equals(new InventoryCustody.Player(player)) || expectedItem.count()!=1
-                    || playerIncarnation<1 || selectedSlot<0 || selectedSlot>=9 || carrierIncarnation<1 || destinationColumnIncarnation<1)
+                    || playerIncarnation<1 || carrierIncarnation<1 || destinationColumnIncarnation<1)
                 throw new IllegalArgumentException("exact toss lost its owner, revision, player source or ground birth");
         }
         public ExactItemStack successor(){return expectedItem.withCustody(new InventoryCustody.WorldCarrier(carrier));}

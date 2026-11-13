@@ -8,13 +8,46 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 8, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 9, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
         return write(out -> { out.writeByte(FORMAT); change(out, change); });
     }
     public static ExactEquipmentChange event(byte[] bytes) { return read(bytes, in -> { format(in); return change(in); }); }
+    private static void tossSource(DataOutputStream out,EquipmentPlayerToss.Source source) throws IOException {
+        switch(source) {
+            case EquipmentPlayerToss.SelectedSlot selected -> {out.writeByte(1);out.writeInt(selected.slot());}
+            case EquipmentPlayerToss.MenuSlot slot -> {
+                out.writeByte(2);out.writeInt(slot.menuId());out.writeLong(slot.menuIncarnation());
+                out.writeInt(slot.slot());out.writeInt(slot.inventorySlot());tossButton(out,slot.button());
+            }
+            case EquipmentPlayerToss.MenuCursor cursor -> {
+                out.writeByte(3);out.writeInt(cursor.menuId());out.writeLong(cursor.menuIncarnation());
+                out.writeByte(switch(cursor.action()){case PICKUP -> 1;case QUICK_MOVE -> 2;});tossButton(out,cursor.button());
+            }
+        }
+    }
+    private static EquipmentPlayerToss.Source tossSource(DataInputStream in) throws IOException {
+        return switch(in.readUnsignedByte()) {
+            case 1 -> new EquipmentPlayerToss.SelectedSlot(in.readInt());
+            case 2 -> new EquipmentPlayerToss.MenuSlot(in.readInt(),in.readLong(),in.readInt(),in.readInt(),tossButton(in));
+            case 3 -> new EquipmentPlayerToss.MenuCursor(in.readInt(),in.readLong(),switch(in.readUnsignedByte()) {
+                case 1 -> EquipmentPlayerToss.CursorAction.PICKUP;case 2 -> EquipmentPlayerToss.CursorAction.QUICK_MOVE;
+                default -> throw new IOException("unknown exact cursor action");
+            },tossButton(in));
+            default -> throw new IOException("unknown exact toss source");
+        };
+    }
+    private static void tossButton(DataOutputStream out,EquipmentPlayerToss.Button button) throws IOException {
+        out.writeByte(switch(button){case PRIMARY -> 1;case SECONDARY -> 2;});
+    }
+    private static EquipmentPlayerToss.Button tossButton(DataInputStream in) throws IOException {
+        return switch(in.readUnsignedByte()) {
+            case 1 -> EquipmentPlayerToss.Button.PRIMARY;case 2 -> EquipmentPlayerToss.Button.SECONDARY;
+            default -> throw new IOException("unknown exact toss button");
+        };
+    }
     static void change(DataOutputStream out, ExactEquipmentChange change) throws IOException {
         out.writeByte(switch (change) {
             case ExactEquipmentChange.Reserve ignored -> 1; case ExactEquipmentChange.Release ignored -> 2;
@@ -84,7 +117,7 @@ public final class ExactEquipmentCodec {
             case EquipmentGroundPickup.Closed closed -> change(out,closed.observed());
             case EquipmentPlayerToss.Prepared request -> {
                 out.writeLong(request.expectedRevision());ExactItemStateCodec.write(out,request.expectedItem());
-                CombatWire.uuid(out,request.player());out.writeLong(request.playerIncarnation());out.writeInt(request.selectedSlot());
+                CombatWire.uuid(out,request.player());out.writeLong(request.playerIncarnation());tossSource(out,request.source());
                 CombatWire.uuid(out,request.carrier());out.writeLong(request.carrierIncarnation());out.writeInt(request.destinationChunkX());
                 out.writeInt(request.destinationChunkZ());out.writeLong(request.destinationColumnIncarnation());
             }
@@ -189,7 +222,7 @@ public final class ExactEquipmentCodec {
                 yield new EquipmentGroundPickup.Closed(observed,operation);
             }
             case 18 -> new EquipmentPlayerToss.Prepared(target,operation,in.readLong(),ExactItemStateCodec.read(in),CombatWire.uuid(in),
-                    in.readLong(),in.readInt(),CombatWire.uuid(in),in.readLong(),in.readInt(),in.readInt(),in.readLong());
+                    in.readLong(),tossSource(in),CombatWire.uuid(in),in.readLong(),in.readInt(),in.readInt(),in.readLong());
             case 19 -> {
                 if(!(change(in,depth+1) instanceof EquipmentPlayerToss.Prepared request) || !target.equals(request.target()))
                     throw new IOException("exact toss lost its intention");

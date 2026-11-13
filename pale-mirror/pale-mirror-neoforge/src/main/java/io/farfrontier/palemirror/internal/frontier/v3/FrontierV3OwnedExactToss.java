@@ -14,9 +14,9 @@ import net.minecraft.world.level.ChunkPos;
 import org.apache.pekko.actor.typed.ActorSystem;
 import org.apache.pekko.actor.typed.javadsl.AskPattern;
 
-/** Retains one actual Q input while its item owner and native column become ready. */
+/** Retains one actual drop input while its item owner and native column become ready. */
 final class FrontierV3OwnedExactToss {
-    private record Input(ServerPlayer player,int selectedSlot,long playerIncarnation,ItemStack stack) { }
+    private record Input(ServerPlayer player,EquipmentPlayerToss.Source source,long playerIncarnation,ItemStack stack) { }
     private static final class Channel {
         final FrontierV3SecurityOwners.EquipmentHandle owner;
         Input input;
@@ -47,16 +47,26 @@ final class FrontierV3OwnedExactToss {
     }
     static boolean performing(ServerPlayer player) {
         var current=INVOCATION.get();if(current==null || current.player!=player)return false;
-        var request=current.request;var stack=player.getInventory().getSelected();
-        return player.getInventory().selected==request.selectedSlot() && FrontierV3OwnedExactAddress.declared(stack)
+        var request=current.request;
+        if(!(request.source() instanceof EquipmentPlayerToss.SelectedSlot))return false;
+        var stack=FrontierV3ExactTossSource.stack(player,request.source());
+        return FrontierV3ExactTossSource.current(player,request.source()) && FrontierV3OwnedExactAddress.declared(stack)
                 && FrontierV3OwnedExactAddress.read(stack).equals(request.target()) && FrontierV3ExactItemPresentation.exactMatch(stack,request.expectedItem());
+    }
+    static boolean performing(ServerPlayer player,net.minecraft.world.inventory.AbstractContainerMenu menu,int slot,int button,
+            net.minecraft.world.inventory.ClickType kind) {
+        var current=INVOCATION.get();
+        return current!=null && current.player==player && player.containerMenu==menu
+                && FrontierV3ExactTossSource.matchesClick(current.request.source(),menu,slot,button,kind)
+                && FrontierV3ExactTossSource.present(player,current.request.source())
+                && FrontierV3ExactItemPresentation.exactMatch(FrontierV3ExactTossSource.stack(player,current.request.source()),current.request.expectedItem());
     }
     /** CommonHooks has constructed but has not spawned this ordinary toss entity yet. */
     static boolean observe(ServerPlayer player,ItemEntity entity) {
         var current=INVOCATION.get();if(current==null)return false;var request=current.request;
         if(current.player!=player || current.carrier!=null || !FrontierV3OwnedExactAddress.read(entity.getItem()).equals(request.target())
                 || !FrontierV3ExactItemPresentation.exactMatch(entity.getItem(),request.expectedItem())
-                || !player.getInventory().getItem(request.selectedSlot()).isEmpty()
+                || !FrontierV3ExactTossSource.atTossEvent(player,request)
                 || !entity.chunkPosition().equals(new ChunkPos(request.destinationChunkX(),request.destinationChunkZ())))
             throw new IllegalStateException("ordinary exact toss changed its admitted source or birth column");
         entity.setUUID(request.carrier());entity.getPersistentData().putLong(FrontierV3NativeOperationMarkers.LIFETIME,request.carrierIncarnation());
@@ -65,8 +75,18 @@ final class FrontierV3OwnedExactToss {
     }
     private void ready(SubjectId id){if(queued.add(id))ready.offer(id);wake.run();}
     void request(ServerPlayer player) {
+        request(player,new EquipmentPlayerToss.SelectedSlot(player.getInventory().selected));
+    }
+    void request(ServerPlayer player,net.minecraft.world.inventory.AbstractContainerMenu menu,int slot,int button,
+            net.minecraft.world.inventory.ClickType kind) {
+        var source=FrontierV3ExactTossSource.capture(player,menu,slot,button,kind);
+        if(source!=null)request(player,source);
+    }
+    private void request(ServerPlayer player,EquipmentPlayerToss.Source source) {
         if(!player.getServer().isSameThread())throw new IllegalStateException("player toss outside Minecraft thread");
-        var stack=player.getInventory().getSelected();var address=FrontierV3OwnedExactAddress.read(stack);
+        var stack=FrontierV3ExactTossSource.stack(player,source);
+        if(!FrontierV3OwnedExactAddress.declared(stack))return;
+        var address=FrontierV3OwnedExactAddress.read(stack);
         var owner=bindings.equipment().get(address.subject());if(owner==null || !owner.owner.equals(address) || owner.failed())return;
         var active=channels.get(address.subject());
         if(active!=null) {
@@ -74,7 +94,7 @@ final class FrontierV3OwnedExactToss {
             channels.remove(address.subject(),active); // The durable publication supersedes a delayed ask reply.
         }
         if(channels.size()>=FrontierV3OperationLedger.maximumPendingOperations())return;
-        var channel=new Channel(owner);channel.input=new Input(player,player.getInventory().selected,
+        var channel=new Channel(owner);channel.input=new Input(player,source,
                 FrontierV3OperationPlayers.current(player).identity().incarnation(),stack.copy());
         channels.put(address.subject(),channel);ready(address.subject());
     }
@@ -136,8 +156,8 @@ final class FrontierV3OwnedExactToss {
     private void prepare(ServerLevel level,Channel channel,ExactEquipmentState state) {
         var input=channel.input;var player=input.player();
         if(player.level()!=level || level.getServer().getPlayerList().getPlayer(player.getUUID())!=player || !player.isAlive()
-                || player.isSpectator() || player.getInventory().selected!=input.selectedSlot()
-                || !ItemStack.matches(input.stack(),player.getInventory().getSelected())
+                || player.isSpectator() || !FrontierV3ExactTossSource.present(player,input.source())
+                || !ItemStack.matches(input.stack(),FrontierV3ExactTossSource.stack(player,input.source()))
                 || FrontierV3OperationPlayers.current(player).identity().incarnation()!=input.playerIncarnation()) {
             channels.remove(channel.owner.owner.subject(),channel);return;
         }
@@ -156,7 +176,7 @@ final class FrontierV3OwnedExactToss {
         var birthIncarnation=FrontierV3NativeOperationMarkers.lifetime(new net.minecraft.nbt.CompoundTag());
         var publisher=EquipmentPlayerToss.publisher(channel.owner.owner);
         var request=new EquipmentPlayerToss.Prepared(channel.owner.owner,new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_TOSS_PREPARE,state.revision()+1),
-                state.revision(),state.item(),player.getUUID(),input.playerIncarnation(),input.selectedSlot(),carrier,birthIncarnation,
+                state.revision(),state.item(),player.getUUID(),input.playerIncarnation(),input.source(),carrier,birthIncarnation,
                 player.chunkPosition().x,player.chunkPosition().z,column.identity().incarnation());
         if(!request.matches(state)){channels.remove(channel.owner.owner.subject(),channel);return;}
         track(channel.owner,request);send(level,channel,request);
@@ -173,23 +193,23 @@ final class FrontierV3OwnedExactToss {
                 FrontierV3NativeEffect.observed(()-> {
                     if(INVOCATION.get()!=null)throw new IllegalStateException("nested exact player toss");
                     INVOCATION.set(frame);
-                    try {return player.drop(true) && frame.carrier!=null && level.getEntity(request.carrier())==frame.carrier
-                            && player.getInventory().getItem(request.selectedSlot()).isEmpty();}
+                    try {return FrontierV3ExactTossSource.perform(player,request.source()) && frame.carrier!=null && level.getEntity(request.carrier())==frame.carrier
+                            && FrontierV3ExactTossSource.cleared(player,request.source());}
                     finally {INVOCATION.remove();}
                 }),()->level.getEntity(request.carrier()) instanceof ItemEntity entity
                         && entity.getPersistentData().getLong(FrontierV3NativeOperationMarkers.LIFETIME)==request.carrierIncarnation()
                         && FrontierV3ExactItemPresentation.exactMatch(entity.getItem(),request.successor())
-                        && player.getInventory().getItem(request.selectedSlot()).isEmpty());
+                        && FrontierV3ExactTossSource.cleared(player,request.source()));
         var journal=FrontierV3OperationLedger.get(level);
         journal.find(channel.declaration).ifPresent(operation->journal.notifyWhenDurable(operation.ticket(),()->ready(channel.owner.owner.subject())));
         if(result.complete())ready(channel.owner.owner.subject());
     }
     private static boolean eligible(ServerLevel level,Channel channel) {
         var request=channel.request;var player=level.getServer().getPlayerList().getPlayer(request.player());
-        if(player==null || player.level()!=level || !player.isAlive() || player.isSpectator() || player.getInventory().selected!=request.selectedSlot()
+        if(player==null || player.level()!=level || !player.isAlive() || player.isSpectator() || !FrontierV3ExactTossSource.present(player,request.source())
                 || !player.chunkPosition().equals(new ChunkPos(request.destinationChunkX(),request.destinationChunkZ()))
                 || level.getEntity(request.carrier())!=null || FrontierV3OperationPlayers.current(player).identity().incarnation()!=request.playerIncarnation())return false;
-        var stack=player.getInventory().getSelected();
+        var stack=FrontierV3ExactTossSource.stack(player,request.source());
         if(!FrontierV3OwnedExactAddress.declared(stack) || !FrontierV3OwnedExactAddress.read(stack).equals(request.target())
                 || !FrontierV3ExactItemPresentation.exactMatch(stack,request.expectedItem()))return false;
         var column=FrontierV3OperationEntityColumns.current(level,player.chunkPosition()).orElse(null);

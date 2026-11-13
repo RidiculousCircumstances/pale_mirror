@@ -128,15 +128,19 @@ final class FrontierV3ServerPhysicalInteractions {
         if(toss!=null)toss.request(player);
         return true; // Native source remains intact while the owner persists its intention.
     }
-    /** Menu drops remain held before removal until their own native input is adopted. */
+    /** Unknown exact inputs remain held before native removal. */
     public static boolean holdExactItemDrop(net.minecraft.world.item.ItemStack stack) {
         return FrontierV3OwnedExactAddress.declared(stack);
     }
-    public static boolean holdExactMenuDrop(net.minecraft.world.inventory.AbstractContainerMenu menu,int slot,int button,net.minecraft.world.inventory.ClickType kind) {
-        if(slot==-999 && (kind==net.minecraft.world.inventory.ClickType.PICKUP || kind==net.minecraft.world.inventory.ClickType.QUICK_MOVE)
-                && (button==0 || button==1))return holdExactItemDrop(menu.getCarried());
-        return kind==net.minecraft.world.inventory.ClickType.THROW && menu.getCarried().isEmpty()
+    public static boolean holdExactMenuDrop(ServerPlayer player,net.minecraft.world.inventory.AbstractContainerMenu menu,int slot,int button,net.minecraft.world.inventory.ClickType kind) {
+        boolean cursor=slot==-999 && (kind==net.minecraft.world.inventory.ClickType.PICKUP || kind==net.minecraft.world.inventory.ClickType.QUICK_MOVE)
+                && (button==0 || button==1) && holdExactItemDrop(menu.getCarried());
+        boolean slotted=kind==net.minecraft.world.inventory.ClickType.THROW && menu.getCarried().isEmpty()
                 && slot>=0 && slot<menu.slots.size() && holdExactItemDrop(menu.getSlot(slot).getItem());
+        if(!cursor && !slotted)return false;
+        var toss=FrontierV3PersistentHosts.exactToss(player.serverLevel());
+        if(toss!=null)toss.request(player,menu,slot,button,kind);
+        return true;
     }
     public static ExactCustodyObservation observeExactItemToss(ServerLevel level, ServerPlayer player, ItemEntity itemEntity) {
         if(FrontierV3OwnedExactAddress.declared(itemEntity.getItem()))return FrontierV3OwnedExactToss.observe(player,itemEntity)

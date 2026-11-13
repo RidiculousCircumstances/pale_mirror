@@ -338,9 +338,69 @@
       "mode": "slot"
     },
     {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "equipmentCustody": "WORLD_CARRIER",
+        "equipmentTossPending": false,
+        "equipmentTossClosed": true,
+        "equipmentPickupPending": false,
+        "nativeEquipmentCarrierCount": 1
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "ordinary_exact_slot_toss_is_owned_once"
+    },
+    {
       "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "equipmentCustodyPosition"
+        }
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "equipmentCustody": "PLAYER",
+        "equipmentTossPending": false,
+        "equipmentTossClosed": true,
+        "equipmentPickupPending": false,
+        "equipmentPickupClosed": true,
+        "nativeEquipmentCarrierCount": 0
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "same_slot_tossed_weapon_is_picked_up_once"
+    },
+    {
+      "type": "wait_until_diagnostic",
       "view": "player_inventory",
-      "id": "pmownerprobe"
+      "id": "pmownerprobe",
+      "expect": {
+        "status": "ok",
+        "name": "pmownerprobe",
+        "totalCount": 35,
+        "itemCounts": {
+          "minecraft:crossbow": 1,
+          "minecraft:arrow": 32,
+          "minecraft:stick": 1
+        },
+        "carried": {
+          "count": 0
+        }
+      },
+      "timeoutMs": 10000
     },
     {
       "type": "attempt_player_drop",
@@ -349,9 +409,69 @@
       "mode": "cursor"
     },
     {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "equipmentCustody": "WORLD_CARRIER",
+        "equipmentTossPending": false,
+        "equipmentTossClosed": true,
+        "equipmentPickupPending": false,
+        "nativeEquipmentCarrierCount": 1
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "ordinary_exact_cursor_toss_is_owned_once"
+    },
+    {
       "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "equipmentCustodyPosition"
+        }
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "equipmentCustody": "PLAYER",
+        "equipmentTossPending": false,
+        "equipmentTossClosed": true,
+        "equipmentPickupPending": false,
+        "equipmentPickupClosed": true,
+        "nativeEquipmentCarrierCount": 0
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "same_cursor_tossed_weapon_is_picked_up_once"
+    },
+    {
+      "type": "wait_until_diagnostic",
       "view": "player_inventory",
-      "id": "pmownerprobe"
+      "id": "pmownerprobe",
+      "expect": {
+        "status": "ok",
+        "name": "pmownerprobe",
+        "totalCount": 35,
+        "itemCounts": {
+          "minecraft:crossbow": 1,
+          "minecraft:arrow": 32,
+          "minecraft:stick": 1
+        },
+        "carried": {
+          "count": 0
+        }
+      },
+      "timeoutMs": 10000
     },
     {
       "type": "close_container"
@@ -374,7 +494,7 @@
         }
       },
       "timeoutMs": 10000,
-      "causalMilestone": "unadopted_exact_menu_drops_preserve_the_actual_player_stack"
+      "causalMilestone": "all_exact_player_drop_sources_preserve_the_same_asset"
     },
     {
       "type": "inspect",
@@ -407,7 +527,7 @@
   ],
   "assertions": [
     {
-      "after": 18,
+      "after": 22,
       "view": "player_inventory",
       "id": "pmownerprobe",
       "expect": {
@@ -425,23 +545,25 @@
       }
     },
     {
-      "after": 20,
+      "after": 28,
       "view": "player_inventory",
       "id": "pmownerprobe",
       "expect": {
         "status": "ok",
-        "totalCount": 34,
+        "name": "pmownerprobe",
+        "totalCount": 35,
         "itemCounts": {
-          "minecraft:arrow": 32
+          "minecraft:crossbow": 1,
+          "minecraft:arrow": 32,
+          "minecraft:stick": 1
         },
         "carried": {
-          "item": "minecraft:crossbow",
-          "count": 1
+          "count": 0
         }
       }
     },
     {
-      "after": 23,
+      "after": 31,
       "view": "actor",
       "id": "resident:1-22",
       "expect": {
@@ -457,7 +579,7 @@
       }
     },
     {
-      "after": 26,
+      "after": 34,
       "view": "player_inventory",
       "id": "pmownerprobe",
       "expect": {

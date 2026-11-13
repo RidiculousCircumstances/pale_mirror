@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3.mixin;
 
 import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle;
+import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3MenuIdentity;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -15,7 +16,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Server-thread transaction boundary for a managed depot's familiar vanilla chest UI. */
 @Mixin(AbstractContainerMenu.class)
-abstract class FrontierV3DepotMenuClickMixin {
+abstract class FrontierV3DepotMenuClickMixin implements FrontierV3MenuIdentity {
+    @Unique private final long frontierV3$menuIncarnation = FrontierV3MenuIdentity.allocate();
+    @Override public long frontierV3$menuIncarnation() { return frontierV3$menuIncarnation; }
     @Unique private boolean frontierV3$managedDepotClick;
     @Invoker("doClick") protected abstract void frontierV3$nativeClick(int slot, int button, ClickType kind, Player player);
     @Redirect(method = "clicked", at = @At(value = "INVOKE",
@@ -31,8 +34,10 @@ abstract class FrontierV3DepotMenuClickMixin {
                                               Player player, CallbackInfo callback) {
         frontierV3$managedDepotClick = false;
         if (!(player instanceof ServerPlayer serverPlayer)) return;
+        if(FrontierV3ServerLifecycle.admittedExactMenuDrop(serverPlayer,
+                (AbstractContainerMenu)(Object)this,slot,button,kind))return;
         if(io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.holdExactMenuDrop(
-                (AbstractContainerMenu)(Object)this,slot,button,kind)) {
+                serverPlayer,(AbstractContainerMenu)(Object)this,slot,button,kind)) {
             ((AbstractContainerMenu)(Object)this).broadcastFullState();callback.cancel();return;
         }
         var disposition = FrontierV3ServerLifecycle.beforeDepotMenuClick(serverPlayer,

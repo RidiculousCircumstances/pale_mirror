@@ -82,9 +82,13 @@ public final class FrontierV3ServerLifecycle {
     public static boolean holdExactItemDrop(net.minecraft.world.item.ItemStack stack) {
         return FrontierV3ServerPhysicalInteractions.holdExactItemDrop(stack);
     }
-    public static boolean holdExactMenuDrop(net.minecraft.world.inventory.AbstractContainerMenu menu,int slot,int button,
+    public static boolean admittedExactMenuDrop(ServerPlayer player,net.minecraft.world.inventory.AbstractContainerMenu menu,int slot,int button,
             net.minecraft.world.inventory.ClickType kind) {
-        return FrontierV3ServerPhysicalInteractions.holdExactMenuDrop(menu,slot,button,kind);
+        return FrontierV3OwnedExactToss.performing(player,menu,slot,button,kind);
+    }
+    public static boolean holdExactMenuDrop(ServerPlayer player,net.minecraft.world.inventory.AbstractContainerMenu menu,int slot,int button,
+            net.minecraft.world.inventory.ClickType kind) {
+        return FrontierV3ServerPhysicalInteractions.holdExactMenuDrop(player,menu,slot,button,kind);
     }
     public enum DepotClickDisposition { NOT_OWNED, ACCEPTED, REJECTED }
     public static DepotClickDisposition beforeDepotMenuClick(ServerPlayer player,
