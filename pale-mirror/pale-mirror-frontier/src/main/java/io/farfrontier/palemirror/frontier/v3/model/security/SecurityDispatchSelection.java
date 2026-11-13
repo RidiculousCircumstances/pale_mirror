@@ -56,7 +56,7 @@ public final class SecurityDispatchSelection {
                     } else {
                         var old = previous.get(defender.duty());
                         if (old != null && old.contact().home().equals(home) && old.engagement().kind().local()
-                                && defender.missionTarget().equals(Optional.of(old.contact().target()))) {
+                                && (defender.missionTarget().equals(Optional.of(old.contact().target())) || defender.awaitingMission().equals(Optional.of(old)))) {
                             var sight = byTarget.get(old.contact().target());
                             if (sight != null && old.engagement().contains(new SurfaceAnchor(sight.position()))) put(defender.duty(), old);
                         }
@@ -122,7 +122,7 @@ public final class SecurityDispatchSelection {
         var old = previous.get(defender.duty());
         return sight.current(tick, rules.contactLifetime()) || old != null
                 && old.contact().equals(new SecurityState.ContactKey(home, sight.target())) && old.engagement().kind() == CombatEnvelope.Kind.REINFORCEMENT
-                && defender.missionTarget().equals(Optional.of(sight.target()));
+                && (defender.missionTarget().equals(Optional.of(sight.target())) || defender.awaitingMission().equals(Optional.of(old)));
     }
     private static boolean closer(SecurityDispatch.Candidate a, SecurityDispatch.Candidate b, SurfaceAnchor point) {
         long left = SecurityCoverage.distance(a.position(), point), right = SecurityCoverage.distance(b.position(), point);

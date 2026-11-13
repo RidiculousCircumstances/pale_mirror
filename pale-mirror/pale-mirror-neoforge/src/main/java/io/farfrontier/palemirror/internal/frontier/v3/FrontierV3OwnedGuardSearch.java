@@ -57,17 +57,20 @@ final class FrontierV3OwnedGuardSearch {
     FrontierV3OwnedGuardSearch(Runnable ready) { this.ready = ready; }
     Result advance(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, GuardRecruitmentState home,
             GuardDuty duty, ActorActuationFacts body, boolean arrived, long tick) {
-        var mission = duty.mission().orElseThrow(); var rules = runtime.decodedState().orElseThrow().bootstrap().ruleset().security();
-        var contact = Optional.ofNullable(home.security().contact(duty.home(), mission.response().orElseThrow()));
+        var previous = duty.mission().orElseGet(() -> new GuardMission(ProtectedTarget.Kind.SETTLEMENT, duty.home(),
+                body.location().supportingSurface(), 0, 0, GuardMission.Stage.PATROL)); var rules = runtime.decodedState().orElseThrow().bootstrap().ruleset().security();
         var assigned = home.security().response(duty.id());
+        var target = assigned.map(value -> value.contact().target()).or(previous::response).orElseThrow();
+        var mission = previous.response().equals(Optional.of(target)) ? previous : previous.responding(previous.station(), target);
+        var contact = Optional.ofNullable(home.security().contact(duty.home(), target));
         boolean retained = assigned.filter(value -> value.contact().home().equals(duty.home())
-                && value.contact().target().equals(mission.response().orElseThrow())
+                && value.contact().target().equals(target)
                 && contact.filter(sighting -> sighting.current(tick, rules.investigationTicks())
                     && value.engagement().contains(new SurfaceAnchor(sighting.position()))).isPresent()).isPresent();
         if (!retained) { clear(); return result(home, contact, Optional.of(mission.post().mission()), false, "RETURN_FROM_EXPIRED_SEARCH"); }
         var sighting = contact.orElseThrow();
         if (sighting.current(tick, rules.contactLifetime())) { clear(); return result(home, contact, Optional.empty(), false, "REACQUIRED_CONTACT"); }
-        var search = mission.search().filter(value -> value.sightingRevision() == sighting.revision());
+        var search = mission.response().equals(Optional.of(sighting.target())) ? mission.search().filter(value -> value.sightingRevision() == sighting.revision()) : Optional.<GuardMission.Search>empty();
         boolean probe = search.isPresent();
         if (probe) {
             var progress = search.orElseThrow();
@@ -106,7 +109,7 @@ final class FrontierV3OwnedGuardSearch {
         var duty = current.duty(); var contact = Optional.of(current.sighting()); var sighting = current.sighting();
         var mission = duty.mission().orElseGet(() -> new GuardMission(ProtectedTarget.Kind.SETTLEMENT, duty.home(),
                 current.body().location().supportingSurface(), 0, 0, GuardMission.Stage.PATROL));
-        var search = mission.search().filter(value -> value.sightingRevision() == sighting.revision());
+        var search = mission.response().equals(Optional.of(sighting.target())) ? mission.search().filter(value -> value.sightingRevision() == sighting.revision()) : Optional.<GuardMission.Search>empty();
         var rules = runtime.decodedState().orElseThrow().bootstrap().ruleset().security();
         boolean probe = current.probe();
         if (task != null && !matches(task.input, current)) clear();
@@ -132,7 +135,8 @@ final class FrontierV3OwnedGuardSearch {
                     var approach = mission.responding(value, sighting.target());
                     return sighting.current(tick, rules.contactLifetime()) ? approach : approach.searching(value, 0, 0, sighting.revision());
                 }
-                return mission.searching(value, search.map(progress -> progress.probe() + 1).orElse(0), 0, sighting.revision());
+                var bookmark = mission.response().equals(Optional.of(sighting.target())) ? mission : mission.responding(value, sighting.target());
+                return bookmark.searching(value, search.map(progress -> progress.probe() + 1).orElse(0), 0, sighting.revision());
             });
             // A negative approach remains a finite investigation and ends at its retained deadline.
             if (next.isEmpty() && probe) next = Optional.of(mission.post().mission());
@@ -152,7 +156,9 @@ final class FrontierV3OwnedGuardSearch {
         return new Result(mission, Optional.empty(), contact, home.security().observationRevision(), exhausted, gate);
     }
     private static boolean matches(Input old, Input current) {
-        return old.purpose() == current.purpose() && old.duty().equals(current.duty()) && old.observationRevision() == current.observationRevision()
+        // First approach uses the same algorithm before and after freshness expires.
+        // Keep its candidate/route continuation; only the admitted mission stage changes.
+        return old.probe() == current.probe() && old.duty().equals(current.duty()) && old.observationRevision() == current.observationRevision()
                 && old.response().equals(current.response()) && old.sighting().equals(current.sighting())
                 && old.body().execution().equals(current.body().execution()) && old.body().body().equals(current.body().body())
                 && old.body().location().supportingSurface().equals(current.body().location().supportingSurface())

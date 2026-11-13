@@ -302,7 +302,7 @@ final class FrontierV3OwnedGuard {
                 && home().security().contactsIn(duty.home()).stream().noneMatch(contact -> contact.current(tick, bootstrap.ruleset().security().contactLifetime()));
     }
     private boolean needsInvestigation(GuardDuty duty, OwnedCombatState state, long tick) {
-        return duty.phase() == GuardDuty.Phase.ON_DUTY && duty.mission().flatMap(GuardMission::response).isPresent()
+        return duty.phase() == GuardDuty.Phase.ON_DUTY && (duty.mission().flatMap(GuardMission::response).isPresent() || home().security().response(duty.id()).isPresent())
                 && state.pending().isEmpty() && home().security().contactsIn(duty.home()).stream()
                     .noneMatch(contact -> contact.current(tick, bootstrap.ruleset().security().contactLifetime()));
     }

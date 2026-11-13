@@ -18,13 +18,15 @@ public record GuardInvestigationPermission(GuardRecruitmentState home, GuardRecr
                 || appointment.storedDeath().isPresent() || !home.owner().world().equals(body.world()) || !body.executionAdmitted()
                 || !body.execution().equals(Optional.of(appointment.duty().execution())) || body.location().condition().status() != ActorLifeStatus.ALIVE
                 || selected.tick() < 0 || home.security().observationRevision() != observationRevision) return false;
-        var duty = appointment.duty(); var old = duty.mission().orElse(null); var next = selected.mission();
-        if (old == null || old.response().isEmpty() || !old.post().equals(next.post())) return false;
-        var current = Optional.ofNullable(home.security().contact(duty.home(), old.response().orElseThrow()));
-        if (!current.equals(sighting)) return false;
+        var duty = appointment.duty(); var old = duty.mission().orElseGet(() -> new GuardMission(ProtectedTarget.Kind.SETTLEMENT,
+                duty.home(), body.location().supportingSurface(), 0, 0, GuardMission.Stage.PATROL)); var next = selected.mission();
         var response = home.security().response(duty.id());
+        var target = response.map(value -> value.contact().target()).or(old::response);
+        if (target.isEmpty() || !old.post().equals(next.post())) return false;
+        var current = Optional.ofNullable(home.security().contact(duty.home(), target.orElseThrow()));
+        if (!current.equals(sighting)) return false;
         boolean retained = response.filter(value -> value.contact().home().equals(duty.home())
-                && value.contact().target().equals(old.response().orElseThrow())
+                && value.contact().target().equals(target.orElseThrow())
                 && current.filter(contact -> contact.current(selected.tick(), rules.investigationTicks())
                     && value.engagement().contains(new SurfaceAnchor(contact.position()))).isPresent()).isPresent();
         // A fresh observation must be considered by tactics, never silently converted to a search probe.
@@ -36,12 +38,12 @@ public record GuardInvestigationPermission(GuardRecruitmentState home, GuardRecr
                     && selected.tick() >= old.search().orElseThrow().pauseUntil());
         }
         if (!retained || next.stage() != GuardMission.Stage.SEARCH || !selected.response().equals(response)
-                || !next.response().equals(old.response()) || !response.orElseThrow().engagement().contains(next.station())) return false;
+                || !next.response().equals(target) || !response.orElseThrow().engagement().contains(next.station())) return false;
         var after = next.search().orElseThrow(); var contact = current.orElseThrow();
         if (after.sightingRevision() != contact.revision() || after.probe() > rules.searchProbes()
                 || SecurityCoverage.distance(next.station(), new SurfaceAnchor(contact.position()))
                     > (after.probe() == 0 ? GuardResponse.MAX_CONTACT_STATION_DISTANCE : rules.searchRadius())) return false;
-        var before = old.search().filter(value -> value.sightingRevision() == contact.revision());
+        var before = old.response().equals(target) ? old.search().filter(value -> value.sightingRevision() == contact.revision()) : Optional.<GuardMission.Search>empty();
         if (before.isEmpty()) return after.probe() == 0 && after.pauseUntil() == 0 && after.visited().equals(List.of(next.station()));
         var search = before.orElseThrow();
         if (!arrived || !duty.missionOrder().arrivedAt(body.location().supportingSurface())) return false;

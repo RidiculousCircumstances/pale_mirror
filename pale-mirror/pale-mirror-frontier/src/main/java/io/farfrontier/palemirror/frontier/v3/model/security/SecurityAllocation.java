@@ -10,8 +10,14 @@ import java.util.*;
  * selects policy; publication compares facts and dated knowledge without selecting again. */
 public final class SecurityAllocation {
     public static final int MAX_AREAS = 65_535;
-    public record Defender(GuardDuty duty, SurfaceAnchor position, boolean eligible) {
-        public Defender { Objects.requireNonNull(duty); Objects.requireNonNull(position); }
+    public record Defender(GuardDuty duty, SurfaceAnchor position, boolean eligible, Optional<SecurityState.Response> awaitingMission) {
+        public Defender(GuardDuty duty, SurfaceAnchor position, boolean eligible) { this(duty, position, eligible, Optional.empty()); }
+        public Defender {
+            Objects.requireNonNull(duty); Objects.requireNonNull(position); Objects.requireNonNull(awaitingMission);
+            if (awaitingMission.filter(response -> !eligible || !response.duty().equals(duty.id())
+                    || !response.contact().home().equals(duty.home()) || duty.mission().flatMap(GuardMission::response).equals(Optional.of(response.contact().target()))).isPresent())
+                throw new IllegalArgumentException("pending response requires its exact eligible unstarted duty");
+        }
     }
     public record Inputs(SubjectId home, SecurityRules rules, SurfaceAnchor anchor,
             List<CombatReactionPolicy.Area> areas, List<Defender> defenders, SecurityState knowledge, boolean coverageEnabled, long travelTicksPerEdge) {
@@ -107,7 +113,7 @@ public final class SecurityAllocation {
                                 harms.stream().filter(harm -> harm.key().attacker().equals(value.target())).toList())).toList();
                 var local = CombatReactionPolicy.choose(rules.reactionRules(), actor, read.position(), inputs.areas(), threats,
                         inputs.knowledge().response(duty.id()).map(SecurityState.Response::engagement), tick);
-                guards.add(new SecurityDispatch.Candidate(duty.id(), read.position(), duty.mission().flatMap(GuardMission::response), local));
+                guards.add(new SecurityDispatch.Candidate(duty.id(), read.position(), duty.mission().flatMap(GuardMission::response), local, read.awaitingMission()));
             }
             while (contact < contacts.size()) {
                 if (!budget.tryAcquire()) return Optional.empty();

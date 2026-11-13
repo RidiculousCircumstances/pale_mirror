@@ -55,6 +55,9 @@ public record GuardResponseReviewPermission(GuardRecruitmentState home, Security
             var appointment = home.appointments().get(defender.duty().id()); if (appointment == null) return false;
             var duty = appointment.duty(); var before = defender.duty(); var actor = duty.execution().actorId();
             var original = observed.get(actor); var body = current.get(actor);
+            boolean eligible = eligible(appointment, body, equipment.get(duty.weapon()), work);
+            var awaiting = eligible ? home.security().response(duty.id()).filter(response ->
+                    !duty.mission().flatMap(GuardMission::response).equals(Optional.of(response.contact().target()))) : Optional.<SecurityState.Response>empty();
             if (original == null || body == null || !body.actorId().equals(actor) || !original.actorId().equals(actor)
                     || !body.world().equals(home.owner().world()) || !original.world().equals(body.world())
                     || !bodyIdentity(original) || !bodyIdentity(body)
@@ -64,7 +67,7 @@ public record GuardResponseReviewPermission(GuardRecruitmentState home, Security
                     || duty.method() != before.method() || duty.phase() != before.phase()
                     || !duty.mission().flatMap(GuardMission::response).equals(before.mission().flatMap(GuardMission::response))
                     || !defender.position().equals(original.location().supportingSurface())
-                    || defender.eligible() != eligible(appointment, body, equipment.get(duty.weapon()), work)) return false;
+                    || defender.eligible() != eligible || !defender.awaitingMission().equals(awaiting)) return false;
         }
         return true;
     }

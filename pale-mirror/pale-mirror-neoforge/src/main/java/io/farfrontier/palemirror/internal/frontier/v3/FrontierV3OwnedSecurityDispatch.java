@@ -140,8 +140,12 @@ final class FrontierV3OwnedSecurityDispatch {
                 observed = peers.bodies();
                 var defenders = state.appointments().values().stream().sorted(Comparator.comparing(value -> value.duty().id()))
                         .filter(value -> peers.bodies().get(value.duty().execution().actorId()).location().condition().status() == ActorLifeStatus.ALIVE)
-                        .map(value -> new SecurityAllocation.Defender(value.duty(), peers.bodies().get(value.duty().execution().actorId()).location().supportingSurface(),
-                            GuardResponseReviewPermission.eligible(value, peers.bodies().get(value.duty().execution().actorId()), peers.equipment().get(value.duty().weapon()), peers.work()))).toList();
+                        .map(value -> {
+                            boolean eligible = GuardResponseReviewPermission.eligible(value, peers.bodies().get(value.duty().execution().actorId()), peers.equipment().get(value.duty().weapon()), peers.work());
+                            var awaiting = eligible ? state.security().response(value.duty().id()).filter(response ->
+                                    !value.duty().mission().flatMap(GuardMission::response).equals(Optional.of(response.contact().target()))) : Optional.<SecurityState.Response>empty();
+                            return new SecurityAllocation.Defender(value.duty(), peers.bodies().get(value.duty().execution().actorId()).location().supportingSurface(), eligible, awaiting);
+                        }).toList();
                 var areas = geometry.targets().stream().map(value -> new CombatReactionPolicy.Area(value.observationAnchor(), bootstrap.ruleset().security().pursuitMargin())).toList();
                 var town = FrontierWorldStateSupport.settlement(bootstrap, home.owner().subject());
                 calculation = new SecurityAllocation.Calculation(new SecurityAllocation.Inputs(home.owner().subject(), bootstrap.ruleset().security(),

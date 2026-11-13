@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.LocomotionMode;
@@ -39,7 +40,9 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if (order == null || !body.owner().subject().equals(duty.execution().actorId())) return Optional.empty();
         var profile = authority.profile().orElseThrow();
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), profile, LocomotionMode.WALK).blocksPerTick()));
-        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, geometry,
+        var urgency = duty.mission().flatMap(io.farfrontier.palemirror.frontier.v3.model.security.GuardMission::response).isPresent()
+                ? ScheduledExecutionUrgency.COMBAT : ScheduledExecutionUrgency.ORDINARY;
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, urgency, geometry,
                 () -> KnownPedestrianRouteKnowledge.forPublicJourney(geometry, duty.home(), List.of()).forProfile(body.location().navigationProfile())));
     }
     private static boolean clear(FrontierV3SecurityOwners.Bindings addresses, GuardRecruitmentState.Appointment appointment) {

@@ -49,8 +49,11 @@ class GuardResponseReviewProgressTest {
         return new Basis(state, Map.copyOf(bodies), Map.copyOf(equipment), new ResidentWorkPermissions(Map.of(ResidentWorkKind.GUARD, bodies.keySet())), SecurityRules.initial());
     }
     private static SecurityAllocation allocation(Basis basis, GuardRecruitmentState state, long tick) {
-        var defenders = state.appointments().values().stream().sorted(Comparator.comparing(value -> value.duty().id())).map(value ->
-                new SecurityAllocation.Defender(value.duty(), basis.bodies().get(value.duty().execution().actorId()).location().supportingSurface(), true)).toList();
+        var defenders = state.appointments().values().stream().sorted(Comparator.comparing(value -> value.duty().id())).map(value -> {
+            var awaiting = state.security().response(value.duty().id()).filter(response ->
+                    !value.duty().mission().flatMap(GuardMission::response).equals(Optional.of(response.contact().target())));
+            return new SecurityAllocation.Defender(value.duty(), basis.bodies().get(value.duty().execution().actorId()).location().supportingSurface(), true, awaiting);
+        }).toList();
         var cursor = new SecurityAllocation.Calculation(new SecurityAllocation.Inputs(state.owner().subject(), basis.policy(), SurfaceAnchor.at(0, 70, 0),
                 java.util.stream.IntStream.range(0, 6).mapToObj(index -> new CombatReactionPolicy.Area(SurfaceAnchor.at(index * 50, 70, 0), 64)).toList(), defenders, GuardResponseReviewPermission.knowledge(state), true, 10), tick);
         assertTrue(cursor.advance(PreparationSliceBudget.bounded(1)).isEmpty(), "one grant must not run the whole roster");
@@ -85,6 +88,15 @@ class GuardResponseReviewProgressTest {
             state = GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.event(encoded).apply(state)));
             assertEquals(event.responses(), state.security().responses());
             assertThrows(RuntimeException.class, () -> GuardRecruitmentCodec.event(Arrays.copyOf(encoded, encoded.length - 1)));
+            var pending = allocation(basis, state, 102);
+            assertTrue(rules.admitsResponseReview(new GuardResponseReviewPermission(state, pending, basis.bodies(), basis.bodies(), basis.equipment(), basis.work(), 102)));
+            var inputs = pending.inputs();
+            var missingPending = new SecurityAllocation.Inputs(inputs.home(), inputs.rules(), inputs.anchor(), inputs.areas(),
+                    inputs.defenders().stream().map(value -> new SecurityAllocation.Defender(value.duty(), value.position(), value.eligible())).toList(),
+                    inputs.knowledge(), inputs.coverageEnabled(), inputs.travelTicksPerEdge());
+            var undeclared = SecurityAllocation.prepare(missingPending, 102);
+            assertFalse(rules.admitsResponseReview(new GuardResponseReviewPermission(state, undeclared, basis.bodies(), basis.bodies(), basis.equipment(), basis.work(), 102)),
+                    "the independent owner requires the exact live pending grant declaration");
             var expired = allocation(basis, state, 501);
             assertTrue(rules.admitsResponseReview(new GuardResponseReviewPermission(state, expired, basis.bodies(), basis.bodies(), basis.equipment(), basis.work(), 501)));
             state = new GuardRecruitmentEvent.ResponsesAllocated(expired.responsesAt(501), 1, 501, 400, 100).apply(state);

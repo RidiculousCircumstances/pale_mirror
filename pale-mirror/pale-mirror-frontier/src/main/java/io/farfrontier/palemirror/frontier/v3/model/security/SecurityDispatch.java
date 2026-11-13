@@ -16,9 +16,15 @@ public final class SecurityDispatch {
                 && !GuardStaffingRelease.requested(state,duty);
     }
     public record Candidate(SubjectId duty,SurfaceAnchor position,Optional<CombatTarget> missionTarget,
-                            Optional<CombatEnvelope> localReaction) {
+                            Optional<CombatEnvelope> localReaction, Optional<SecurityState.Response> awaitingMission) {
+        /** Existing mission-driven callers have no independent pending-assignment grant. */
+        public Candidate(SubjectId duty, SurfaceAnchor position, Optional<CombatTarget> missionTarget, Optional<CombatEnvelope> localReaction) {
+            this(duty, position, missionTarget, localReaction, Optional.empty());
+        }
         public Candidate {
-            Objects.requireNonNull(duty);Objects.requireNonNull(position);Objects.requireNonNull(missionTarget);Objects.requireNonNull(localReaction);
+            Objects.requireNonNull(duty);Objects.requireNonNull(position);Objects.requireNonNull(missionTarget);Objects.requireNonNull(localReaction);Objects.requireNonNull(awaitingMission);
+            if(awaitingMission.filter(response -> !response.duty().equals(duty) || missionTarget.equals(Optional.of(response.contact().target()))).isPresent())
+                throw new IllegalArgumentException("pending response requires its exact role before a first mission");
             if(localReaction.filter(e -> !e.kind().local()).isPresent())throw new IllegalArgumentException("local nomination is a reinforcement");
         }
     }

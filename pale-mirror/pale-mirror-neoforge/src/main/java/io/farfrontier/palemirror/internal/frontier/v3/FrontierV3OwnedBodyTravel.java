@@ -13,9 +13,9 @@ import net.minecraft.server.level.ServerLevel;
 /** Common COLD trajectory port. The family supplies the exact goal; this owner
  * never selects a job, awards arrival or moves a native entity. */
 final class FrontierV3OwnedBodyTravel {
-    record Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge) {
+    record Goal(ResidentAuthorityState.Grant grant, MovementOrder order, long ticksPerEdge, ScheduledExecutionUrgency urgency, FrontierWorldState geometry, Supplier<KnownPedestrianRouteKnowledge> knowledge) {
         Goal {
-            Objects.requireNonNull(grant); Objects.requireNonNull(order); Objects.requireNonNull(geometry); Objects.requireNonNull(knowledge);
+            Objects.requireNonNull(grant); Objects.requireNonNull(order); Objects.requireNonNull(urgency); Objects.requireNonNull(geometry); Objects.requireNonNull(knowledge);
             if (!order.actorId().equals(grant.execution().actorId()) || !order.ownerId().equals(grant.execution().activityOwnerId()) || ticksPerEdge < 1)
                 throw new IllegalArgumentException("body goal lacks its exact admitted activity and pace");
         }
@@ -75,7 +75,7 @@ final class FrontierV3OwnedBodyTravel {
             gate = "KNOWN_ROUTE_UNAVAILABLE"; return false;
         }
         blocked = null;
-        if (retained != null && (!retained.grant().equals(selected.grant()) || !retained.order().equals(selected.order())
+        if (retained != null && (!retained.grant().equals(selected.grant()) || !retained.order().equals(selected.order()) || retained.urgency() != selected.urgency()
                 || !KnownPedestrianRouteKnowledge.sameGeometryInputs(retained.geometry(), selected.geometry()))) clear();
         if (key == null) key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, resident.declaration().settlementId()),
                 command("cold-route", state.sequence()));
@@ -100,7 +100,7 @@ final class FrontierV3OwnedBodyTravel {
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3PedestrianPlanning.nativeReads(key);
         var origin = body.location().supportingSurface();
-        runtime.<PedestrianRoutePlanning.Prepared<Optional<Route>>>prepareOwnerSlices(key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
+        runtime.<PedestrianRoutePlanning.Prepared<Optional<Route>>>prepareOwnerSlices(key.owner(), selected.urgency(), () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads, () -> {
                 try { return Optional.of(new Route(selected, selected.knowledge().get().plannedPath(origin, selected.order()))); }
                 catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
