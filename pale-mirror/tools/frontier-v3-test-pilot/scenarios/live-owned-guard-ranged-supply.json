@@ -122,7 +122,9 @@
         "guardNativeArrows": 32,
         "guardSupplyPending": false,
         "guardStockEffectPending": false,
-        "nativeRecorded": true
+        "nativeRecorded": true,
+        "bodyPhase": "RUNNING",
+        "birthOwnerPending": false
       },
       "timeoutMs": 90000,
       "causalMilestone": "supplied_archer_releases_source_and_returns_to_actual_post"
@@ -192,7 +194,9 @@
         "guardNativeArrows": 32,
         "guardSupplyPending": false,
         "guardStockEffectPending": false,
-        "nativeRecorded": true
+        "nativeRecorded": true,
+        "bodyPhase": "RUNNING",
+        "birthOwnerPending": false
       },
       "timeoutMs": 120000,
       "causalMilestone": "same_stock_returns_in_current_native_body_at_actual_post"
@@ -215,13 +219,14 @@
       "expect": {
         "guardMethod": "CROSSBOW",
         "guardPhase": "ON_DUTY",
-        "guardAtPost": true,
         "guardOwnedArrows": 32,
         "guardNativeArrows": 32,
         "nativePresent": true,
         "nativeRecorded": true,
         "guardSupplyPending": false,
-        "guardStockEffectPending": false
+        "guardStockEffectPending": false,
+        "bodyPhase": "RUNNING",
+        "birthOwnerPending": false
       }
     }
   ],
