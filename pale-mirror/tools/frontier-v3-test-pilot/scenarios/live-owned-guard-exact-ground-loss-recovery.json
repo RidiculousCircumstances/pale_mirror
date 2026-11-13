@@ -29,7 +29,7 @@
     {
       "type": "wait_until_diagnostic",
       "view": "actor",
-      "id": "resident:1-1",
+      "id": "resident:1-22",
       "expect": {
         "life": "DEAD",
         "authorityDead": true,
@@ -54,14 +54,14 @@
     {
       "type": "inspect",
       "view": "actor",
-      "id": "resident:1-1"
+      "id": "resident:1-22"
     }
   ],
   "assertions": [
     {
       "after": 4,
       "view": "actor",
-      "id": "resident:1-1",
+      "id": "resident:1-22",
       "expect": {
         "life": "DEAD",
         "equipmentCustody": "RETIRED",
