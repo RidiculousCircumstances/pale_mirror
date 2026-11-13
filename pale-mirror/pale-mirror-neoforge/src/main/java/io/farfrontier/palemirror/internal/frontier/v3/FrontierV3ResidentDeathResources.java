@@ -16,13 +16,19 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
     private final Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
     private final Supplier<FrontierV3SecurityOwners.Bindings> bindings;
     private final ActorSystem<?> system;
-    private final Runnable ready;
+    private java.util.function.Consumer<io.farfrontier.palemirror.frontier.v3.api.SubjectId> actorReady;
     private final Supplier<FrontierV3OwnedStockNative> stockNative;
     private final Map<CanonicalOwnerId, FrontierV3OwnedEquipmentDeath> disposals = new HashMap<>();
     private final Map<CanonicalOwnerId, java.util.concurrent.CompletableFuture<io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Receipt>> retirements = new HashMap<>();
     FrontierV3ResidentDeathResources(Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents,
-            Supplier<FrontierV3SecurityOwners.Bindings> bindings,Supplier<FrontierV3OwnedStockNative> stockNative,ActorSystem<?> system, Runnable ready) {
-        this.residents = residents; this.bindings = bindings;this.stockNative=stockNative; this.system = system; this.ready = ready;
+            Supplier<FrontierV3SecurityOwners.Bindings> bindings,Supplier<FrontierV3OwnedStockNative> stockNative,ActorSystem<?> system) {
+        this.residents = residents; this.bindings = bindings;this.stockNative=stockNative; this.system = system;
+    }
+    @Override public void bindReady(java.util.function.Consumer<io.farfrontier.palemirror.frontier.v3.api.SubjectId> ready) {
+        if(actorReady!=null)throw new IllegalStateException("body resource readiness already bound");actorReady=java.util.Objects.requireNonNull(ready);
+    }
+    @Override public io.farfrontier.palemirror.frontier.v3.api.SubjectId pollReadyActor() {
+        var current=bindings.get();return current==null?null:current.pollNativeBodyReady();
     }
     @Override public boolean prepareBirth(ServerLevel level, Mob body, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
         return FrontierV3ResidentBodyActivities.prepareBirth(level, bindings.get(), actor, body);
@@ -71,7 +77,7 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
             return storedDeath(level, person, resource, death);
         if (person.bodyView().map(value -> value.state().body().location().condition().status() == ActorLifeStatus.DEAD).orElse(false)
                 && person.authorityView().flatMap(value -> value.state().death()).filter(value -> value.body().equals(death.body())).isPresent()) {
-            if (!disposals.computeIfAbsent(owner, ignored -> new FrontierV3OwnedEquipmentDeath(resource, system, ready)).advance(level, death, fatality)) return false;
+            if (!disposals.computeIfAbsent(owner, ignored -> new FrontierV3OwnedEquipmentDeath(resource, system, ()->actorReady.accept(death.body().actorId()))).advance(level, death, fatality)) return false;
             var closed = resource.state().orElseThrow().death().lastClosed().orElseThrow();
             var home = addresses.homes().get(closed.observed().request().reservation().producer().subject());
             if (home == null || !home.owner().equals(closed.observed().request().reservation().producer()) || home.view().isEmpty()) return false;
@@ -88,10 +94,13 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
                     if (reply.status() == io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Status.REFUSED)
                         throw new IllegalStateException("security refused its released dead guard");
                     home.published(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Projection(reply.state().revision(), reply.state()));
-                    boolean retired = !reply.state().appointments().containsKey(duty);
+                    var current=home.view().orElseThrow().state().appointments().get(duty);
+                    boolean retired = current==null;
                     if (retired) disposals.remove(owner);
+                    else if(current.stock().filter(stock->!stock.closed()).isEmpty())
+                        actorReady.accept(death.body().actorId()); // Known next step, not an outstanding peer wait.
                     return retired;
-                } catch (java.util.concurrent.CompletionException unavailable) { return false; }
+                } catch (java.util.concurrent.CompletionException unavailable) { actorReady.accept(death.body().actorId());return false; }
             }
             var notice = person.authorityView().orElseThrow().state().death().orElseThrow();
             var event = new GuardRecruitmentEvent.Died(duty, notice, closed);
@@ -99,7 +108,7 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
                     io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Receipt>ask(home.actor(),
                         reply -> new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.RetireDead(event, reply),
                         java.time.Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-            retirements.put(owner, future); future.whenComplete((ignored, error) -> ready.run()); return false;
+            retirements.put(owner, future); future.whenComplete((ignored, error) -> actorReady.accept(death.body().actorId())); return false;
         }
         return false;
     }    private boolean storedDeath(ServerLevel level, FrontierV3ResidentOwners.ResidentHandle person,
@@ -116,7 +125,10 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
             retirements.remove(resource.owner);
             try {
                 var receipt = pending.join(); home.published(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Projection(receipt.state().revision(), receipt.state()));
-            } catch (java.util.concurrent.CompletionException unavailable) { return false; }
+            } catch (java.util.concurrent.CompletionException unavailable) { actorReady.accept(death.body().actorId());return false; }
+            var retained=home.view().orElseThrow().state().appointments().get(duty);
+            if(retained==null || retained.storedDeath().isEmpty() && retained.retirement().isEmpty() && retained.storedRecall().isEmpty())
+                actorReady.accept(death.body().actorId());
             return false;
         }
         if (appointment.storedDeath().isPresent() || appointment.retirement().isPresent() || appointment.storedRecall().isPresent()) return false; // The owner resumes its retained release and publishes readiness.
@@ -124,7 +136,7 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
                 io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.Receipt>ask(home.actor(),
                     reply -> new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementSecurity.RetireStoredDead(duty,
                         appointment.duty().revision(), notice, resource.state().orElseThrow(), reply), java.time.Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
-        retirements.put(resource.owner, future); future.whenComplete((ignored, error) -> ready.run()); return false;
+        retirements.put(resource.owner, future); future.whenComplete((ignored, error) -> actorReady.accept(death.body().actorId())); return false;
     }
 
 }

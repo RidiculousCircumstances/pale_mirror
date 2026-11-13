@@ -166,6 +166,10 @@ final class FrontierV3SecurityOwners {
         private volatile Map<SubjectId, EncounterHandle> encounters = Map.of();
         private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> responseReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final Set<SubjectId> responseQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> nativeBodyReady=new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private final Set<SubjectId> nativeBodyQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
+        void nativeBodyReady(SubjectId actor){if(nativeBodyQueued.add(actor))nativeBodyReady.offer(actor);}
+        SubjectId pollNativeBodyReady(){var actor=nativeBodyReady.poll();if(actor!=null)nativeBodyQueued.remove(actor);return actor;}
         private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> nativeExactReady=new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final Set<SubjectId> nativeExactQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
         void nativeExactReady(SubjectId owner){if(nativeExactQueued.add(owner))nativeExactReady.offer(owner);}
@@ -280,6 +284,7 @@ final class FrontierV3SecurityOwners {
                 return this;
             }).onMessage(Published.class, message -> {
                 var publication = message.projection(); homes.get(publication.state().owner().subject()).published(publication); bindings.responseReady(publication.state().owner().subject());
+                wakeDeadBodies(publication.state().appointments().values().stream().map(appointment->appointment.duty().execution().actorId()).collect(java.util.stream.Collectors.toSet()));
                 economies.get(publication.state().owner().subject()).actor.tell(new PersistentSettlementEconomy.SecurityChanged(publication.state()));
                 encounters.get(publication.state().owner().subject()).actor.tell(new PersistentEncounter.HomeChanged(publication.state()));
                 var home = homes.get(publication.state().owner().subject());
@@ -297,6 +302,7 @@ final class FrontierV3SecurityOwners {
                 var publication = message.projection(); var person = residents.get(publication.state().owner().subject());
                 if (person == null || !person.authorityId().equals(publication.state().owner())) throw new IllegalArgumentException("security directory received a foreign resident publication");
                 homes.get(person.declaration().settlementId()).actor().tell(new PersistentSettlementSecurity.AuthorityPublished(publication));
+                if(publication.state().death().isPresent())bindings.nativeBodyReady(publication.state().owner().subject());
                 bindings.responseReady(person.declaration().settlementId()); return this;
             }).onMessage(EquipmentPublished.class, message -> {
                 var publication = message.projection(); var item = items.get(publication.state().owner().subject());
@@ -314,7 +320,8 @@ final class FrontierV3SecurityOwners {
             }).onMessage(ResourcePublished.class,message->{
                 var publication=message.projection();var handle=resources.get(publication.state().owner().subject());
                 var before=handle.read().map(Bindings::stockActors).orElse(Set.of());
-                handle.published(publication);bindings.stockActors(handle,before,Bindings.stockActors(handle.read().orElseThrow()));
+                handle.published(publication);var after=Bindings.stockActors(handle.read().orElseThrow());bindings.stockActors(handle,before,after);
+                var affected=new HashSet<>(before);affected.addAll(after);wakeDeadBodies(affected);
                 if(!publication.read().nativeIntentions().isEmpty())bindings.nativeStockReady(handle.owner.subject());
                 var home=homes.get(publication.state().owner().subject());
                 if(home!=null)home.actor().tell(new PersistentSettlementSecurity.StockChanged(publication.state(),publication.changedClients()));
@@ -346,6 +353,12 @@ final class FrontierV3SecurityOwners {
         private Map<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>> equipmentPeers(SubjectId home) {
             var result = new LinkedHashMap<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>>();
             items.values().stream().filter(item -> item.seed.item().economicOwnerId().equals(home)).forEach(item -> result.put(item.owner, item.actor)); return Map.copyOf(result);
+        }
+        private void wakeDeadBodies(Set<SubjectId> actors) {
+            for(var actor:actors) {
+                var resident=residents.get(actor);
+                if(resident!=null && resident.authorityView().flatMap(view->view.state().death()).isPresent())bindings.nativeBodyReady(actor);
+            }
         }
         private void spawn(ExactEquipmentGenesis seed) {
             var initial = seed.initial(bootstrap.worldId());

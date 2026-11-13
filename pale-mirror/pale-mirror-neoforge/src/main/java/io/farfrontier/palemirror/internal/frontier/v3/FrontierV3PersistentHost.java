@@ -192,7 +192,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                         throw new IllegalStateException("resident owner addresses differ from sealed genesis assignment");
                     bodies = new FrontierV3ResidentBodies(genesis.bootstrap(), residents, system, () -> ready.run(),
                             new FrontierV3ResidentDeathResources(residents, () -> securityBindings != null && securityBindings.isDone()
-                                ? securityBindings.join() : null, ()->stockNative,system, () -> ready.run()),
+                                ? securityBindings.join() : null, ()->stockNative,system),
                             new FrontierV3ResidentBodyActivities(() -> securityBindings != null && securityBindings.isDone() ? securityBindings.join() : null));
                     ownerAddresses.complete(residents);
                     phase = Phase.SECURITY_OWNERS;

@@ -19,6 +19,8 @@ import org.apache.pekko.actor.typed.ActorSystem;
  */
 final class FrontierV3ResidentBodies {
     interface Resources {
+        void bindReady(java.util.function.Consumer<SubjectId> ready);
+        SubjectId pollReadyActor();
         List<CanonicalOwnerId> capture(ServerLevel level, Mob body, ActorBodyDied death);
         boolean prepareBirth(ServerLevel level, Mob body, SubjectId actor);
         boolean departureReady(SubjectId actor, FrontierV3ActorBodyDeparture departure);
@@ -31,12 +33,15 @@ final class FrontierV3ResidentBodies {
     private final Map<SubjectId, Body> byActor;
     private final List<Body> ordered;
     private int cursor;
+    private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> continuations=new java.util.concurrent.ConcurrentLinkedQueue<>();
+    private final Set<SubjectId> continuationQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static final class Body {
         final FrontierV3ResidentOwners.ResidentHandle resident;
         final FrontierV3OwnedBodyConfirmation confirmation;
         final FrontierV3OwnedBodyTravel travel;
         final FrontierV3OwnedActorHandoff handoff;
         Throwable conflict;
+        volatile boolean fatality;
         Body(FrontierV3ResidentOwners.ResidentHandle resident, ActorSystem<?> system, Runnable ready, FrontierV3OwnedBodyTravel.Source motion) {
             this.resident = resident; confirmation = new FrontierV3OwnedBodyConfirmation(resident, system, ready);
             travel = new FrontierV3OwnedBodyTravel(resident, confirmation, motion, ready);
@@ -57,8 +62,18 @@ final class FrontierV3ResidentBodies {
         this.resources = Objects.requireNonNull(resources); this.bootstrap = Objects.requireNonNull(bootstrap); this.ready = Objects.requireNonNull(ready);
         var entries = new LinkedHashMap<SubjectId, Body>();
         residents.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry ->
-                entries.put(entry.getKey(), new Body(entry.getValue(), system, ready, motion)));
+                entries.put(entry.getKey(), new Body(entry.getValue(), system, ()->completed(entry.getKey()), motion)));
         byActor = Map.copyOf(entries); ordered = List.copyOf(entries.values());
+        resources.bindReady(this::wake);
+    }
+    private void completed(SubjectId actor) {
+        // Normal position inspections retain their existing audit cadence.
+        // A completed request must not create a new20Hz inspection/write loop.
+        var body=byActor.get(actor);if(body!=null && body.fatality)wake(actor);else ready.run();
+    }
+    private void wake(SubjectId actor) {
+        if(!byActor.containsKey(actor))throw new IllegalArgumentException("foreign body continuation address");
+        if(continuationQueued.add(actor))continuations.offer(actor);ready.run();
     }
     Optional<ActorBodyState> state(SubjectId actor) {
         var body = byActor.get(actor);
@@ -135,17 +150,35 @@ final class FrontierV3ResidentBodies {
     int advance(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
             FrontierV3PhysicalTransitionBudget budget, int maximum) {
         FrontierV3BodyStoredRecovery.progress(level, runtime);
-        int count = 0;
-        while (count < maximum && count < ordered.size() && budget.tryStart()) {
-            var body = ordered.get(cursor); cursor = (cursor + 1) % ordered.size(); count++;
-            if (body.conflict != null || body.resident.failed()) continue;
-            try { advance(level, runtime, body); }
-            catch (RuntimeException conflict) {
-                body.conflict = conflict;
-                io.farfrontier.palemirror.PaleMirrorMod.LOGGER.error("PMV3_OWNED_BODY_CONFLICT actor={}", body.resident.declaration().id(), conflict);
-            }
+        if(maximum<1 || ordered.isEmpty())return 0;
+        for(int i=0;i<maximum;i++) {var actor=resources.pollReadyActor();if(actor==null)break;wake(actor);}
+        int count=0,audits=0;var served=new HashSet<SubjectId>();
+        // Retain background progress even during sustained fatality work.
+        if(budget.tryStart()) {
+            var body=ordered.get(cursor);cursor=(cursor+1)%ordered.size();audits++;count++;
+            served.add(body.resident.declaration().id());advanceOne(level,runtime,body);
+        }
+        int readyCount=Math.min(Math.min(8,maximum-count),continuationQueued.size());
+        for(int i=0;i<readyCount && budget.tryStart();i++) {
+            var actor=continuations.poll();if(actor==null)break;continuationQueued.remove(actor);
+            var body=byActor.get(actor);if(!body.fatality)continue;
+            if(!served.add(actor)){wake(actor);continue;}
+            count++;advanceOne(level,runtime,body);
+        }
+        while(count<maximum && audits<ordered.size() && budget.tryStart()) {
+            var body=ordered.get(cursor);cursor=(cursor+1)%ordered.size();audits++;
+            if(!served.add(body.resident.declaration().id()))continue;
+            count++;advanceOne(level,runtime,body);
         }
         return count;
+    }
+    private void advanceOne(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,?> runtime,Body body) {
+        if(body.conflict!=null || body.resident.failed())return;
+        try {advance(level,runtime,body);}
+        catch(RuntimeException conflict) {
+            body.conflict=conflict;
+            io.farfrontier.palemirror.PaleMirrorMod.LOGGER.error("PMV3_OWNED_BODY_CONFLICT actor={}",body.resident.declaration().id(),conflict);
+        }
     }
     private void advance(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, Body body) {
         var owner = body.confirmation.current().orElse(null);
@@ -337,7 +370,7 @@ final class FrontierV3ResidentBodies {
         var snapshot = FrontierV3BodyResourceSnapshot.capture(level, nativeBody, new net.minecraft.nbt.CompoundTag(), List.of(), owners);
         FrontierV3BodyFatalityOperation.commit(level, bootstrap.worldId(), nativeBody, consequence, snapshot,
                 () -> { resources.beforeNativeDeath(nativeBody, owners); nativeDeath.run(); }, died);
-        FrontierV3GoalNavigation.retireIncarnation(nativeBody, id); ready.run(); return true;
+        body.fatality=true;FrontierV3GoalNavigation.retireIncarnation(nativeBody, id);wake(id.actorId()); return true;
     }
     private boolean fatality(ServerLevel level, Body body, ActorBodyState state) {
         var id = state.recovery().current().get(ActorBodyId.recoveryBindingId(state.owner().subject()));
@@ -349,11 +382,12 @@ final class FrontierV3ResidentBodies {
         var journal = FrontierV3OperationLedger.get(level);
         String key = bootstrap.worldId().value() + "/epoch:" + epoch + "/residence:" + residence(carriers, state.owner().subject());
         var operation = journal.find(FrontierV3OperationReceipt.Protocol.BODY_FATALITY, state.owner().subject(), key).orElse(null);
-        if (operation == null || operation.ownerClosed()) return false;
+        if (operation == null || operation.ownerClosed()) {body.fatality=false;return false;}
+        body.fatality=true;
         var retained = journal.ownerCommand(operation.ticket()).orElseThrow();
         if (!(retained.consequence() instanceof ActorBodyDied death) || !death.body().equals(new ActorBodyId(state.owner().subject(), epoch)))
             throw new IllegalStateException("foreign retained body fatality");
-        if (!FrontierV3OperationConfirmation.submitRecovery(level, body.confirmation, operation.ticket(), death, ready)) return true;
+        if (!FrontierV3OperationConfirmation.submitRecovery(level, body.confirmation, operation.ticket(), death, ()->wake(state.owner().subject()))) return true;
         var snapshot = FrontierV3BodyResourceSnapshot.decode(retained.context());
         // A transferred family must settle its own resources before corpse retirement.
         // Never erase a held item merely because the old family hook has no record of it.
@@ -364,7 +398,7 @@ final class FrontierV3ResidentBodies {
         }
         if (!snapshot.effects().isEmpty())
             throw new IllegalStateException("independent fatality requires its addressed resource owners");
-        FrontierV3OperationConfirmation.completeOwner(journal, () -> journal.persist(level), body.confirmation, operation.ticket());
+        if(FrontierV3OperationConfirmation.completeOwner(journal, () -> journal.persist(level), body.confirmation, operation.ticket()))body.fatality=false;
         return true;
     }
     private long residence(FrontierV3AmbientCarrierLedger ledger, SubjectId actor) {
