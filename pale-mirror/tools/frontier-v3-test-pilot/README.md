@@ -402,7 +402,9 @@ fresh-world setup: first complete the ranged combat/return scene with exactly
 31 carried arrows and weapon damage 1, stop with native save confirmation,
 then restart the same artifact, world and PostgreSQL namespace. The consumer
 checks retained mechanical history, borrowed stock, actual reconstructed pockets
-and weapon condition without another attack or refill. Preserve independent
+and weapon condition without another attack or refill. Its player rendezvous
+uses the existing received-body visit to choose a supported clear line of sight;
+a fixed offset from a walking resident does not establish a visible observation. Preserve independent
 native inventory/source witnesses; this quiet restart does not prove recovery
 of an interrupted shot or an ambiguous native effect.
 
