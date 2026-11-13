@@ -455,6 +455,20 @@ owner/native inputs for a focused mechanism; retain full economic scenarios for
 their own end-to-end claim. A bounded `position.offset` remains available for
 ordinary player actions, but a guessed offset is no proof of firing geometry.
 
+`live-owned-guard-ranged-unacknowledged-emission.json` is a fault producer: an
+external exact-task controller pauses PostgreSQL only after the paired grants and
+native preparation are observed. The existing native executor can then emit while
+its canonical acknowledgement is blocked. Retain the exact actor/body/attempt,
+native pocket, hand, emission and common-operation markers; save native state,
+crash only the nonce-owned JVM, then resume the same task database. A transient
+READY or an intentionally interrupted client is not a successful terminal test.
+`live-owned-guard-ranged-emission-crash-recovery.json` consumes that SAME frozen
+artifact/world/database and SAME retained actor via `bindActorIdentity`, with no
+new selection or refill. It requires APPLIED history,31 native/owned arrows,
+weapon damage1, closed pending operations and80 native observation ticks without
+another attack. The complete producer/consumer result remains unproved until
+both actual native segments and resource witnesses agree.
+
 Before reusing a captured standalone server command after changing fixture
 declarations, build `:pale-mirror-neoforge:pilotClasses`. `compilePilotJava` alone
 does not update the pilot resource catalog. Place a VM profile override after the

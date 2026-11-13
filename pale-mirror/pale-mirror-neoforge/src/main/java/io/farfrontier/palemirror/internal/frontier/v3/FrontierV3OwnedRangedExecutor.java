@@ -99,10 +99,12 @@ final class FrontierV3OwnedRangedExecutor {
         var retained = journal.find(declaration).orElse(null);
         if (retained != null && !retained.declaration().equals(declaration)) return Step.CONFLICT;
         if (retained != null && retained.cancelled()) return report(level, request, retained, ResourceStockChange.Outcome.UNUSED);
-        if (retained != null && retained.applied().equals(declaration.participants()) && FrontierV3MinecraftOperation.recoverOutcome(level, retained.ticket()))
-            // The common marker was stamped only after emission and both exact
-            // postimages. A later target death or revoked duty cannot undo history.
-            return report(level, request, retained, ResourceStockChange.Outcome.APPLIED);
+        if (retained != null && (retained.applied().equals(declaration.participants()) || journal.unresolvedAttempt(retained.ticket()))
+                && FrontierV3MinecraftOperation.recoverOutcome(level, retained.ticket()))
+            // A saved native marker can outlive the async journal's applied tail.
+            // Recover only exact positive participant receipts, never a new attempt.
+            // A later target death or revoked duty cannot undo that history.
+            return report(level, request, journal.require(retained.ticket()), ResourceStockChange.Outcome.APPLIED);
         var entity = level.getEntity(ActorBodyId.entityId(owner.world(), shot.attacker().body().actorId()));
         var opponent = level.getEntity(shot.target().entity());
         if (pending.phase() == OwnedRangedCombat.Phase.WEAPON_REFUSED || !(entity instanceof Mob fighter) || !(opponent instanceof LivingEntity target))

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateTarget, bindCombatActor } from '../src/run-live-simulation-setup.mjs';
+import { bindActorIdentity } from '../src/combat-subject.mjs';
 import { validateScenario } from '../src/scenario.mjs';
 
 test('an unbound runtime/prepared build cannot select a live server', () => {
@@ -58,4 +59,12 @@ test('semantic binding rejects an unconnected declaration and evidence-time rebi
   assert.throws(()=>validateScenario({...base,setup:[{...binding,templateActor:'resident:1-9'}]}),/bind_combat_actor/);
   assert.throws(()=>validateScenario({...base,setup:[binding,binding]}),/one non-controller/);
   assert.throws(()=>validateScenario({...base,actions:[binding]}),/unsupported|not allowed/);
+});
+
+test('recovery binds its retained subject without inventing a controller or an emission obligation', () => {
+  const source={setup:[{checks:[{view:'actor',id:'resident:1-22',expect:{guardOwnedArrows:31}}]}],actions:[]};
+  const result=bindActorIdentity(source,'resident:1-22','resident:1-10');
+  assert.equal(result.setup[0].checks[0].id,'resident:1-10');
+  assert.deepEqual(Object.keys(result),['setup','actions']);
+  assert.throws(()=>bindActorIdentity(source,'job:foreign','resident:1-10'),/exact resident/);
 });
