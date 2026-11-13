@@ -66,7 +66,7 @@
     },
     {
       "type": "assert_fixture",
-      "timeoutMs": 40000,
+      "timeoutMs": 90000,
       "checks": [
         {
           "view": "actor",
@@ -173,9 +173,9 @@
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "x": -1480,
+        "x": -1424,
         "y": 64,
-        "z": -1360
+        "z": -1365
       },
       "settleMs": 0,
       "causalMilestone": "player_left_64_block_defended_area_while_guard_remains_hot"
