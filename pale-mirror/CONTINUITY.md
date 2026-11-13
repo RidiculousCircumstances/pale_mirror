@@ -1,9 +1,9 @@
 # Goal and authority
 
 Full reachable non-hive migration ACTIVE again by user (2026-11-14), unbudgeted.
-Latest completed increment: approved advisory progress-reviewer configured and
-checked; no migration/game/server actions in that increment. Next: resume the
-retained Stage B source transfer map below. Main remains
+Reviewer configured/checked; current increment adopts Stage B exact menu drops.
+Source transfer map completed, implementation/checkpoints done, native R86 running.
+Main remains
 sole implementer; only progress-reviewer (GPT-6.1-Sol/high) is allowed, no other
 subagents or auto-push. Independent Pekko Typed + Persistence/R2DBC/PostgreSQL sole canonical
 store + local Drools. Preserve economy/algorithms, existing CpuServiceScheduler
@@ -24,7 +24,7 @@ no fabricated outcome/second harness/incidental actor/attempt/post assumptions.
 No source/classes/fixture edits or compile while task game processes live.
 Changed code/profile ->fresh world; recovery SAME frozen code/runtime/world/PG.
 Scratch owning ignored build/ or pale-mirror-work/. Meaningful updates<=60s;
-last FULL report19:35UTC Nov13, next19:45 while active. Include whole-goal stage,
+last FULL report20:21UTC Nov13, next20:31 while active. Include whole-goal stage,
 verified scope/problems/decisions/next result and estimates. Ordinary native scenes
 measured2-3min; full elapsed forecast unsupported, report concrete remaining work.
 New tests need distinct risk; old inventory retained. No automatic pushes.
@@ -51,7 +51,7 @@ clause is superseded only for this user-approved adviser.
 
 # Current repositories and processes
 
-MAIN HEAD8964b4c1f private checkpoint, not release; own source WIP NONE.
+SOURCE HEADae5492151 private checkpoint, not release; own source WIP NONE.
 Six foreign MARKET files untouched: GoodsProcurementTransport,GoodsSaleQuotes,
 ProcurementTravelForecast,SettlementSourcingMarket,expedition/ExpeditionCrewAdmission,
 test/GoodsProcurementTransportTest. Binary diff SHA
@@ -65,9 +65,27 @@ Own ledger/archive commit with alternate GIT_INDEX_FILE, exact-path real-index
 reset, cached foreign hash recheck. No pushes.
 
 b=Implementation/build/persistent-owner-migration-20261112.
-All task game/client/watcher processes STOPPED. R83 producer savedEXIT0
-19:25:25.852, R84 recovery savedEXIT0 19:29:26.800. No live task game; source edits
-and compile allowed. SAME worldeconomic-guard-stock-death-r83-seed139-20261113,
+ACTIVE diagnostic R86: serverPID1038319 /exec50859, client/exec72997, normal-stop
+watcher/exec27135. Worldeconomic-guard-menu-drop-r86-seed139-20261114,
+run267bfb02-01ad-49c2-aa47-f97de9f36c00, frozen workingsource
+55edee03bd3494bcd8022fd93466437723ea39d942020dbbe7fa627cc43f946e.
+No source/classes edits or compile while these game processes are live. First
+two R85 client display-admission attempts stopped before connection; correct flag
+is FRONTIER_V3_PILOT_PRIVATE_DISPLAY=true. Launch private wrapper from governance
+cwd (its scripts/private-xvfb-glx-probe.py), actual scenario/gradle paths in source.
+Same existing watcher performs saved normal stop after client result, not crash.
+R85 FAILED before any new menu input at initial weapon pickup, actual savedEXIT0
+20:21:49.365UTC. Proven method defect: item(-1562.9893078056411,64,-1359.101122571019)
+vs savedplayer(-1561.5,64,-1358.5), PickupDelay0/age476. getAsInt truncated negative
+diagnostic coordinates, then integer tp centred another halfblock. Forensics
+b/r85-ground-saved.json. ae5492151 preserves exact native point in resolved visit,
+uses decimal teleport and verifies precise arrival; declared cell/support targets
+retain prior semantics. Existing visit tests +one observed precision regression,
+parser/ingress/style/architecture/isolation PASS12s (exact-menu-precision-regression.log).
+No changed-gameplay claim from that fix; R86 checks same34action scene in freshworld.
+Earlier R83 producer savedEXIT0
+19:25:25.852, R84 recovery savedEXIT0 19:29:26.800. Those earlier runs used SAME
+worldeconomic-guard-stock-death-r83-seed139-20261113,
 namespace2fd5c53e-0542-44a4-b36a-379b3028807c. Frozen working source
 f9ddfd80ad4fe0262d8b2b27b9bcf3701eb9600f453c4387b551b054601ae7dc;
 2629runtimefiles 492db01c67fc1d3e78559a76fe0d1e905d9061abb59e0f36e3aacbf13e3dd144
@@ -199,22 +217,21 @@ vanilla40tick pickupdelay, distinct from owner scheduling. No new-toss crash or 
 Existing scene now26steps: initial full death/pickup ->actualQ ->requiresWorldCarrier/
 tossclosed/nativeone ->visitcurrentcustodyposition ->actualsameassetpickup ->menu
 refusal2cases +ordinaryunownedstickQ. Same readiness/identity/terminal assertions.
-NEXT extend same Toss protocol to actual menu slot/cursor input, then exact
-container/destruction/loss paths. Source map: AbstractContainerMenu.clicked head
-already intercepts supported THROW and outside PICKUP/QUICK_MOVE; captured source
-must distinguish selected player slot vs menu/player slot vs carried cursor with
-explicit native-menu lifetime (not recycled menuId alone). Existing menu mixin has
-no lifetime yet; use one native-instance identity, no new canonical menu owner.
-NativeScope must bypass old depot canonical-click writer ONLY for admitted exact
-input. Real cursor PRIMARY calls player.drop(carried) BEFORE clearing cursor;
-SECONDARY splits1 first. Event cannot assume sourcecursor alreadyempty; after full
-nativeclick it must be empty and same carrier present. Existing OperationPlayers
-snapshot strips inventory receipt bag while cursor nonempty because vanilla
-Inventory does not save cursor; do not weaken this or claim a partial snapshot as
-complete, guess restores or force UI close. Normal cursor drop empties it before
-save, but pre-effect cursor crash remains a separate exact evidence/ambiguity
-question. Investigate actual existing menu/click/native-save sources before final
-implementation. This extension is source map ONLY; source WIP NONE currently.
+c890bc60f extends SAME Toss protocol with Source SelectedSlot/MenuSlot/MenuCursor,
+exact codec9 rejects8 (freshworldonly), retained menu-instance lifetime and exact
+slot/click mapping. Only actual player Inventory-backed slots are admitted here;
+container custody is next. Existing menu mixin bypasses legacy click writer ONLY
+inside exact invocation; ordinary client click retained until owner/native journal
+admission. Engine-source ModLens confirms PRIMARY cursor invokes drop beforeclear,
+SECONDARY/THROW removefirst; event check accounts for that, final callback still
+requires empty source+actual exactcarrier. OperationPlayers snapshot cursor guard
+unchanged. No guessed restore/forced UIclose; pre-effect cursor crash remains OPEN.
+One new identity recovery case in existing TossRecoveryTest; compile+focused
+TossRecovery/OperationPlayers PASS17s. Actual scene parser+style/architecture/
+isolation PASS7s; existing Node scene/binder1PASS. Existing scene34actions now
+requires actual hotbar/slot/cursor toss+sameassetpickup, four final assertions.
+Scoped Sol/high reviewer checked actual source fences: no proved pre-probe defect;
+cursorcrash limitation explicit, no full migration claim. Await R86 result next.
 Then full exact retoss/container/destruction and claimed resource loss adoption,
 C/D and final MAIN newworld remain. Guard alone cannot close B.
 

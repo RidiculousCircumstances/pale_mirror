@@ -1468,3 +1468,45 @@ no systematic switching advantage. Prove domain/codec cases, focused physical
 negative/recovery cases and selected real-client flows separately. M0 canonical,
 M1 endpoint, M2 continuous execution and M3 unbriefed player comprehension stay
 distinct. No numeric speedup or passing test substitutes for the player promise.
+
+### Owned native ground custody during persistent migration
+
+Native quantity effects stay inside the already admitted resource-stock owner.
+The stock actor persists its own admission before the executor registers a common
+native operation. An unused-before-registration consequence requires a positive
+absence check and exclusion of the earlier callback; matching stack counts or a
+timeout do not establish nonexecution. Spawned stock carries the complete typed
+owner/account/epoch/native-incarnation address. Death consumers retain disposition
+receipts until their own durable closure. Ready queues carry owner addresses and
+continuations; they do not own quantities or rebuild canonical state on the game
+thread.
+
+An owned exact weapon uses its exact-item actor for ground-to-player pickup,
+without fabricating a living actor permission. Its immutable preparation retains
+the current item revision, native carrier and source-column/player incarnation.
+The ordinary native inventory callback runs only after persistence. Cancellation
+keeps custody unchanged; positive causal receipts move custody to the player;
+ambiguous effects retain the same operation without replay. The item-scoped
+EXACT_PHYSICAL_EXECUTION publisher is distinct from a resident or stock publisher.
+Player retoss uses the same item owner. The original input is retained before
+native source removal while owner, previous pickup or native column readiness is
+pending. Its complete durable preparation declares the exact source item/revision,
+player incarnation and one nominal source: selected hotbar slot, player-inventory
+menu slot, or carried menu cursor. Menu sources retain the native menu-instance
+incarnation in addition to its reusable network ID, exact slot mapping and click.
+A changed source or menu cannot substitute a matching item elsewhere. The native
+continuation re-enters the ordinary selected-drop or menu-click callback; only
+that exact invocation bypasses the former canonical-click writer. Its real
+ItemTossEvent assigns the retained identity before spawn. PRIMARY cursor drops
+may still hold the source at that event; success requires the declared source
+empty after the entire callback and the exact carrier actually present. Player
+and destination-column native receipts reconcile ground custody.
+Unknown effects never replay. A matching durable closed publication may finish a
+continuation without waiting for its delayed ask reply. Event cancellation after
+inventory removal is not rollback; unadopted input must refuse before mutation.
+A player save with a nonempty cursor still omits the inventory receipt bag:
+vanilla Inventory does not persist the cursor. Do not claim complete pre-effect
+cursor crash recovery, invent a restore or force UI close to manufacture an
+acknowledgement. Missing/partial evidence remains an unresolved reconciliation
+obligation. Exact-item container/destruction/player-loss exits remain migration
+gaps and cannot use a legacy canonical writer or unmanaged bypass.
