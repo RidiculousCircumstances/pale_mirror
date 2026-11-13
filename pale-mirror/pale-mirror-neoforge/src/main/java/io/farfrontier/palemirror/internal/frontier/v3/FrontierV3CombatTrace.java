@@ -176,8 +176,12 @@ public final class FrontierV3CombatTrace {
         boolean supported=FrontierV3BodyObservation.capture(fighter).supportedBody().isPresent();
         var mechanics=input.combat().mechanics();var rules=input.geometrySource().bootstrap().ruleset().melee();
         boolean canSpend=mechanics.affords(order.owner(),input.tick(),CombatMechanics.cost(order.profile(),rules.readiness().cost(order.fallback())),rules);
+        var group=input.coordination().plans().get(CombatEngagement.Key.of(order));
+        var member=group==null?null:group.participants().get(order.owner());
+        boolean currentMember=member!=null && member.execution().equals(order.execution());
         String key=fighter.getUUID()+":owned-decision",value=target.getUUID()+":"+order.revision()+":"+result.gate()+":"+input.visible()
-                +":"+stance.holding()+":"+stance.attackReady()+":"+supported+":"+input.combat().revision()+":"+canSpend;
+                +":"+stance.holding()+":"+stance.attackReady()+":"+supported+":"+input.combat().revision()+":"+canSpend
+                +":"+(group==null?0:group.revision())+":"+currentMember;
         if(!changed(session,key,value))return;
             var row=base(level);row.add("fighter",body(fighter));row.add("target",body(target));
             row.addProperty("source","PERSISTENT_OWNER_PLANNER");row.addProperty("owner",order.owner().value());
@@ -189,8 +193,8 @@ public final class FrontierV3CombatTrace {
             row.addProperty("recovering",mechanics.recovering(order.owner(),input.tick()));row.addProperty("combatPending",input.combat().pending().isPresent());
             row.addProperty("targetIncarnation",input.targetIncarnation());row.add("origin",surface(input.origin()));
             row.add("station",order.station().<JsonElement>map(FrontierV3CombatTrace::surface).orElse(JsonNull.INSTANCE));
-            var group=input.coordination().plans().get(CombatEngagement.Key.of(order));
-            row.addProperty("role",group==null?"NONE":group.sector(order.execution()).role().name());
+            row.addProperty("role",currentMember?member.role().name():"NONE");
+            row.addProperty("encounterRevision",group==null?0:group.revision());row.addProperty("encounterParticipantCurrent",currentMember);
             row.addProperty("strikeProposed",result.strike().isPresent());row.addProperty("missionProposed",result.mission().isPresent());
             record(session,"decision",row);
         } catch(RuntimeException failure) {failed(session,failure);}
