@@ -30,6 +30,19 @@ public final class SecurityCoverage {
             if(posts.stream().noneMatch(post->distance(post.observationAnchor(),target.observationAnchor())<=rules.observationRadius()/2)) posts.add(target);
         return List.copyOf(posts);
     }
+    /** Continue after the actual retained post. Skipped inaccessible targets
+     * never make a later visit begin before the place just guarded. */
+    public static int nextPostStart(List<ProtectedTarget> targets, Optional<GuardMission.Post> previous, long ordinal, int rosterOffset) {
+        if (targets.isEmpty() || ordinal < 0 || rosterOffset < 0) throw new IllegalArgumentException("invalid coverage rotation inputs");
+        if (previous.isPresent()) {
+            var retained = previous.orElseThrow();
+            for (int index = 0; index < targets.size(); index++) {
+                var target = targets.get(index);
+                if (target.kind() == retained.kind() && target.id().equals(retained.target())) return (index + 1) % targets.size();
+            }
+        }
+        return (int) ((ordinal % targets.size() + rosterOffset) % targets.size());
+    }
     /** Same current protected-area contract for selection, retained posts and admission. */
     public static boolean permitsPost(ProtectedTarget target, SurfaceAnchor station) {
         var anchor = target.observationAnchor();

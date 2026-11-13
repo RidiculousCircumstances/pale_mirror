@@ -23,7 +23,7 @@ public final class GuardPostSelection {
     private final ProtectionObligations.Calculation obligations;
     private final Set<TerrainColumn> columns = new HashSet<>();
     private List<ProtectedTarget> targets;
-    private int trial, column, height, candidate;
+    private int trial, column, height, candidate, firstTarget;
     private List<SurfaceAnchor> surfaces = List.of(), ranked;
     private Comparator<SurfaceAnchor> order;
     private PriorityQueue<SurfaceAnchor> best;
@@ -52,9 +52,10 @@ public final class GuardPostSelection {
         if (targets == null) {
             if (!obligations.advance(budget)) return Optional.empty();
             targets = SecurityCoverage.posts(state.bootstrap().ruleset().security(), obligations.result().targets());
+            if (!targets.isEmpty()) firstTarget = SecurityCoverage.nextPostStart(targets, duty.mission().map(GuardMission::post), ordinal, offset);
         }
         while (trial < targets.size()) {
-            var target = targets.get(Math.floorMod(ordinal + offset + trial, targets.size())); var origin = target.observationAnchor();
+            var target = targets.get(Math.floorMod(firstTarget + trial, targets.size())); var origin = target.observationAnchor();
             if (best == null) {
                 order = Comparator.comparingInt(knowledge.geometry()::traversalPenalty)
                         .thenComparingLong((SurfaceAnchor point) -> SecurityCoverage.distance(point, origin))

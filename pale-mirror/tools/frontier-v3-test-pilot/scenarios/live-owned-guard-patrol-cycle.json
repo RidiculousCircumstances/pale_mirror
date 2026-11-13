@@ -166,7 +166,8 @@
       "view": "actor",
       "id": "resident:1-1",
       "expect": {
-        "homeGuardMission": "PATROL"
+        "homeGuardMission": "PATROL",
+        "homeGuardVisitOrdinal": 1
       },
       "timeoutMs": 120000,
       "pollIntervalMs": 50,
