@@ -446,7 +446,7 @@ public final class FrontierV3TestPilotClient {
         if (action.has("offset")) {
             JsonObject offset = action.getAsJsonObject("offset");
             int x = offset.get("x").getAsInt(), y = offset.get("y").getAsInt(), z = offset.get("z").getAsInt();
-            target = new FrontierV3PilotVisitTarget(target.teleportAnchor().offset(x, y, z), target.expectedClientFeet().offset(x, y, z));
+            target = target.offset(x,y,z);
         }
         visit(minecraft, target, action.get("dimension").getAsString(), action.get("settleMs").getAsLong(), 120_000L, "visit", action);
     }
@@ -457,15 +457,15 @@ public final class FrontierV3TestPilotClient {
                     new FrontierV3PilotDemandReceiptTransition.Arm(visitCorrelation(), request, assault, dimension, target.teleportAnchor());
             if (visitIngress.requestServerReceipt(arm.correlation())) minecraft.player.connection.sendCommand(FrontierV3PilotDemandReceiptTransition.armCommand(arm));
             visitHandshakeArmed = true; visitSent = true; return; }
-        if (!visitSent) { String username = minecraft.player.getGameProfile().getName(); BlockPos teleport = target.teleportAnchor();
-            minecraft.player.connection.sendCommand(crossDimensionVisitCommand(username, dimension, teleport));
+        if (!visitSent) { String username = minecraft.player.getGameProfile().getName();
+            minecraft.player.connection.sendCommand(crossDimensionVisitCommand(username, dimension, target));
             visitSent = true; return; }
         String clientDimension = minecraft.level.dimension().location().toString();
         boolean targetChunkPresent = clientDimension.equals(dimension)
                 && FrontierV3ClientChunkReadiness.received(minecraft.level, target.teleportAnchor());
         visitIngress.observe(clientDimension, targetChunkPresent,
                 target.normalizeObservation(minecraft.player.blockPosition(), minecraft.player.getOnPos()));
-        boolean ready = visitIngress.arrivedAt(target.expectedClientFeet());
+        boolean ready = visitIngress.arrivedAt(target.expectedClientFeet()) && target.exactPointReached(minecraft.player.position());
         if (ready) { if (handshake != null) {
                 String request = handshake.get("request").getAsString(), assault = handshake.get("assault").getAsString();
                 JsonObject handoff = handshake.getAsJsonObject("handoff"); BlockPos expectedHandoff = new BlockPos(handoff.get("x").getAsInt(), handoff.get("y").getAsInt(), handoff.get("z").getAsInt());
@@ -488,9 +488,11 @@ public final class FrontierV3TestPilotClient {
      * server-side without emitting the player's cross-dimension transition packet on a later
      * COLD re-entry; {@code @s} binds both halves to the one ordinary client connection.
      */
-    static String crossDimensionVisitCommand(String username, String dimension, BlockPos teleport) {
+    static String crossDimensionVisitCommand(String username, String dimension, FrontierV3PilotVisitTarget target) {
+        String coordinates=target.exactPosition().map(point->point.x+" "+point.y+" "+point.z)
+                .orElseGet(()->target.teleportAnchor().getX()+" "+target.teleportAnchor().getY()+" "+target.teleportAnchor().getZ());
         return "execute as " + username + " in " + dimension + " run tp @s "
-                + teleport.getX() + " " + teleport.getY() + " " + teleport.getZ();
+                + coordinates;
     }
     private static void emitVisitIngress(String request) { JsonObject value = visitIngress.receipt(request);
         FrontierV3PilotSessionControl.stampDiagnostic(value, index + 1, currentCausalMilestone); PaleMirrorMod.LOGGER.info("PMV3_PILOT_DIAGNOSTIC {}", value); }
@@ -855,11 +857,11 @@ public final class FrontierV3TestPilotClient {
         captureEntity = null; captureFocus = Vec3.atCenterOf(target);
         advance("look");
     }
-    /** Resolves a narrow immutable plan anchor from a read-only diagnostic. */
-    static BlockPos resolvedPosition(Minecraft minecraft, JsonObject action, String field) {
+    /** Preserves the diagnostic's coordinates; cell and native-point semantics are applied by the caller. */
+    private static Vec3 resolvedCoordinates(Minecraft minecraft, JsonObject action, String field) {
         JsonObject value = Objects.requireNonNull(action.getAsJsonObject(field), field + " position");
         if (value.has("x") && value.has("y") && value.has("z")) {
-            return new BlockPos(value.get("x").getAsInt(), value.get("y").getAsInt(), value.get("z").getAsInt());
+            return FrontierV3PilotSemanticAnchors.coordinates(value);
         }
         JsonObject reference = value.getAsJsonObject("diagnostic");
         if (reference == null) throw new IllegalArgumentException(field + " requires a literal coordinate or named diagnostic anchor");
@@ -871,10 +873,10 @@ public final class FrontierV3TestPilotClient {
             if (anchor == null || !anchor.has("x") || !anchor.has("y") || !anchor.has("z")) {
                 throw new IllegalStateException(view + " diagnostic lacks " + diagnosticField + " for " + id);
             }
-            var resolved = new BlockPos(anchor.get("x").getAsInt(), anchor.get("y").getAsInt(), anchor.get("z").getAsInt());
+            var resolved = FrontierV3PilotSemanticAnchors.coordinates(anchor);
             if (!value.has("offset")) return resolved;
             var delta = value.getAsJsonObject("offset");
-            return resolved.offset(delta.get("x").getAsInt(), delta.get("y").getAsInt(), delta.get("z").getAsInt());
+            return resolved.add(delta.get("x").getAsInt(), delta.get("y").getAsInt(), delta.get("z").getAsInt());
         }
         long now = System.nanoTime();
         if (FrontierV3PilotAnchorResolutionDeadline.pollDue(now, anchorResolutionLastRequestNanos)) {
@@ -887,10 +889,15 @@ public final class FrontierV3TestPilotClient {
         }
         return null;
     }
+    /** Block-targeted actions use the containing cell, including for negative native coordinates. */
+    static BlockPos resolvedPosition(Minecraft minecraft, JsonObject action, String field) {
+        var coordinates=resolvedCoordinates(minecraft,action,field);
+        return coordinates==null?null:BlockPos.containing(coordinates);
+    }
     /** Resolves an ordinary visit without conflating a structural support surface with body feet. */
     private static FrontierV3PilotVisitTarget resolvedVisitTarget(Minecraft minecraft, JsonObject action, String field) {
         JsonObject value = Objects.requireNonNull(action.getAsJsonObject(field), field + " position");
-        BlockPos resolved = resolvedPosition(minecraft, action, field);
+        Vec3 resolved = resolvedCoordinates(minecraft, action, field);
         if (resolved == null) return null;
         return FrontierV3PilotSemanticAnchors.visitTarget(value, resolved);
     }

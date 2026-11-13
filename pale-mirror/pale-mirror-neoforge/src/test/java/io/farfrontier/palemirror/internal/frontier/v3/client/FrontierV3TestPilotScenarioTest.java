@@ -154,7 +154,8 @@ class FrontierV3TestPilotScenarioTest {
     @Test
     void crossDimensionVisitAlwaysBindsTheExactPlayerAsTheTeleportExecutor() {
         assertEquals("execute as PMTestPilot in pale_mirror:frontier_graybox run tp @s 137 65 14",
-                FrontierV3TestPilotClient.crossDimensionVisitCommand("PMTestPilot", "pale_mirror:frontier_graybox", new BlockPos(137, 65, 14)));
+                FrontierV3TestPilotClient.crossDimensionVisitCommand("PMTestPilot", "pale_mirror:frontier_graybox",
+                        FrontierV3PilotVisitTarget.fromClientFeet(new BlockPos(137, 65, 14))));
     }
 
     @Test
