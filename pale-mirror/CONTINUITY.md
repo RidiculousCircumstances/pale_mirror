@@ -2,148 +2,167 @@
 
 Implementation: /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror
 
-User RESUMED the full unbudgeted migration Nov13 ~07:52UTC; get_goal ACTIVE.
-Independent Pekko Typed owners, Persistence/R2DBC/PostgreSQL sole canonical state,
-local Drools eligibility/dependencies/revocation, one native executor and durable
-intent before effects. Preserve urgency/actual CPU fairness/history/sleeping
-waits/starvation in existing scheduler. Hive migration and scheduler replacement
-deferred. No legacy copies, compatibility or save migrations. Sole executor;
-NO subagents or auto-push. Every changed-code deployment NEW WORLD; recovery
-checks SAME artifact/classes/world/PG. No source/classes/pilot edits while a
-native subject runs. Old Nov12 tests frozen; new checks only distinct product,
-negative, recovery/progress risks. Prefer maintained native libraries.
+Full migration RESUMED by user Nov13 08:42UTC; goal ACTIVE/unbudgeted. Independent
+Pekko Typed owners, Persistence/R2DBC/PostgreSQL sole canonical state, local
+Drools admission/dependencies/revocation, single native executor, durable intent
+before effects. Preserve existing CpuServiceScheduler/urgency/actual CPU fairness,
+history and sleeping waits. Hive migration and scheduler replacement deferred.
+No legacy copies/compatibility/save migrations. Sole executor; NO subagents or
+auto-push. Every changed-code deployment NEW WORLD; recovery SAME code/world/PG.
+No game source/classes/pilot JSON edits/compilation while native subject runs.
+Old Nov12 tests frozen except directly invalidated fixtures; substantive new risks.
 
-Accepted option2: one ordinary gameplay result → entire affected source chain
-→ coherent repair/checks → native scenario → fix its blockers before another
-family. No component/test count completion claims. Report progress <=10min,
-ordinary updates <=60s. Last full report08:02UTC Nov13; ordinary native-start update08:08UTC. Nearest milestone group combat/actual return requires connected review,
-focused edges and fresh R38; elapsed forecast unsupported until source checks and
-first native run. Full goal remaining B/C/D below; no defensible elapsed estimate.
+Accepted option2: one ordinary gameplay result → entire affected source chain →
+coherent repair/checks → native scene → fix its blockers before next family.
+No component/test-count completion claims. Ordinary updates <=60s; substantive
+report every10min with full-goal stage, evidence, problems, next result and honest
+remaining estimate. Last full report09:04UTC Nov13; next full due09:14UTC.
+Nearest milestone exact two-grant crash/recovery after body fix: previous paired
+cycle~6min; focused checks complete, new paired native run in progress. Full elapsed estimate
+unsupported while remaining B/C/D chains/failures are not scoped.
 
-# Current work and preserved state
+# Repositories and services
 
-MAIN Git root is parent of Implementation, branch
-feat/natural-world-settlements-20261109, HEADe58318dac (group checkpoint); prior tooling046010dac; last accepted game
-commit11e2d48d3/R34. OWN GROUP cut checkpointed e58318dac (29files1028+/89-), native/failure acceptance still incomplete.
-Six foreign MARKET paths NEVER stage: GoodsProcurementTransport, GoodsSaleQuotes,
-ProcurementTravelForecast, SettlementSourcingMarket, expedition/ExpeditionCrewAdmission,
-test/GoodsProcurementTransportTest. Binary patch
-SHA331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec
-verified07:50UTC. Preserve .serena/ and ../.serena/.
-
-GOV /home/rd/proj/pm-governance HEAD82024e8e2 with extensive foreign WIP;
-pre-STAGED architecture patch remains
+MAIN Git root parent of Implementation, branch feat/natural-world-settlements-20261109,
+HEAD afc6c4b53 (body departure race fix, native pending); e77d06859/1fc362321 paired crash scenes; b4dbcfc2f scene deadline/escape, c179fff12 (unused fixture actual prepared
+cut), e58318dac (group owner checkpoint). Six foreign MARKET files NEVER stage:
+GoodsProcurementTransport, GoodsSaleQuotes, ProcurementTravelForecast,
+SettlementSourcingMarket, expedition/ExpeditionCrewAdmission, test/GoodsProcurementTransportTest.
+Their binary patch SHA331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec;
+preserve .serena/ and ../.serena/. PACK /home/rd/proj/minecraft HEADa2164ea tracked
+clean, unrelated .f0v-baseline/. GOV /home/rd/proj/pm-governance HEAD788b7a15d (accepted test policy),
+extensive foreign WIP. Pre-STAGED architecture patch MUST remain byte-identical
 SHA1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
-Never whole-stage architecture/AGENTS; commit own hunks/ledger/archive only.
-PACK /home/rd/proj/minecraft HEADa2164ea tracked clean; .f0v-baseline unrelated.
-Scratch only owning ignored build/ or /home/rd/proj/pale-mirror-work/.
+Use selective/alternate-index commits for own ledger/hunks; never whole-stage
+architecture/AGENTS. Scratch only ignored build/ or /home/rd/proj/pale-mirror-work/.
 
 MAIN live far-frontier-v3-live.service /home/rd/far-frontier-server port25565
-still old Nov12 build/world (last verified during tooling), NOT new migration.
-Artifact SHA183bbd0912c4c02ba111bc57b6b5727376f00f149ef96bf43e67d0913d8d8def,
-world natural-owner-ranged-actual-range-seed140-20261112. Deployment authorized
-by resumed full goal after verified milestones, new world required.
-Task native25589 and all R37 Minecraft/client/helpers stopped. PostgreSQL task
-container pm-persistent-owner-combined-20261112 ID
-1ffd21c026e9ca3daecc74eb4bcc31fc5f2462d51816d1317ddc8d8bd15e4693,
+UNCHANGED old Nov12 build SHA183bbd0912c4c02ba111bc57b6b5727376f00f149ef96bf43e67d0913d8d8def,
+world natural-owner-ranged-actual-range-seed140-20261112. Migration NOT deployed.
+Task runtime b/prepared-guard-server port25589/JDK21/Xmx4G, where b=Implementation/
+build/persistent-owner-migration-20261112. Task PG pm-persistent-owner-combined-20261112,
+ID1ffd21c026e9ca3daecc74eb4bcc31fc5f2462d51816d1317ddc8d8bd15e4693,
 label pale-mirror.task=persistent-owner-combined-20261112,port55438/512MiB/1CPU.
-Verify exact ID/label before operations; never print credentials. Monitor RAM:
-59GiB total/39GiB available at resume; one shared Serena JDT/service~4GB.
+Verify identity before operations; no credentials in output. RAM59GiB total,
+~30GiB available after R40 client stopped; one native client20FPS only.
 
-# Current slice and next result
+# Progress and current native subject
 
-A ordinary startup/action/full-process recovery scoped proved. B appointments,
-equipment, combat closure, patrol/rotation/no-player recovery, melee guidance,
-search/reacquisition/return, HOT and COLD→HOT reinforcement, pending response and
-idle hostile reentry scoped proved. R34 one assault HIT0.657s and hostile reentry
-HIT0.974s, actual peaceful post and sword wear3; observations, not percentiles.
+A ordinary startup/action/full-process recovery scoped proved. B many appointment,
+equipment, melee/patrol/search/reentry/HOT/COLD reinforcement chains scoped proved.
+R34–R40 historical details retained in linked archives and b/*verification.json.
+Group e58318dac uses independent persistent encounter owner/cap2, existing combat
+algorithms, scoped intercept proof and per-fighter frame ordering. Focused combat/
+styles/patrol/response/intercept/encounter PASS41s; changed frame cases PASS8s.
+R39 PASS_SCOPED actual group battle, two fighters/roles,5applied attacks and all3
+native original-post returns, exact raw hands count1/wear4/1/0. Full no-loss
+capture, reviewed Xvfb frame, unchanged source, saved EXIT0; b/r39-group-native-verification.json.
+No midgrant recovery/DB failure/scale claim from this positive run.
+Global shutdown pending22 remains INCONCLUSIVE (base .dat stale vs WAL); don't
+call it22stuck tasks. R40 proves actual prepared cancellation/wear0, invalid
+combined setup deadline corrected in b4dbcfc2f. Unprofiled dimension-change7.67s
+tick remains an open performance observation, not explained by ~5ms PM stage.
 
-Group WIP uses independent persistent combat-coordination owner, existing
-Formation/Engagement algorithms, exact durable operation commitments/cap2,
-incarnation-safe recovery/read model, per-resident combat/item owners. Existing
-EncounterRecoveryProgressTest2 and unchanged mechanics/styles passed BEFORE
-latest edits. R35 invalid escape. R36 actual23HITs/two roles but counter-only
-terminal returned early; NOT actual-return acceptance. R37 EXPLORATORY same
-R36 code/classes/world/PG recovered all3 actual original Forgeposts epoch2/gen1,
-one sword each/wear11,11,1. No permanent return bug established. Not a checked-in
-combined midcommit crash acceptance. Retained evidence under
-MAIN build/persistent-owner-migration-20261112/.
+R41 PASS_SCOPED actual production prepared cancellation, ordinary assault/pursuit/
+3HIT/wear3, actual native return/no response/pending/commitments, bodyepoch3.
+Consumerd10247d4-b940-4b29-95f3-c6d62ff83bcf 08:35:57; saved EXIT0 08:36:01.415.
+Capture7b7e008d-d25b-4360-be5a-d146ebe24882 complete/noLoss5079=5079; reviewed frame;
+source equality: b/r41-unused-native-verification.json retains full identity.
+Raw hand query AFTER logout found no entity: watcher success text is misleading,
+not hand-count evidence. Capture/frame prove real sword before logout. Global
+shutdown pending1 unclassified.
 
-Current group cut CHECKPOINTED e58318dac. Shared MeleePositions.retains/
-rankApproach outer arc, OwnedGuardPlanning candidates/peers, CombatLocomotion
-native pace and scoped GuardInterceptPermission/Drools admission compiled.
-New GuardInterceptProgressTest proves same-position renewal/other-contact progress,
-move/expiry/revoke rejection, recovered post bookmark and duplicate rejection.
-Serena confirms one SelectMission producer and both shared retains callers.
-Static reachable defect fixed: PersistentEncounter formerly discarded any frame
-older than another fighter's clock. EncounterParticipant.currentAfter now checks
-same-fighter monotonicity + actual order/stance expiry; actor plan time remains
-max(clock,frame). New case in our untracked-new EncounterRecoveryProgressTest
-proves a delayed valid partner joins actual group planning while old same-fighter
-and expired frames fail. No old Nov12 tests modified.
+R42 scoped fault PROVED: world economic-guard-group-r42-seed139-20261113,
+namespace ddb584aa-c4ec-4dbc-9587-f975d36590d0. Exact2 persisted encounter grants,
+zero mechanical Coordinated events, both mechanics retain CoordinationRequested;
+all3weapons wear0. Ordinary native save acknowledged, exact PID1585628 SIGKILL
+08:50:31.471UTC. PG gate only delayed this namespace's combat0305 writes via
+pg_advisory_xact_lock(4213442); never changed canonical rows. After JVM death
+PG blocked writers don't notice socket loss until unblocked: exact2 backend
+sessions waiting that key explicitly terminated BEFORE unlock (rollback), then
+trigger/function dropped and holder terminated. Gate completely removed.
+Read-only production codecs/reducers decode exact operations for1-10 and1-22,
+sequence1/bodyepoch1, committed2/pending2: r42-production-decoded-grants.json.
 
-Focused initial combat/styles/patrol/dispatch + new intercept/encounter checks
-PASS41s (r38-focused.log); changed observation/intercept checks PASS8s
-(r38-observation-focused.log). Existing unchanged checks reused. Node scenario
-validation PASS after correcting illegal hyphens in milestone identifiers.
-Checked-in group scene now asserts 3 exact seed139 appointments, escapes to
-(-1416,64,-1410) east of Forge, waits each actual guardAtPost independently
-(resident:1-10,1-16,1-22) rather than counter-only early closure. No simultaneous
-arrivals assumption. Native scene radius96; original civilian remains near edge.
+R43 FAIL_PRODUCT after SAME game code/classes/world/PG recovery. Only post-scene
+escape input corrected before launch; full manifest exception retained. Both
+original grants close exactly once UNUSED/CANCELLED/wear0, commitments0: actual
+PG rows decoded by production reducers in r43-production-decoded-grants.json.
+Extra ordinary RCON observer correction recorded because current posts outside
+original observer radius (no unmodified native-acceptance claim). Even after
+observer moved inside, Nora1-16 remained absent/returnRead/departurePending.
+Native log reason DEPARTURE_NOT_CURRENT. Receipt baseline(-1560,64,-1379), saved
+actual(-1559,64,-1403); owner sequence63 final INDEXED_LIVING observation from
+THAT baseline to(-1559,64,-1402) committed after capture. This one in-flight
+observation explains exact failure, not arbitrary position drift. Source one
+pending body request supports the causal bound. Retained r43-group-recovery-defect.json,
+r43-nora-body-journal.txt/-decoded.txt, stalled-nora-before-stop.json.
+Normal saved stop/EXIT0 08:56:43, native PID1610023 gone. Full post-recovery battle
+not reached. Fix does NOT deploy changed code into this old world.
 
-R38 INVALID FIXTURE: client source railway-client lacked Handcrafted/ResourcefulLib;
-NoClassDefFoundError before connection/actions, not a combat regression. Native
-normal stop13:09:51+05/EXIT0, All dimensions saved, no gamecode changes. Retained
-b/r38-invalid-client-input.json, client log/manifest and native log/exit. R39
-correct pack input uses known real materialized client under
-/home/rd/proj/pale-mirror-work/responsive-native-candidate-20261110/pale-mirror/
-pale-mirror-neoforge/build/runs/frontier-v3-pilot-client. Jar metadata checked for
-Create/GeckoLib/Supplementaries/Handcrafted/ResourcefulLib/EMF/ETF; native loaded
-inventory still must close. Same source SHA from R38 verified before R39.
+Fix afc6c4b53: ActorBodyDeparture.current(ActorBodyOwnerState) accepts only exact
+last durable INDEXED_LIVING bridge: same actor/bodyepoch, expected captured
+baseline/health/execution and observed current pose/health. No arbitrary movement,
+COLD travel, missing receipt or another execution. Physical join and stored-body
+proof consume owner receipt; legacy/hive strict proof unchanged. No witness
+rewrites or second canonical store. New OwnedDepartureProgressTest reproduces
+actual intermediate coordinates after owner codec recovery, rejects missing
+receipt/otherexecution/disk-only/unrelatednextobservation/epoch/changedhand.
+Original-behaviour discriminator FAIL expected at missing stored receipt; fixed
+new+existing IndependentStoredBody checks PASS8sec. Only directly affected old
+fixture constructors updated for owner snapshot type. Both paired scene observer
+positions now(-1510,64,-1390), cover original Forge and current posts. Node PASS.
+Normative own proof paragraph pending selective GOV commit, foreign semantics WIP
+must not stage wholesale. Full native/release/goal acceptance remains open.
 
-R39 ACTIVE / FROZEN: NO game source/classes/pilot JSON edits or compilation until
-native stop. ServerPID1435760 (exec96264), world
-economic-guard-group-r39-seed139-20261113, run202ee38f-0227-4bdd-bae5-afd24acab8ee,
-source fingerprint0ae1abd652bdc07a08ca94be40031dd081f69cc3f4c6cbbda58bc9f470b89e42.
-Evidence b=MAIN build/persistent-owner-migration-20261112/economic-guard-r39-*;
-launcher launch-economic-group-r39.mjs. Runtime b/prepared-guard-server,
-port25589/JDK21/-Xmx4G/stock3/new world same seed139+datapack. Task PG exact
-ID/label verified running. Read-only return/hand observer observe-r39-native-returns.mjs
-exec29265, success-only stop watcher watch-owned-group.mjs r39 exec41452. Watcher
-failure preserves native subject for diagnosis. Full-pack client exec51080 via
-existing private-Xvfb script, source directory above, same bounded r38-gradle
-wrapper and process-r38 namespace parent; one native client20FPS. Physical
-DISPLAY unavailable, so no human-visual acceptance claim. Initial R39 startup
-spawn prep at08:10UTC; need real Done and current native/owner fixtures.
+R44 ACTIVE/FROZEN: fresh world economic-guard-group-r44-seed139-20261113,
+PID1663837/server exec59980, run83571f39-6f8e-480f-b94a-33232a39048f,
+source8cbf61fdb743bc7fb6a76217e6a2343604a3c1cc7fcf8b2794a807b002b9b84f.
+Namespace2dbac2bd-abf5-4b9b-8cd7-281c10337ed4. Exact PG gate pm_r44_hold_coordinated
+installed (installer50633), holder58682 app pm-r44-grant-gate-holder key4213444
+900s since09:06UTC; expires~09:21UTC. Crash watcher26885 verifies2grants/zeroack/
+actualsave/source/exactPID before SIGKILL, otherwise leaves subject live. Fullpack
+before-scene client90615 started09:06:45UTC. NO source/classes/scenario edits or
+compilation while native runs. Same prepared-guard-server runtime25589.
+Next: monitor cut, terminate ONLY exact key's ungranted backends after JVM gone,
+drop own trigger/function, terminate holder; retain proof. Recover with
+b/launch-grant-recovery-r45.mjs SAME world/classes/PG, strict full source equality
+(no fixture exception now). Run checked-in after scene and actual3returns.
+No generic success-stop watcher on before scene. Keep client source same correct
+full pack, privateXvfb20FPS. RAM28GiB available/native server only at09:06UTC.
+CBM incremental refresh exec cell652 in progress after coherent fix; read-only,
+not an acceptance gate. New game launch not needed for tooling/docs.
 
-Next: monitor native client startup/fixture, actual group battle and each native
-post arrival. Need full capture READY/footer/noLoss, consumer terminal facts,
-exact hand/wear, frame review, source equality and normal saved stop. Resolve
-its failure before expanding. Group midgrant crash/DB failure and unused-melee
-late cancellation remain unproved. Last full chat08:02UTC, invalid fixture update
-~08:10UTC; next full report due08:12UTC, ordinary updates<=60s. Native available
-RAM~30GiB before retry. Migration remains ACTIVE; main live service untouched.
+Remaining B: group midgrant interruption/DB outage/recovery, ranged/ammunition,
+equipment/storage and broad liveness. Static review current PersistentEncounter,
+PersistentCombat and SecurityOwners: directory republishes home+combat after new
+encounter lifetime; do not assume initial lost home publication alone orphans
+commitments. No existing precise midgrant crash hook found yet. Choose bounded
+causal interruption with real retained intent, never fake native outcomes.
+C all reachable nonhive production/supply/transport/agriculture/meals/care/leisure/
+kernel-host. D joint HOT/COLD/combat/failures/20towns×5 CPU/queues/ready-age/
+persistence/GC/RAM, fixes, full gates and clean-ref MAIN deploy NEW world.
 
-Remaining B: group coordination, ranged/ammunition, equipment/storage, broader
-failure/liveness/recovery. C: all reachable nonhive production/supply/transport,
-agriculture/meals/care/leisure/kernel/host. D: joint HOT/COLD/combat, failures,
-20towns×5 CPU/queues/ready-age/persistence/GC/RAM, clean-ref MAIN deploy NEW world.
+# Test-policy update
 
-# Tooling and historical evidence
+Accepted Nov13: eight engineering guides in protocol choosing-checks-and-game-runs;
+AGENTS links them. Early native probes/diagnostic repeats allowed before full
+implementation or known cause; proportionate preparation, dependency-valid reuse,
+impact-based breadth, no launch quotas/ceremony. Optimize verified correction
+speed and escaped defects. Policy docs commit788b7a15d; no game runs for that doc edit. Migration subsequently resumed.
 
-Serena1.7.0 native shared loopback HTTP127.0.0.1:18767/mcp active, root selected
-from this ledger at service start. One JDT across five clients; native Gradle9.2.1
-wrapper/JDK21 import workaround, imported scope/refactoring/positive diagnostics
-proved. safe_delete re-enabled after registered two-module Gradle controls:
-ordinary/method-reference/late-added callers refuse; unused overload alone deleted,
-source-byte/independent javac controls PASS17.43s. Scope completeness remains a
-precondition. Rules in AGENTS/toolchain and source tools/engineering/context/.
-Codebase Memory0.12.1 moderate semantics retained, one-hop incoming/outgoing pages
-independent; lexical/semantic graph are candidates, even lsp0.95 can be wrong.
-Source fingerprints became stale after docs edits; queries never auto-reindex.
-Refresh incrementally when current graph facts are needed, not every test/commit.
+# Tooling
 
-[Pre-resume tooling/state archive](docs/archive/continuity-20261113T0753-resume-after-serena.md)
-retains tooling measurements/commits. [Game cut before tooling](docs/archive/continuity-20261113T0616-indexer-policy-and-paused-migration.md)
-retains exact R34–R37 identities/launchers/fingerprints and earlier scene evidence.
-Native exit evidence is scoped; historical archives are not current instructions.
+Serena1.7.0 shared nativeHTTP127.0.0.1:18767/mcp one JDT~4GB; initial manual read.
+Use scoped Java symbols/refs + source; external deps filtered/unregistered scope
+can be incomplete. safe_delete positive registered Gradle multi-module controls
+passed; no blind safety from emptyrefs. CBM0.12.1 moderate semantics,2workers,
+native incremental index~35sec/~1GB. Graph/semantic edges are advisory hints;
+refresh when changed graph facts needed, not every commit/query. Prior r38 index completed; current coherent-fix incremental refresh noted above.
+Use semantic edges as hints and Serena/source for exact facts.
+Canonical release/server skill + host client skill read this task; unchanged
+context retained. New native methods use existing pilot only.
+
+[Tooling pre-resume archive](docs/archive/continuity-20261113T0753-resume-after-serena.md).
+[Earlier game evidence](docs/archive/continuity-20261113T0616-indexer-policy-and-paused-migration.md).
+[Pre-R39 ledger](docs/archive/continuity-20261113T0834-group-native-closure.md) is historical.

@@ -41,6 +41,17 @@ retains unresolved ambiguity; a journal acknowledgement is not proof that the
 Minecraft/player save is atomic with that event. Duplicate or foreign receipts
 cannot apply a second action or release a successor's reservation.
 
+For independent body owners, unload may capture the published baseline while
+one INDEXED_LIVING inspection is still awaiting its durable acknowledgement.
+That exact accepted body-owner receipt may bridge the captured baseline to the
+current pose/health: its actor/physical epoch, expected baseline and captured
+execution must match, and its observed postcondition must equal the current
+owner facts. This is not permission to accept arbitrary same-epoch movement,
+a later unrelated observation or COLD travel. Both live return and no-load disk
+confirmation use this proof. Exact native identity/residence, saved observation,
+hands/storage, current lifetime and write/read fences remain mandatory; the
+bridge neither rewrites a native witness nor grants work/arrival/resource effects.
+
 The existing CPU-service scheduler and actual-CPU urgency/fairness policy remain
 in scope unchanged; replacing it with Trino/Kyo is deferred. Pure calculations
 and rules run in bounded owner turns, expensive search retains its cursor, and
