@@ -57,7 +57,6 @@ public final class FrontierV3PersistentGuardFixture {
         net.minecraft.world.phys.Vec3 probePlayerPosition;
         net.minecraft.world.level.GameType probePlayerMode;
         MeleeEquipmentUse.Prepared probeRequest;
-        CompletableFuture<PersistentCombat.Receipt> probeReply;
         long probeAbsentAt;
         Input(FrontierBootstrap bootstrap, Resident person, List<ExactEquipmentGenesis> stock) {
             this.bootstrap = bootstrap; this.person = person; this.stock = List.copyOf(stock); this.equipment = stock.getFirst();
@@ -426,7 +425,7 @@ public final class FrontierV3PersistentGuardFixture {
         PaleMirrorMod.LOGGER.info("PMV3_PENDING_EQUIPMENT_DEATH_INPUT actor={} kind={} preEffectIntentionOnly=true noNativeOutcome=true", input.person.id(), kind);
     }
     /** Arranged pre-effect input for a real native boundary test, never a terminal outcome.
-     * A real observed target disappears before an independently persisted strike reaches Minecraft.
+     * A real observed target disappears after production combat and item owners prepared a strike.
      * Production owners/executor must close it unused and allow the subsequent ordinary player fight.
      */
     private static void probeUnused(MinecraftServer server, Input input) {
@@ -442,13 +441,11 @@ public final class FrontierV3PersistentGuardFixture {
         if (appointment == null || appointment.duty().phase() != GuardDuty.Phase.ON_DUTY) return;
         var duty = appointment.duty(); var fight = bindings.combat().get(duty.id());
         if (fight == null || fight.state().isEmpty()) return;
-        if (input.probeRequest == null && fight.state().orElseThrow().lastAttempt() > 0) {
+        if (input.probeRequest == null && input.probeTarget == null && fight.state().orElseThrow().lastAttempt() > 0) {
             input.probeDone = true; // Recovery never injects another arranged intention.
             PaleMirrorMod.LOGGER.info("PMV3_UNUSED_MELEE_INPUT_RECOVERED actor={} noSetupReplay=true", input.person.id()); return;
         }
         if (input.probeRequest != null) {
-            if (!input.probeReply.isDone()) return;
-            if (input.probeReply.join().status() == PersistentCombat.Status.REFUSED) throw new IllegalStateException("unused melee arranged intention refused");
             var done = fight.state().orElseThrow().lastClosed().filter(value -> value.observed().request().equals(input.probeRequest));
             if (done.isEmpty()) return;
             if (level.getGameTime() - input.probeAbsentAt < 240) return; // Declared 12-second absence also crosses body unload/retirement.
@@ -476,7 +473,7 @@ public final class FrontierV3PersistentGuardFixture {
             if (target == null) return;
             // Keep the real observer clear of the post and the guard's return aisle.
             input.probePlayerPosition = target.position().add(0, 0, 4); input.probePlayerMode = target.gameMode.getGameModeForPlayer();
-            target.teleportTo(level, fighter.getX() + 7, fighter.getY(), fighter.getZ(), Set.of(), target.getYRot(), target.getXRot());
+            target.teleportTo(level, fighter.getX() + 2, fighter.getY(), fighter.getZ(), Set.of(), target.getYRot(), target.getXRot());
             target.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
             if (level.getEntity(target.getUUID()) != target || !fighter.hasLineOfSight(target))
                 throw new IllegalStateException("unused melee input lacks its actual observed target");
@@ -493,30 +490,23 @@ public final class FrontierV3PersistentGuardFixture {
             var state = home.view().orElseThrow().state();
             if (duty.mission().flatMap(GuardMission::response).filter(value -> value.entity().equals(target.getUUID())).isEmpty()) return;
             var item = resource.state().orElseThrow(); var mechanics = fight.state().orElseThrow();
-            if (mechanics.pending().isPresent() || item.meleeUse().pending().isPresent()) throw new IllegalStateException("unused melee input raced another strike");
-            var profile = authority.profile().orElseThrow();
-            var permission = FrontierV3OwnedGuardPlanning.order(input.bootstrap.ruleset(), duty, state, profile, facts,
-                    FrontierV3SurfaceObservation.observedBody(fighter).supportingSurface(), level.getGameTime()).orElseThrow();
-            var strike = new MeleeStrike(duty.id(), duty.revision(), actuation, permission.target(), duty.weapon(), item.item().condition(),
-                    FrontierV3WeaponProfiles.read(fighter.getMainHandItem(), CombatSkillId.SWORD), permission.fallback(),
-                    FrontierV3CombatExecutor.targetPort(target).identity().incarnation(), mechanics.lastAttempt() + 1, level.getGameTime(), profile.combatProfile(), List.of());
-            input.probeRequest = new MeleeEquipmentUse.Prepared(resource.owner,
-                    new OwnerOperationId(fight.owner, OwnerOperationId.Kind.MELEE_EQUIPMENT_USE, strike.attemptOrdinal()),
-                    appointment.reservation(), item.revision(), item.item(), strike,
-                    FrontierV3OperationEntityParticipant.nativeObject(fighter).identity().incarnation());
-            if (FrontierV3OperationLedger.get(level).find(FrontierV3OwnedMeleeExecutor.declaration(input.probeRequest)).isPresent())
-                throw new IllegalStateException("unused melee input already has a native operation");
+            // Wait for the actual production preparation, including cooperative admission.
+            // A fabricated pre-Prepare request can now be refused before the native boundary.
+            var pending = item.meleeUse().pending().filter(value -> !value.resolved()
+                    && mechanics.coordination().isEmpty() && mechanics.pending().equals(Optional.of(value.request()))
+                    && value.request().strike().target().entity().equals(target.getUUID())).orElse(null);
+            if (pending == null) return;
+            var request = pending.request();
+            var nativeOperation = FrontierV3OperationLedger.get(level).find(FrontierV3OwnedMeleeExecutor.declaration(request));
+            if (nativeOperation.filter(value -> !value.applied().isEmpty() || value.ownerClosed()).isPresent()
+                    || FrontierV3CombatExecutor.observedOutcome(fighter, request.strike()).isPresent()) return;
+            input.probeRequest = request;
             target.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
             target.teleportTo(server.overworld(), 0.5, 100, 0.5, Set.of(), 0, 0);
-            // The actual connected player left the dimension before native admission.
-            // Only the production receipt below may end this arranged input.
+            // Only ordinary player prerequisites change. Production owners close the real request.
             input.probeAbsentAt = level.getGameTime();
-            input.probeReply = AskPattern.<PersistentCombat.Command, PersistentCombat.Receipt>ask(fight.actor,
-                    reply -> new PersistentCombat.Prepare(input.probeRequest, mechanics.revision(),
-                        new OwnedCombatRules.Permission(duty, authority, item, permission, level.getGameTime()), reply),
-                    Duration.ofSeconds(3), host.actorSystem().scheduler()).toCompletableFuture();
-            PaleMirrorMod.LOGGER.info("PMV3_UNUSED_MELEE_INPUT actor={} target={} nativeOperationAbsent=true expectedWear={} prerequisiteOnly=true",
-                    input.person.id(), target.getUUID(), item.item().condition().damage()); return;
+            PaleMirrorMod.LOGGER.info("PMV3_UNUSED_MELEE_INPUT actor={} target={} request={} actualCombatAndEquipmentPending=true nativeOperationPresent={} expectedWear={} prerequisiteOnly=true",
+                    input.person.id(), target.getUUID(), request.operation(), nativeOperation.isPresent(), item.item().condition().damage()); return;
         }
 
     }
