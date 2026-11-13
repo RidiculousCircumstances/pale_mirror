@@ -17,21 +17,25 @@ Nov13 refinement: establish owners/producers/consumers/waits/native/recovery/rem
 map before coding; reuse it. Early engine probes allowed; no mandatory new form.
 Ordinary updates <=60s; full report every10min active with full-goal stage,
 verified versus unproved, problems, next result, defensible remaining estimate.
-Last full report ~09:30UTC before pause; next report by09:53UTC after resume.
+Last full report10:12UTC Nov13; next due10:22UTC while active.
+User briefly paused ~10:04, requested capture ring; explicitly reactivated goal
+~10:05. Ring completed first, then resumed DB failure check.
 Nearest milestone: close static contact-feedback contradictions then group battle
 and actual native return. Full elapsed estimate unsupported until B/C/D scoped.
 
 # Repositories and runtime
 
 MAIN Git root parent of Implementation; branch feat/natural-world-settlements-20261109,
-HEAD8096d8f87; 12b1b3412 station feedback repair plus terminal scene binding. Prior afc6c4b53 body
+HEADdf1f91941; defe76e6d automatic capture ring, df1f91941 outage approach fix;
+6580f0e49 read-only trace race fix/DB outage scene;
+12b1b3412 station feedback,8096d8f87 terminal scene binding. Prior afc6c4b53 body
 handoff fix; 9ebbe6181 exact actor scene binding; e77d06859 paired grant crash scenes.
 Six foreign MARKET files NEVER stage: GoodsProcurementTransport, GoodsSaleQuotes,
 ProcurementTravelForecast, SettlementSourcingMarket, expedition/ExpeditionCrewAdmission,
 test/GoodsProcurementTransportTest. Their binary diff SHA
 331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec.
 Preserve .serena/ and ../.serena/. PACK /home/rd/proj/minecraft HEADa2164ea
-tracked clean, unrelated .f0v-baseline/. GOV /home/rd/proj/pm-governance HEAD3da0e952c,
+tracked clean, unrelated .f0v-baseline/. GOV /home/rd/proj/pm-governance HEAD4e7c2988d (slice map/protocol),
 extensive foreign WIP. Existing STAGED architecture patch MUST remain identical:
 SHA1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
 Selective own hunks/alternate index only; never whole-stage AGENTS/architecture/
@@ -41,12 +45,25 @@ MAIN live far-frontier-v3-live.service /home/rd/far-frontier-server port25565
 UNCHANGED old Nov12 build SHA183bbd0912c4c02ba111bc57b6b5727376f00f149ef96bf43e67d0913d8d8def,
 world natural-owner-ranged-actual-range-seed140-20261112. Migration NOT deployed.
 Task b=Implementation/build/persistent-owner-migration-20261112,
-prepared-guard-server port25589/JDK21/Xmx4G. R48 ACTIVE/FROZEN native subject,
-PID1855472/run db804e41-ed01-4dab-bc02-2b793a3e3a8c, newworld
-economic-guard-group-r48-seed139-20261113; source
-c3db40830d466a5a147f9b6e8096e12cc41479d724a6d8299e874d0575c24cdb.
-Server exec63978, client24633, success-stop watcher14148, return observer83691,
-Nora observer74641. No game source/classes/scenario edits or compilation.
+prepared-guard-server port25589/JDK21/Xmx4G. NO active task native server/client.
+R50 PASS_SCOPED; consumerok10:10:59.007, saved EXIT0 10:11:02.472.
+PID1935862 gone. Task PostgreSQL RUNNING/NOT PAUSED; no triggers/advisory gates.
+R50 actual fault: PG paused10:10:06.876..10:10:21.944, one ordinary native incident
+b5904ab2-c7eb-412e-8551-51052cea6ea5 during outage, native2564->2864ticks,0premature
+hits. Same incident committed after DB resumed; Nora18/Eli2actualHIT, no duplicate
+native owner/attempt. Complete trace8088=8088/noLoss, repaired absent exact group
+participant branch observed5times; frame reviewed. Source unchanged since launch
+8cec0a83c673f7bb4ac4b8a1511771b4d4ea531f33cdf923260af3cc5441bc27,
+run9f53302d-729d-40d7-910b-d833a184d4ae/world economic-guard-group-r50-seed139-20261113.
+b/r50-database-native-verification.json retains source/consumer/fault/trace/frame/
+exit proof; fault b/r50-database-outage.json. DB restored by script finally.
+This is outage/resumption evidence, not another post-return or scale claim.
+R49 INVALID_METHOD: trace open failed (16retained files), no PG pause occurred;
+3sec window let Nora walk out of4block attack reach. Saved EXIT0 10:03:39.311.
+12old terminal captures moved byte-exact (not deleted) to
+b/combat-archive-20261113T1003/manifest.json;4recent remained. Corrected scene
+reapproaches exact native target after wait; schema PASS, no harness bypass.
+R48 consumerok09:55:06.384/saved EXIT0 09:55:11.163, all3native post returns.
 R47 saved exit0 Nov13 09:31:45.070. Task PG running, no fault gates:
 pm-persistent-owner-combined-20261112 ID1ffd21c026e9ca3daecc74eb4bcc31fc5f2462d51816d1317ddc8d8bd15e4693,
 label pale-mirror.task=persistent-owner-combined-20261112,55438/512MiB/1CPU.
@@ -128,12 +145,40 @@ pilot compiled in first iteration, unchanged in final check.
 b/r48-station-feedback-focused.log. Extended existing direct-contact scene now
 attacks exact Nora1-16, requires second weapon use and all3actual native post
 returns plus cleanup; standalone schema validation PASS.
-Next: observe R48 new-world group battle/trace and actual return; preserve
-failure evidence and stop normally before source correction. Reuse unchanged grant recovery proof; do not
-repeat crash campaign solely for a tactical feedback edit.
+R48 PASS_SCOPED economic appointment/issue, Nora7nativeHIT/Eli1, roles/no station
+conflict, player escape/search cleanup, HOT-COLD-HOT all3bodies epoch2, actual3post
+returns separately observed with raw exact swords count1/wear0,7,1. Frame reviewed;
+frozen source equal, saved EXIT0. b/r48-group-native-verification.json.
+Specific R46 raised-contact causal attribution still unproved; this scene attacks
+Nora directly on flat ground, unlike prior second-fighter raised station.
+Combat trace822a5cc3-4707-486e-b716-7ba66d9f1eca incomplete103/103/noLoss because
+ownedDecision used group.sector(execution) before exact participant publication;
+this normal async state threw IllegalArgumentException. Gameplay unaffected and
+successful native result retained, but NOT complete combat trace. 6580f0e49 now
+reads exact member conditionally, reports absent membership explicitly and includes
+group revision in change key. CompileJava PASS3sec; no new test for plain formatter.
+R50 proved this outage/resumption boundary with complete repaired trace. Reuse R48 returns/unchanged grant crash evidence rather
+than replaying them for diagnostic-only changes.
 
-Remaining B: stalled second-fighter feedback, full group recovery composition/
-return, general DB outage, ranged/ammunition/equipment/storage/broad liveness.
+User-requested capture ring committed defe76e6d: keep latest16owned regular JSONL,
+oldest-first by mtime/name, evict completed/crash-interrupted files before new
+open. Sole FILES worker serializes capture lifetimes so active never evicted;
+no main-thread disk work/new threads/library. Strict UUID pattern/NOFOLLOW avoids
+unrelated files/directories/symlinks. New2edge tests:20real rotations with crashed
+file/foreign entries, queued capture while current still active. Existing3writer
+checks unchanged; all5PASS7sec in b/combat-trace-ring-focused.log. README documented.
+No game boot solely for ring; R50 freshworld ran that changed code.
+
+Remaining B: specific R46 raised-contact uncertainty (source defects fixed;
+new direct Nora fights pass, but exact old raised configuration not reproduced),
+ranged/ammunition/equipment/storage/broad liveness. Ranged source-map discovery:
+owned employment/recruitment admit CROSSBOW, but OwnedGuardPlanning and
+OwnedCombatState/ExactEquipment use only melee; arrows still owned by aggregate
+FungibleResourceLedger. Reuse shared RangedTactics/Shot/native prepare/emit,
+not a melee-hit approximation or a parallel arrow counter. Shared fungible owner,
+account/binding/loan/transfer continuations are a required connected boundary;
+no canonical resource implementation written yet. Partial graph RangedShot hints
+verified directly via Serena/native executor and actual RangedTransitions.
 C all reachable non-hive production/supply/transport/agriculture/meals/care/leisure/
 kernel-host. D combined HOT/COLD/combat/failures/20towns x5 CPU/queues/ready-age/
 persistence/GC/RAM, fixes, full applicable gates and clean-ref MAIN NEW-world deploy.
@@ -143,8 +188,8 @@ No whole-goal or M3 completion claim from component/private development runs.
 
 Serena1.7.0 sharedHTTP127.0.0.1:18767/mcp, correct implementation/JDT~4GB;
 manual read, scoped Java references used. CBM0.12.1 moderate semantics2workers;
-last index at afc was content_current/partial7known TOML parses,68399nodes/
-716436edges. Later source edits stale; graph semantic/lexical paths advisory,
+incremental refresh after current coherent fix completed (stored r48-index-result);
+7known Gradle/script/TOML partial parses, none unusable. Latest trace edit makes graph stale; unchanged ranged paths remain advisory,
 current exact source authoritative. Refresh after coherent batch when needed,
 not per edit/commit/query. No onboarding/tool ceremony. Canonical release/server
 skills and native-client skill read; use existing pilot only.
@@ -153,3 +198,24 @@ Test-frequency eight guides committed GOV788b7a15d; current protocol refinement
 adds actionable preimplementation chain map without a mandatory document.
 [Pre-R39 history](docs/archive/continuity-20261113T0834-group-native-closure.md).
 [Tooling history](docs/archive/continuity-20261113T0753-resume-after-serena.md).
+
+# Next connected ranged/resource map
+
+Current writers: GuardAmmunition.Search/GuardAmmunitionEvent/ActorItemTransfer
+supply arrows into aggregate FungibleResourceLedger; RangedTransitions reserves
+shot and consumes observed one-unit stock plus exact crossbow wear in aggregate;
+FrontierV3RangedCombatExecutor owns shared native prepare/emit/witness (reuse).
+Owned recruitment already admits CROSSBOW but owned planner/control/mechanics
+currently melee-only. Need independent resource owner with full ledger
+(lots/claims/accounts/bindings), not an extra arrow count; exact item owner retains
+weapon wear/loan, mechanical owner shot, body owner custody, common native
+executor emission. Shared FungibleResourceLedger/consumeUnclaimedObserved preserve
+conservation; ActorConsumableUse currently requires whole-world inputs, extract
+owned pure inputs rather than constructing a second FrontierWorldState.
+Body Resources seam already declares capture/birth/departure/death; current
+FrontierV3ResidentDeathResources accepts only one exact-item owner/mainhand and
+must compose fungible aftermath before archer admission. Map supply/source-loss,
+body HOT/COLD/death and resource/item/mechanical completion before implementing.
+Candidate granularity local settlement resource ledger (short atomic mutations,
+heavy selection on existing fair worker scheduler); boundary/routing still
+needs current producer/consumer mapping. No code or new library framework yet.
