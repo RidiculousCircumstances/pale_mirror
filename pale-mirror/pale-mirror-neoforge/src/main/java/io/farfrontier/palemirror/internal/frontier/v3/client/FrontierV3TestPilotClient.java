@@ -859,7 +859,10 @@ public final class FrontierV3TestPilotClient {
             if (anchor == null || !anchor.has("x") || !anchor.has("y") || !anchor.has("z")) {
                 throw new IllegalStateException(view + " diagnostic lacks " + diagnosticField + " for " + id);
             }
-            return new BlockPos(anchor.get("x").getAsInt(), anchor.get("y").getAsInt(), anchor.get("z").getAsInt());
+            var resolved = new BlockPos(anchor.get("x").getAsInt(), anchor.get("y").getAsInt(), anchor.get("z").getAsInt());
+            if (!value.has("offset")) return resolved;
+            var delta = value.getAsJsonObject("offset");
+            return resolved.offset(delta.get("x").getAsInt(), delta.get("y").getAsInt(), delta.get("z").getAsInt());
         }
         long now = System.nanoTime();
         if (FrontierV3PilotAnchorResolutionDeadline.pollDue(now, anchorResolutionLastRequestNanos)) {

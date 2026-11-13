@@ -4,11 +4,25 @@ import com.google.gson.JsonParser;
 import net.minecraft.core.BlockPos;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FrontierV3TestPilotScenarioTest {
+    @Test void rangedCoverCarrierRejectsUnboundedAndForeignPlacementAnchors() throws java.io.IOException {
+        var source=java.nio.file.Files.readString(java.nio.file.Path.of("..","tools","frontier-v3-test-pilot","scenarios","live-owned-guard-ranged-cover-window.json"));
+        assertDoesNotThrow(()->FrontierV3TestPilotScenario.parse(source));
+        var declaration=JsonParser.parseString(source).getAsJsonObject();
+        var placement=declaration.getAsJsonArray("actions").asList().stream().map(value->value.getAsJsonObject())
+                .filter(value->value.get("type").getAsString().equals("place")).findFirst().orElseThrow();
+        var position=placement.getAsJsonObject("position");position.getAsJsonObject("offset").addProperty("x",33);
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(declaration.toString()));
+        position.getAsJsonObject("offset").addProperty("x",1);position.getAsJsonObject("diagnostic").addProperty("id","job:foreign");
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(declaration.toString()));
+        placement.add("position",JsonParser.parseString("{\"x\":1,\"y\":64,\"z\":1,\"offset\":{\"x\":1,\"y\":0,\"z\":0}}"));
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(declaration.toString()));
+    }
     @Test void naturalTownCarrierAdmitsPublishedOverviewAnchorsAndRejectsUnknownFields() throws java.io.IOException {
         var source=java.nio.file.Files.readString(java.nio.file.Path.of("..","tools","frontier-v3-test-pilot",
                 "scenarios","live-natural-world-layout.json"));
@@ -97,7 +111,7 @@ class FrontierV3TestPilotScenarioTest {
     @Test void receivedGuardPursuitWaypointHasABoundedPlayerOnlyOffset() throws java.io.IOException {
         var source=java.nio.file.Files.readString(java.nio.file.Path.of("..","tools","frontier-v3-test-pilot",
                 "scenarios","live-native-melee-pursuit-continuation.json"));
-        assertEquals(9,FrontierV3TestPilotScenario.parse(source).actionCount());
+        assertEquals(10,FrontierV3TestPilotScenario.parse(source).actionCount());
         assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(source.replace("\"standOff\": 8","\"standOff\": 16.1")));
     }
     @Test void ordinarySaplingGrowthDeclarationHasBoundedNativeItemUse() throws java.io.IOException {

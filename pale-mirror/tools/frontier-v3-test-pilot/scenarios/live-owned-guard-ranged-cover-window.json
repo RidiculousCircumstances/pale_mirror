@@ -1,0 +1,395 @@
+{
+  "schema": 1,
+  "id": "live_owned_guard_ranged_cover_window",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmownerprobe"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 240 0 true"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1567,
+        "y": 64,
+        "z": -1396
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 40000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "ownership": "PEKKO_PERSISTENT",
+            "nativePresent": true,
+            "nativeRecorded": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1510,
+        "y": 64,
+        "z": -1390
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 120000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "homeGuardCount": 2,
+            "homeGuardRosterTruncated": false
+          }
+        }
+      ]
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 120000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-22",
+          "expect": {
+            "guardMethod": "CROSSBOW",
+            "guardPhase": "ON_DUTY",
+            "guardStockAccess": "ACTIVE",
+            "guardOwnedArrows": 32,
+            "guardSupplyPending": false,
+            "guardStockEffectPending": false
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "position"
+        }
+      },
+      "offset": {
+        "x": 4,
+        "y": 0,
+        "z": 4
+      },
+      "settleMs": 500
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 90000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-22",
+          "expect": {
+            "guardMethod": "CROSSBOW",
+            "guardPhase": "ON_DUTY",
+            "guardAtPost": true,
+            "guardOwnedArrows": 32,
+            "guardNativeArrows": 32,
+            "guardSupplyPending": false,
+            "guardStockEffectPending": false,
+            "nativeRecorded": true,
+            "bodyPhase": "RUNNING",
+            "birthOwnerPending": false
+          }
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "command": "/attribute @s minecraft:generic.max_health base set 1000"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:instant_health 1 10 true"
+    },
+    {
+      "type": "command",
+      "command": "/attribute @s minecraft:generic.knockback_resistance base set 1"
+    },
+    {
+      "type": "command",
+      "command": "/give @s minecraft:oak_door 2"
+    },
+    {
+      "type": "visit_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "name"
+        }
+      },
+      "workerId": "resident:1-22",
+      "maxDistance": 128,
+      "standOff": 1.25,
+      "timeoutMs": 30000
+    },
+    {
+      "type": "command",
+      "command": "/pale_mirror v3 combat_trace start @s 2 180"
+    },
+    {
+      "type": "command",
+      "command": "/gamemode survival"
+    }
+  ],
+  "actions": [
+    {
+      "type": "wait_until_player_health",
+      "minimum": 1000,
+      "maximum": 1000,
+      "timeoutMs": 10000
+    },
+    {
+      "type": "look_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "name"
+        }
+      },
+      "workerId": "resident:1-22",
+      "maxDistance": 8,
+      "timeoutMs": 3000
+    },
+    {
+      "type": "attack_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "name"
+        }
+      },
+      "workerId": "resident:1-22",
+      "maxDistance": 4,
+      "maxAttacks": 1,
+      "requireDamage": true,
+      "requireRemoval": false,
+      "timeoutMs": 5000,
+      "causalMilestone": "ordinary_assault_to_exact_supplied_archer"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "combatPending": true,
+        "combatRangedPhase": "READY",
+        "combatLastAttempt": 1,
+        "combatRangedNativePreparation": {
+          "attempt": 1,
+          "clear": true
+        },
+        "guardOwnedArrows": 32,
+        "guardNativeArrows": 32,
+        "guardWeaponDamage": 0
+      },
+      "timeoutMs": 60000,
+      "causalMilestone": "first_exact_native_reload_started"
+    },
+    {
+      "type": "place",
+      "item": "minecraft:oak_door",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "position"
+        },
+        "offset": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "timeoutMs": 3000,
+      "causalMilestone": "player_closed_door_on_firing_lane"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "combatPending": true,
+        "combatRangedPhase": "READY",
+        "combatLastAttempt": 1,
+        "combatRangedNativePreparation": {
+          "attempt": 1,
+          "clear": false
+        },
+        "guardOwnedArrows": 32,
+        "guardNativeArrows": 32,
+        "guardWeaponDamage": 0
+      },
+      "timeoutMs": 1500,
+      "causalMilestone": "same_reload_survived_actual_blocked_lane_without_spending"
+    },
+    {
+      "type": "use_item_on",
+      "item": "minecraft:air",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "position"
+        },
+        "offset": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "uses": 1,
+      "timeoutMs": 3000,
+      "observeProperty": "open",
+      "observeTicks": 2,
+      "expectedValues": [
+        "false",
+        "true"
+      ],
+      "causalMilestone": "player_reopened_door_with_acknowledged_native_use"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "combatRangedHasEmitted": true,
+        "combatLastRangedAttempt": 1,
+        "combatLastRangedOutcome": "APPLIED",
+        "guardOwnedArrows": 31,
+        "guardNativeArrows": 31,
+        "guardWeaponDamage": 1
+      },
+      "timeoutMs": 15000,
+      "causalMilestone": "same_first_shot_emitted_once_after_cover_opened"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1396,
+        "y": 64,
+        "z": -1410
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "combatPending": false,
+        "combatRangedPhase": "NONE",
+        "guardStockEffectPending": false
+      },
+      "timeoutMs": 30000,
+      "causalMilestone": "any_unlaunched_successor_shot_withdrawn_before_return"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "guardHasResponse": false,
+        "guardPhase": "ON_DUTY",
+        "combatPending": false
+      },
+      "timeoutMs": 120000,
+      "causalMilestone": "archer_combat_and_investigation_closed"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "guardAtPost": true,
+        "guardHasResponse": false,
+        "combatPending": false,
+        "guardStockEffectPending": false,
+        "bodyPhase": "RUNNING",
+        "birthOwnerPending": false
+      },
+      "timeoutMs": 120000,
+      "causalMilestone": "same_supplied_archer_actually_returned_to_post"
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 13,
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "guardMethod": "CROSSBOW",
+        "combatRangedHasEmitted": true,
+        "guardHasResponse": false,
+        "guardPhase": "ON_DUTY",
+        "combatPending": false,
+        "guardStockEffectPending": false,
+        "nativePresent": true,
+        "nativeRecorded": true,
+        "guardOwnedArrows": 31,
+        "guardNativeArrows": 31,
+        "guardWeaponDamage": 1
+      }
+    }
+  ],
+  "frames": [],
+  "rangedProgress": {
+    "actorId": "resident:1-22",
+    "minimumEmissions": 1,
+    "minimumOwnedTravelBlocks": 1
+  }
+}

@@ -654,3 +654,16 @@ test('bench intervention addresses only its exact declared read-only seat contac
     diagnostic: { ...reference, id: 'job:foreign' }
   } }] }), /block position/);
 });
+
+test('ordinary actor-adjacent placement admits only bounded declared anchor translations', () => {
+  const position = { diagnostic: { view: 'actor', id: 'resident:1-22', field: 'position' }, offset: { x: 1, y: 0, z: 0 } };
+  const value = { ...scenario, actions: [{ type: 'place', position, item: 'minecraft:oak_door', timeoutMs: 3000 }], assertions: [], frames: [] };
+  assert.doesNotThrow(() => validateScenario(value));
+  for (const delta of [{ x: 33, y: 0, z: 0 }, { x: 1, y: 9, z: 0 }, { x: 0.5, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }]) {
+    assert.throws(() => validateScenario({ ...value, actions: [{ ...value.actions[0], position: { ...position, offset: delta } }] }), /position/);
+  }
+  assert.throws(() => validateScenario({ ...value, actions: [{ ...value.actions[0], position: { ...position,
+    diagnostic: { ...position.diagnostic, id: 'job:foreign' } } }] }), /position/);
+  assert.throws(() => validateScenario({ ...value, actions: [{ ...value.actions[0],
+    position: { x: 1, y: 64, z: 1, offset: { x: 1, y: 0, z: 0 } } }] }), /position/);
+});

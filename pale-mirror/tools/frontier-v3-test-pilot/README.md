@@ -408,6 +408,17 @@ a fixed offset from a walking resident does not establish a visible observation.
 native inventory/source witnesses; this quiet restart does not prove recovery
 of an interrupted shot or an ambiguous native effect.
 
+`live-owned-guard-ranged-cover-window.json` uses the same input with two finite
+weapons (one sword, one crossbow). The player closes an ordinary oak door during
+attempt 1, requires that same native preparation to observe a blocked lane with
+32 arrows and zero weapon damage, then opens the door. Only an APPLIED closure
+of attempt 1 with 31 arrows and damage 1 satisfies the shot assertion. Native
+preparation diagnostics read the exact retained clock; they never advance it.
+A bounded `position.offset` translates a declared diagnostic anchor for ordinary
+player actions (horizontal 32 blocks, vertical 8); actor-adjacent placement needs
+a nonzero translation and still uses vanilla placement/collision/reach rules.
+A final motion endpoint alone cannot establish the cover-window assertion.
+
 Before reusing a captured standalone server command after changing fixture
 declarations, build `:pale-mirror-neoforge:pilotClasses`. `compilePilotJava` alone
 does not update the pilot resource catalog. Place a VM profile override after the

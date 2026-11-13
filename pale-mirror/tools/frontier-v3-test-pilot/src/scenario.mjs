@@ -610,7 +610,7 @@ function validPlayerSaveSnapshot(value) {
 }
 
 function validatePosition(value) {
-  if (!value || !Number.isInteger(value.x) || !Number.isInteger(value.y) || !Number.isInteger(value.z)) {
+  if (!value || !Number.isInteger(value.x) || !Number.isInteger(value.y) || !Number.isInteger(value.z) || value.offset !== undefined) {
     throw new Error('block position must contain integer x, y and z');
   }
 }
@@ -639,9 +639,12 @@ function validEntityName(value) {
 }
 
 function validResolvablePosition(value) {
-  if (validPosition(value)) return true;
+  if (validPosition(value)) return value.offset === undefined;
   const reference = value?.diagnostic;
-  return value && typeof value === 'object' && Object.keys(value).length === 1
+  const translated = value?.offset !== undefined;
+  if (translated && (!validPosition(value.offset) || Object.keys(value.offset).length !== 3
+      || Math.abs(value.offset.x) > 32 || Math.abs(value.offset.y) > 8 || Math.abs(value.offset.z) > 32)) return false;
+  return value && typeof value === 'object' && Object.keys(value).length === (translated ? 2 : 1)
     && reference && typeof reference === 'object' && Object.keys(reference).length === 3
     && ((reference.view === 'site' && requiredId(reference.id, 'site:')
       && ['firstCrop', 'lastCrop', 'boardPosition', 'terminalHarvest.terminalBody'].includes(reference.field))
@@ -668,7 +671,9 @@ function validResolvablePosition(value) {
 }
 
 function validPlacePosition(value) {
-  if (validPosition(value)) return true;
+  if (value?.offset !== undefined && validResolvablePosition(value) && value.diagnostic.view === 'actor'
+      && value.diagnostic.field === 'position' && Object.values(value.offset).some(v => v !== 0)) return true;
+  if (validPosition(value)) return value.offset === undefined;
   const reference = value?.diagnostic;
   return value && typeof value === 'object' && Object.keys(value).length === 1
     && reference && typeof reference === 'object' && Object.keys(reference).length === 3

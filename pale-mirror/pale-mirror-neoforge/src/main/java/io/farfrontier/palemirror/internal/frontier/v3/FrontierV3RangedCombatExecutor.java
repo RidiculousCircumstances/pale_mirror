@@ -154,6 +154,12 @@ final class FrontierV3RangedCombatExecutor {
         var marker=actor.getPersistentData().getCompound(CLOCK);
         return marker.getString("owner").equals(shot.owner().value()) && marker.getLong("ordinal")==shot.attemptOrdinal();
     }
+    record PreparationObservation(long startedAt,boolean clear) { }
+    static java.util.Optional<PreparationObservation> preparationObservation(Mob actor,RangedShot shot) {
+        var marker=actor.getPersistentData().getCompound(CLOCK);
+        return preparationRetained(actor,shot) && marker.contains("start") && marker.contains("clear")
+                ? java.util.Optional.of(new PreparationObservation(marker.getLong("start"),marker.getBoolean("clear"))) : java.util.Optional.empty();
+    }
     private static boolean permitted(FrontierV3ServerRuntime<FrontierWorldState,FrontierWorldProjection> runtime,RangedShot shot,Mob actor,LivingEntity target){
         var s=runtime.decodedState().orElseThrow();long tick=runtime.executionView().orElseThrow().instant().ticks();
         if(!shot.equals(s.combat().ranged().pending().get(shot.owner()))||target==null||!target.isAlive()||!actor.isAlive()||target instanceof ServerPlayer p&&(p.isCreative()||p.isSpectator()))return false;

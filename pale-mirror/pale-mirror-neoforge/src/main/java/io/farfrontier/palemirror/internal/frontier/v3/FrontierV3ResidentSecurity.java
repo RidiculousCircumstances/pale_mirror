@@ -271,7 +271,7 @@ final class FrontierV3ResidentSecurity {
         }
         boolean atPost = entity instanceof Mob mob && duty.mission().filter(mission -> mission.response().isEmpty()
                 && FrontierV3SemanticMovement.arrived(level, mob, mission.post().station())).isPresent();
-        return input + (guard == null ? "" : guard.patrolDiagnostic(duty)) + ",\"guardMethod\":\"" + duty.method() + "\",\"guardAtPost\":" + atPost
+        return input + nativeRangedDiagnostic(fight, entity) + (guard == null ? "" : guard.patrolDiagnostic(duty)) + ",\"guardMethod\":\"" + duty.method() + "\",\"guardAtPost\":" + atPost
                 + ",\"guardPhase\":\"" + duty.phase() + "\",\"guardMission\":\"" + duty.mission().map(mission -> mission.stage().name()).orElse("NONE")
                 + "\",\"guardGate\":\"" + FrontierV3DiagnosticJson.quote(guard == null ? "RECOVERING" : guard.diagnostic())
                 + "\",\"guardHasResponse\":" + duty.mission().flatMap(GuardMission::response).isPresent()
@@ -286,6 +286,8 @@ final class FrontierV3ResidentSecurity {
                         == io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockChange.Outcome.AMBIGUOUS
                             ? "WAITING_NATIVE_OUTCOME" : "CLOSING").orElse(value.phase().name())).orElse("NONE")) + "\""
                 + ",\"combatLastAttempt\":" + (fight == null ? 0 : fight.state().map(value -> value.lastAttempt()).orElse(0L))
+                + ",\"combatLastRangedAttempt\":" + (fight == null ? 0 : fight.state().flatMap(value -> value.ranged().lastClosed())
+                    .map(value -> value.observed().request().shot().attemptOrdinal()).orElse(0L))
                 + ",\"combatLastRangedOutcome\":\"" + (fight == null ? "NONE" : fight.state().flatMap(value -> value.ranged().lastClosed())
                     .map(value -> value.observed().ammunition().outcome().name()).orElse("NONE")) + "\""
                 + ",\"combatRangedHasEmitted\":" + (fight != null && fight.state().map(value ->
@@ -293,6 +295,15 @@ final class FrontierV3ResidentSecurity {
                 + ",\"combatLastOutcome\":\"" + (fight == null ? "NONE" : fight.state().flatMap(value -> value.lastClosed())
                     .map(value -> value.observed().impact().orElseThrow().name()).orElse("NONE")) + "\""
                 + ",\"guardWeaponDamage\":" + (item == null ? -1 : item.state().map(value -> value.item().condition().damage()).orElse(-1));
+    }
+    private static String nativeRangedDiagnostic(FrontierV3SecurityOwners.CombatHandle fight, net.minecraft.world.entity.Entity entity) {
+        var request=fight==null?null:fight.state().flatMap(value->value.ranged().pending()).map(value->value.request()).orElse(null);
+        if (!(entity instanceof Mob mob) || request==null
+                || mob.getPersistentData().getLong(FrontierV3NativeOperationMarkers.LIFETIME)!=request.attackerIncarnation())
+            return ",\"combatRangedNativePreparation\":null";
+        var observation=FrontierV3RangedCombatExecutor.preparationObservation(mob,request.shot()).orElse(null);
+        return observation==null?",\"combatRangedNativePreparation\":null":",\"combatRangedNativePreparation\":{\"attempt\":"
+                +request.shot().attemptOrdinal()+",\"startedAt\":"+observation.startedAt()+",\"clear\":"+observation.clear()+"}";
     }
     private record StockRead(String phase,int owned,int nativeCount,boolean supplyPending,boolean effectPending) { }
     private StockRead stockRead(ServerLevel level, SubjectId actor, GuardRecruitmentState.Appointment appointment) {

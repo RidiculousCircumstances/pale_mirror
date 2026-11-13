@@ -485,7 +485,9 @@ final class FrontierV3TestPilotScenario {
     private static boolean resolvablePosition(JsonObject action, String field) {
         JsonObject value = action.getAsJsonObject(field);
         if (value == null) return false;
-        if (whole(value, "x") && whole(value, "y") && whole(value, "z")) return true;
+        if (value.has("offset") && (!value.get("offset").isJsonObject() || !offset(value)
+                || value.getAsJsonObject("offset").entrySet().size()!=3)) return false;
+        if (whole(value, "x") && whole(value, "y") && whole(value, "z")) return !value.has("offset");
         JsonObject reference = value.getAsJsonObject("diagnostic");
         if (reference == null || reference.entrySet().size() != 3 || !reference.has("view") || !reference.has("id") || !reference.has("field")
                 || !reference.get("view").isJsonPrimitive() || !reference.get("id").isJsonPrimitive() || !reference.get("field").isJsonPrimitive()) return false;
@@ -521,9 +523,14 @@ final class FrontierV3TestPilotScenario {
 
     /** An ordinary player may place at an explicitly published route, container or crop anchor. */
     private static boolean placePosition(JsonObject action) {
-        if (position(action)) return true;
+        if (position(action)) return !action.getAsJsonObject("position").has("offset");
         JsonObject value = action.getAsJsonObject("position");
         JsonObject reference = value == null ? null : value.getAsJsonObject("diagnostic");
+        if (value!=null && value.has("offset") && resolvablePosition(action,"position") && reference!=null
+                && reference.get("view").getAsString().equals("actor") && reference.get("field").getAsString().equals("position")) {
+            var delta=value.getAsJsonObject("offset");
+            return delta.get("x").getAsInt()!=0 || delta.get("y").getAsInt()!=0 || delta.get("z").getAsInt()!=0;
+        }
         return reference != null && reference.entrySet().size() == 3 && reference.has("view") && reference.has("id") && reference.has("field")
                 && reference.get("view").isJsonPrimitive() && reference.get("id").isJsonPrimitive() && reference.get("field").isJsonPrimitive()
                 && ((reference.get("view").getAsString().equals("settlement") && requiredId(reference,"id","settlement:")

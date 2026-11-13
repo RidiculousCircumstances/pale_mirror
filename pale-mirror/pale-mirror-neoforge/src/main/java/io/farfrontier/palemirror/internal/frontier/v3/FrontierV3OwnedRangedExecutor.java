@@ -36,7 +36,9 @@ final class FrontierV3OwnedRangedExecutor {
                     && FrontierV3CombatExecutor.targetPort(target).identity().incarnation() == request.shot().targetIncarnation()
                     && FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(), request.expectedItem())
                     && stationary && FrontierV3RangedCombatExecutor.ammunitionBefore(fighter, request.shot())
-                    && FrontierV3RangedCombatExecutor.inRange(fighter, target, rules) && FrontierV3RangedCombatExecutor.clearShot((ServerLevel) fighter.level(), fighter, target, rules)
+                    // Shared prepare owns the bounded wait for a clear firing lane;
+                    // emit rechecks the actual lane immediately before launch.
+                    && FrontierV3RangedCombatExecutor.inRange(fighter, target, rules)
                     && permission.filter(order -> order.current(tick) && order.method() == CombatMethod.CROSSBOW
                         && order.execution().equals(request.shot().attacker().execution()) && order.revision() == request.shot().ownerRevision()
                         && order.weapon().equals(request.shot().weapon()) && order.target().equals(request.shot().target())
