@@ -86,6 +86,8 @@ public final class FrontierV3PersistentGuardFixture {
             throw new IllegalArgumentException("group stock requires the explicit economic fixture and1..6 finite weapons");
         if (ranged && (count < 2 || !Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_input")))
             throw new IllegalArgumentException("ranged input requires an ordinary economic mixed guard roster");
+        if (ranged && (rules.security().rangedGuardPercent() == 0 || !rules.tools().definitions().containsKey("minecraft:crossbow")))
+            throw new IllegalArgumentException("ranged input requires a declared ranged staffing/tool profile, such as frontier-v3-ranged-guards-r34");
         var stock = new ArrayList<ExactEquipmentGenesis>(); stock.add(seed);
         for (int i = 1; i < count; i++) {
             boolean crossbow = ranged && i == count - 1;

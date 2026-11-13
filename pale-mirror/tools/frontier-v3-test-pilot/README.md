@@ -372,3 +372,14 @@ open fixture; `SPACE_OCCUPIED` in a narrow room needs causal review of geometry
 and claims, not a diagnosis of worker starvation. Incomplete/dropped captures
 cannot establish acceptance. Preserve the runner receipt, capture and bounded JFR;
 this check establishes neither a scale result nor full product acceptance.
+
+## Owned guard ammunition discriminator
+
+`live-owned-guard-ranged-supply.json` uses the existing economic guard input with
+`pale_mirror.frontier_v3.pilot.ranged_guard_input=true`,
+`pale_mirror.frontier_v3.pilot.economic_guard_stock=3` and the declared
+`pale_mirror.frontier_v3.ruleset=frontier-v3-ranged-guards-r34` profile. The input
+contains two swords, one crossbow and 64 arrows; native source creation is a test
+prerequisite, while appointment, pickup and ammunition transfer use the real
+owners. Recovery preserves the observed input and never refills it. This scene
+checks supply only; it does not establish shooting, HOT/COLD or crash recovery.
