@@ -213,7 +213,7 @@
         "diagnostic": {
           "view": "actor",
           "id": "resident:1-22",
-          "field": "equipmentCarrierPosition"
+          "field": "equipmentCustodyPosition"
         }
       },
       "settleMs": 0

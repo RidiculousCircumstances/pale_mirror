@@ -340,13 +340,18 @@ final class FrontierV3ResidentSecurity {
         var request = owned.death().pending().map(pending -> pending.request())
                 .orElseGet(() -> owned.death().lastClosed().orElseThrow().observed().request());
         var carrier = level.getEntity(request.carrier());
+        net.minecraft.world.entity.Entity holder=switch(owned.item().custody()) {
+            case InventoryCustody.WorldCarrier ground -> level.getEntity(ground.carrierId());
+            case InventoryCustody.Player player -> level.getServer().getPlayerList().getPlayer(player.playerId());
+            default -> null;
+        };
         return ",\"equipmentDeathClosed\":" + owned.death().lastClosed().isPresent()
                 + ",\"equipmentDeathPending\":" + owned.death().pending().isPresent()
                 + ",\"equipmentLoanHeld\":" + owned.reservation().isPresent()
                 + ",\"equipmentCustody\":\"" + (owned.item().custody() instanceof InventoryCustody.WorldCarrier ? "WORLD_CARRIER" : owned.item().custody() instanceof InventoryCustody.Player ? "PLAYER" : "ACTOR") + "\""
                 + ",\"equipmentPickupPending\":"+owned.groundPickup().pending().isPresent()+",\"equipmentPickupClosed\":"+owned.groundPickup().lastClosed().isPresent()
-                + ",\"equipmentCarrierPosition\":"+(carrier instanceof net.minecraft.world.entity.item.ItemEntity item && !item.isRemoved()
-                    ? "{\"x\":"+item.getX()+",\"y\":"+item.getY()+",\"z\":"+item.getZ()+"}" : "null")
+                + ",\"equipmentCustodyPosition\":"+(holder!=null && !holder.isRemoved() && holder.level()==level
+                    ? "{\"x\":"+holder.getX()+",\"y\":"+holder.getY()+",\"z\":"+holder.getZ()+"}" : "null")
                 + ",\"equipmentCarrierUuid\":\"" + request.carrier() + "\",\"equipmentDamage\":" + owned.item().condition().damage()
                 + ",\"nativeEquipmentCarrierCount\":" + level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                     new net.minecraft.world.phys.AABB(request.position().x() - 16, request.position().y() - 8, request.position().z() - 16,

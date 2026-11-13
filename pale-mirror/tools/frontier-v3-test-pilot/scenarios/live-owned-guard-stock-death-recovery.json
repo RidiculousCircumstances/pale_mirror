@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "id": "live_owned_guard_stock_death_recovery",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmownerprobe"
+  },
+  "setup": [
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "equipmentCustodyPosition"
+        }
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 30000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-22",
+          "expect": {
+            "ownership": "PEKKO_PERSISTENT",
+            "authorityRecovered": true,
+            "authorityDead": true,
+            "life": "DEAD",
+            "bodyPhase": "RETIRED",
+            "nativePresent": false,
+            "bodyFatalityPending": false,
+            "guardPhase": null,
+            "equipmentDeathClosed": true,
+            "equipmentLoanHeld": false,
+            "equipmentCustody": "PLAYER",
+            "equipmentPickupClosed": true,
+            "equipmentPickupPending": false,
+            "nativeEquipmentCarrierCount": 0,
+            "homeStockReady": true,
+            "homeManagedArrows": 32,
+            "homeGroundArrows": 0,
+            "homeNativeGroundArrows": 0,
+            "homeStockNativePending": 0,
+            "homeStockNativeClosed": 0
+          }
+        },
+        {
+          "view": "player_inventory",
+          "id": "pmownerprobe",
+          "expect": {
+            "status": "ok",
+            "name": "pmownerprobe",
+            "itemCounts": {
+              "minecraft:arrow": 32,
+              "minecraft:crossbow": 1
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    },
+    {
+      "type": "inspect",
+      "view": "player_inventory",
+      "id": "pmownerprobe"
+    },
+    {
+      "type": "wait",
+      "ms": 4000
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    },
+    {
+      "type": "inspect",
+      "view": "player_inventory",
+      "id": "pmownerprobe"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 4,
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "ownership": "PEKKO_PERSISTENT",
+        "authorityRecovered": true,
+        "authorityDead": true,
+        "life": "DEAD",
+        "bodyPhase": "RETIRED",
+        "nativePresent": false,
+        "bodyFatalityPending": false,
+        "guardPhase": null,
+        "equipmentDeathClosed": true,
+        "equipmentLoanHeld": false,
+        "equipmentCustody": "PLAYER",
+        "equipmentPickupClosed": true,
+        "equipmentPickupPending": false,
+        "nativeEquipmentCarrierCount": 0,
+        "homeStockReady": true,
+        "homeManagedArrows": 32,
+        "homeGroundArrows": 0,
+        "homeNativeGroundArrows": 0,
+        "homeStockNativePending": 0,
+        "homeStockNativeClosed": 0
+      }
+    },
+    {
+      "after": 5,
+      "view": "player_inventory",
+      "id": "pmownerprobe",
+      "expect": {
+        "status": "ok",
+        "name": "pmownerprobe",
+        "itemCounts": {
+          "minecraft:arrow": 32,
+          "minecraft:crossbow": 1
+        }
+      }
+    }
+  ],
+  "frames": []
+}

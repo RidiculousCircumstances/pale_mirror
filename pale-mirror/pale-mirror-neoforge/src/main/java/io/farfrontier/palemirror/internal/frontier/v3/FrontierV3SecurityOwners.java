@@ -63,15 +63,23 @@ final class FrontierV3SecurityOwners {
         final ExactEquipmentGenesis seed;
         final CanonicalOwnerId owner;
         final ActorRef<PersistentExactEquipment.Command> actor;
+        private final Bindings bindings;
         private volatile PersistentExactEquipment.Projection view;
         private volatile boolean failed;
-        EquipmentHandle(ExactEquipmentGenesis seed, CanonicalOwnerId owner, ActorRef<PersistentExactEquipment.Command> actor) { this.seed = seed; this.owner = owner; this.actor = actor; }
+        EquipmentHandle(ExactEquipmentGenesis seed, CanonicalOwnerId owner, ActorRef<PersistentExactEquipment.Command> actor,Bindings bindings) {
+            this.seed = seed; this.owner = owner; this.actor = actor;this.bindings=Objects.requireNonNull(bindings);
+        }
         Optional<ExactEquipmentState> state() { return Optional.ofNullable(view).map(PersistentExactEquipment.Projection::state); }
         boolean failed() { return failed; }
         synchronized void published(PersistentExactEquipment.Projection next) {
             if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign equipment publication");
             if (view != null && next.sequence() < view.sequence()) return;
             if (view != null && next.sequence() == view.sequence() && !view.equals(next)) { failed = true; throw new IllegalStateException("conflicting equipment publications"); }
+            if(view!=null && next.sequence()==view.sequence())return;
+            // Direct acknowledgements may publish before the directory receives
+            // its queued event. Update the incoming edges at this single publication
+            // boundary, before exposing the new view to another native callback.
+            bindings.equipmentActors(this,view==null?Set.of():Bindings.equipmentActors(view.state()),Bindings.equipmentActors(next.state()));
             view = next;
         }
     }
@@ -292,8 +300,7 @@ final class FrontierV3SecurityOwners {
                 bindings.responseReady(person.declaration().settlementId()); return this;
             }).onMessage(EquipmentPublished.class, message -> {
                 var publication = message.projection(); var item = items.get(publication.state().owner().subject());
-                var before=item.state().map(Bindings::equipmentActors).orElse(Set.of());item.published(publication);
-                bindings.equipmentActors(item,before,Bindings.equipmentActors(item.state().orElseThrow()));
+                item.published(publication);
                 if(item.state().orElseThrow().groundPickup().pending().isPresent())bindings.nativeExactReady(item.owner.subject());
                 var home = homes.get(publication.state().item().economicOwnerId());
                 if (home != null) {
@@ -343,7 +350,7 @@ final class FrontierV3SecurityOwners {
         private void spawn(ExactEquipmentGenesis seed) {
             var initial = seed.initial(bootstrap.worldId());
             var actor = getContext().spawn(PersistentExactEquipment.create(incarnation, initial, rules.equipment(), equipmentPublications), "item-" + key(seed.item().id()));
-            items.put(seed.item().id(), new EquipmentHandle(seed, initial.owner(), actor)); getContext().watchWith(actor, new Stopped(initial.owner()));
+            items.put(seed.item().id(), new EquipmentHandle(seed, initial.owner(), actor,bindings)); getContext().watchWith(actor, new Stopped(initial.owner()));
         }
         private void spawn(ResourceStockGenesis seed){
             var owner=new CanonicalOwnerId(bootstrap.worldId(),CanonicalOwnerId.Kind.RESOURCE_CUSTODY,seed.settlement());
