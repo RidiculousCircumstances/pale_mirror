@@ -26,7 +26,7 @@ public final class EquipmentGroundLoss {
             return target.equals(state.owner()) && expectedRevision==state.revision() && state.currentItem().filter(expectedItem::equals).isPresent()
                     && state.reservation().isEmpty() && state.transfer().isEmpty() && !state.combatPending()
                     && state.death().pending().isEmpty() && state.groundPickup().pending().isEmpty()
-                    && state.playerToss().pending().isEmpty() && state.groundLoss().pending().isEmpty()
+                    && state.playerToss().pending().isEmpty() && state.groundLoss().pending().isEmpty() && state.containerMove().pending().isEmpty()
                     && state.groundLoss().continuation().map(this::continues).orElseGet(()->intention.equals(operation));
         }
         // A new column binding continues the same removal, never chooses another item or reason.
@@ -131,6 +131,6 @@ public final class EquipmentGroundLoss {
             next=new State(Optional.empty(),Optional.of(closed));
         }else throw new IllegalArgumentException("not an exact ground loss transition");
         return new ExactEquipmentState(state.owner(),state.lastItem(),Math.incrementExact(state.revision()),state.permittedUses(),state.acceptedSequences(),
-                state.reservation(),Optional.of(change),state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),state.groundPickup(),state.playerToss(),next);
+                state.reservation(),Optional.of(change),state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),state.groundPickup(),state.playerToss(),next,state.containerMove());
     }
 }

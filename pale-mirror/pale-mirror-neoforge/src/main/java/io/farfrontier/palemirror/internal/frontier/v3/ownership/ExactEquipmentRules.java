@@ -189,10 +189,25 @@ public final class ExactEquipmentRules implements AutoCloseable {
                 PatternDSL.pattern(fullState),PatternDSL.pattern(lossClosed).expr("same resolved loss",fullState,(request,state)->
                     state.groundLoss().pending().flatMap(EquipmentGroundLoss.Pending::observed).filter(request.observed()::equals).isPresent()),
                 DSL.on(lossClosed).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        var menuMove=DSL.declarationOf(EquipmentContainerMove.Prepared.class,"menu-move");
+        var menuMoveObserved=DSL.declarationOf(EquipmentContainerMove.Observed.class,"menu-move-observed");
+        var menuMoveClosed=DSL.declarationOf(EquipmentContainerMove.Closed.class,"menu-move-closed");
+        model.addRule(PatternDSL.rule("exact container quick move retains its unclaimed current item").build(
+                PatternDSL.pattern(fullState),PatternDSL.pattern(menuMove).expr("exact menu source",fullState,(request,state)->request.matches(state)),
+                DSL.on(menuMove).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("only the retained menu move may receive its exact result").build(
+                PatternDSL.pattern(fullState),PatternDSL.pattern(menuMoveObserved).expr("same menu move result",fullState,(request,state)->
+                    state.containerMove().pending().filter(move->move.accepts(request)).isPresent()),
+                DSL.on(menuMoveObserved).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("exact menu move closes only its resolved native receipt").build(
+                PatternDSL.pattern(fullState),PatternDSL.pattern(menuMoveClosed).expr("same resolved menu move",fullState,(request,state)->
+                    state.containerMove().pending().flatMap(EquipmentContainerMove.Pending::observed).filter(request.observed()::equals).isPresent()),
+                DSL.on(menuMoveClosed).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
         var config = KieServices.Factory.get().newKieBaseConfiguration(null, ExactEquipmentRules.class.getClassLoader());
         pool = KieBaseBuilder.createKieBaseFromModel(model, config).newKieSessionsPool(workers);
     }
     public boolean admits(ExactEquipmentState state, ExactEquipmentChange request) {
+        if(state.containerMove().pending().isPresent() && !(request instanceof EquipmentContainerMove.Observed) && !(request instanceof EquipmentContainerMove.Closed))return false;
         if(state.retired() && !(request instanceof EquipmentGroundLoss.Observed) && !(request instanceof EquipmentGroundLoss.Closed))return false;
         if(state.groundLoss().active() && !(request instanceof EquipmentGroundLoss.Prepared)
                 && !(request instanceof EquipmentGroundLoss.Observed) && !(request instanceof EquipmentGroundLoss.Closed))return false;

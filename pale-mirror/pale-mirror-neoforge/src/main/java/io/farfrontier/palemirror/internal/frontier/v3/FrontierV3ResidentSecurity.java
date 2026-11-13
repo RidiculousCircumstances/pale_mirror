@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.GuardRecruitmentState;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentState;
 import io.farfrontier.palemirror.frontier.v3.model.combat.CombatTarget;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
 import io.farfrontier.palemirror.frontier.v3.model.security.SecurityEvent;
@@ -127,7 +128,7 @@ final class FrontierV3ResidentSecurity {
             return ",\"inputEquipmentLoanHeld\":" + state.reservation().isPresent() + ",\"inputEquipmentStored\":"
                     + (!state.retired() && state.item().custody() instanceof InventoryCustody.ContainerSlot) + ",\"inputEquipmentNativeStoredCount\":" + count
                     + ",\"inputEquipmentTransferPending\":" + state.transfer().isPresent() + ",\"inputEquipmentLastOutcome\":\""
-                    + state.lastSettled().map(done -> done.observed().outcome().name()).orElse("NONE") + "\"";
+                    + state.lastSettled().map(done -> done.observed().outcome().name()).orElse("NONE") + "\"" + inputMenuMoveDiagnostic(level,state);
         })).orElse("");
         if (resident != null) {
             var economy = bindings.economies().get(resident.declaration().settlementId());
@@ -306,6 +307,32 @@ final class FrontierV3ResidentSecurity {
         var observation=FrontierV3RangedCombatExecutor.preparationObservation(mob,request.shot()).orElse(null);
         return observation==null?",\"combatRangedNativePreparation\":null":",\"combatRangedNativePreparation\":{\"attempt\":"
                 +request.shot().attemptOrdinal()+",\"startedAt\":"+observation.startedAt()+",\"clear\":"+observation.clear()+"}";
+    }
+    private static String inputMenuMoveDiagnostic(ServerLevel level,ExactEquipmentState state) {
+        var item=state.lastItem();
+        UUID player=item.custody() instanceof InventoryCustody.Player held?held.playerId():state.containerMove().pending().map(value->value.request().player())
+                .orElseGet(()->state.containerMove().lastClosed().map(value->value.observed().request().player()).orElse(null));
+        var nativePlayer=player==null?null:level.getServer().getPlayerList().getPlayer(player);Integer playerCount=null;
+        if(nativePlayer!=null) {
+            playerCount=0;
+            for(int slot=0;slot<nativePlayer.getInventory().getContainerSize();slot++) {
+                var stack=nativePlayer.getInventory().getItem(slot);
+                if(FrontierV3ExactItemPresentation.exactMatch(stack,item))playerCount+=stack.getCount();
+            }
+            if(FrontierV3ExactItemPresentation.exactMatch(nativePlayer.containerMenu.getCarried(),item))playerCount+=nativePlayer.containerMenu.getCarried().getCount();
+        }
+        String custody=state.retired()?"RETIRED":switch(item.custody()) {
+            case InventoryCustody.ContainerSlot ignored -> "CONTAINER";
+            case InventoryCustody.Player ignored -> "PLAYER";
+            case InventoryCustody.WorldCarrier ignored -> "WORLD_CARRIER";
+            case InventoryCustody.Actor ignored -> "ACTOR";
+            case InventoryCustody.Cargo ignored -> "CARGO";
+        };
+        return ",\"inputEquipmentId\":\""+item.id().value()+"\",\"inputEquipmentCustody\":\""+custody+"\""
+                +",\"inputEquipmentContainerSlot\":"+(item.custody() instanceof InventoryCustody.ContainerSlot slot?slot.slot():-1)
+                +",\"inputEquipmentNativePlayerCount\":"+playerCount+",\"inputEquipmentMenuMovePending\":"+state.containerMove().pending().isPresent()
+                +",\"inputEquipmentMenuMoveClosed\":"+state.containerMove().lastClosed().isPresent()
+                +",\"inputEquipmentMenuMoveOutcome\":\""+state.containerMove().lastClosed().map(value->value.observed().outcome().name()).orElse("NONE")+"\"";
     }
     private record StockRead(String phase,int owned,int nativeCount,boolean supplyPending,boolean effectPending) { }
     private StockRead stockRead(ServerLevel level, SubjectId actor, GuardRecruitmentState.Appointment appointment) {

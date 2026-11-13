@@ -144,6 +144,8 @@ final class FrontierV3SecurityOwners {
         private volatile Map<SubjectId, Handle> homes = Map.of();
         private volatile Map<SubjectId, EconomyHandle> economies = Map.of();
         private volatile Map<SubjectId, EquipmentHandle> equipment = Map.of();
+        private Map<SubjectId,EquipmentContainerMove.Storage> equipmentStorages=Map.of();
+        Map<SubjectId,EquipmentContainerMove.Storage> equipmentStorages(){return equipmentStorages;}
         private volatile Map<SubjectId,ResourceHandle> resources=Map.of();
         private volatile Map<SubjectId,Optional<ResourceHandle>> residentStockInputs=Map.of();
         private final Map<SubjectId,List<ResourceHandle>> actorStocks=new java.util.concurrent.ConcurrentHashMap<>();
@@ -167,6 +169,10 @@ final class FrontierV3SecurityOwners {
         private volatile Map<SubjectId, EncounterHandle> encounters = Map.of();
         private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> responseReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final Set<SubjectId> responseQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
+        private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> nativeMenuMoveReady=new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private final Set<SubjectId> nativeMenuMoveQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
+        void nativeMenuMoveReady(SubjectId item){if(nativeMenuMoveQueued.add(item))nativeMenuMoveReady.offer(item);}
+        SubjectId pollNativeMenuMoveReady(){var item=nativeMenuMoveReady.poll();if(item!=null)nativeMenuMoveQueued.remove(item);return item;}
         private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> nativeBodyReady=new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final Set<SubjectId> nativeBodyQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
         void nativeBodyReady(SubjectId actor){if(nativeBodyQueued.add(actor))nativeBodyReady.offer(actor);}
@@ -257,6 +263,11 @@ final class FrontierV3SecurityOwners {
             this.bindings=new Bindings(bootstrap.worldId());
             this.equipment = List.copyOf(equipment); this.rules = rules; this.ready = ready;
             this.stock=List.copyOf(stock);
+            var declaredStorages=new LinkedHashMap<SubjectId,EquipmentContainerMove.Storage>();
+            for(var seed:equipment)declareStorage(declaredStorages,new EquipmentContainerMove.Storage(seed.container(),seed.surface(),seed.custody()));
+            for(var seed:stock)for(var source:seed.sources())if(source.surface().status()==ContainerSurfaceStatus.ACTIVE && source.container().storage().isPresent())
+                declareStorage(declaredStorages,new EquipmentContainerMove.Storage(source.container(),source.surface(),source.custody()));
+            bindings.equipmentStorages=Map.copyOf(declaredStorages);
             var homes=bootstrap.settlements().stream().map(Settlement::id).collect(java.util.stream.Collectors.toSet());
             if(stock.size()>homes.size() || stock.stream().map(ResourceStockGenesis::settlement).distinct().count()!=stock.size()
                     || stock.stream().anyMatch(seed->!homes.contains(seed.settlement())))throw new IllegalArgumentException("resource input has duplicate or foreign settlement owners");
@@ -270,6 +281,10 @@ final class FrontierV3SecurityOwners {
             resourcePublications=context.messageAdapter(PersistentResourceStock.Projection.class,ResourcePublished::new);
             combatPublications = context.messageAdapter(PersistentCombat.Projection.class, CombatPublished::new);
             encounterPublications = context.messageAdapter(PersistentEncounter.Projection.class, EncounterPublished::new);
+        }
+        private static void declareStorage(Map<SubjectId,EquipmentContainerMove.Storage> declarations,EquipmentContainerMove.Storage value) {
+            var old=declarations.putIfAbsent(value.container().id(),value);
+            if(old!=null && !old.equals(value))throw new IllegalArgumentException("competing immutable exact storage declarations");
         }
         @Override public Receive<Command> createReceive() {
             return newReceiveBuilder().onMessage(Open.class, message -> {
@@ -315,7 +330,9 @@ final class FrontierV3SecurityOwners {
                 bindings.responseReady(person.declaration().settlementId()); return this;
             }).onMessage(EquipmentPublished.class, message -> {
                 var publication = message.projection(); var item = items.get(publication.state().owner().subject());
+                var priorMenuMove=item.state().map(ExactEquipmentState::containerMove);
                 item.published(publication);
+                if(!priorMenuMove.equals(item.state().map(ExactEquipmentState::containerMove)))bindings.nativeMenuMoveReady(item.owner.subject());
                 if(item.state().orElseThrow().groundPickup().pending().isPresent())bindings.nativeExactReady(item.owner.subject());
                 if(item.state().orElseThrow().playerToss().pending().isPresent())bindings.nativeTossReady(item.owner.subject());
                 if(item.state().orElseThrow().groundLoss().active())bindings.nativeLossReady(item.owner.subject());

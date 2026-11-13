@@ -27,7 +27,7 @@ class EquipmentDeathTest {
         return new ExactEquipmentState(EQUIPMENT, item.withCustody(new InventoryCustody.Actor(PERSON)), 1, Map.of(SECURITY, Set.of(ActorActivityKind.GUARD)),
                 Map.of(SECURITY, 1L), Optional.of(loan), Optional.empty(), Optional.empty(), Optional.empty(), MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty(), RangedEquipmentUse.State.empty(),
                 EquipmentGroundPickup.State.empty(), EquipmentPlayerToss.State.empty(),
-                EquipmentGroundLoss.State.empty());
+                EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty());
     }
     private static EquipmentDeath.Prepared request(ExactEquipmentState state) {
         var death = new ActorBodyDied(new ActorBodyId(PERSON, 3), new BodyPosition(1, 64, 0), FixedScalar.whole(1),

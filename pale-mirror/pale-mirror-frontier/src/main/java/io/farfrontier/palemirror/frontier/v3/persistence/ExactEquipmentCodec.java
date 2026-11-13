@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 10, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 11, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
@@ -48,6 +48,20 @@ public final class ExactEquipmentCodec {
             default -> throw new IOException("unknown exact toss button");
         };
     }
+    private static void menuStorage(DataOutputStream out,EquipmentContainerMove.Storage storage) throws IOException {
+        out.writeUTF(storage.container().id().value());ContainerRecordStateCodec.write(out,Map.of(storage.container().id(),storage.container()));
+        out.writeUTF(storage.surface().containerId().value());FrontierWorldStateCodec.writePosition(out,storage.surface().position());
+        out.writeByte(storage.surface().status().wireTag());PhysicalReplicaCustodyPayloadCodecs.writeLease(out,storage.custody());
+    }
+    private static EquipmentContainerMove.Storage menuStorage(DataInputStream in) throws IOException {
+        var id=new io.farfrontier.palemirror.frontier.v3.api.SubjectId(in.readUTF());var containers=ContainerRecordStateCodec.read(in);
+        if(containers.size()!=1 || !containers.containsKey(id))throw new IOException("exact menu storage lost its declared container");
+        var surfaceId=new io.farfrontier.palemirror.frontier.v3.api.SubjectId(in.readUTF());
+        var position=FrontierWorldStateCodec.readPosition(in);
+        var status=FrontierWireTags.require(io.farfrontier.palemirror.frontier.v3.model.ContainerSurfaceStatus.class,in.readUnsignedByte());
+        var surface=new io.farfrontier.palemirror.frontier.v3.model.ContainerSurface(surfaceId,position,status);
+        return new EquipmentContainerMove.Storage(containers.get(id),surface,PhysicalReplicaCustodyPayloadCodecs.readLease(in));
+    }
     static void change(DataOutputStream out, ExactEquipmentChange change) throws IOException {
         out.writeByte(switch (change) {
             case ExactEquipmentChange.Reserve ignored -> 1; case ExactEquipmentChange.Release ignored -> 2;
@@ -58,6 +72,7 @@ public final class ExactEquipmentCodec {
             case EquipmentGroundPickup.Prepared ignored -> 15; case EquipmentGroundPickup.Observed ignored -> 16; case EquipmentGroundPickup.Closed ignored -> 17;
             case EquipmentPlayerToss.Prepared ignored -> 18; case EquipmentPlayerToss.Observed ignored -> 19; case EquipmentPlayerToss.Closed ignored -> 20;
             case EquipmentGroundLoss.Prepared ignored -> 21; case EquipmentGroundLoss.Observed ignored -> 22; case EquipmentGroundLoss.Closed ignored -> 23;
+            case EquipmentContainerMove.Prepared ignored -> 24; case EquipmentContainerMove.Observed ignored -> 25; case EquipmentContainerMove.Closed ignored -> 26;
         });
         ResidentAuthorityCodec.owner(out, change.target()); ResidentAuthorityCodec.operation(out, change.operation());
         switch (change) {
@@ -137,6 +152,20 @@ public final class ExactEquipmentCodec {
                 CombatWire.uuid(out,observed.nativeTicket());out.writeUTF(observed.nativeFingerprint());
             }
             case EquipmentGroundLoss.Closed closed -> change(out,closed.observed());
+            case EquipmentContainerMove.Prepared request -> {
+                out.writeLong(request.expectedRevision());ExactItemStateCodec.write(out,request.expectedItem());
+                out.writeByte(switch(request.direction()){case TAKE -> 1;case RETURN -> 2;});menuStorage(out,request.storage());
+                out.writeLong(request.storageIncarnation());CombatWire.uuid(out,request.player());out.writeLong(request.playerIncarnation());
+                out.writeInt(request.menuId());out.writeLong(request.menuIncarnation());
+                out.writeInt(request.playerSlot().menuSlot());out.writeInt(request.playerSlot().inventorySlot());
+                out.writeInt(request.containerSlot().menuSlot());out.writeInt(request.containerSlot().inventorySlot());out.writeByte(request.button());
+            }
+            case EquipmentContainerMove.Observed observed -> {
+                change(out,observed.request());out.writeByte(switch(observed.outcome()){case APPLIED -> 1;case UNUSED -> 2;case AMBIGUOUS -> 3;});
+                CombatWire.uuid(out,observed.nativeTicket());out.writeUTF(observed.nativeFingerprint());
+            }
+            case EquipmentContainerMove.Closed closed -> change(out,closed.observed());
+
         }
     }
     static ExactEquipmentChange change(DataInputStream in) throws IOException { return change(in, 0); }
@@ -266,6 +295,23 @@ public final class ExactEquipmentCodec {
                     throw new IOException("exact loss lost its observation");
                 yield new EquipmentGroundLoss.Closed(observed,operation);
             }
+            case 24 -> new EquipmentContainerMove.Prepared(target,operation,in.readLong(),ExactItemStateCodec.read(in),
+                    switch(in.readUnsignedByte()){case 1 -> EquipmentContainerMove.Direction.TAKE;case 2 -> EquipmentContainerMove.Direction.RETURN;
+                        default -> throw new IOException("unknown exact menu move direction");},menuStorage(in),in.readLong(),CombatWire.uuid(in),in.readLong(),
+                    in.readInt(),in.readLong(),new EquipmentContainerMove.PlayerSlot(in.readInt(),in.readInt()),
+                    new EquipmentContainerMove.ContainerSlot(in.readInt(),in.readInt()),in.readUnsignedByte());
+            case 25 -> {
+                if(!(change(in,depth+1) instanceof EquipmentContainerMove.Prepared request) || !target.equals(request.target()))
+                    throw new IOException("exact menu move lost its preparation");
+                var outcome=switch(in.readUnsignedByte()){case 1 -> ExactEquipmentChange.Outcome.APPLIED;case 2 -> ExactEquipmentChange.Outcome.UNUSED;
+                    case 3 -> ExactEquipmentChange.Outcome.AMBIGUOUS;default -> throw new IOException("unknown exact menu move outcome");};
+                yield new EquipmentContainerMove.Observed(request,operation,outcome,CombatWire.uuid(in),in.readUTF());
+            }
+            case 26 -> {
+                if(!(change(in,depth+1) instanceof EquipmentContainerMove.Observed observed) || !target.equals(observed.target()))
+                    throw new IOException("exact menu move lost its observation");
+                yield new EquipmentContainerMove.Closed(observed,operation);
+            }
             default -> throw new IOException("unknown equipment event");
         };
     }
@@ -325,6 +371,13 @@ public final class ExactEquipmentCodec {
                 if(loss.observed().isPresent())change(out,loss.observed().orElseThrow());
             }
             out.writeBoolean(state.groundLoss().lastClosed().isPresent());if(state.groundLoss().lastClosed().isPresent())change(out,state.groundLoss().lastClosed().orElseThrow());
+            out.writeBoolean(state.containerMove().pending().isPresent());
+            if(state.containerMove().pending().isPresent()) {
+                var move=state.containerMove().pending().orElseThrow();change(out,move.request());out.writeBoolean(move.observed().isPresent());
+                if(move.observed().isPresent())change(out,move.observed().orElseThrow());
+            }
+            out.writeBoolean(state.containerMove().lastClosed().isPresent());if(state.containerMove().lastClosed().isPresent())change(out,state.containerMove().lastClosed().orElseThrow());
+
         });
     }
     public static ExactEquipmentState snapshot(byte[] bytes) {
@@ -453,9 +506,23 @@ public final class ExactEquipmentCodec {
             if(in.readBoolean()) {
                 if(!(change(in) instanceof EquipmentGroundLoss.Closed value))throw new IOException("untyped exact loss closure");lost=Optional.of(value);
             }
+            Optional<EquipmentContainerMove.Pending> moving=Optional.empty();
+            if(in.readBoolean()) {
+                if(!(change(in) instanceof EquipmentContainerMove.Prepared request))throw new IOException("untyped exact menu move preparation");
+                Optional<EquipmentContainerMove.Observed> observed=Optional.empty();
+                if(in.readBoolean()) {
+                    if(!(change(in) instanceof EquipmentContainerMove.Observed value))throw new IOException("untyped exact menu move observation");
+                    observed=Optional.of(value);
+                }
+                moving=Optional.of(new EquipmentContainerMove.Pending(request,observed));
+            }
+            Optional<EquipmentContainerMove.Closed> moved=Optional.empty();
+            if(in.readBoolean()) {
+                if(!(change(in) instanceof EquipmentContainerMove.Closed value))throw new IOException("untyped exact menu move closure");moved=Optional.of(value);
+            }
             return new ExactEquipmentState(owner, item, revision, permissions, sequences, claim, receipt, pending, settled,
                     new MeleeEquipmentUse.State(use, used), new EquipmentDeath.State(dying, died), new RangedEquipmentUse.State(ranged, shot),
-                    new EquipmentGroundPickup.State(pickup,picked),new EquipmentPlayerToss.State(toss,tossed),new EquipmentGroundLoss.State(loss,lost));
+                    new EquipmentGroundPickup.State(pickup,picked),new EquipmentPlayerToss.State(toss,tossed),new EquipmentGroundLoss.State(loss,lost),new EquipmentContainerMove.State(moving,moved));
         });
     }
     static void resource(DataOutputStream out, ResourceStockChange value) throws IOException {

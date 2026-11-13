@@ -98,6 +98,10 @@ final class FrontierV3PersistentHosts {
         if(!FrontierV3PhysicalWorld.isPhysical(level))return null;
         var host=get(level.getServer());return host==null?null:host.exactToss();
     }
+    static FrontierV3OwnedExactMenuMove exactMenuMove(ServerLevel level) {
+        if(!FrontierV3PhysicalWorld.isPhysical(level))return null;
+        var host=get(level.getServer());return host==null?null:host.exactMenuMove();
+    }
     static FrontierV3OwnedExactGroundLoss exactLoss(ServerLevel level) {
         if(!FrontierV3PhysicalWorld.isPhysical(level))return null;
         var host=get(level.getServer());return host==null?null:host.exactLoss();

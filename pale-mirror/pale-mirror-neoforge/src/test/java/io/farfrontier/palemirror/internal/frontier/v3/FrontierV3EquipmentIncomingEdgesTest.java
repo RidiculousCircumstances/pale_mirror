@@ -15,7 +15,7 @@ class FrontierV3EquipmentIncomingEdgesTest {
         return new ExactEquipmentState(basis.owner(),basis.item().withCustody(custody),revision,basis.permittedUses(),basis.acceptedSequences(),
                 Optional.empty(),Optional.empty(),Optional.empty(),Optional.empty(),MeleeEquipmentUse.State.empty(),EquipmentDeath.State.empty(),
                 RangedEquipmentUse.State.empty(),EquipmentGroundPickup.State.empty(), EquipmentPlayerToss.State.empty(),
-                EquipmentGroundLoss.State.empty());
+                EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty());
     }
     @Test void directAcknowledgementBeforeQueuedPublicationCannotLoseOrResurrectTheIncomingOwnerAddress() {
         var world=new WorldId("test:equipment-incoming");var home=new SubjectId("settlement:one");var id=new SubjectId("item:one");

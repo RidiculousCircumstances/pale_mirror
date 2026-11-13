@@ -23,7 +23,7 @@ public final class EquipmentGroundPickup {
         public UUID carrier(){return ((InventoryCustody.WorldCarrier)expectedItem.custody()).carrierId();}
         public ExactItemStack successor(){return expectedItem.withCustody(new InventoryCustody.Player(player));}
         public boolean matches(ExactEquipmentState state) {
-            return !state.retired() && !state.groundLoss().active() && target.equals(state.owner()) && expectedRevision==state.revision() && expectedItem.equals(state.item())
+            return !state.retired() && !state.groundLoss().active() && state.containerMove().pending().isEmpty() && target.equals(state.owner()) && expectedRevision==state.revision() && expectedItem.equals(state.item())
                     && state.reservation().isEmpty() && state.transfer().isEmpty() && !state.combatPending()
                     && state.death().pending().isEmpty() && state.groundPickup().pending().isEmpty() && state.playerToss().pending().isEmpty();
         }
@@ -103,6 +103,6 @@ public final class EquipmentGroundPickup {
             next=new State(Optional.empty(),Optional.of(closed));
         }else throw new IllegalArgumentException("not an exact pickup transition");
         return new ExactEquipmentState(state.owner(),item,Math.incrementExact(state.revision()),state.permittedUses(),state.acceptedSequences(),
-                state.reservation(),Optional.of(change),state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),next, state.playerToss(), state.groundLoss());
+                state.reservation(),Optional.of(change),state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),next, state.playerToss(), state.groundLoss(),state.containerMove());
     }
 }

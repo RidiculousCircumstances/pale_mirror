@@ -133,7 +133,7 @@ final class FrontierV3OwnedExactGroundLoss {
         if(state==null){waiting.add(channel.owner.owner.subject());return;}
         if(state.groundLoss().pending().isPresent()){track(channel.owner,state.groundLoss().pending().orElseThrow().request());return;}
         if(state.retired()){channels.remove(channel.owner.owner.subject(),channel);return;}
-        if(state.groundPickup().pending().isPresent() || state.playerToss().pending().isPresent() || state.transfer().isPresent()
+        if(state.containerMove().pending().isPresent() || state.groundPickup().pending().isPresent() || state.playerToss().pending().isPresent() || state.transfer().isPresent()
                 || state.death().pending().isPresent() || state.combatPending()){waiting.add(channel.owner.owner.subject());return;}
         var input=channel.input;
         if(!state.item().custody().equals(new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.WorldCarrier(input.carrier()))) {

@@ -90,6 +90,16 @@ public final class FrontierV3ServerLifecycle {
             net.minecraft.world.inventory.ClickType kind) {
         return FrontierV3ServerPhysicalInteractions.holdExactMenuDrop(player,menu,slot,button,kind);
     }
+    public static boolean admittedExactMenuMove(ServerPlayer player,net.minecraft.world.inventory.AbstractContainerMenu menu,int slot,int button,
+            net.minecraft.world.inventory.ClickType kind) {
+        return FrontierV3OwnedExactMenuMove.performing(player,menu,slot,button,kind);
+    }
+    public static boolean holdExactMenuMove(ServerPlayer player,net.minecraft.world.inventory.AbstractContainerMenu menu,int slot,int button,
+            net.minecraft.world.inventory.ClickType kind) {
+        var service=FrontierV3PersistentHosts.exactMenuMove(player.serverLevel());
+        if(service!=null)return service.hold(player,menu,slot,button,kind);
+        return menu!=player.inventoryMenu && FrontierV3ExactMenuMoveSource.affects(player,menu,slot,button,kind);
+    }
     public enum DepotClickDisposition { NOT_OWNED, ACCEPTED, REJECTED }
     public static DepotClickDisposition beforeDepotMenuClick(ServerPlayer player,
             net.minecraft.world.inventory.AbstractContainerMenu menu, int slot, int button,

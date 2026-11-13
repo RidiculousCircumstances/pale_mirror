@@ -36,7 +36,7 @@ class MeleeEquipmentUseTest {
         return new ExactEquipmentState(EQUIPMENT, SWORD.withCustody(new InventoryCustody.Actor(PERSON)), 1,
                 Map.of(SECURITY, Set.of(ActorActivityKind.GUARD)), Map.of(SECURITY, 1L), Optional.of(LOAN),
                 Optional.empty(), Optional.empty(), Optional.empty(), MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty(), RangedEquipmentUse.State.empty(), EquipmentGroundPickup.State.empty(), EquipmentPlayerToss.State.empty(),
-                EquipmentGroundLoss.State.empty());
+                EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty());
     }
     private static MeleeEquipmentUse.Prepared use(ExactEquipmentState item) {
         var profile = new CombatProfile(new CombatAttributes(50, 50, 50, 50, 50), Map.of(CombatSkillId.SWORD, 100, CombatSkillId.EVASION, 0, CombatSkillId.WEAPON_DEFENCE, 0));

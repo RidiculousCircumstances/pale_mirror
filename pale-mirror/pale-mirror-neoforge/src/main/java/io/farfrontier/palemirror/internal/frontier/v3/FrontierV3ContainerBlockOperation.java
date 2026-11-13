@@ -25,6 +25,8 @@ public final class FrontierV3ContainerBlockOperation {
         var before = chunk.getBlockState(position);
         // Same-block property updates (including double-chest shape) keep the native provider.
         if (before.is(replacement.getBlock())) return mutation.get();
+        var exactMenu=FrontierV3PersistentHosts.exactMenuMove(level);
+        if(exactMenu!=null && exactMenu.blocks(position))return null;
         var entity = chunk.getBlockEntities().get(position);
         var inventory = entity instanceof Container container ? container : entity == null ? null : FrontierV3ItemHandlerStorage.inventory(entity);
         if (inventory == null) return mutation.get();

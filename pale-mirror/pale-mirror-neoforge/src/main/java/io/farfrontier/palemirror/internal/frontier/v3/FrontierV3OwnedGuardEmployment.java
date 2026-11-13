@@ -91,7 +91,8 @@ final class FrontierV3OwnedGuardEmployment {
                     if (current >= desired) continue;
                     for (var stock : input.stock()) {
                         var item = stock.state();
-                        if (item.retired() || item.groundLoss().active() || !stock.nativePresent() || item.reservation().isPresent() || item.transfer().isPresent() || item.combatPending() || item.death().pending().isPresent()
+                        if (item.retired() || item.groundLoss().active() || item.containerMove().pending().isPresent()
+                                || !stock.nativePresent() || item.reservation().isPresent() || item.transfer().isPresent() || item.combatPending() || item.death().pending().isPresent()
                                 || input.security().appointments().values().stream().anyMatch(value -> value.duty().weapon().equals(item.item().id()))
                                 || !item.item().custody().equals(stock.genesis().item().custody())
                                 || !GuardEquipment.requirements(method).serviceable(rules.tools(), item.item())) continue;
