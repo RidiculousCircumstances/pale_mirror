@@ -35,6 +35,7 @@ public final class FrontierV3PersistentGuardFixture {
         final Resident person;
         final ExactEquipmentGenesis equipment;
         final List<ExactEquipmentGenesis> stock;
+        final Optional<ResourceStockGenesis> ammunition;
         boolean recoveredInput, groupTargetClosed;
         CompletableFuture<PersistentSettlementEconomy.Receipt> offered;
         int employmentPreparationRefusals;
@@ -58,8 +59,9 @@ public final class FrontierV3PersistentGuardFixture {
         net.minecraft.world.level.GameType probePlayerMode;
         MeleeEquipmentUse.Prepared probeRequest;
         long probeAbsentAt;
-        Input(FrontierBootstrap bootstrap, Resident person, List<ExactEquipmentGenesis> stock) {
+        Input(FrontierBootstrap bootstrap, Resident person, List<ExactEquipmentGenesis> stock, Optional<ResourceStockGenesis> ammunition) {
             this.bootstrap = bootstrap; this.person = person; this.stock = List.copyOf(stock); this.equipment = stock.getFirst();
+            this.ammunition = ammunition;
         }
     }
     private FrontierV3PersistentGuardFixture() { }
@@ -79,14 +81,28 @@ public final class FrontierV3PersistentGuardFixture {
                 new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(containerId), containerId, ReferenceContainerCustody.PROVIDER_ID,
                     1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null));
         int count = Integer.getInteger("pale_mirror.frontier_v3.pilot.economic_guard_stock", 1);
+        boolean ranged = Boolean.getBoolean("pale_mirror.frontier_v3.pilot.ranged_guard_input");
         if (count < 1 || count > 6 || count > 1 && !Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_input"))
             throw new IllegalArgumentException("group stock requires the explicit economic fixture and1..6 finite weapons");
+        if (ranged && (count < 2 || !Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_input")))
+            throw new IllegalArgumentException("ranged input requires an ordinary economic mixed guard roster");
         var stock = new ArrayList<ExactEquipmentGenesis>(); stock.add(seed);
-        for (int i = 1; i < count; i++) stock.add(new ExactEquipmentGenesis(new ExactItemStack(new SubjectId("item:prepared-owner-guard-sword-" + i),
-                home.id(), "minecraft:iron_sword", 1, new InventoryCustody.ContainerSlot(containerId, i), new ItemCondition(250, 0)), container, seed.surface(), seed.custody()));
-        INPUTS.put(server, new Input(bootstrap, person, stock));
+        for (int i = 1; i < count; i++) {
+            boolean crossbow = ranged && i == count - 1;
+            stock.add(new ExactEquipmentGenesis(new ExactItemStack(new SubjectId("item:prepared-owner-guard-" + (crossbow ? "crossbow-" : "sword-") + i),
+                    home.id(), crossbow ? "minecraft:crossbow" : "minecraft:iron_sword", 1, new InventoryCustody.ContainerSlot(containerId, i),
+                    new ItemCondition(crossbow ? 465 : 250, 0)), container, seed.surface(), seed.custody()));
+        }
+        Optional<ResourceStockGenesis> ammunition = Optional.empty();
+        if (ranged) {
+            var lot = new SubjectId("lot:prepared-owner-guard-arrows"); var account = new SubjectId("account:prepared-owner-guard-arrows");
+            var resources = new FungibleResourceLedger(Map.of(lot, new ResourceLot(lot, home.id(), GuardAmmunition.ARROW, 64, "arranged finite input", List.of())),
+                    Map.of(), Map.of(account, new CustodyAccount(account, new ResourceCustody.Container(containerId), Map.of(lot, 64), Map.of())), Map.of());
+            ammunition = Optional.of(new ResourceStockGenesis(home.id(), resources, List.of(new ResourceStockGenesis.Source(container, seed.surface(), seed.custody()))));
+        }
+        INPUTS.put(server, new Input(bootstrap, person, stock, ammunition));
         FrontierV3PersistentHosts.start(server, new FrontierV3WorldGenesis.Prepared(bootstrap,
-                io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState.empty()), stock);
+                io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState.empty()), stock, ammunition.stream().toList());
         PaleMirrorMod.LOGGER.info("PMV3_PREPARED_OWNER_GUARD_INPUT actor={} uuid={} station={} chest={} item={} prerequisiteOnly=true",
                 person.id(), io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(bootstrap.worldId(), person.id()), station, seed.surface().position(), itemId);
     }
@@ -109,7 +125,9 @@ public final class FrontierV3PersistentGuardFixture {
         var security = host.security().bindings().homes().get(input.person.settlementId());
         var item = host.security().bindings().equipment().get(input.equipment.item().id());
         if (security == null || security.view().isEmpty() || item == null || item.state().isEmpty()) return;
-        if (!input.prepared && (security.view().orElseThrow().state().acceptedOfferSequence() > 0 || item.state().orElseThrow().revision() > 0)) {
+        boolean stockObserved = input.ammunition.flatMap(seed -> Optional.ofNullable(host.security().bindings().resources().get(seed.settlement())))
+                .flatMap(FrontierV3SecurityOwners.ResourceHandle::state).filter(state -> state.revision() > 0).isPresent();
+        if (!input.prepared && (security.view().orElseThrow().state().acceptedOfferSequence() > 0 || item.state().orElseThrow().revision() > 0 || stockObserved)) {
             // Durable owner progress means the arranged input already happened.
             // Recovery must never refill the chest, teleport the actor or issue a new employment offer.
             input.prepared = true; input.settled = true; input.recoveredInput = true;
@@ -132,6 +150,7 @@ public final class FrontierV3PersistentGuardFixture {
             chest.getPersistentData().putString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY, input.equipment.container().id().value());
             for (var supplied : input.stock) chest.setItem(((InventoryCustody.ContainerSlot) supplied.item().custody()).slot(),
                     FrontierV3ExactItemPresentation.materializedStack(supplied.item()));
+            if (input.ammunition.isPresent()) chest.setItem(26, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW, 64));
             chest.setChanged();
             var start = Boolean.getBoolean("pale_mirror.frontier_v3.pilot.stored_guard_death") ? station.support().offset(0, 0, -6) : station.support();
             if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.stored_guard_death")) {

@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.GuardRecruitmentState;
 import io.farfrontier.palemirror.frontier.v3.model.combat.CombatTarget;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
 import io.farfrontier.palemirror.frontier.v3.model.security.SecurityEvent;
@@ -219,10 +220,19 @@ final class FrontierV3ResidentSecurity {
                             .map(surface -> FrontierV3DiagnosticJson.position(surface.standingBody())).collect(java.util.stream.Collectors.joining(",")) + "]";
             }
         }
-        if (resident != null) input += ",\"homeDispatchGate\":\"" + FrontierV3DiagnosticJson.quote(dispatch.diagnostic(resident.declaration().settlementId())) + "\"";
+        if (resident != null) {
+            input += ",\"homeDispatchGate\":\"" + FrontierV3DiagnosticJson.quote(dispatch.diagnostic(resident.declaration().settlementId())) + "\"";
+            var home = homes.get(resident.declaration().settlementId());
+            long supplied = home == null ? 0 : home.view().stream().flatMap(value -> value.state().appointments().values().stream())
+                    .filter(value -> value.duty().method() == io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.CROSSBOW && value.duty().phase() == GuardDuty.Phase.ON_DUTY)
+                    .map(value -> stockRead(level, value.duty().execution().actorId(), value))
+                    .filter(value -> value != null && value.owned() > 0 && value.owned() == value.nativeCount() && !value.supplyPending() && !value.effectPending()).count();
+            input += ",\"homeRangedGuardSuppliedCount\":" + supplied;
+        }
         input += deathDiagnostic(level, actor);
         if (appointment == null) return input + ",\"guardPhase\":null";
         var duty = appointment.duty(); var guard = guards.get(duty.id()); var fight = bindings.combat().get(duty.id());
+        input += stockDiagnostic(level, actor, appointment);
         var item = bindings.equipment().get(duty.weapon());
         var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
         if (entity instanceof Mob observedBody) {
@@ -234,7 +244,7 @@ final class FrontierV3ResidentSecurity {
         }
         boolean atPost = entity instanceof Mob mob && duty.mission().filter(mission -> mission.response().isEmpty()
                 && FrontierV3SemanticMovement.arrived(level, mob, mission.post().station())).isPresent();
-        return input + (guard == null ? "" : guard.patrolDiagnostic(duty)) + ",\"guardAtPost\":" + atPost + ",\"guardPhase\":\"" + duty.phase() + "\",\"guardMission\":\"" + duty.mission().map(mission -> mission.stage().name()).orElse("NONE")
+        return input + (guard == null ? "" : guard.patrolDiagnostic(duty)) + ",\"guardMethod\":\"" + duty.method() + "\",\"guardAtPost\":" + atPost + ",\"guardPhase\":\"" + duty.phase() + "\",\"guardMission\":\"" + duty.mission().map(mission -> mission.stage().name()).orElse("NONE")
                 + "\",\"guardGate\":\"" + FrontierV3DiagnosticJson.quote(guard == null ? "RECOVERING" : guard.diagnostic())
                 + "\",\"guardHasResponse\":" + duty.mission().flatMap(GuardMission::response).isPresent()
                 + ",\"guardSearchPausing\":" + duty.mission().flatMap(GuardMission::search).filter(value -> value.pauseUntil() > level.getGameTime()).isPresent()
@@ -247,6 +257,31 @@ final class FrontierV3ResidentSecurity {
                 + ",\"combatLastOutcome\":\"" + (fight == null ? "NONE" : fight.state().flatMap(value -> value.lastClosed())
                     .map(value -> value.observed().impact().orElseThrow().name()).orElse("NONE")) + "\""
                 + ",\"guardWeaponDamage\":" + (item == null ? -1 : item.state().map(value -> value.item().condition().damage()).orElse(-1));
+    }
+    private record StockRead(String phase,int owned,int nativeCount,boolean supplyPending,boolean effectPending) { }
+    private StockRead stockRead(ServerLevel level, SubjectId actor, GuardRecruitmentState.Appointment appointment) {
+        var access = appointment.stock().orElse(null);
+        if (access == null) return null;
+        var resource = bindings.resources().get(access.access().target().subject());
+        var read = resource == null || resource.failed() ? null : resource.read().orElse(null);
+        int owned = read == null ? -1 : read.actors().getOrDefault(actor, List.of()).stream().mapToInt(account ->
+                read.state().resources().unclaimedQuantity(account.id(), appointment.duty().home(), GuardAmmunition.ARROW)).sum();
+        var body = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)); int nativeCount = -1;
+        if (body instanceof Mob mob) {
+            nativeCount = 0;
+            for (var slot : FrontierV3ActorResourceSlots.supportedSlots(mob)) {
+                var stack = FrontierV3ActorResourceSlots.get(mob, slot);
+                if (stack.is(net.minecraft.world.item.Items.ARROW) && net.minecraft.world.item.ItemStack.isSameItemSameComponents(stack,
+                        new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.ARROW, stack.getCount()))) nativeCount += stack.getCount();
+            }
+        }
+        return new StockRead(access.phase().name(),owned,nativeCount,access.transfer().isPresent(),read != null && read.state().pending().containsKey(access.access().client()));
+    }
+    private String stockDiagnostic(ServerLevel level, SubjectId actor, GuardRecruitmentState.Appointment appointment) {
+        var read = stockRead(level,actor,appointment);
+        if (read == null) return ",\"guardStockAccess\":null";
+        return ",\"guardStockAccess\":\"" + read.phase() + "\",\"guardOwnedArrows\":" + read.owned() + ",\"guardNativeArrows\":" + read.nativeCount()
+                + ",\"guardSupplyPending\":" + read.supplyPending() + ",\"guardStockEffectPending\":" + read.effectPending();
     }
     private String deathDiagnostic(ServerLevel level, SubjectId actor) {
         var owned = bindings.equipment().values().stream().flatMap(value -> value.state().stream())

@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "id": "live_owned_guard_ranged_supply",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmownerprobe"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 240 0 true"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1567,
+        "y": 64,
+        "z": -1396
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 40000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "ownership": "PEKKO_PERSISTENT",
+            "nativePresent": true,
+            "nativeRecorded": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1510,
+        "y": 64,
+        "z": -1390
+      },
+      "settleMs": 0
+    }
+  ],
+  "actions": [
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "homeGuardCount": 3,
+        "homeArmedGuardCount": 3,
+        "homeRangedGuardSuppliedCount": 1,
+        "homeGuardRosterTruncated": false
+      },
+      "timeoutMs": 120000,
+      "causalMilestone": "economic_mixed_roster_obtains_real_owned_ammunition"
+    },
+    {
+      "type": "wait",
+      "ms": 5000
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-1"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 3,
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "homeGuardCount": 3,
+        "homeArmedGuardCount": 3,
+        "homeRangedGuardSuppliedCount": 1,
+        "homeResponseCount": 0
+      }
+    }
+  ],
+  "frames": []
+}
