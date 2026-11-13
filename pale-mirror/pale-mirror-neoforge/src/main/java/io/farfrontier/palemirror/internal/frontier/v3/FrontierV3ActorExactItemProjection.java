@@ -17,14 +17,20 @@ final class FrontierV3ActorExactItemProjection {
         if (items.size() != 1) return false;
         return prepareNew(actor, items.getFirst(), body);
     }
-    /** The same projection for an explicit independent resource owner's stack. */
+    /** Explicit independent resource owner; the native address must survive private-body reconstruction. */
+    static boolean prepareOwned(SubjectId actor,io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentState equipment,Mob body) {
+        return !equipment.retired() && prepareNew(actor,equipment.item(),body,FrontierV3OwnedExactAddress.materializedStack(equipment.owner(),equipment.item()));
+    }
     static boolean prepareNew(SubjectId actor, io.farfrontier.palemirror.frontier.v3.model.ExactItemStack item, Mob body) {
+        return prepareNew(actor,item,body,FrontierV3ExactItemPresentation.materializedStack(item));
+    }
+    private static boolean prepareNew(SubjectId actor,io.farfrontier.palemirror.frontier.v3.model.ExactItemStack item,Mob body,net.minecraft.world.item.ItemStack expected) {
         if (!item.custody().equals(new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.Actor(actor))
                 || body.isAddedToLevel() || body.isRemoved() || body.level() instanceof net.minecraft.server.level.ServerLevel level
                     && level.getEntity(body.getUUID()) != null) return false;
         var actual = body.getMainHandItem();
-        if (!actual.isEmpty()) return FrontierV3ExactItemPresentation.exactMatch(actual, item);
-        body.setItemSlot(EquipmentSlot.MAINHAND, FrontierV3ExactItemPresentation.materializedStack(item));
-        return FrontierV3ExactItemPresentation.exactMatch(body.getMainHandItem(), item);
+        if (!actual.isEmpty()) return FrontierV3ActorHandEvidence.matches(actual,expected);
+        body.setItemSlot(EquipmentSlot.MAINHAND,expected);
+        return FrontierV3ActorHandEvidence.matches(body.getMainHandItem(),expected);
     }
 }

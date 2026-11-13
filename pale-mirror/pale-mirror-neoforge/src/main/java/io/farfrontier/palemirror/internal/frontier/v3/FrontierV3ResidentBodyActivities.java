@@ -66,7 +66,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var expected=new LinkedHashMap<>(carried.orElseThrow());
         var item = held(addresses, actor);
         var main=new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN);
-        if(item!=null && expected.putIfAbsent(main,FrontierV3ExactItemPresentation.materializedStack(item.item()))!=null)return false;
+        if(item!=null && expected.putIfAbsent(main,FrontierV3OwnedExactAddress.materializedStack(item.owner(),item.item()))!=null)return false;
         if(expected.isEmpty())return FrontierV3ActorResourceSlots.supportedSlots(body).stream().allMatch(slot -> FrontierV3ActorResourceSlots.get(body, slot).isEmpty());
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(body).orElse(null);
         if (declaration == null || !declaration.actorId().equals(actor)) return false;
@@ -80,9 +80,9 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if(!supported.containsAll(expected.keySet()))return false;
         for(var slot:supported) {
             var actual=FrontierV3ActorResourceSlots.get(body,slot);var desired=expected.getOrDefault(slot,net.minecraft.world.item.ItemStack.EMPTY);
-            if(!actual.isEmpty() && !net.minecraft.world.item.ItemStack.matches(actual,desired))return false;
+            if(!actual.isEmpty() && !(slot.equals(main) && item!=null ? FrontierV3ActorHandEvidence.matches(actual,desired) : net.minecraft.world.item.ItemStack.matches(actual,desired)))return false;
         }
-        if(item!=null && !FrontierV3ActorExactItemProjection.prepareNew(actor,item.item(),body))return false;
+        if(item!=null && !FrontierV3ActorExactItemProjection.prepareOwned(actor,item,body))return false;
         carried.orElseThrow().forEach((slot,stack)->FrontierV3ActorResourceSlots.set(body,slot,stack.copy()));
         return true;
     }
@@ -95,7 +95,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var carried=FrontierV3OwnedBodyStock.expected(addresses,actor);if(carried.isEmpty())return false;
         var expected=new LinkedHashMap<>(carried.orElseThrow());
         var item = held(addresses, actor);
-        if(item!=null && expected.putIfAbsent(new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN),FrontierV3ExactItemPresentation.materializedStack(item.item()))!=null)return false;
+        if(item!=null && expected.putIfAbsent(new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN),FrontierV3OwnedExactAddress.materializedStack(item.owner(),item.item()))!=null)return false;
         return FrontierV3OwnedBodyStock.matchesDeparture(expected,departure);
     }
     private static ExactEquipmentState held(FrontierV3SecurityOwners.Bindings addresses, SubjectId actor) {

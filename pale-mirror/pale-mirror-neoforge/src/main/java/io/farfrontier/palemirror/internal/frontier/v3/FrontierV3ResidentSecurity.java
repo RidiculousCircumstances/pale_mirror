@@ -272,6 +272,9 @@ final class FrontierV3ResidentSecurity {
                     + "\",\"guardNavigationBlockers\":[" + navigation.blockers().stream().map(value -> "\""
                         + FrontierV3DiagnosticJson.quote(value.actorId().value()) + "\"").collect(java.util.stream.Collectors.joining(",")) + "]";
         }
+        input += ",\"guardNativeWeaponCurrent\":" + (entity instanceof Mob mob && item!=null && item.state().filter(state->!state.retired()
+                && state.item().custody().equals(new InventoryCustody.Actor(actor))
+                && FrontierV3ActorHandEvidence.matches(mob.getMainHandItem(),FrontierV3OwnedExactAddress.materializedStack(state.owner(),state.item()))).isPresent());
         boolean atPost = entity instanceof Mob mob && duty.mission().filter(mission -> mission.response().isEmpty()
                 && FrontierV3SemanticMovement.arrived(level, mob, mission.post().station())).isPresent();
         return input + nativeRangedDiagnostic(fight, entity) + (guard == null ? "" : guard.patrolDiagnostic(duty)) + ",\"guardMethod\":\"" + duty.method() + "\",\"guardAtPost\":" + atPost

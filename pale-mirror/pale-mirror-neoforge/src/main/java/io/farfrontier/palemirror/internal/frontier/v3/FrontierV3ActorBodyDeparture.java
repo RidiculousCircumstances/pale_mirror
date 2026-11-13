@@ -9,6 +9,7 @@ import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyInspected;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyOwnerEvent;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyOwnerState;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import java.util.Objects;
@@ -38,11 +39,15 @@ record FrontierV3ActorBodyDeparture(FrontierV3ActorCarrierComposition.Declaratio
             Optional<HandStack> offhand, Optional<HandStack> mainhand) {
         this(identity, residenceGeneration, observed, canonicalBody, canonicalHealth, execution, offhand, mainhand, Optional.empty());
     }
-    record HandStack(String itemKind, int quantity, Optional<SubjectId> exactItemId, java.util.Map<String, Integer> components) {
+    record HandStack(String itemKind, int quantity, Optional<SubjectId> exactItemId, java.util.Map<String, Integer> components,
+            Optional<CanonicalOwnerId> exactOwner) {
+        HandStack(String itemKind,int quantity,Optional<SubjectId> exactItemId,java.util.Map<String,Integer> components) {this(itemKind,quantity,exactItemId,components,Optional.empty());}
         HandStack(String itemKind, int quantity, Optional<SubjectId> exactItemId) { this(itemKind, quantity, exactItemId, java.util.Map.of()); }
         HandStack(String itemKind, int quantity) { this(itemKind, quantity, Optional.empty()); }
         HandStack {
-            Objects.requireNonNull(exactItemId);
+            Objects.requireNonNull(exactItemId);Objects.requireNonNull(exactOwner);
+            if(exactOwner.filter(owner->owner.kind()!=CanonicalOwnerId.Kind.EXACT_CUSTODY || exactItemId.filter(owner.subject()::equals).isEmpty()).isPresent())
+                throw new IllegalArgumentException("hand evidence has a foreign exact owner");
             components = FrontierV3HandComponents.validate(components);
             if (itemKind == null || !itemKind.matches("[a-z][a-z0-9_-]{0,31}:[a-z0-9][a-z0-9_./-]{0,127}")
                     || quantity < 1 || quantity > 64) throw new IllegalArgumentException("invalid saved actor hand");
@@ -50,6 +55,12 @@ record FrontierV3ActorBodyDeparture(FrontierV3ActorCarrierComposition.Declaratio
         void writeIdentity(CompoundTag tag) {
             exactItemId.ifPresent(id -> tag.putString("exactItemId", id.value()));
             FrontierV3HandComponents.write(tag, components);
+            exactOwner.ifPresent(owner->tag.put("exactOwner",FrontierV3OwnedExactAddress.write(owner)));
+        }
+        static Optional<CanonicalOwnerId> readOwner(CompoundTag tag) {
+            if(!tag.contains("exactOwner"))return Optional.empty();
+            if(!tag.contains("exactOwner",Tag.TAG_COMPOUND))throw new IllegalArgumentException("invalid saved exact hand owner");
+            return Optional.of(FrontierV3OwnedExactAddress.read(tag.getCompound("exactOwner"),readIdentity(tag).orElseThrow(()->new IllegalArgumentException("owned hand has no exact identity"))));
         }
         static Optional<SubjectId> readIdentity(CompoundTag tag) {
             if (!tag.contains("exactItemId")) return Optional.empty();
@@ -207,6 +218,6 @@ record FrontierV3ActorBodyDeparture(FrontierV3ActorCarrierComposition.Declaratio
         var value = tag.getCompound(key);
         if (!value.contains("item", Tag.TAG_STRING) || !value.contains("count", Tag.TAG_INT))
             throw new IllegalStateException("incomplete hand evidence");
-        return Optional.of(new FrontierV3ActorBodyDeparture.HandStack(value.getString("item"), value.getInt("count"), HandStack.readIdentity(value), FrontierV3HandComponents.read(value)));
+        return Optional.of(new FrontierV3ActorBodyDeparture.HandStack(value.getString("item"), value.getInt("count"), HandStack.readIdentity(value), FrontierV3HandComponents.read(value), HandStack.readOwner(value)));
     }
 }

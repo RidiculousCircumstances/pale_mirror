@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "id": "live_owned_guard_exact_hand_cold",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmownerprobe"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 240 0 true"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "position"
+        }
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "assert_fixture",
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "ownership": "PEKKO_PERSISTENT",
+            "bodyPhase": "RUNNING",
+            "nativePresent": true,
+            "nativeRecorded": true
+          }
+        }
+      ],
+      "timeoutMs": 40000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "bind_combat_actor",
+      "sourceActor": "resident:1-1",
+      "templateActor": "resident:1-22",
+      "expect": {
+        "guardMethod": "MELEE",
+        "guardPhase": "ON_DUTY",
+        "guardWeaponDamage": 0,
+        "nativePresent": true,
+        "nativeRecorded": true,
+        "bodyPhase": "RUNNING",
+        "birthOwnerPending": false,
+        "combatLastAttempt": 0,
+        "guardNativeWeaponCurrent": true
+      },
+      "timeoutMs": 120000
+    }
+  ],
+  "actions": [
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    },
+    {
+      "type": "visit",
+      "dimension": "minecraft:overworld",
+      "position": {
+        "x": 0,
+        "y": 90,
+        "z": 0
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "nativePresent": false,
+        "bodyDepartureSaved": true,
+        "bodyDepartureConflict": false
+      },
+      "timeoutMs": 60000,
+      "causalMilestone": "armed_body_saved_without_losing_exact_owner"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "position"
+        }
+      },
+      "offset": {
+        "x": 4,
+        "y": 0,
+        "z": 4
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "nativePresent": true,
+        "nativeRecorded": true,
+        "bodyPhase": "RUNNING",
+        "guardPhase": "ON_DUTY",
+        "guardNativeWeaponCurrent": true,
+        "inputEquipmentNativeStoredCount": 0,
+        "bodyDepartureConflict": false,
+        "bodyEpoch": 2
+      },
+      "timeoutMs": 60000,
+      "causalMilestone": "same_exact_weapon_restored_only_at_new_body_admission"
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 6,
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "nativePresent": true,
+        "nativeRecorded": true,
+        "bodyPhase": "RUNNING",
+        "guardPhase": "ON_DUTY",
+        "guardNativeWeaponCurrent": true,
+        "inputEquipmentNativeStoredCount": 0,
+        "bodyDepartureConflict": false,
+        "bodyEpoch": 2
+      }
+    }
+  ],
+  "frames": []
+}
