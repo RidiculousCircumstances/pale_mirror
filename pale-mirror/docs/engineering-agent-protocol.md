@@ -415,6 +415,14 @@ or verification blocker must be reported, not silently bypassed or described as
 successful delivery. Diagnostic deployments retain their explicit evidence limits
 and must not be presented as full product acceptance.
 
+
+Standing user instruction (2026-11-13): before switching tasks or starting a long
+experiment, preserve the current task's uncommitted progress in a reviewed,
+scoped private checkpoint commit. State known failures and unverified behavior
+explicitly; a checkpoint does not claim readiness or require full release gates.
+No checkpoint is needed when there are no task changes. Creating a commit does
+not itself require an index refresh.
+
 Preserve dirty WIP, histories and unrelated services. Repository access is not
 permission to publish, deploy, reset or delete unrelated data. Confirm real
 operational targets and existing grants; follow server-ops for authorized work.

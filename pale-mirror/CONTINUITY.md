@@ -143,3 +143,15 @@ Task PostgreSQL container pm-persistent-owner-combined-20261112 ID
 labelpale-mirror.task=persistent-owner-combined-20261112,port55438/512MiB/1CPU remains.
 Verify exact ID/label before operations; never print credentials. No game service,
 world, deployment config or game-source mutation during tooling work.
+
+# Accepted checkpoint policy and indexer assessment (Nov13)
+
+User accepted scoped checkpoint commits before task switches/long experiments,
+with unverified work labelled; recorded in engineering-agent-protocol. No
+commit/index coupling and no retrospective commit of paused migration WIP.
+Read-only alternatives research: CBM remains selected; Java call-target precision
+has not been measured by the19adapter checks. Current pm_context_impact only
+searches filename stems, not transitive dependencies. Serena get_current_config
+reported no active project; tool presence is not current Java-backend readiness.
+JetBrains/Serena and compiler-backed SCIP are precision candidates; Augment is a
+retrieval alternative. No alternative installed, source uploaded or engine changed.
