@@ -77,6 +77,7 @@ final class FrontierV3OwnedGuardPlanning {
             var sector = MeleeTactics.sector(mechanical, order, tick, rules.melee());
             var claimed = peers.stream().filter(peer -> !peer.execution().equals(duty.execution())).flatMap(peer -> peer.station().stream()).collect(java.util.stream.Collectors.toSet());
             var retainedStation = mission.response().equals(Optional.of(order.target())) && !failed.contains(mission.station())
+                    && knowledge.clearStation(mission.station()) && knowledge.geometry().traversalPenalty(mission.station()) == 0
                     && GuardCombatStations.available(home, duty.execution(), mission.station())
                     && !claimed.contains(mission.station()) && MeleePositions.retains(order, weapon, mission.station(), sector, rules.melee())
                     ? Optional.of(mission.station()) : Optional.<SurfaceAnchor>empty();
@@ -90,7 +91,9 @@ final class FrontierV3OwnedGuardPlanning {
                         if (!failed.contains(station) && knowledge.clearStation(station) && GuardCombatStations.available(home, duty.execution(), station)) candidates.add(station);
                 }
                 var ranked = MeleePositions.rankApproach(order, weapon, candidates, peers, sector, rules.melee(), facing);
-                selected = ranked.stream().findFirst();
+                // Preserve the shared planner's stable terrain preference before
+                // tactical tie-breaking; decorative raised contacts are not flat ground.
+                selected = ranked.stream().sorted(Comparator.comparingInt(knowledge.geometry()::traversalPenalty)).findFirst();
             }
             if (selected.isEmpty()) return new Result(this, knowledge, Optional.empty(), Optional.empty(), "WAITING_ATTACK_STATION").observed(observation);
             var response = assignment.filter(value -> value.contact().target().equals(contact.target()) && value.engagement().equals(envelope.orElseThrow()))

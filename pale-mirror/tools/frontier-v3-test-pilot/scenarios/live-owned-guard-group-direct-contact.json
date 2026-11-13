@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "server": {"host": "127.0.0.1", "port": 25589, "viewDistance": 6},
+  "pilot": {"username": "pmownerprobe"},
+  "id": "live_owned_guard_group_direct_contact",
+  "setup": [
+    {"type": "command", "command": "/gamemode creative"},
+    {"type": "command", "command": "/attribute @s minecraft:generic.max_health base set 1000"},
+    {"type": "command", "command": "/effect give @s minecraft:instant_health 1 10 true"},
+    {"type": "command", "command": "/effect give @s minecraft:night_vision 240 0 true"},
+    {"type": "visit", "dimension": "pale_mirror:frontier_graybox", "position": {"x": -1567, "y": 64, "z": -1396}, "settleMs": 1000},
+    {"type": "assert_fixture", "timeoutMs": 40000, "checks": [{"view": "actor", "id": "resident:1-1", "expect": {"ownership": "PEKKO_PERSISTENT", "nativePresent": true, "nativeRecorded": true}}]},
+    {"type": "visit", "dimension": "pale_mirror:frontier_graybox", "position": {"diagnostic": {"view": "actor", "id": "resident:1-1", "field": "equipmentInputPosition"}}, "settleMs": 1000},
+    {"type": "visit", "dimension": "pale_mirror:frontier_graybox", "position": {"x": -1510, "y": 64, "z": -1390}, "settleMs": 0},
+    {"type": "assert_fixture", "timeoutMs": 120000, "checks": [{"view": "actor", "id": "resident:1-1", "expect": {"homeGuardCount": 3, "homeArmedGuardCount": 3, "homeResponseCount": 0, "homeGuardRosterTruncated": false, "homeUnpostedGuardCount": 0}}, {"view": "actor", "id": "resident:1-10", "expect": {"guardPhase": "ON_DUTY", "nativePresent": true, "nativeRecorded": true}}, {"view": "actor", "id": "resident:1-16", "expect": {"guardPhase": "ON_DUTY", "nativePresent": true, "nativeRecorded": true}}, {"view": "actor", "id": "resident:1-22", "expect": {"guardPhase": "ON_DUTY", "nativePresent": true, "nativeRecorded": true}}]},
+    {"type": "visit_nearest_entity", "entityType": "minecraft:villager", "nameContains": {"diagnostic": {"view": "actor", "id": "resident:1-10", "field": "name"}}, "workerId": "resident:1-10", "maxDistance": 96, "standOff": 1.25, "timeoutMs": 10000},
+    {"type": "command", "command": "/pale_mirror v3 combat_trace start @s 2 180"},
+    {"type": "command", "command": "/gamemode survival"}
+  ],
+  "actions": [
+    {"type": "wait_until_player_health", "minimum": 1000, "maximum": 1000, "timeoutMs": 10000},
+    {"type": "look_nearest_entity", "entityType": "minecraft:villager", "nameContains": {"diagnostic": {"view": "actor", "id": "resident:1-10", "field": "name"}}, "workerId": "resident:1-10", "maxDistance": 8, "timeoutMs": 3000},
+    {"type": "attack_nearest_entity", "entityType": "minecraft:villager", "nameContains": {"diagnostic": {"view": "actor", "id": "resident:1-10", "field": "name"}}, "workerId": "resident:1-10", "maxDistance": 4, "maxAttacks": 1, "requireDamage": true, "requireRemoval": false, "timeoutMs": 5000, "causalMilestone": "ordinary_assault_to_one_exact_armed_guard"},
+    {"type": "wait_until_player_health", "minimum": 1, "maximum": 999, "timeoutMs": 20000, "causalMilestone": "actual_native_reply_to_guard_assault"},
+    {"type": "wait_until_diagnostic", "view": "actor", "id": "resident:1-1", "expect": {"homeMultipleGuardWeaponsUsed": true, "homeCombatCoordinatorRecovered": true, "homeCombatDistinctRoles": true, "homeCombatAttackStationConflict": false}, "timeoutMs": 20000, "causalMilestone": "second_guard_contributes_actual_native_weapon_use"}
+  ],
+  "assertions": [
+  ],
+  "frames": [
+    {"after": 5, "name": "two-real-weapons-used-in-direct-defence", "presentation": "clean"}
+  ]
+}

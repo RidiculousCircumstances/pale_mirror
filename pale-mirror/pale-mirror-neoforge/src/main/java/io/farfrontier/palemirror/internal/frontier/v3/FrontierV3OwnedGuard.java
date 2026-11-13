@@ -241,6 +241,7 @@ final class FrontierV3OwnedGuard {
             var result = plan.join().getFirst(); plan = null; knowledge = result.knowledge();
             if (result.input().appointment().duty().revision() == duty.revision() && result.input().actuation().equals(actuation.id())) {
                 gate = result.gate();
+                if (validTarget) FrontierV3CombatTrace.ownedDecision(level, fighter, (LivingEntity) opponent, result);
                 result.observation().ifPresent(value -> encounter.actor.tell(new PersistentEncounter.Observe(value, home())));
                 if (result.purpose() == FrontierV3OwnedGuardPlanning.Purpose.COVERAGE) {
                     var observed = FrontierV3SurfaceObservation.observedBody(fighter).supportingSurface();

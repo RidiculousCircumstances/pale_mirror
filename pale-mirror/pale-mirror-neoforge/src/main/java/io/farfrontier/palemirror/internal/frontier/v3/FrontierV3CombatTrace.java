@@ -167,6 +167,34 @@ public final class FrontierV3CombatTrace {
             record(session,"decision",row);
         } catch(RuntimeException failure) {failed(session,failure);}
     }
+    /** Reads the adopted independent-owner preparation, never the displaced world combat copy. */
+    static void ownedDecision(ServerLevel level,Mob fighter,LivingEntity target,FrontierV3OwnedGuardPlanning.Result result) {
+        var session=interested(level,fighter,target);if(session==null || result.observation().isEmpty())return;
+        try {
+        var input=result.input();var observation=result.observation().orElseThrow();var stance=observation.stance();var order=observation.order();
+        if(!order.target().entity().equals(target.getUUID()))return;
+        boolean supported=FrontierV3BodyObservation.capture(fighter).supportedBody().isPresent();
+        var mechanics=input.combat().mechanics();var rules=input.geometrySource().bootstrap().ruleset().melee();
+        boolean canSpend=mechanics.affords(order.owner(),input.tick(),CombatMechanics.cost(order.profile(),rules.readiness().cost(order.fallback())),rules);
+        String key=fighter.getUUID()+":owned-decision",value=target.getUUID()+":"+order.revision()+":"+result.gate()+":"+input.visible()
+                +":"+stance.holding()+":"+stance.attackReady()+":"+supported+":"+input.combat().revision()+":"+canSpend;
+        if(!changed(session,key,value))return;
+            var row=base(level);row.add("fighter",body(fighter));row.add("target",body(target));
+            row.addProperty("source","PERSISTENT_OWNER_PLANNER");row.addProperty("owner",order.owner().value());
+            row.addProperty("gate",result.gate());row.addProperty("observedAt",input.tick());row.addProperty("orderRevision",order.revision());
+            row.addProperty("visible",input.visible());row.addProperty("distance",input.distance());row.addProperty("weaponReach",input.weapon().reach());
+            row.addProperty("nativeLineOfSight",fighter.hasLineOfSight(target));row.addProperty("nativeClearContact",FrontierV3MeleeReach.clearContact(fighter,target));
+            row.addProperty("supportedContact",supported);row.addProperty("stanceHolding",stance.holding());row.addProperty("stanceAttackReady",stance.attackReady());
+            row.addProperty("canSpendFallback",canSpend);row.addProperty("fallbackUnlocked",CombatMechanics.unlocked(order.profile(),input.weapon(),order.fallback()));
+            row.addProperty("recovering",mechanics.recovering(order.owner(),input.tick()));row.addProperty("combatPending",input.combat().pending().isPresent());
+            row.addProperty("targetIncarnation",input.targetIncarnation());row.add("origin",surface(input.origin()));
+            row.add("station",order.station().<JsonElement>map(FrontierV3CombatTrace::surface).orElse(JsonNull.INSTANCE));
+            var group=input.coordination().plans().get(CombatEngagement.Key.of(order));
+            row.addProperty("role",group==null?"NONE":group.sector(order.execution()).role().name());
+            row.addProperty("strikeProposed",result.strike().isPresent());row.addProperty("missionProposed",result.mission().isPresent());
+            record(session,"decision",row);
+        } catch(RuntimeException failure) {failed(session,failure);}
+    }
     static void strike(ServerLevel level,Mob fighter,LivingEntity target,MeleeStrike strike,String stage,String detail) {
         var session=interested(level,fighter,target);if(session==null)return;
         if(!changed(session,fighter.getUUID()+":strike:"+stage,strike.attemptOrdinal()+":"+stage+":"+detail))return;
