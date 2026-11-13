@@ -1,0 +1,344 @@
+{
+  "schema": 1,
+  "id": "live_owned_guard_neutral_and_hostile_reentry",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmownerprobe"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/attribute @s minecraft:generic.max_health base set 1000"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:instant_health 1 10 true"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 240 0 true"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1567,
+        "y": 64,
+        "z": -1396
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 40000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "ownership": "PEKKO_PERSISTENT",
+            "nativePresent": true,
+            "nativeRecorded": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1560,
+        "y": 64,
+        "z": -1348
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 60000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "homeGuardCount": 1,
+            "homeGuardGeneration": 1
+          }
+        }
+      ]
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 120000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "homeArmedGuardCount": 1,
+            "homeGuardMission": "PATROL",
+            "inputEquipmentNativeStoredCount": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "homeGuardStation"
+        }
+      },
+      "offset": {
+        "x": -12,
+        "y": 0,
+        "z": -12
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 120000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "homeGuardMission": "WATCH",
+            "homeGuardNativeAtPost": true,
+            "homeGuardVisitOrdinal": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 10000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-16",
+          "expect": {
+            "guardPhase": "ON_DUTY",
+            "guardHasResponse": false,
+            "combatPending": false,
+            "guardWeaponDamage": 0,
+            "nativeHealth": 20
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": "Nora Bell",
+      "workerId": "resident:1-16",
+      "maxDistance": 96,
+      "timeoutMs": 10000,
+      "standOff": 1.25
+    },
+    {
+      "type": "command",
+      "command": "/pale_mirror v3 combat_trace start @s 1 240"
+    },
+    {
+      "type": "command",
+      "command": "/gamemode survival"
+    }
+  ],
+  "actions": [
+    {
+      "type": "wait",
+      "ms": 1500
+    },
+    {
+      "type": "wait_until_player_health",
+      "minimum": 1000,
+      "maximum": 1000,
+      "captureAs": "before-combat",
+      "timeoutMs": 5000
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-16",
+      "expect": {
+        "homeContactCount": 0,
+        "guardHasResponse": false,
+        "guardWeaponDamage": 0
+      },
+      "timeoutMs": 5000,
+      "causalMilestone": "neutral_player_ignored"
+    },
+    {
+      "type": "look_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": "Nora Bell",
+      "workerId": "resident:1-16",
+      "maxDistance": 8,
+      "timeoutMs": 3000
+    },
+    {
+      "type": "attack_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": "Nora Bell",
+      "workerId": "resident:1-16",
+      "maxDistance": 4,
+      "maxAttacks": 1,
+      "requireDamage": true,
+      "requireRemoval": false,
+      "timeoutMs": 5000,
+      "causalMilestone": "ordinary_assault_to_persistent_guard"
+    },
+    {
+      "type": "wait_until_player_health",
+      "minimum": 1,
+      "belowFrom": "before-combat",
+      "timeoutMs": 15000,
+      "causalMilestone": "first_native_counterhit"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-16",
+          "field": "position"
+        }
+      },
+      "offset": {
+        "x": -32,
+        "y": 0,
+        "z": -32
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-16",
+      "expect": {
+        "guardPhase": "ON_DUTY",
+        "guardHasResponse": false,
+        "combatPending": false,
+        "guardAtPost": true,
+        "homeContactCount": 0
+      },
+      "timeoutMs": 120000
+    },
+    {
+      "type": "wait_until_player_health",
+      "minimum": 1,
+      "maximum": 1000,
+      "captureAs": "before-reentry",
+      "timeoutMs": 5000
+    },
+    {
+      "type": "visit_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": "Nora Bell",
+      "workerId": "resident:1-16",
+      "maxDistance": 96,
+      "timeoutMs": 10000,
+      "standOff": 1.25
+    },
+    {
+      "type": "wait_until_player_health",
+      "minimum": 1,
+      "belowFrom": "before-reentry",
+      "timeoutMs": 15000,
+      "causalMilestone": "known_hostile_reacquired_without_another_assault"
+    },
+    {
+      "type": "look_nearest_entity",
+      "entityType": "minecraft:villager",
+      "nameContains": "Nora Bell",
+      "workerId": "resident:1-16",
+      "maxDistance": 8,
+      "timeoutMs": 3000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-16",
+          "field": "position"
+        }
+      },
+      "offset": {
+        "x": -32,
+        "y": 0,
+        "z": -32
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-16",
+      "expect": {
+        "guardPhase": "ON_DUTY",
+        "guardHasResponse": false,
+        "combatPending": false,
+        "guardAtPost": true,
+        "homeContactCount": 0
+      },
+      "timeoutMs": 120000
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-16"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 15,
+      "view": "actor",
+      "id": "resident:1-16",
+      "expect": {
+        "status": "ok",
+        "ownership": "PEKKO_PERSISTENT",
+        "guardPhase": "ON_DUTY",
+        "guardHasResponse": false,
+        "combatPending": false,
+        "guardAtPost": true,
+        "homeGuardGeneration": 1,
+        "homeContactCount": 0
+      }
+    }
+  ],
+  "frames": [
+    {
+      "after": 12,
+      "name": "guard-reentry-native-response",
+      "presentation": "clean"
+    }
+  ]
+}

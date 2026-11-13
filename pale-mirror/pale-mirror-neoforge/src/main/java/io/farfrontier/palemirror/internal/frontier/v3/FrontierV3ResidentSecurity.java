@@ -137,6 +137,7 @@ final class FrontierV3ResidentSecurity {
                     .filter(value -> value.state().filter(state -> state.item().condition().damage() > 0).isPresent()).count();
             input += ",\"homeMultipleGuardWeaponsUsed\":" + (used >= 2);
             var homeState = local == null ? null : local.view().map(value -> value.state()).orElse(null);
+            input += ",\"homeContactCount\":" + (homeState == null ? -1 : homeState.security().contactsIn(resident.declaration().settlementId()).size());
             var assigned = homeState == null ? Map.<SubjectId, io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Response>of()
                     : homeState.security().responsesIn(resident.declaration().settlementId());
             input += ",\"homeUnpostedGuardCount\":" + roster.stream().filter(value -> value.duty().mission()

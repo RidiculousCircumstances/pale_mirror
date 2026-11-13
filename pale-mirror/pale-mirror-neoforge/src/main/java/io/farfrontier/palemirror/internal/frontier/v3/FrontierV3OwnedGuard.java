@@ -39,7 +39,8 @@ final class FrontierV3OwnedGuard {
     private long nextSight;
     private String gate = "RECOVERING";
     private Throwable failure;
-    private CombatTarget ended;
+    private final Map<CombatTarget, Long> ending = new HashMap<>();
+    private ActorActuationId perceptionIncarnation;
     private GuardRecruitmentState.Retirement exitExpected;
     private record ExitCandidates(KnownPedestrianRouteKnowledge knowledge, Set<SurfaceAnchor> stations) { }
     private CompletableFuture<ExitCandidates> exitPortion;
@@ -199,6 +200,10 @@ final class FrontierV3OwnedGuard {
         }
         if (!item.item().custody().equals(new InventoryCustody.Actor(duty.execution().actorId()))
                 || !FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(), item.item())) { gate = "WEAPON_UNAVAILABLE"; return; }
+        if (perceive(level, fighter, actuation, duty)) {
+            if (combatState.pending().isEmpty()) follow(level, fighter, actuation);
+            return;
+        }
         if (peaceful(duty, combatState, level.getGameTime())) {
             investigation.clear();
             if (plan != null) { plan.cancel(false); plan = null; }
@@ -217,17 +222,8 @@ final class FrontierV3OwnedGuard {
         var opponent = contact == null ? null : level.getEntity(contact.target().entity());
         boolean validTarget = opponent instanceof LivingEntity living && living.isAlive()
                 && !(living instanceof ServerPlayer player && (player.isCreative() || player.isSpectator()));
-        if (contact != null && !validTarget && !Objects.equals(ended, contact.target()) && order.isPresent()) {
-            ended = contact.target(); FrontierV3ConfirmedNativeEvent.capture(level, duty.home(), new SecurityEvent.ContactEnded(actuation.id(), duty.home(), contact.target(), contact.revision()));
-        }
         boolean visible = validTarget && fighter.hasLineOfSight(opponent)
                 && fighter.distanceToSqr(opponent) <= Math.pow(bootstrap.ruleset().security().observationRadius(), 2);
-        if (visible && level.getGameTime() >= nextSight && (contact.atTick() < level.getGameTime() || !contact.position().equals(position(opponent)))) {
-            nextSight = level.getGameTime() + bootstrap.ruleset().security().observationInterval(); ended = null;
-            var sight = new GuardRecruitmentEvent.Sighted(actuation.id(), contact.target(), position(opponent), position(fighter), level.getGameTime());
-            command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
-                    reply -> new PersistentSettlementSecurity.Sighting(sight, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture(); wake(command); return;
-        }
         if (needsInvestigation(duty, combatState, level.getGameTime())) {
             if (plan != null) { plan.cancel(false); plan = null; }
             var observed = FrontierV3SurfaceObservation.observedBody(fighter).supportingSurface();
@@ -289,6 +285,30 @@ final class FrontierV3OwnedGuard {
         runtime.<FrontierV3OwnedGuardPlanning.Result>prepareRealtimeBatch(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT, duty.home()), List.of(input::calculate))
                 .ifPresent(future -> { plan = future; wake(future); });
         if (combatState.pending().isEmpty()) follow(level, fighter, actuation);
+    }
+    private boolean perceive(ServerLevel level, Mob observer, FrontierV3ActorActuation actuation, GuardDuty duty) {
+        if (!Objects.equals(perceptionIncarnation, actuation.id())) { ending.clear(); nextSight = 0; perceptionIncarnation = actuation.id(); }
+        long tick = level.getGameTime(); if (tick < nextSight) return false;
+        var policy = bootstrap.ruleset().security(); nextSight = Math.addExact(tick, policy.observationInterval());
+        var knowledge = home().security();
+        ending.entrySet().removeIf(entry -> Optional.ofNullable(knowledge.contact(duty.home(), entry.getKey()))
+                .filter(contact -> contact.revision() == entry.getValue()).isEmpty());
+        for (var contact : knowledge.contactsIn(duty.home())) {
+            if (Objects.equals(ending.get(contact.target()), contact.revision()) || !FrontierV3SecurityPerception.terminal(level, observer, contact, policy)) continue;
+            FrontierV3ConfirmedNativeEvent.capture(level, duty.home(), new SecurityEvent.ContactEnded(actuation.id(), duty.home(), contact.target(), contact.revision()));
+            ending.put(contact.target(), contact.revision());
+        }
+        var facts = new ArrayList<GuardRecruitmentEvent.Sighted>(); int remaining = SecurityState.MAX_CONTACTS_PER_HOME - knowledge.contactsIn(duty.home()).size();
+        for (var target : FrontierV3SecurityPerception.visible(level, observer, duty.home(), knowledge, policy)) {
+            var identity = FrontierV3SecurityPerception.target(level, target); var position = position(target);
+            if (knowledge.contact(duty.home(), identity) == null) { if (remaining == 0) continue; remaining--; }
+            if (FrontierV3SecurityPerception.refresh(knowledge, duty.home(), duty.execution().actorId(), identity, position, tick, policy))
+                facts.add(new GuardRecruitmentEvent.Sighted(actuation.id(), identity, position, position(observer), tick));
+        }
+        if (facts.isEmpty()) return false;
+        command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
+                reply -> new PersistentSettlementSecurity.Sightings(facts, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+        wake(command); return true;
     }
     private boolean blockedPatrolGoal() {
         // Traffic, unloaded chunks and unfinished searches retain their goal.

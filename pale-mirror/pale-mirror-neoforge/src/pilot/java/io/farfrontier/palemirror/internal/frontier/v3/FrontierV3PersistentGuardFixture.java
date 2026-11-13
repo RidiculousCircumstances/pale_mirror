@@ -483,8 +483,8 @@ public final class FrontierV3PersistentGuardFixture {
             input.probeTarget = target;
             var contact = new SecurityState.Contact(duty.home(), new CombatTarget(CombatTarget.Kind.PLAYER, target.getUUID(), level.dimension().location().toString()),
                     new BlockPosition(target.getBlockX(), target.getBlockY() - 1, target.getBlockZ()), level.getGameTime(), 1);
-            home.actor().tell(new PersistentSettlementSecurity.Sighting(new GuardRecruitmentEvent.Sighted(actuation,
-                    contact.target(), contact.position(), body.location().supportingSurface().support(), level.getGameTime()),
+            home.actor().tell(new PersistentSettlementSecurity.Sightings(List.of(new GuardRecruitmentEvent.Sighted(actuation,
+                    contact.target(), contact.position(), body.location().supportingSurface().support(), level.getGameTime())),
                     host.actorSystem().ignoreRef())); return;
         }
         if (input.probeRequest == null) {

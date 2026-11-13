@@ -24,7 +24,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** Security's durable recruitment chain; item and resident owners advance independently of an economic round. */
 public final class PersistentSettlementSecurity extends EventSourcedBehavior<PersistentSettlementSecurity.Command, GuardRecruitmentEvent, GuardRecruitmentState> {
     public sealed interface Command permits Consider, Read, EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
-            TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sighting, SelectMission, RetireDead,
+            TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sightings, SelectMission, RetireDead,
             RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved,
             SelectPatrol, SelectInvestigation, SelectResponses, SelectColdResponse { }
     public record PlanServiceExit(GuardRecruitmentEvent.ServiceExitPlanned event, ActorRef<Receipt> replyTo) implements Command { }
@@ -44,8 +44,16 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     public record ObserveNative(GuardRecruitmentState.NativeFact fact, ActorRef<Receipt> replyTo) implements Command {
         public ObserveNative { Objects.requireNonNull(fact); Objects.requireNonNull(replyTo); }
     }
-    public record Sighting(GuardRecruitmentEvent.Sighted fact, ActorRef<Receipt> replyTo) implements Command {
-        public Sighting { Objects.requireNonNull(fact); Objects.requireNonNull(replyTo); }
+    public record Sightings(java.util.List<GuardRecruitmentEvent.Sighted> facts, ActorRef<Receipt> replyTo) implements Command {
+        public Sightings {
+            facts = java.util.List.copyOf(facts); Objects.requireNonNull(replyTo);
+            if (facts.isEmpty() || facts.size() > io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.MAX_CONTACTS_PER_HOME)
+                throw new IllegalArgumentException("sighting batch exceeds one bounded observer frame");
+            var first = facts.getFirst();
+            if (facts.stream().map(GuardRecruitmentEvent.Sighted::target).distinct().count() != facts.size()
+                    || facts.stream().anyMatch(fact -> !fact.observer().equals(first.observer()) || fact.tick() != first.tick()))
+                throw new IllegalArgumentException("sightings require one observer frame without duplicate targets");
+        }
     }
     public record SelectPatrol(GuardRecruitmentEvent.MissionChanged selected,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts body, boolean arrived, boolean blocked,
@@ -166,7 +174,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                             && !peers.residents().containsKey(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, incident.victim().actorId())))
                         return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
                     return observe(state, new GuardRecruitmentEvent.NativeObserved(observation), command.replyTo());
-                }).onCommand(Sighting.class, (state, command) -> observe(state, command.fact(), command.replyTo()))
+                }).onCommand(Sightings.class, this::sightings)
                 .onCommand(SelectPatrol.class, (state, command) -> {
                     var permission = new GuardPatrolPermission(state, command.selected(), command.body(), command.arrived(), command.blocked(), command.target(), command.watchTicks());
                     return rules.admitsPatrol(permission) ? observe(state, command.selected(), command.replyTo())
@@ -279,6 +287,16 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     // recovery/backoff and retries the same operation, not a new offer.
                     throw new IllegalStateException("guard peer unavailable; retained intent will resume", failure.cause());
                 }).build();
+    }
+    private Effect<GuardRecruitmentEvent, GuardRecruitmentState> sightings(GuardRecruitmentState state, Sightings command) {
+        if (state.revision() > Long.MAX_VALUE - command.facts().size()
+                || state.security().observationRevision() > Long.MAX_VALUE - command.facts().size())
+            return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
+        var next = state;
+        try { for (var fact : command.facts()) next = fact.apply(next); }
+        catch (IllegalArgumentException stale) { return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state)); }
+        return Effect().persist(new java.util.ArrayList<GuardRecruitmentEvent>(command.facts())).thenRun(this::publish)
+                .thenReply(command.replyTo(), updated -> new Receipt(Status.CURRENT, updated));
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> observe(GuardRecruitmentState state, GuardRecruitmentEvent event, ActorRef<Receipt> reply) {
         try { event.apply(state); }

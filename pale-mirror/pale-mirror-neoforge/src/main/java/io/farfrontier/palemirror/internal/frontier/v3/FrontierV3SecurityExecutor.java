@@ -63,44 +63,22 @@ public final class FrontierV3SecurityExecutor {
             var entity=level.getEntity(ActorBodyId.entityId(state.bootstrap().worldId(),duty.execution().actorId()));
             if(!(entity instanceof Mob guard))continue;
             visited++;var actuation=FrontierV3ActorActuation.capture(state,guard,duty.execution(),runtime::decodedState).id();
-            int observationRadius=state.bootstrap().ruleset().security().observationRadius();
             for(var retainedContact:state.security().contactsIn(duty.home())) {
-                var player=retainedContact.target().kind()==CombatTarget.Kind.PLAYER
-                        ?level.getServer().getPlayerList().getPlayer(retainedContact.target().entity()):null;
-                // Death removes the body from the level entity index after twenty ticks.
-                // A connected player's actual dead incarnation remains in PlayerList until
-                // respawn/disconnect; use that exact native object, not a missed corpse window.
-                var known=retainedContact.target().kind()==CombatTarget.Kind.PLAYER
-                        ?player:level.getEntity(retainedContact.target().entity());
-                boolean departed=retainedContact.target().kind()==CombatTarget.Kind.PLAYER
-                        && (player==null || player.serverLevel()!=level);
-                boolean witnessedDeath=known instanceof LivingEntity living && !living.isAlive()
-                        && guard.distanceToSqr(living)<=observationRadius*(double)observationRadius && guard.hasLineOfSight(living);
-                if(departed || witnessedDeath) {
+                if(FrontierV3SecurityPerception.terminal(level,guard,retainedContact,state.bootstrap().ruleset().security())) {
                     FrontierV3CommandSubmission.submit(runtime,"security-contact-ended",duty.id().value(),
                             new SecurityEvent.ContactEnded(actuation,duty.home(),retainedContact.target(),retainedContact.revision()));
                     state=runtime.decodedState().orElseThrow();
                 }
             }
-            var candidates=level.getEntitiesOfClass(LivingEntity.class,guard.getBoundingBox().inflate(observationRadius),
-                    target->target!=guard && target.isAlive() && !(target instanceof ServerPlayer p && (p.isCreative()||p.isSpectator())));
-            var basis=state;
-            var visible=candidates.stream().filter(candidate->candidate instanceof ServerPlayer
-                    ?basis.security().hostile(duty.home(),candidate.getUUID()):candidate instanceof Enemy)
-                    .filter(candidate->guard.distanceToSqr(candidate)<=observationRadius*(double)observationRadius)
-                    .filter(guard::hasLineOfSight).sorted(Comparator.comparingDouble((LivingEntity candidate)->guard.distanceToSqr(candidate))
-                            .thenComparing(Entity::getUUID)).limit(SecurityState.MAX_CONTACTS_PER_HOME).toList();
+            var visible=FrontierV3SecurityPerception.visible(level,guard,duty.home(),state.security(),state.bootstrap().ruleset().security());
             long tick=runtime.executionView().orElseThrow().instant().ticks();
             for(var target:visible) {
-                var key=new CombatTarget(target instanceof ServerPlayer?CombatTarget.Kind.PLAYER:CombatTarget.Kind.HOSTILE_MOB,
-                        target.getUUID(),level.dimension().location().toString());
+                var key=FrontierV3SecurityPerception.target(level,target);
                 var previous=state.security().contact(duty.home(),key);var pos=target.blockPosition().below();
                 if(previous==null && state.security().contactsIn(duty.home()).size()>=SecurityState.MAX_CONTACTS_PER_HOME)continue;
                 var contact=new SecurityState.Contact(duty.home(),key,new BlockPosition(pos.getX(),pos.getY(),pos.getZ()),tick,
                         Math.incrementExact(state.security().observationRevision()));
-                var personal=state.security().awareness().sight(duty.home(),duty.execution().actorId(),key);
-                if(personal.isEmpty() || tick-personal.orElseThrow().atTick()>=state.bootstrap().ruleset().security().contactRefreshTicks()
-                        || previous==null || !previous.position().equals(contact.position()) || tick-previous.atTick()>=state.bootstrap().ruleset().security().contactRefreshTicks()) {
+                if(FrontierV3SecurityPerception.refresh(state.security(),duty.home(),duty.execution().actorId(),key,contact.position(),tick,state.bootstrap().ruleset().security())) {
                     FrontierV3CommandSubmission.submit(runtime,"security-contact",duty.id().value(),new SecurityEvent.Seen(actuation,contact,position(guard)));
                     state=runtime.decodedState().orElseThrow();
                 }
