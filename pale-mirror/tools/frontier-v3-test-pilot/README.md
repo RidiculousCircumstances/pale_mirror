@@ -455,6 +455,37 @@ owner/native inputs for a focused mechanism; retain full economic scenarios for
 their own end-to-end claim. A bounded `position.offset` remains available for
 ordinary player actions, but a guessed offset is no proof of firing geometry.
 
+The reusable controller is `src/run-ranged-emission-crash.mjs`. It consumes the
+ordinary producer client's log and the exact standalone-server launch identity:
+
+```bash
+node tools/frontier-v3-test-pilot/src/run-ranged-emission-crash.mjs \
+  --runtime=/absolute/task/server \
+  --source-file=/absolute/task/source.json \
+  --pid-file=/absolute/task/server.pid \
+  --client-log=/absolute/task/client.log \
+  --client-manifest=/absolute/task/client.json \
+  --database-id=FULL_64_HEX_CONTAINER_ID \
+  --database-task=EXACT_PALE_MIRROR_TASK_LABEL \
+  --output=/absolute/source/build/new-emission-fault.json
+```
+
+The source identity carries `run`, `world` and `source.sha256`. The PID must carry
+that native run nonce and run in the declared runtime/world; PostgreSQL must have
+the exact ID and `pale-mirror.task` label. Output is reserved exclusively under
+this checkout's ignored build directory. Ordinary interruption unpauses the task
+database; failed preparation stops the declared native server normally. Use this
+instead of the normal terminal-client stop watcher for the fault producer.
+
+Raw `getPersistentData()` markers live under `NeoForgeData`, e.g.
+`NeoForgeData.pm_v3_crossbow_preparation`, `NeoForgeData.pm_v3_crossbow_emission`
+and `NeoForgeData.pm_v3_operation_receipts`; `pmv3_indexed_pockets` and `HandItems`
+are separate top-level serialization surfaces. The controller validates the exact
+preparation owner/ordinal/start before pausing PostgreSQL. An unavailable raw
+witness cannot be replaced by a canonical count. Its actual fault core was proved
+by R72/R73; target admission also has a real wrong-process refusal test. The pair
+proves this saved emission window, not every crash placement or lost-file case.
+
 `live-owned-guard-ranged-unacknowledged-emission.json` is a fault producer: an
 external exact-task controller pauses PostgreSQL only after the paired grants and
 native preparation are observed. The existing native executor can then emit while
