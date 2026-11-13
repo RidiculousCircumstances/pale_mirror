@@ -87,6 +87,33 @@
             "homeGuardRosterTruncated": false,
             "homeUnpostedGuardCount": 0
           }
+        },
+        {
+          "view": "actor",
+          "id": "resident:1-10",
+          "expect": {
+            "guardPhase": "ON_DUTY",
+            "nativePresent": true,
+            "nativeRecorded": true
+          }
+        },
+        {
+          "view": "actor",
+          "id": "resident:1-16",
+          "expect": {
+            "guardPhase": "ON_DUTY",
+            "nativePresent": true,
+            "nativeRecorded": true
+          }
+        },
+        {
+          "view": "actor",
+          "id": "resident:1-22",
+          "expect": {
+            "guardPhase": "ON_DUTY",
+            "nativePresent": true,
+            "nativeRecorded": true
+          }
         }
       ]
     },
@@ -208,7 +235,11 @@
       "view": "actor",
       "id": "resident:1-1",
       "expect": {
-        "homeMultipleGuardWeaponsUsed": true
+        "homeMultipleGuardWeaponsUsed": true,
+        "homeCombatCoordinatorRecovered": true,
+        "homeCombatParticipantCount": 2,
+        "homeCombatDistinctRoles": true,
+        "homeCombatAttackStationConflict": false
       },
       "timeoutMs": 20000,
       "causalMilestone": "multiple_exact_guard_weapons_received_native_hit_wear"
@@ -222,19 +253,12 @@
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "diagnostic": {
-          "view": "actor",
-          "id": "resident:1-1",
-          "field": "position"
-        }
+        "x": -1416,
+        "y": 64,
+        "z": -1410
       },
       "settleMs": 0,
-      "causalMilestone": "player_left_actual_response_area",
-      "offset": {
-        "x": 32,
-        "y": 0,
-        "z": -32
-      }
+      "causalMilestone": "player_left_actual_response_area"
     },
     {
       "type": "wait_until_diagnostic",
@@ -245,10 +269,60 @@
         "homeSearchingGuardCount": 0,
         "homeReturningGuardCount": 0,
         "homeGuardCount": 3,
-        "homeArmedGuardCount": 3
+        "homeArmedGuardCount": 3,
+        "homeCombatParticipantCount": 0,
+        "homeCombatCommitmentCount": 0
       },
       "timeoutMs": 120000,
-      "causalMilestone": "response_search_and_actual_returns_closed_for_the_group"
+      "causalMilestone": "group_response_and_search_closed_before_native_post_checks"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-10",
+      "expect": {
+        "ownership": "PEKKO_PERSISTENT",
+        "guardPhase": "ON_DUTY",
+        "guardHasResponse": false,
+        "guardAtPost": true,
+        "nativePresent": true,
+        "nativeRecorded": true,
+        "combatPending": false
+      },
+      "timeoutMs": 120000,
+      "causalMilestone": "guard_resident_1_10_actually_returned_to_its_post"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-16",
+      "expect": {
+        "ownership": "PEKKO_PERSISTENT",
+        "guardPhase": "ON_DUTY",
+        "guardHasResponse": false,
+        "guardAtPost": true,
+        "nativePresent": true,
+        "nativeRecorded": true,
+        "combatPending": false
+      },
+      "timeoutMs": 120000,
+      "causalMilestone": "guard_resident_1_16_actually_returned_to_its_post"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "ownership": "PEKKO_PERSISTENT",
+        "guardPhase": "ON_DUTY",
+        "guardHasResponse": false,
+        "guardAtPost": true,
+        "nativePresent": true,
+        "nativeRecorded": true,
+        "combatPending": false
+      },
+      "timeoutMs": 120000,
+      "causalMilestone": "guard_resident_1_22_actually_returned_to_its_post"
     },
     {
       "type": "inspect",
@@ -258,7 +332,7 @@
   ],
   "assertions": [
     {
-      "after": 11,
+      "after": 14,
       "view": "actor",
       "id": "resident:1-1",
       "expect": {

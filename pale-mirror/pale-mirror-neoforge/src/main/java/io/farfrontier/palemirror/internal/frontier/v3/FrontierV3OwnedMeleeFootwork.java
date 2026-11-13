@@ -10,7 +10,7 @@ import java.util.concurrent.CompletableFuture;
 
 /** Disposable preparation of the shared technique's standing candidates. No native movement or canonical state. */
 final class FrontierV3OwnedMeleeFootwork {
-    private record Input(FrontierV3MeleeGuidance.Footwork request, FrontierWorldState geometry, io.farfrontier.palemirror.frontier.v3.api.SubjectId home, CombatState mechanics, List<SurfaceAnchor> reserved) { }
+    private record Input(FrontierV3MeleeGuidance.Footwork request, FrontierWorldState geometry, io.farfrontier.palemirror.frontier.v3.api.SubjectId home, MeleeSector sector, List<SurfaceAnchor> reserved) { }
     private static final class Task {
         final Input input;
         KnownPedestrianRouteKnowledge knowledge;
@@ -25,8 +25,8 @@ final class FrontierV3OwnedMeleeFootwork {
                 return Optional.empty();
             }
             if (search == null) { search = new PedestrianInteractionStations.Search(knowledge.geometry(), request.origin(), 4, Set.of()); return Optional.empty(); }
-            return search.advance(128).map(supported -> MeleeFootwork.candidates(input.mechanics(), request.order(), request.strike().attack(),
-                    request.origin(), request.target(), supported, request.tick(), input.geometry().bootstrap().ruleset().melee()).stream()
+            return search.advance(128).map(supported -> MeleeFootwork.candidates(input.sector(), request.order(), request.strike().attack(),
+                    request.origin(), request.target(), supported, input.geometry().bootstrap().ruleset().melee()).stream()
                     .filter(point -> !input.reserved().contains(point)).toList());
         }
     }
@@ -38,7 +38,7 @@ final class FrontierV3OwnedMeleeFootwork {
         var reserved = home.appointments().values().stream().map(GuardRecruitmentState.Appointment::duty)
                 .filter(duty -> !duty.execution().equals(request.order().execution())).flatMap(duty -> duty.mission().stream())
                 .map(io.farfrontier.palemirror.frontier.v3.model.security.GuardMission::station).distinct().sorted(Comparator.comparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z)).toList();
-        var current = new Input(request, runtime.decodedState().orElseThrow(), home.owner().subject(), mechanics, reserved);
+        var current = new Input(request, runtime.decodedState().orElseThrow(), home.owner().subject(), MeleeTactics.sector(mechanics, request.order(), request.tick(), runtime.decodedState().orElseThrow().bootstrap().ruleset().melee()), reserved);
         if (task != null && !matches(task.input, current)) clear();
         if (task == null) task = new Task(current);
         var selected = task;
@@ -51,7 +51,7 @@ final class FrontierV3OwnedMeleeFootwork {
     private static boolean matches(Input old, Input current) {
         var a = old.request(); var b = current.request();
         return a.strike().equals(b.strike()) && a.order().equals(b.order()) && a.origin().equals(b.origin()) && a.target().equals(b.target())
-                && old.home().equals(current.home()) && old.mechanics().equals(current.mechanics()) && old.reserved().equals(current.reserved())
+                && old.home().equals(current.home()) && old.sector().equals(current.sector()) && old.reserved().equals(current.reserved())
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(old.geometry(), current.geometry());
     }
     void retain(Optional<MeleeStrike> strike) { if (task != null && strike.filter(task.input.request().strike()::equals).isEmpty()) clear(); }

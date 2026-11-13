@@ -10,16 +10,17 @@ import org.apache.pekko.actor.typed.javadsl.*;
 
 /** Explicit local security addresses. Publications are read models; persistent children alone mutate their facts. */
 final class FrontierV3SecurityOwners {
-    record Rules(GuardRecruitmentRules recruitment, ExactEquipmentRules equipment, OwnedCombatRules combat) implements AutoCloseable {
-        static Rules create() { return new Rules(new GuardRecruitmentRules(2), new ExactEquipmentRules(2), new OwnedCombatRules(2)); }
-        @Override public void close() { recruitment.close(); equipment.close(); combat.close(); }
+    record Rules(GuardRecruitmentRules recruitment, ExactEquipmentRules equipment, OwnedCombatRules combat, EncounterRules encounter) implements AutoCloseable {
+        static Rules create() { return new Rules(new GuardRecruitmentRules(2), new ExactEquipmentRules(2), new OwnedCombatRules(2), new EncounterRules(2)); }
+        @Override public void close() { recruitment.close(); equipment.close(); combat.close(); encounter.close(); }
     }
-    sealed interface Command permits Open, Continue, Published, EquipmentPublished, CombatPublished, EconomyPublished, ResidentPublished, Stopped { }
+    sealed interface Command permits Open, Continue, Published, EquipmentPublished, CombatPublished, EconomyPublished, ResidentPublished, EncounterPublished, Stopped { }
     record Open(ActorRef<Bindings> reply) implements Command { }
     private record Continue() implements Command { }
     private record Published(PersistentSettlementSecurity.Projection projection) implements Command { }
     private record EquipmentPublished(PersistentExactEquipment.Projection projection) implements Command { }
     private record CombatPublished(PersistentCombat.Projection projection) implements Command { }
+    private record EncounterPublished(PersistentEncounter.Projection projection) implements Command { }
     private record EconomyPublished(PersistentSettlementEconomy.Projection projection) implements Command { }
     private record ResidentPublished(PersistentResidentAuthority.Projection projection) implements Command { }
     private record Stopped(CanonicalOwnerId owner) implements Command { }
@@ -88,12 +89,30 @@ final class FrontierV3SecurityOwners {
             view = next;
         }
     }
+    static final class EncounterHandle {
+        final CanonicalOwnerId owner;
+        final ActorRef<PersistentEncounter.Command> actor;
+        private volatile PersistentEncounter.Projection view;
+        private volatile boolean failed;
+        EncounterHandle(CanonicalOwnerId owner, ActorRef<PersistentEncounter.Command> actor) { this.owner = owner; this.actor = actor; }
+        Optional<PersistentEncounter.Projection> view() { return Optional.ofNullable(view); }
+        boolean failed() { return failed; }
+        synchronized void published(PersistentEncounter.Projection next) {
+            if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign encounter publication");
+            if (view != null && next.sequence() < view.sequence()) return;
+            if (view != null && next.sequence() == view.sequence() && !view.state().equals(next.state())) {
+                failed = true; throw new IllegalStateException("conflicting encounter owner state");
+            }
+            view = next;
+        }
+    }
     /** One routing writer publishes immutable address maps; native consumers never create an actor. */
     static final class Bindings {
         private volatile Map<SubjectId, Handle> homes = Map.of();
         private volatile Map<SubjectId, EconomyHandle> economies = Map.of();
         private volatile Map<SubjectId, EquipmentHandle> equipment = Map.of();
         private volatile Map<SubjectId, CombatHandle> combat = Map.of();
+        private volatile Map<SubjectId, EncounterHandle> encounters = Map.of();
         private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> responseReady = new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final Set<SubjectId> responseQueued = java.util.concurrent.ConcurrentHashMap.newKeySet();
         void responseReady(SubjectId home) { if (responseQueued.add(home)) responseReady.offer(home); }
@@ -104,6 +123,7 @@ final class FrontierV3SecurityOwners {
         Map<SubjectId, EconomyHandle> economies() { return economies; }
         Map<SubjectId, EquipmentHandle> equipment() { return equipment; }
         Map<SubjectId, CombatHandle> combat() { return combat; }
+        Map<SubjectId, EncounterHandle> encounters() { return encounters; }
     }
     static Behavior<Command> create(UUID incarnation, FrontierBootstrap bootstrap,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment, Rules rules, Runnable ready,
@@ -121,6 +141,8 @@ final class FrontierV3SecurityOwners {
         private final Map<SubjectId, EconomyHandle> economies = new LinkedHashMap<>();
         private final Map<SubjectId, EquipmentHandle> items = new LinkedHashMap<>();
         private final Map<SubjectId, CombatHandle> fights = new LinkedHashMap<>();
+        private final Map<SubjectId, EncounterHandle> encounters = new LinkedHashMap<>();
+        private final Map<SubjectId, SubjectId> fightHomes = new LinkedHashMap<>();
         private final Bindings bindings = new Bindings();
         private final ActorRef<PersistentSettlementSecurity.Projection> publications;
         private final ActorRef<PersistentSettlementEconomy.Projection> economyPublications;
@@ -128,6 +150,7 @@ final class FrontierV3SecurityOwners {
         private final ActorRef<FrontierV3ResidentOwners.Command> residentDirectory;
         private final ActorRef<PersistentExactEquipment.Projection> equipmentPublications;
         private final ActorRef<PersistentCombat.Projection> combatPublications;
+        private final ActorRef<PersistentEncounter.Projection> encounterPublications;
         private ActorRef<Bindings> reply;
         private int offset;
         Directory(ActorContext<Command> context, UUID incarnation, FrontierBootstrap bootstrap,
@@ -143,6 +166,7 @@ final class FrontierV3SecurityOwners {
             this.residentDirectory = Objects.requireNonNull(residentDirectory);
             equipmentPublications = context.messageAdapter(PersistentExactEquipment.Projection.class, EquipmentPublished::new);
             combatPublications = context.messageAdapter(PersistentCombat.Projection.class, CombatPublished::new);
+            encounterPublications = context.messageAdapter(PersistentEncounter.Projection.class, EncounterPublished::new);
         }
         @Override public Receive<Command> createReceive() {
             return newReceiveBuilder().onMessage(Open.class, message -> {
@@ -154,11 +178,12 @@ final class FrontierV3SecurityOwners {
                     if (offset < equipment.size()) spawn(equipment.get(offset)); else spawn(bootstrap.settlements().get(offset - equipment.size())); offset++;
                 }
                 if (offset < equipment.size() + bootstrap.settlements().size()) getContext().getSelf().tell(new Continue());
-                else { bindings.homes = Map.copyOf(homes); bindings.economies = Map.copyOf(economies); bindings.equipment = Map.copyOf(items); reply.tell(bindings); }
+                else { bindings.homes = Map.copyOf(homes); bindings.economies = Map.copyOf(economies); bindings.equipment = Map.copyOf(items); bindings.encounters = Map.copyOf(encounters); reply.tell(bindings); }
                 return this;
             }).onMessage(Published.class, message -> {
                 var publication = message.projection(); homes.get(publication.state().owner().subject()).published(publication); bindings.responseReady(publication.state().owner().subject());
                 economies.get(publication.state().owner().subject()).actor.tell(new PersistentSettlementEconomy.SecurityChanged(publication.state()));
+                encounters.get(publication.state().owner().subject()).actor.tell(new PersistentEncounter.HomeChanged(publication.state()));
                 var home = homes.get(publication.state().owner().subject());
                 economies.get(home.owner().subject()).state().ifPresent(value -> home.actor().tell(new PersistentSettlementSecurity.EconomyChanged(
                         new PersistentSettlementEconomy.Projection(value.revision(), value))));
@@ -187,12 +212,24 @@ final class FrontierV3SecurityOwners {
                 });
                 ready.run(); return this;
             }).onMessage(CombatPublished.class, message -> {
-                fights.get(message.projection().state().owner().subject()).published(message.projection()); ready.run(); return this;
+                var state = message.projection().state(); fights.get(state.owner().subject()).published(message.projection());
+                encounters.get(fightHomes.get(state.owner().subject())).actor.tell(new PersistentEncounter.CombatChanged(state)); ready.run(); return this;
+            }).onMessage(EncounterPublished.class, message -> {
+                var id = message.projection().state().owner().subject(); var handle = encounters.get(id);
+                boolean recovered = handle.view().filter(value -> value.lifetime().equals(message.projection().lifetime())).isEmpty();
+                handle.published(message.projection());
+                if (recovered) {
+                    homes.get(id).view().ifPresent(value -> handle.actor.tell(new PersistentEncounter.HomeChanged(value.state())));
+                    fightHomes.forEach((duty, home) -> { if (home.equals(id)) fights.get(duty).state()
+                        .ifPresent(value -> handle.actor.tell(new PersistentEncounter.CombatChanged(value))); });
+                }
+                ready.run(); return this;
             }).onMessage(Stopped.class, message -> {
                 var owner = message.owner();
                 if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_SECURITY) homes.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY) economies.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.EXACT_CUSTODY) items.get(owner.subject()).failed = true;
+                else if (owner.kind() == CanonicalOwnerId.Kind.COMBAT_COORDINATION) encounters.get(owner.subject()).failed = true;
                 else fights.get(owner.subject()).failed = true;
                 ready.run(); return this;
             }).build();
@@ -207,6 +244,10 @@ final class FrontierV3SecurityOwners {
             items.put(seed.item().id(), new EquipmentHandle(seed, initial.owner(), actor)); getContext().watchWith(actor, new Stopped(initial.owner()));
         }
         private void spawn(Settlement home) {
+            var coordinationOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.COMBAT_COORDINATION, home.id());
+            var coordination = getContext().spawn(PersistentEncounter.create(incarnation, coordinationOwner, bootstrap.ruleset().melee(), rules.encounter(), encounterPublications),
+                    "encounter-" + key(home.id()));
+            encounters.put(home.id(), new EncounterHandle(coordinationOwner, coordination)); getContext().watchWith(coordination, new Stopped(coordinationOwner));
             var owner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, home.id());
             var people = new LinkedHashMap<CanonicalOwnerId, ActorRef<PersistentResidentAuthority.Command>>();
             for (var person : home.residents()) {
@@ -227,8 +268,8 @@ final class FrontierV3SecurityOwners {
         private void spawnCombat(GuardDuty duty) {
             if (!items.containsKey(duty.weapon())) throw new IllegalStateException("guard appointment references an unbound resource owner");
             var owner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.COMBAT, duty.id());
-            var actor = getContext().spawn(PersistentCombat.create(incarnation, owner, bootstrap.ruleset().melee(), rules.combat(), equipmentPeers(duty.home()), combatPublications), "combat-" + key(duty.id()));
-            fights.put(duty.id(), new CombatHandle(owner, actor)); bindings.combat = Map.copyOf(fights); getContext().watchWith(actor, new Stopped(owner));
+            var actor = getContext().spawn(PersistentCombat.create(incarnation, owner, bootstrap.ruleset().melee(), rules.combat(), equipmentPeers(duty.home()), encounters.get(duty.home()).actor, combatPublications), "combat-" + key(duty.id()));
+            fightHomes.put(duty.id(), duty.home()); fights.put(duty.id(), new CombatHandle(owner, actor)); bindings.combat = Map.copyOf(fights); getContext().watchWith(actor, new Stopped(owner));
         }
         private static UUID key(SubjectId id) { return UUID.nameUUIDFromBytes(id.value().getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
     }

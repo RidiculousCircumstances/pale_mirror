@@ -71,8 +71,9 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             Map<SubjectId, ExactEquipmentState> equipment, long tick, ActorRef<Receipt> replyTo) implements Command {
         public SelectResponses { observed = Map.copyOf(observed); current = Map.copyOf(current); equipment = Map.copyOf(equipment); }
     }
-    public record SelectMission(GuardRecruitmentEvent.MissionChanged selected, long observationRevision,
-            Optional<io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Response> expectedResponse, ActorRef<Receipt> replyTo) implements Command {
+    public record SelectMission(GuardRecruitmentEvent.MissionChanged selected, Optional<io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Contact> sighting,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Response> expectedResponse,
+            io.farfrontier.palemirror.frontier.v3.model.security.SecurityRules policy, long atTick, ActorRef<Receipt> replyTo) implements Command {
         public SelectMission { Objects.requireNonNull(selected); Objects.requireNonNull(replyTo); }
     }
     public record Consider(GuardRecruitmentOffer offer, ActorRef<Receipt> replyTo) implements Command {
@@ -203,8 +204,8 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     return next.security().equals(state.security()) ? Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state))
                             : observe(state, event, command.replyTo());
                 })
-                .onCommand(SelectMission.class, (state, command) -> state.security().observationRevision() == command.observationRevision()
-                        && state.security().response(command.selected().duty()).equals(command.expectedResponse())
+                .onCommand(SelectMission.class, (state, command) -> rules.admitsIntercept(new GuardInterceptPermission(state, command.selected(),
+                        command.sighting(), command.expectedResponse(), command.policy(), command.atTick()))
                             ? observe(state, command.selected(), command.replyTo()) : Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state)))
                 .onCommand(PrepareEquipment.class, this::prepareEquipment)
                 .onCommand(EquipmentChanged.class, (state, command) -> equipmentChanged(state, command.projection()))

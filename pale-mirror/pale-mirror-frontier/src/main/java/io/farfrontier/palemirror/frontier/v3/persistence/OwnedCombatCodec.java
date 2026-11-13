@@ -6,13 +6,17 @@ import java.util.Optional;
 
 /** Local mechanical history uses the existing shared combat and exact-item wire formats. */
 public final class OwnedCombatCodec {
-    private static final int FORMAT = 2, MAX_BYTES = 1024 * 1024;
+    private static final int FORMAT = 3, MAX_BYTES = 1024 * 1024;
     private OwnedCombatCodec() { }
     public static byte[] event(OwnedCombatEvent event) {
         return write(out -> {
             out.writeByte(FORMAT);
             switch (event) {
                 case OwnedCombatEvent.Prepared prepared -> { out.writeByte(1); ExactEquipmentCodec.change(out, prepared.request()); out.writeLong(prepared.expectedRevision()); }
+                case OwnedCombatEvent.CoordinationRequested value -> {
+                    out.writeByte(4); ExactEquipmentCodec.change(out, value.request()); out.writeLong(value.expectedRevision()); OwnedEncounterCodec.key(out, value.key());
+                }
+                case OwnedCombatEvent.Coordinated value -> { out.writeByte(5); ExactEquipmentCodec.change(out, value.request()); }
                 case OwnedCombatEvent.Closed closed -> { out.writeByte(2); ExactEquipmentCodec.change(out, closed.receipt()); out.writeLong(closed.tick()); }
                 case OwnedCombatEvent.Refused refused -> { out.writeByte(3); ExactEquipmentCodec.change(out, refused.request()); out.writeLong(refused.tick()); }
             }
@@ -25,6 +29,8 @@ public final class OwnedCombatCodec {
                 case 1 -> new OwnedCombatEvent.Prepared(prepared(in), in.readLong());
                 case 2 -> new OwnedCombatEvent.Closed(closed(in), in.readLong());
                 case 3 -> new OwnedCombatEvent.Refused(prepared(in), in.readLong());
+                case 4 -> new OwnedCombatEvent.CoordinationRequested(prepared(in), in.readLong(), OwnedEncounterCodec.key(in));
+                case 5 -> new OwnedCombatEvent.Coordinated(prepared(in));
                 default -> throw new IOException("unknown local combat event");
             };
         });
@@ -36,6 +42,7 @@ public final class OwnedCombatCodec {
             if (state.pending().isPresent()) ExactEquipmentCodec.change(out, state.pending().orElseThrow());
             out.writeBoolean(state.lastClosed().isPresent());
             if (state.lastClosed().isPresent()) ExactEquipmentCodec.change(out, state.lastClosed().orElseThrow());
+            out.writeBoolean(state.coordination().isPresent()); if (state.coordination().isPresent()) OwnedEncounterCodec.key(out, state.coordination().orElseThrow());
         });
     }
     public static OwnedCombatState snapshot(byte[] bytes) {
@@ -43,7 +50,8 @@ public final class OwnedCombatCodec {
             format(in); var owner = ResidentAuthorityCodec.owner(in); long revision = in.readLong(), lastAttempt = in.readLong(), tick = in.readLong();
             var mechanics = CombatStateCodec.read(in); var pending = in.readBoolean() ? Optional.of(prepared(in)) : Optional.<MeleeEquipmentUse.Prepared>empty();
             var closed = in.readBoolean() ? Optional.of(closed(in)) : Optional.<MeleeEquipmentUse.Closed>empty();
-            return new OwnedCombatState(owner, revision, lastAttempt, tick, mechanics, pending, closed);
+            var coordination = in.readBoolean() ? Optional.of(OwnedEncounterCodec.key(in)) : Optional.<io.farfrontier.palemirror.frontier.v3.model.combat.CombatEngagement.Key>empty();
+            return new OwnedCombatState(owner, revision, lastAttempt, tick, mechanics, pending, closed, coordination);
         });
     }
     private static MeleeEquipmentUse.Prepared prepared(DataInputStream in) throws IOException {

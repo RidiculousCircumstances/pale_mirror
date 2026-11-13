@@ -4,10 +4,13 @@ import java.util.*;
 /** Bounded shared technique footwork, independent of resident/native model or actuator. */
 public final class MeleeFootwork {
     public static List<SurfaceAnchor> candidates(CombatState combat,CombatOrder order,MeleeAttack attack,SurfaceAnchor origin,SurfaceAnchor target,List<SurfaceAnchor> supported,long tick,MeleeRules rules){
+        return candidates(MeleeTactics.sector(combat,order,tick,rules),order,attack,origin,target,supported,rules);
+    }
+    public static List<SurfaceAnchor> candidates(MeleeSector sector,CombatOrder order,MeleeAttack attack,SurfaceAnchor origin,SurfaceAnchor target,List<SurfaceAnchor> supported,MeleeRules rules){
         if(attack!=MeleeAttack.LATERAL && attack!=MeleeAttack.RETREAT && attack!=MeleeAttack.FLANK)return List.of();
         double length=Math.hypot(target.x()-origin.x(),target.z()-origin.z());if(length<0.01)return List.of();
         double dx=(target.x()-origin.x())/length,dz=(target.z()-origin.z())/length;
-        var sector=MeleeTactics.sector(combat,order,tick,rules);var result=new ArrayList<SurfaceAnchor>();
+        var result=new ArrayList<SurfaceAnchor>();
         int preferred=sector.role()==MeleeSector.Role.FLANK_RIGHT?-1:1;
         for(int side:new int[]{preferred,-preferred}){
             boolean retreat=attack==MeleeAttack.RETREAT;double forward=attack==MeleeAttack.FLANK?rules.training().number("footwork.flankForwardMicros")/1_000_000.0:0;

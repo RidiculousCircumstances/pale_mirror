@@ -137,6 +137,13 @@ final class FrontierV3ResidentSecurity {
                     .filter(value -> value.state().filter(state -> state.item().condition().damage() > 0).isPresent()).count();
             input += ",\"homeMultipleGuardWeaponsUsed\":" + (used >= 2);
             var homeState = local == null ? null : local.view().map(value -> value.state()).orElse(null);
+            var coordinator = bindings.encounters().get(resident.declaration().settlementId());
+            var encounter = coordinator == null ? null : coordinator.view().map(value -> value.state()).orElse(null);
+            input += ",\"homeCombatCoordinatorRecovered\":" + (encounter != null)
+                    + ",\"homeCombatParticipantCount\":" + (encounter == null ? -1 : encounter.plans().values().stream().mapToInt(value -> value.participants().size()).sum())
+                    + ",\"homeCombatCommitmentCount\":" + (encounter == null ? -1 : encounter.committed().size())
+                    + ",\"homeCombatDistinctRoles\":" + (encounter != null && encounter.plans().values().stream()
+                        .anyMatch(value -> value.participants().values().stream().map(member -> member.role()).distinct().count() > 1));
             input += ",\"homeContactCount\":" + (homeState == null ? -1 : homeState.security().contactsIn(resident.declaration().settlementId()).size());
             var assigned = homeState == null ? Map.<SubjectId, io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Response>of()
                     : homeState.security().responsesIn(resident.declaration().settlementId());
@@ -158,12 +165,20 @@ final class FrontierV3ResidentSecurity {
                         <= bootstrap.ruleset().security().observationRadius();
             }).count();
             input += ",\"homeGuardsNearActor\":" + nearbyGuards;
+            var intercepts = roster.stream().map(value -> value.duty()).filter(duty -> assigned.containsKey(duty.id()))
+                    .flatMap(duty -> duty.mission().stream()).filter(mission -> mission.stage() == GuardMission.Stage.INTERCEPT).map(GuardMission::station).toList();
+            input += ",\"homeCombatAttackStationConflict\":" + (intercepts.stream().distinct().count() != intercepts.size());
             var visibleRoster = new com.google.gson.JsonArray();
             for (var member : roster.stream().sorted(Comparator.comparing(value -> value.duty().id())).limit(16).toList()) {
                 var row = new com.google.gson.JsonObject(); var role = member.duty();
                 row.addProperty("actor", role.execution().actorId().value()); row.addProperty("generation", role.execution().generation());
                 row.addProperty("phase", role.phase().name()); row.addProperty("mission", role.mission().map(value -> value.stage().name()).orElse("NONE"));
                 row.addProperty("response", assigned.containsKey(role.id()));
+                row.addProperty("combatRole", encounter == null ? "NONE" : encounter.plans().values().stream()
+                        .map(value -> value.participants().get(role.id())).filter(Objects::nonNull).map(value -> value.role().name()).findFirst().orElse("NONE"));
+                row.add("attackStation", role.mission().filter(value -> value.stage() == GuardMission.Stage.INTERCEPT)
+                        .map(value -> com.google.gson.JsonParser.parseString(FrontierV3DiagnosticJson.position(value.station().standingBody())))
+                        .orElse(com.google.gson.JsonNull.INSTANCE));
                 var resource = bindings.equipment().get(role.weapon());
                 row.addProperty("weaponDamage", resource == null ? -1 : resource.state().map(value -> value.item().condition().damage()).orElse(-1));
                 row.addProperty("responseKind", Optional.ofNullable(assigned.get(role.id())).map(value -> value.engagement().kind().name()).orElse("NONE"));

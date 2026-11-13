@@ -37,6 +37,7 @@ final class FrontierV3OwnedGuard {
     private final Set<SurfaceAnchor> failedStations = new LinkedHashSet<>();
     private SurfaceAnchor failedForTarget;
     private long nextSight;
+    private long nativeTick;
     private String gate = "RECOVERING";
     private Throwable failure;
     private final Map<CombatTarget, Long> ending = new HashMap<>();
@@ -99,6 +100,7 @@ final class FrontierV3OwnedGuard {
         }
     }
     private void advanceCurrent(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
+        nativeTick = level.getGameTime();
         // Outstanding effects continue even after appointment or body revocation.
         for (var executor : transfers.values()) executor.advance(level);
         for (var executor : strikes.values()) executor.advance(level);
@@ -215,6 +217,8 @@ final class FrontierV3OwnedGuard {
             if (command == null) follow(level, fighter, actuation);
             return;
         }
+        var encounter = bindings.encounters().get(duty.home());
+        if (encounter == null || encounter.failed() || encounter.view().isEmpty()) { gate = "WAITING_COORDINATION_OWNER"; follow(level, fighter, actuation); return; }
         var order = permission(level);
         var contact = order.map(value -> home().security().contact(duty.home(), value.target()))
                 .or(() -> duty.mission().flatMap(GuardMission::response).map(value -> home().security().contact(duty.home(), value)))
@@ -237,6 +241,7 @@ final class FrontierV3OwnedGuard {
             var result = plan.join().getFirst(); plan = null; knowledge = result.knowledge();
             if (result.input().appointment().duty().revision() == duty.revision() && result.input().actuation().equals(actuation.id())) {
                 gate = result.gate();
+                result.observation().ifPresent(value -> encounter.actor.tell(new PersistentEncounter.Observe(value, home())));
                 if (result.purpose() == FrontierV3OwnedGuardPlanning.Purpose.COVERAGE) {
                     var observed = FrontierV3SurfaceObservation.observedBody(fighter).supportingSurface();
                     advancePatrol(runtime, body, duty, duty.mission().filter(ignored -> duty.missionOrder().arrivedAt(observed)
@@ -257,8 +262,9 @@ final class FrontierV3OwnedGuard {
                 if (result.mission().isPresent()) {
                     var selected = result.mission().orElseThrow();
                     command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
-                            reply -> new PersistentSettlementSecurity.SelectMission(selected, result.input().home().security().observationRevision(),
-                                    result.input().home().security().response(duty.id()), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture(); wake(command); return;
+                            reply -> new PersistentSettlementSecurity.SelectMission(selected,
+                                    selected.mission().response().map(targetKey -> result.input().home().security().contact(duty.home(), targetKey)),
+                                    result.input().home().security().response(duty.id()), bootstrap.ruleset().security(), level.getGameTime(), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture(); wake(command); return;
                 }
                 if (result.strike().isPresent() && result.input().combat().revision() == combatState.revision() && result.input().equipment().revision() == item.revision()) {
                     var strike = result.strike().orElseThrow();
@@ -281,7 +287,8 @@ final class FrontierV3OwnedGuard {
                 target == null ? 0 : FrontierV3CombatExecutor.targetPort(target).identity().incarnation(), distance, motion.separating(), motion.lateral(), visible,
                 target == null ? CombatThreatObservation.none() : FrontierV3CombatObservation.observe(fighter, target, actuation.id(), visible,
                     visible && FrontierV3CombatExecutor.threateningSwing(fighter, target, bootstrap.ruleset().melee()), level.getGameTime(), 1),
-                target == null || !visible ? Optional.empty() : CombatFacing.observed(target.getLookAngle().x, target.getLookAngle().z), failedStations, level.getGameTime());
+                target == null || !visible ? Optional.empty() : CombatFacing.observed(target.getLookAngle().x, target.getLookAngle().z), failedStations,
+                encounter.view().orElseThrow().state(), encounter.view().orElseThrow().observed().values().stream().map(EncounterParticipant::order).toList(), level.getGameTime());
         runtime.<FrontierV3OwnedGuardPlanning.Result>prepareRealtimeBatch(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT, duty.home()), List.of(input::calculate))
                 .ifPresent(future -> { plan = future; wake(future); });
         if (combatState.pending().isEmpty()) follow(level, fighter, actuation);
@@ -309,6 +316,11 @@ final class FrontierV3OwnedGuard {
         command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
                 reply -> new PersistentSettlementSecurity.Sightings(facts, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
         wake(command); return true;
+    }
+    private CombatState groupMechanics(CombatOrder order) {
+        var mechanics = combat.state().orElseThrow().mechanics(); var coordinator = bindings.encounters().get(home.owner().subject());
+        var plan = coordinator == null ? null : coordinator.view().map(value -> value.state().plans().get(CombatEngagement.Key.of(order))).orElse(null);
+        return plan == null ? mechanics : mechanics.withEngagement(plan);
     }
     private boolean blockedPatrolGoal() {
         // Traffic, unloaded chunks and unfinished searches retain their goal.
@@ -390,7 +402,7 @@ final class FrontierV3OwnedGuard {
                 boolean visible = fighter.hasLineOfSight(target);
                 if (visible) FrontierV3CombatFacing.face(fighter, target.getEyePosition());
                 var access = new FrontierV3MeleeGuidance.Access(rules, bootstrap.bounds(), parent, actuation, order,
-                        request -> footwork.select(runtime, request, home(), combat.state().orElseThrow().mechanics()),
+                        request -> footwork.select(runtime, request, home(), groupMechanics(request.order())),
                         () -> parent.equals(goal()) && permission(level).filter(currentPermission -> currentPermission.target().equals(strike.target())
                                 && currentPermission.execution().equals(strike.attacker().execution())).isPresent()
                             && resource.state().flatMap(state -> state.meleeUse().pending()).filter(value -> value.request().strike().equals(strike)).isPresent(), ready);
@@ -530,8 +542,15 @@ final class FrontierV3OwnedGuard {
         public PedestrianTraversalPolicy traversal() { return KnownPedestrianPreferences.of(bootstrap); }
         public Optional<TravelPace> pace() {
             var appointment = appointment(); if (appointment == null) return Optional.empty();
-            return residents.get(appointment.duty().execution().actorId()).authorityView().flatMap(value -> value.state().profile())
-                    .map(profile -> ResidentWalkingPace.read(bootstrap.ruleset(), profile, LocomotionMode.WALK));
+            var duty = appointment.duty(); var body = facts(duty.execution().actorId());
+            return residents.get(duty.execution().actorId()).authorityView().flatMap(value -> value.state().profile()).map(profile -> {
+                var order = body == null ? Optional.<CombatOrder>empty() : FrontierV3OwnedGuardPlanning.order(bootstrap.ruleset(), duty, home(), profile,
+                        body, body.location().supportingSurface(), nativeTick);
+                var intent = order.map(value -> CombatLocomotion.plan(groupMechanics(value), duty.execution(), CombatEngagement.Key.of(value),
+                        body.location().supportingSurface(), bootstrap.ruleset().melee(), value.style())).orElse(new CombatLocomotion.Intent(LocomotionMode.WALK, 1000));
+                var base = ResidentWalkingPace.read(bootstrap.ruleset(), profile, intent.mode());
+                return new TravelPace(base.blocksPerTick() * intent.multiplierPermille() / 1000.0);
+            });
         }
         public boolean permitsCourtesy() { return true; }
         public void requireWaiting(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, ActorActuationId captured) { throw new IllegalArgumentException("guard has no service courtesy claim"); }

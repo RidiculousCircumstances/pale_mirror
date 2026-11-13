@@ -18,6 +18,7 @@ final class OwnerPersistenceIds {
         SECURITY("settlement-security", CanonicalOwnerId.Kind.SETTLEMENT_SECURITY),
         ECONOMY("settlement-economy", CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY),
         COMBAT("mechanical-combat", CanonicalOwnerId.Kind.COMBAT),
+        ENCOUNTER("combat-coordination", CanonicalOwnerId.Kind.COMBAT_COORDINATION),
         WORLD_REGISTRATION("world-registration", CanonicalOwnerId.Kind.WORLD_REGISTRATION);
         private final String namespace;
         private final CanonicalOwnerId.Kind ownerKind;

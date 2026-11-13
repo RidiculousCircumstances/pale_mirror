@@ -5,9 +5,13 @@ import java.util.*;
 
 /** One mechanical combat owner. Role permission, item and body are external; retained requests are obligations, not peer authority. */
 public record OwnedCombatState(CanonicalOwnerId owner, long revision, long lastAttempt, long atTick,
-        CombatState mechanics, Optional<MeleeEquipmentUse.Prepared> pending, Optional<MeleeEquipmentUse.Closed> lastClosed) {
+        CombatState mechanics, Optional<MeleeEquipmentUse.Prepared> pending, Optional<MeleeEquipmentUse.Closed> lastClosed, Optional<CombatEngagement.Key> coordination) {
+    public OwnedCombatState(CanonicalOwnerId owner, long revision, long lastAttempt, long atTick, CombatState mechanics,
+            Optional<MeleeEquipmentUse.Prepared> pending, Optional<MeleeEquipmentUse.Closed> lastClosed) {
+        this(owner, revision, lastAttempt, atTick, mechanics, pending, lastClosed, Optional.empty());
+    }
     public OwnedCombatState {
-        Objects.requireNonNull(owner); Objects.requireNonNull(mechanics); Objects.requireNonNull(pending); Objects.requireNonNull(lastClosed);
+        Objects.requireNonNull(owner); Objects.requireNonNull(mechanics); Objects.requireNonNull(pending); Objects.requireNonNull(lastClosed); Objects.requireNonNull(coordination);
         if (owner.kind() != CanonicalOwnerId.Kind.COMBAT || revision < 0 || lastAttempt < 0 || atTick < 0
                 || mechanics.pending().size() != (pending.isPresent() ? 1 : 0)) throw new IllegalArgumentException("invalid local combat owner");
         pending.ifPresent(request -> {
@@ -15,6 +19,8 @@ public record OwnedCombatState(CanonicalOwnerId owner, long revision, long lastA
                     || !request.strike().equals(mechanics.pending().get(owner.subject())) || request.strike().preparedAt() > atTick)
                 throw new IllegalArgumentException("combat intention lost its mechanical attempt or addressed item obligation");
         });
+        if (coordination.isPresent() && (pending.isEmpty() || !coordination.orElseThrow().target().equals(pending.orElseThrow().strike().target())))
+            throw new IllegalArgumentException("coordination wait lost its exact pending target");
         lastClosed.ifPresent(value -> {
             if (!value.observed().request().operation().producer().equals(owner) || value.observed().request().strike().attemptOrdinal() > lastAttempt)
                 throw new IllegalArgumentException("foreign or future combat terminal receipt");
@@ -34,8 +40,17 @@ public record OwnedCombatState(CanonicalOwnerId owner, long revision, long lastA
                 CombatMechanics.cost(strike.actorProfile(), rules.readiness().cost(strike.attack())), rules);
         return new OwnedCombatState(owner, Math.incrementExact(revision), strike.attemptOrdinal(), strike.preparedAt(), next, Optional.of(request), lastClosed);
     }
+    public OwnedCombatState coordinationRequested(MeleeEquipmentUse.Prepared request, long expectedRevision, CombatEngagement.Key key, MeleeRules rules) {
+        var next = prepared(request, expectedRevision, rules);
+        return new OwnedCombatState(next.owner(), next.revision(), next.lastAttempt(), next.atTick(), next.mechanics(), next.pending(), next.lastClosed(), Optional.of(key));
+    }
+    public OwnedCombatState coordinated(MeleeEquipmentUse.Prepared request) {
+        if (coordination.isEmpty() || !pending.equals(Optional.of(request))) throw new IllegalArgumentException("foreign or settled coordination reply");
+        return new OwnedCombatState(owner, Math.incrementExact(revision), lastAttempt, atTick, mechanics, pending, lastClosed, Optional.empty());
+    }
     public OwnedCombatState closed(MeleeEquipmentUse.Closed closed, long tick, MeleeRules rules) {
         if (lastClosed.equals(Optional.of(closed))) return this;
+        if (coordination.isPresent()) throw new IllegalArgumentException("native result precedes coordination admission");
         var request = pending.orElseThrow(() -> new IllegalArgumentException("combat outcome lacks its retained item request"));
         if (!closed.observed().request().equals(request) || tick < atTick)
             throw new IllegalArgumentException("combat outcome changed its item, strike or canonical time");

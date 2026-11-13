@@ -30,13 +30,7 @@ public final class MeleePositions {
     public static boolean needsReplacement(CombatState state,CombatOrder order,long tick,MeleeRules rules){
         return order.station().filter(station->!state.rejected(order,station,tick,rules)
                 && weapon(state,order).filter(profile->{
-                    var sector=MeleeTactics.sector(state,order,tick,rules);
-                    if(CombatApproach.arc(order,sector,rules.engagements())){
-                        double distance=CombatEngagement.distance(station,order.targetPosition());
-                        return order.engagement().contains(station) && distance>=profile.reach()+0.5 && distance<=rules.engagements().outerRadius()+1
-                                && station.manhattanDistance(order.actorPosition())>1;
-                    }
-                    return tactical(order,profile,station,sector,rules.engagements());
+                    return retains(order,profile,station,MeleeTactics.sector(state,order,tick,rules),rules);
                 }).isPresent()).isEmpty();
     }
     public static boolean holding(FrontierWorldState state,CombatOrder order,long tick){
@@ -88,10 +82,7 @@ public final class MeleePositions {
         var candidates=physical.stream().filter(station->available(state,order,station,tick)).toList();
         if(candidates.isEmpty())return new CombatPositionChoice(Optional.empty(),MeleePosition.Reason.SPACE_OCCUPIED);
         var facing=MeleeRearApproach.facing(state.combat(),order,tick,rules);
-        var ranked=arc?candidates.stream().sorted(Comparator.comparingDouble((SurfaceAnchor station)->
-                CombatApproach.score(order,sector,station,rules.engagements())+crowding(order,station,activePeers,rules)+MeleeRearApproach.cost(order,station,facing))
-                .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y)).toList()
-                :rank(order,weapon,candidates,activePeers,sector,rules,facing);
+        var ranked=rankApproach(order,weapon,candidates,activePeers,sector,rules,facing);
         // Spatial preference comes from the common navigator, independently of combat style.
         var preferred=ranked.stream().sorted(Comparator.comparingInt(knowledge.geometry()::traversalPenalty)).toList();
         try{var selected=reachable(preferred,rules.routeRequestLimit(),station->knowledge.plannedBetween(order.actorPosition(),station));
@@ -140,6 +131,21 @@ public final class MeleePositions {
                 .sorted(Comparator.comparingDouble((SurfaceAnchor station)->score(order,weapon,station,peers,rules)+MeleeRearApproach.cost(order,station,
                 facing)+rules.sectorWeightPermille()/1000.0*(1.0-sector.alignment(station,order.targetPosition())))
                         .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y)).toList();
+    }
+    /** Same outer-arc/inner-contact preference for legacy and independently owned preparations. */
+    public static boolean retains(CombatOrder order,WeaponProfile weapon,SurfaceAnchor station,MeleeSector sector,MeleeRules rules){
+        if(CombatApproach.arc(order,sector,rules.engagements()))
+            return permitted(order,weapon,station,true,rules.engagements()) && station.manhattanDistance(order.actorPosition())>1;
+        return tactical(order,weapon,station,sector,rules.engagements());
+    }
+    public static List<SurfaceAnchor> rankApproach(CombatOrder order,WeaponProfile weapon,List<SurfaceAnchor> candidates,
+            List<CombatOrder> peers,MeleeSector sector,MeleeRules rules,Optional<CombatFacing> facing){
+        if(!CombatApproach.arc(order,sector,rules.engagements()))return rank(order,weapon,candidates,peers,sector,rules,facing);
+        return candidates.stream().distinct().filter(station->permitted(order,weapon,station,true,rules.engagements())
+                && CombatApproach.score(order,sector,station,rules.engagements())<CombatApproach.score(order,sector,order.actorPosition(),rules.engagements()))
+                .sorted(Comparator.comparingDouble((SurfaceAnchor station)->CombatApproach.score(order,sector,station,rules.engagements())
+                    +crowding(order,station,peers,rules)+MeleeRearApproach.cost(order,station,facing))
+                    .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z).thenComparingInt(SurfaceAnchor::y)).toList();
     }
     private static double score(CombatOrder order,WeaponProfile weapon,SurfaceAnchor station,List<CombatOrder> peers,MeleeRules rules){
         double range=Math.hypot(station.x()-order.targetPosition().x(),station.z()-order.targetPosition().z());

@@ -13,7 +13,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** Mechanical intent -> exact item preparation -> native closure. Waits retain the same request and occupy no worker. */
 public final class PersistentCombat extends EventSourcedBehavior<PersistentCombat.Command, OwnedCombatEvent, OwnedCombatState> {
-    public sealed interface Command permits Prepare, Read, EquipmentChanged, EquipmentReply, Unavailable { }
+    public sealed interface Command permits Prepare, Read, EquipmentChanged, EquipmentReply, Unavailable, CoordinationReply, CoordinationUnavailable { }
     public record Prepare(MeleeEquipmentUse.Prepared request, long expectedRevision, OwnedCombatRules.Permission permission, ActorRef<Receipt> replyTo) implements Command {
         public Prepare { Objects.requireNonNull(request); Objects.requireNonNull(permission); Objects.requireNonNull(replyTo); }
     }
@@ -23,6 +23,8 @@ public final class PersistentCombat extends EventSourcedBehavior<PersistentComba
     }
     private record EquipmentReply(UUID lifetime, MeleeEquipmentUse.Prepared expected, PersistentExactEquipment.Receipt receipt) implements Command { }
     private record Unavailable(UUID lifetime, MeleeEquipmentUse.Prepared expected, Throwable failure) implements Command { }
+    private record CoordinationReply(UUID lifetime, MeleeEquipmentUse.Prepared expected, PersistentEncounter.Receipt receipt) implements Command { }
+    private record CoordinationUnavailable(UUID lifetime, MeleeEquipmentUse.Prepared expected, Throwable failure) implements Command { }
     public enum Status { CURRENT, PENDING, REFUSED }
     public record Receipt(Status status, OwnedCombatState state) { }
     public record Projection(long sequence, OwnedCombatState state) { }
@@ -32,23 +34,24 @@ public final class PersistentCombat extends EventSourcedBehavior<PersistentComba
     private final OwnedCombatRules rules;
     private final Map<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>> equipment;
     private final ActorRef<Projection> publications;
+    private final ActorRef<PersistentEncounter.Command> encounter;
     private final UUID lifetime = UUID.randomUUID();
     public static Behavior<Command> create(UUID incarnation, CanonicalOwnerId owner, MeleeRules mechanics, OwnedCombatRules rules,
-            Map<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>> equipment, ActorRef<Projection> publications) {
+            Map<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>> equipment, ActorRef<PersistentEncounter.Command> encounter, ActorRef<Projection> publications) {
         Objects.requireNonNull(incarnation); Objects.requireNonNull(owner); Objects.requireNonNull(mechanics); Objects.requireNonNull(rules);
         equipment = Map.copyOf(equipment); Objects.requireNonNull(publications);
         if (equipment.keySet().stream().anyMatch(peer -> peer.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY || !owner.world().equals(peer.world())))
             throw new IllegalArgumentException("combat requires its explicit local exact-item peer");
         var peers = equipment;
-        return Behaviors.supervise(Behaviors.<Command>setup(context -> new PersistentCombat(context, incarnation, owner, mechanics, rules, peers, publications)))
+        return Behaviors.supervise(Behaviors.<Command>setup(context -> new PersistentCombat(context, incarnation, owner, mechanics, rules, peers, encounter, publications)))
                 .onFailure(SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), 0.2));
     }
     private PersistentCombat(ActorContext<Command> context, UUID incarnation, CanonicalOwnerId owner, MeleeRules mechanics, OwnedCombatRules rules,
-            Map<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>> equipment, ActorRef<Projection> publications) {
+            Map<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>> equipment, ActorRef<PersistentEncounter.Command> encounter, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, owner, OwnerPersistenceIds.Record.COMBAT),
                 SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), 0.2));
         this.context = context; this.initial = OwnedCombatState.fresh(owner); this.mechanics = mechanics; this.rules = rules;
-        this.equipment = Map.copyOf(equipment); this.publications = publications;
+        this.equipment = Map.copyOf(equipment); this.encounter = Objects.requireNonNull(encounter); this.publications = publications;
     }
     @Override public OwnedCombatState emptyState() { return initial; }
     @Override public CommandHandler<Command, OwnedCombatEvent, OwnedCombatState> commandHandler() {
@@ -65,6 +68,15 @@ public final class PersistentCombat extends EventSourcedBehavior<PersistentComba
                     }
                     if (!receipt.state().meleeUse().accepted(command.expected())) throw new IllegalStateException("combat item reply lost its retained use");
                     return equipment(state, receipt.state(), state.atTick());
+                }).onCommand(CoordinationReply.class, (state, command) -> {
+                    if (!current(state, command.lifetime(), command.expected()) || state.coordination().isEmpty()) return Effect().none();
+                    if (!command.receipt().operation().equals(command.expected().operation())) throw new IllegalStateException("foreign cooperative attack reply");
+                    if (command.receipt().status() == PersistentEncounter.Status.REFUSED)
+                        return Effect().persist(new OwnedCombatEvent.Refused(command.expected(), state.atTick())).thenRun(this::publish);
+                    return Effect().persist(new OwnedCombatEvent.Coordinated(command.expected())).thenRun(next -> { publish(next); requestItem(command.expected()); });
+                }).onCommand(CoordinationUnavailable.class, (state, command) -> {
+                    if (!current(state, command.lifetime(), command.expected()) || state.coordination().isEmpty()) return Effect().none();
+                    throw new IllegalStateException("encounter owner unavailable; retain the exact intention", command.failure());
                 }).onCommand(Unavailable.class, (state, command) -> {
                     if (!current(state, command.lifetime(), command.expected())) return Effect().none();
                     throw new IllegalStateException("combat item owner unavailable; recover the same intention", command.failure());
@@ -74,10 +86,11 @@ public final class PersistentCombat extends EventSourcedBehavior<PersistentComba
         if (state.pending().equals(Optional.of(command.request()))) return Effect().reply(command.replyTo(), new Receipt(Status.PENDING, state));
         if (!equipment.containsKey(command.request().target()) || !rules.admits(state, command.request(), command.expectedRevision(), command.permission()))
             return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
-        var event = new OwnedCombatEvent.Prepared(command.request(), command.expectedRevision());
+        var event = new OwnedCombatEvent.CoordinationRequested(command.request(), command.expectedRevision(),
+                io.farfrontier.palemirror.frontier.v3.model.combat.CombatEngagement.Key.of(command.permission().order()));
         try { event.apply(state, mechanics); }
         catch (IllegalArgumentException refused) { return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state)); }
-        return Effect().persist(event).thenRun(next -> { publish(next); requestItem(command.request()); })
+        return Effect().persist(event).thenRun(next -> { publish(next); requestCoordination(next); })
                 .thenReply(command.replyTo(), next -> new Receipt(Status.PENDING, next));
     }
     private Effect<OwnedCombatEvent, OwnedCombatState> equipment(OwnedCombatState state, ExactEquipmentState equipment, long tick) {
@@ -88,6 +101,13 @@ public final class PersistentCombat extends EventSourcedBehavior<PersistentComba
     }
     private boolean current(OwnedCombatState state, UUID messageLifetime, MeleeEquipmentUse.Prepared expected) {
         return lifetime.equals(messageLifetime) && state.pending().equals(Optional.of(expected));
+    }
+    private void requestCoordination(OwnedCombatState state) {
+        var request = state.pending().orElseThrow(); var key = state.coordination().orElseThrow();
+        var future = Patterns.retry(() -> AskPattern.<PersistentEncounter.Command, PersistentEncounter.Receipt>ask(encounter,
+                reply -> new PersistentEncounter.Reserve(request, key, state, reply), Duration.ofSeconds(2), context.getSystem().scheduler()),
+                2, Duration.ofMillis(50), context.getSystem());
+        context.pipeToSelf(future, (receipt, failure) -> failure == null ? new CoordinationReply(lifetime, request, receipt) : new CoordinationUnavailable(lifetime, request, failure));
     }
     private void requestItem(MeleeEquipmentUse.Prepared request) {
         var future = Patterns.retry(() -> AskPattern.<PersistentExactEquipment.Command, PersistentExactEquipment.Receipt>ask(equipment.get(request.target()),
@@ -103,7 +123,7 @@ public final class PersistentCombat extends EventSourcedBehavior<PersistentComba
         return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state, mechanics));
     }
     @Override public SignalHandler<OwnedCombatState> signalHandler() {
-        return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), state -> { publish(state); state.pending().ifPresent(this::requestItem); }).build();
+        return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), state -> { publish(state); if (state.coordination().isPresent()) requestCoordination(state); else state.pending().ifPresent(this::requestItem); }).build();
     }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
     @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(64, 2); }

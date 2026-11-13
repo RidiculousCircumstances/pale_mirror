@@ -8,16 +8,37 @@ import java.util.*;
 public final class CombatEngagementPlanner {
     public static CombatState reconcile(FrontierWorldState state, CombatState combat, ExactInventory inventory, CombatEngagement.Key key, long tick, CombatCapabilities capabilities) {
         var before=combat.engagements().get(key);if(before==null)return combat;
-        var rules=state.bootstrap().ruleset().melee();var policy=rules.engagements();
-        var members=new LinkedHashMap<SubjectId,CombatEngagement.Participant>();var orders=new LinkedHashMap<SubjectId,CombatOrder>();
+        var orders=new LinkedHashMap<SubjectId,CombatOrder>();
+        var bodies=new LinkedHashMap<SubjectId,io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId>();
         for(var member:before.participants().values()){
             var execution=member.execution();var actor=state.actorLocations().get(execution.actorId());
             if(actor==null || actor.condition().status()!=ActorLifeStatus.ALIVE || !execution.equals(state.actorExecutions().current(execution.activityKind()).get(execution.actorId())))continue;
             var order=capabilities.current(state,execution,tick).filter(value->CombatEngagement.Key.of(value).equals(key) && value.current(tick)).orElse(null);
-            if(order==null || tick-member.renewedAt()>policy.participantLifetime())continue;
+            if(order==null)continue;
             var item=inventory.items().get(order.weapon());
             if(item==null || !item.condition().usable() || !item.custody().equals(new InventoryCustody.Actor(execution.actorId())))continue;
-            members.put(execution.activityOwnerId(),member);orders.put(execution.activityOwnerId(),order);
+            orders.put(order.owner(),order);
+            if(ActorBodyAuthority.retainsPhysicalCustody(state,execution.actorId()))
+                bodies.put(order.owner(),new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId(ActorBodyAuthority.current(state,execution.actorId()),execution));
+        }
+        return reconcile(combat,key,tick,state.bootstrap().ruleset().melee(),orders,bodies);
+    }
+    /** Explicit current role/item and physical-authority facts supplied by their owners.
+     * The encounter algorithm never reads another owner's mutable state or routes a body. */
+    public static CombatState reconcile(CombatState combat,CombatEngagement.Key key,long tick,MeleeRules rules,
+            Map<SubjectId,CombatOrder> eligible,Map<SubjectId,io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId> bodies){
+        if(tick<0 || eligible.size()>CombatEngagement.MAX_PARTICIPANTS || bodies.size()>CombatEngagement.MAX_PARTICIPANTS)
+            throw new IllegalArgumentException("encounter frame exceeds its participant/time bound");
+        eligible.forEach((id,order)->{if(!id.equals(order.owner()))throw new IllegalArgumentException("foreign encounter order key");});
+        bodies.forEach((id,body)->{var order=eligible.get(id);if(order==null || !body.execution().equals(order.execution()))
+            throw new IllegalArgumentException("encounter physical fact lacks its exact eligible execution");});
+        var before=combat.engagements().get(key);if(before==null)return combat;
+        var policy=rules.engagements();var members=new LinkedHashMap<SubjectId,CombatEngagement.Participant>();var orders=new LinkedHashMap<SubjectId,CombatOrder>();
+        for(var member:before.participants().values()){
+            var order=eligible.get(member.execution().activityOwnerId());
+            if(order==null || !order.execution().equals(member.execution()) || !CombatEngagement.Key.of(order).equals(key)
+                    || !order.current(tick) || tick-member.renewedAt()>policy.participantLifetime())continue;
+            members.put(order.owner(),member);orders.put(order.owner(),order);
         }
         if(members.isEmpty())return combat.withoutEngagement(key);
         boolean promoted=promote(members);
@@ -32,9 +53,8 @@ public final class CombatEngagementPlanner {
         var wave=before.wave().filter(value->!formationChanged && !rebased && value.endsAt()>=tick && value.slots().stream().anyMatch(slot->!slot.committed())
                 && CombatEngagement.distance(value.targetPosition(),newest.targetPosition())<=policy.targetDriftMicros()/1_000_000.0
                 && value.slots().stream().allMatch(slot->{var member=members.get(slot.execution().activityOwnerId());return member!=null && member.execution().equals(slot.execution())
-                        && ActorBodyAuthority.retainsPhysicalCustody(state,slot.execution().actorId())
-                        && ActorBodyAuthority.current(state,slot.execution().actorId()).equals(slot.participant().body());}));
-        var ready=orders.values().stream().filter(order->ready(state,combat,order,tick,rules)).sorted(Comparator.comparingLong((CombatOrder order)->combat.nextAttack().getOrDefault(order.owner(),0L)).thenComparing(CombatOrder::owner)).toList();
+                        && slot.participant().equals(bodies.get(slot.execution().activityOwnerId()));}));
+        var ready=orders.values().stream().filter(order->ready(combat,order,tick,rules,bodies)).sorted(Comparator.comparingLong((CombatOrder order)->combat.nextAttack().getOrDefault(order.owner(),0L)).thenComparing(CombatOrder::owner)).toList();
         long since=ready.isEmpty()?0:before.assemblySince()==0?tick:before.assemblySince();
         if(wave.isEmpty() && !ready.isEmpty() && (ready.size()>1 || members.size()==1 || tick-since>=policy.assemblyTicks())){
             var slots=new ArrayList<CombatEngagement.Slot>();
@@ -57,11 +77,11 @@ public final class CombatEngagementPlanner {
         }
         return result;
     }
-    private static boolean ready(FrontierWorldState state,CombatState combat,CombatOrder order,long tick,MeleeRules rules){
+    private static boolean ready(CombatState combat,CombatOrder order,long tick,MeleeRules rules,
+            Map<SubjectId,io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId> bodies){
         var stance=combat.stances().get(order.owner());
         return stance!=null && stance.attackReady() && stance.current(order,tick,rules)
-                && ActorBodyAuthority.retainsPhysicalCustody(state,order.execution().actorId())
-                && ActorBodyAuthority.current(state,order.execution().actorId()).equals(stance.observer().body())
+                && stance.observer().equals(bodies.get(order.owner()))
                 && !combat.pending().containsKey(order.owner()) && !combat.maneuverBlocksStrike(order.owner(),tick,rules.maneuvers())
                 && tick>=combat.nextAttack().getOrDefault(order.owner(),0L)
                 && combat.affords(order.owner(),tick,rules.readiness().quickCost(),rules);
