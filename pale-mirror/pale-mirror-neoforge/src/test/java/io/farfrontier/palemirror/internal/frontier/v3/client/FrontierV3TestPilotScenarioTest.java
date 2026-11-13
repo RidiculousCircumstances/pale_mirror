@@ -14,14 +14,21 @@ class FrontierV3TestPilotScenarioTest {
         var source=java.nio.file.Files.readString(java.nio.file.Path.of("..","tools","frontier-v3-test-pilot","scenarios","live-owned-guard-ranged-cover-window.json"));
         assertDoesNotThrow(()->FrontierV3TestPilotScenario.parse(source));
         var declaration=JsonParser.parseString(source).getAsJsonObject();
-        var placement=declaration.getAsJsonArray("actions").asList().stream().map(value->value.getAsJsonObject())
-                .filter(value->value.get("type").getAsString().equals("place")).findFirst().orElseThrow();
+        var cover=declaration.getAsJsonArray("actions").asList().stream().map(value->value.getAsJsonObject())
+                .filter(value->value.get("type").getAsString().equals("exercise_ranged_cover")).findFirst().orElseThrow();
+        cover.addProperty("workerId","job:foreign");
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(declaration.toString()));
+        var placementDeclaration=JsonParser.parseString("""
+                {"schema":1,"actions":[{"type":"place","item":"minecraft:oak_door","timeoutMs":3000,
+                "position":{"diagnostic":{"view":"actor","id":"resident:1-22","field":"position"},"offset":{"x":1,"y":0,"z":0}}}]}
+                """).getAsJsonObject();
+        var placement=placementDeclaration.getAsJsonArray("actions").get(0).getAsJsonObject();
         var position=placement.getAsJsonObject("position");position.getAsJsonObject("offset").addProperty("x",33);
-        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(declaration.toString()));
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(placementDeclaration.toString()));
         position.getAsJsonObject("offset").addProperty("x",1);position.getAsJsonObject("diagnostic").addProperty("id","job:foreign");
-        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(declaration.toString()));
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(placementDeclaration.toString()));
         placement.add("position",JsonParser.parseString("{\"x\":1,\"y\":64,\"z\":1,\"offset\":{\"x\":1,\"y\":0,\"z\":0}}"));
-        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(declaration.toString()));
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(placementDeclaration.toString()));
     }
     @Test void naturalTownCarrierAdmitsPublishedOverviewAnchorsAndRejectsUnknownFields() throws java.io.IOException {
         var source=java.nio.file.Files.readString(java.nio.file.Path.of("..","tools","frontier-v3-test-pilot",

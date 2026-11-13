@@ -22,19 +22,8 @@ export function validateTarget(target) {
   return target;
 }
 
-/** Explicit fixture identity binding, never substring replacement or NPC state mutation. */
-export function bindCombatActor(template, actorId) {
-  if (!(template.nativeCombat || template.combatProgress || template.rangedProgress) || !/^resident:[a-z0-9_-]+$/.test(actorId))
-    throw new Error('Combat binding needs a declared combat template and an exact resident id');
-  const previous = (template.nativeCombat ?? template.combatProgress ?? template.rangedProgress).actorId;
-  function bind(value) {
-    if (typeof value === 'string') return value === previous ? actorId : value;
-    if (Array.isArray(value)) return value.map(bind);
-    if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, bind(item)]));
-    return value;
-  }
-  return bind(template);
-}
+export { bindCombatActor } from './combat-subject.mjs';
+import { bindCombatActor } from './combat-subject.mjs';
 
 async function diagnostic(runtime, view, id = '') {
   const response = await serverCommand(join(runtime, 'server.properties'), `pale_mirror v3 inspect ${view}${id ? ' ' + id : ''}`);
@@ -172,9 +161,9 @@ export async function main(argv = process.argv.slice(2)) {
       if (rows[0]?.playerName !== username) throw new Error('Combat capture belongs to another player/run');
       await writeFile(join(output, 'combat.jsonl'), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
       receipt.combatProgress = scenario.rangedProgress
-        ? reviewNativeRangedProgress(rows, { actor: scenario.rangedProgress.actorId,
+        ? reviewNativeRangedProgress(rows, { actor: manifest.subjectBinding?.actorId ?? scenario.rangedProgress.actorId,
           minimumEmissions: scenario.rangedProgress.minimumEmissions, minimumOwnedTravelBlocks: scenario.rangedProgress.minimumOwnedTravelBlocks })
-        : reviewNativeMeleeProgress(rows, { actor: scenario.combatProgress.actorId,
+        : reviewNativeMeleeProgress(rows, { actor: manifest.subjectBinding?.actorId ?? scenario.combatProgress.actorId,
           minimumReplies: scenario.combatProgress.minimumReplies, maximumStopMs: scenario.combatProgress.maximumStopMs });
       await writeFile(join(output, 'combat-progress.json'), JSON.stringify(receipt.combatProgress, null, 2) + '\n');
       if (receipt.combatProgress.status !== 'PASS') throw new Error('Exact combat subject failed its declared progress obligation');

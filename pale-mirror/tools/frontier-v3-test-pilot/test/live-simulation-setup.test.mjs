@@ -48,3 +48,14 @@ test('ranged progress binds one exact actor and rejects mixed or vacuous progres
   assert.throws(()=>validateScenario({...template,combatProgress:{actorId:'resident:2-4',minimumReplies:1,maximumStopMs:3000}}),/rangedProgress/);
   assert.throws(()=>validateScenario({...template,rangedProgress:{...rangedProgress,minimumOwnedTravelBlocks:0}}),/rangedProgress/);
 });
+
+test('semantic binding rejects an unconnected declaration and evidence-time rebinding', () => {
+  const base={schema:1,id:'binding',server:{host:'127.0.0.1',port:25589},pilot:{username:'Pilot'},
+    setup:[],actions:[],assertions:[],frames:[],rangedProgress:{actorId:'resident:1-22',minimumEmissions:1,minimumOwnedTravelBlocks:1}};
+  const binding={type:'bind_combat_actor',sourceActor:'resident:1-1',templateActor:'resident:1-22',
+    expect:{guardMethod:'CROSSBOW',guardPhase:'ON_DUTY'},timeoutMs:120000};
+  assert.doesNotThrow(()=>validateScenario({...base,setup:[binding]}));
+  assert.throws(()=>validateScenario({...base,setup:[{...binding,templateActor:'resident:1-9'}]}),/bind_combat_actor/);
+  assert.throws(()=>validateScenario({...base,setup:[binding,binding]}),/one non-controller/);
+  assert.throws(()=>validateScenario({...base,actions:[binding]}),/unsupported|not allowed/);
+});

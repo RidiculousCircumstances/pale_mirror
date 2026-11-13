@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { bindCombatActor } from './combat-subject.mjs';
 import { matches } from './diagnostic-matcher.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
@@ -49,7 +50,7 @@ const scenarioFile = resolve(scenarioPath);
 // controlled before/after segment file, and the Minecraft client remains an ordinary client.
 const runtimeScenarioFile = resolve(process.env.FRONTIER_V3_PILOT_RUNTIME_SCENARIO ?? scenarioFile);
 const output = resolve(project, outputPath);
-const { scenario, sha256 } = await loadScenario(scenarioFile);
+let { scenario, sha256 } = await loadScenario(scenarioFile);
 // The persistent-restart supervisor mutates only its disposable runtime copy to
 // install the lane-owned loopback endpoint.  The checked-in scenario remains
 // the assertion contract, but every client connection must consume that exact
@@ -190,6 +191,24 @@ for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on
       }
       catch (error) { failure ??= `diagnostic/progress violation: ${String(error?.message ?? error)}; line=${line}`; }
     }
+    const cover = line.match(/PMV3_PILOT_RANGED_COVER\s+(\{.*\})\s*$/);
+    if (cover) {
+      try { (manifest.interventions ??= []).push(JSON.parse(cover[1])); }
+      catch (error) { failure ??= `invalid cover observation: ${error.message}`; }
+    }
+    const binding = line.match(/PMV3_PILOT_SUBJECT_BOUND\s+(\{.*\})\s*$/);
+    if (binding) {
+      try {
+        const value = JSON.parse(binding[1]);
+        const declaration = scenario.setup.find(action => action.type === 'bind_combat_actor');
+        if (manifest.subjectBinding || !declaration || value.templateActor !== declaration.templateActor
+            || !matches(value.observed, declaration.expect) || value.observed.id !== value.actorId)
+          throw new Error('unexpected or repeated combat subject binding');
+        scenario = bindCombatActor(scenario, value.actorId);
+        manifest.subjectBinding = value;
+        trace('subject_bound', value);
+      } catch (error) { failure ??= `invalid combat subject binding: ${error.message}`; }
+    }
     const inventory = line.match(/PMV3_PILOT_LOADED_MODS\s+(\{.*\})\s*$/);
     if (inventory) {
       try {
@@ -327,6 +346,8 @@ try {
   manifest.status = 'ok';
 } catch (error) {
   manifest.status = 'failed'; manifest.error = String(error?.stack ?? error);
+  manifest.failedPhase = fixtureStarted ? 'preparation' : 'actions_or_evidence';
+  manifest.failedAction = { correlation: activeAction, step: activeActionStep };
 } finally {
   if (fixtureStarted) timing.end('fixture_readiness');
   if (actionTimingName !== null) timing.end(actionTimingName);

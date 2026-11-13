@@ -408,16 +408,32 @@ a fixed offset from a walking resident does not establish a visible observation.
 native inventory/source witnesses; this quiet restart does not prove recovery
 of an interrupted shot or an ambiguous native effect.
 
-`live-owned-guard-ranged-cover-window.json` uses the same input with two finite
-weapons (one sword, one crossbow). The player closes an ordinary oak door during
-attempt 1, requires that same native preparation to observe a blocked lane with
-32 arrows and zero weapon damage, then opens the door. Only an APPLIED closure
-of attempt 1 with 31 arrows and damage 1 satisfies the shot assertion. Native
-preparation diagnostics read the exact retained clock; they never advance it.
-A bounded `position.offset` translates a declared diagnostic anchor for ordinary
-player actions (horizontal 32 blocks, vertical 8); actor-adjacent placement needs
-a nonzero translation and still uses vanilla placement/collision/reach rules.
-A final motion endpoint alone cannot establish the cover-window assertion.
+`live-owned-guard-ranged-cover-window.json` declares two finite weapons (one sword,
+one crossbow). Its setup-only `bind_combat_actor` reads the complete current home
+roster, inspects every candidate and requires exactly one matching supplied,
+ON_DUTY archer. It binds that actor once throughout the client script, assertions
+and ranged review; `subjectBinding` retains the roster and observed readiness.
+An unread candidate cannot establish uniqueness; ambiguity/truncation fails
+visibly. Selection never appoints, equips or replaces a resident.
+
+The focused `exercise_ranged_cover` action captures the actual native attempt and
+preparation start, then chooses a reachable, supported ordinary door position
+whose closed collision shape intersects the received shooter-to-player ray and
+whose open shape clears it. It uses ordinary placement/use packets, requires a
+fresh blocked-lane observation with the same reload clock and unspent resources,
+opens that exact door with prediction acknowledgement, then requires the same
+attempt APPLIED with 31 arrows and weapon damage 1. A changed attempt/clock/body
+fails; the action never retries on a successor. `interventions` retains each
+correlated stage. This scene proves a cover intervention, not interrupted-shot
+recovery or the whole migration. The standalone economic appointment/supply story
+remains separate evidence.
+
+Preparation, intervention and outcome are separate contracts. `failedPhase` and
+last observed diagnostic data explain which condition was absent; that phase is
+not an automatic product-versus-harness classification. Use minimal actual
+owner/native inputs for a focused mechanism; retain full economic scenarios for
+their own end-to-end claim. A bounded `position.offset` remains available for
+ordinary player actions, but a guessed offset is no proof of firing geometry.
 
 Before reusing a captured standalone server command after changing fixture
 declarations, build `:pale-mirror-neoforge:pilotClasses`. `compilePilotJava` alone

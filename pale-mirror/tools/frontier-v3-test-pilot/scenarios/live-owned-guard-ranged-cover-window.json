@@ -80,22 +80,25 @@
       ]
     },
     {
-      "type": "assert_fixture",
-      "timeoutMs": 120000,
-      "checks": [
-        {
-          "view": "actor",
-          "id": "resident:1-22",
-          "expect": {
-            "guardMethod": "CROSSBOW",
-            "guardPhase": "ON_DUTY",
-            "guardStockAccess": "ACTIVE",
-            "guardOwnedArrows": 32,
-            "guardSupplyPending": false,
-            "guardStockEffectPending": false
-          }
-        }
-      ]
+      "type": "bind_combat_actor",
+      "sourceActor": "resident:1-1",
+      "templateActor": "resident:1-22",
+      "expect": {
+        "guardMethod": "CROSSBOW",
+        "guardPhase": "ON_DUTY",
+        "guardStockAccess": "ACTIVE",
+        "guardOwnedArrows": 32,
+        "guardSupplyPending": false,
+        "guardStockEffectPending": false,
+        "guardNativeArrows": 32,
+        "guardWeaponDamage": 0,
+        "nativePresent": true,
+        "nativeRecorded": true,
+        "bodyPhase": "RUNNING",
+        "birthOwnerPending": false,
+        "combatLastAttempt": 0
+      },
+      "timeoutMs": 120000
     },
     {
       "type": "visit",
@@ -216,100 +219,10 @@
       "causalMilestone": "ordinary_assault_to_exact_supplied_archer"
     },
     {
-      "type": "wait_until_diagnostic",
-      "view": "actor",
-      "id": "resident:1-22",
-      "expect": {
-        "combatPending": true,
-        "combatRangedPhase": "READY",
-        "combatLastAttempt": 1,
-        "combatRangedNativePreparation": {
-          "attempt": 1,
-          "clear": true
-        },
-        "guardOwnedArrows": 32,
-        "guardNativeArrows": 32,
-        "guardWeaponDamage": 0
-      },
+      "type": "exercise_ranged_cover",
+      "workerId": "resident:1-22",
       "timeoutMs": 60000,
-      "causalMilestone": "first_exact_native_reload_started"
-    },
-    {
-      "type": "place",
-      "item": "minecraft:oak_door",
-      "position": {
-        "diagnostic": {
-          "view": "actor",
-          "id": "resident:1-22",
-          "field": "position"
-        },
-        "offset": {
-          "x": 1,
-          "y": 0,
-          "z": 0
-        }
-      },
-      "timeoutMs": 3000,
-      "causalMilestone": "player_closed_door_on_firing_lane"
-    },
-    {
-      "type": "wait_until_diagnostic",
-      "view": "actor",
-      "id": "resident:1-22",
-      "expect": {
-        "combatPending": true,
-        "combatRangedPhase": "READY",
-        "combatLastAttempt": 1,
-        "combatRangedNativePreparation": {
-          "attempt": 1,
-          "clear": false
-        },
-        "guardOwnedArrows": 32,
-        "guardNativeArrows": 32,
-        "guardWeaponDamage": 0
-      },
-      "timeoutMs": 1500,
-      "causalMilestone": "same_reload_survived_actual_blocked_lane_without_spending"
-    },
-    {
-      "type": "use_item_on",
-      "item": "minecraft:air",
-      "position": {
-        "diagnostic": {
-          "view": "actor",
-          "id": "resident:1-22",
-          "field": "position"
-        },
-        "offset": {
-          "x": 1,
-          "y": 0,
-          "z": 0
-        }
-      },
-      "uses": 1,
-      "timeoutMs": 3000,
-      "observeProperty": "open",
-      "observeTicks": 2,
-      "expectedValues": [
-        "false",
-        "true"
-      ],
-      "causalMilestone": "player_reopened_door_with_acknowledged_native_use"
-    },
-    {
-      "type": "wait_until_diagnostic",
-      "view": "actor",
-      "id": "resident:1-22",
-      "expect": {
-        "combatRangedHasEmitted": true,
-        "combatLastRangedAttempt": 1,
-        "combatLastRangedOutcome": "APPLIED",
-        "guardOwnedArrows": 31,
-        "guardNativeArrows": 31,
-        "guardWeaponDamage": 1
-      },
-      "timeoutMs": 15000,
-      "causalMilestone": "same_first_shot_emitted_once_after_cover_opened"
+      "causalMilestone": "same_observed_reload_survives_actual_cover_and_emits_once"
     },
     {
       "type": "visit",
@@ -368,7 +281,7 @@
   ],
   "assertions": [
     {
-      "after": 13,
+      "after": 9,
       "view": "actor",
       "id": "resident:1-22",
       "expect": {

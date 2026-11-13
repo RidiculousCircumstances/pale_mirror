@@ -49,7 +49,7 @@ public final class FrontierV3TestPilotClient {
     private static final long CAPTURE_SETTLE_TICKS = 10L;
     private static JsonArray actions, setup, frames;
     private static final FrontierV3PilotPlayerHealth PLAYER_HEALTH=new FrontierV3PilotPlayerHealth();
-    private static boolean runningSetup;
+    private static boolean runningSetup, subjectBound;
     private static int index;
     static long actionStartedTick = -1L;
     private static long actionStartedNanos = -1L;
@@ -88,6 +88,7 @@ public final class FrontierV3TestPilotClient {
     private static Vec3 lastAttackedEntityPosition;
     private static FrontierV3PilotCaptureBarrier captureBarrier;
     private static FrontierV3HarvestSemanticOracle harvestSemanticOracle;
+    private static FrontierV3PilotRangedCover rangedCover;
     /** Local-only focus retained while the asynchronous X11 frame handshake is in flight. */
     private static Vec3 captureFocus;
     private static Entity captureEntity;
@@ -103,7 +104,7 @@ public final class FrontierV3TestPilotClient {
             FrontierV3PilotSessionControl.bindActiveConnection(event.getConnection());
             FrontierV3TestPilotScenario.Parsed scenario = FrontierV3TestPilotScenario.parse(Files.readString(Path.of(configured)));
             setup = scenario.setup(); actions = scenario.actions(); frames = scenario.frames();
-            runningSetup = !setup.isEmpty(); index = 0; actionStartedTick = -1L;
+            runningSetup = !setup.isEmpty(); subjectBound = false; index = 0; actionStartedTick = -1L;
             anchorResolutionStartedNanos = -1L; anchorResolutionLastRequestNanos = -1L;
             breaking = false; placementAttempted = false; itemUse = null; visitSent = false; FrontierV3PilotEntityVisit.reset();
                     visitChunkReadyTick = -1L; visitChunkReadyNanos = -1L; visitIngress = null; visitHandshakeArmed = false;
@@ -115,7 +116,7 @@ public final class FrontierV3TestPilotClient {
             entityInteractionAttempted = false;
             attackedEntityRuntimeId = -1; entityAttackAttempts = 0; attackedEntityInitialHealth = Float.NaN; lastEntityAttackTick = Long.MIN_VALUE; lastAttackedEntityPosition = null;
             captureBarrier = null; captureFocus = null; captureEntity = null; diagnostics.clear(); PLAYER_HEALTH.clear(); FrontierV3PilotMotionObserver.reset(); FrontierV3PilotSettlementPopulationObserver.reset();
-            harvestSemanticOracle = null;
+            harvestSemanticOracle = null; rangedCover = null;
             FrontierV3TestPilotPresentation.clear(Minecraft.getInstance());
             if (FrontierV3PilotSessionControl.resumed()) {
                 FrontierV3PilotSessionControl.publishLifecycleSignal("same_client_reconnected_state_cleared", FrontierV3PilotSessionControl.lifecycleSegment(), new JsonObject());
@@ -284,6 +285,15 @@ public final class FrontierV3TestPilotClient {
                 case "wait_until_harvest_result" -> waitUntilHarvestResult(minecraft, action);
                 case "observe_harvest_semantics" -> observeHarvestSemantics(minecraft, action);
                 case "wait_until_container_item" -> waitUntilContainerItem(minecraft, action);
+                case "bind_combat_actor" -> {
+                    if (!runningSetup || subjectBound) throw new IllegalStateException("combat subject already bound or evidence has begun");
+                    if (FrontierV3PilotSubjectBinding.sample(minecraft, action, setup, actions, frames)) { subjectBound = true; advance(type); }
+                }
+                case "exercise_ranged_cover" -> {
+                    if (rangedCover == null) rangedCover = new FrontierV3PilotRangedCover();
+                    if (rangedCover.sample(minecraft, action)) { rangedCover = null; advance(type); }
+                    else timeout(minecraft, action, "cover intervention did not reach the bound shot outcome");
+                }
                 case "assert_fixture" -> assertFixture(minecraft, action);
                 case "visit" -> visit(minecraft, action);
                 case "visit_nearest_entity" -> {
@@ -722,7 +732,7 @@ public final class FrontierV3TestPilotClient {
         long pollNanos = action.has("pollIntervalMs") ? action.get("pollIntervalMs").getAsLong() * 1_000_000L : 1_000_000_000L;
         if (System.nanoTime() - diagnosticWaitRequestNanos >= pollNanos) { minecraft.player.connection.sendCommand("pale_mirror v3 inspect " + view + (id.isBlank() ? "" : " " + id)); diagnosticWaitRequestNanos = System.nanoTime(); }
         long timeoutMs = action.get("timeoutMs").getAsLong();
-        if (elapsedWallMillis() >= timeoutMs) throw new IllegalStateException("timed out waiting for diagnostic " + view + " " + id + " predicate=" + action.get("expect"));
+        if (elapsedWallMillis() >= timeoutMs) throw new IllegalStateException("timed out waiting for diagnostic " + view + " " + id + " predicate=" + action.get("expect") + " lastObserved=" + (observed == null ? "UNOBSERVED" : observed.value()));
     }
     /** Waits for the server-owned terminal receipt before allowing a following visible action. */
     private static void waitForFastForward(Minecraft minecraft, JsonObject action) {
@@ -819,7 +829,8 @@ public final class FrontierV3TestPilotClient {
                 minecraft.player.connection.sendCommand("pale_mirror v3 inspect " + view + (id.isBlank() ? "" : " " + id));
             }
         }
-        if ((tick - actionStartedTick) * 50L >= action.get("timeoutMs").getAsLong()) throw new IllegalStateException("fixture preconditions did not converge: " + checks);
+        if ((tick - actionStartedTick) * 50L >= action.get("timeoutMs").getAsLong()) throw new IllegalStateException("fixture preconditions did not converge: " + checks + " observed="
+                + checks.asList().stream().map(value -> { var c = value.getAsJsonObject(); return diagnostics.get(new DiagnosticIdentity(c.get("view").getAsString(), c.get("id").getAsString())); }).toList());
     }
     private static void timeout(Minecraft minecraft, JsonObject action, String detail) {
         if (elapsedWallMillis() >= action.get("timeoutMs").getAsLong()) throw new IllegalStateException(detail);
@@ -896,7 +907,7 @@ public final class FrontierV3TestPilotClient {
         index++; actionStartedTick = -1L; actionStartedNanos = -1L; anchorResolutionStartedNanos = -1L; anchorResolutionLastRequestNanos = -1L;
         // Each observation owns its exact job/worker and fresh progress window.
         // A prior PASS must never satisfy another field or a later harvest epoch.
-        harvestSemanticOracle = null;
+        harvestSemanticOracle = null; rangedCover = null;
         currentCausalMilestone = null; breaking = false; placementAttempted = false; itemUse = null;
         visitSent = false; FrontierV3PilotEntityVisit.reset(); visitChunkReadyTick = -1L; visitChunkReadyNanos = -1L;
                     visitIngress = null; visitHandshakeArmed = false; visitHandshakeBaseline = null; containerOpenAttempted = false;

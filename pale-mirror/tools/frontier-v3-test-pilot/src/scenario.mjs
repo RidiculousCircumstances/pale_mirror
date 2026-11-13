@@ -19,8 +19,8 @@ const VISIT_TIMEOUT_MS = 120_000;
 const INSPECT_TIMEOUT_MS = 30_000;
 const PILOT_CATALOG = resolve(dirname(new URL(import.meta.url).pathname), '../../../pale-mirror-frontier/src/testFixtures/resources/io/farfrontier/palemirror/frontier/v3/model/frontier-v3-pilot-profiles.properties');
 const { profiles: PILOT_PROFILES, defaultProfile: PILOT_DEFAULT_PROFILE } = loadPilotProfiles(PILOT_CATALOG);
-const EVIDENCE_ACTIONS = new Set(['walk', 'look', 'look_nearest_entity', 'break', 'place', 'use_item_on', 'open_container', 'click_menu_button', 'close_container', 'quick_move_from_inventory', 'quick_move_from_container', 'split_move_from_container', 'move_within_container', 'wait_until_container_item', 'wait', 'wait_until_block', 'wait_until_player_health', 'wait_until_diagnostic', 'wait_until_harvest_result', 'observe_harvest_semantics', 'assert_complete_resource_site', 'fast_forward', 'fast_forward_to_instant', 'release_fast_forward_hold', 'inspect', 'inspect_client_chunks', 'assert_visible_block', 'assert_visible_board', 'assert_visible_entity', 'observe_entity_motion', 'observe_settlement_population', 'interact_board', 'interact_nearest_entity', 'attack_nearest_entity', 'visit', 'visit_nearest_entity']);
-const SETUP_ACTIONS = new Set(['command', 'observe', 'assert_fixture', 'visit', 'visit_nearest_entity']);
+const EVIDENCE_ACTIONS = new Set(['exercise_ranged_cover', 'walk', 'look', 'look_nearest_entity', 'break', 'place', 'use_item_on', 'open_container', 'click_menu_button', 'close_container', 'quick_move_from_inventory', 'quick_move_from_container', 'split_move_from_container', 'move_within_container', 'wait_until_container_item', 'wait', 'wait_until_block', 'wait_until_player_health', 'wait_until_diagnostic', 'wait_until_harvest_result', 'observe_harvest_semantics', 'assert_complete_resource_site', 'fast_forward', 'fast_forward_to_instant', 'release_fast_forward_hold', 'inspect', 'inspect_client_chunks', 'assert_visible_block', 'assert_visible_board', 'assert_visible_entity', 'observe_entity_motion', 'observe_settlement_population', 'interact_board', 'interact_nearest_entity', 'attack_nearest_entity', 'visit', 'visit_nearest_entity']);
+const SETUP_ACTIONS = new Set(['bind_combat_actor', 'command', 'observe', 'assert_fixture', 'visit', 'visit_nearest_entity']);
 
 /** Resolves only the unambiguous Xwayland session cookie name; it never reads the secret. */
 export function selectMutterXauthority(entries) {
@@ -209,6 +209,9 @@ export function validateScenario(scenario) {
       || !['physical_effect_visible_before_typed_observation', 'typed_observation_durable_before_next_process_checkpoint'].includes(scenario.crash.boundary))) {
     throw new Error('player-save crash evidence needs one exact fungible physical or canonical boundary');
   }
+  const bindings = (scenario.setup ?? []).filter(action => action.type === 'bind_combat_actor');
+  if (bindings.length > 1 || bindings.length && (scenario.nativeCombat || scenario.restart))
+    throw new Error('bind_combat_actor requires one non-controller, non-restart combat subject');
   const causalMilestones = new Set();
   for (const [phase, allowed] of [['setup', SETUP_ACTIONS], ['actions', EVIDENCE_ACTIONS]]) {
     const actions = scenario[phase] ?? [];
@@ -232,6 +235,16 @@ export function validateScenario(scenario) {
           || !validDemandHandshake(action.demandHandshake) || (action.demandHandshake !== undefined && action.settleMs !== 0))) {
         throw new Error('visit needs a namespaced dimension, block position and settleMs 0..120000');
       }
+      if (action.type === 'exercise_ranged_cover' && (!requiredId(action.workerId, 'resident:')
+          || !Number.isInteger(action.timeoutMs) || action.timeoutMs < 1 || action.timeoutMs > 60000))
+        throw new Error('exercise_ranged_cover needs one exact worker and a finite intervention bound');
+      if (action.type === 'bind_combat_actor' && (!requiredId(action.sourceActor, 'resident:')
+          || !requiredId(action.templateActor, 'resident:')
+          || action.templateActor !== (scenario.combatProgress ?? scenario.rangedProgress)?.actorId
+          || !action.expect || typeof action.expect !== 'object' || Array.isArray(action.expect)
+          || !['MELEE', 'CROSSBOW'].includes(action.expect.guardMethod) || action.expect.guardPhase !== 'ON_DUTY'
+          || !Number.isInteger(action.timeoutMs) || action.timeoutMs < 1 || action.timeoutMs > 120000))
+        throw new Error('bind_combat_actor needs a declared combat subject, roster source, duty/method and finite readiness bound');
       if (action.type === 'assert_fixture' && (!Array.isArray(action.checks) || action.checks.length < 1 || action.checks.length > 16
           || !Number.isInteger(action.timeoutMs) || action.timeoutMs < 0 || action.timeoutMs > 120_000
           || action.checks.some((check) => !validDiagnosticIdentity(check) || !check.expect || typeof check.expect !== 'object' || Array.isArray(check.expect)))) {

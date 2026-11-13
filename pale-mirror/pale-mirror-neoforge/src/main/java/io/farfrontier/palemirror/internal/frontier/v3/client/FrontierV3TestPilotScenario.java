@@ -11,7 +11,7 @@ import java.util.Set;
 /** Strict, side-effect-free schema boundary shared by the visible client pilot and unit tests. */
 final class FrontierV3TestPilotScenario {
     private static final Set<String> ACTION_TYPES = Set.of(
-            "wait", "wait_until_block", "wait_until_player_health", "wait_until_diagnostic", "wait_until_harvest_result", "observe_harvest_semantics",
+            "exercise_ranged_cover", "bind_combat_actor", "wait", "wait_until_block", "wait_until_player_health", "wait_until_diagnostic", "wait_until_harvest_result", "observe_harvest_semantics",
             "assert_complete_resource_site", "fast_forward", "fast_forward_to_instant",
             "release_fast_forward_hold", "command", "inspect", "inspect_client_chunks", "look", "look_nearest_entity",
             "visit_nearest_entity", "walk", "break", "place", "use_item_on", "assert_fixture", "visit", "assert_visible_block", "assert_visible_board",
@@ -76,6 +76,10 @@ final class FrontierV3TestPilotScenario {
                     (type.equals("wait_until_harvest_result") && !validHarvestResult(action)) ||
                     (type.equals("observe_harvest_semantics") && !validHarvestSemanticsObservation(action)) ||
                     (type.equals("assert_complete_resource_site") && !validCompleteResourceSite(action)) ||
+                    (type.equals("exercise_ranged_cover") && (!section.equals("actions") || !positiveTimeout(action, 60_000L)
+                            || !action.has("workerId") || !action.get("workerId").isJsonPrimitive()
+                            || !action.get("workerId").getAsString().matches("resident:[a-z0-9_-]+"))) ||
+                    (type.equals("bind_combat_actor") && (!section.equals("setup") || !validSubjectBinding(action))) ||
                     (type.equals("assert_fixture") && !validFixture(action)) ||
                     (type.equals("assert_visible_block") && (!resolvablePosition(action, "position") || !timeout(action, 120_000L))) ||
                     (type.equals("assert_visible_board") && !validVisibleBoard(action)) ||
@@ -338,6 +342,19 @@ final class FrontierV3TestPilotScenario {
         if (!action.has(field) || !action.get(field).isJsonPrimitive() || !action.get(field).getAsJsonPrimitive().isNumber()) return false;
         Number value = action.get(field).getAsNumber(); long whole = value.longValue();
         return whole >= minimum && whole <= maximum && value.doubleValue() == (double) whole;
+    }
+
+    private static boolean validSubjectBinding(JsonObject action) {
+        if (!positiveTimeout(action, 120_000L) || !action.has("expect") || !action.get("expect").isJsonObject()) return false;
+        for (String key : java.util.List.of("sourceActor", "templateActor")) {
+            if (!action.has(key) || !action.get(key).isJsonPrimitive() || !action.get(key).getAsJsonPrimitive().isString()
+                    || !action.get(key).getAsString().matches("resident:[a-z0-9_-]+")) return false;
+        }
+        var expected = action.getAsJsonObject("expect");
+        return expected.has("guardMethod") && expected.get("guardMethod").isJsonPrimitive()
+                && java.util.Set.of("MELEE", "CROSSBOW").contains(expected.get("guardMethod").getAsString())
+                && expected.has("guardPhase") && expected.get("guardPhase").isJsonPrimitive()
+                && expected.get("guardPhase").getAsString().equals("ON_DUTY");
     }
 
     private static boolean validFixture(JsonObject action) {
