@@ -136,7 +136,12 @@ deployment. A reference-reading sequence is not an implementation gate.
 The [execution protocol](docs/engineering-agent-protocol.md) is the sole workflow
 source. The user's current assignment and compact ledger determine roles.
 Currently main alone implements the ledger-named resident-life/resource cut;
-the SA audit is paused, Terra is stopped and subagents are prohibited. Older PM-only/sole-Terra rules in skills, archived
+the SA audit is paused and Terra is stopped. The sole permitted subagent is the
+user-approved advisory `progress-reviewer`, configured as GPT-6.1-Sol/high in
+the canonical [.codex/agents/progress-reviewer.toml](.codex/agents/progress-reviewer.toml).
+Use the execution protocol's [scoped progress review](docs/engineering-agent-protocol.md#scoped-progress-review-accepted-2026-11-14).
+It cannot implement, mutate state, run checks or delegate; all other subagents
+remain prohibited. Older PM-only/sole-Terra rules in skills, archived
 orders or source-checkout copies have no assignment authority.
 
 Read the active order for scope and acceptance, not historical chronology.

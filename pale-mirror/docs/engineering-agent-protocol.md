@@ -9,7 +9,8 @@ unchanged. Historical instructions are evidence, not additional workflow rules.
 
 The user's current assignment, recorded in CONTINUITY.md, determines roles.
 Currently main is the sole executor: code, tests, diagnosis, technical review,
-documentation and result. No subagents. No skill or old work order may restore
+documentation and result. Only the scoped advisory `progress-reviewer` below is
+permitted; no implementation workers or further delegation. No skill or old work order may restore
 a PM-only prohibition, require Terra or introduce an intermediate permission gate.
 
 If the user later explicitly restores paired work, the executor owns technical
@@ -25,6 +26,59 @@ retries need no repeated approval. Escalate actual scope/contract/authority
 changes, safety risks or evidenced impasses, not each failed command.
 A work order states outcome, invariants, known contradiction, authority and
 acceptance. It does not prescribe every file, algorithm, run or report.
+
+## Scoped progress review (accepted 2026-11-14)
+
+The user approved one advisory reviewer, GPT-6.1-Sol with high reasoning.
+Its sole profile and prompt are in
+[`../.codex/agents/progress-reviewer.toml`](../.codex/agents/progress-reviewer.toml).
+The local `~/.codex/agents/progress-reviewer.toml` symlink makes that same file
+discoverable across this project's checkouts; do not keep a second prompt copy
+or change the global config/model to configure this role. Its remit is Pale Mirror.
+
+Use judgment at a substantive point: before a complex slice after its source map
+exists, when progress appears stuck or scope is drifting, or when evaluating a
+slice's completion. None is a mandatory review on every slice/edit or a new gate.
+First assess the signal yourself: compare the remaining uncertainty, actual
+connected behavior and failure cause with what previous actions changed. Repeated
+unchanged failures, rereading without a new question, unconnected infrastructure,
+adjacent scope growth or inability to explain the next action's information gain
+may warrant help. Elapsed time or attempt count alone does not establish a stall;
+a long investigation resolving relevant unknowns is progress. If the executor can
+explain and correct the direction directly, no review is required.
+
+Start the reviewer with a fresh context (`fork_turns="none"`), model
+`gpt-6.1-sol`, reasoning `high`. Provide the original outcome and boundaries,
+one concrete review question/trigger, actual implementation/path/diff references,
+relevant evidence and its limits, remaining uncertainty and proposed next action.
+Pass source facts rather than a persuasive account. Reuse existing artifacts;
+do not build a parallel review ledger, reporting system or mandatory packet file.
+The reviewer may read relevant sources and use Codebase Memory/Serena for questions
+they answer; these are not ritual tool calls or proof of complete reference coverage.
+
+If the current spawn surface cannot select a named custom-agent profile, read
+the canonical TOML and put its complete `developer_instructions` in the launch
+message together with that packet; explicitly set the same model/reasoning and
+fresh context. Do not assume that `task_name` selects a profile, silently use the
+parent model, or add another orchestration framework. Native custom-agent loading
+and an explicit prompt launch are alternative bindings to the same canonical role.
+
+The reviewer inspects only: no edits, memory/index writes, builds/tests, native
+runs, server operations or subagents. Parent permissions/MCP are inherited; the
+behavioral restriction does not create a read-only sandbox. Read-only source and
+evidence commands are allowed. It advises and does not acquire approval authority.
+Required corrections need a supported reachable defect, observed violation or
+unfulfilled original requirement. Preferences/speculation are not blockers; real
+acceptance and safety requirements remain binding. Additional checks need a named
+uncertainty and a decision they can change. "No substantive findings" is valid.
+
+Return the conclusion, supported findings or their absence, material unknowns,
+the next useful action and unnecessary work to stop, in proportion to the question.
+Main reasons about the advice and remains responsible for the result. Do not
+automatically implement every suggestion or dismiss a proved defect. A correction
+does not trigger another review by itself; re-review only for a new material
+uncertainty. No review-until-clean loop, numerical quotas, timer or recurring agent.
+Completion follows the original contract and sufficient evidence, not zero comments.
 
 ## Context and communication
 

@@ -1,7 +1,11 @@
 # Goal and authority
 
-Full reachable non-hive migration PAUSED by user/unbudgeted; sole executor, NO subagents
-or auto-push. Independent Pekko Typed + Persistence/R2DBC/PostgreSQL sole canonical
+Full reachable non-hive migration ACTIVE again by user (2026-11-14), unbudgeted.
+Latest completed increment: approved advisory progress-reviewer configured and
+checked; no migration/game/server actions in that increment. Next: resume the
+retained Stage B source transfer map below. Main remains
+sole implementer; only progress-reviewer (GPT-6.1-Sol/high) is allowed, no other
+subagents or auto-push. Independent Pekko Typed + Persistence/R2DBC/PostgreSQL sole canonical
 store + local Drools. Preserve economy/algorithms, existing CpuServiceScheduler
 urgency/fairness/CPU history/sleeping waits, one Minecraft-thread native executor,
 exact body/epoch/permission/resource fences and durable-before-effect. Ambiguity
@@ -29,8 +33,21 @@ User correction2026-11-14: prefer static analysis and consciously reduce redunda
 checks. No numerical launch/time quotas and no new approval gates. Every run needs
 a concrete remaining uncertainty/acceptance obligation and decision it can change;
 reuse unchanged evidence, batch connected fixes, avoid replaying economics for
-local checks. Canonical AGENTS/protocol updated. Migration remains PAUSED; this
-rule edit does not resume implementation or authorize a new verification cycle.
+local checks. Canonical AGENTS/protocol updated. That earlier rule-only edit did
+not resume migration; the user has since reactivated the goal as recorded above.
+
+Reviewer setup2026-11-14: canonical .codex/agents/progress-reviewer.toml is linked
+from ~/.codex/agents/progress-reviewer.toml; global config unchanged. Protocol
+records meaningful triggers, fresh context, exact model/high and canonical prompt
+handoff when spawn lacks profile selection; no writes/runs/delegation/approvals,
+automatic re-review or numerical quotas. Strict Codex startup validation passed.
+First real launch /root/progress_reviewer completed on requested model/high with
+fresh context: rejected a reassurance-only rerun, recognized useful investigation,
+and returned no substantive findings for a complete stipulated slice, without
+requiring re-review. This is a narrow prompt/binding check, not product acceptance
+or a guarantee of every future review. No writes or runs requested/performed by
+the reviewer. Existing goal text's blanket no-subagent
+clause is superseded only for this user-approved adviser.
 
 # Current repositories and processes
 
@@ -208,8 +225,10 @@ prior archives; codec4/8 cannot reuse old world for changedcode tests.
 
 # Tools and launch
 
-Serena manual/correctroot retained; current pickup callers used. CBM refresh18:59 HEAD3dd858833 contentcurrent/coveragePARTIAL7build-shell parses; since8964 source changed,
-refresh incrementally when useful, not during timednative/profile. Graph advisory.
+Serena manual retained; current pickup callers used. On2026-11-14 Serena LSP ready;
+CBM status HEAD8964b4c1f contentcurrent/fingerprint match, coveragePARTIAL7parses,
+refresh_requiredfalse. Refresh incrementally when useful, not during timednative/profile.
+Graph advisory; tool availability/current index alone does not prove systematic use.
 Release/server-ops/performance skills read; pm-engine-source used for toss source.
 Normal b/launch-economic-group-r82.mjs + watch-owned-ranged.mjs r82 reuse existing
 pilot/RCON stop --stop-handoff; actual native save+exit and clientexit required.
