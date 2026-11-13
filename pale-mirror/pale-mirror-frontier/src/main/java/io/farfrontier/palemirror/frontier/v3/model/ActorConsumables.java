@@ -8,7 +8,10 @@ public final class ActorConsumables {
         return UnitInventory.personalAccounts(state,actor).stream().mapToInt(a->ledger.unclaimedQuantity(a.id(),title,kind)).sum();
     }
     public static Optional<ActorItemSlot.Pocket> freePocket(FrontierWorldState state,SubjectId actor) {
-        var occupied=ActorCarriedResources.accounts(state.inventory().fungibleResources(),actor).stream().flatMap(a->a.actorPresentation().stream()).collect(java.util.stream.Collectors.toSet());
+        return freePocket(state.inventory().fungibleResources(),actor);
+    }
+    public static Optional<ActorItemSlot.Pocket> freePocket(FungibleResourceLedger resources,SubjectId actor) {
+        var occupied=ActorCarriedResources.accounts(resources,actor).stream().flatMap(a->a.actorPresentation().stream()).collect(java.util.stream.Collectors.toSet());
         for(int i=0;i<8;i++){var slot=new ActorItemSlot.Pocket(i);if(!occupied.contains(slot))return Optional.of(slot);}return Optional.empty();
     }
     public static Optional<PhysicalStackBinding> spendable(FrontierWorldState state,SubjectId actor,SubjectId title,String kind) {

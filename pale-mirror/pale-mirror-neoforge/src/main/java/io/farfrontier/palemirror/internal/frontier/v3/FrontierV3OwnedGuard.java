@@ -30,6 +30,11 @@ final class FrontierV3OwnedGuard {
     private final Runnable ready;
     private final Map<SubjectId, FrontierV3OwnedEquipmentExecutor> transfers = new LinkedHashMap<>();
     private final Map<SubjectId, FrontierV3OwnedMeleeExecutor> strikes = new LinkedHashMap<>();
+    private final Map<CanonicalOwnerId, FrontierV3OwnedResourceExecutor> stockTransfers = new LinkedHashMap<>();
+    private CompletableFuture<Optional<List<MaterialSourceSelection.Slice>>> supplyPreparation;
+    private RangedSupply preparingSupply;
+    private ActorActuationId preparingSupplyBody;
+    private FrontierV3OwnedResourceExecutor.Step stockStep = FrontierV3OwnedResourceExecutor.Step.IDLE;
     private CompletableFuture<?> command;
     private CompletableFuture<List<FrontierV3OwnedGuardPlanning.Result>> plan;
     private KnownPedestrianRouteKnowledge knowledge;
@@ -54,12 +59,14 @@ final class FrontierV3OwnedGuard {
     private final FrontierV3OwnedGuardPatrol patrol;
     private final FrontierV3OwnedGuardSearch investigation;
     private final FrontierV3OwnedMeleeFootwork footwork;
+    private final FrontierV3OwnedGuardSupply supplySearch;
     FrontierV3OwnedGuard(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Handle home, FrontierV3SecurityOwners.CombatHandle combat,
             FrontierV3SecurityOwners.Bindings bindings, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.home = home; this.combat = combat; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         patrol = new FrontierV3OwnedGuardPatrol(ready); investigation = new FrontierV3OwnedGuardSearch(ready); footwork = new FrontierV3OwnedMeleeFootwork(ready);
+        supplySearch = new FrontierV3OwnedGuardSupply(ready);
     }
-    String diagnostic() { return gate + (failure == null ? "" : ":" + failure.getClass().getSimpleName()); }
+    String diagnostic() { return gate + (failure == null ? "" : ":" + failure.getClass().getSimpleName()) + ":stock=" + stockStep; }
     String patrolDiagnostic(GuardDuty duty) { return patrol.diagnostic(duty) + investigation.diagnostic(); }
     private GuardRecruitmentState home() { return home.view().orElseThrow().state(); }
     private GuardRecruitmentState.Appointment appointment() { return home().appointments().get(combat.owner.subject()); }
@@ -103,6 +110,12 @@ final class FrontierV3OwnedGuard {
         // Outstanding effects continue even after appointment or body revocation.
         for (var executor : transfers.values()) executor.advance(level);
         for (var executor : strikes.values()) executor.advance(level);
+        for (var executor : stockTransfers.values()) {
+            var next = executor.advance(level);
+            if (next == FrontierV3OwnedResourceExecutor.Step.CONFLICT && stockStep != next)
+                io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_OWNED_GUARD_STOCK_CONFLICT duty={}", combat.owner.subject());
+            stockStep = next;
+        }
         if (command != null) {
             if (!command.isDone()) { gate = "WAITING_OWNER"; return; }
             Object reply;
@@ -117,8 +130,9 @@ final class FrontierV3OwnedGuard {
             else if (reply instanceof PersistentCombat.Receipt receipt) combat.published(new PersistentCombat.Projection(receipt.state().revision(), receipt.state()));
         }
         var appointment = appointment(); var combatState = combat.state().orElse(null);
-        if (appointment == null || combatState == null) { releaseExitPreparation(); patrol.clear(); investigation.clear(); footwork.clear(); gate = "NO_APPOINTMENT_OR_RECOVERING"; return; }
+        if (appointment == null || combatState == null) { releaseExitPreparation(); patrol.clear(); investigation.clear(); footwork.clear(); supplySearch.clear(); gate = "NO_APPOINTMENT_OR_RECOVERING"; return; }
         var duty = appointment.duty(); var person = residents.get(duty.execution().actorId());
+        appointment.stock().ifPresent(stock -> installStockExecutor(stock.access().target()));
         var resource = equipment(duty.weapon()); var item = resource == null ? null : resource.state().orElse(null);
         var body = facts(duty.execution().actorId()); var authority = person == null ? null : person.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
         if (item == null || resource.failed() || body == null || authority == null) { gate = "WAITING_PEER_FACTS"; return; }
@@ -126,7 +140,13 @@ final class FrontierV3OwnedGuard {
         installExecutors(level, runtime, resource);
         boolean clearing = appointment.retirement().filter(value -> value.phase() == GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE).isPresent();
         if (!clearing) releaseExitPreparation();
-        if (clearing || duty.phase() != GuardDuty.Phase.ON_DUTY || appointment.storedRecall().isPresent() || appointment.storedDeath().isPresent()) { patrol.clear(); investigation.clear(); }
+        if (clearing || duty.phase() != GuardDuty.Phase.ON_DUTY || appointment.storedRecall().isPresent() || appointment.storedDeath().isPresent()) {
+            patrol.clear(); investigation.clear(); supplySearch.clear();
+        }
+        if (duty.phase() != GuardDuty.Phase.RESUPPLYING || appointment.retirement().isPresent() || appointment.storedRecall().isPresent() || appointment.storedDeath().isPresent()) {
+            if (supplyPreparation != null) supplyPreparation.cancel(false);
+            supplyPreparation = null; preparingSupply = null; preparingSupplyBody = null;
+        }
         if (appointment.retirement().isPresent() && !clearing || appointment.storedRecall().isPresent() || appointment.storedDeath().isPresent()) {
             gate = "OWNER_RELEASE_IN_PROGRESS"; return;
         }
@@ -183,6 +203,11 @@ final class FrontierV3OwnedGuard {
         var actuation = FrontierV3ActorActuation.capture(read().orElseThrow(), fighter, duty.execution(), this::read);
         if (!prepareKnowledge(runtime, body, duty, clearing)) return;
         if (clearing) { clearService(level, runtime, fighter, actuation, body, appointment, resource); return; }
+        if (duty.phase() == GuardDuty.Phase.RESUPPLYING) {
+            supplySearch.clear();
+            advanceSupply(level, runtime, fighter, actuation, appointment);
+            return;
+        }
         if (duty.phase() != GuardDuty.Phase.ON_DUTY) {
             var order = duty.order();
             if (!navigate(level, fighter, actuation, order)) { gate = "EQUIPMENT_APPROACH:" + navigationGate; return; }
@@ -201,6 +226,12 @@ final class FrontierV3OwnedGuard {
         }
         if (!item.item().custody().equals(new InventoryCustody.Actor(duty.execution().actorId()))
                 || !FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(), item.item())) { gate = "WEAPON_UNAVAILABLE"; return; }
+        if (duty.method() == CombatMethod.CROSSBOW) {
+            if (selectSupply(level, runtime, body, appointment)) return;
+            // Ranged native execution must acquire its actual ammunition and
+            // weapon grants; it cannot enter the melee strike implementation.
+            gate = "WAITING_RANGED_EXECUTION"; return;
+        }
         if (perceive(level, fighter, actuation, duty)) {
             if (combatState.pending().isEmpty()) follow(level, fighter, actuation);
             return;
@@ -420,6 +451,106 @@ final class FrontierV3OwnedGuard {
                         new SecurityEvent.ContactEnded(pending.strike().attacker(), home.owner().subject(), target, contact.revision()));
             }
         }, ready, Duration.ofSeconds(3)));
+    }
+    private void installStockExecutor(CanonicalOwnerId owner) {
+        var handle = bindings.resources().get(owner.subject());
+        if (handle == null || !handle.owner.equals(owner)) throw new IllegalStateException("guard stock owner was not declared");
+        stockTransfers.computeIfAbsent(owner, ignored -> new FrontierV3OwnedResourceExecutor(owner, combat.owner, handle.actor, system,
+                new FrontierV3OwnedResourceExecutor.Source() {
+                    public Optional<FrontierV3OwnedResourceExecutor.Access> current() {
+                        if (handle.failed()) return Optional.empty();
+                        return handle.read().map(index -> {
+                            var pending = index.state().pending().get(combat.owner);
+                            var request = pending != null && pending.request() instanceof ResourceStockChange.Transfer transfer ? transfer : null;
+                            var source = request != null && request.order() instanceof ActorContainerItemOrder container
+                                    ? handle.sources.get(container.containerEndpoint().containerId()) : null;
+                            var actor = request == null ? null : facts(request.actuation().body().actorId());
+                            var current = appointment();
+                            boolean admitted = current != null && current.duty().phase() == GuardDuty.Phase.RESUPPLYING
+                                    && current.retirement().isEmpty() && current.storedRecall().isEmpty() && current.storedDeath().isEmpty()
+                                    && current.stock().filter(stock -> stock.phase() == GuardStockService.Phase.ACTIVE
+                                        && stock.access().equals(request == null ? null : request.access()) && stock.transfer().equals(Optional.ofNullable(request))).isPresent();
+                            var nativeAccess = source == null || actor == null ? Optional.<FrontierV3OwnedResourceExecutor.NativeAccess>empty()
+                                    : Optional.of(new FrontierV3OwnedResourceExecutor.NativeAccess(actor, source, admitted));
+                            return new FrontierV3OwnedResourceExecutor.Access(index, nativeAccess);
+                        });
+                    }
+                    public boolean exactItem(InventoryCustody.ContainerSlot slot, net.minecraft.world.item.ItemStack actual) {
+                        var id = FrontierV3ExactItemPresentation.itemId(actual).orElse(null);
+                        var item = id == null ? null : bindings.equipment().get(id);
+                        var state = item == null || item.failed() ? null : item.state().orElse(null);
+                        return state != null && state.item().custody().equals(slot) && FrontierV3ExactItemPresentation.exactMatch(actual, state.item());
+                    }
+                }, ready, Duration.ofSeconds(3)));
+    }
+    private boolean selectSupply(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime,
+            ActorActuationFacts body, GuardRecruitmentState.Appointment appointment) {
+        var stock = appointment.stock().orElseThrow(); var duty = appointment.duty();
+        var handle = bindings.resources().get(stock.access().target().subject());
+        var index = handle == null || handle.failed() ? null : handle.read().orElse(null);
+        if (index == null || stock.phase() != GuardStockService.Phase.ACTIVE
+                || !stock.access().equals(index.state().access().get(combat.owner))) { gate = "WAITING_STOCK_ACCESS"; return true; }
+        if (index.state().pending().containsKey(combat.owner)) { gate = "WAITING_STOCK_EFFECT"; return true; }
+        boolean supplied = index.actors().getOrDefault(body.actorId(), List.of()).stream().anyMatch(account ->
+                index.state().resources().unclaimedQuantity(account.id(), duty.home(), GuardAmmunition.ARROW) > 0);
+        if (supplied) { supplySearch.clear(); return false; }
+        var result = supplySearch.advance(runtime, new FrontierV3OwnedGuardSupply.Input(runtime.decodedState().orElseThrow(), duty, body,
+                index, handle.sources, bootstrap.ruleset().ranged().loadSize()), level.getGameTime());
+        gate = result.gate();
+        result.selected().ifPresent(event -> {
+            command = AskPattern.<PersistentSettlementSecurity.Command,PersistentSettlementSecurity.Receipt>ask(home.actor(),
+                    reply -> new PersistentSettlementSecurity.SelectSupply(event, body, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            wake(command);
+        });
+        return true;
+    }
+    private void advanceSupply(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime,
+            Mob fighter, FrontierV3ActorActuation actuation, GuardRecruitmentState.Appointment appointment) {
+        var duty = appointment.duty(); var stock = appointment.stock().orElseThrow(); var supply = stock.supply().orElseThrow();
+        if (stock.phase() != GuardStockService.Phase.ACTIVE) { gate = "WAITING_STOCK_ACCESS"; return; }
+        if (stock.transfer().isPresent()) { gate = "STOCK_TRANSFER"; return; }
+        if (!navigate(level, fighter, actuation, duty.order())) { gate = "STOCK_APPROACH:" + navigationGate; return; }
+        var handle = bindings.resources().get(stock.access().target().subject());
+        var index = handle == null || handle.failed() ? null : handle.read().orElse(null);
+        if (index == null || !stock.access().equals(index.state().access().get(combat.owner)) || index.state().pending().containsKey(combat.owner)) {
+            gate = "WAITING_STOCK_OWNER"; return;
+        }
+        var portion = (ActorContainerItemOrder.Portion.Fungible) supply.order().portion();
+        var sourceLayout = index.layouts().get(portion.sourceAccountId());
+        // Arrival may precede the shared physical observer's positive source
+        // layout. Missing evidence is a continuation, never a failed supply.
+        if (sourceLayout == null) { gate = "WAITING_STOCK_SOURCE_LAYOUT"; return; }
+        if (!FrontierV3ActorResourceSlots.get(fighter, supply.order().actorSlot()).isEmpty()) {
+            if (supplyPreparation != null) supplyPreparation.cancel(false);
+            supplyPreparation = null; gate = "STOCK_DESTINATION_CONFLICT"; return;
+        }
+        if (!supply.equals(preparingSupply) || !actuation.id().equals(preparingSupplyBody)) {
+            if (supplyPreparation != null) supplyPreparation.cancel(false);
+            supplyPreparation = null; preparingSupply = supply; preparingSupplyBody = actuation.id();
+        }
+        if (supplyPreparation == null) {
+            var resources = index.state().resources();
+            runtime.<Optional<List<MaterialSourceSelection.Slice>>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, duty.home()),
+                    io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY, () -> {
+                        try { return Optional.of(Optional.of(MaterialSourceSelection.select(resources, supply.order()))); }
+                        catch (IllegalArgumentException unavailable) { return Optional.of(Optional.empty()); }
+                    }).ifPresent(future -> { supplyPreparation = future; wake(future); });
+            gate = "PREPARING_STOCK_TAKE"; return;
+        }
+        if (!supplyPreparation.isDone()) { gate = "PREPARING_STOCK_TAKE"; return; }
+        var selected = supplyPreparation.join(); supplyPreparation = null;
+        if (selected.isEmpty()) {
+            var event = new GuardRecruitmentEvent.SupplyCancelled(duty.id(), duty.revision(), supply);
+            command = AskPattern.<PersistentSettlementSecurity.Command,PersistentSettlementSecurity.Receipt>ask(home.actor(),
+                    reply -> new PersistentSettlementSecurity.CancelSupply(event, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            wake(command); gate = "STOCK_SOURCE_UNAVAILABLE"; return;
+        }
+        var scope = residents.get(duty.execution().actorId()).bodyView().orElseThrow().sequence();
+        var step = new ActorItemTransferStep(new ActorHotObservation(actuation.id(), scope), selected.orElseThrow(), actuation.id().body().physicalEpoch());
+        command = AskPattern.<PersistentSettlementSecurity.Command,PersistentSettlementSecurity.Receipt>ask(home.actor(),
+                reply -> new PersistentSettlementSecurity.PrepareSupply(home.owner(), duty.id(), duty.revision(), stock.access(), step, reply),
+                Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+        wake(command); gate = "PREPARING_DURABLE_STOCK_TAKE";
     }
     private boolean prepareKnowledge(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, ActorActuationFacts body, GuardDuty duty, boolean ordinary) {
         if (knowledge == null) {

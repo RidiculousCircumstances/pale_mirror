@@ -25,8 +25,12 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
                     && actual.observed().stream().allMatch(value->value.equals(stacks.get(value.address())));
         }
     }
+    public record LotIdentity(SubjectId title,String kind) { }
+    public record SupplyAccount(CustodyAccount account,Map<SubjectId,LotIdentity> lots,Map<SubjectId,ClaimAllocation> claims,
+            List<PhysicalStackBinding> bindings) { }
+    public record SupplyView(Map<SubjectId,SupplyAccount> accounts,Set<SubjectId> busy) { }
     public record Indexed(ResourceStockState state,List<CustodyAccount> accounts,Map<SubjectId,List<PhysicalStackBinding>> bindings,
-            Map<SubjectId,Layout> layouts,Set<SubjectId> busyAccounts,Set<SubjectId> busyActors,Map<SubjectId,List<CustodyAccount>> actors) { }
+            Map<SubjectId,Layout> layouts,Set<SubjectId> busyAccounts,Set<SubjectId> busyActors,Map<SubjectId,List<CustodyAccount>> actors,SupplyView supply) { }
     public record Projection(long sequence,Indexed read,Set<CanonicalOwnerId> changedClients) {
         public Projection {changedClients=Set.copyOf(changedClients);}
         public ResourceStockState state(){return read.state();}
@@ -91,7 +95,8 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
         var busy=state.pending().values().stream().flatMap(value->value.request().accounts().stream()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         var busyActors=state.pending().values().stream().map(value->value.request().actuation().body().actorId()).collect(java.util.stream.Collectors.toUnmodifiableSet());
         if(lastPublished!=null && lastPublished.state().resources()==state.resources())
-            lastPublished=new Indexed(state,lastPublished.accounts(),lastPublished.bindings(),lastPublished.layouts(),busy,busyActors,lastPublished.actors());
+            lastPublished=new Indexed(state,lastPublished.accounts(),lastPublished.bindings(),lastPublished.layouts(),busy,busyActors,lastPublished.actors(),
+                    supply(state,lastPublished.accounts(),lastPublished.bindings(),busy,lastPublished));
         else {
             var accounts=state.resources().accounts().values().stream().sorted(Comparator.comparing(CustodyAccount::id)).toList();
             var bindings=state.resources().bindings().values().stream().collect(java.util.stream.Collectors.groupingBy(
@@ -105,9 +110,28 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
                 if(FungiblePhysicalObservation.matchesCurrentLayout(state.resources(),account,epoch,stacks))
                     layouts.put(account,new Layout(epoch,stacks.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(FungiblePhysicalObservation.Stack::address,value->value))));
             });
-            lastPublished=new Indexed(state,accounts,Map.copyOf(bindings),Map.copyOf(layouts),busy,busyActors,Map.copyOf(actors));
+            lastPublished=new Indexed(state,accounts,Map.copyOf(bindings),Map.copyOf(layouts),busy,busyActors,Map.copyOf(actors),supply(state,accounts,bindings,busy,lastPublished));
         }
         publications.tell(new Projection(state.revision(),lastPublished,clients));
+    }
+    /** Stock source preparation depends on local store contents and pinned
+     * portions, never on the remaining global quantity of a lot another actor
+     * is consuming. Build this read view on the owner, not the Minecraft thread. */
+    static SupplyView supply(ResourceStockState state,List<CustodyAccount> accounts,Map<SubjectId,List<PhysicalStackBinding>> bindings,Set<SubjectId> busy,Indexed prior) {
+        var previous=prior==null?null:prior.supply();
+        if(prior!=null && prior.state().resources()==state.resources()) {
+            var blocked=busy.stream().filter(previous.accounts()::containsKey).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            return blocked.equals(previous.busy())?previous:new SupplyView(previous.accounts(),blocked);
+        }
+        var sources=new HashMap<SubjectId,SupplyAccount>();
+        for(var account:accounts)if(account.custody() instanceof ResourceCustody.Container) {
+            var lots=new HashMap<SubjectId,LotIdentity>();
+            account.lotQuantities().keySet().forEach(id->{var lot=state.resources().lots().get(id);lots.put(id,new LotIdentity(lot.economicOwnerId(),lot.itemKind()));});
+            var claims=new HashMap<SubjectId,ClaimAllocation>();account.claimQuantities().keySet().forEach(id->claims.put(id,state.resources().claims().get(id)));
+            sources.put(account.id(),new SupplyAccount(account,Map.copyOf(lots),Map.copyOf(claims),bindings.getOrDefault(account.id(),List.of()).stream().sorted(Comparator.comparing(PhysicalStackBinding::id)).toList()));
+        }
+        var current=new SupplyView(Map.copyOf(sources),busy.stream().filter(sources::containsKey).collect(java.util.stream.Collectors.toUnmodifiableSet()));
+        return current.equals(previous)?previous:current;
     }
     @Override public RetentionCriteria retentionCriteria(){return RetentionCriteria.snapshotEvery(64,2);}
     @Override public EventAdapter<ResourceStockChange,byte[]> eventAdapter(){return new EventAdapter<>() {

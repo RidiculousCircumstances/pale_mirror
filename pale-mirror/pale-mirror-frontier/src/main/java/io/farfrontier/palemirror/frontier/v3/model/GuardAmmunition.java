@@ -18,7 +18,7 @@ public final class GuardAmmunition {
                 io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianRouteResult.Status.PLANNING,"guard ammunition awaits its declared route");
         return search.selection();
     }
-    private static SubjectId accountId(GuardDuty duty) {
+    public static SubjectId accountId(GuardDuty duty) {
         return new SubjectId("custody:guard-ammo/"+UUID.nameUUIDFromBytes((duty.id().value()+"|"+duty.revision()).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
     private record Personal(Optional<ActorItemSlot.Pocket> pocket,boolean capacity) {

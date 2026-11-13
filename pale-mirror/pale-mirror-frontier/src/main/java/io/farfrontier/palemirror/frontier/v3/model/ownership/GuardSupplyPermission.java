@@ -17,7 +17,7 @@ public record GuardSupplyPermission(GuardRecruitmentState home,GuardRecruitmentE
     public ActorContainerItemOrder.Portion.Fungible portion(){return (ActorContainerItemOrder.Portion.Fungible)selected.supply().order().portion();}
     public boolean sourceDeclared() {
         var source=sources.get(selected.endpoint().containerId());
-        return source!=null && ResourceStorageSelection.permitsWithdrawal(source.container(),home.owner().subject(),Set.of(ResourceStorageRole.WAREHOUSE))
+        return source!=null && ResourceStorageSelection.permitsWithdrawal(source.container(),home.owner().subject(),Set.of(ResourceStorageRole.WAREHOUSE,ResourceStorageRole.LOCAL_BUFFER))
                 && source.container().storage().orElseThrow().endpoint().withStation(selected.endpoint().station()).equals(selected.endpoint());
     }
     public boolean ownedStockAvailable() {
