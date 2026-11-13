@@ -1,187 +1,152 @@
 # Goal and authority
 
-Full reachable non-hive migration ACTIVE, unbudgeted; sole executor, NO subagents
-or auto-push. Independent Pekko Typed + Persistence/R2DBC/PostgreSQL sole migrated
-canonical store + local Drools. Preserve economy/algorithms, current CPU scheduler
-urgency/fairness/history/sleeping waits, one Minecraft-thread native executor,
-durable-before-effect/exact fences/honest crash ambiguity. Hive and scheduler
-replacement deferred. A startup/action/stop/recovery scoped proved. B security
-IN PROGRESS. C all production/supply/transport/farming/meals/care/leisure/kernel;
-D mixed HOT/COLD/combat/failures,20towns x5 CPU/queues/ready-age/persistence/GC/RAM,
-fixes/full gates and clean-ref MAIN NEW WORLD deploy remain. No completion from
-components/one scene. Main latest changes NOT deployed.
+Full reachable non-hive migration ACTIVE, unbudgeted. Sole executor; NO subagents
+or auto-push. Independent Pekko Typed + Persistence/R2DBC/PostgreSQL sole canonical
+store + local Drools. Preserve economy/algorithms and current CpuServiceScheduler
+urgency/fairness/history/sleeping waits, one Minecraft-thread physical executor,
+exact body/epoch/permission/resource fences and durable-before-effect. Ambiguity
+never authorizes replay. Hive and scheduler replacement deferred. A scoped startup,
+physical action, actual process stop/recovery proved. B security IN PROGRESS.
+C production/supply/transport/farming/meals/care/leisure/kernel remains; D mixed
+HOT/COLD/combat/failures and20towns x5 CPU/queues/ready-age/persistence/GC/RAM,
+fixes/full gates and clean-ref MAIN NEW WORLD deploy remain. No component-only
+completion. Current source NOT on MAIN.
 
 Implementation: /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror
-Git root parent. Governance AGENTS.md and docs/engineering-agent-protocol.md are
-sole instructions/workflow. Skills selected as needed; Serena manual read.
-Prepare -> actual semantic readiness -> bind exact subject/operation once ->
-intervene -> terminal. Focused tests separate from whole economics E2E; no
-arbitrary NPC/attempt/post/camera, fake outcomes or second test framework.
-NO source/classes/fixture edits/build while task native/client live. Changed
-code/profile ->freshworld; recovery SAME frozen artifact/world/PG. Scratch owning
-ignored build/ or /home/rd/proj/pale-mirror-work/. <=60s meaningful commentary;
-last FULL report16:45UTC Nov13, next16:55 if active. Full reports state full stage,
-actual results/limits/decisions/problems/next result and nearest/full estimates.
-Elapsed forecast unsupported until native boundaries connected; list actual work,
-do not invent days/percent. New tests need a distinct substantive risk. Old tests
-retained. Mature libraries preferred; no bespoke reactive/delivery framework.
+Git root parent; PACK /home/rd/proj/minecraft separate history. Governance AGENTS
+and docs/engineering-agent-protocol.md sole instructions/workflow. Skills selected
+as needed. Prepare -> semantic readiness -> bind exact subject once -> one real
+intervention -> terminal. No incidental NPC/attempt/post assumptions, fabricated
+outcomes or second harness. No source/classes/fixture edits or compilation while
+task game processes live. Changed code/profile ->freshworld; recovery SAME frozen
+artifact/world/PG. Scratch owning ignored build/ or pale-mirror-work/. Meaningful
+updates<=60s; last FULL report17:51UTC Nov13, next18:01 while active. Include full
+stage, actual verified scope, decisions/problems/next result and estimates. Wall
+forecast remains unsupported until connected native result; no invented days or
+completion percentage. New tests need distinct risk; old inventory retained.
 
-# Repositories and processes
+# Repositories, processes and resources
 
-MAIN HEAD cba9f784e, private checkpoint, NOT release. Own source WIP NONE. Six
-foreign MARKET files untouched/unstaged: GoodsProcurementTransport,GoodsSaleQuotes,
+MAIN HEAD c4c286c6e private checkpoint, not release; own source WIP NONE. Six foreign
+MARKET files untouched/unstaged (GoodsProcurementTransport,GoodsSaleQuotes,
 ProcurementTravelForecast,SettlementSourcingMarket,expedition/ExpeditionCrewAdmission,
-test/GoodsProcurementTransportTest. Binary diff SHA
+test/GoodsProcurementTransportTest). Binary diff SHA
 331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec
-verified this turn. Preserve .serena/ and ../.serena/. PACK /home/rd/proj/minecraft
-tracked clean; unrelated .f0v-baseline/ untracked. GOV extensive foreign WIP;
-foreign STAGED architecture patch SHA
+preserved. Keep both .serena directories. PACK tracked clean; unrelated .f0v-baseline/.
+GOV foreign staged architecture patch SHA
 1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045
-preserved. Own resource/ranged/pocket/native-stock normative amendments in
-architecture.yml/execution-semantics remain UNSTAGED alongside foreign hunks;
-never whole-stage. Own ledger/archive commits use alternate index read-tree HEAD,
-exact paths, then real reset HEAD exact own paths; verify cached hash. No pushes.
+must remain. Own normative resource/ranged/native-stock/exact-pickup edits in
+architecture/execution-semantics remain UNSTAGED beside foreign hunks; never whole
+stage. Own ledger/archive commits use alternate index plus exact-path real-index
+reset. No pushes.
 
-b=Implementation/build/persistent-owner-migration-20261112. ALL task native/client/
-fault/watcher processes STOPPED after R73 actual saved EXIT0 16:05:30.091; all
-current Gradle commands completed. PG running/unpaused:
+b=Implementation/build/persistent-owner-migration-20261112.
+R74 NEW diagnostic launch INITIATED17:52UTC, not yet ready/accepted:
+PID416979, functions exec session55361, launcher launch-economic-group-r74.mjs,
+world economic-guard-stock-death-r74-seed139-20261113, port25589,
+nonce30725793-143f-49b8-9319-365444943240,
+working-content SHA7aa4da220a14ffade5878f660b24ed2aab12142b607cb11c70d30b3124f9fb79.
+Inspect economic-guard-r74-server.log/current process before actions. Task client runner51743 and normal-stop watcher78935 started17:53UTC;
+actual game subject not yet bound. R73 saved EXIT0 16:05:30.091. Exact PG remains running/unpaused:
 pm-persistent-owner-combined-20261112,
 ID1ffd21c026e9ca3daecc74eb4bcc31fc5f2462d51816d1317ddc8d8bd15e4693,
 label pale-mirror.task=persistent-owner-combined-20261112,55438/512MiB/1CPU.
-Never print private command/config credentials. RAM18GiB available after Gradle,
-swap8GiB occupied; no native launch this turn. Recheck before fullpack; preserve
-unrelated JVMs/services. Raw proof cap64GiB, disk last20GiB free.
-MAIN far-frontier-v3-live.service /home/rd/far-frontier-server:25565 UNTOUCHED.
-Retained Nov12 artifact183bbd0912c4c02ba111bc57b6b5727376f00f149ef96bf43e67d0913d8d8def,
-world natural-owner-ranged-actual-range-seed140-20261112. Identity is not fresh
-runtime verification. No current migration/ring/native-stock on MAIN.
+Never print private command/config credentials.
 
-# Current connected B cut
+RAM pressure root identified17:51: 65 Gradle worker JVMs (all PWD exact checkout)
+retained by idle task daemon1389193. No active Gradle invocation; SIGTERM exact
+daemon, all65 workers exited. Receipt b/gradle-worker-cleanup.json. Available RAM
+10->40GiB, before R74 launch38GiB; swap7/8GiB retained. r38-gradle task wrapper now
+--no-daemon/maxworkers2 to prevent accumulation. Preserve MAIN JVM3409523 and other
+services/JDT. Disk19GiB free; raw proof cap64GiB. MAIN far-frontier-v3-live.service,
+/home/rd/far-frontier-server:25565 UNTOUCHED. Nov12 artifact183bbd0912c4c02ba111bc57b6b5727376f00f149ef96bf43e67d0913d8d8def
+world natural-owner-ranged-actual-range-seed140-20261112 is retained identity only.
 
-cba9f784e adds native quantity consequences inside SAME ResourceStock authority:
-ResourceStockNativeEffect (CorpseDrop,GroundExit player/destruction,GroundHandoff
-merge/container); ResourceStockNativeChange Prepared/Observed/Closed/Acknowledged;
-ResourceStockNativeState pending footprints + bounded1024 closed replies + own
-admission high-water. Reuses pure ledger releaseObservedActorAccountToGround,
-departObserved and FungiblePhysicalHandoff; no old WorldState reconstruction,
-fake activity grant/virtual resident or second quantity actor. IMPORTANT:
-destroyObserved requires CLAIMED quantities; new unclaimed ground destruction
-correctly uses departObserved. Old UnitInventoryDisposition MISSING_BEFORE_LOOT
-still calls claimed helper; unresolved old path, not silently fixed/accepted.
+# Current connected cut and verification
 
-FINAL DESIGN (supersedes interim discussion): persistent ResourceStock alone
-allocates own admission IDs via AdmitNative(UUID,effect,expectedAdmission,reply).
-ResourceStockState.prepareNative returns same retained intention for same UUID/
-effect/hash, rejects stale proposal basis; actor allocates next ID and persists.
-Direct Change(Prepared) REFUSED. No native journal entry before canonical permission.
-Prepared retains intent UUID/effect SHA. RESOURCE_PHYSICAL_EXECUTION kind11 is
-explicit stock-scoped physical publisher, distinct from per-body PHYSICAL_EXECUTION.
-Observed retains common native ticket/sequence/hash; closed exact; acknowledged
-reply removal never resets admission high-water. Disjoint admitted operations may
-finish out of order. Claims/foreign title/bindings/body epochs/native births and
-competing borrower/native footprints rejected. Container destination requires
-exact genesis source lease/declared compartment. Codec CURRENT3 rejects old formats.
-Stock owner publishes derived busy accounts/actors; no Minecraft-thread index scan.
+c4c286c6e wires cba9f784e quantity domain into actual native callbacks:
+OwnedGroundAddress complete stock/account/entity/epoch/incarnation before spawn;
+OwnedStockNative bounded addressed queues/admission futures/footprints/cursors;
+OwnedGroundCallbacks ordinary player.add/merge/hopper after durable stock admission;
+OwnedStockNativeEffects reuses actual corpse drop/destruction actuators.
+Death capture uses declared stock inputs and owner-published incoming equipment
+edges; waits shared shot, disposes each unclaimed pocket, then equipment/duty/body.
+Closed corpse proof stays until fatality consumer durable closure, then ACK.
+Unregistered cancellation persists UnusedBeforeNative only after positive native
+journal absence and callback exclusion. Actor alone allocates admission; no native
+journal before permission. Shared OwnedStockOperation drains both closure and ACK
+replies through one continuation, fixing an actual lost-progress branch. Codec4,
+fresh-world only. Typed KILLED/DISCARDED, no string reason dispatch. Source/candidate
+indexes built on owner workers; native queues bounded and address-specific.
 
-FrontierV3OwnedStockOperation is native continuation helper, NOT YET WIRED:
-advance(level,Prepared,Declaration,Optional<Attempt>) requires already-persisted
-stock intention. Caller declaration key=intent UUID/hash=effect hash. Common
-journal created ONLY afterward. Existing entry's exact participant declaration
-used for recovery; fresh callback cannot replace native lifetimes. Attempts use
-existing MinecraftOperation.applyDeferred; futures wake existing ready callback,
-never join before done. Positive native markers recover before requiring live
-endpoints. Ambiguity never replays; actual I/O waits remain waits. APPLIED/UNUSED ->
-owner consequence -> common owner closure/durable persistence -> stock Closed.
-Caller acknowledges only after consumer durably advanced; helper drains Ack reply.
-No extra journal/framework. This helper compiled/static checked ONLY; no native
-acceptance yet. Activation remains wholly pending; death still rejects pocket stock.
+Connected source review found old exact weapon pickup only searched legacy WAL,
+therefore new weapon could move physically while canonical owner kept WorldCarrier.
+EquipmentGroundPickup Prepared/Observed/Closed now lives in SAME exact-item owner,
+explicit item-scoped EXACT_PHYSICAL_EXECUTION kind12. Preparation sequence next
+item revision; retains preimage/source birth/source-column/player incarnation.
+Exact actor persists before common journal; ordinary playerTouch/Inventory.add
+alone executes. Positive UNUSED keeps custody; ambiguity cannot replay; causal
+receipts move custody to Player before native closure. OwnedExactAddress survives
+pickup. Ready queue recovers pending intentions without scanning passive equipment.
+Previous equipment death receipt remains for parent closure. Exact codec7 rejects
+old saves. Native quantities retain original title and use existing ledger math.
 
-Verification cba9f784e: b/resource-native-owned-admission.log PASS20s:
-3 new domain recovery cases + existing3 ResourceStockRecovery cases, actual
-compiled Drools ResourceStockNativeRulesTest1 PASS/skipped0. Source/style/isolation
-PASS. New domain sequence covers ambiguous corpse while disjoint exit completes,
-exact resolution, one drop/partial pickup/merge/destruction, codec roundtrips,
-foreign identities, stale/changed old messages/retired proposal, borrowed-account
-conflicts, declared container lease/title/layout. b/resource-native-operation-final.log
-PASS2s final helper compile/style/architecture/source isolation. No game launched
-for model-only check. Broad guardrails remain RED preexisting GoodsTradeTest1015
-and FrontierWorldProcessCatalog1019; no full-gate/release claim. No fresh real-PG
-native-admission or native callback evidence yet.
+Known remaining gaps: exact retoss/container/destruction are now held rather than
+silently falling back to legacy/unmanaged writes, but NOT adopted. Claimed-resource
+losses, empty/unmanaged hopper ingress, missing-before-loot and full mixed/crash
+acceptance remain. Old UnitInventoryDisposition MISSING_BEFORE_LOOT still uses a
+claimed destroy helper; unresolved. Positive-unused corpse cannot invent a fresh
+birth. These are full migration obligations, not compatibility requirements.
 
-NEXT implement connected routing, do not spend another turn only designing:
-1. Explicit persisted stockowner/account/epoch/native-birth address on managed
-ItemEntity BEFORE addFreshEntity. Missing owner/account during prepare blocks;
-never fall through unknown owned stock to legacy/unmanaged inventory.add.
-2. Route GroundPlayerPickup,GroundItemDestruction,GroundItemMerge and
-GroundInventoryPickup through exact owner; retain proposal UUID/basis across
-PG wait, ordinary native callbacks only after durable admission; use helper.
-Native pickup/merge retries may re-enter real callback. Destruction needs a
-retained continuation, because a one-off command/removal may not retry.
-3. Body death captures explicit stock address from admitted appointment/declared
-stock inputs, waits for pending shot/transfer, disposes each unclaimed pocket,
-then equipment/death duty retirement. Do NOT enable drops before downstream
-routes. Reuse BodyResourceSnapshot typed owners and EntityResourceDropOperation
-shared effect/completed, existing exact-equipment death pattern. Do not drop
-quantity closed proof until fatality consumer durably advances.
-4. One real focused scene, then relevant crash boundary on SAME frozen new
-candidate. Creative ordinary player at sword reach outside pickup radius may
-kill supplied archer, inspect ground, later approach/pickup. Verify actual pilot
-attack geometry first, no guessed readiness or forced death/canonical result.
+Focused results: b/native-stock-and-exact-contract2.log had17/18 neoforge PASS;
+last failure was new test exception typing, corrected. Final
+b/stock-death-final-contract.log PASS6s:19 neoforge cases (equipment/ranged/melee,
+actual compiled stock/exact Drools, declaration NBT negatives, physical registry,
+real new-scene Java schema); prior frontier4native+3recovery PASS. Style/architecture/
+source-isolation PASS. Final old-format test asserts existing UncheckedIOException.
+5 existing fixtures only updated for new record arity, no behavioral rewrite.
+Node b/stock-death-scene-contract2.log8PASS. Full broad guardrails still RED known
+GoodsTradeTest1015/FrontierWorldProcessCatalog1019; no waiver/fullgreen claim.
 
-Open native details: exact callback source-column/player/container participant
-recovery and movement, refusal/UNUSED cancellation, orphan-free readiness,
-per-owner wake routing/bounded native budget, source missing-before-loot and
-claimed resources. ResourceStockNativeEffect currently only unclaimed personal
-stock/current declared containers; do not claim all StageC claim losses adopted.
+New checked-in live-owned-guard-ranged-stock-death-pickup.json uses actual economic
+roster/stock admission then binds a unique ready CROSSBOW guard; creative sword
+attacks at3block stand-off outside pickup reach; verifies ordinary native death,
+full32-arrow ground drop, weapon/loan/duty/body closure; visits actual published
+ground coordinate; requires canonical/native ground empty, exact weapon PLAYER,
+no pending/closed stock operation and native player32arrows+1crossbow. No shooting
+obligation. Binder supports this explicit setup subject without fake rangedProgress;
+Node and Java schemas now admit homeGroundPosition/player_inventory. Fixture
+mistakes found before any game launch (wrong carried progress, setup inspect,
+name/range/view whitelist) were corrected; no native success claim yet.
+NEXT finish R74 actual native chain, diagnose/fix concrete failure, then relevant
+saved-effect crash boundary on SAME frozen newly admitted candidate. Do not switch
+to unrelated families to avoid failure.
 
-# Retained accepted evidence
+# Retained evidence and launch
 
-R69 focused cover fullscene PASS 28ab7d3c-0d8d-4302-95c1-623c2c7efdb1,
-Vera1-10/attempt1/start2308 BOUND->BLOCKED_UNSPENT->OPEN_ACK->APPLIED_ONCE,
-32->31native+owned/wear1,5actions, complete464trace. b/r69-cover-native-verification.json.
-DoorBlock actual placement context/hinge, ordinary packet rotation/placement/use.
-No postreturn/fullB/M3/scale claim. R67/R68 failed whole scenes preserved.
+R69 scoped cover PASS: real BOUND->BLOCKED_UNSPENT->OPEN_ACK->APPLIED_ONCE,
+32->31/wear1/complete464trace; b/r69-cover-native-verification.json.
+R72/R73 saved-emission-before-canonicalACK scoped PASS:
+b/r72-r73-emission-recovery-verification.json. Frozen8a718adc8/source3ede58eb313dac52c24a68d9264a050955870b0d6a59ef9a3132ab12401a9fc4,
+worldeconomic-guard-group-r72-seed139-20261113/PGnamespace6f1231c2-960d-4bda-b3af-5bf874e69c47.
+R72 PGpause16:02:56.602, native31/wear1 vs canonical32READY, save/rawcheck,
+exactPID4161457SIGKILL16:02:58.865/exit16:02:59.578/PGresume.
+R73 client957eee1f-de43-45a8-b554-d9ece0523213 sameVera1-10canonical/native31,
+wear1/bodyepoch2/RUNNING/APPLIED/no pending/no secondattack/80client ANDworldticks.
+Saved EXIT0 16:05:30.091. R70 normalexit not crash proof. Codec4/7 cannot reuseR72.
+R46 Nora noattempt/onGroundfalse cause UNCONFIRMED; later R48 hits do not resolve it.
+Earlier component/native evidence retained in prior archives; no fullB/M3/scale claim.
 
-R72/R73 saved-emission-before-canonicalACK pair PASS_SCOPED:
-b/r72-r73-emission-recovery-verification.json. SAME frozen8a718adc8 source
-3ede58eb313dac52c24a68d9264a050955870b0d6a59ef9a3132ab12401a9fc4,
-worldeconomic-guard-group-r72-seed139-20261113 and namespace6f1231c2-960d-4bda-b3af-5bf874e69c47.
-R72 paused exactPG16:02:56.602, native31/handwear1 while canonical32/READY;
-ordinarysave/recheck exact raw receipts then SIGKILL PID4161457 at16:02:58.865,
-actualexit16:02:59.578/PGresumed. Producer intentionaldisconnect NOT PASS.
-R73 consumer957eee1f-de43-45a8-b554-d9ece0523213 PASS sameVera1-10:
-canonical31/native31/wear1/bodyepoch2/RUNNING/APPLIED/no pending/no second attack,
-41samples/80client AND receivedWORLDticks. SavedEXIT0 16:05:30.091.
-Raw markers under NeoForgeData.pm_v3_crossbow_{preparation,emission} and
-NeoForgeData.pm_v3_operation_receipts; pmv3_indexed_pockets/HandItems top-level.
-R70 wrong rawpath preventedkill; normalexit, NOT crash proof. 8a718adc8 fixes
-unresolved native receipt recovery before live fences. 7793f8e99 promotes actual
-R72 core into src/run-ranged-emission-crash.mjs, exactPG/PID/nonce/cwd/world,
-finally resume, bounded observations; Node admission9 PASS. CLI wrapper not
-another native rerun. Codec3 NEW code requires freshworld, cannot reuse R72world.
-
-Earlier: R39group/R41UNUSED/R44crash->R45, R48two weapons/escape/search/HOT-COLD/
-actualposts, R50realPGpause15s/300ticks then18+2hits/complete8088trace. R57rawpockets;
-R59/R60/R62 oneactualarrow/cost/return first8188->5590->4921ms. R64quiet sameworldPG
-recovery31/wear1/bodyepoch2/80ticks. R46 Nora1-16 zero attempts/nativeonGroundfalse
-cause UNCONFIRMED; laterR48 actualNora7/Eli1 hits does not establish R46 cause.
-Do not erase limitation or endlessly reproduce old coordinates without a current
-source contradiction. These do not establish all B quantity/failure, M3 or scale.
-
-# Tools and launch
-
-CBM incremental refresh COMPLETE16:52:16 HEADcba9f784e/current=true,
-69228nodes727024edges,7partial/0unusable. tools excluded; read those directly.
-Serena correct checkout/JDT ready; use targeted current references. Engine-source
-skill read/applied for DoorBlock/Entity; exactNeoForge21.1.248 snapshot advisory.
-Source/static analysis before whole native verification. No pending tool cells.
-r38-gradle maxworkers2/packcatalog. ONE owned-ranged-guards profile bothworldgen/
-simulation frontier-v3-ranged-guards-r34. VM overrides AFTERargfile beforeJavaMain.
-Fresh launch from existing launchers; bind currentsource/worldPG, do not copy old
-frozen fingerprint or create a second harness. Client private20FPS/fullpack port25589,
-NATIVE_PROCESS_ROOT=b/process-r38, GRADLE=b/r38-gradle, PILOT_PROFILE=pack,
+CBM last refresh16:52 HEADcba9f784e; current graph STALE navigation only. Targeted
+path plus Serena current pickup callers used this turn. Incremental refresh after
+coherent batch when needed; not a test gate. Serena manual/correctroot retained.
+Release+server-ops skills read; operations-map old checkout paths advisory.
+r38-gradle maxworkers2/no-daemon/packcatalog. Profile owned-ranged-guards overrides
+AFTERargfile beforeJavaMain. Use existing run-scenario + privateXvfb on25589,
+NATIVE_PROCESS_ROOT=b/process-r38, profilepack,
 PILOT_PACK_DIRECTORY=/home/rd/proj/pale-mirror-work/responsive-native-candidate-20261110/pale-mirror/pale-mirror-neoforge/build/runs/frontier-v3-pilot-client.
-Normal RCON stop --stop-handoff; actualsave/nativeexit/clientexit required. Existing
-watch-owned-ranged watcher only normal scenarios, NOT deliberate crash producers.
+Task client20FPS only for bounded check; normal RCON stop --stop-handoff and actual
+saved exit/client exit required. watch-owned-ranged accepts r74 normal scene;
+never use normal-stop watcher for deliberate crashes. No new native harness.
 
-[Previous detailed state](docs/archive/continuity-20261113T1653-before-native-stock-routing.md).
+[Previous context](docs/archive/continuity-20261113T1753-before-ground-native-run.md).
