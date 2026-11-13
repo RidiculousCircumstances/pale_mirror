@@ -121,6 +121,33 @@ conversion or completion percentage. Preserve the last report time in CONTINUITY
 A stage is complete only when its stated actual-server result is evidenced;
 component tests, code volume and handler counts cannot establish it.
 
+## Focused simulation scenarios (accepted 2026-11-13)
+
+Separate preparation, readiness, the intervention and its domain outcome. Choose
+one question and the least expensive real composition capable of answering it.
+Use prepared inputs through existing owners/player actions for focused checks;
+retain separate end-to-end evidence that economics produces those inputs.
+Fixtures and diagnostics remain read-only and never fabricate the tested outcome.
+Do not replay settlement establishment for each narrow physics/recovery correction.
+
+Before an intervention, observe its actual prerequisites: current role, exact
+body/execution, resources and relevant reach/visibility/geometry. Select a subject
+by the declared semantic conditions, then bind its exact identity once. Ambiguous
+or truncated selection must fail visibly; never silently substitute a new subject
+or operation after evidence begins. Follow the admitted operation rather than an
+incidental attempt number unless that number is an explicit verified premise.
+Wait for conditions/events with finite hang bounds, not arbitrary sleeps.
+
+Report whether preparation failed, the tested invariant failed, or evidence is
+missing, preserving actual observations. Preparation failure is a product failure
+when preparation itself is under test. Do not automatically dismiss it as harness
+noise. Keep real persistence-plugin/database recovery checks below Minecraft;
+reserve native scenarios for engine-dependent behavior and a few complete economic
+stories. Broad autonomous/scale runs check invariants under variation, without
+assuming a particular eligible resident or incidental event ordering. Reuse the
+existing setup runner, pilot, persistence test tools and evidence paths; no second
+framework or mandatory per-edit test campaign is introduced.
+
 ## Evidence gate and working-result priority
 
 These are binding decision rules, not a new form, approval gate or reporting
