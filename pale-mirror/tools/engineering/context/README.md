@@ -16,7 +16,9 @@ Use `python3 tools/engineering/context/repository_context.py status`, `index`,
 `task` identifies its historical F0.6R3 routing template explicitly and names
 current canonical continuity as authority; use `path`/`change` for other scopes.
 `search` returns lexical symbols, semantic candidates and code matches.
-`trace` adds one-hop similarity/semantic neighbors to the ordinary call trace. The
+`trace` returns independently bounded one-hop outgoing calls (`graph`) and
+incoming calls (`direct_callers`), plus one-hop similarity/semantic neighbors.
+Each native result keeps its own completeness/truncation metadata. The
 `moderate` index includes `SIMILAR_TO` / `SEMANTICALLY_RELATED` edges and
 per-file/cross-file type resolution. Semantic matches are leads, not proof of
 shared behavior or ownership.
@@ -86,7 +88,9 @@ startup_timeout_sec = 30
 tool_timeout_sec = 120
 ```
 
-Use the symbol/search/edit/diagnostic tool allowlist. Omit `activate_project`
+Use the symbol/search/edit/diagnostic tool allowlist, excluding
+`safe_delete_symbol`: a filtered/unregistered source can produce no references
+even when callers exist. Omit `activate_project`
 from shared clients: changing the active root would affect other sessions.
 After changing the canonical checkout, configure that project's local Java
 settings/trust, restart the user service, and verify its launch root and a real
@@ -98,6 +102,22 @@ Java settings and a matching JDK. Serena defaults to its bundled Gradle,
 while this project pins its own wrapper. Project-specific LS settings apply
 only when that exact project is trusted in the user's Serena configuration.
 Keep these overrides in `.serena/project.local.yml`; preserve other settings.
+The supplied `serena-java.local.example.yml` records this host's working
+settings. Adjust its JDK paths on another host. Native `initializationOptions`
+replaces the default settings map, so the template keeps the wrapper, JDK and
+annotation processing explicit. Gradle import arguments and JVM arguments
+are strings. Import alone disables parallel/configuration-cache work and caps
+workers at two: JDT's annotation-processor discovery otherwise fails on this
+Gradle 9 multi-project build. This does not change game build properties.
+JDT autobuild is disabled; ordinary project verification still uses the build.
+
+Do not accept `ready` alone as successful Java integration. Check import errors
+and a real cross-module reference. JDT's native diagnostics tool falls back to
+published diagnostics after its unsupported pull request; the retained positive
+type-error control verifies that fallback. Empty diagnostics are supplementary,
+not a substitute for compilation. Dependency/JDK declarations outside the
+project are filtered by the pinned native backend; use dependency sources for
+those. Unregistered standalone files can yield incomplete reference results.
 
 Use Codebase Memory to discover the relevant paths and related implementations,
 then use Serena on concrete files/symbols for declarations, references and
@@ -106,3 +126,6 @@ precise file-scoped query is preferable once its path is known. Graph traces
 include the native resolver evidence so heuristic links can be distinguished
 from language-resolved links. Neither provider's empty result establishes
 absence without checking scope, completeness and current source.
+Codebase Memory's `lsp` strategy is its own resolver label, not evidence that
+JDT proved the link. This checkout's quality casebook is in
+`serena-codebase-memory-quality.md`; use its limitations when choosing tools.

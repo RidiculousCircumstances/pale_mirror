@@ -534,7 +534,10 @@ def bounded_graph(operation: str, value: str | list[str]) -> dict[str, Any]:
     with VendorSession() as vendor:
         if operation == "trace":
             if not isinstance(value, str) or not value or len(value) > MAX_QUERY_CHARS: raise ContextError("trace symbol is invalid")
-            graph = vendor.call("trace_path", {"project": project_id(), "function_name": value, "direction": "both", "depth": 4, "limit": MAX_RESULTS, "mode": "calls", "include_tests": True, "include_evidence": True})
+            # Bound each direction independently: callee fan-out must not consume
+            # the whole page and hide every caller. Keep native truncation metadata.
+            graph = vendor.call("trace_path", {"project": project_id(), "function_name": value, "direction": "outbound", "depth": 1, "limit": MAX_RESULTS, "mode": "calls", "include_tests": True, "include_evidence": True})
+            direct_callers = vendor.call("trace_path", {"project": project_id(), "function_name": value, "direction": "inbound", "depth": 1, "limit": MAX_RESULTS, "mode": "calls", "include_tests": True, "include_evidence": True})
             related = (vendor.call("trace_path", {"project": project_id(), "function_name": value, "direction": "both", "depth": 1, "limit": MAX_RESULTS,
                        "mode": "calls", "edge_types": ["SIMILAR_TO", "SEMANTICALLY_RELATED"], "include_tests": True})
                        if current.get("index_mode") == INDEX_MODE else {"state": "unavailable", "reason": "semantic_index_refresh_required"})
@@ -551,7 +554,7 @@ def bounded_graph(operation: str, value: str | list[str]) -> dict[str, Any]:
         else:
             assert isinstance(value, str)
             symbols = vendor.call("search_graph", {"project": project_id(), "query": value[:MAX_QUERY_CHARS], "limit": MAX_RESULTS})
-            semantic = (vendor.call("search_graph", {"project": project_id(), "semantic_query": value[:MAX_QUERY_CHARS].split()[:32], "limit": MAX_RESULTS})
+            semantic = (vendor.call("search_graph", {"project": project_id(), "semantic_query": value[:MAX_QUERY_CHARS].split()[:32], "semantic_limit": MAX_RESULTS, "limit": MAX_RESULTS})
                         if current.get("index_mode") == INDEX_MODE else {"state": "unavailable", "reason": "semantic_index_refresh_required"})
             if isinstance(semantic, dict) and "semantic" in semantic:
                 semantic = semantic["semantic"]
@@ -563,6 +566,7 @@ def bounded_graph(operation: str, value: str | list[str]) -> dict[str, Any]:
             "advisory": "Navigation hints only; verify changed paths and dependencies in current source.",
             **({"reason": "worktree_or_index_changed_during_query"} if changed else {}),
             **({"symbols": symbols, "semantic": semantic} if operation == "search" else {}),
+            **({"direct_callers": direct_callers} if operation == "trace" else {}),
             **({"related": {"edge_types": ["SIMILAR_TO", "SEMANTICALLY_RELATED"], "graph": related,
                  "advisory": "Similarity hints, not call or ownership relationships."}} if operation == "trace" else {}),
             **({"governed": governed} if governed else {})}
