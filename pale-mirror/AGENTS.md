@@ -249,6 +249,15 @@ User decision (2026-11-12): leave the existing test inventory unchanged; apply
 the new strategy to newly added checks. Do not start a retrospective cleanup
 or rewrite existing cases without a further user instruction.
 
+Standing user decision (2026-11-13): choose check frequency and environment by
+remaining uncertainty, product risk and information gained for the cost. Follow
+[choosing checks and game runs](docs/engineering-agent-protocol.md#choosing-checks-and-game-runs).
+Early native probes and diagnostic reruns are valid when they answer a concrete
+question; neither a complete implementation nor a known root cause is required
+first. These are engineering guides, not a fixed launch cadence, quota or extra
+approval/reporting gate. Optimize time to a verified correction and escaped-defect
+risk, not the number of game launches. Required acceptance evidence remains binding.
+
 ## Frontier v3 causal-test workflow
 
 For iterative diagnosis and repair, choose direct code analysis, focused tests,

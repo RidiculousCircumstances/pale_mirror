@@ -88,10 +88,13 @@ publishes a verified clean-ref build to the main server in a NEW world.
 These stages describe order, not permission to shrink the goal or postpone
 relevant failure/performance checks until the end.
 
-Each work cycle names one concrete server result, traces its affected real
-call graph and writers before editing, makes a coherent change, runs relevant
-checks and executes the server scenario. A failed scenario determines the
-next discriminator/repair; do not escape it by beginning a neighbouring family.
+Each gameplay slice names one concrete server result, traces its affected real
+call graph and writers before editing, makes a coherent change and selects
+relevant checks. Its integrated acceptance uses the server scenario; individual
+diagnostic/edit iterations need not launch it. An early native probe may precede
+a completed implementation when it answers a concrete unresolved question.
+A failed scenario determines the next discriminator/repair; do not escape it by
+beginning a neighbouring family.
 Record the newly active path, the replaced writer removed and the conditions
 still unverified in the sole continuity ledger. No new card, audit form or
 per-edit test campaign is required. A transferred fact has one canonical
@@ -248,6 +251,46 @@ guidance below is not authorization for a retrospective suite cleanup.
   retired mechanics. A weak test protecting a live unique risk needs repair or
   replacement, not blind deletion. Retain relevant negative/recovery coverage;
   neither a red test nor an assumed deletion percentage proves redundancy.
+
+### Choosing checks and game runs
+
+Standing user decision (2026-11-13): apply the following as engineering guides,
+not a rigid sequence or launch cadence. No separate checklist, justification
+form, permission or per-run report is introduced. Existing product, safety and
+claim-specific acceptance requirements remain binding.
+
+1. Choose checks by the remaining uncertainty. Source inspection, compilation,
+   focused tests and Minecraft runs answer different questions. Prefer the least
+   costly method that provides sufficient evidence for the risk being checked;
+   a cheaper method that cannot observe the boundary is insufficient.
+2. Probe uncertain Minecraft behaviour early. A short native experiment can
+   precede the complete chain when the design depends on collision, seating,
+   chunk loading, damage or another unresolved engine behaviour. Do not postpone
+   useful feedback merely to finish the whole implementation first.
+3. Combine related checks while shared setup and coherent changes make diagnosis
+   easier. Split flows when an early failure hides independent risks, setup is
+   too costly or the combined result is ambiguous. A complete gameplay result
+   remains the integration target, not a prerequisite to every useful check.
+4. Rerun when the run can provide new information. A relevant correction,
+   additional tracing, controlled input change or a meaningful check of suspected
+   intermittency can justify a repeat before the root cause is known. Avoid
+   blind repetitions that neither discriminate a hypothesis nor reduce risk.
+5. Match scope to actual impact. Local changes can use narrow checks; shared
+   ownership, persistence, movement or delivery changes may require several
+   dependent chains. Widen when material dependencies are uncertain, rather than
+   assuming a small diff implies a small risk or rerunning everything by default.
+6. Reuse prior evidence while its relevant dependencies, inputs and environment
+   remain valid. Recheck when a material assumption changes; an unrelated edit
+   alone does not invalidate a result. Keep reused evidence at its actual scope.
+7. Prepare game runs in proportion to their cost. Before a long run, check
+   cheaply available prerequisites such as required mods, configuration, target
+   reachability and deadlines consistent with distances, speed and waiting phases.
+   Preparation must not become another heavyweight campaign or a demand to prove
+   all runtime behaviour statically before observing it.
+8. Judge efficiency by time to a verified correction, escaped/recurrent defects
+   and diagnostic value/cost. Fewer launches alone are not success. Review wasted
+   setup and repeated evidence when useful, without adding quotas, a mandatory
+   measurement framework or a new reporting ceremony.
 
 ## Diagnosis and verification economy
 
