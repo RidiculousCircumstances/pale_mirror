@@ -10,7 +10,7 @@ adoption IN PROGRESS. C production/supply/transport/farming/meals/care/leisure/
 kernel-host; D mixed HOT/COLD/combat/failures,20towns x5 CPU/queues/ready-age/
 persistence/GC/RAM, fixes/full gates and clean-ref MAIN NEW WORLD deploy REMAIN.
 No completion from components/counters or one scene. Sole executor; NO subagents
-or auto-push. Last full report15:52UTC Nov13; next16:02 active, ordinary updates
+or auto-push. Last full report16:15UTC Nov13; next16:25 active, ordinary updates
 <=60s. Full reports include stage/results/decisions/problems/next result and
 nearest/full estimate; nearest native segment a few minutes from recent runs,
 full forecast unsupported until B fault/resource boundaries are evidenced.
@@ -26,7 +26,7 @@ assumptions, fake outcomes, setup-failure dismissal or second test framework.
 
 # Repositories and processes
 
-MAIN feat/natural-world-settlements-20261109 HEAD8a718adc8 private checkpoint,
+MAIN feat/natural-world-settlements-20261109 HEAD7793f8e99 private checkpoint,
 NOT release; own source WIP NONE. Six foreign MARKET files NEVER edit/stage:
 GoodsProcurementTransport,GoodsSaleQuotes,ProcurementTravelForecast,
 SettlementSourcingMarket,expedition/ExpeditionCrewAdmission,
@@ -40,15 +40,9 @@ UNSTAGED beside foreign hunks; never whole-stage. Use alternate index for own
 ledger/archive commits. Protocol focused-testing amendment already committed.
 
 b=Implementation/build/persistent-owner-migration-20261112.
-R72 native RUNNING PID4161457 launcher session82598;port25589,
-world economic-guard-group-r72-seed139-20261113, run106c1e9d-dcb0-40ee-930e-eab872377494,
-source3ede58eb313dac52c24a68d9264a050955870b0d6a59ef9a3132ab12401a9fc4,
-PG namespace6f1231c2-960d-4bda-b3af-5bf874e69c47 registered.
-Producer client session13480 RUNNING, faultcontroller session36372 RUNNING:
-b/observe-r72-emission-crash.mjs. NO ordinary normalstopwatcher for this fault.
-Controller validates noncePID/taskPG before fault; on success SIGKILL only that
-native PID, then unpausesPG; on failure unpauses and normalstops. Check receipt
-b/r72-emission-crash.json, source/client/server/exit logs before next action.
+All task native/client/fault/watcher processes TERMINAL after R73, actual saved
+EXIT0 16:05:30.091. Source edits/compilation permitted. Task PG remains running /
+unpaused. Latest evidence is R72/R73 pair PASS_SCOPED below, not whole goal.
 Task PG verified running/unpaused after R70 failure:
 pm-persistent-owner-combined-20261112,
 ID1ffd21c026e9ca3daecc74eb4bcc31fc5f2462d51816d1317ddc8d8bd15e4693,
@@ -172,3 +166,72 @@ nonblocking refresh after coherent batch when needed. Engine-source skill used
 for actual DoorBlock/BlockPlaceContext and Entity NeoForgeData, snapshotexactdeps.
 
 [Previous detailed ledger](docs/archive/continuity-20261113T1601-before-emission-crash.md).
+
+R72 actual fault SUCCESS producer INTERRUPTED_AT_BOUNDARY, NOT whole pairPASS.
+PG paused16:02:56.602, native emission31/handwear1 while canonicalowned32/READY,
+exact raw preparation/emission owner+ordinal/start and common markers retained;
+ordinarysave/recheck then exactnoncePID4161457 SIGKILL16:02:58.865. Actualexit
+SIGKILL16:02:59.578. PGresumedtrue, clientfailed from intentionaldisconnect and
+all producer native/client terminal. b/r72-emission-crash.json is inputproof;
+normalstopwatcher was NOT used. R73 same frozenartifact/worldPG launch started
+via b/launch-ranged-emission-recovery-r73.mjs, exactactualactor retained; runtime
+source/PID/session from current tool. No postcrash outcome acceptance yet.
+
+R72/R73 COMPLETE PAIR PASS_SCOPED, b/r72-r73-emission-recovery-verification.json.
+Same frozen8a718adc8 source3ede58eb313dac52c24a68d9264a050955870b0d6a59ef9a3132ab12401a9fc4,
+same worldeconomic-guard-group-r72-seed139-20261113 and PGnamespace6f1231c2-960d-4bda-b3af-5bf874e69c47.
+R73 client957eee1f-de43-45a8-b554-d9ece0523213 PASS, sameVera1-10.
+Precrash canonical32/native31/canonicalwear0/nativehandwear1/bodyepoch1;
+postrecovery canonical31/native31/wear1/bodyepoch2/RUNNING, nativepresent+recorded,
+APPLIED history/no pending.41native samples/80clientticks AND80receivedworldticks,
+no secondattack. Actualnative savedEXIT0 16:05:30.091. Producercrash trace expected
+incomplete; do NOT claim lossless producerfooter or everycrash/lostfile window.
+This closes saved-emission-before-canonicalACK native case only, NOT fullB/M3/scale.
+
+7793f8e99 promotes useful R72 controller core to existingtools
+src/run-ranged-emission-crash.mjs with explicit absolute input paths, exactPGid/
+label, nativePID/nonce/cwd/world admission, build-local exclusive output, current
+lastobservations, bounded calls/log andSIGINT/TERM cleanup. ExistingCrashController
+andnormalplayer/nativeexecutor reused, no newclient/simulationframework. Core was
+actually proved R72/R73; CLI parameter/admission wrapper scopedNode9PASS incl real
+wrongprocess refusal beforeDocker/kill, b/ranged-fault-controller-admission.log.
+No native rerun solely for parameterization; gameplay classes unchanged from pair.
+README documents exactcommand andNeoForgeData serialization lesson. Source WIP NONE.
+CBM incremental index requested aftercoherentbatch, currentexec cellg2:923; does
+not block sourcework. Next: R46 secondfighter remainingevidence and connected
+quantitydeath/drop/pickup/loss/merge/container ownership cut. ForeignWIP hashes
+unchanged16:10. No Main deployment/push.
+
+CBM incremental refresh COMPLETE at16:15:22, HEAD7793f8e99/content_current=true/
+refresh_required=false,69095nodes725393edges,7partial/0unusable. tools/ excluded by
+vendor policy, so current tool sources read directly; governance pathowner still
+harness. No mandatory globalreindex before sourcework. All tasknative/client
+stopped; PG unpaused, Main untouched; PACK trackedclean/.f0v-baseline untracked.
+
+R46 review: retained r46-group-contact-failure.json confirms Nora1-16 zero strikes/
+wear0, nativey65/onGroundfalse/navigationDone, exactrootcauseUNCONFIRMED. R48 later
+Nora7/Eli1 nativehits andall3returns; its trace incomplete dueformatterbug, so no
+causal R46 attribution claim. Do not reclassify olddiagnostic as provencurrentbug
+or erase it from remainingevidence. Current owned close-range/station validation
+needs source review before choosing a discriminating native raised-contact case.
+
+Next connected B source cut is owned quantitydeath/drop AND ground playerpickup/
+destruction/merge/container callbacks. No code yet. Preserve source ownership:
+ResourceStockChange.Prepared currentlyBorrow/actuation only, Observed/Closed keyed
+byCOMBAT/activityclient; does not represent physicalground/death authority. Do NOT
+fabricate resident grants/virtualCanonicalOwnerIds for ground carriers. New native
+resource domain mutations must keep one ResourceStock authority, exact source
+bindings/epochs/nativeoperation tickets and per-account conflict footprints,
+sleep on PG without retaining a worker, reuse commonnative actuator/outbox.
+Physical hooks deny a current callback while ownerpreparation is pending and
+retain a continuation, never perform effect before canonicaldurable permission.
+Retain idempotence/old-ACK/new-body fences without duplicating a reactive delivery
+framework. Investigate existing OwnerOperationId/StockCodec/shared ledger pieces
+before selecting the final representation; design above is constraints, not an
+approved generictransaction framework or a new approval gate.
+FungibleResourceLedger.destroyObserved/consume/depart can REMOVE empty accounts;
+account IDs can be reused by supply, so dropping per-account sequence fences on
+empty stock needs care. Existingstock.closed retains last perlogical client.
+SourceStockClaimLoss also owns otherprocessclaim release, so never pretend stock
+is an oldWorldState just to reuse it. Drop activation must wait for pickup/loss/
+merge/container routes to the explicit stockowner; no half-migrated native drops.
