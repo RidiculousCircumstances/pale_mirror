@@ -385,3 +385,9 @@ contains two swords, one crossbow and 64 arrows; native source creation is a tes
 prerequisite, while appointment, pickup and ammunition transfer use the real
 owners. Recovery preserves the observed input and never refills it. This scene
 checks supply only; it does not establish shooting, HOT/COLD or crash recovery.
+
+Before reusing a captured standalone server command after changing fixture
+declarations, build `:pale-mirror-neoforge:pilotClasses`. `compilePilotJava` alone
+does not update the pilot resource catalog. Place a VM profile override after the
+generated VM argument file and before the Java main class; an earlier override
+can be replaced by that file's default profile.
