@@ -281,10 +281,10 @@ public final class ExactEquipmentCodec {
                     new MeleeEquipmentUse.State(use, used), new EquipmentDeath.State(dying, died), new RangedEquipmentUse.State(ranged, shot));
         });
     }
-    private static void resource(DataOutputStream out, ResourceStockChange value) throws IOException {
+    static void resource(DataOutputStream out, ResourceStockChange value) throws IOException {
         byte[] bytes = ResourceStockCodec.event(value); out.writeInt(bytes.length); out.write(bytes);
     }
-    private static ResourceStockChange resource(DataInputStream in) throws IOException {
+    static ResourceStockChange resource(DataInputStream in) throws IOException {
         int size = in.readInt();
         if (size < 1 || size > MAX_BYTES || size > in.available()) throw new IOException("ranged ammunition participant size bound");
         return ResourceStockCodec.event(in.readNBytes(size));

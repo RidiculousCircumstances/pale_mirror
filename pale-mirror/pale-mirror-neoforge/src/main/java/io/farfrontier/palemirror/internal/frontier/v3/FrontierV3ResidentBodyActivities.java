@@ -58,7 +58,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 && item != null && item.owner.equals(appointment.equipmentOwner()) && item.state().filter(value -> value.transfer().isEmpty()
                     && !value.combatPending() && value.death().pending().isEmpty()
                     && value.reservation().filter(loan -> loan.operation().equals(appointment.reservation())).isPresent()).isPresent()
-                && (fight == null || fight.state().filter(value -> value.pending().isEmpty()).isPresent());
+                && (fight == null || fight.state().filter(value -> !value.busy()).isPresent());
     }
     static boolean prepareBirth(ServerLevel level, FrontierV3SecurityOwners.Bindings addresses, SubjectId actor, Mob body) {
         var carried=FrontierV3OwnedBodyStock.expected(addresses,actor);

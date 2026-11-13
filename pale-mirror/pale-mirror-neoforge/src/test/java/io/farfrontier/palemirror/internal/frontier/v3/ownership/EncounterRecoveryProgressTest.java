@@ -89,7 +89,7 @@ class EncounterRecoveryProgressTest {
         var f = fixture(); var id = f.requests().keySet().stream().sorted().findFirst().orElseThrow(); var request = f.requests().get(id);
         var state = OwnedCombatCodec.snapshot(OwnedCombatCodec.snapshot(f.pending().get(id)));
         assertEquals(Optional.of(KEY), state.coordination()); assertEquals(Optional.of(request), state.pending());
-        var admitted = OwnedCombatCodec.event(OwnedCombatCodec.event(new OwnedCombatEvent.Coordinated(request))).apply(state, RULES);
+        var admitted = OwnedCombatCodec.event(OwnedCombatCodec.event(new OwnedCombatEvent.Coordinated(request))).apply(state, RULES, RangedRules.initial());
         assertTrue(admitted.coordination().isEmpty()); assertEquals(Optional.of(request), admitted.pending());
         assertThrows(IllegalArgumentException.class, () -> admitted.coordinated(request), "duplicate grant must not restart item preparation");
         var foreign = f.requests().values().stream().filter(value -> !value.equals(request)).findFirst().orElseThrow();

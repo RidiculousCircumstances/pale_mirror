@@ -190,7 +190,7 @@ public final class FrontierV3CombatTrace {
             row.addProperty("nativeLineOfSight",fighter.hasLineOfSight(target));row.addProperty("nativeClearContact",FrontierV3MeleeReach.clearContact(fighter,target));
             row.addProperty("supportedContact",supported);row.addProperty("stanceHolding",stance.holding());row.addProperty("stanceAttackReady",stance.attackReady());
             row.addProperty("canSpendFallback",canSpend);row.addProperty("fallbackUnlocked",CombatMechanics.unlocked(order.profile(),input.weapon(),order.fallback()));
-            row.addProperty("recovering",mechanics.recovering(order.owner(),input.tick()));row.addProperty("combatPending",input.combat().pending().isPresent());
+            row.addProperty("recovering",mechanics.recovering(order.owner(),input.tick()));row.addProperty("combatPending",input.combat().busy());
             row.addProperty("targetIncarnation",input.targetIncarnation());row.add("origin",surface(input.origin()));
             row.add("station",order.station().<JsonElement>map(FrontierV3CombatTrace::surface).orElse(JsonNull.INSTANCE));
             row.addProperty("role",currentMember?member.role().name():"NONE");

@@ -177,7 +177,7 @@ final class FrontierV3OwnedGuard {
                         .filter(ignored -> duty.missionOrder().arrivedAt(body.location().supportingSurface())).isPresent();
                 if (needsInvestigation(duty, combatState, level.getGameTime())) advanceInvestigation(runtime, body, duty, arrived, level.getGameTime());
                 else if (peaceful(duty, combatState, level.getGameTime())) advancePatrol(runtime, body, duty, arrived, false, level.getGameTime());
-                else if (duty.phase() == GuardDuty.Phase.ON_DUTY && combatState.pending().isEmpty()) {
+                else if (duty.phase() == GuardDuty.Phase.ON_DUTY && !combatState.busy()) {
                     patrol.clear();
                     var result = investigation.advanceResponse(runtime, home(), duty, body, level.getGameTime());
                     result.knowledge().ifPresent(value -> knowledge = value); gate = result.gate();
@@ -230,7 +230,7 @@ final class FrontierV3OwnedGuard {
             if (selectSupply(level, runtime, body, appointment)) return;
         }
         if (perceive(level, fighter, actuation, duty)) {
-            if (combatState.pending().isEmpty()) follow(level, fighter, actuation);
+            if (!combatState.busy()) follow(level, fighter, actuation);
             return;
         }
         if (peaceful(duty, combatState, level.getGameTime())) {
@@ -328,7 +328,7 @@ final class FrontierV3OwnedGuard {
                 encounter.view().orElseThrow().state(), encounter.view().orElseThrow().observed().values().stream().map(EncounterParticipant::order).toList(), level.getGameTime());
         runtime.<FrontierV3OwnedGuardPlanning.Result>prepareRealtimeBatch(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT, duty.home()), List.of(input::calculate))
                 .ifPresent(future -> { plan = future; wake(future); });
-        if (combatState.pending().isEmpty()) follow(level, fighter, actuation);
+        if (!combatState.busy()) follow(level, fighter, actuation);
     }
     private boolean perceive(ServerLevel level, Mob observer, FrontierV3ActorActuation actuation, GuardDuty duty) {
         if (!Objects.equals(perceptionIncarnation, actuation.id())) { ending.clear(); nextSight = 0; perceptionIncarnation = actuation.id(); }
@@ -367,12 +367,12 @@ final class FrontierV3OwnedGuard {
     }
     private boolean peaceful(GuardDuty duty, OwnedCombatState combatState, long tick) {
         return duty.phase() == GuardDuty.Phase.ON_DUTY && duty.mission().flatMap(GuardMission::response).isEmpty()
-                && combatState.pending().isEmpty() && home().security().response(duty.id()).isEmpty()
+                && !combatState.busy() && home().security().response(duty.id()).isEmpty()
                 && home().security().contactsIn(duty.home()).stream().noneMatch(contact -> contact.current(tick, bootstrap.ruleset().security().contactLifetime()));
     }
     private boolean needsInvestigation(GuardDuty duty, OwnedCombatState state, long tick) {
         return duty.phase() == GuardDuty.Phase.ON_DUTY && (duty.mission().flatMap(GuardMission::response).isPresent() || home().security().response(duty.id()).isPresent())
-                && state.pending().isEmpty() && home().security().contactsIn(duty.home()).stream()
+                && !state.busy() && home().security().contactsIn(duty.home()).stream()
                     .noneMatch(contact -> contact.current(tick, bootstrap.ruleset().security().contactLifetime()));
     }
     private void advanceInvestigation(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime,

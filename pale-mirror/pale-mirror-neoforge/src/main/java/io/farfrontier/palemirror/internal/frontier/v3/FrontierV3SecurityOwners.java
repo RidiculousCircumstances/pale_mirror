@@ -352,7 +352,10 @@ final class FrontierV3SecurityOwners {
         private void spawnCombat(GuardDuty duty) {
             if (!items.containsKey(duty.weapon())) throw new IllegalStateException("guard appointment references an unbound resource owner");
             var owner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.COMBAT, duty.id());
-            var actor = getContext().spawn(PersistentCombat.create(incarnation, owner, bootstrap.ruleset().melee(), rules.combat(), equipmentPeers(duty.home()), encounters.get(duty.home()).actor, combatPublications), "combat-" + key(duty.id()));
+            var resource = resources.get(duty.home());
+            var stockPeers = resource == null ? Map.<CanonicalOwnerId, ActorRef<PersistentResourceStock.Command>>of() : Map.of(resource.owner, resource.actor);
+            var actor = getContext().spawn(PersistentCombat.create(incarnation, owner, bootstrap.ruleset().melee(), bootstrap.ruleset().ranged(),
+                    rules.combat(), equipmentPeers(duty.home()), stockPeers, encounters.get(duty.home()).actor, combatPublications), "combat-" + key(duty.id()));
             fightHomes.put(duty.id(), duty.home()); fights.put(duty.id(), new CombatHandle(owner, actor)); bindings.combat = Map.copyOf(fights); getContext().watchWith(actor, new Stopped(owner));
         }
         private static UUID key(SubjectId id) { return UUID.nameUUIDFromBytes(id.value().getBytes(java.nio.charset.StandardCharsets.UTF_8)); }

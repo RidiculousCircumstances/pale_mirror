@@ -253,7 +253,11 @@ final class FrontierV3ResidentSecurity {
                 + ",\"guardSearchPauseUntil\":" + duty.mission().flatMap(GuardMission::search).map(GuardMission.Search::pauseUntil).orElse(0L)
                 + ",\"guardSearchSightingRevision\":" + duty.mission().flatMap(GuardMission::search).map(GuardMission.Search::sightingRevision).orElse(0L)
                 + ",\"guardSearchVisited\":" + duty.mission().flatMap(GuardMission::search).map(value -> value.visited().size()).orElse(0)
-                + ",\"combatPending\":" + (fight != null && fight.state().flatMap(io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedCombatState::pending).isPresent())
+                + ",\"combatPending\":" + (fight != null && fight.state().map(value -> value.busy()).orElse(false))
+                + ",\"combatRangedPhase\":\"" + (fight == null ? "NONE" : fight.state().flatMap(value -> value.ranged().pending())
+                    .map(value -> value.observed().map(observed -> observed.ammunition().outcome()
+                        == io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockChange.Outcome.AMBIGUOUS
+                            ? "WAITING_NATIVE_OUTCOME" : "CLOSING").orElse(value.phase().name())).orElse("NONE")) + "\""
                 + ",\"combatLastAttempt\":" + (fight == null ? 0 : fight.state().map(value -> value.lastAttempt()).orElse(0L))
                 + ",\"combatLastOutcome\":\"" + (fight == null ? "NONE" : fight.state().flatMap(value -> value.lastClosed())
                     .map(value -> value.observed().impact().orElseThrow().name()).orElse("NONE")) + "\""

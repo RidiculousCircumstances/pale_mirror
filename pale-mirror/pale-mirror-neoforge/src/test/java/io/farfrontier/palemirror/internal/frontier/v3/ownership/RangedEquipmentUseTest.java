@@ -5,6 +5,8 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.combat.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.security.GuardMission;
+import io.farfrontier.palemirror.frontier.v3.model.security.ProtectedTarget;
 import io.farfrontier.palemirror.frontier.v3.persistence.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -124,6 +126,82 @@ class RangedEquipmentUseTest {
                     unused.operation(), inventedAfter, unused.atTick()), "weapon wear cannot acknowledge a different arrow postimage");
             byte[] obsolete = ExactEquipmentCodec.snapshot(item); obsolete[0] = 5;
             assertThrows(java.io.UncheckedIOException.class, () -> ExactEquipmentCodec.snapshot(obsolete));
+        }
+    }
+    private static OwnedCombatState persist(OwnedCombatState state, OwnedCombatEvent event) {
+        var decoded = OwnedCombatCodec.event(OwnedCombatCodec.event(event)); assertEquals(event, decoded);
+        var next = decoded.apply(state, MeleeRules.initial(), RangedRules.initial());
+        var recovered = OwnedCombatCodec.snapshot(OwnedCombatCodec.snapshot(next)); assertEquals(next, recovered);
+        return recovered;
+    }
+    @Test void recoveredCombatWaitCannotSkipPeerPreparationOrCloseOnlyOneParticipant() {
+        var request = request(held(), BINDING, 1); var emitted = outcome(request, ResourceStockChange.Outcome.APPLIED, new UUID(10,11));
+        var state = persist(OwnedCombatState.fresh(COMBAT), new OwnedCombatEvent.RangedPrepared(request, 0));
+        var waitingStock = state;
+        assertThrows(IllegalArgumentException.class, () -> persist(waitingStock, new OwnedCombatEvent.RangedObserved(emitted)));
+        state = persist(state, new OwnedCombatEvent.RangedPhase(request, OwnedRangedCombat.Phase.WEAPON));
+        var waitingWeapon = state;
+        assertThrows(IllegalArgumentException.class, () -> persist(waitingWeapon, new OwnedCombatEvent.RangedRefused(request)),
+                "once stock accepted, refusal cannot silently abandon its pending consumption");
+        state = persist(state, new OwnedCombatEvent.RangedPhase(request, OwnedRangedCombat.Phase.READY));
+        state = persist(state, new OwnedCombatEvent.RangedObserved(emitted));
+        assertTrue(state.busy()); assertEquals(Optional.of(emitted), state.ranged().pending().orElseThrow().observed());
+        var stockClosed = new ResourceStockChange.Closed(emitted.ammunition(), op(PHYSICAL, OwnerOperationId.Kind.RESOURCE_CLOSED, 1));
+        assertThrows(IllegalArgumentException.class, () -> new OwnedRangedCombat.Completion(emitted, stockClosed, Optional.empty()));
+        var both = new OwnedRangedCombat.Completion(emitted, stockClosed,
+                Optional.of(new RangedEquipmentUse.Closed(emitted, op(PHYSICAL, OwnerOperationId.Kind.RANGED_EQUIPMENT_CLOSED, 1))));
+        state = persist(state, new OwnedCombatEvent.RangedClosed(both));
+        assertFalse(state.busy()); assertEquals(1, state.lastAttempt()); assertEquals(62, state.mechanics().ranged().nextAttack().get(DUTY));
+        assertEquals(state, persist(state, new OwnedCombatEvent.RangedClosed(both)));
+        assertEquals(state, persist(state, new OwnedCombatEvent.RangedObserved(emitted)));
+        var closed = state;
+        assertThrows(IllegalArgumentException.class, () -> persist(closed, new OwnedCombatEvent.RangedPrepared(request, closed.revision())), "attempt numbers never restart");
+    }
+    @Test void weaponRefusalRetainsStockUntilPositiveNonEmissionAndCannotBecomeAShot() {
+        var request = request(held(), BINDING, 1);
+        var state = persist(OwnedCombatState.fresh(COMBAT), new OwnedCombatEvent.RangedPrepared(request, 0));
+        state = persist(state, new OwnedCombatEvent.RangedPhase(request, OwnedRangedCombat.Phase.WEAPON));
+        state = persist(state, new OwnedCombatEvent.RangedPhase(request, OwnedRangedCombat.Phase.WEAPON_REFUSED));
+        assertTrue(state.busy()); var withdrawing = state;
+        var emitted = outcome(request, ResourceStockChange.Outcome.APPLIED, new UUID(11,12));
+        assertThrows(IllegalArgumentException.class, () -> persist(withdrawing, new OwnedCombatEvent.RangedObserved(emitted)));
+        var unused = outcome(request, ResourceStockChange.Outcome.UNUSED, new UUID(12,13));
+        state = persist(state, new OwnedCombatEvent.RangedObserved(unused));
+        var closed = new ResourceStockChange.Closed(unused.ammunition(), op(PHYSICAL, OwnerOperationId.Kind.RESOURCE_CLOSED, 1));
+        state = persist(state, new OwnedCombatEvent.RangedClosed(new OwnedRangedCombat.Completion(unused, closed, Optional.empty())));
+        assertFalse(state.busy()); assertTrue(state.mechanics().ranged().followups().isEmpty());
+        assertEquals(1, state.lastAttempt());
+    }
+    @Test void localRangedRulesRequireTheCurrentExecutionAndUnclaimedCurrentPocket() {
+        var base = request(held(), BINDING, 1); var shot = base.shot(); var point = shot.origin(); var targetPosition = point.offset(11, 0, 0);
+        var style = CombatStyleCatalog.standard().forBirth(1, PERSON);
+        var skills = new EnumMap<ResidentSkill, Integer>(ResidentSkill.class); for (var skill : ResidentSkill.values()) skills.put(skill, 50);
+        var profile = new ResidentProfile(PERSON, new SubjectId("household:ranged"), HOME, ResidentRole.GUARD, "Archer", 0, skills, style, shot.actorProfile());
+        var authority = ResidentAuthorityState.vacant(ACTIVITY.target(), Map.of(SECURITY, Set.of(ActorActivityKind.GUARD)))
+                .withInitialProfile(profile).opened(ACTIVITY).completed();
+        var mission = new GuardMission(ProtectedTarget.Kind.SETTLEMENT, HOME, point, 0, 0, GuardMission.Stage.PATROL).responding(point, shot.target());
+        var duty = new GuardDuty(DUTY, HOME, BODY.execution(), ITEM, SOURCE, GuardDuty.Phase.ON_DUTY, 1, CombatMethod.CROSSBOW, Optional.of(mission));
+        var order = new CombatOrder(BODY.execution(), 1, ITEM, new CombatPartyId(HOME),
+                new CombatEnvelope(shot.target(), CombatEnvelope.Kind.SELF_DEFENCE, point, 24), targetPosition, 10, 60, point,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER, Optional.of(point), CombatStyleCatalog.standard().require(style),
+                shot.actorProfile(), new CombatUse.Crossbow(CombatMethod.CROSSBOW, CombatSkillId.CROSSBOW, "minecraft:arrow"));
+        var sight = new RangedStance(BODY, shot.target(), targetPosition, true, true, true, false, false, false, -1, 10);
+        var technique = RangedTactics.choose(RangedState.empty(), order, sight, 10, RangedRules.initial());
+        var selected = new RangedShot(shot.attacker(), shot.method(), shot.ownerRevision(), shot.weapon(), shot.before(), shot.target(), shot.targetIncarnation(),
+                shot.ammunitionAccount(), shot.ammunitionLot(), shot.ammunition(), shot.binding(), shot.attemptOrdinal(), shot.preparedAt(), shot.actorProfile(), technique, shot.origin());
+        var request = new RangedEquipmentUse.Prepared(base.target(), base.operation(), base.reservation(), base.expectedRevision(), base.expectedItem(), selected,
+                base.ammunition(), base.attackerIncarnation());
+        var permission = new OwnedCombatRules.RangedPermission(duty, authority, held(), stock(), order, sight, 10);
+        try (var rules = new OwnedCombatRules(1)) {
+            var combat = OwnedCombatState.fresh(COMBAT);
+            assertTrue(rules.admits(combat, request, 0, permission, RangedRules.initial()));
+            var release = new ResidentAuthorityChange.Release(authority.owner(), op(SECURITY, OwnerOperationId.Kind.ACTIVITY_RELEASE, 4),
+                    authority.generation(), BODY.execution());
+            assertFalse(rules.admits(combat, request, 0, new OwnedCombatRules.RangedPermission(duty, authority.opened(release), held(), stock(), order, sight, 10), RangedRules.initial()));
+            var busyStock = stock().apply(request.ammunition());
+            assertFalse(rules.admits(combat, request, 0, new OwnedCombatRules.RangedPermission(duty, authority, held(), busyStock, order, sight, 10), RangedRules.initial()));
+            var hidden = new RangedStance(BODY, shot.target(), targetPosition, false, false, true, false, false, false, -1, 10);
+            assertFalse(rules.admits(combat, request, 0, new OwnedCombatRules.RangedPermission(duty, authority, held(), stock(), order, hidden, 10), RangedRules.initial()));
         }
     }
 }

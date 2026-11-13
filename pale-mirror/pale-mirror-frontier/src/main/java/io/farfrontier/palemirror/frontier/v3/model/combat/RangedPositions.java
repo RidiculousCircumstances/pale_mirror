@@ -8,8 +8,7 @@ final class RangedPositions implements CombatPositioning.Strategy {
     public CombatMethod method(){return CombatMethod.CROSSBOW;}
     public static double distance(SurfaceAnchor a,SurfaceAnchor b){return Math.sqrt(Math.pow((long)a.x()-b.x(),2)+Math.pow((long)a.y()-b.y(),2)+Math.pow((long)a.z()-b.z(),2));}
     public boolean legal(FrontierWorldState s,CombatOrder o,SurfaceAnchor p,long t){
-        var r=s.bootstrap().ruleset().ranged();double d=distance(p,o.targetPosition());
-        return o.engagement().contains(p) && d>=r.minimumRange() && d<=r.maximumRange();
+        return RangedTactics.legalStation(o,p,s.bootstrap().ruleset().ranged());
     }
     public boolean holding(FrontierWorldState s,CombatOrder o,long t){
         var sight=s.combat().ranged().stances().get(o.owner());var r=s.bootstrap().ruleset().ranged();

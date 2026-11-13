@@ -73,7 +73,7 @@ final class FrontierV3OwnedGuardPlanning {
                     return new Result(this, knowledge, Optional.empty(), Optional.of(new Strike(request, order)), "CONTACT_ATTACK").observed(observation);
                 }
             }
-            if (combat.pending().isPresent()) return new Result(this, knowledge, Optional.empty(), Optional.empty(), "RETAINED_STRIKE").observed(observation);
+            if (combat.busy()) return new Result(this, knowledge, Optional.empty(), Optional.empty(), "RETAINED_STRIKE").observed(observation);
             var sector = MeleeTactics.sector(mechanical, order, tick, rules.melee());
             var claimed = peers.stream().filter(peer -> !peer.execution().equals(duty.execution())).flatMap(peer -> peer.station().stream()).collect(java.util.stream.Collectors.toSet());
             var retainedStation = mission.response().equals(Optional.of(order.target())) && !failed.contains(mission.station())

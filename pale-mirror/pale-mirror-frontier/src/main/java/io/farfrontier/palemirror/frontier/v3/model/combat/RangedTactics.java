@@ -5,6 +5,10 @@ import java.util.*;
 
 /** Reusable bounded ranged policy. Role, body actuation, ammunition and damage retain their existing owners. */
 public final class RangedTactics {
+    public static boolean legalStation(CombatOrder order, SurfaceAnchor point, RangedRules rules) {
+        double distance = RangedPositions.distance(point, order.targetPosition());
+        return order.engagement().contains(point) && distance >= rules.minimumRange() && distance <= rules.maximumRange();
+    }
     public static int preferredRange(CombatOrder order,RangedRules rules){
         return Math.clamp(rules.preferredRange()+(order.style().preferredGapMicros()-2200000)/200000,rules.minimumRange()+2,rules.maximumRange()-3);
     }
