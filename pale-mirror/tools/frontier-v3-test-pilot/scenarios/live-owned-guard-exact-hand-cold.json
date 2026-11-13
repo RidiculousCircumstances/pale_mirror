@@ -115,6 +115,18 @@
       "causalMilestone": "armed_body_saved_without_losing_exact_owner"
     },
     {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "nativePresent": false,
+        "bodyColdTravel": true,
+        "bodyDepartureConflict": false
+      },
+      "timeoutMs": 60000,
+      "causalMilestone": "saved_incarnation_retired_before_real_cold_travel"
+    },
+    {
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
@@ -156,7 +168,7 @@
   ],
   "assertions": [
     {
-      "after": 6,
+      "after": 7,
       "view": "actor",
       "id": "resident:1-22",
       "expect": {
