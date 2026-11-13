@@ -38,7 +38,8 @@ public final class ResourceStockRules implements AutoCloseable {
                     .expr("permitted controller and current client",stock,(c,s)->s.controllers().getOrDefault(c.operation().producer(),java.util.Set.of()).contains(c.activity().execution().activityKind())
                         && !s.access().containsKey(c.client()) && c.operation().sequence()>s.accessSequences().getOrDefault(c.client(),0L))
                     .expr("complete client declaration",c->switch(c.client().kind()) {
-                        case COMBAT -> c.client().subject().equals(c.activity().execution().activityOwnerId());
+                        case COMBAT -> c.client().subject().equals(c.activity().execution().activityOwnerId())
+                            && c.activity().controller().kind()==CanonicalOwnerId.Kind.SETTLEMENT_SECURITY && c.activity().execution().activityKind()==ActorActivityKind.GUARD;
                         case SETTLEMENT_ACTIVITY -> c.client().equals(c.activity().controller());
                         default -> false;
                     }),
@@ -51,19 +52,19 @@ public final class ResourceStockRules implements AutoCloseable {
             .addRule(PatternDSL.rule("independent current resource effect").build(
                 PatternDSL.pattern(basis),PatternDSL.pattern(stock),
                 PatternDSL.pattern(prepared).expr("same request",basis,(c,b)->c.equals(b.request()))
-                    .expr("current borrower and unused operation",stock,(c,s)->c.access().equals(s.access().get(c.operation().producer()))
-                        && !s.pending().containsKey(c.operation().producer()) && s.operationSequences().getOrDefault(new ResourceStockState.Requester(c.operation().producer(),c.operation().kind()),0L)<c.operation().sequence()
+                    .expr("current borrower and unused operation",stock,(c,s)->c.access().equals(s.access().get(c.access().client()))
+                        && !s.pending().containsKey(c.access().client()) && s.sequence(c)<c.operation().sequence()
                         && s.available(c)),
                 DSL.on(prepared).execute((drools,c)->drools.logicalInsert(new Admitted(c)))))
             .addRule(PatternDSL.rule("physical outcome continues its exact retained effect").build(
                 PatternDSL.pattern(basis),PatternDSL.pattern(stock),
                 PatternDSL.pattern(observed).expr("same request",basis,(c,b)->c.equals(b.request()))
-                    .expr("retained preimage and native identity",stock,(c,s)->Optional.ofNullable(s.pending().get(c.request().operation().producer())).filter(p->p.accepts(c)).isPresent()),
+                    .expr("retained preimage and native identity",stock,(c,s)->Optional.ofNullable(s.pending().get(c.request().access().client())).filter(p->p.accepts(c)).isPresent()),
                 DSL.on(observed).execute((drools,c)->drools.logicalInsert(new Admitted(c)))))
             .addRule(PatternDSL.rule("close only the durable resolved outcome").build(
                 PatternDSL.pattern(basis),PatternDSL.pattern(stock),
                 PatternDSL.pattern(closed).expr("same request",basis,(c,b)->c.equals(b.request()))
-                    .expr("exact published observation",stock,(c,s)->Optional.ofNullable(s.pending().get(c.observed().request().operation().producer()))
+                    .expr("exact published observation",stock,(c,s)->Optional.ofNullable(s.pending().get(c.observed().request().access().client()))
                         .filter(p->p.observed().equals(Optional.of(c.observed()))).isPresent()),
                 DSL.on(closed).execute((drools,c)->drools.logicalInsert(new Admitted(c)))));
         pool=KieBaseBuilder.createKieBaseFromModel(model).newKieSessionsPool(workers);

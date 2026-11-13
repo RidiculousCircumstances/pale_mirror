@@ -32,7 +32,7 @@ class GuardColdResponseProgressTest {
         var item = new ExactEquipmentState(resource, stored.withCustody(new InventoryCustody.Actor(actor)), 1, Map.of(owner, Set.of(ActorActivityKind.GUARD)),
                 Map.of(owner, 1L), Optional.of(loan), Optional.of(loan), Optional.empty(), Optional.empty(), MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty());
         var duty = new GuardDuty(guard, home, acquire.successor(), weapon, source, GuardDuty.Phase.ON_DUTY, 1, CombatMethod.MELEE).withMission(post);
-        var appointment = new GuardRecruitmentState.Appointment(duty, resource, loan.operation());
+        var appointment = new GuardRecruitmentState.Appointment(duty, resource, loan.operation(), (duty).source());
         var target = new CombatTarget(CombatTarget.Kind.PLAYER, new UUID(1, 2), "test:world");
         var contact = new SecurityState.Contact(home, target, new BlockPosition(120, 70, 0), 100, 1);
         var response = new SecurityState.Response(guard, new SecurityState.ContactKey(home, target), 100,

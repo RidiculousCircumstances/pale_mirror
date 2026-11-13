@@ -34,8 +34,7 @@ class EncounterRecoveryProgressTest {
             var actor = new SubjectId("test:person-" + i); var id = new SubjectId("test:guard-" + i); var item = new SubjectId("test:item-" + i);
             var source = new ShipmentEndpoint.Storage(HOME, new SubjectId("test:store-" + i), POINT, Optional.empty(), POINT);
             var duty = new GuardDuty(id, HOME, new ActorExecutionId(actor, ActorActivityKind.GUARD, id, 1), item, source, GuardDuty.Phase.ON_DUTY, 1, CombatMethod.MELEE);
-            appointments.put(id, new GuardRecruitmentState.Appointment(duty, owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, item),
-                    new OwnerOperationId(SECURITY, OwnerOperationId.Kind.EQUIPMENT_RESERVE, i)));
+            appointments.put(id, new GuardRecruitmentState.Appointment(duty, owner(CanonicalOwnerId.Kind.EXACT_CUSTODY, item), new OwnerOperationId(SECURITY, OwnerOperationId.Kind.EQUIPMENT_RESERVE, i), (duty).source()));
         }
         var home = new GuardRecruitmentState(SECURITY, new GuardRecruitmentState.Policy(3, 0), 1, 3, 9, appointments, Optional.empty(), Optional.empty());
         var frames = new LinkedHashMap<SubjectId, EncounterParticipant>(); var fresh = new LinkedHashMap<SubjectId, OwnedCombatState>();

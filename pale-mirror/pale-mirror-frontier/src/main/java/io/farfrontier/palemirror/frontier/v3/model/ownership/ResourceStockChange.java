@@ -30,7 +30,9 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
                     || !target.world().equals(activity.request().target().world())
                     || client.kind() != CanonicalOwnerId.Kind.COMBAT && client.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY)
                 throw new IllegalArgumentException("resource access lost its declared role controller, client or admitted execution");
-            if(client.kind()==CanonicalOwnerId.Kind.COMBAT && !client.subject().equals(activity.execution().activityOwnerId())
+            if(client.kind()==CanonicalOwnerId.Kind.COMBAT && (!client.subject().equals(activity.execution().activityOwnerId())
+                        || activity.controller().kind()!=CanonicalOwnerId.Kind.SETTLEMENT_SECURITY
+                        || activity.execution().activityKind()!=io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.GUARD)
                     || client.kind()==CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY && !client.equals(activity.controller()))
                 throw new IllegalArgumentException("resource client does not name its declared execution/controller");
         }
@@ -54,6 +56,7 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
         public Transfer {
             preparing(target, operation, access, actuation); Objects.requireNonNull(order); Objects.requireNonNull(step);
             if (operation.kind() != OwnerOperationId.Kind.RESOURCE_TRANSFER || !step.observation().actuation().equals(actuation)
+                    || !operation.producer().equals(access.activity().controller())
                     || !order.actorId().equals(actuation.body().actorId()) || !order.ownerId().equals(actuation.execution().activityOwnerId())
                     || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible))
                 throw new IllegalArgumentException("resource transfer lost its exact actor/order/preimage");
@@ -72,6 +75,7 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
         public Consume {
             preparing(target, operation, access, actuation); Objects.requireNonNull(binding); lots=Map.copyOf(lots);
             if (operation.kind() != OwnerOperationId.Kind.RESOURCE_CONSUME || lots.isEmpty() || binding.quantity()>64
+                    || !operation.producer().equals(access.client())
                     || !binding.claimQuantities().isEmpty() || binding.authorityEpoch()!=actuation.body().physicalEpoch()
                     || !(binding.address() instanceof PhysicalStackAddress.ActorStack address) || !address.actorId().equals(actuation.body().actorId())
                     || !address.entityId().equals(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(target.world(),actuation.body().actorId()))
@@ -117,7 +121,7 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
     }
     private static void preparing(CanonicalOwnerId target,OwnerOperationId operation,Borrow access,ActorActuationId actuation) {
         addressed(target,operation); Objects.requireNonNull(access); Objects.requireNonNull(actuation);
-        if (!target.equals(access.target()) || !operation.producer().equals(access.client()) || !actuation.execution().equals(access.activity().execution()))
+        if (!target.equals(access.target()) || !actuation.execution().equals(access.activity().execution()))
             throw new IllegalArgumentException("resource preparation lost its exact admitted borrower/execution");
     }
 }

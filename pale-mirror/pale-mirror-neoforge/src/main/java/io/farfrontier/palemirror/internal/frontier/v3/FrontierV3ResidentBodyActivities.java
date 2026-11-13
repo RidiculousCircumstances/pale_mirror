@@ -46,6 +46,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 () -> KnownPedestrianRouteKnowledge.forPublicJourney(geometry, duty.home(), List.of()).forProfile(body.location().navigationProfile())));
     }
     private static boolean clear(FrontierV3SecurityOwners.Bindings addresses, GuardRecruitmentState.Appointment appointment) {
+        if(appointment.stock().flatMap(GuardStockService::transfer).isPresent())return false;
         if(!FrontierV3OwnedBodyStock.idle(addresses,appointment.duty().execution().actorId()))return false;
         var item = addresses.equipment().get(appointment.equipmentOwner().subject());
         var fight = addresses.combat().get(appointment.duty().id());

@@ -6,6 +6,43 @@ import java.util.Objects;
 /** Addressed peer outcomes advance the retained business operation, not an incidental callback generation. */
 public sealed interface GuardRecruitmentEvent {
     GuardRecruitmentState apply(GuardRecruitmentState state);
+    sealed interface Stock extends GuardRecruitmentEvent { io.farfrontier.palemirror.frontier.v3.api.SubjectId duty(); }
+    record StockAccessObserved(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty,ResourceStockChange.Borrow expected,boolean accepted) implements Stock {
+        public StockAccessObserved {Objects.requireNonNull(duty);Objects.requireNonNull(expected);}
+        public GuardRecruitmentState apply(GuardRecruitmentState state){return state.stockAccessObserved(duty,expected,accepted);}
+    }
+    record StockReleaseOpened(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty,ResourceStockChange.Release request,java.util.Optional<ResidentDeathNotice> death) implements Stock {
+        public StockReleaseOpened {Objects.requireNonNull(duty);Objects.requireNonNull(request);Objects.requireNonNull(death);}
+        public GuardRecruitmentState apply(GuardRecruitmentState state){return state.stockReleaseOpened(duty,request,death);}
+    }
+    record StockReleaseObserved(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty,ResourceStockChange.Release expected) implements Stock {
+        public StockReleaseObserved {Objects.requireNonNull(duty);Objects.requireNonNull(expected);}
+        public GuardRecruitmentState apply(GuardRecruitmentState state){return state.stockReleaseObserved(duty,expected);}
+    }
+    record SupplySelected(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty,long dutyRevision,
+            io.farfrontier.palemirror.frontier.v3.model.combat.RangedSupply supply,io.farfrontier.palemirror.frontier.v3.model.ShipmentEndpoint endpoint) implements Stock {
+        public SupplySelected {Objects.requireNonNull(duty);Objects.requireNonNull(supply);Objects.requireNonNull(endpoint);}
+        public GuardRecruitmentState apply(GuardRecruitmentState state){return state.supplySelected(duty,dutyRevision,supply,endpoint);}
+    }
+    record SupplyPrepared(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty,long dutyRevision,ResourceStockChange.Transfer request) implements Stock {
+        public SupplyPrepared {Objects.requireNonNull(duty);Objects.requireNonNull(request);}
+        public GuardRecruitmentState apply(GuardRecruitmentState state){return state.supplyPrepared(duty,dutyRevision,request);}
+    }
+    record SupplyRefused(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty,ResourceStockChange.Transfer request) implements Stock {
+        public SupplyRefused {Objects.requireNonNull(duty);Objects.requireNonNull(request);}
+        public GuardRecruitmentState apply(GuardRecruitmentState state){return state.supplyFinished(duty,request,java.util.Optional.empty());}
+    }
+    record SupplySettled(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty,ResourceStockChange.Closed closed) implements Stock {
+        public SupplySettled {
+            Objects.requireNonNull(duty);Objects.requireNonNull(closed);
+            if(!(closed.observed().request() instanceof ResourceStockChange.Transfer))throw new IllegalArgumentException("guard supply result is not a resource transfer");
+        }
+        public GuardRecruitmentState apply(GuardRecruitmentState state){return state.supplyFinished(duty,(ResourceStockChange.Transfer)closed.observed().request(),java.util.Optional.of(closed));}
+    }
+    record SupplyCancelled(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty,long dutyRevision,io.farfrontier.palemirror.frontier.v3.model.combat.RangedSupply expected) implements Stock {
+        public SupplyCancelled {Objects.requireNonNull(duty);Objects.requireNonNull(expected);}
+        public GuardRecruitmentState apply(GuardRecruitmentState state){return state.supplyCancelled(duty,dutyRevision,expected);}
+    }
     record ServiceExitPlanned(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty, GuardRecruitmentState.Retirement expected, GuardRecruitmentState.ServiceExit exit) implements GuardRecruitmentEvent {
         public ServiceExitPlanned { Objects.requireNonNull(duty); Objects.requireNonNull(expected); Objects.requireNonNull(exit); }
         public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.serviceExitPlanned(duty, expected, exit); }

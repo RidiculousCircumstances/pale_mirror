@@ -49,7 +49,10 @@ public final class FungibleResourceCustodySupport {
 
     /** Source-neutral quantity/title/claim check. Endpoint custody and binding permission are separate. */
     public static boolean canUseUnclaimed(FrontierWorldState state,LotSelection input){
-        var resources=state.inventory().fungibleResources();var account=resources.accounts().get(input.accountId());if(account==null)return false;
+        return canUseUnclaimed(state.inventory().fungibleResources(),input);
+    }
+    public static boolean canUseUnclaimed(FungibleResourceLedger resources,LotSelection input){
+        var account=resources.accounts().get(input.accountId());if(account==null)return false;
         ResourceLot first = resources.lots().get(input.firstLotId());
         if (first == null || resources.unclaimedQuantity(input.accountId(), first.economicOwnerId(), first.itemKind()) < input.quantity()) return false;
         for (var entry : input.lotQuantities().entrySet()) {

@@ -97,5 +97,33 @@ class ResourceStockRecoveryTest {
         assertThrows(IllegalArgumentException.class,()->released.apply(foreignRelease));
         var forged=new PhysicalStackBinding(a.binding().id(),a.binding().accountId(),new PhysicalStackAddress.ActorPocket(a.actor(),UUID.randomUUID(),7),1,"minecraft:arrow",a.binding().lotQuantities(),Map.of());
         assertThrows(IllegalArgumentException.class,()->a.use(1,forged));
+        var worker=new CanonicalOwnerId(WORLD,CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY,HOME);
+        var activity=new ResidentAuthorityChange.Acquire(a.access().activity().request().target(),new OwnerOperationId(worker,OwnerOperationId.Kind.ACTIVITY_ACQUIRE,1),0,Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION,a.access().client().subject(),ActorActivityCapability.Interruption.RETAIN_CONTINUATION),ResidentAuthorityChange.Admission.VACANT,Optional.empty());
+        assertThrows(IllegalArgumentException.class,()->new ResourceStockChange.Borrow(OWNER,new OwnerOperationId(worker,OwnerOperationId.Kind.RESOURCE_BORROW,1),a.access().client(),
+                new ResidentAuthorityState.Grant(activity,activity.successor())),"a production grant cannot impersonate the declared guard COMBAT client");
+    }
+    @Test void reacquisitionKeepsProducerNumbersUniqueAndOldSuccessCannotSpendOrClearTheNextOperation() {
+        var a=client(1);var state=persisted(initial(a),a.access());var previous=a.use(1,a.binding());
+        state=persisted(state,previous);var oldSuccess=outcome(previous,ResourceStockChange.Outcome.APPLIED,UUID.randomUUID());
+        state=persisted(persisted(state,oldSuccess),close(oldSuccess));
+        state=persisted(state,new ResourceStockChange.Release(OWNER,new OwnerOperationId(SECURITY,OwnerOperationId.Kind.RESOURCE_RELEASE,2),a.access()));
+        var renewed=new ResourceStockChange.Borrow(OWNER,new OwnerOperationId(SECURITY,OwnerOperationId.Kind.RESOURCE_BORROW,3),a.access().client(),a.access().activity());
+        state=persisted(state,renewed);
+        var binding=state.resources().bindingsAtAccount(a.binding().accountId()).getFirst();
+        var reused=new ResourceStockChange.Consume(OWNER,new OwnerOperationId(renewed.client(),OwnerOperationId.Kind.RESOURCE_CONSUME,1),renewed,
+                previous.actuation(),binding,Map.of(binding.lotQuantities().keySet().iterator().next(),1));
+        var renewedState=state;assertThrows(IllegalArgumentException.class,()->renewedState.apply(reused),"a new permission cannot recycle the producer's old operation ID");
+        var next=new ResourceStockChange.Consume(OWNER,new OwnerOperationId(renewed.client(),OwnerOperationId.Kind.RESOURCE_CONSUME,2),renewed,
+                previous.actuation(),binding,Map.of(binding.lotQuantities().keySet().iterator().next(),1));
+        state=persisted(state,next);
+        assertEquals(4,quantity(state));assertSame(state,state.apply(oldSuccess));assertSame(state,state.apply(close(oldSuccess)));
+        assertEquals(next,state.pending().get(renewed.client()).request(),"old acknowledgements cannot release the new access's operation");
+        var current=state;
+        assertThrows(IllegalArgumentException.class,()->current.apply(outcome(previous,ResourceStockChange.Outcome.UNUSED,UUID.randomUUID())));
+        var applied=outcome(next,ResourceStockChange.Outcome.APPLIED,UUID.randomUUID());
+        state=persisted(persisted(state,applied),close(applied));assertEquals(3,quantity(state));assertTrue(state.pending().isEmpty());
+        var incompatible=ResourceStockCodec.snapshot(state);incompatible[0]=1;
+        assertThrows(IllegalArgumentException.class,()->ResourceStockCodec.snapshot(incompatible));
     }
 }

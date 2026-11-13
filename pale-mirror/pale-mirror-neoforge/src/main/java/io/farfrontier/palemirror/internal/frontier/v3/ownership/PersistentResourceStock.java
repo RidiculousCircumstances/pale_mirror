@@ -27,7 +27,8 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
     }
     public record Indexed(ResourceStockState state,List<CustodyAccount> accounts,Map<SubjectId,List<PhysicalStackBinding>> bindings,
             Map<SubjectId,Layout> layouts,Set<SubjectId> busyAccounts,Set<SubjectId> busyActors,Map<SubjectId,List<CustodyAccount>> actors) { }
-    public record Projection(long sequence,Indexed read) {
+    public record Projection(long sequence,Indexed read,Set<CanonicalOwnerId> changedClients) {
+        public Projection {changedClients=Set.copyOf(changedClients);}
         public ResourceStockState state(){return read.state();}
     }
     private final ActorContext<Command> context;
@@ -63,7 +64,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
         if(!rules.admits(state,command.request()))return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
         try {state.apply(command.request());}
         catch(IllegalArgumentException unavailable){return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));}
-        return Effect().persist(command.request()).thenRun(this::publish).thenReply(command.reply(),next->new Receipt(Status.CURRENT,next));
+        return Effect().persist(command.request()).thenRun(next->publish(next,clients(command.request()))).thenReply(command.reply(),next->new Receipt(Status.CURRENT,next));
     }
     @Override public EventHandler<ResourceStockState,ResourceStockChange> eventHandler(){return(state,event)-> {
         if(event instanceof ResourceStockChange.LayoutObserved observed && !genesis.admits(observed.layout(),state.owner().world()))throw new IllegalStateException("resource event changed its declared physical source");
@@ -71,6 +72,19 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
     };}
     @Override public SignalHandler<ResourceStockState> signalHandler(){return newSignalHandlerBuilder().onSignal(RecoveryCompleted.class,(state,signal)->publish(state)).build();}
     private void publish(ResourceStockState state) {
+        var clients=new HashSet<>(state.access().keySet());clients.addAll(state.pending().keySet());clients.addAll(state.closed().keySet());publish(state,clients);
+    }
+    private static Set<CanonicalOwnerId> clients(ResourceStockChange change) {
+        return switch(change) {
+            case ResourceStockChange.Borrow value -> Set.of(value.client());
+            case ResourceStockChange.Release value -> Set.of(value.access().client());
+            case ResourceStockChange.Prepared value -> Set.of(value.access().client());
+            case ResourceStockChange.Observed value -> Set.of(value.request().access().client());
+            case ResourceStockChange.Closed value -> Set.of(value.observed().request().access().client());
+            case ResourceStockChange.LayoutObserved ignored -> Set.of();
+        };
+    }
+    private void publish(ResourceStockState state,Set<CanonicalOwnerId> clients) {
         if(lastSequenceNumber(context)!=state.revision())throw new IllegalStateException("resource journal diverged from local revision");
         // Prepare each owner's immutable native view locally. The shared
         // directory only routes it and never serializes stock scans of towns.
@@ -93,14 +107,14 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             });
             lastPublished=new Indexed(state,accounts,Map.copyOf(bindings),Map.copyOf(layouts),busy,busyActors,Map.copyOf(actors));
         }
-        publications.tell(new Projection(state.revision(),lastPublished));
+        publications.tell(new Projection(state.revision(),lastPublished,clients));
     }
     @Override public RetentionCriteria retentionCriteria(){return RetentionCriteria.snapshotEvery(64,2);}
     @Override public EventAdapter<ResourceStockChange,byte[]> eventAdapter(){return new EventAdapter<>() {
         @Override public byte[] toJournal(ResourceStockChange event){return ResourceStockCodec.event(event);}
-        @Override public String manifest(ResourceStockChange event){return "resource-stock-v1";}
+        @Override public String manifest(ResourceStockChange event){return "resource-stock-v2";}
         @Override public EventSeq<ResourceStockChange> fromJournal(byte[] event,String manifest){
-            if(!manifest.equals("resource-stock-v1"))throw new IllegalArgumentException("unsupported resource event manifest");
+            if(!manifest.equals("resource-stock-v2"))throw new IllegalArgumentException("unsupported resource event manifest");
             return EventSeq.single(ResourceStockCodec.event(event));
         }
     };}

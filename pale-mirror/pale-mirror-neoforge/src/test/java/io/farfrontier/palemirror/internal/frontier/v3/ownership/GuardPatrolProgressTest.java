@@ -22,7 +22,7 @@ class GuardPatrolProgressTest {
         var execution = new ActorExecutionId(person, ActorActivityKind.GUARD, guard, 1);
         var source = new ShipmentEndpoint.Storage(home, new SubjectId("test:store"), SurfaceAnchor.at(0, 70, 0), Optional.empty(), SurfaceAnchor.at(0, 70, 0));
         var duty = new GuardDuty(guard, home, execution, item, source, GuardDuty.Phase.ON_DUTY, 1, CombatMethod.MELEE);
-        var appointment = new GuardRecruitmentState.Appointment(duty, resource, new OwnerOperationId(owner, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1));
+        var appointment = new GuardRecruitmentState.Appointment(duty, resource, new OwnerOperationId(owner, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), (duty).source());
         var state = new GuardRecruitmentState(owner, new GuardRecruitmentState.Policy(1, 0), 1, 1, 3, Map.of(guard, appointment), Optional.empty(), Optional.empty());
         var target = new ProtectedTarget(ProtectedTarget.Kind.SETTLEMENT, new SubjectId("test:hall"), home, SurfaceAnchor.at(20, 70, 0), 3);
         var post = new GuardMission(target.kind(), target.id(), SurfaceAnchor.at(23, 70, 0), 0, 0, GuardMission.Stage.PATROL);

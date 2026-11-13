@@ -180,11 +180,11 @@ public final class ResidentAuthorityCodec {
         return new CanonicalOwnerId(new WorldId(FrontierWorldStateCodec.readString(in)),
                 CanonicalOwnerId.Kind.require(in.readUnsignedByte()), subject(in));
     }
-    private static void death(DataOutputStream out, ResidentDeathNotice notice) throws IOException {
+    static void death(DataOutputStream out, ResidentDeathNotice notice) throws IOException {
         owner(out, notice.target()); owner(out, notice.publisher()); out.writeLong(notice.sourceSequence());
         subject(out, notice.body().actorId()); out.writeLong(notice.body().physicalEpoch());
     }
-    private static ResidentDeathNotice death(DataInputStream in) throws IOException {
+    static ResidentDeathNotice death(DataInputStream in) throws IOException {
         return new ResidentDeathNotice(owner(in), owner(in), in.readLong(),
                 new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(subject(in), in.readLong()));
     }

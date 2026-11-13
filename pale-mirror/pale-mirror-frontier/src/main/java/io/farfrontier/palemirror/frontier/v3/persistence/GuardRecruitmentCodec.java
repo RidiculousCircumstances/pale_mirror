@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Closed business events; no callback, ActorRef, route search or duplicate peer state is serialized. */
 public final class GuardRecruitmentCodec {
-    private static final int FORMAT = 8, MAX_BYTES = 64 * 1024 * 1024;
+    private static final int FORMAT = 9, MAX_BYTES = 64 * 1024 * 1024;
     private GuardRecruitmentCodec() { }
     public static byte[] event(GuardRecruitmentEvent event) {
         return write(out -> {
@@ -65,12 +65,37 @@ public final class GuardRecruitmentCodec {
                 out.writeByte(24); out.writeLong(allocated.observationRevision()); out.writeLong(allocated.tick());
                 out.writeLong(allocated.investigationTicks()); out.writeLong(allocated.harmMemoryTicks()); out.writeInt(allocated.responses().size());
                 for (var entry : allocated.responses().entrySet().stream().sorted(Map.Entry.comparingByKey()).toList()) SecurityStateCodec.response(out, entry.getValue());
+            } else if(event instanceof GuardRecruitmentEvent.StockAccessObserved observed) {
+                out.writeByte(25);CombatWire.id(out,observed.duty());stockChange(out,observed.expected());out.writeBoolean(observed.accepted());
+            } else if(event instanceof GuardRecruitmentEvent.StockReleaseOpened opened) {
+                out.writeByte(26);CombatWire.id(out,opened.duty());stockChange(out,opened.request());out.writeBoolean(opened.death().isPresent());
+                if(opened.death().isPresent())ResidentAuthorityCodec.death(out,opened.death().orElseThrow());
+            } else if(event instanceof GuardRecruitmentEvent.StockReleaseObserved observed) {
+                out.writeByte(27);CombatWire.id(out,observed.duty());stockChange(out,observed.expected());
+            } else if(event instanceof GuardRecruitmentEvent.SupplySelected selected) {
+                out.writeByte(28);CombatWire.id(out,selected.duty());out.writeLong(selected.dutyRevision());RangedWire.supply(out,selected.supply());ShipmentStateCodec.endpoint(out,selected.endpoint());
+            } else if(event instanceof GuardRecruitmentEvent.SupplyPrepared prepared) {
+                out.writeByte(29);CombatWire.id(out,prepared.duty());out.writeLong(prepared.dutyRevision());stockChange(out,prepared.request());
+            } else if(event instanceof GuardRecruitmentEvent.SupplyRefused refused) {
+                out.writeByte(30);CombatWire.id(out,refused.duty());stockChange(out,refused.request());
+            } else if(event instanceof GuardRecruitmentEvent.SupplySettled settled) {
+                out.writeByte(31);CombatWire.id(out,settled.duty());stockChange(out,settled.closed());
+            } else if(event instanceof GuardRecruitmentEvent.SupplyCancelled cancelled) {
+                out.writeByte(32);CombatWire.id(out,cancelled.duty());out.writeLong(cancelled.dutyRevision());RangedWire.supply(out,cancelled.expected());
             } else throw new IllegalArgumentException("unsupported guard recruitment event");
         });
     }
     public static GuardRecruitmentEvent event(byte[] bytes) {
         return read(bytes, in -> {
             format(in); int tag = in.readUnsignedByte();
+            if(tag==25)return new GuardRecruitmentEvent.StockAccessObserved(CombatWire.id(in),stockChange(in,ResourceStockChange.Borrow.class),in.readBoolean());
+            if(tag==26)return new GuardRecruitmentEvent.StockReleaseOpened(CombatWire.id(in),stockChange(in,ResourceStockChange.Release.class),in.readBoolean()?Optional.of(ResidentAuthorityCodec.death(in)):Optional.empty());
+            if(tag==27)return new GuardRecruitmentEvent.StockReleaseObserved(CombatWire.id(in),stockChange(in,ResourceStockChange.Release.class));
+            if(tag==28)return new GuardRecruitmentEvent.SupplySelected(CombatWire.id(in),in.readLong(),RangedWire.supply(in),ShipmentStateCodec.endpoint(in));
+            if(tag==29)return new GuardRecruitmentEvent.SupplyPrepared(CombatWire.id(in),in.readLong(),stockChange(in,ResourceStockChange.Transfer.class));
+            if(tag==30)return new GuardRecruitmentEvent.SupplyRefused(CombatWire.id(in),stockChange(in,ResourceStockChange.Transfer.class));
+            if(tag==31)return new GuardRecruitmentEvent.SupplySettled(CombatWire.id(in),stockChange(in,ResourceStockChange.Closed.class));
+            if(tag==32)return new GuardRecruitmentEvent.SupplyCancelled(CombatWire.id(in),in.readLong(),RangedWire.supply(in));
             if (tag == 24) {
                 long observation = in.readLong(), tick = in.readLong(), investigation = in.readLong(), harm = in.readLong();
                 int count = in.readInt();
@@ -120,16 +145,47 @@ public final class GuardRecruitmentCodec {
             };
         });
     }
+    private static void stockChange(DataOutputStream out,ResourceStockChange change)throws IOException {
+        var bytes=ResourceStockCodec.event(change);out.writeInt(bytes.length);out.write(bytes);
+    }
+    private static <T extends ResourceStockChange>T stockChange(DataInputStream in,Class<T> expected)throws IOException {
+        int length=in.readInt();if(length<1 || length>MAX_BYTES || length>in.available())throw new IOException("guard stock request bound");
+        var value=ResourceStockCodec.event(in.readNBytes(length));
+        if(!expected.isInstance(value))throw new IOException("guard stock operation has another declared role");
+        return expected.cast(value);
+    }
+    private static void stock(DataOutputStream out,GuardStockService service)throws IOException {
+        stockChange(out,service.access());out.writeByte(switch(service.phase()){case ACQUIRING->1;case ACTIVE->2;case REFUSED->3;case RELEASING->4;case RELEASED->5;});
+        out.writeBoolean(service.release().isPresent());if(service.release().isPresent())stockChange(out,service.release().orElseThrow());
+        out.writeBoolean(service.supply().isPresent());if(service.supply().isPresent())RangedWire.supply(out,service.supply().orElseThrow());
+        out.writeBoolean(service.transfer().isPresent());if(service.transfer().isPresent())stockChange(out,service.transfer().orElseThrow());
+        out.writeBoolean(service.lastTransfer().isPresent());if(service.lastTransfer().isPresent()) {
+            var completed=service.lastTransfer().orElseThrow();stockChange(out,completed.request());out.writeBoolean(completed.closed().isPresent());
+            if(completed.closed().isPresent())stockChange(out,completed.closed().orElseThrow());
+        }
+    }
+    private static GuardStockService stock(DataInputStream in)throws IOException {
+        var access=stockChange(in,ResourceStockChange.Borrow.class);
+        var phase=switch(in.readUnsignedByte()){case 1->GuardStockService.Phase.ACQUIRING;case 2->GuardStockService.Phase.ACTIVE;case 3->GuardStockService.Phase.REFUSED;
+            case 4->GuardStockService.Phase.RELEASING;case 5->GuardStockService.Phase.RELEASED;default->throw new IOException("unknown guard stock phase");};
+        var release=in.readBoolean()?Optional.of(stockChange(in,ResourceStockChange.Release.class)):Optional.<ResourceStockChange.Release>empty();
+        var supply=in.readBoolean()?Optional.of(RangedWire.supply(in)):Optional.<io.farfrontier.palemirror.frontier.v3.model.combat.RangedSupply>empty();
+        var transfer=in.readBoolean()?Optional.of(stockChange(in,ResourceStockChange.Transfer.class)):Optional.<ResourceStockChange.Transfer>empty();
+        Optional<GuardStockService.Completion> done=Optional.empty();
+        if(in.readBoolean())done=Optional.of(new GuardStockService.Completion(stockChange(in,ResourceStockChange.Transfer.class),in.readBoolean()?Optional.of(stockChange(in,ResourceStockChange.Closed.class)):Optional.empty()));
+        return new GuardStockService(access,phase,release,supply,transfer,done);
+    }
     static void offer(DataOutputStream out, GuardRecruitmentOffer offer) throws IOException {
         ResidentAuthorityCodec.owner(out, offer.target()); ResidentAuthorityCodec.operation(out, offer.operation());
         FrontierWorldStateCodec.writeString(out, offer.duty().value()); ResidentAuthorityCodec.owner(out, offer.residentAuthority()); out.writeLong(offer.expectedGeneration());
         ResidentAuthorityCodec.owner(out, offer.equipmentOwner()); ExactItemStateCodec.write(out, offer.item()); out.writeLong(offer.equipmentRevision());
         ShipmentStateCodec.endpoint(out, offer.source()); out.writeByte(offer.method().wireTag()); out.writeInt(offer.desiredStaffing());
+        out.writeBoolean(offer.stockOwner().isPresent());if(offer.stockOwner().isPresent())ResidentAuthorityCodec.owner(out,offer.stockOwner().orElseThrow());
     }
     static GuardRecruitmentOffer offer(DataInputStream in) throws IOException {
         return new GuardRecruitmentOffer(ResidentAuthorityCodec.owner(in), ResidentAuthorityCodec.operation(in), new SubjectId(FrontierWorldStateCodec.readString(in)),
                 ResidentAuthorityCodec.owner(in), in.readLong(), ResidentAuthorityCodec.owner(in), ExactItemStateCodec.read(in), in.readLong(),
-                ShipmentStateCodec.endpoint(in), CombatMethod.require(in.readUnsignedByte()), in.readInt());
+                ShipmentStateCodec.endpoint(in), CombatMethod.require(in.readUnsignedByte()), in.readInt(),in.readBoolean()?Optional.of(ResidentAuthorityCodec.owner(in)):Optional.empty());
     }
     public static byte[] snapshot(GuardRecruitmentState state) {
         return write(out -> {
@@ -138,6 +194,7 @@ public final class GuardRecruitmentCodec {
             out.writeInt(state.appointments().size());
             for (var appointment : state.appointments().values().stream().sorted(Comparator.comparing(value -> value.duty().id())).toList()) {
                 GuardDutyCodec.write(out, appointment.duty()); ResidentAuthorityCodec.owner(out, appointment.equipmentOwner()); ResidentAuthorityCodec.operation(out, appointment.reservation());
+                ShipmentStateCodec.endpoint(out,appointment.equipmentSource());
                 out.writeBoolean(appointment.equipmentTransfer().isPresent());
                 if (appointment.equipmentTransfer().isPresent()) attempt(out, appointment.equipmentTransfer().orElseThrow());
                 out.writeBoolean(appointment.lastEquipment().isPresent());
@@ -150,6 +207,7 @@ public final class GuardRecruitmentCodec {
                 if (appointment.retirement().isPresent()) retirement(out, appointment.retirement().orElseThrow());
                 out.writeBoolean(appointment.storedDeath().isPresent()); if (appointment.storedDeath().isPresent()) storedDeath(out, appointment.storedDeath().orElseThrow());
                 out.writeBoolean(appointment.storedRecall().isPresent()); if (appointment.storedRecall().isPresent()) retirement(out, appointment.storedRecall().orElseThrow().release());
+                out.writeBoolean(appointment.stock().isPresent());if(appointment.stock().isPresent())stock(out,appointment.stock().orElseThrow());
             }
             out.writeBoolean(state.pending().isPresent());
             if (state.pending().isPresent()) {
@@ -171,6 +229,7 @@ public final class GuardRecruitmentCodec {
             var appointments = new LinkedHashMap<SubjectId, GuardRecruitmentState.Appointment>();
             for (int index = 0; index < count; index++) {
                 var duty = GuardDutyCodec.read(in); var equipment = ResidentAuthorityCodec.owner(in); var reservation = ResidentAuthorityCodec.operation(in);
+                var equipmentSource=ShipmentStateCodec.endpoint(in);
                 var waiting = in.readBoolean() ? Optional.of(attempt(in)) : Optional.<GuardRecruitmentState.EquipmentAttempt>empty();
                 Optional<GuardRecruitmentState.EquipmentCompletion> completed = Optional.empty();
                 if (in.readBoolean()) {
@@ -184,7 +243,8 @@ public final class GuardRecruitmentCodec {
                 var retirement = in.readBoolean() ? Optional.of(retirement(in)) : Optional.<GuardRecruitmentState.Retirement>empty();
                 var death = in.readBoolean() ? Optional.of(storedDeath(in)) : Optional.<GuardRecruitmentState.StoredDeath>empty();
                 var recall = in.readBoolean() ? Optional.of(new GuardRecruitmentState.StoredRecall(retirement(in))) : Optional.<GuardRecruitmentState.StoredRecall>empty();
-                var appointment = new GuardRecruitmentState.Appointment(duty, equipment, reservation, waiting, completed, retirement, death, recall);
+                var stock=in.readBoolean()?Optional.of(stock(in)):Optional.<GuardStockService>empty();
+                var appointment = new GuardRecruitmentState.Appointment(duty, equipment, reservation,equipmentSource, waiting, completed, retirement, death, recall,stock);
                 if (appointments.putIfAbsent(duty.id(), appointment) != null) throw new IOException("duplicate guard appointment");
             }
             Optional<GuardRecruitmentState.Pending> pending = Optional.empty();

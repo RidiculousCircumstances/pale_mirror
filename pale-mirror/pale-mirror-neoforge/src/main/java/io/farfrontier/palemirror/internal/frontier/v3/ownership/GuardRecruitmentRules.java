@@ -30,12 +30,14 @@ public final class GuardRecruitmentRules implements AutoCloseable {
     private record InvestigationAdmitted(GuardInvestigationPermission input) { }
     private record ColdResponseAdmitted(GuardColdResponsePermission input) { }
     private record ResponseReviewAdmitted(GuardResponseReviewPermission input) { }
+    private record SupplyAdmitted(GuardSupplyPermission input) { }
     private final KieSessionsPool pool;
     public GuardRecruitmentRules(int workers) {
         if (workers < 1 || workers > 16) throw new IllegalArgumentException("guard rule worker bound");
         var home = DSL.declarationOf(Home.class, "home"); var occupied = DSL.declarationOf(Occupied.class, "occupied");
         var tools = DSL.declarationOf(ToolPolicy.class, "tools"); var waiting = DSL.declarationOf(Waiting.class, "waiting");
         var offer = DSL.declarationOf(GuardRecruitmentOffer.class, "offer");
+        var supply = DSL.declarationOf(GuardSupplyPermission.class,"supply");
         var visitHome = DSL.declarationOf(VisitHome.class, "visitHome");
         var appointment = DSL.declarationOf(GuardRecruitmentState.Appointment.class, "appointment");
         var visit = DSL.declarationOf(GuardEquipmentVisit.class, "visit");
@@ -59,7 +61,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                 PatternDSL.pattern(home), PatternDSL.pattern(tools), DSL.not(PatternDSL.pattern(waiting)),
                 PatternDSL.pattern(offer)
                         .expr("exact home and unused economic offer", home, (proposal, state) -> proposal.target().equals(state.owner())
-                                && proposal.operation().sequence() > state.offerSequence() && state.operationSequence() <= Long.MAX_VALUE - 3
+                                && proposal.operation().sequence() > state.offerSequence() && state.operationSequence() <= Long.MAX_VALUE - (proposal.stockOwner().isPresent()?4:3)
                                 && proposal.expectedGeneration() < Long.MAX_VALUE)
                         .expr("funded method vacancy", home, (proposal, state) -> {
                             int target = Math.min(state.policy().staffingLimit(), proposal.desiredStaffing()); int ranged = state.policy().rangedTarget(target);
@@ -97,14 +99,15 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                                             && value.equipmentTransfer().isEmpty() && value.retirement().isEmpty() && value.storedDeath().isEmpty() && value.storedRecall().isEmpty()
                                             && input.home().security().response(value.duty().id()).isEmpty();
                                 })
-                                .expr("same staffing release policy", input -> io.farfrontier.palemirror.frontier.v3.model.GuardStaffingRelease.requested(
+                                .expr("same staffing release policy or rejected unissued stock access", input -> input.appointment().stock().filter(stock->stock.phase()==GuardStockService.Phase.REFUSED).isPresent()
+                                        || io.farfrontier.palemirror.frontier.v3.model.GuardStaffingRelease.requested(
                                         input.policy().permissions(), input.home().appointments().values().stream().map(GuardRecruitmentState.Appointment::duty)
                                             .sorted(java.util.Comparator.comparing(io.farfrontier.palemirror.frontier.v3.model.GuardDuty::id)).toList(),
                                         Math.min(input.home().policy().staffingLimit(), input.policy().guardTarget()), input.appointment().duty())),
                         PatternDSL.pattern(purpose).expr("explicit issued versus positively stored release", recall, (selected, input) -> {
                             var phase = input.appointment().duty().phase();
                             return switch (selected) {
-                                case RETURN_ISSUED -> phase == io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.ON_DUTY
+                                case RETURN_ISSUED -> (phase == io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.ON_DUTY || phase == io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.RESUPPLYING)
                                         && input.home().lastOperationSequence() <= Long.MAX_VALUE - 3;
                                 case RELEASE_UNISSUED -> phase == io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.EQUIPPING
                                         && input.home().lastOperationSequence() <= Long.MAX_VALUE - 2 && input.item().filter(item ->
@@ -113,6 +116,27 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                                             && item.reservation().filter(loan -> loan.operation().equals(input.appointment().reservation())).isPresent()).isPresent();
                             };
                         }), DSL.on(purpose).execute((drools, selected) -> drools.logicalInsert(new RecallAdmitted(selected)))));
+        model.addRule(PatternDSL.rule("current guard obtains owned ammunition at a declared warehouse").build(
+                PatternDSL.pattern(supply)
+                    .expr("current idle crossbow appointment",input->{
+                        var current=input.appointment();return current!=null && current.duty().method()==CombatMethod.CROSSBOW
+                            && input.selected().supply().execution().equals(current.duty().execution()) && input.selected().supply().economicOwner().equals(input.home().owner().subject())
+                            && current.duty().phase()==io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.ON_DUTY
+                            && current.duty().revision()==input.selected().dutyRevision() && current.stock().filter(value->value.phase()==GuardStockService.Phase.ACTIVE && value.supply().isEmpty()).isPresent()
+                            && current.equipmentTransfer().isEmpty() && current.retirement().isEmpty() && current.storedDeath().isEmpty() && current.storedRecall().isEmpty();})
+                    .expr("exact current role and held weapon",input->{
+                        var current=input.appointment();var body=input.body();var item=input.weapon();
+                        return current!=null && body.world().equals(input.home().owner().world()) && body.actorId().equals(current.duty().execution().actorId())
+                            && body.executionAdmitted() && body.execution().equals(java.util.Optional.of(current.duty().execution()))
+                            && body.location().condition().status()==io.farfrontier.palemirror.frontier.v3.model.ActorLifeStatus.ALIVE
+                            && item.owner().equals(current.equipmentOwner()) && item.item().custody().equals(new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.Actor(body.actorId()))
+                            && item.reservation().filter(loan->loan.operation().equals(current.reservation()) && loan.activity().successor().equals(current.duty().execution())).isPresent()
+                            && item.transfer().isEmpty() && item.meleeUse().pending().isEmpty() && item.death().pending().isEmpty();})
+                    .expr("resource-side access still granted",input->{var current=input.appointment();if(current==null || current.stock().isEmpty())return false;var access=current.stock().orElseThrow().access();
+                        return input.stock().owner().equals(access.target()) && access.equals(input.stock().access().get(access.client())) && !input.stock().pending().containsKey(access.client());})
+                    .expr("bounded exact source and unclaimed owned stock",input->input.sourceDeclared() && input.ownedStockAvailable())
+                    .expr("actual ammunition need and free declared pocket",GuardSupplyPermission::emptyPocketAndNeed),
+                DSL.on(supply).execute((drools,input)->drools.logicalInsert(new SupplyAdmitted(input)))));
         var config = KieServices.Factory.get().newKieBaseConfiguration(null, GuardRecruitmentRules.class.getClassLoader());
         pool = KieBaseBuilder.createKieBaseFromModel(model, config).newKieSessionsPool(workers);
     }
@@ -187,6 +211,11 @@ public final class GuardRecruitmentRules implements AutoCloseable {
             if (session.fireAllRules(4) == 4) throw new IllegalStateException("guard COLD approach activation bound exceeded");
             return session.getObjects(ColdResponseAdmitted.class::isInstance).stream().map(ColdResponseAdmitted.class::cast).anyMatch(value -> value.input().equals(input));
         } finally { session.dispose(); }
+    }
+    public boolean admitsSupply(GuardSupplyPermission input) {
+        var session=pool.newKieSession();
+        try {session.insert(input);session.fireAllRules();return !session.getObjects(value->value instanceof SupplyAdmitted admitted && admitted.input().equals(input)).isEmpty();}
+        finally{session.dispose();}
     }
     @Override public void close() { pool.shutdown(); }
 }

@@ -22,7 +22,7 @@ final class FrontierV3OwnedGuardEmployment {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body) { }
     private record Stock(ExactEquipmentGenesis genesis, ExactEquipmentState state, boolean nativePresent) { }
     private record Input(FrontierWorldState sources, SettlementEconomyState economy, GuardRecruitmentState security,
-            List<Person> people, List<Stock> stock, long tick) { }
+            List<Person> people, List<Stock> stock,Optional<CanonicalOwnerId> stockOwner, long tick) { }
     private record Result(SettlementEconomyEvent.Reviewed decision) { }
     private static final class Preparation {
         private final Input input;
@@ -85,6 +85,7 @@ final class FrontierV3OwnedGuardEmployment {
                 long currentRanged = input.security().appointments().values().stream().filter(value -> value.duty().method() == CombatMethod.CROSSBOW).count();
                 var options = new ArrayList<Choice>();
                 for (var method : List.of(CombatMethod.MELEE, CombatMethod.CROSSBOW)) {
+                    if(method==CombatMethod.CROSSBOW && input.stockOwner().isEmpty())continue;
                     long current = method == CombatMethod.CROSSBOW ? currentRanged : input.security().appointments().size() - currentRanged;
                     int desired = method == CombatMethod.CROSSBOW ? ranged : target - ranged;
                     if (current >= desired) continue;
@@ -113,7 +114,8 @@ final class FrontierV3OwnedGuardEmployment {
             var actor = person.authority().owner().subject();
             var offer = new GuardRecruitmentOffer(input.security().owner(), new OwnerOperationId(input.economy().owner(), OwnerOperationId.Kind.GUARD_RECRUITMENT_OFFER,
                     Math.incrementExact(input.economy().offerSequence())), new SubjectId("guard-duty:" + actor.value().replace(':', '-')),
-                    person.authority().owner(), person.authority().generation(), item.owner(), item.item(), item.revision(), endpoint, selected.method(), target);
+                    person.authority().owner(), person.authority().generation(), item.owner(), item.item(), item.revision(), endpoint, selected.method(), target,
+                    selected.method()==CombatMethod.CROSSBOW?input.stockOwner():Optional.empty());
             return completed(Optional.of(offer));
         }
         /** Only a completed worker portion may refresh its geometric read view.
@@ -227,7 +229,9 @@ final class FrontierV3OwnedGuardEmployment {
         var readiness = stock.stream().map(value -> value.nativePresent() && value.state().reservation().isEmpty()).toList();
         var priorReadiness = stockReadiness.put(home.id(), readiness);
         if (readiness.equals(priorReadiness) && level.getGameTime() < nextReview.getOrDefault(home.id(), 0L)) return;
-        var input = new Input(runtime.decodedState().orElseThrow(), state, security.view().orElseThrow().state(), List.copyOf(people), List.copyOf(stock), level.getGameTime());
+        var resource=bindings.resources().get(home.id());
+        var input = new Input(runtime.decodedState().orElseThrow(), state, security.view().orElseThrow().state(), List.copyOf(people), List.copyOf(stock),
+                resource==null?Optional.empty():Optional.of(resource.owner),level.getGameTime());
         var task = new Planning(input); plans.put(home.id(), task); prepare(runtime, task);
         gate = "ECONOMIC_PREPARATION";
     }

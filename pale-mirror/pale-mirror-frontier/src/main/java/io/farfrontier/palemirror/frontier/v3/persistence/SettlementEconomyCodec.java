@@ -6,7 +6,7 @@ import java.util.*;
 
 /** Current fresh-world format; no recovery of incomplete owner declarations. */
 public final class SettlementEconomyCodec {
-    private static final int FORMAT = 2, MAX_BYTES = 1024 * 1024;
+    private static final int FORMAT = 3, MAX_BYTES = 1024 * 1024;
     private SettlementEconomyCodec() { }
     public static byte[] event(SettlementEconomyEvent event) {
         return write(out -> {

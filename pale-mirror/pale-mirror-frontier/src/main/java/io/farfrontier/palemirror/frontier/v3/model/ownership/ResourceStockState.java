@@ -19,7 +19,7 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
             if(kind!=OwnerOperationId.Kind.RESOURCE_TRANSFER && kind!=OwnerOperationId.Kind.RESOURCE_CONSUME)
                 throw new IllegalArgumentException("resource sequence has no declared use kind");
         }
-        static Requester of(ResourceStockChange.Prepared request){return new Requester(request.operation().producer(),request.operation().kind());}
+        static Requester of(ResourceStockChange.Prepared request){return new Requester(request.access().client(),request.operation().kind());}
     }
     public record Pending(ResourceStockChange.Prepared request,Optional<ResourceStockChange.Observed> observed) {
         public Pending {
@@ -52,12 +52,12 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
             throw new IllegalArgumentException("stock access lost its exact current client");
         for(var entry:pending.entrySet()) {
             var request=entry.getValue().request();
-            if(!entry.getKey().equals(request.operation().producer()) || !request.target().equals(owner)
+            if(!entry.getKey().equals(request.access().client()) || !request.target().equals(owner)
                     || !request.access().equals(loans.get(entry.getKey()))
                     || sequences.getOrDefault(Requester.of(request),0L)!=request.operation().sequence())
                 throw new IllegalArgumentException("stock effect lost its exact access/sequence");
         }
-        for(var entry:closed.entrySet())if(!entry.getKey().equals(entry.getValue().observed().request().operation().producer())
+        for(var entry:closed.entrySet())if(!entry.getKey().equals(entry.getValue().observed().request().access().client())
                 || !owner.equals(entry.getValue().target()) || operationSequences.getOrDefault(Requester.of(entry.getValue().observed().request()),0L)<entry.getValue().observed().request().operation().sequence())
             throw new IllegalArgumentException("stock terminal receipt is foreign or from the future");
         if(accessSequences.values().stream().anyMatch(value->value<1) || operationSequences.values().stream().anyMatch(value->value<1))
@@ -68,18 +68,17 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
     }
     public boolean accepted(ResourceStockChange change) {
         if(!owner.equals(change.target()))return false;
-        if(!owner.equals(change.target()))return false;
         return switch(change) {
             case ResourceStockChange.LayoutObserved value -> value.layout().expected().equals(resources.accounts().get(value.layout().expected().id()))
                     && FungiblePhysicalObservation.matchesCurrentLayout(resources,value.layout().expected().id(),value.layout().source().epoch(),value.layout().observed());
             case ResourceStockChange.Borrow value -> value.equals(access.get(value.client()));
             case ResourceStockChange.Release value -> !access.containsKey(value.access().client())
                     && accessSequences.getOrDefault(value.access().client(),0L)==value.operation().sequence();
-            case ResourceStockChange.Prepared value -> Optional.ofNullable(pending.get(value.operation().producer())).filter(entry->entry.request().equals(value)).isPresent()
-                    || Optional.ofNullable(closed.get(value.operation().producer())).filter(entry->entry.observed().request().equals(value)).isPresent();
-            case ResourceStockChange.Observed value -> Optional.ofNullable(pending.get(value.request().operation().producer())).flatMap(Pending::observed).filter(value::equals).isPresent()
-                    || Optional.ofNullable(closed.get(value.request().operation().producer())).filter(entry->entry.observed().equals(value)).isPresent();
-            case ResourceStockChange.Closed value -> value.equals(closed.get(value.observed().request().operation().producer()));
+            case ResourceStockChange.Prepared value -> Optional.ofNullable(pending.get(value.access().client())).filter(entry->entry.request().equals(value)).isPresent()
+                    || Optional.ofNullable(closed.get(value.access().client())).filter(entry->entry.observed().request().equals(value)).isPresent();
+            case ResourceStockChange.Observed value -> Optional.ofNullable(pending.get(value.request().access().client())).flatMap(Pending::observed).filter(value::equals).isPresent()
+                    || Optional.ofNullable(closed.get(value.request().access().client())).filter(entry->entry.observed().equals(value)).isPresent();
+            case ResourceStockChange.Closed value -> value.equals(closed.get(value.observed().request().access().client()));
         };
     }
     public ResourceStockState apply(ResourceStockChange change) {
@@ -107,28 +106,29 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
                 nextAccessSequences=ImmutableLookupMap.withEntry(accessSequences,value.access().client(),value.operation().sequence());
             }
             case ResourceStockChange.Prepared value -> {
-                if(!value.access().equals(access.get(value.operation().producer())) || pending.containsKey(value.operation().producer())
+                if(!value.access().equals(access.get(value.access().client())) || pending.containsKey(value.access().client())
                         || operationSequences.getOrDefault(Requester.of(value),0L)>=value.operation().sequence()
                         || !available(value))
                     throw new IllegalArgumentException("resource preparation has stale access/sequence or competing accounts/slot");
                 requirePreimage(value);
                 nextSequences=ImmutableLookupMap.withEntry(operationSequences,Requester.of(value),value.operation().sequence());
-                nextPending=ImmutableLookupMap.withEntry(pending,value.operation().producer(),new Pending(value,Optional.empty()));
+                nextPending=ImmutableLookupMap.withEntry(pending,value.access().client(),new Pending(value,Optional.empty()));
             }
             case ResourceStockChange.Observed value -> {
-                var retained=pending.get(value.request().operation().producer());
+                var retained=pending.get(value.request().access().client());
                 if(retained==null || !retained.accepts(value))throw new IllegalArgumentException("resource outcome changed its request, native identity or resolved result");
                 if(value.outcome()==ResourceStockChange.Outcome.APPLIED)nextResources=applyObserved(value);
-                nextPending=ImmutableLookupMap.withEntry(pending,value.request().operation().producer(),new Pending(retained.request(),Optional.of(value)));
+                nextPending=ImmutableLookupMap.withEntry(pending,value.request().access().client(),new Pending(retained.request(),Optional.of(value)));
             }
             case ResourceStockChange.Closed value -> {
-                var client=value.observed().request().operation().producer();var retained=pending.get(client);
+                var client=value.observed().request().access().client();var retained=pending.get(client);
                 if(retained==null || !retained.observed().equals(Optional.of(value.observed())))throw new IllegalArgumentException("resource closure precedes its exact durable outcome");
                 nextPending=ImmutableLookupMap.withoutEntry(pending,client);nextClosed=ImmutableLookupMap.withEntry(closed,client,value);
             }
         }
         return new ResourceStockState(owner,Math.incrementExact(revision),nextResources,controllers,nextAccess,nextAccessSequences,nextSequences,nextPending,nextClosed);
     }
+    public long sequence(ResourceStockChange.Prepared request){return operationSequences.getOrDefault(Requester.of(request),0L);}
     public boolean available(ResourceStockChange.Prepared request) {
         return pending.values().stream().noneMatch(prior->overlaps(prior.request(),request));
     }

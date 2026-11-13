@@ -26,7 +26,26 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     public sealed interface Command permits Consider, Read, EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
             TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sightings, SelectMission, RetireDead,
             RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved,
-            SelectPatrol, SelectInvestigation, SelectResponses, SelectColdResponse { }
+            SelectPatrol, SelectInvestigation, SelectResponses, SelectColdResponse,StockChanged,StockReply,StockUnavailable,ResumeStockRead,
+            SelectSupply,PrepareSupply,CancelSupply,BeginStockRelease,ReviewRecall { }
+    public record SelectSupply(GuardRecruitmentEvent.SupplySelected selected,io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts body,ActorRef<Receipt> reply) implements Command {
+        public SelectSupply {Objects.requireNonNull(selected);Objects.requireNonNull(body);Objects.requireNonNull(reply);}
+    }
+    public record PrepareSupply(CanonicalOwnerId target,SubjectId duty,long dutyRevision,ResourceStockChange.Borrow access,
+            io.farfrontier.palemirror.frontier.v3.model.ActorItemTransferStep step,ActorRef<Receipt> reply) implements Command {
+        public PrepareSupply {Objects.requireNonNull(target);Objects.requireNonNull(duty);Objects.requireNonNull(access);Objects.requireNonNull(step);Objects.requireNonNull(reply);}
+    }
+    public record CancelSupply(GuardRecruitmentEvent.SupplyCancelled cancelled,ActorRef<Receipt> reply) implements Command {
+        public CancelSupply {Objects.requireNonNull(cancelled);Objects.requireNonNull(reply);}
+    }
+    private record BeginStockRelease(UUID lifetime,SubjectId duty,Optional<ResidentDeathNotice> death) implements Command { }
+    private record ReviewRecall(UUID lifetime) implements Command { }
+    public record StockChanged(ResourceStockState state,java.util.Set<CanonicalOwnerId> clients) implements Command {
+        public StockChanged {Objects.requireNonNull(state);clients=java.util.Set.copyOf(clients);}
+    }
+    private record ResumeStockRead(UUID lifetime,ResourceStockState state,java.util.List<CanonicalOwnerId> clients,int offset) implements Command { }
+    private record StockReply(UUID lifetime,SubjectId duty,ResourceStockChange expected,PersistentResourceStock.Receipt receipt) implements Command { }
+    private record StockUnavailable(UUID lifetime,SubjectId duty,ResourceStockChange expected,Throwable failure) implements Command { }
     public record PlanServiceExit(GuardRecruitmentEvent.ServiceExitPlanned event, ActorRef<Receipt> replyTo) implements Command { }
     public record ServiceExitObserved(GuardRecruitmentEvent.ServiceExitCleared event,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId actuation,
@@ -105,10 +124,19 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     public record Receipt(Status status, GuardRecruitmentState state) { }
     public record Projection(long sequence, GuardRecruitmentState state) { }
     /** Deployment supplies peers under their explicit canonical identity; no ID prefixes or global state lookup. */
+    public record StockPeer(CanonicalOwnerId owner,ActorRef<PersistentResourceStock.Command> actor,
+            Map<SubjectId,ResourceStockGenesis.Source> sources,int maximumLoad) {
+        public StockPeer {
+            Objects.requireNonNull(owner);Objects.requireNonNull(actor);sources=Map.copyOf(sources);
+            if(owner.kind()!=CanonicalOwnerId.Kind.RESOURCE_CUSTODY || maximumLoad<1 || maximumLoad>64)throw new IllegalArgumentException("guard stock peer role or load policy");
+        }
+    }
     public record Peers(Map<CanonicalOwnerId, ActorRef<PersistentResidentAuthority.Command>> residents,
-            Map<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>> equipment) {
+            Map<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>> equipment,Optional<StockPeer> stock) {
+        public Peers(Map<CanonicalOwnerId,ActorRef<PersistentResidentAuthority.Command>> residents,Map<CanonicalOwnerId,ActorRef<PersistentExactEquipment.Command>> equipment){this(residents,equipment,Optional.empty());}
         public Peers {
             residents = Map.copyOf(residents); equipment = Map.copyOf(equipment);
+            Objects.requireNonNull(stock);
             if (residents.keySet().stream().anyMatch(id -> id.kind() != CanonicalOwnerId.Kind.ACTOR_EXECUTION)
                     || equipment.keySet().stream().anyMatch(id -> id.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY))
                 throw new IllegalArgumentException("guard peer registry has a foreign canonical role");
@@ -132,6 +160,8 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     private final ActorRef<Projection> publications;
     private final UUID lifetime = UUID.randomUUID();
     private SettlementEconomyState economicRead;
+    private ResourceStockState stockRead;
+    private final java.util.Map<SubjectId,ResourceStockChange> stockRequests=new java.util.HashMap<>();
     private final java.util.Map<CanonicalOwnerId, PersistentExactEquipment.Projection> equipmentReads = new java.util.HashMap<>();
 
     public static Behavior<Command> create(UUID incarnation, GuardRecruitmentState initial, ToolCatalog tools, GuardRecruitmentRules rules,
@@ -143,6 +173,8 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 || peers.residents().keySet().stream().anyMatch(id -> !id.world().equals(initial.owner().world()))
                 || peers.equipment().keySet().stream().anyMatch(id -> !id.world().equals(initial.owner().world())))
             throw new IllegalArgumentException("security owner requires its exact fresh bootstrap and local peers");
+        if(peers.stock().filter(value->!value.owner().world().equals(initial.owner().world()) || !value.owner().subject().equals(initial.owner().subject())).isPresent())
+            throw new IllegalArgumentException("guard stock peer belongs to another settlement/world");
         return Behaviors.supervise(Behaviors.<Command>setup(context ->
                 new PersistentSettlementSecurity(context, incarnation, initial, tools, rules, peers, settings, publications)))
                 .onFailure(SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), 0.2));
@@ -156,6 +188,42 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     @Override public GuardRecruitmentState emptyState() { return initial; }
     @Override public CommandHandler<Command, GuardRecruitmentEvent, GuardRecruitmentState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState().onCommand(Consider.class, this::consider)
+                .onCommand(StockChanged.class,(state,command)-> {
+                    acceptStock(command.state());
+                    if(!command.clients().isEmpty())context.getSelf().tell(new ResumeStockRead(lifetime,command.state(),java.util.List.copyOf(command.clients()),0));
+                    return Effect().none();
+                })
+                .onCommand(ResumeStockRead.class,(state,command)-> {
+                    if(!lifetime.equals(command.lifetime()))return Effect().none();
+                    int index=command.offset();
+                    // Persist at most one transition in this message; retain the
+                    // exact remaining clients instead of a full roster rescan.
+                    while(index<command.clients().size()) {
+                        var client=command.clients().get(index++);
+                        if(index<command.clients().size())context.getSelf().tell(new ResumeStockRead(lifetime,command.state(),command.clients(),index));
+                        return stockProgress(state,client);
+                    }
+                    return Effect().none();
+                })
+                .onCommand(StockReply.class,this::stockReply)
+                .onCommand(StockUnavailable.class,(state,command)-> {
+                    if(!lifetime.equals(command.lifetime()))return Effect().none();
+                    stockRequests.remove(command.duty(),command.expected());
+                    if(currentStock(state,command.lifetime(),command.duty(),command.expected()))throw new IllegalStateException("guard stock peer unavailable; exact durable request remains retained",command.failure());
+                    return Effect().none();
+                })
+                .onCommand(SelectSupply.class,this::selectSupply)
+                .onCommand(PrepareSupply.class,this::prepareSupply)
+                .onCommand(CancelSupply.class,(state,command)->stockEvent(state,command.cancelled(),command.reply()))
+                .onCommand(BeginStockRelease.class,(state,command)-> {
+                    if(!lifetime.equals(command.lifetime()))return Effect().none();
+                    var current=state.appointments().get(command.duty());
+                    if(current==null || current.stock().filter(stock->stock.phase()==GuardStockService.Phase.ACTIVE).isEmpty())return Effect().none();
+                    var stock=current.stock().orElseThrow();
+                    var release=new ResourceStockChange.Release(stock.access().target(),new OwnerOperationId(state.owner(),OwnerOperationId.Kind.RESOURCE_RELEASE,Math.incrementExact(state.lastOperationSequence())),stock.access());
+                    return persistStock(new GuardRecruitmentEvent.StockReleaseOpened(command.duty(),release,command.death()));
+                })
+                .onCommand(ReviewRecall.class,(state,command)->lifetime.equals(command.lifetime())?recall(state):Effect().none())
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state)))
                 .onCommand(RetireStoredDead.class, this::retireStoredDead)
                 .onCommand(StoredDeathLoanReply.class, this::storedDeathLoan)
@@ -166,6 +234,10 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     if (!peers.residents().containsKey(command.fact().death().target()) || !peers.equipment().containsKey(command.fact().equipment().target()))
                         return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
                     if (!state.appointments().containsKey(command.fact().duty())) return Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state));
+                    GuardRecruitmentState.Appointment current;
+                    try {current=state.deadAppointment(command.fact().duty(),command.fact().death(),command.fact().equipment());}
+                    catch(IllegalArgumentException wrongDeath){return Effect().reply(command.replyTo(),new Receipt(Status.REFUSED,state));}
+                    if(current.stock().filter(stock->!stock.closed()).isPresent())return stockBeforeDeath(state,current,command.fact().death(),command.replyTo());
                     return observe(state, command.fact(), command.replyTo());
                 }).onCommand(ObserveNative.class, (state, command) -> {
                     var observation = command.fact();
@@ -270,6 +342,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     for (int index = command.offset(); index < end; index++) {
                         var duty = command.duties().get(index); var appointment = state.appointments().get(duty);
                         if (appointment != null) {
+                            resumeStock(state,duty);
                             readEquipment(appointment.equipmentOwner());
                             appointment.storedRecall().ifPresent(waiting -> requestRetirement(duty, GuardRecruitmentState.ReleaseOrigin.UNISSUED_STOCK, waiting.release()));
                             appointment.equipmentTransfer().ifPresent(attempt -> requestTransfer(attempt.request()));
@@ -288,6 +361,127 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     // recovery/backoff and retries the same operation, not a new offer.
                     throw new IllegalStateException("guard peer unavailable; retained intent will resume", failure.cause());
                 }).build();
+    }
+    private Effect<GuardRecruitmentEvent,GuardRecruitmentState> stockBeforeDeath(GuardRecruitmentState state,GuardRecruitmentState.Appointment current,ResidentDeathNotice death,ActorRef<Receipt> reply) {
+        var stock=current.stock().orElseThrow();var duty=current.duty().id();
+        if(stock.phase()==GuardStockService.Phase.ACTIVE) {
+            var release=new ResourceStockChange.Release(stock.access().target(),new OwnerOperationId(state.owner(),OwnerOperationId.Kind.RESOURCE_RELEASE,Math.incrementExact(state.lastOperationSequence())),stock.access());
+            return Effect().persist(new GuardRecruitmentEvent.StockReleaseOpened(duty,release,Optional.of(death)))
+                    .thenRun(next->{publish(next);resumeStock(next,duty);}).thenReply(reply,next->new Receipt(Status.PENDING,next));
+        }
+        return Effect().none().thenRun(next->resumeStock(next,duty)).thenReply(reply,next->new Receipt(Status.PENDING,next));
+    }
+    private void acceptStock(ResourceStockState next) {
+        if(peers.stock().filter(peer->peer.owner().equals(next.owner())).isEmpty())throw new IllegalArgumentException("foreign guard stock publication");
+        if(stockRead!=null && stockRead.revision()>next.revision())return;
+        if(stockRead!=null && stockRead.revision()==next.revision() && !stockRead.equals(next))throw new IllegalStateException("conflicting stock publications");
+        stockRead=next;
+    }
+    private Effect<GuardRecruitmentEvent,GuardRecruitmentState> selectSupply(GuardRecruitmentState state,SelectSupply command) {
+        var current=state.appointments().get(command.selected().duty());var peer=peers.stock().orElse(null);
+        var weapon=current==null?null:equipmentReads.get(current.equipmentOwner());
+        if(current==null || peer==null || stockRead==null || weapon==null)return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
+        var permission=new GuardSupplyPermission(state,command.selected(),stockRead,weapon.state(),command.body(),peer.sources(),peer.maximumLoad());
+        return rules.admitsSupply(permission)?stockEvent(state,command.selected(),command.reply()):Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
+    }
+    private Effect<GuardRecruitmentEvent,GuardRecruitmentState> stockEvent(GuardRecruitmentState state,GuardRecruitmentEvent.Stock event,ActorRef<Receipt> reply) {
+        try {event.apply(state);}
+        catch(IllegalArgumentException stale){return Effect().reply(reply,new Receipt(Status.REFUSED,state));}
+        return Effect().persist(event).thenRun(next->{publish(next);resumeStock(next,event.duty());}).thenReply(reply,next->new Receipt(Status.CURRENT,next));
+    }
+    private Effect<GuardRecruitmentEvent,GuardRecruitmentState> prepareSupply(GuardRecruitmentState state,PrepareSupply command) {
+        var current=state.appointments().get(command.duty());
+        if(!state.owner().equals(command.target()) || current==null || current.stock().filter(stock->stock.access().equals(command.access()) && stock.supply().isPresent()).isEmpty()
+                || state.lastOperationSequence()==Long.MAX_VALUE)return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
+        // The actual role owner allocates its own durable operation number.
+        // Other guards' progress cannot stale a proposed global counter.
+        ResourceStockChange.Transfer request;
+        try {
+            request=new ResourceStockChange.Transfer(command.access().target(),new OwnerOperationId(state.owner(),OwnerOperationId.Kind.RESOURCE_TRANSFER,state.lastOperationSequence()+1),
+                    command.access(),command.step().observation().actuation(),current.stock().orElseThrow().supply().orElseThrow().order(),command.step());
+        }catch(IllegalArgumentException stale){return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));}
+        return stockEvent(state,new GuardRecruitmentEvent.SupplyPrepared(command.duty(),command.dutyRevision(),request),command.reply());
+    }
+    private boolean currentStock(GuardRecruitmentState state,UUID sourceLifetime,SubjectId duty,ResourceStockChange request) {
+        var appointment=state.appointments().get(duty);
+        if(!lifetime.equals(sourceLifetime) || appointment==null || appointment.stock().isEmpty())return false;
+        var stock=appointment.stock().orElseThrow();
+        return switch(request) {
+            case ResourceStockChange.Borrow value -> stock.phase()==GuardStockService.Phase.ACQUIRING && stock.access().equals(value);
+            case ResourceStockChange.Release value -> stock.phase()==GuardStockService.Phase.RELEASING && stock.release().equals(Optional.of(value));
+            case ResourceStockChange.Transfer value -> stock.transfer().equals(Optional.of(value));
+            default -> false;
+        };
+    }
+    private Effect<GuardRecruitmentEvent,GuardRecruitmentState> stockReply(GuardRecruitmentState state,StockReply command) {
+        if(!lifetime.equals(command.lifetime()))return Effect().none();
+        stockRequests.remove(command.duty(),command.expected());
+        if(!currentStock(state,command.lifetime(),command.duty(),command.expected()))return Effect().none();
+        acceptStock(command.receipt().state());
+        if(command.receipt().status()==PersistentResourceStock.Status.REFUSED && !stockRead.accepted(command.expected())) {
+            GuardRecruitmentEvent.Stock refused=switch(command.expected()) {
+                case ResourceStockChange.Borrow value -> new GuardRecruitmentEvent.StockAccessObserved(command.duty(),value,false);
+                case ResourceStockChange.Transfer value -> new GuardRecruitmentEvent.SupplyRefused(command.duty(),value);
+                case ResourceStockChange.Release ignored -> null; // An admitted native effect may still own this client footprint.
+                default -> throw new IllegalArgumentException("guard stock reply has an undeclared operation role");
+            };
+            if(refused!=null)return persistStock(refused);
+        }
+        return stockProgress(state,switch(command.expected()) {
+            case ResourceStockChange.Borrow borrow -> borrow.client();
+            case ResourceStockChange.Release release -> release.access().client();
+            case ResourceStockChange.Transfer transfer -> transfer.access().client();
+            default -> throw new IllegalArgumentException("undeclared guard stock reply role");
+        });
+    }
+    private Effect<GuardRecruitmentEvent,GuardRecruitmentState> persistStock(GuardRecruitmentEvent.Stock event) {
+        return Effect().persist(event).thenRun(next->{
+            publish(next);resumeStock(next,event.duty());
+            if(event instanceof GuardRecruitmentEvent.StockAccessObserved || event instanceof GuardRecruitmentEvent.StockReleaseObserved)context.getSelf().tell(new ReviewRecall(lifetime));
+        });
+    }
+    private Effect<GuardRecruitmentEvent,GuardRecruitmentState> stockProgress(GuardRecruitmentState state,CanonicalOwnerId client) {
+        if(stockRead==null || client.kind()!=CanonicalOwnerId.Kind.COMBAT || !client.world().equals(state.owner().world()))return Effect().none();
+        var appointment=state.appointments().get(client.subject());
+        if(appointment==null || appointment.stock().isEmpty())return Effect().none();
+        var stock=appointment.stock().orElseThrow();
+        if(!stock.access().client().equals(client) || !stock.access().target().equals(stockRead.owner()))return Effect().none();
+        if(stock.phase()==GuardStockService.Phase.ACQUIRING && stock.access().equals(stockRead.access().get(client)))
+            return persistStock(new GuardRecruitmentEvent.StockAccessObserved(appointment.duty().id(),stock.access(),true));
+        if(stock.transfer().isPresent()) {
+            var closed=stockRead.closed().get(client);
+            if(closed!=null && closed.observed().request().equals(stock.transfer().orElseThrow()))
+                return persistStock(new GuardRecruitmentEvent.SupplySettled(appointment.duty().id(),closed));
+        }
+        if(stock.phase()==GuardStockService.Phase.RELEASING && stockRead.accepted(stock.release().orElseThrow()) && stock.transfer().isEmpty())
+            return persistStock(new GuardRecruitmentEvent.StockReleaseObserved(appointment.duty().id(),stock.release().orElseThrow()));
+        if(stock.phase()==GuardStockService.Phase.RELEASING && stock.access().equals(stockRead.access().get(client)) && !stockRead.pending().containsKey(client))resumeStock(state,appointment.duty().id());
+        return Effect().none();
+    }
+    private void resumeStock(GuardRecruitmentState state,SubjectId duty) {
+        var appointment=state.appointments().get(duty);if(appointment==null || appointment.stock().isEmpty())return;
+        var stock=appointment.stock().orElseThrow();
+        if(stock.phase()==GuardStockService.Phase.ACQUIRING){requestStock(duty,stock.access(),false);return;}
+        stock.transfer().ifPresent(request->requestStock(duty,request,false));
+        if(stock.phase()==GuardStockService.Phase.ACTIVE && appointment.duty().phase()==io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.RETURNING)
+            context.getSelf().tell(new BeginStockRelease(lifetime,duty,Optional.empty()));
+        if(stock.phase()==GuardStockService.Phase.RELEASING) {
+            var release=stock.release().orElseThrow();
+            if(stockRead==null){requestStock(duty,release,true);return;}
+            if(stockRead.accepted(release))context.getSelf().tell(new ResumeStockRead(lifetime,stockRead,java.util.List.of(stock.access().client()),0));
+            else if(stock.access().equals(stockRead.access().get(stock.access().client())) && !stockRead.pending().containsKey(stock.access().client()))requestStock(duty,release,false);
+            else if(!stockRead.pending().containsKey(stock.access().client()))context.getLog().warn("guard stock release conflict duty={} expected={} actualAccess={} sourceRevision={}",
+                    duty,release,stockRead.access().get(stock.access().client()),stockRead.revision());
+        }
+    }
+    private void requestStock(SubjectId duty,ResourceStockChange expected,boolean readOnly) {
+        if(expected.equals(stockRequests.get(duty)))return;
+        var peer=peers.stock().filter(value->value.owner().equals(expected.target())).orElseThrow(()->new IllegalStateException("guard has no declared stock peer"));
+        stockRequests.put(duty,expected);var requestLifetime=lifetime;
+        Callable<CompletionStage<PersistentResourceStock.Receipt>> send=()->AskPattern.ask(peer.actor(),
+                reply->readOnly?new PersistentResourceStock.Read(reply):new PersistentResourceStock.Change(expected,reply),settings.requestTimeout(),context.getSystem().scheduler());
+        context.pipeToSelf(Patterns.retry(send,settings.retries(),settings.retryDelay(),context.getSystem()),(receipt,failure)->failure==null
+                ?new StockReply(requestLifetime,duty,expected,receipt):new StockUnavailable(requestLifetime,duty,expected,failure));
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> sightings(GuardRecruitmentState state, Sightings command) {
         if (state.revision() > Long.MAX_VALUE - command.facts().size()
@@ -316,6 +510,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 || !(item.item().custody() instanceof io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot)
                 || item.reservation().filter(loan -> loan.operation().equals(appointment.reservation())).isEmpty())
             return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
+        if(appointment.stock().filter(stock->!stock.closed()).isPresent())return stockBeforeDeath(state,appointment,command.death(),command.replyTo());
         var release = new ExactEquipmentChange.Release(appointment.equipmentOwner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.EQUIPMENT_RELEASE,
                 Math.incrementExact(state.lastOperationSequence())), appointment.reservation());
         var waiting = new GuardRecruitmentState.StoredDeath(command.death(), release);
@@ -349,7 +544,9 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             return Effect().reply(command.replyTo(), new Receipt(Status.PENDING, state));
         if (state.lastSettled().filter(settled -> settled.offer().equals(offer)).isPresent())
             return Effect().reply(command.replyTo(), new Receipt(state.lastSettled().orElseThrow().appointed() ? Status.APPOINTED : Status.REFUSED, state));
-        if (!peers.residents().containsKey(offer.residentAuthority()) || !peers.equipment().containsKey(offer.equipmentOwner()) || !rules.admits(state, tools, offer))
+        if (!peers.residents().containsKey(offer.residentAuthority()) || !peers.equipment().containsKey(offer.equipmentOwner())
+                || !offer.stockOwner().equals(offer.method()==io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.CROSSBOW?peers.stock().map(StockPeer::owner):Optional.empty())
+                || !rules.admits(state, tools, offer))
             return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
         return Effect().persist(new GuardRecruitmentEvent.Opened(offer)).thenRun(this::publishAndResume)
                 .thenReply(command.replyTo(), next -> new Receipt(Status.PENDING, next));
@@ -413,7 +610,8 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> recall(GuardRecruitmentState state) {
         if (economicRead == null) return Effect().none();
-        if (state.appointments().size() <= Math.min(state.policy().staffingLimit(), economicRead.guardTarget())
+        if (state.appointments().values().stream().noneMatch(value->value.stock().filter(stock->stock.phase()==GuardStockService.Phase.REFUSED).isPresent())
+                && state.appointments().size() <= Math.min(state.policy().staffingLimit(), economicRead.guardTarget())
                 && state.appointments().values().stream().allMatch(value -> economicRead.permissions().permits(
                     io.farfrontier.palemirror.frontier.v3.model.ResidentWorkKind.GUARD, value.duty().execution().actorId()))) return Effect().none();
         for (var appointment : state.appointments().values().stream().sorted(java.util.Comparator.comparing(value -> value.duty().id())).toList()) {
@@ -422,7 +620,12 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             if (purpose.isEmpty()) continue;
             var duty = appointment.duty();
             if (purpose.orElseThrow() == GuardRecruitmentRules.RecallPurpose.RETURN_ISSUED)
-                return Effect().persist(new GuardRecruitmentEvent.ReturnSelected(economicRead.owner(), economicRead.revision(), duty.id(), duty.revision())).thenRun(this::publish);
+                return Effect().persist(new GuardRecruitmentEvent.ReturnSelected(economicRead.owner(), economicRead.revision(), duty.id(), duty.revision())).thenRun(next->{publish(next);resumeStock(next,duty.id());});
+            if(appointment.stock().filter(stock->!stock.closed()).isPresent()) {
+                if(appointment.stock().orElseThrow().phase()==GuardStockService.Phase.ACTIVE)context.getSelf().tell(new BeginStockRelease(lifetime,duty.id(),Optional.empty()));
+                else resumeStock(state,duty.id());
+                return Effect().none();
+            }
             var loan = new ExactEquipmentChange.Release(appointment.equipmentOwner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.EQUIPMENT_RELEASE,
                     state.lastOperationSequence() + 1), appointment.reservation());
             var activity = new ResidentAuthorityChange.Release(new CanonicalOwnerId(state.owner().world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, duty.execution().actorId()),
@@ -582,7 +785,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 || result.state().acceptedSequences().getOrDefault(state.owner(), 0L) >= attempt.acquire().operation().sequence())
             event = new GuardRecruitmentEvent.Compensating(attempt.offer().operation());
         else throw new IllegalStateException("resident reply does not establish acquisition or refusal");
-        return Effect().persist(event).thenRun(this::publishAndResume);
+        return Effect().persist(event).thenRun(next->{publishAndResume(next);if(event instanceof GuardRecruitmentEvent.Appointed)resumeStock(next,attempt.offer().duty());});
     }
     private void publish(GuardRecruitmentState state) {
         if (lastSequenceNumber(context) != state.revision()) throw new IllegalStateException("security journal diverged from its canonical revision");

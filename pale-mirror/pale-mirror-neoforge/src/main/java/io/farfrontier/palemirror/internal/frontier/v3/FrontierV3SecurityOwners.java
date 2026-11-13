@@ -282,6 +282,8 @@ final class FrontierV3SecurityOwners {
                 var publication=message.projection();var handle=resources.get(publication.state().owner().subject());
                 var before=handle.read().map(Bindings::stockActors).orElse(Set.of());
                 handle.published(publication);bindings.stockActors(handle,before,Bindings.stockActors(handle.read().orElseThrow()));
+                var home=homes.get(publication.state().owner().subject());
+                if(home!=null)home.actor().tell(new PersistentSettlementSecurity.StockChanged(publication.state(),publication.changedClients()));
                 bindings.responseReady(publication.state().owner().subject());ready.run();return this;
             }).onMessage(CombatPublished.class, message -> {
                 var state = message.projection().state(); fights.get(state.owner().subject()).published(message.projection());
@@ -332,9 +334,13 @@ final class FrontierV3SecurityOwners {
                 var address = residents.get(person.id()); if (address != null) people.put(address.authorityId(), address.authority());
             }
             var actor = getContext().spawn(PersistentSettlementSecurity.create(incarnation, GuardRecruitmentState.fresh(owner, bootstrap.ruleset()),
-                    bootstrap.ruleset().tools(), rules.recruitment(), new PersistentSettlementSecurity.Peers(people, equipmentPeers(home.id())),
+                    bootstrap.ruleset().tools(), rules.recruitment(), new PersistentSettlementSecurity.Peers(people, equipmentPeers(home.id()),
+                        Optional.ofNullable(resources.get(home.id())).map(stock->new PersistentSettlementSecurity.StockPeer(stock.owner,stock.actor,stock.sources,bootstrap.ruleset().ranged().loadSize()))),
                     new PersistentSettlementSecurity.PeerSettings(java.time.Duration.ofSeconds(3), 2, java.time.Duration.ofMillis(50)), publications), "security-" + key(home.id()));
             homes.put(home.id(), new Handle(owner, actor)); getContext().watchWith(actor, new Stopped(owner));
+            var stock=resources.get(home.id());
+            if(stock!=null)stock.read().ifPresent(read->{var clients=new HashSet<>(read.state().access().keySet());clients.addAll(read.state().pending().keySet());clients.addAll(read.state().closed().keySet());
+                actor.tell(new PersistentSettlementSecurity.StockChanged(read.state(),clients));});
             residentDirectory.tell(new FrontierV3ResidentOwners.SubscribeController(owner, residentPublications));
             var sponsor = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home.id());
             var extraction = GrayboxQuarryPlan.producerSettlements(bootstrap).stream().anyMatch(value -> value.id().equals(home.id()));

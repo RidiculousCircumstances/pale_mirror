@@ -74,7 +74,7 @@ class EquipmentDeathTest {
         var duty = new GuardDuty(DUTY, HOME, ACTIVITY.successor(), ITEM, loan.source(),
                 GuardDuty.Phase.EQUIPPING, 1, io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.MELEE);
         var home = new GuardRecruitmentState(SECURITY, new GuardRecruitmentState.Policy(1, 0), 1, 1, 3,
-                Map.of(DUTY, new GuardRecruitmentState.Appointment(duty, EQUIPMENT, loan.operation())), Optional.empty(), Optional.empty());
+                Map.of(DUTY, new GuardRecruitmentState.Appointment(duty, EQUIPMENT, loan.operation(), (duty).source())), Optional.empty(), Optional.empty());
         var notice = new ResidentDeathNotice(ACTIVITY.target(), PHYSICAL, 2, new ActorBodyId(PERSON, 3));
         var release = new ExactEquipmentChange.Release(EQUIPMENT, new OwnerOperationId(SECURITY, OwnerOperationId.Kind.EQUIPMENT_RELEASE, 4), loan.operation());
         var waiting = new GuardRecruitmentState.StoredDeath(notice, release);

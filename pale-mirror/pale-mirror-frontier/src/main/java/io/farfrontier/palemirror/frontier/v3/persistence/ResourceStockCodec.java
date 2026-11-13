@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=1,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=2,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
     public static byte[] event(ResourceStockChange event) { return write(out->{out.writeByte(FORMAT);change(out,event);}); }
     public static ResourceStockChange event(byte[] bytes) { return read(bytes,in->{format(in);return change(in,0);}); }
@@ -157,12 +157,12 @@ public final class ResourceStockCodec {
                     if(!(change(in,0) instanceof ResourceStockChange.Observed value))throw new IOException("pending resource effect lost its observation");
                     observed=Optional.of(value);
                 }
-                unique(pending,request.operation().producer(),new ResourceStockState.Pending(request,observed));
+                unique(pending,request.access().client(),new ResourceStockState.Pending(request,observed));
             }
             var closed=new LinkedHashMap<CanonicalOwnerId,ResourceStockChange.Closed>();
             for(int i=0,n=count(in,SimulationCapacity.MAX_RESIDENTS);i<n;i++) {
                 if(!(change(in,0) instanceof ResourceStockChange.Closed value))throw new IOException("resource terminal receipt lost its resolved outcome");
-                unique(closed,value.observed().request().operation().producer(),value);
+                unique(closed,value.observed().request().access().client(),value);
             }
             return new ResourceStockState(owner,revision,resources,controllers,access,accessSequences,sequences,pending,closed);
         });

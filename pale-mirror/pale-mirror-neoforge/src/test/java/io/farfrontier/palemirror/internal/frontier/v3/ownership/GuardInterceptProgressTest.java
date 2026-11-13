@@ -22,7 +22,7 @@ class GuardInterceptProgressTest {
         var source = new ShipmentEndpoint.Storage(home, new SubjectId("test:store"), SurfaceAnchor.at(0, 70, 0), Optional.empty(), SurfaceAnchor.at(0, 70, 0));
         var post = new GuardMission(ProtectedTarget.Kind.SETTLEMENT, home, SurfaceAnchor.at(0, 70, 0), 0, 0, GuardMission.Stage.PATROL);
         var duty = new GuardDuty(guard, home, execution, item, source, GuardDuty.Phase.ON_DUTY, 1, CombatMethod.MELEE, Optional.of(post));
-        var appointment = new GuardRecruitmentState.Appointment(duty, resource, new OwnerOperationId(owner, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1));
+        var appointment = new GuardRecruitmentState.Appointment(duty, resource, new OwnerOperationId(owner, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), (duty).source());
         var target = new CombatTarget(CombatTarget.Kind.HOSTILE_MOB, new UUID(1, 2), "test:world");
         var contact = new SecurityState.Contact(home, target, new BlockPosition(4, 70, 0), 100, 1);
         var state = new GuardRecruitmentState(owner, new GuardRecruitmentState.Policy(1, 0), 1, 1, 3,

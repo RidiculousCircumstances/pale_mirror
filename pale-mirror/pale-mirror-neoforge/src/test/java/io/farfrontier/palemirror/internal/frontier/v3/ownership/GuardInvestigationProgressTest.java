@@ -21,8 +21,7 @@ class GuardInvestigationProgressTest {
         var execution = new ActorExecutionId(person, ActorActivityKind.GUARD, guard, 1);
         var source = new ShipmentEndpoint.Storage(home, new SubjectId("test:store"), SurfaceAnchor.at(0, 70, 0), Optional.empty(), SurfaceAnchor.at(0, 70, 0));
         var duty = new GuardDuty(guard, home, execution, item, source, GuardDuty.Phase.ON_DUTY, 1, CombatMethod.MELEE);
-        var appointment = new GuardRecruitmentState.Appointment(duty, new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXACT_CUSTODY, item),
-                new OwnerOperationId(owner, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1));
+        var appointment = new GuardRecruitmentState.Appointment(duty, new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXACT_CUSTODY, item), new OwnerOperationId(owner, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), (duty).source());
         var state = new GuardRecruitmentState(owner, new GuardRecruitmentState.Policy(1, 0), 1, 1, 3, Map.of(guard, appointment), Optional.empty(), Optional.empty());
         var target = new CombatTarget(CombatTarget.Kind.PLAYER, new UUID(1, 2), "test:dimension");
         var actuation = new ActorActuationId(new ActorBodyId(person, 1), execution);
