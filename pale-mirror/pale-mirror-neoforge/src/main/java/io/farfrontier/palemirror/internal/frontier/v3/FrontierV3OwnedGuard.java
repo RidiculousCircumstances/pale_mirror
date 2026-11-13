@@ -51,14 +51,15 @@ final class FrontierV3OwnedGuard {
     private MovementOrder navigationOrder;
     private Optional<FrontierV3GoalNavigation.BlockReason> navigationBlockReason = Optional.empty();
     private final FrontierV3OwnedGuardPatrol patrol;
+    private final FrontierV3OwnedGuardSearch investigation;
     private final FrontierV3OwnedMeleeFootwork footwork;
     FrontierV3OwnedGuard(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Handle home, FrontierV3SecurityOwners.CombatHandle combat,
             FrontierV3SecurityOwners.Bindings bindings, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.home = home; this.combat = combat; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
-        patrol = new FrontierV3OwnedGuardPatrol(ready); footwork = new FrontierV3OwnedMeleeFootwork(ready);
+        patrol = new FrontierV3OwnedGuardPatrol(ready); investigation = new FrontierV3OwnedGuardSearch(ready); footwork = new FrontierV3OwnedMeleeFootwork(ready);
     }
     String diagnostic() { return gate + (failure == null ? "" : ":" + failure.getClass().getSimpleName()); }
-    String patrolDiagnostic(GuardDuty duty) { return patrol.diagnostic(duty); }
+    String patrolDiagnostic(GuardDuty duty) { return patrol.diagnostic(duty) + investigation.diagnostic(); }
     private GuardRecruitmentState home() { return home.view().orElseThrow().state(); }
     private GuardRecruitmentState.Appointment appointment() { return home().appointments().get(combat.owner.subject()); }
     private FrontierV3SecurityOwners.EquipmentHandle equipment(SubjectId item) { return bindings.equipment().get(item); }
@@ -96,7 +97,7 @@ final class FrontierV3OwnedGuard {
         if (failure != null || home.failed() || combat.failed() || home.view().isEmpty()) return;
         try { advanceCurrent(level, runtime); }
         catch (RuntimeException conflict) {
-            footwork.clear(); failure = conflict; gate = "CONFLICT";
+            footwork.clear(); investigation.clear(); failure = conflict; gate = "CONFLICT";
             io.farfrontier.palemirror.PaleMirrorMod.LOGGER.error("PMV3_OWNED_GUARD_CONFLICT duty={}", combat.owner.subject(), conflict);
         }
     }
@@ -118,7 +119,7 @@ final class FrontierV3OwnedGuard {
             else if (reply instanceof PersistentCombat.Receipt receipt) combat.published(new PersistentCombat.Projection(receipt.state().revision(), receipt.state()));
         }
         var appointment = appointment(); var combatState = combat.state().orElse(null);
-        if (appointment == null || combatState == null) { releaseExitPreparation(); patrol.clear(); footwork.clear(); gate = "NO_APPOINTMENT_OR_RECOVERING"; return; }
+        if (appointment == null || combatState == null) { releaseExitPreparation(); patrol.clear(); investigation.clear(); footwork.clear(); gate = "NO_APPOINTMENT_OR_RECOVERING"; return; }
         var duty = appointment.duty(); var person = residents.get(duty.execution().actorId());
         var resource = equipment(duty.weapon()); var item = resource == null ? null : resource.state().orElse(null);
         var body = facts(duty.execution().actorId()); var authority = person == null ? null : person.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
@@ -127,7 +128,7 @@ final class FrontierV3OwnedGuard {
         installExecutors(level, runtime, resource);
         boolean clearing = appointment.retirement().filter(value -> value.phase() == GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE).isPresent();
         if (!clearing) releaseExitPreparation();
-        if (clearing || duty.phase() != GuardDuty.Phase.ON_DUTY || appointment.storedRecall().isPresent() || appointment.storedDeath().isPresent()) patrol.clear();
+        if (clearing || duty.phase() != GuardDuty.Phase.ON_DUTY || appointment.storedRecall().isPresent() || appointment.storedDeath().isPresent()) { patrol.clear(); investigation.clear(); }
         if (appointment.retirement().isPresent() && !clearing || appointment.storedRecall().isPresent() || appointment.storedDeath().isPresent()) {
             gate = "OWNER_RELEASE_IN_PROGRESS"; return;
         }
@@ -151,12 +152,14 @@ final class FrontierV3OwnedGuard {
         var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), duty.execution().actorId()));
         if (!(entity instanceof Mob fighter) || !fighter.isAlive()) {
             var physical = person.bodyView().orElseThrow().state();
-            if (!clearing && peaceful(duty, combatState, level.getGameTime()) && body.executionAdmitted()
-                    && body.execution().equals(Optional.of(duty.execution()))
+            if (!clearing && body.executionAdmitted() && body.execution().equals(Optional.of(duty.execution()))
                     && item.item().custody().equals(new InventoryCustody.Actor(duty.execution().actorId()))
                     && FrontierV3BodyVacancy.read(level, physical).isPresent()) {
-                advancePatrol(runtime, body, duty, physical.travel().isEmpty() && duty.mission()
-                        .filter(ignored -> duty.missionOrder().arrivedAt(body.location().supportingSurface())).isPresent(), false, level.getGameTime());
+                boolean arrived = physical.travel().isEmpty() && duty.mission()
+                        .filter(ignored -> duty.missionOrder().arrivedAt(body.location().supportingSurface())).isPresent();
+                if (needsInvestigation(duty, combatState, level.getGameTime())) advanceInvestigation(runtime, body, duty, arrived, level.getGameTime());
+                else if (peaceful(duty, combatState, level.getGameTime())) advancePatrol(runtime, body, duty, arrived, false, level.getGameTime());
+                else gate = "WAITING_BODY";
             } else gate = "WAITING_BODY";
             return;
         }
@@ -189,6 +192,7 @@ final class FrontierV3OwnedGuard {
         if (!item.item().custody().equals(new InventoryCustody.Actor(duty.execution().actorId()))
                 || !FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(), item.item())) { gate = "WEAPON_UNAVAILABLE"; return; }
         if (peaceful(duty, combatState, level.getGameTime())) {
+            investigation.clear();
             if (plan != null) { plan.cancel(false); plan = null; }
             var observed = FrontierV3SurfaceObservation.observedBody(fighter).supportingSurface();
             boolean arrived = duty.mission().filter(ignored -> duty.missionOrder().arrivedAt(observed)
@@ -199,7 +203,9 @@ final class FrontierV3OwnedGuard {
             return;
         }
         var order = permission(level);
-        var contact = order.map(value -> home().security().contact(duty.home(), value.target())).orElseGet(() -> home().security().contactsIn(duty.home()).stream().findFirst().orElse(null));
+        var contact = order.map(value -> home().security().contact(duty.home(), value.target()))
+                .or(() -> duty.mission().flatMap(GuardMission::response).map(value -> home().security().contact(duty.home(), value)))
+                .orElseGet(() -> home().security().contactsIn(duty.home()).stream().findFirst().orElse(null));
         var opponent = contact == null ? null : level.getEntity(contact.target().entity());
         boolean validTarget = opponent instanceof LivingEntity living && living.isAlive()
                 && !(living instanceof ServerPlayer player && (player.isCreative() || player.isSpectator()));
@@ -214,6 +220,14 @@ final class FrontierV3OwnedGuard {
             command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
                     reply -> new PersistentSettlementSecurity.Sighting(sight, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture(); wake(command); return;
         }
+        if (needsInvestigation(duty, combatState, level.getGameTime())) {
+            if (plan != null) { plan.cancel(false); plan = null; }
+            var observed = FrontierV3SurfaceObservation.observedBody(fighter).supportingSurface();
+            advanceInvestigation(runtime, body, duty, duty.missionOrder().arrivedAt(observed)
+                    && observed.equals(body.location().supportingSurface()), level.getGameTime());
+            if (command == null) follow(level, fighter, actuation);
+            return;
+        }
         if (plan != null) {
             if (!plan.isDone()) { gate = "WAITING_PREPARATION"; follow(level, fighter, actuation); return; }
             var result = plan.join().getFirst(); plan = null; knowledge = result.knowledge();
@@ -227,6 +241,14 @@ final class FrontierV3OwnedGuard {
                     if (command == null) follow(level, fighter, actuation);
                     return;
                 }
+                if (result.purpose() == FrontierV3OwnedGuardPlanning.Purpose.INVESTIGATION) {
+                    var observed = FrontierV3SurfaceObservation.observedBody(fighter).supportingSurface();
+                    advanceInvestigation(runtime, body, duty, duty.missionOrder().arrivedAt(observed)
+                            && observed.equals(body.location().supportingSurface()), level.getGameTime());
+                    if (command == null) follow(level, fighter, actuation);
+                    return;
+                }
+                investigation.clear();
                 patrol.clear();
                 if (result.mission().isPresent()) {
                     var selected = result.mission().orElseThrow();
@@ -269,6 +291,25 @@ final class FrontierV3OwnedGuard {
         return duty.phase() == GuardDuty.Phase.ON_DUTY && duty.mission().flatMap(GuardMission::response).isEmpty()
                 && combatState.pending().isEmpty() && home().security().response(duty.id()).isEmpty()
                 && home().security().contactsIn(duty.home()).stream().noneMatch(contact -> contact.current(tick, bootstrap.ruleset().security().contactLifetime()));
+    }
+    private boolean needsInvestigation(GuardDuty duty, OwnedCombatState state, long tick) {
+        return duty.phase() == GuardDuty.Phase.ON_DUTY && duty.mission().flatMap(GuardMission::response).isPresent()
+                && state.pending().isEmpty() && home().security().contactsIn(duty.home()).stream()
+                    .noneMatch(contact -> contact.current(tick, bootstrap.ruleset().security().contactLifetime()));
+    }
+    private void advanceInvestigation(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime,
+            ActorActuationFacts body, GuardDuty duty, boolean arrived, long tick) {
+        patrol.clear();
+        var result = investigation.advance(runtime, home(), duty, body, arrived, tick);
+        result.knowledge().ifPresent(value -> knowledge = value); gate = result.gate();
+        result.mission().ifPresent(mission -> {
+            var response = mission.response().isPresent() ? home().security().response(duty.id()) : Optional.<SecurityState.Response>empty();
+            var selected = new GuardRecruitmentEvent.MissionChanged(duty.id(), duty.revision(), mission, response, tick);
+            command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
+                    reply -> new PersistentSettlementSecurity.SelectInvestigation(selected, body, arrived, result.observationRevision(), result.sighting(),
+                            bootstrap.ruleset().security(), result.exhausted(), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            wake(command);
+        });
     }
     private void advancePatrol(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, ActorActuationFacts body,
             GuardDuty duty, boolean arrived, boolean blocked, long tick) {

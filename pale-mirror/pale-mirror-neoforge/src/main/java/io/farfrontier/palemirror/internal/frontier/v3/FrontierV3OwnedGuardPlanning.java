@@ -31,8 +31,7 @@ final class FrontierV3OwnedGuardPlanning {
             var envelope = CombatReactionPolicy.choose(rules.security().reactionRules(), duty.execution().actorId(), origin,
                     List.of(new CombatReactionPolicy.Area(mission.post().station(), rules.security().pursuitMargin())), threats, retained, tick);
             if (envelope.isEmpty()) {
-                if (mission.response().isPresent()) return new Result(this, knowledge, Optional.of(new GuardRecruitmentEvent.MissionChanged(
-                        duty.id(), duty.revision(), mission.post().mission(), Optional.empty(), tick)), Optional.empty(), "RETURN_TO_POST");
+                if (mission.response().isPresent()) return new Result(this, knowledge, Optional.empty(), Optional.empty(), "INVESTIGATION", Purpose.INVESTIGATION);
                 return new Result(this, knowledge, Optional.empty(), Optional.empty(), "COVERAGE", Purpose.COVERAGE);
             }
             var contact = home.security().contact(duty.home(), envelope.orElseThrow().target());
@@ -84,7 +83,7 @@ final class FrontierV3OwnedGuardPlanning {
         }
     }
     record Strike(MeleeEquipmentUse.Prepared request, CombatOrder permission) { }
-    enum Purpose { COMBAT, COVERAGE }
+    enum Purpose { COMBAT, COVERAGE, INVESTIGATION }
     record Result(Input input, KnownPedestrianRouteKnowledge knowledge, Optional<GuardRecruitmentEvent.MissionChanged> mission,
             Optional<Strike> strike, String gate, Purpose purpose) {
         Result(Input input, KnownPedestrianRouteKnowledge knowledge, Optional<GuardRecruitmentEvent.MissionChanged> mission, Optional<Strike> strike, String gate) {

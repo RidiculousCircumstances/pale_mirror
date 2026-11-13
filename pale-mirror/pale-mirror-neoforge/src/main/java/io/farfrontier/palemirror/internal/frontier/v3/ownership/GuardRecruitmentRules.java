@@ -26,6 +26,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
             java.util.Optional<ExactEquipmentState> item) { }
     public record RecallAdmitted(RecallPurpose purpose) { }
     private record PatrolAdmitted(GuardPatrolPermission input) { }
+    private record InvestigationAdmitted(GuardInvestigationPermission input) { }
     private final KieSessionsPool pool;
     public GuardRecruitmentRules(int workers) {
         if (workers < 1 || workers > 16) throw new IllegalArgumentException("guard rule worker bound");
@@ -37,7 +38,10 @@ public final class GuardRecruitmentRules implements AutoCloseable {
         var visit = DSL.declarationOf(GuardEquipmentVisit.class, "visit");
         var recall = DSL.declarationOf(RecallInput.class, "recall"); var purpose = DSL.declarationOf(RecallPurpose.class, "recallPurpose");
         var patrol = DSL.declarationOf(GuardPatrolPermission.class, "patrol");
-        var model = new ModelImpl().addRule(PatternDSL.rule("exact peaceful coverage progression and observed watch arrival").build(
+        var investigation = DSL.declarationOf(GuardInvestigationPermission.class, "investigation");
+        var model = new ModelImpl().addRule(PatternDSL.rule("exact last-seen search and observed pause progression").build(
+                PatternDSL.pattern(investigation).expr("current role, sighting and arrival", GuardInvestigationPermission::permits),
+                DSL.on(investigation).execute((drools, input) -> drools.logicalInsert(new InvestigationAdmitted(input))))).addRule(PatternDSL.rule("exact peaceful coverage progression and observed watch arrival").build(
                 PatternDSL.pattern(patrol).expr("current role, declared target or completed arrival", GuardPatrolPermission::permits),
                 DSL.on(patrol).execute((drools, input) -> drools.logicalInsert(new PatrolAdmitted(input))))).addRule(PatternDSL.rule("funded guard offer has a vacant resident/item and method slot").build(
                 PatternDSL.pattern(home), PatternDSL.pattern(tools), DSL.not(PatternDSL.pattern(waiting)),
@@ -139,6 +143,14 @@ public final class GuardRecruitmentRules implements AutoCloseable {
             session.insert(input);
             if (session.fireAllRules(4) == 4) throw new IllegalStateException("guard patrol activation bound exceeded");
             return session.getObjects(PatrolAdmitted.class::isInstance).stream().map(PatrolAdmitted.class::cast).anyMatch(value -> value.input().equals(input));
+        } finally { session.dispose(); }
+    }
+    public boolean admitsInvestigation(GuardInvestigationPermission input) {
+        var session = pool.newKieSession();
+        try {
+            session.insert(input);
+            if (session.fireAllRules(4) == 4) throw new IllegalStateException("guard search activation bound exceeded");
+            return session.getObjects(InvestigationAdmitted.class::isInstance).stream().map(InvestigationAdmitted.class::cast).anyMatch(value -> value.input().equals(input));
         } finally { session.dispose(); }
     }
     @Override public void close() { pool.shutdown(); }

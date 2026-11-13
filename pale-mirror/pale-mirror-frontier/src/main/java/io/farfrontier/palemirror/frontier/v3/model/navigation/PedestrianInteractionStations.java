@@ -23,8 +23,10 @@ public final class PedestrianInteractionStations {
         }
         public Optional<List<SurfaceAnchor>> advance(int budget) {
             if (budget < 1) throw new IllegalArgumentException("empty interaction scan slice");
+            return advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(budget));
+        }
+        public Optional<List<SurfaceAnchor>> advance(io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget slice) {
             if (complete != null) return Optional.of(complete);
-            var slice=io.farfrontier.palemirror.frontier.v3.kernel.PreparationSliceBudget.bounded(budget);
             while (slice.tryAcquire()) {
                 if (surfaces.hasNext()) {
                     var surface = surfaces.next();

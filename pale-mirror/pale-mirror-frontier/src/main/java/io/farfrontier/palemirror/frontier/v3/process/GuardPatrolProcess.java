@@ -83,31 +83,7 @@ final class GuardPatrolProcess {
         if(search.probe()<rules.searchProbes()) {
             var contact=state.security().contact(duty.home(),mission.response().orElseThrow());
             var knowledge=KnownPedestrianRouteKnowledge.forPublicJourney(state,duty.home(),List.of()).forActor(state,duty.execution().actorId());
-            if(prepared.probe==null) {
-            prepared.touch(new SurfaceAnchor(contact.position()),rules.searchRadius());
-            var excluded=new HashSet<>(search.visited());
-            GuardEquipment.in(state,duty.home()).stream().filter(g -> !g.id().equals(duty.id()))
-                    .flatMap(g -> g.mission().stream()).map(GuardMission::station).forEach(excluded::add);
-            var entrances = FrontierWorldStateSupport.settlement(state.bootstrap(), duty.home()).structures().stream()
-                    .flatMap(facility -> io.farfrontier.palemirror.frontier.v3.model.buildings.BuildingSpatialPlan.of(facility).publicEntrances().stream())
-                    .filter(port -> SecurityCoverage.distance(port.thresholdSurface(), new SurfaceAnchor(contact.position())) <= rules.searchRadius())
-                    .map(FacilityTraversalPort::interiorConnector)
-                    // The actual destination owns the search radius; a nearby threshold
-                    // does not authorize its more distant (possibly raised) connector.
-                    .filter(station -> SecurityCoverage.distance(station, new SurfaceAnchor(contact.position())) <= rules.searchRadius())
-                    .filter(station -> !excluded.contains(station))
-                    .filter(knowledge::clearStation)
-                    .sorted(Comparator.comparingLong(station -> SecurityCoverage.distance(station, new SurfaceAnchor(contact.position())))).toList();
-            var radial=PedestrianInteractionStations.within(knowledge.geometry(),new SurfaceAnchor(contact.position()),rules.searchRadius(),excluded)
-                    .stream().filter(surface -> GuardResponse.permitsStation(state,duty,surface) && !FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(surface.support())
-                            && ServiceBoundaryComposition.turnoverPoint(state,surface).isEmpty())
-                    .sorted(Comparator.comparingLong((SurfaceAnchor surface) -> -SecurityCoverage.distance(surface,new SurfaceAnchor(contact.position())))
-                            .thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z)).toList();
-            var candidates = java.util.stream.Stream.concat(entrances.stream(), radial.stream()).distinct()
-                    .filter(station -> GuardResponse.permitsStation(state, duty, station)).toList();
-            prepared.probe=new Reachable(knowledge,mission.station(),candidates);
-            }
-            var selected=prepared.probe.advance(prepared);
+            var selected=searchStation(state,duty,knowledge,mission.station(),true,prepared);
             if(selected.isPresent())return new GuardPatrolDecision.Select(mission.searching(selected.orElseThrow(),search.probe()+1,0,search.sightingRevision()),false);
         }
         var resumed=mission.post().mission();
@@ -115,17 +91,17 @@ final class GuardPatrolProcess {
     }
     private static Optional<SurfaceAnchor> approach(FrontierWorldState state,GuardDuty duty,
             KnownPedestrianRouteKnowledge knowledge,BlockPosition position,Preparation prepared) {
-        if(prepared.approach!=null)return prepared.approach.advance(prepared);
-        var reserved=GuardEquipment.in(state,duty.home()).stream().filter(other -> !other.id().equals(duty.id()))
-                .flatMap(other -> other.mission().stream()).map(GuardMission::station).collect(java.util.stream.Collectors.toSet());
-        var origin=state.actorLocations().get(duty.execution().actorId()).supportingSurface();
-        var stations=PedestrianInteractionStations.within(knowledge.geometry(),new SurfaceAnchor(position),
-                GuardResponse.MAX_CONTACT_STATION_DISTANCE,reserved).stream().filter(station -> GuardResponse.permitsStation(state,duty,station))
-                .sorted(Comparator.comparingLong((SurfaceAnchor station) -> SecurityCoverage.distance(station, new SurfaceAnchor(position)))
-                        .thenComparingInt(knowledge.geometry()::traversalPenalty)
-                        .thenComparingLong(station -> SecurityCoverage.distance(station,origin))).toList();
-        prepared.approach=new Reachable(knowledge,origin,stations);
-        return prepared.approach.advance(prepared);
+        return searchStation(state,duty,knowledge,state.actorLocations().get(duty.execution().actorId()).supportingSurface(),false,prepared);
+    }
+    private static Optional<SurfaceAnchor> searchStation(FrontierWorldState state,GuardDuty duty,
+            KnownPedestrianRouteKnowledge knowledge,SurfaceAnchor origin,boolean probe,Preparation prepared) {
+        if(prepared.search==null)prepared.search=new GuardSearchSelection(state,duty,state.security().response(duty.id()).orElseThrow(),
+                state.security().contact(duty.home(),duty.mission().orElseThrow().response().orElseThrow()),GuardEquipment.in(state,duty.home()),knowledge,origin,probe);
+        Optional<GuardSearchSelection.Result> result;
+        try {result=prepared.search.advance(prepared.budget);}
+        finally {prepared.columns.addAll(prepared.search.columns());}
+        if(result.isEmpty())throw CpuYield.INSTANCE;
+        return result.orElseThrow().station();
     }
     private static GuardPatrolDecision selectPost(FrontierWorldState state,ScheduledAction action,GuardDuty duty,long tick,long ordinal,Preparation prepared) {
         if(prepared.post==null)prepared.post=new PostSelection(state,duty,ordinal);
@@ -235,24 +211,6 @@ final class GuardPatrolProcess {
                     scheduled(action,duty,tick+rules.sensingInterval()));
         return List.of(scheduled(action,duty,tick+rules.sensingInterval()));
     }
-    private static final class Reachable {
-        private final KnownPedestrianRouteKnowledge knowledge; private final SurfaceAnchor origin;
-        private final List<SurfaceAnchor> candidates; private int next;
-        Reachable(KnownPedestrianRouteKnowledge knowledge,SurfaceAnchor origin,List<SurfaceAnchor> candidates) {
-            this.knowledge=knowledge;this.origin=origin;this.candidates=List.copyOf(candidates);
-        }
-        Optional<SurfaceAnchor> advance(Preparation prepared) {
-            while(next<candidates.size()) {
-                prepared.take();var station=candidates.get(next);
-                try {knowledge.plannedBetween(origin,station);return Optional.of(station);}
-                catch(KnownPedestrianNavigation.RouteUnavailable failure) {
-                    if(failure.status()!=PedestrianRouteResult.Status.NO_PATH)throw failure;
-                    next++;
-                }
-            }
-            return Optional.empty();
-        }
-    }
     private static ProposedEvent scheduled(ScheduledAction action, GuardDuty duty, long tick) {
         return new ProposedEvent(duty.id(), new ScheduleEffect.Rescheduled(action.id(), GuardContinuation.progress(duty.id(), tick)));
     }
@@ -261,7 +219,7 @@ final class GuardPatrolProcess {
         private PreparedCombatPosition position;
         private PreparedCombatPosition.Search positionSearch;
         private GuardPatrolDecision decision;
-        private Reachable approach; private Reachable probe; private PostSelection post;
+        private GuardSearchSelection search; private PostSelection post;
         private PreparationSliceBudget budget=PreparationSliceBudget.inline();
         private PedestrianCalculationMemory reads=PedestrianCalculationMemory.empty();
         private void take(){if(!budget.tryAcquire())throw CpuYield.INSTANCE;}

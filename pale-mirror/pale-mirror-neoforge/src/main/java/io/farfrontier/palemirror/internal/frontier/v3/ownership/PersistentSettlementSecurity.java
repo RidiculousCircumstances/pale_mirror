@@ -25,7 +25,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 public final class PersistentSettlementSecurity extends EventSourcedBehavior<PersistentSettlementSecurity.Command, GuardRecruitmentEvent, GuardRecruitmentState> {
     public sealed interface Command permits Consider, Read, EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
             TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sighting, SelectMission, RetireDead,
-            RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved, SelectPatrol { }
+            RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved, SelectPatrol, SelectInvestigation { }
     public record PlanServiceExit(GuardRecruitmentEvent.ServiceExitPlanned event, ActorRef<Receipt> replyTo) implements Command { }
     public record ServiceExitObserved(GuardRecruitmentEvent.ServiceExitCleared event,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId actuation,
@@ -49,6 +49,10 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     public record SelectPatrol(GuardRecruitmentEvent.MissionChanged selected,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts body, boolean arrived, boolean blocked,
             Optional<io.farfrontier.palemirror.frontier.v3.model.security.ProtectedTarget> target, long watchTicks, ActorRef<Receipt> replyTo) implements Command { }
+    public record SelectInvestigation(GuardRecruitmentEvent.MissionChanged selected,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts body, boolean arrived, long observationRevision,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Contact> sighting,
+            io.farfrontier.palemirror.frontier.v3.model.security.SecurityRules policy, boolean exhausted, ActorRef<Receipt> replyTo) implements Command { }
     public record SelectMission(GuardRecruitmentEvent.MissionChanged selected, ActorRef<Receipt> replyTo) implements Command {
         public SelectMission { Objects.requireNonNull(selected); Objects.requireNonNull(replyTo); }
     }
@@ -155,6 +159,12 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 .onCommand(SelectPatrol.class, (state, command) -> {
                     var permission = new GuardPatrolPermission(state, command.selected(), command.body(), command.arrived(), command.blocked(), command.target(), command.watchTicks());
                     return rules.admitsPatrol(permission) ? observe(state, command.selected(), command.replyTo())
+                            : Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
+                })
+                .onCommand(SelectInvestigation.class, (state, command) -> {
+                    var permission = new GuardInvestigationPermission(state, command.selected(), command.body(), command.arrived(),
+                            command.observationRevision(), command.sighting(), command.policy(), command.exhausted());
+                    return rules.admitsInvestigation(permission) ? observe(state, command.selected(), command.replyTo())
                             : Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
                 })
                 .onCommand(SelectMission.class, (state, command) -> observe(state, command.selected(), command.replyTo()))
