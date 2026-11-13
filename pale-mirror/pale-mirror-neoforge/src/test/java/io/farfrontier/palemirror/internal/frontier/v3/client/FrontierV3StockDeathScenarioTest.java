@@ -9,6 +9,7 @@ class FrontierV3StockDeathScenarioTest {
         var source=Files.readString(Path.of("..","tools","frontier-v3-test-pilot","scenarios","live-owned-guard-ranged-stock-death-pickup.json"));
         assertDoesNotThrow(()->FrontierV3TestPilotScenario.parse(source));
         assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(source.replace("homeGroundPosition","unknownGroundPosition")));
+        assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(source.replace("equipmentCarrierPosition","unknownEquipmentPosition")));
         assertThrows(IllegalArgumentException.class,()->FrontierV3TestPilotScenario.parse(source.replace("player_inventory","unknown_player_inventory")));
     }
 }

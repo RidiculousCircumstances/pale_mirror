@@ -201,13 +201,35 @@
         "homeNativeGroundArrowEntities": 0,
         "homeStockNativePending": 0,
         "homeStockNativeClosed": 0,
+        "homeManagedArrows": 32
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "ordinary_player_pickup_closed_stock_and_native_operation"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "equipmentCarrierPosition"
+        }
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
         "equipmentCustody": "PLAYER",
         "equipmentPickupPending": false,
         "equipmentPickupClosed": true,
         "nativeEquipmentCarrierCount": 0
       },
       "timeoutMs": 20000,
-      "causalMilestone": "ordinary_player_pickup_closed_stock_and_native_operation"
+      "causalMilestone": "ordinary_player_picked_up_and_closed_exact_weapon"
     },
     {
       "type": "wait_until_diagnostic",
@@ -243,7 +265,7 @@
       "presentation": "clean"
     },
     {
-      "after": 7,
+      "after": 9,
       "name": "owned-stock-picked-up-and-closed",
       "presentation": "player"
     }

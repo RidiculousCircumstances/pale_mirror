@@ -345,6 +345,8 @@ final class FrontierV3ResidentSecurity {
                 + ",\"equipmentLoanHeld\":" + owned.reservation().isPresent()
                 + ",\"equipmentCustody\":\"" + (owned.item().custody() instanceof InventoryCustody.WorldCarrier ? "WORLD_CARRIER" : owned.item().custody() instanceof InventoryCustody.Player ? "PLAYER" : "ACTOR") + "\""
                 + ",\"equipmentPickupPending\":"+owned.groundPickup().pending().isPresent()+",\"equipmentPickupClosed\":"+owned.groundPickup().lastClosed().isPresent()
+                + ",\"equipmentCarrierPosition\":"+(carrier instanceof net.minecraft.world.entity.item.ItemEntity item && !item.isRemoved()
+                    ? "{\"x\":"+item.getX()+",\"y\":"+item.getY()+",\"z\":"+item.getZ()+"}" : "null")
                 + ",\"equipmentCarrierUuid\":\"" + request.carrier() + "\",\"equipmentDamage\":" + owned.item().condition().damage()
                 + ",\"nativeEquipmentCarrierCount\":" + level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                     new net.minecraft.world.phys.AABB(request.position().x() - 16, request.position().y() - 8, request.position().z() - 16,
