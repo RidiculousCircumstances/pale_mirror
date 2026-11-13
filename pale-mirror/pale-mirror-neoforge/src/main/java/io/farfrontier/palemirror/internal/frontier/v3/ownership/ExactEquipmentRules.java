@@ -158,10 +158,28 @@ public final class ExactEquipmentRules implements AutoCloseable {
                 PatternDSL.pattern(pickupClosed).expr("same resolved pickup",fullState,(request,state)->state.groundPickup().pending()
                     .flatMap(EquipmentGroundPickup.Pending::observed).filter(request.observed()::equals).isPresent()),
                 DSL.on(pickupClosed).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        var toss=DSL.declarationOf(EquipmentPlayerToss.Prepared.class,"player-toss");
+        var tossObserved=DSL.declarationOf(EquipmentPlayerToss.Observed.class,"player-toss-observed");
+        var tossClosed=DSL.declarationOf(EquipmentPlayerToss.Closed.class,"player-toss-closed");
+        model.addRule(PatternDSL.rule("retain an exact player selected drop").build(
+                PatternDSL.pattern(fullState).expr("revision capacity",state->state.revision()<Long.MAX_VALUE),
+                PatternDSL.pattern(toss).expr("same idle player item",fullState,(request,state)->request.matches(state)),
+                DSL.on(toss).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("observe only the retained player drop").build(
+                PatternDSL.pattern(fullState).expr("revision capacity",state->state.revision()<Long.MAX_VALUE),
+                PatternDSL.pattern(tossObserved).expr("same unresolved drop",fullState,(request,state)->state.playerToss().pending()
+                    .filter(retained->retained.accepts(request)).isPresent()),
+                DSL.on(tossObserved).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("close only a resolved player drop").build(
+                PatternDSL.pattern(fullState).expr("revision capacity",state->state.revision()<Long.MAX_VALUE),
+                PatternDSL.pattern(tossClosed).expr("same resolved drop",fullState,(request,state)->state.playerToss().pending()
+                    .flatMap(EquipmentPlayerToss.Pending::observed).filter(request.observed()::equals).isPresent()),
+                DSL.on(tossClosed).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
         var config = KieServices.Factory.get().newKieBaseConfiguration(null, ExactEquipmentRules.class.getClassLoader());
         pool = KieBaseBuilder.createKieBaseFromModel(model, config).newKieSessionsPool(workers);
     }
     public boolean admits(ExactEquipmentState state, ExactEquipmentChange request) {
+        if(state.playerToss().pending().isPresent() && !(request instanceof EquipmentPlayerToss.Observed) && !(request instanceof EquipmentPlayerToss.Closed))return false;
         if(state.groundPickup().pending().isPresent() && !(request instanceof EquipmentGroundPickup.Observed) && !(request instanceof EquipmentGroundPickup.Closed))return false;
         if (state.death().pending().isPresent() && !(request instanceof EquipmentDeath.Observed) && !(request instanceof EquipmentDeath.Closed)) return false;
         if (state.rangedUse().pending().isPresent() && !(request instanceof RangedEquipmentUse.Observed) && !(request instanceof RangedEquipmentUse.Closed)) return false;

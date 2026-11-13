@@ -122,7 +122,13 @@ final class FrontierV3ServerPhysicalInteractions {
                 new io.farfrontier.palemirror.frontier.v3.model.ExactItemCustodyChanged(item.orElseThrow().id(), source,
                         new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.Player(player.getUUID())));
     }
-    /** Temporary refusal before native source removal, until this owner adopts player retoss. */
+    static boolean beforeExactSelectedDrop(ServerPlayer player) {
+        if(!FrontierV3OwnedExactAddress.declared(player.getInventory().getSelected()) || FrontierV3OwnedExactToss.performing(player))return false;
+        var toss=FrontierV3PersistentHosts.exactToss(player.serverLevel());
+        if(toss!=null)toss.request(player);
+        return true; // Native source remains intact while the owner persists its intention.
+    }
+    /** Menu drops remain held before removal until their own native input is adopted. */
     public static boolean holdExactItemDrop(net.minecraft.world.item.ItemStack stack) {
         return FrontierV3OwnedExactAddress.declared(stack);
     }
@@ -133,7 +139,8 @@ final class FrontierV3ServerPhysicalInteractions {
                 && slot>=0 && slot<menu.slots.size() && holdExactItemDrop(menu.getSlot(slot).getItem());
     }
     public static ExactCustodyObservation observeExactItemToss(ServerLevel level, ServerPlayer player, ItemEntity itemEntity) {
-        if(FrontierV3OwnedExactAddress.declared(itemEntity.getItem()))return ExactCustodyObservation.REJECTED;
+        if(FrontierV3OwnedExactAddress.declared(itemEntity.getItem()))return FrontierV3OwnedExactToss.observe(player,itemEntity)
+                ? ExactCustodyObservation.ACCEPTED : ExactCustodyObservation.REJECTED;
         Objects.requireNonNull(level, "level"); Objects.requireNonNull(player, "player"); Objects.requireNonNull(itemEntity, "item entity");
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = FrontierV3ServerLifecycle.runtimeForNativeMutation(level.getServer());
         if (!FrontierV3PhysicalWorld.isPhysical(level) || runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return ExactCustodyObservation.NOT_MANAGED;

@@ -76,6 +76,9 @@ public final class FrontierV3ServerLifecycle {
     }
     static boolean v3LaunchOwnsPhysicalWorld() { return enabled(); }
     public static boolean freezesLegacySourceRuntime() { return v3LaunchOwnsPhysicalWorld(); }
+    public static boolean beforeExactSelectedDrop(ServerPlayer player) {
+        return FrontierV3ServerPhysicalInteractions.beforeExactSelectedDrop(player);
+    }
     public static boolean holdExactItemDrop(net.minecraft.world.item.ItemStack stack) {
         return FrontierV3ServerPhysicalInteractions.holdExactItemDrop(stack);
     }

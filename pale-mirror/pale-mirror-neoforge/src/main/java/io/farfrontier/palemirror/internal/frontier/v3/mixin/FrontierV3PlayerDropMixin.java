@@ -7,13 +7,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** ItemTossEvent runs after removeFromSelected; refusal must precede that removal. */
+/** Retain Q before removeFromSelected; only the admitted native continuation may re-enter. */
 @Mixin(ServerPlayer.class)
 abstract class FrontierV3PlayerDropMixin {
     @Inject(method="drop(Z)Z",at=@At("HEAD"),cancellable=true)
-    private void frontierV3$holdUnadoptedDrop(boolean wholeStack,CallbackInfoReturnable<Boolean> callback) {
+    private void frontierV3$retainExactDrop(boolean wholeStack,CallbackInfoReturnable<Boolean> callback) {
         var player=(ServerPlayer)(Object)this;
-        if(FrontierV3ServerLifecycle.holdExactItemDrop(player.getInventory().getSelected())) {
+        if(FrontierV3ServerLifecycle.beforeExactSelectedDrop(player)) {
             player.containerMenu.broadcastFullState();callback.setReturnValue(false);
         }
     }

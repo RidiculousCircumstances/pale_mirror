@@ -19,7 +19,7 @@ record FrontierV3OperationReceipt(Declaration declaration, UUID ticket, long seq
         EXPEDITION_REPLENISHMENT("expedition-replenishment-v1"), FIELD_DELIVERY("field-delivery-v1"), FIELD_WORK("field-work-v1"),
         SHIPMENT_TRANSFER("shipment-transfer-v1"), FIELD_PROJECTION("field-projection-v1"),
         FIELD_HAND_PROJECTION("field-hand-projection-v1"), FIELD_EQUIPMENT("field-equipment-v1"), EQUIPMENT_TRANSFER("equipment-transfer-v1"),
-        PLAYER_GROUND_PICKUP("player-ground-pickup-v1"), PLAYER_CONTAINER_CLICK("player-container-click-v1"),
+        PLAYER_GROUND_PICKUP("player-ground-pickup-v1"), PLAYER_GROUND_DROP("player-ground-drop-v1"), PLAYER_CONTAINER_CLICK("player-container-click-v1"),
         GROUND_DESTRUCTION("ground-destruction-v1"), GROUND_MERGE("ground-merge-v1"), CONTAINER_DROP("container-drop-v1"),
         CONTAINER_REMOVAL("container-removal-v1"),
         ENTITY_RESOURCE_DROP("entity-resource-drop-v1"), NATIVE_INVENTORY_TRANSFER("native-inventory-transfer-v1"),

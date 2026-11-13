@@ -350,6 +350,7 @@ final class FrontierV3ResidentSecurity {
                 + ",\"equipmentLoanHeld\":" + owned.reservation().isPresent()
                 + ",\"equipmentCustody\":\"" + (owned.item().custody() instanceof InventoryCustody.WorldCarrier ? "WORLD_CARRIER" : owned.item().custody() instanceof InventoryCustody.Player ? "PLAYER" : "ACTOR") + "\""
                 + ",\"equipmentPickupPending\":"+owned.groundPickup().pending().isPresent()+",\"equipmentPickupClosed\":"+owned.groundPickup().lastClosed().isPresent()
+                + ",\"equipmentTossPending\":"+owned.playerToss().pending().isPresent()+",\"equipmentTossClosed\":"+owned.playerToss().lastClosed().isPresent()
                 + ",\"equipmentCustodyPosition\":"+(holder!=null && !holder.isRemoved() && holder.level()==level
                     ? "{\"x\":"+holder.getX()+",\"y\":"+holder.getY()+",\"z\":"+holder.getZ()+"}" : "null")
                 + ",\"equipmentCarrierUuid\":\"" + request.carrier() + "\",\"equipmentDamage\":" + owned.item().condition().damage()

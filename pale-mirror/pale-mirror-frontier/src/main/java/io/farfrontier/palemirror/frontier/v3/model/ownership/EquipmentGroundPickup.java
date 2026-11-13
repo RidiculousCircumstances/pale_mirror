@@ -25,7 +25,7 @@ public final class EquipmentGroundPickup {
         public boolean matches(ExactEquipmentState state) {
             return target.equals(state.owner()) && expectedRevision==state.revision() && expectedItem.equals(state.item())
                     && state.reservation().isEmpty() && state.transfer().isEmpty() && !state.combatPending()
-                    && state.death().pending().isEmpty() && state.groundPickup().pending().isEmpty();
+                    && state.death().pending().isEmpty() && state.groundPickup().pending().isEmpty() && state.playerToss().pending().isEmpty();
         }
     }
     public record Observed(Prepared request,OwnerOperationId operation,ExactEquipmentChange.Outcome outcome,
@@ -103,6 +103,6 @@ public final class EquipmentGroundPickup {
             next=new State(Optional.empty(),Optional.of(closed));
         }else throw new IllegalArgumentException("not an exact pickup transition");
         return new ExactEquipmentState(state.owner(),item,Math.incrementExact(state.revision()),state.permittedUses(),state.acceptedSequences(),
-                state.reservation(),Optional.of(change),state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),next);
+                state.reservation(),Optional.of(change),state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),next, state.playerToss());
     }
 }

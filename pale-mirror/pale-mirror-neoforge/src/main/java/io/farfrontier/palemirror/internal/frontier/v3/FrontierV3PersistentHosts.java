@@ -94,6 +94,10 @@ final class FrontierV3PersistentHosts {
         if(!FrontierV3PhysicalWorld.isPhysical(level))return null;
         var host=get(level.getServer());return host==null?null:host.stockNative();
     }
+    static FrontierV3OwnedExactToss exactToss(ServerLevel level) {
+        if(!FrontierV3PhysicalWorld.isPhysical(level))return null;
+        var host=get(level.getServer());return host==null?null:host.exactToss();
+    }
     static FrontierV3OwnedExactPickup exactPickup(ServerLevel level) {
         if(!FrontierV3PhysicalWorld.isPhysical(level))return null;
         var host=get(level.getServer());return host==null?null:host.exactPickup();
