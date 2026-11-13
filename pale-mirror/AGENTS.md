@@ -204,8 +204,10 @@ symbol edits when those facts matter. Read the actual current source and review
 edit diffs; no prescribed tool sequence or automatic onboarding is required.
 Prefer file-scoped queries once paths are known. Neither an empty reference set
 nor a resolver confidence label proves absence or safety. The pinned backend
-filters external dependency locations and unregistered sources can be incomplete;
-`safe_delete_symbol` is excluded. Validate Java imports and a cross-module query,
+filters external dependency locations and unregistered sources can be incomplete.
+`safe_delete_symbol` passed registered Gradle overload, method-reference and
+late-caller controls; use it on fully imported source after independently checking
+scope/references, and review the resulting diff. Validate Java imports and a cross-module query,
 not just a `ready` label. Use one shared native loopback Serena service; after a
 canonical implementation handoff restart it and verify the selected root.
 

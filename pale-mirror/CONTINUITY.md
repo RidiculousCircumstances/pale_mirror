@@ -59,8 +59,8 @@ Eclipse fixture passed overload rename across2files, untouched string overload/
 literal, body edit, on-disk new caller, positive type-error and repaired diagnostics;
 independent toy javac confirms controls. JDT published diagnostics fallback works
 although pull diagnostic request is unsupported. Unregistered/filtered sources
-yielded incomplete refs and safe_delete deleted a referenced method: tool excluded
-from Codex. An out-of-sync rename error retained. External dependency/JDK target
+yielded incomplete refs and safe_delete deleted a referenced method: initially
+excluded from Codex, then restored after the registered Gradle follow-up below. An out-of-sync rename error retained. External dependency/JDK target
 locations are filtered by native backend; use actual dependency sources.
 
 Codebase Memory native inbound matched5rank/2approach callers, but collapses
@@ -84,10 +84,34 @@ GOV pre-staged foreign architecture patch remains
 SHA1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
 PACK tracked clean, unrelated .f0v-baseline retained. No game migration resume.
 
+# Safe deletion follow-up COMPLETE (Nov13 07:47UTC)
+
+User requested checking the initial blanket safe_delete exclusion. Native MCP
+controls ran in an isolated TWO-MODULE Gradle9.2.1/JDK21 project using our LS
+import settings (smaller heaps), not game source. Ordinary call and IntUnaryOperator
+method-reference both prevent deleting one integer overload. Removing the direct
+call still refuses for the method reference. After an empty lookup a newly added
+cross-module caller is detected and refuses deletion. Only after its removal is
+the unused integer overload deleted; the String overload/caller remain and its
+deletion is refused. Four refusals preserve every Java byte; independent toy
+javac passes across transitions. ALL controls PASS17.430s/26.139CPU/834.6M peak,
+transient unit/helper stopped; temporary trust removed. Evidence:
+MAIN build/serena-safe-delete-20261113 (script, snapshots, MCP/results, LS/unit logs).
+
+Initial generic exclusion was broader than evidence supported: safe_delete_symbol
+re-enabled in Codex and actual MCP reload/catalog verified. Native Gradle scope
+passes; no completeness guarantee for unregistered/filtered/reflective sources.
+Rules now require imported scope/references and diff review, not a blanket ban.
+Source docs-only commit046010dac updates README/quality casebook; GOV owns the
+corresponding rule/ledger correction. No game source/build/server/world/pack
+change, no migration resume or push. Earlier index was current before these doc
+edits; conservative source fingerprint now marks graph hints stale. No refresh
+needed for this documentation-only follow-up; queries still never reindex.
+
 # Checkouts and preservation
 
 MAIN implementation above (Git root parent), branch
-feat/natural-world-settlements-20261109, HEAD9c96ed30b (tooling-only); last accepted game commit11e2d48d3 (R34 perception). Extensive
+feat/natural-world-settlements-20261109, HEAD046010dac (tooling-only); last accepted game commit11e2d48d3 (R34 perception). Extensive
 own uncommitted group coordination WIP retained; latest arc/intercept changes
 UNVERIFIED. Six foreign MARKET files must never be staged: GoodsProcurementTransport,
 GoodsSaleQuotes, ProcurementTravelForecast, SettlementSourcingMarket,

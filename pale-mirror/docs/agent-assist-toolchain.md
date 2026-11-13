@@ -122,9 +122,12 @@ deliberate; no `latest` launcher or floating Git checkout is used.
 - `pm_verify_change`
 
 `pale-mirror-serena` uses the official `codex` context with a Codex-side
-allowlist for symbol/reference/diagnostic/refactoring operations, excluding
-`safe_delete_symbol`: unregistered/filtered sources can produce an empty reference
-set despite real callers. Memory, onboarding, shell, generic file tools and
+allowlist for symbol/reference/diagnostic/refactoring operations. The registered
+Gradle follow-up passed `safe_delete_symbol` controls for overloaded methods,
+method references and a caller added after an empty lookup, so its initial
+blanket exclusion was lifted. Unregistered/filtered sources can still hide real
+callers: check imported scope/references and resulting diffs. Memory, onboarding,
+shell, generic file tools and
 shared-client project switching are not allowlisted. One native loopback HTTP
 service owns the Java backend across client connections, rather than separate
 stdio JVMs against the same Eclipse workspace. The launcher resolves the sole
