@@ -11,20 +11,83 @@ Every changed-code deployment uses a NEW world. Recovery checks keep the SAME
 code/classes/world/PostgreSQL. Existing Nov12 game tests are frozen; new checks
 must cover distinct product, negative, recovery or progress risk.
 
-Separate authorized tooling work is COMPLETE: connect and actively use the current
+Separate authorized first tooling task is COMPLETE: connect and actively use the current
 repository MCP indexer, refine its freshness rules and enable semantic edges.
 User accepted Nov13: no synchronous refresh before every query/test/task closure;
 preserve the native graph and update incrementally when changed graph facts are
 needed. Stale answers are labelled navigation hints, verified in current source.
 Semantic/similarity edges remain normal functionality. See updated AGENTS,
 engineering-agent-protocol and repository-context-engine docs. Last substantive
-tooling report 06:35UTC; ordinary updates <=60s, full progress reports <=10min.
+tooling report 07:38UTC; ordinary updates <=60s, full progress reports <=10min.
 No defensible full migration elapsed forecast; remaining work below.
+
+# Serena + Codebase Memory integration COMPLETE (tooling only)
+
+Authorized Nov13; full game migration above remains PAUSED. Source commits
+7fed043a7 and9c96ed30b change ONLY tools/engineering/context. No game Java,
+game build/tests, server/world/deployment or PACK changes. No push/subagents.
+Last substantive chat report07:38UTC. Working practice recorded in AGENTS and
+agent-assist-toolchain. Source quality casebook:
+tools/engineering/context/serena-codebase-memory-quality.md. Raw evidence:
+MAIN build/serena-cbm-quality-20261113/. No remaining required tooling work.
+
+Serena1.7.0 is active through native loopback HTTP127.0.0.1:18767/mcp,
+user unit pale-mirror-serena.service enabled. Canonical-root launcher selects
+Implementation on service start; a worktree handoff requires local LS/trust
+settings, restart and root/cross-module proof. Client project switching is
+excluded. Five real concurrent MCP clients share ONE JDT; final sample requests
+1.426-2.226s, process-group memory4.26GB/peak4.48GB decimal,36GiB system available.
+Limits6/8GiB soft/hard,CPU200%,JDT heap3GiB/Gradle heap2GiB,import workers2.
+Exact current root trusted; existing .serena configs/comments retained.
+
+Import uses wrapper9.2.1/JDK21, annotation processing retained. Native JDT
+annotation-processor model failed with Gradle9 parallel resolution despite
+ready status. Native initializationOptions/string arguments+JVM arguments disable
+parallel/configuration-cache ONLY for LS import; game build properties unchanged.
+Final import41.6s including polling; no failing Gradle model fetch. JDT autobuild
+off. Initial five stdio JDTs and their retained task-owned Gradle helpers stopped;
+previous damaged derived Eclipse workspace preserved in evidence. Native HTTP
+provides sharing, not a custom broker. An intermediate disabled Codex section
+omitted transport; user reported invalid config. Corrected URL/enabled config,
+real app-server MCP reload and live provider queries verified after repair.
+
+Quality from independently read source: rank8callsites/5methods; approach2
+including NeoForge; interface2implementations; two overloads distinguished with
+1/2correct references; cross-module declaration and missing symbol control.
+Warm real queries~1-3s; first initial startup reference62s. Registered isolated
+Eclipse fixture passed overload rename across2files, untouched string overload/
+literal, body edit, on-disk new caller, positive type-error and repaired diagnostics;
+independent toy javac confirms controls. JDT published diagnostics fallback works
+although pull diagnostic request is unsupported. Unregistered/filtered sources
+yielded incomplete refs and safe_delete deleted a referenced method: tool excluded
+from Codex. An out-of-sync rename error retained. External dependency/JDK target
+locations are filtered by native backend; use actual dependency sources.
+
+Codebase Memory native inbound matched5rank/2approach callers, but collapses
+reconcile overload identities and includes a false unrelated reconcile caller.
+Outgoing stream operations can resolve to unrelated methods even with its own
+lsp/0.95 label. Semantic task probes: expected files at30/7/13;0of3top5,
+2of3within24; second target files absent. Small casebook, not repo-wide statistics.
+Keep semantic edges enabled. Source/Serena confirm exact graph candidates.
+Facade now bounds incoming/outgoing one-hop traces independently (old depth4
+fan-out hid every caller on a page), retains resolver/completeness evidence,
+and uses native semantic_limit24. Actual final MCP shows5callers and24semantic
+rows, correct HEAD9c96ed30b/content_current:true. Coverage remains honestly
+PARTIAL7non-Java parses; refresh_required:false. Existing impact is still code/
+filename hints plus governance routing, not full transitive impact.
+
+Final Python context suite19PASS11.087s; focused native checks above are the new
+acceptance, no new game tests. Unit validation and reviewed diffs PASS. MAIN own
+group WIP retained; six foreign MARKET binary patch remains
+SHA331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec.
+GOV pre-staged foreign architecture patch remains
+SHA1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
+PACK tracked clean, unrelated .f0v-baseline retained. No game migration resume.
 
 # Checkouts and preservation
 
 MAIN implementation above (Git root parent), branch
-feat/natural-world-settlements-20261109, HEADadf6a7017 (tooling-only); last accepted game commit11e2d48d3 (R34 perception). Extensive
+feat/natural-world-settlements-20261109, HEAD9c96ed30b (tooling-only); last accepted game commit11e2d48d3 (R34 perception). Extensive
 own uncommitted group coordination WIP retained; latest arc/intercept changes
 UNVERIFIED. Six foreign MARKET files must never be staged: GoodsProcurementTransport,
 GoodsSaleQuotes, ProcurementTravelForecast, SettlementSourcingMarket,
@@ -33,7 +96,7 @@ Their prior binary patch SHA331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad
 Preserve .serena/ and ../.serena/.
 
 PACK /home/rd/proj/minecraft HEADa2164ea tracked clean during tooling work;
-.f0v-baseline/ is unrelated. GOV /home/rd/proj/pm-governance HEAD6bdc693f2 has
+.f0v-baseline/ is unrelated. GOV /home/rd/proj/pm-governance task basis HEADf2392ae04 has
 extensive foreign WIP. Pre-staged architecture patch SHA
 1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045
 remains unchanged. Never stage entire architecture/AGENTS or foreign paths.

@@ -196,6 +196,19 @@ Static governance context stays available independently of graph readiness.
 If indexing is busy, unavailable or too costly, report the concrete limitation
 and continue source work. An index refresh must not become a development gate.
 Graph output is advisory; contracts, source and runtime remain authoritative.
+
+Standing user instruction (2026-11-13): actively use Serena alongside Codebase
+Memory. Use graph/path/semantic candidates for discovery and Serena's Java LSP
+for precise declarations, overloads, references, implementations and targeted
+symbol edits when those facts matter. Read the actual current source and review
+edit diffs; no prescribed tool sequence or automatic onboarding is required.
+Prefer file-scoped queries once paths are known. Neither an empty reference set
+nor a resolver confidence label proves absence or safety. The pinned backend
+filters external dependency locations and unregistered sources can be incomplete;
+`safe_delete_symbol` is excluded. Validate Java imports and a cross-module query,
+not just a `ready` label. Use one shared native loopback Serena service; after a
+canonical implementation handoff restart it and verify the selected root.
+
 See `docs/repository-context-engine.md` for the bounded local integration.
 
 ## Before changing code

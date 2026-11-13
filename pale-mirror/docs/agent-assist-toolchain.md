@@ -122,9 +122,25 @@ deliberate; no `latest` launcher or floating Git checkout is used.
 - `pm_verify_change`
 
 `pale-mirror-serena` uses the official `codex` context with a Codex-side
-allowlist for symbol/reference/diagnostic/refactoring operations. Memory,
-onboarding, shell and generic file tools are not allowlisted. MCP registrations
-become visible only to a new Codex session.
+allowlist for symbol/reference/diagnostic/refactoring operations, excluding
+`safe_delete_symbol`: unregistered/filtered sources can produce an empty reference
+set despite real callers. Memory, onboarding, shell, generic file tools and
+shared-client project switching are not allowlisted. One native loopback HTTP
+service owns the Java backend across client connections, rather than separate
+stdio JVMs against the same Eclipse workspace. The launcher resolves the sole
+canonical implementation on startup; handoff requires service restart and a
+root/cross-module-reference smoke. Codex's supported MCP configuration reload
+can refresh registrations in an existing session; every configured section must
+retain a valid transport even when disabled.
+
+The implementation's `tools/engineering/context/README.md` contains service,
+wrapper/JDK/import configuration and the source-derived quality casebook.
+An imported `ready` backend alone is insufficient. Exact project references and
+controlled overload editing/diagnostic cases passed; external dependency targets
+are filtered. Codebase Memory semantic and call edges remain advisory, including
+its own `lsp` resolver labels. Trace incoming/outgoing pages have independent
+bounds so fan-out cannot hide all caller rows. Use Serena for exact Java seams,
+current source for confirmation, and the applicable build for correctness.
 
 The runtime MCP registration points at the integrated active source and its
 task build evidence root. A live-server log root is selected explicitly by a
