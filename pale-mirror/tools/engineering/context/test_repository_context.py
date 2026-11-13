@@ -28,7 +28,7 @@ class RepositoryContextContractTest(unittest.TestCase):
         return repository, implementation
 
     def test_vendor_pin_and_read_only_surface_are_explicit(self):
-        self.assertEqual("v0.8.1", context.RELEASE)
+        self.assertEqual("v0.12.1", context.RELEASE)
         self.assertEqual(64, len(context.BINARY_SHA256))
         self.assertNotIn("delete_project", context.READ_ONLY_TOOLS)
         self.assertIn("pm_context_task", context.READ_ONLY_TOOLS)
@@ -45,7 +45,7 @@ class RepositoryContextContractTest(unittest.TestCase):
         self.assertTrue(any(anchor["path"].endswith("FrontierV3ServerRuntime.java") for anchor in value["anchors"]))
         self.assertTrue(any(anchor["path"].endswith("FrontierV3ServerLifecycle.java") for anchor in value["anchors"]))
         self.assertTrue(any(anchor["path"].endswith("FrontierV3ScenePresentation.java") for anchor in value["anchors"]))
-        self.assertEqual(9, len(value["all_components"]))
+        self.assertEqual(declared, set(value["all_components"]))
         self.assertEqual({"frontier-v3-hot-cold-scene", "frontier-v3-exact-actor-unload-return", "frontier-v3-diagnostic-causality", "frontier-v3-restart-recovery", "frontier-v3-test-pilot-causality"}, {flow["id"] for flow in value["critical_flows"]})
 
     def test_generic_path_and_change_context_are_governed_and_unmapped_is_explicit(self):
@@ -85,7 +85,7 @@ class RepositoryContextContractTest(unittest.TestCase):
             tracked.write_text("original", encoding="utf-8")
             self.assertEqual(clean, context.worktree_fingerprint())
             repository_tracked.write_text("pack-changed", encoding="utf-8")
-            self.assertNotEqual(clean, context.worktree_fingerprint())
+            self.assertEqual(clean, context.worktree_fingerprint())  # Outside the declared graph scope.
             repository_tracked.write_text("pack-original", encoding="utf-8")
             self.assertEqual(clean, context.worktree_fingerprint())
             untracked.write_text("first", encoding="utf-8")
@@ -116,7 +116,7 @@ class RepositoryContextContractTest(unittest.TestCase):
                 result = context.state()
                 self.assertEqual("stale", result["state"])
                 self.assertEqual("ce2ab4ef1fb36767dfbe3a271c34970378e8aeb0931deeecc18230de8e34ba43", result["indexed_fingerprint"])
-                self.assertEqual("/home/rd/proj/pm-f06r3-human-ingress-repair", result["implementation"]["git_root"])
+                self.assertEqual(str(context.git_root(MODULE.resolve().parents[3])), result["implementation"]["git_root"])
 
     def test_clean_cache_reopens_ready_and_becomes_stale_on_nested_scope_change(self):
         _repository, implementation = self.nested_fixture()
@@ -126,7 +126,7 @@ class RepositoryContextContractTest(unittest.TestCase):
             with patch.object(context, "IMPLEMENTATION", implementation), patch.object(context, "cache_directory", return_value=cache), patch.object(context, "validate_installation"):
                 context.private_directory(cache)
                 fingerprint = context.worktree_fingerprint()
-                context.index_state_path().write_text(json.dumps({"worktree_fingerprint": fingerprint}), encoding="utf-8")
+                context.index_state_path().write_text(json.dumps({"worktree_fingerprint": fingerprint, "index_mode": context.INDEX_MODE}), encoding="utf-8")
                 self.assertEqual("ready", context.state()["state"])
                 self.assertEqual("ready", context.state()["state"])
                 tracked.write_text("changed", encoding="utf-8")
@@ -141,8 +141,8 @@ class RepositoryContextContractTest(unittest.TestCase):
                 result = context.state()
                 self.assertEqual("unavailable", result["state"])
                 self.assertEqual("vendor unavailable", result["reason"])
-                self.assertEqual("/home/rd/proj/pm-f06r3-human-ingress-repair/pale-mirror", result["implementation"]["declared_root"])
-                self.assertEqual("/home/rd/proj/pm-f06r3-human-ingress-repair", result["repository"]["root"])
+                self.assertEqual(str(MODULE.resolve().parents[3]), result["implementation"]["declared_root"])
+                self.assertEqual(str(context.git_root(MODULE.resolve().parents[3])), result["repository"]["root"])
 
     def test_vendor_session_sends_exactly_one_initialize_before_notification(self):
         requests, notifications = [], []
@@ -151,7 +151,9 @@ class RepositoryContextContractTest(unittest.TestCase):
             "serverInfo": {"name": context.SERVER_NAME, "version": context.SERVER_VERSION}}} if message["method"] == "initialize"
             else {"result": {"tools": [{"name": name} for name in ("index_repository", "index_status", "search_graph", "search_code", "trace_path")]}})
         session.notify = notifications.append
-        with patch.object(context, "validate_installation"), patch.object(context, "private_directory"), patch.object(context.subprocess, "Popen", return_value=object()):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        with patch.object(context, "cache_directory", return_value=Path(temporary.name)), patch.object(context, "validate_installation"), patch.object(context, "private_directory"), patch.object(context.subprocess, "Popen", return_value=object()):
             session.__enter__()
         self.assertEqual(["initialize", "tools/list"], [message["method"] for message in requests])
         self.assertEqual(["notifications/initialized"], [message["method"] for message in notifications])

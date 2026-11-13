@@ -4,6 +4,12 @@ schema_version: 1
 # Every architecture.yml component has one base mapping; narrower entries are
 # selected by longest prefix and make the active F0.6R3 ownership chain reviewable.
 contracts:
+  - id: component-owner-runtime-libraries
+    owner: owner_runtime_libraries
+    paths: [pale-mirror-runtime-libraries/]
+    canonical_refs: [architecture.yml]
+    critical_flows: []
+    verification_families: [critical-code]
   - id: component-domain
     owner: domain
     paths: [pale-mirror-domain/]
