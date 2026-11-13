@@ -122,10 +122,10 @@ final class FrontierV3ResidentSecurity {
             if (container instanceof net.minecraft.world.Container slots) {
                 count = 0;
                 for (int slot = 0; slot < slots.getContainerSize(); slot++)
-                    if (FrontierV3ExactItemPresentation.exactMatch(slots.getItem(slot), state.item())) count += slots.getItem(slot).getCount();
+                    if (FrontierV3ExactItemPresentation.exactMatch(slots.getItem(slot), state.lastItem())) count += slots.getItem(slot).getCount();
             }
             return ",\"inputEquipmentLoanHeld\":" + state.reservation().isPresent() + ",\"inputEquipmentStored\":"
-                    + (state.item().custody() instanceof InventoryCustody.ContainerSlot) + ",\"inputEquipmentNativeStoredCount\":" + count
+                    + (!state.retired() && state.item().custody() instanceof InventoryCustody.ContainerSlot) + ",\"inputEquipmentNativeStoredCount\":" + count
                     + ",\"inputEquipmentTransferPending\":" + state.transfer().isPresent() + ",\"inputEquipmentLastOutcome\":\""
                     + state.lastSettled().map(done -> done.observed().outcome().name()).orElse("NONE") + "\"";
         })).orElse("");
@@ -145,7 +145,7 @@ final class FrontierV3ResidentSecurity {
                 var resource = bindings.equipment().get(member.duty().weapon());
                 var carrier = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), member.duty().execution().actorId()));
                 if (resource != null && carrier instanceof Mob mob && mob.isAlive() && member.duty().phase() == GuardDuty.Phase.ON_DUTY
-                        && resource.state().filter(value -> value.item().custody().equals(new InventoryCustody.Actor(member.duty().execution().actorId()))
+                        && resource.state().filter(value -> !value.retired() && value.item().custody().equals(new InventoryCustody.Actor(member.duty().execution().actorId()))
                             && FrontierV3ExactItemPresentation.exactMatch(mob.getMainHandItem(), value.item())).isPresent()) { armed++; observed = carrier; }
             }
             long savedCold = roster.stream().filter(member -> {
@@ -162,7 +162,7 @@ final class FrontierV3ResidentSecurity {
             input += ",\"homeSavedColdGuardCount\":" + savedCold + ",\"homeHasColdResponseTravel\":" + coldResponseTravel;
             input += ",\"homeGuardCount\":" + roster.size() + ",\"homeArmedGuardCount\":" + armed;
             long used = roster.stream().map(value -> bindings.equipment().get(value.duty().weapon())).filter(Objects::nonNull)
-                    .filter(value -> value.state().filter(state -> state.item().condition().damage() > 0).isPresent()).count();
+                    .filter(value -> value.state().filter(state -> state.lastItem().condition().damage() > 0).isPresent()).count();
             input += ",\"homeMultipleGuardWeaponsUsed\":" + (used >= 2);
             var homeState = local == null ? null : local.view().map(value -> value.state()).orElse(null);
             var coordinator = bindings.encounters().get(resident.declaration().settlementId());
@@ -208,7 +208,7 @@ final class FrontierV3ResidentSecurity {
                         .map(value -> com.google.gson.JsonParser.parseString(FrontierV3DiagnosticJson.position(value.station().standingBody())))
                         .orElse(com.google.gson.JsonNull.INSTANCE));
                 var resource = bindings.equipment().get(role.weapon());
-                row.addProperty("weaponDamage", resource == null ? -1 : resource.state().map(value -> value.item().condition().damage()).orElse(-1));
+                row.addProperty("weaponDamage", resource == null ? -1 : resource.state().map(value -> value.lastItem().condition().damage()).orElse(-1));
                 row.addProperty("responseKind", Optional.ofNullable(assigned.get(role.id())).map(value -> value.engagement().kind().name()).orElse("NONE"));
                 row.add("post", role.mission().map(value -> com.google.gson.JsonParser.parseString(FrontierV3DiagnosticJson.position(value.post().station().standingBody())))
                         .orElse(com.google.gson.JsonNull.INSTANCE));
@@ -296,7 +296,7 @@ final class FrontierV3ResidentSecurity {
                     Optional.ofNullable(value.mechanics().ranged().followups().get(duty.id())).filter(last -> last.execution().equals(duty.execution())).isPresent()).orElse(false))
                 + ",\"combatLastOutcome\":\"" + (fight == null ? "NONE" : fight.state().flatMap(value -> value.lastClosed())
                     .map(value -> value.observed().impact().orElseThrow().name()).orElse("NONE")) + "\""
-                + ",\"guardWeaponDamage\":" + (item == null ? -1 : item.state().map(value -> value.item().condition().damage()).orElse(-1));
+                + ",\"guardWeaponDamage\":" + (item == null ? -1 : item.state().map(value -> value.lastItem().condition().damage()).orElse(-1));
     }
     private static String nativeRangedDiagnostic(FrontierV3SecurityOwners.CombatHandle fight, net.minecraft.world.entity.Entity entity) {
         var request=fight==null?null:fight.state().flatMap(value->value.ranged().pending()).map(value->value.request()).orElse(null);
@@ -339,8 +339,10 @@ final class FrontierV3ResidentSecurity {
         if (owned == null) return ",\"equipmentDeathClosed\":false";
         var request = owned.death().pending().map(pending -> pending.request())
                 .orElseGet(() -> owned.death().lastClosed().orElseThrow().observed().request());
-        var carrier = level.getEntity(request.carrier());
-        net.minecraft.world.entity.Entity holder=switch(owned.item().custody()) {
+        var image=owned.lastItem();
+        var carrierId=image.custody() instanceof InventoryCustody.WorldCarrier ground?ground.carrierId():request.carrier();
+        var carrier = level.getEntity(carrierId);
+        net.minecraft.world.entity.Entity holder=owned.retired()?null:switch(image.custody()) {
             case InventoryCustody.WorldCarrier ground -> level.getEntity(ground.carrierId());
             case InventoryCustody.Player player -> level.getServer().getPlayerList().getPlayer(player.playerId());
             default -> null;
@@ -348,18 +350,20 @@ final class FrontierV3ResidentSecurity {
         return ",\"equipmentDeathClosed\":" + owned.death().lastClosed().isPresent()
                 + ",\"equipmentDeathPending\":" + owned.death().pending().isPresent()
                 + ",\"equipmentLoanHeld\":" + owned.reservation().isPresent()
-                + ",\"equipmentCustody\":\"" + (owned.item().custody() instanceof InventoryCustody.WorldCarrier ? "WORLD_CARRIER" : owned.item().custody() instanceof InventoryCustody.Player ? "PLAYER" : "ACTOR") + "\""
+                + ",\"equipmentCustody\":\"" + (owned.retired()?"RETIRED":image.custody() instanceof InventoryCustody.WorldCarrier ? "WORLD_CARRIER" : image.custody() instanceof InventoryCustody.Player ? "PLAYER" : "ACTOR") + "\""
+                + ",\"equipmentRetired\":"+owned.retired()+",\"equipmentLossPending\":"+owned.groundLoss().active()
+                + ",\"equipmentLossClosed\":"+owned.groundLoss().lastClosed().isPresent()
                 + ",\"equipmentPickupPending\":"+owned.groundPickup().pending().isPresent()+",\"equipmentPickupClosed\":"+owned.groundPickup().lastClosed().isPresent()
                 + ",\"equipmentTossPending\":"+owned.playerToss().pending().isPresent()+",\"equipmentTossClosed\":"+owned.playerToss().lastClosed().isPresent()
                 + ",\"equipmentCustodyPosition\":"+(holder!=null && !holder.isRemoved() && holder.level()==level
                     ? "{\"x\":"+holder.getX()+",\"y\":"+holder.getY()+",\"z\":"+holder.getZ()+"}" : "null")
-                + ",\"equipmentCarrierUuid\":\"" + request.carrier() + "\",\"equipmentDamage\":" + owned.item().condition().damage()
+                + ",\"equipmentCarrierUuid\":\"" + carrierId + "\",\"equipmentDamage\":" + image.condition().damage()
                 + ",\"nativeEquipmentCarrierCount\":" + level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                     new net.minecraft.world.phys.AABB(request.position().x() - 16, request.position().y() - 8, request.position().z() - 16,
                         request.position().x() + 16, request.position().y() + 8, request.position().z() + 16),
-                    item -> FrontierV3ExactItemPresentation.itemId(item.getItem()).filter(owned.item().id()::equals).isPresent()).size()
+                    item -> FrontierV3ExactItemPresentation.itemId(item.getItem()).filter(image.id()::equals).isPresent()).size()
                 + ",\"nativeEquipmentCarrier\":" + (carrier instanceof net.minecraft.world.entity.item.ItemEntity item
-                    && FrontierV3ExactItemPresentation.exactMatch(item.getItem(), owned.item()));
+                    && FrontierV3ExactItemPresentation.exactMatch(item.getItem(), image));
     }
     String diagnostic() {
         return "economicEmployment=" + employment.diagnostic() + " economicOwners=" + bindings.economies().size() + " securityOwners=" + homes.size()

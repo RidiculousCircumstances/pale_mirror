@@ -48,11 +48,12 @@ final class FrontierV3OwnedExactPickup {
     boolean pickup(ServerLevel level,ItemEntity entity,Inventory inventory,ItemStack stack) {
         if(stack!=entity.getItem() || !(inventory.player instanceof ServerPlayer player))return false;
         var address=FrontierV3OwnedExactAddress.read(stack);var owner=bindings.equipment().get(address.subject());
+        var loss=FrontierV3PersistentHosts.exactLoss(level);if(loss!=null && loss.blocks(address.subject()))return false;
         if(owner==null || !owner.owner.equals(address) || owner.failed())return false;
         var channel=channels.get(address.subject());
         if(channel==null) {
             if(channels.size()>=FrontierV3OperationLedger.maximumPendingOperations())return false;
-            var state=owner.state().orElse(null);if(state==null)return false;
+            var state=owner.state().orElse(null);if(state==null || state.retired() || state.groundLoss().active())return false;
             if(state.groundPickup().pending().isPresent())channel=track(owner,state.groundPickup().pending().orElseThrow().request());
             else {
                 if(!state.item().custody().equals(new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.WorldCarrier(entity.getUUID()))

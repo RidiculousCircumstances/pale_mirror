@@ -52,7 +52,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         var fight = addresses.combat().get(appointment.duty().id());
         if (appointment.retirement().filter(value -> value.phase() == GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE && value.exit().isPresent()).isPresent())
             return item != null && item.owner.equals(appointment.equipmentOwner()) && item.state().filter(value ->
-                    !value.item().custody().equals(new InventoryCustody.Actor(appointment.duty().execution().actorId()))
+                    (value.retired() || !value.item().custody().equals(new InventoryCustody.Actor(appointment.duty().execution().actorId())))
                     && value.transfer().isEmpty() && !value.combatPending() && value.death().pending().isEmpty()).isPresent();
         return appointment.equipmentTransfer().isEmpty() && appointment.retirement().isEmpty() && appointment.storedDeath().isEmpty() && appointment.storedRecall().isEmpty()
                 && item != null && item.owner.equals(appointment.equipmentOwner()) && item.state().filter(value -> value.transfer().isEmpty()
@@ -105,7 +105,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                     var item = addresses.equipment().get(value.equipmentOwner().subject());
                     if (item == null || !item.owner.equals(value.equipmentOwner()) || item.state().isEmpty()) throw new IllegalStateException("body resource owner unavailable");
                     return item.state().orElseThrow();
-                }).filter(item -> item.item().custody().equals(new InventoryCustody.Actor(actor))).toList();
+                }).filter(item -> !item.retired() && item.item().custody().equals(new InventoryCustody.Actor(actor))).toList();
         if (held.size() > 1) throw new IllegalStateException("body has competing mainhand resource owners");
         return held.isEmpty() ? null : held.getFirst();
     }

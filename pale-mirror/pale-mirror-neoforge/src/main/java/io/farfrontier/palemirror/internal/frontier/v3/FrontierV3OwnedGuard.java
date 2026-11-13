@@ -150,6 +150,7 @@ final class FrontierV3OwnedGuard {
         var resource = equipment(duty.weapon()); var item = resource == null ? null : resource.state().orElse(null);
         var body = facts(duty.execution().actorId()); var authority = person == null ? null : person.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
         if (item == null || resource.failed() || body == null || authority == null) { gate = "WAITING_PEER_FACTS"; return; }
+        if(item.retired()){gate="WEAPON_RETIRED";return;}
         footwork.retain(item.meleeUse().pending().map(value -> value.request().strike()));
         installExecutors(level, runtime, resource);
         boolean clearing = appointment.retirement().filter(value -> value.phase() == GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE).isPresent();
@@ -551,7 +552,7 @@ final class FrontierV3OwnedGuard {
                         var id = FrontierV3ExactItemPresentation.itemId(actual).orElse(null);
                         var item = id == null ? null : bindings.equipment().get(id);
                         var state = item == null || item.failed() ? null : item.state().orElse(null);
-                        return state != null && state.item().custody().equals(slot) && FrontierV3ExactItemPresentation.exactMatch(actual, state.item());
+                        return state != null && !state.retired() && state.item().custody().equals(slot) && FrontierV3ExactItemPresentation.exactMatch(actual, state.item());
                     }
                 }, ready, Duration.ofSeconds(3)));
     }

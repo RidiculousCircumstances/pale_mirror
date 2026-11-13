@@ -55,7 +55,7 @@ class EquipmentPlayerTossRecoveryTest {
                     state.revision(),state.item(),7,1,2,8,player,9);
             state=persisted(rules,state,pickup);assertSame(state,state.apply(terminal));assertEquals(item.condition(),state.item().condition());
             assertEquals(item.economicOwnerId(),state.item().economicOwnerId());assertEquals(1,state.item().count());
-            var old=ExactEquipmentCodec.snapshot(state);old[0]=8;assertThrows(java.io.UncheckedIOException.class,()->ExactEquipmentCodec.snapshot(old));
+            var old=ExactEquipmentCodec.snapshot(state);old[0]=9;assertThrows(java.io.UncheckedIOException.class,()->ExactEquipmentCodec.snapshot(old));
             assertThrows(IllegalArgumentException.class,()->new EquipmentPlayerToss.Prepared(owner,first.operation(),0,item,UUID.randomUUID(),9,new EquipmentPlayerToss.SelectedSlot(2),first.carrier(),7,1,2,8));
         }
     }

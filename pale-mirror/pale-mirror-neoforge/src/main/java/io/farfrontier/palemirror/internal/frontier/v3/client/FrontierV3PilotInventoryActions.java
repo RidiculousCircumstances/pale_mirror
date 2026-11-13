@@ -60,6 +60,25 @@ final class FrontierV3PilotInventoryActions {
         }
     }
 
+    /** Ordinary operator commands target the previously observed exact native UUID, never a canonical result. */
+    static void destroyEquipmentCarrier(Minecraft minecraft,JsonObject action,JsonObject actor) {
+        if(!actor.has("equipmentCustody") || !actor.get("equipmentCustody").getAsString().equals("WORLD_CARRIER")
+                || !actor.has("nativeEquipmentCarrier") || !actor.get("nativeEquipmentCarrier").getAsBoolean()
+                || actor.get("equipmentRetired").getAsBoolean() || actor.get("equipmentLossPending").getAsBoolean())
+            throw new IllegalStateException("exact destruction source is not the observed live ground item");
+        var id=java.util.UUID.fromString(actor.get("equipmentCarrierUuid").getAsString());
+        var source=minecraft.level.entitiesForRendering().iterator();boolean present=false;
+        while(source.hasNext()) {
+            var entity=source.next();
+            if(entity.getUUID().equals(id) && entity instanceof net.minecraft.world.entity.item.ItemEntity && !entity.isRemoved())present=true;
+        }
+        if(!present)throw new IllegalStateException("exact destruction source was not received by this native client");
+        // A bounded native velocity is an arranged physical condition; movement and persistence remain ordinary.
+        if(action.has("crossChunk") && action.get("crossChunk").getAsBoolean())
+            minecraft.player.connection.sendCommand("data merge entity "+id+" {Motion:[8.0d,0.0d,0.0d]}");
+        minecraft.player.connection.sendCommand("kill "+id);
+    }
+
     static void clickMenuButton(Minecraft minecraft, JsonObject action) {
         if (minecraft.player.containerMenu == minecraft.player.inventoryMenu)
             throw new IllegalStateException("ordinary menu button requires an open container");

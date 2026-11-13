@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 9, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 10, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
@@ -57,6 +57,7 @@ public final class ExactEquipmentCodec {
             case RangedEquipmentUse.Prepared ignored -> 12; case RangedEquipmentUse.Observed ignored -> 13; case RangedEquipmentUse.Closed ignored -> 14;
             case EquipmentGroundPickup.Prepared ignored -> 15; case EquipmentGroundPickup.Observed ignored -> 16; case EquipmentGroundPickup.Closed ignored -> 17;
             case EquipmentPlayerToss.Prepared ignored -> 18; case EquipmentPlayerToss.Observed ignored -> 19; case EquipmentPlayerToss.Closed ignored -> 20;
+            case EquipmentGroundLoss.Prepared ignored -> 21; case EquipmentGroundLoss.Observed ignored -> 22; case EquipmentGroundLoss.Closed ignored -> 23;
         });
         ResidentAuthorityCodec.owner(out, change.target()); ResidentAuthorityCodec.operation(out, change.operation());
         switch (change) {
@@ -126,6 +127,16 @@ public final class ExactEquipmentCodec {
                 CombatWire.uuid(out,observed.nativeTicket()); out.writeUTF(observed.nativeFingerprint());
             }
             case EquipmentPlayerToss.Closed closed -> change(out,closed.observed());
+            case EquipmentGroundLoss.Prepared request -> {
+                ResidentAuthorityCodec.operation(out,request.intention());out.writeLong(request.expectedRevision());ExactItemStateCodec.write(out,request.expectedItem());
+                out.writeLong(request.sourceIncarnation());out.writeInt(request.chunkX());out.writeInt(request.chunkZ());out.writeLong(request.columnIncarnation());
+                out.writeByte(switch(request.removal()){case KILLED -> 1;case DISCARDED -> 2;});
+            }
+            case EquipmentGroundLoss.Observed observed -> {
+                change(out,observed.request());out.writeByte(switch(observed.outcome()){case APPLIED -> 1;case UNUSED -> 2;case AMBIGUOUS -> 3;});
+                CombatWire.uuid(out,observed.nativeTicket());out.writeUTF(observed.nativeFingerprint());
+            }
+            case EquipmentGroundLoss.Closed closed -> change(out,closed.observed());
         }
     }
     static ExactEquipmentChange change(DataInputStream in) throws IOException { return change(in, 0); }
@@ -235,12 +246,32 @@ public final class ExactEquipmentCodec {
                     throw new IOException("exact toss lost its observation");
                 yield new EquipmentPlayerToss.Closed(observed,operation);
             }
+            case 21 -> {
+                var intention=ResidentAuthorityCodec.operation(in);
+                yield new EquipmentGroundLoss.Prepared(target,operation,in.readLong(),ExactItemStateCodec.read(in),intention,
+                    in.readLong(),in.readInt(),in.readInt(),in.readLong(),switch(in.readUnsignedByte()) {
+                        case 1 -> EquipmentGroundLoss.Removal.KILLED;case 2 -> EquipmentGroundLoss.Removal.DISCARDED;
+                        default -> throw new IOException("unknown exact loss removal");
+                    });
+            }
+            case 22 -> {
+                if(!(change(in,depth+1) instanceof EquipmentGroundLoss.Prepared request) || !target.equals(request.target()))
+                    throw new IOException("exact loss lost its intention");
+                var outcome=switch(in.readUnsignedByte()){case 1 -> ExactEquipmentChange.Outcome.APPLIED;case 2 -> ExactEquipmentChange.Outcome.UNUSED;
+                    case 3 -> ExactEquipmentChange.Outcome.AMBIGUOUS;default -> throw new IOException("unknown exact loss outcome");};
+                yield new EquipmentGroundLoss.Observed(request,operation,outcome,CombatWire.uuid(in),in.readUTF());
+            }
+            case 23 -> {
+                if(!(change(in,depth+1) instanceof EquipmentGroundLoss.Observed observed) || !target.equals(observed.target()))
+                    throw new IOException("exact loss lost its observation");
+                yield new EquipmentGroundLoss.Closed(observed,operation);
+            }
             default -> throw new IOException("unknown equipment event");
         };
     }
     public static byte[] snapshot(ExactEquipmentState state) {
         return write(out -> {
-            out.writeByte(FORMAT); ResidentAuthorityCodec.owner(out, state.owner()); ExactItemStateCodec.write(out, state.item()); out.writeLong(state.revision());
+            out.writeByte(FORMAT); ResidentAuthorityCodec.owner(out, state.owner()); ExactItemStateCodec.write(out, state.lastItem()); out.writeLong(state.revision());
             out.writeByte(state.acceptedSequences().size());
             for (var controller : state.acceptedSequences().entrySet().stream().sorted(Comparator.comparing(
                     (Map.Entry<CanonicalOwnerId, Long> entry) -> entry.getKey().kind().wireTag()).thenComparing(entry -> entry.getKey().subject().value())).toList()) {
@@ -288,6 +319,12 @@ public final class ExactEquipmentCodec {
                 if(toss.observed().isPresent())change(out,toss.observed().orElseThrow());
             }
             out.writeBoolean(state.playerToss().lastClosed().isPresent());if(state.playerToss().lastClosed().isPresent())change(out,state.playerToss().lastClosed().orElseThrow());
+            out.writeBoolean(state.groundLoss().pending().isPresent());
+            if(state.groundLoss().pending().isPresent()) {
+                var loss=state.groundLoss().pending().orElseThrow();change(out,loss.request());out.writeBoolean(loss.observed().isPresent());
+                if(loss.observed().isPresent())change(out,loss.observed().orElseThrow());
+            }
+            out.writeBoolean(state.groundLoss().lastClosed().isPresent());if(state.groundLoss().lastClosed().isPresent())change(out,state.groundLoss().lastClosed().orElseThrow());
         });
     }
     public static ExactEquipmentState snapshot(byte[] bytes) {
@@ -402,8 +439,23 @@ public final class ExactEquipmentCodec {
                 if(!(change(in) instanceof EquipmentPlayerToss.Closed value))throw new IOException("untyped exact toss closure");
                 tossed=Optional.of(value);
             }
+            Optional<EquipmentGroundLoss.Pending> loss=Optional.empty();
+            if(in.readBoolean()) {
+                if(!(change(in) instanceof EquipmentGroundLoss.Prepared request))throw new IOException("untyped exact loss intention");
+                Optional<EquipmentGroundLoss.Observed> observation=Optional.empty();
+                if(in.readBoolean()) {
+                    if(!(change(in) instanceof EquipmentGroundLoss.Observed value))throw new IOException("untyped exact loss observation");
+                    observation=Optional.of(value);
+                }
+                loss=Optional.of(new EquipmentGroundLoss.Pending(request,observation));
+            }
+            Optional<EquipmentGroundLoss.Closed> lost=Optional.empty();
+            if(in.readBoolean()) {
+                if(!(change(in) instanceof EquipmentGroundLoss.Closed value))throw new IOException("untyped exact loss closure");lost=Optional.of(value);
+            }
             return new ExactEquipmentState(owner, item, revision, permissions, sequences, claim, receipt, pending, settled,
-                    new MeleeEquipmentUse.State(use, used), new EquipmentDeath.State(dying, died), new RangedEquipmentUse.State(ranged, shot), new EquipmentGroundPickup.State(pickup,picked),new EquipmentPlayerToss.State(toss,tossed));
+                    new MeleeEquipmentUse.State(use, used), new EquipmentDeath.State(dying, died), new RangedEquipmentUse.State(ranged, shot),
+                    new EquipmentGroundPickup.State(pickup,picked),new EquipmentPlayerToss.State(toss,tossed),new EquipmentGroundLoss.State(loss,lost));
         });
     }
     static void resource(DataOutputStream out, ResourceStockChange value) throws IOException {

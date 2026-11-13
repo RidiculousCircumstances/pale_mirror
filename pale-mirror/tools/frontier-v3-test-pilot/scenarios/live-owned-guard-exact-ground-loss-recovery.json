@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "id": "live_owned_guard_exact_ground_loss_recovery",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmownerprobe"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1567,
+        "y": 64,
+        "z": -1396
+      },
+      "settleMs": 1000
+    }
+  ],
+  "actions": [
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "life": "DEAD",
+        "authorityDead": true,
+        "equipmentCustody": "RETIRED",
+        "equipmentRetired": true,
+        "equipmentLossPending": false,
+        "equipmentLossClosed": true,
+        "nativeEquipmentCarrier": false,
+        "nativeEquipmentCarrierCount": 0
+      },
+      "timeoutMs": 20000
+    },
+    {
+      "type": "inspect",
+      "view": "player_inventory",
+      "id": "pmownerprobe"
+    },
+    {
+      "type": "wait",
+      "ms": 2000
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-1"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 4,
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "life": "DEAD",
+        "equipmentCustody": "RETIRED",
+        "equipmentRetired": true,
+        "equipmentLossPending": false,
+        "equipmentLossClosed": true,
+        "nativeEquipmentCarrier": false,
+        "nativeEquipmentCarrierCount": 0
+      }
+    }
+  ],
+  "frames": []
+}

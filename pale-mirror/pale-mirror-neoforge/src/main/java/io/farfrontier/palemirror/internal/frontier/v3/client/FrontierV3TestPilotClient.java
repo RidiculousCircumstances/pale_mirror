@@ -309,6 +309,11 @@ public final class FrontierV3TestPilotClient {
                 case "fast_forward" -> waitForFastForward(minecraft, action);
                 case "fast_forward_to_instant" -> waitForAbsoluteFastForward(minecraft, action);
                 case "release_fast_forward_hold" -> releaseAbsoluteFastForwardHold(minecraft);
+                case "destroy_equipment_carrier" -> {
+                    var observed=diagnostics.get(new DiagnosticIdentity("actor",action.get("workerId").getAsString()));
+                    if(observed==null)throw new IllegalStateException("exact destruction needs the preceding actor observation");
+                    FrontierV3PilotInventoryActions.destroyEquipmentCarrier(minecraft,action,observed.value());advance(type);
+                }
                 case "command" -> { minecraft.player.connection.sendCommand(withoutSlash(action.get("command").getAsString())); advance(type); }
                 case "inspect" -> inspect(minecraft, action);
                 case "inspect_client_chunks" -> {

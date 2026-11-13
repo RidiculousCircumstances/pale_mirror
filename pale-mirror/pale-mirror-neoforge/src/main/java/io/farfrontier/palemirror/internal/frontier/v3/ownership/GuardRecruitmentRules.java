@@ -111,7 +111,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                                         && input.home().lastOperationSequence() <= Long.MAX_VALUE - 3;
                                 case RELEASE_UNISSUED -> phase == io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.EQUIPPING
                                         && input.home().lastOperationSequence() <= Long.MAX_VALUE - 2 && input.item().filter(item ->
-                                            item.owner().equals(input.appointment().equipmentOwner()) && item.transfer().isEmpty() && !item.combatPending()
+                                            !item.retired() && item.owner().equals(input.appointment().equipmentOwner()) && item.transfer().isEmpty() && !item.combatPending()
                                             && item.death().pending().isEmpty() && item.item().custody() instanceof io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot
                                             && item.reservation().filter(loan -> loan.operation().equals(input.appointment().reservation())).isPresent()).isPresent();
                             };
@@ -129,7 +129,8 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                         return current!=null && body.world().equals(input.home().owner().world()) && body.actorId().equals(current.duty().execution().actorId())
                             && body.executionAdmitted() && body.execution().equals(java.util.Optional.of(current.duty().execution()))
                             && body.location().condition().status()==io.farfrontier.palemirror.frontier.v3.model.ActorLifeStatus.ALIVE
-                            && item.owner().equals(current.equipmentOwner()) && item.item().custody().equals(new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.Actor(body.actorId()))
+                            && !item.retired() && item.owner().equals(current.equipmentOwner())
+                            && item.item().custody().equals(new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.Actor(body.actorId()))
                             && item.reservation().filter(loan->loan.operation().equals(current.reservation()) && loan.activity().successor().equals(current.duty().execution())).isPresent()
                             && item.transfer().isEmpty() && !item.combatPending() && item.death().pending().isEmpty();})
                     .expr("resource-side access still granted",input->{var current=input.appointment();if(current==null || current.stock().isEmpty())return false;var access=current.stock().orElseThrow().access();

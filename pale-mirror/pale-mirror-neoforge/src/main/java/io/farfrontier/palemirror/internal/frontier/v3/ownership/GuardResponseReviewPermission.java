@@ -23,7 +23,7 @@ public record GuardResponseReviewPermission(GuardRecruitmentState home, Security
                 && appointment.storedDeath().isEmpty() && appointment.equipmentTransfer().isEmpty()
                 && body != null && body.location().condition().status() == ActorLifeStatus.ALIVE && body.executionAdmitted()
                 && body.execution().equals(Optional.of(duty.execution())) && work.permits(ResidentWorkKind.GUARD, duty.execution().actorId())
-                && item != null && item.owner().equals(appointment.equipmentOwner()) && item.item().id().equals(duty.weapon())
+                && item != null && !item.retired() && item.owner().equals(appointment.equipmentOwner()) && item.item().id().equals(duty.weapon())
                 && item.item().custody().equals(new InventoryCustody.Actor(duty.execution().actorId())) && item.transfer().isEmpty()
                 && item.death().pending().isEmpty() && item.reservation().filter(value -> value.operation().equals(appointment.reservation())).isPresent();
     }

@@ -19,7 +19,7 @@ const VISIT_TIMEOUT_MS = 120_000;
 const INSPECT_TIMEOUT_MS = 30_000;
 const PILOT_CATALOG = resolve(dirname(new URL(import.meta.url).pathname), '../../../pale-mirror-frontier/src/testFixtures/resources/io/farfrontier/palemirror/frontier/v3/model/frontier-v3-pilot-profiles.properties');
 const { profiles: PILOT_PROFILES, defaultProfile: PILOT_DEFAULT_PROFILE } = loadPilotProfiles(PILOT_CATALOG);
-const EVIDENCE_ACTIONS = new Set(['attempt_player_drop', 'exercise_ranged_cover', 'walk', 'look', 'look_nearest_entity', 'break', 'place', 'use_item_on', 'open_container', 'click_menu_button', 'close_container', 'quick_move_from_inventory', 'quick_move_from_container', 'split_move_from_container', 'move_within_container', 'wait_until_container_item', 'wait', 'wait_until_block', 'wait_until_player_health', 'wait_until_diagnostic', 'wait_until_harvest_result', 'observe_harvest_semantics', 'assert_complete_resource_site', 'fast_forward', 'fast_forward_to_instant', 'release_fast_forward_hold', 'inspect', 'inspect_client_chunks', 'assert_visible_block', 'assert_visible_board', 'assert_visible_entity', 'observe_entity_motion', 'observe_settlement_population', 'interact_board', 'interact_nearest_entity', 'attack_nearest_entity', 'visit', 'visit_nearest_entity']);
+const EVIDENCE_ACTIONS = new Set(['destroy_equipment_carrier', 'attempt_player_drop', 'exercise_ranged_cover', 'walk', 'look', 'look_nearest_entity', 'break', 'place', 'use_item_on', 'open_container', 'click_menu_button', 'close_container', 'quick_move_from_inventory', 'quick_move_from_container', 'split_move_from_container', 'move_within_container', 'wait_until_container_item', 'wait', 'wait_until_block', 'wait_until_player_health', 'wait_until_diagnostic', 'wait_until_harvest_result', 'observe_harvest_semantics', 'assert_complete_resource_site', 'fast_forward', 'fast_forward_to_instant', 'release_fast_forward_hold', 'inspect', 'inspect_client_chunks', 'assert_visible_block', 'assert_visible_board', 'assert_visible_entity', 'observe_entity_motion', 'observe_settlement_population', 'interact_board', 'interact_nearest_entity', 'attack_nearest_entity', 'visit', 'visit_nearest_entity']);
 const SETUP_ACTIONS = new Set(['bind_combat_actor', 'command', 'observe', 'assert_fixture', 'visit', 'visit_nearest_entity']);
 
 /** Resolves only the unambiguous Xwayland session cookie name; it never reads the secret. */
@@ -293,6 +293,9 @@ export function validateScenario(scenario) {
       if (action.type === 'open_container' && (!Number.isInteger(action.timeoutMs) || action.timeoutMs < 0 || action.timeoutMs > 120_000)) {
         throw new Error('open_container needs timeoutMs 0..120000');
       }
+      if (action.type === 'destroy_equipment_carrier' && (!requiredId(action.workerId, 'resident:')
+          || (action.crossChunk !== undefined && typeof action.crossChunk !== 'boolean')))
+        throw new Error('destroy_equipment_carrier needs an exact observed resident and an optional native crossChunk condition');
       if (action.type === 'attempt_player_drop' && (!validItemKind(action.item) || !validStackCount(action.count)
           || !['hotbar', 'slot', 'cursor'].includes(action.mode))) {
         throw new Error('attempt_player_drop needs an exact item/count and hotbar, slot or cursor source');

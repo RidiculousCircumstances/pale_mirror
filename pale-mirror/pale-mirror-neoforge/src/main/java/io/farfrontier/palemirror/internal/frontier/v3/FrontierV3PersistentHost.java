@@ -39,6 +39,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private FrontierV3OwnedStockNative stockNative;
     private FrontierV3OwnedExactPickup exactPickup;
     private FrontierV3OwnedExactToss exactToss;
+    private FrontierV3OwnedExactGroundLoss exactLoss;
     private final CompletableFuture<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> ownerAddresses = new CompletableFuture<>();
     private volatile Runnable ready = () -> { };
     private Phase phase = Phase.HASHING_GENESIS;
@@ -112,6 +113,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     FrontierV3OwnedStockNative stockNative(){return stockNative;}
     FrontierV3OwnedExactPickup exactPickup(){return exactPickup;}
     FrontierV3OwnedExactToss exactToss(){return exactToss;}
+    FrontierV3OwnedExactGroundLoss exactLoss(){return exactLoss;}
     FrontierV3ResidentSecurity security() { return security; }
     CompletableFuture<Void> recoveredBodies(Set<SubjectId> actors) {
         return ownerAddresses.thenCompose(addresses -> CompletableFuture.allOf(actors.stream()
@@ -211,6 +213,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     stockNative=new FrontierV3OwnedStockNative(securityBindings.join(),system,()->ready.run());
                     exactPickup=new FrontierV3OwnedExactPickup(securityBindings.join(),system,()->ready.run());
                     exactToss=new FrontierV3OwnedExactToss(securityBindings.join(),system,()->ready.run());
+                    exactLoss=new FrontierV3OwnedExactGroundLoss(securityBindings.join(),system,()->ready.run());
                     security = new FrontierV3ResidentSecurity(genesis.bootstrap(), residents, securityBindings.join(), system,
                             level::getGameTime, () -> ready.run());
                     phase = Phase.REGISTERED; return true;

@@ -175,17 +175,34 @@ public final class ExactEquipmentRules implements AutoCloseable {
                 PatternDSL.pattern(tossClosed).expr("same resolved drop",fullState,(request,state)->state.playerToss().pending()
                     .flatMap(EquipmentPlayerToss.Pending::observed).filter(request.observed()::equals).isPresent()),
                 DSL.on(tossClosed).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        var loss=DSL.declarationOf(EquipmentGroundLoss.Prepared.class,"ground-loss");
+        var lossObserved=DSL.declarationOf(EquipmentGroundLoss.Observed.class,"ground-loss-observed");
+        var lossClosed=DSL.declarationOf(EquipmentGroundLoss.Closed.class,"ground-loss-closed");
+        model.addRule(PatternDSL.rule("exact native ground loss retains its unclaimed current source").build(
+                PatternDSL.pattern(fullState),PatternDSL.pattern(loss).expr("exact unused source",fullState,(request,state)->request.matches(state)),
+                DSL.on(loss).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("only the retained exact ground loss may receive a native outcome").build(
+                PatternDSL.pattern(fullState),PatternDSL.pattern(lossObserved).expr("same retained outcome",fullState,(request,state)->
+                    state.groundLoss().pending().filter(lossPending->lossPending.accepts(request)).isPresent()),
+                DSL.on(lossObserved).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("exact ground loss closes only its resolved native receipt").build(
+                PatternDSL.pattern(fullState),PatternDSL.pattern(lossClosed).expr("same resolved loss",fullState,(request,state)->
+                    state.groundLoss().pending().flatMap(EquipmentGroundLoss.Pending::observed).filter(request.observed()::equals).isPresent()),
+                DSL.on(lossClosed).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
         var config = KieServices.Factory.get().newKieBaseConfiguration(null, ExactEquipmentRules.class.getClassLoader());
         pool = KieBaseBuilder.createKieBaseFromModel(model, config).newKieSessionsPool(workers);
     }
     public boolean admits(ExactEquipmentState state, ExactEquipmentChange request) {
+        if(state.retired() && !(request instanceof EquipmentGroundLoss.Observed) && !(request instanceof EquipmentGroundLoss.Closed))return false;
+        if(state.groundLoss().active() && !(request instanceof EquipmentGroundLoss.Prepared)
+                && !(request instanceof EquipmentGroundLoss.Observed) && !(request instanceof EquipmentGroundLoss.Closed))return false;
         if(state.playerToss().pending().isPresent() && !(request instanceof EquipmentPlayerToss.Observed) && !(request instanceof EquipmentPlayerToss.Closed))return false;
         if(state.groundPickup().pending().isPresent() && !(request instanceof EquipmentGroundPickup.Observed) && !(request instanceof EquipmentGroundPickup.Closed))return false;
         if (state.death().pending().isPresent() && !(request instanceof EquipmentDeath.Observed) && !(request instanceof EquipmentDeath.Closed)) return false;
         if (state.rangedUse().pending().isPresent() && !(request instanceof RangedEquipmentUse.Observed) && !(request instanceof RangedEquipmentUse.Closed)) return false;
         var session = pool.newKieSession();
         try {
-            session.insert(new Equipment(state.owner(), state.item(), state.revision()));
+            session.insert(new Equipment(state.owner(), state.lastItem(), state.revision()));
             state.acceptedSequences().forEach((owner, sequence) -> session.insert(new Producer(owner, sequence, state.permittedUses().get(owner))));
             state.reservation().ifPresent(reserve -> session.insert(new Claim(reserve))); state.transfer().ifPresent(session::insert);
             session.insert(state); state.death().pending().ifPresent(session::insert);

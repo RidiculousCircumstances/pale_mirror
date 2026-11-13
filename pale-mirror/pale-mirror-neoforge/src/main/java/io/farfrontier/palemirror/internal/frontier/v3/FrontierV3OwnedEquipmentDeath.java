@@ -54,7 +54,7 @@ final class FrontierV3OwnedEquipmentDeath {
             if (pending.observed().isPresent()) return close(level, pending.observed().orElseThrow());
             return apply(level, pending.request());
         }
-        if (state.transfer().isPresent() || state.combatPending()) return false;
+        if (state.retired() || state.groundLoss().pending().isPresent() || state.transfer().isPresent() || state.combatPending()) return false;
         var entity = level.getEntity(ActorBodyId.entityId(resource.owner.world(), death.body().actorId()));
         if (!(entity instanceof Mob corpse) || corpse.isAlive() || !FrontierV3ExactItemPresentation.exactMatch(corpse.getMainHandItem(), state.item())) return false;
         var source = FrontierV3OperationEntityParticipant.current(corpse, death.body().physicalEpoch());

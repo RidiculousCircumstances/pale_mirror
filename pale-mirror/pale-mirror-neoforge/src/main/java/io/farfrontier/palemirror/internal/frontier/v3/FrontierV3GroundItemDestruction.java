@@ -30,7 +30,11 @@ public final class FrontierV3GroundItemDestruction {
                 || !(entity.level() instanceof ServerLevel level) || !FrontierV3PhysicalWorld.isPhysical(level)) return true;
         var runtime = FrontierV3ServerLifecycle.runtimeForNativeMutation(level.getServer());
         if(entity.getUUID().equals(NATIVE_REMOVAL.get()) || entity.getUUID().equals(CONSUMED_REMOVAL.get()) && entity.getItem().isEmpty())return true;
-        if(FrontierV3OwnedExactAddress.declared(entity.getItem()))return false; // No unmanaged erasure of a persistent exact item.
+        if(FrontierV3OwnedExactAddress.declared(entity.getItem())) {
+            var loss=FrontierV3PersistentHosts.exactLoss(level);
+            if(runtime!=null && runtime.status().kind()==FrontierV3RuntimeStatus.Kind.ACTIVE && loss!=null)loss.request(entity,reason);
+            return false; // The original callback waits for this exact item's persisted loss intention.
+        }
         if(FrontierV3OwnedGroundAddress.declared(entity)) {
             var service=FrontierV3PersistentHosts.stockNative(level);
             if(runtime!=null && runtime.status().kind()==FrontierV3RuntimeStatus.Kind.ACTIVE && service!=null)service.removal(entity,reason);

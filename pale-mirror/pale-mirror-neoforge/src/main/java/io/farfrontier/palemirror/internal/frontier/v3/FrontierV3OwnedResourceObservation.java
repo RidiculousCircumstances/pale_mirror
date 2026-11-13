@@ -104,7 +104,7 @@ final class FrontierV3OwnedResourceObservation {
                     var exact=FrontierV3ExactItemPresentation.itemId(actual).orElse(null);
                     if(exact!=null) {
                         var item=owners.equipment().get(exact);var current=item==null || item.failed()?null:item.state().orElse(null);
-                        if(current==null || !current.item().custody().equals(address.slot()) || !FrontierV3ExactItemPresentation.exactMatch(actual,current.item())) {valid=false;break;}
+                        if(current==null || current.retired() || !current.item().custody().equals(address.slot()) || !FrontierV3ExactItemPresentation.exactMatch(actual,current.item())) {valid=false;break;}
                     } else if(plain(actual))stacks.add(stack(address,actual));
                     else {valid=false;break;}
                 }

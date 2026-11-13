@@ -91,7 +91,7 @@ final class FrontierV3OwnedGuardEmployment {
                     if (current >= desired) continue;
                     for (var stock : input.stock()) {
                         var item = stock.state();
-                        if (!stock.nativePresent() || item.reservation().isPresent() || item.transfer().isPresent() || item.combatPending() || item.death().pending().isPresent()
+                        if (item.retired() || item.groundLoss().active() || !stock.nativePresent() || item.reservation().isPresent() || item.transfer().isPresent() || item.combatPending() || item.death().pending().isPresent()
                                 || input.security().appointments().values().stream().anyMatch(value -> value.duty().weapon().equals(item.item().id()))
                                 || !item.item().custody().equals(stock.genesis().item().custody())
                                 || !GuardEquipment.requirements(method).serviceable(rules.tools(), item.item())) continue;
@@ -217,6 +217,7 @@ final class FrontierV3OwnedGuardEmployment {
         var stock = new ArrayList<Stock>();
         for (var item : bindings.equipment().values()) if (item.seed.item().economicOwnerId().equals(home.id())) {
             if (item.failed() || item.state().isEmpty()) return; var current = item.state().orElseThrow(); var position = item.seed.surface().position();
+            if(current.retired())continue;
             var block = new net.minecraft.core.BlockPos(position.x(), position.y(), position.z());
             var container = FrontierV3LoadedWorld.ready(level, block) ? level.getBlockEntity(block) : null;
             var slot = (InventoryCustody.ContainerSlot) item.seed.item().custody();

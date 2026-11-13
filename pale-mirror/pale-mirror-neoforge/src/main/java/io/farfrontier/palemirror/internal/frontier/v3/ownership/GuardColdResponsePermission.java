@@ -15,7 +15,7 @@ public record GuardColdResponsePermission(GuardRecruitmentState home, GuardRecru
                 || appointment.duty().revision() != selected.expectedRevision() || appointment.duty().phase() != GuardDuty.Phase.ON_DUTY
                 || appointment.equipmentTransfer().isPresent() || appointment.retirement().isPresent()
                 || appointment.storedRecall().isPresent() || appointment.storedDeath().isPresent()
-                || equipment.transfer().isPresent() || equipment.death().pending().isPresent() || equipment.combatPending()
+                || equipment.retired() || equipment.transfer().isPresent() || equipment.death().pending().isPresent() || equipment.combatPending()
                 || home.security().observationRevision() != observationRevision || selected.tick() < 0) return false;
         var duty = appointment.duty(); var body = physical.body(); var actor = duty.execution().actorId();
         try { vacancy.require(body); } catch (IllegalArgumentException stale) { return false; }

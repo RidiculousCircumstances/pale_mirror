@@ -150,6 +150,7 @@ final class FrontierV3SecurityOwners {
         private final Map<SubjectId,List<EquipmentHandle>> actorEquipment=new java.util.concurrent.ConcurrentHashMap<>();
         List<EquipmentHandle> actorEquipment(SubjectId actor){return actorEquipment.getOrDefault(actor,List.of());}
         private static Set<SubjectId> equipmentActors(ExactEquipmentState state) {
+            if(state.retired())return Set.of();
             var actors=new HashSet<SubjectId>();state.reservation().ifPresent(reserve->actors.add(reserve.activity().target().subject()));
             if(state.item().custody() instanceof InventoryCustody.Actor actor)actors.add(actor.actorId());
             state.death().pending().ifPresent(death->actors.add(death.request().death().body().actorId()));return Set.copyOf(actors);
@@ -174,6 +175,10 @@ final class FrontierV3SecurityOwners {
         private final Set<SubjectId> nativeTossQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
         void nativeTossReady(SubjectId item){if(nativeTossQueued.add(item))nativeTossReady.offer(item);}
         SubjectId pollNativeTossReady(){var item=nativeTossReady.poll();if(item!=null)nativeTossQueued.remove(item);return item;}
+        private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> nativeLossReady=new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private final Set<SubjectId> nativeLossQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
+        void nativeLossReady(SubjectId item){if(nativeLossQueued.add(item))nativeLossReady.offer(item);}
+        SubjectId pollNativeLossReady(){var item=nativeLossReady.poll();if(item!=null)nativeLossQueued.remove(item);return item;}
         private final java.util.concurrent.ConcurrentLinkedQueue<SubjectId> nativeExactReady=new java.util.concurrent.ConcurrentLinkedQueue<>();
         private final Set<SubjectId> nativeExactQueued=java.util.concurrent.ConcurrentHashMap.newKeySet();
         void nativeExactReady(SubjectId owner){if(nativeExactQueued.add(owner))nativeExactReady.offer(owner);}
@@ -313,7 +318,8 @@ final class FrontierV3SecurityOwners {
                 item.published(publication);
                 if(item.state().orElseThrow().groundPickup().pending().isPresent())bindings.nativeExactReady(item.owner.subject());
                 if(item.state().orElseThrow().playerToss().pending().isPresent())bindings.nativeTossReady(item.owner.subject());
-                var home = homes.get(publication.state().item().economicOwnerId());
+                if(item.state().orElseThrow().groundLoss().active())bindings.nativeLossReady(item.owner.subject());
+                var home = homes.get(publication.state().lastItem().economicOwnerId());
                 if (home != null) {
                     home.actor().tell(new PersistentSettlementSecurity.EquipmentChanged(publication)); bindings.responseReady(home.owner().subject());
                 }

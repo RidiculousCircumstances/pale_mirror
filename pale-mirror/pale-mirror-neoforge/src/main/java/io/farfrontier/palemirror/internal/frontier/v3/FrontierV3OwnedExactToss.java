@@ -162,8 +162,9 @@ final class FrontierV3OwnedExactToss {
             channels.remove(channel.owner.owner.subject(),channel);return;
         }
         if(state==null){waiting.add(channel.owner.owner.subject());return;}
+        if(state.retired()){channels.remove(channel.owner.owner.subject(),channel);return;}
         if(state.playerToss().pending().isPresent()){track(channel.owner,state.playerToss().pending().orElseThrow().request());return;}
-        if(state.groundPickup().pending().isPresent() || state.transfer().isPresent() || state.death().pending().isPresent() || state.combatPending()) {
+        if(state.groundLoss().active() || state.groundPickup().pending().isPresent() || state.transfer().isPresent() || state.death().pending().isPresent() || state.combatPending()) {
             waiting.add(channel.owner.owner.subject());return;
         }
         if(!FrontierV3ExactItemPresentation.exactMatch(input.stack(),state.item())

@@ -34,6 +34,10 @@ final class FrontierV3PhysicalExecutors {
                 var toss=FrontierV3PersistentHosts.exactToss(level);
                 if(toss!=null)toss.advance(level,new FrontierV3PhysicalTransitionBudget(1_000_000L,System::nanoTime),8);
             }),
+            independent("owned-exact-ground-loss", FrontierV3PhysicalExecutorRegistry.Stage.CUSTODY, Set.of("owned-resident-bodies"), "owned-exact-loss", (level,runtime)-> {
+                var loss=FrontierV3PersistentHosts.exactLoss(level);
+                if(loss!=null)loss.advance(level,new FrontierV3PhysicalTransitionBudget(1_000_000L,System::nanoTime),8);
+            }),
             independent("owned-exact-pickup", FrontierV3PhysicalExecutorRegistry.Stage.CUSTODY, Set.of("owned-resident-bodies"), "owned-exact-pickup", (level,runtime)-> {
                 var pickup=FrontierV3PersistentHosts.exactPickup(level);
                 if(pickup!=null)pickup.advance(level,new FrontierV3PhysicalTransitionBudget(1_000_000L,System::nanoTime),8);
