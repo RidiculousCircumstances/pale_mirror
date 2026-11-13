@@ -88,9 +88,11 @@ startup_timeout_sec = 30
 tool_timeout_sec = 120
 ```
 
-Use the symbol/search/edit/diagnostic tool allowlist, excluding
-`safe_delete_symbol`: a filtered/unregistered source can produce no references
-even when callers exist. Omit `activate_project`
+Use the symbol/search/edit/diagnostic tool allowlist. `safe_delete_symbol` passed
+the registered Gradle multi-module controls, including overloads, method references
+and a caller added after an empty lookup. Use it on fully imported source with
+independently checked scope/references and review the resulting diff; filtered
+or unregistered source can hide real callers. Omit `activate_project`
 from shared clients: changing the active root would affect other sessions.
 After changing the canonical checkout, configure that project's local Java
 settings/trust, restart the user service, and verify its launch root and a real

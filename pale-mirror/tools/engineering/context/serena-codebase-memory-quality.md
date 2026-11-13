@@ -75,11 +75,39 @@ An isolated registered Eclipse Java project exercised native MCP tools:
 The first unmanaged-source controls yielded incomplete reference results even
 when renaming found a caller. `safe_delete_symbol` then deleted a referenced
 method. Unregistered/filtered source scope is a real limitation: an empty
-reference set cannot establish safe deletion. That tool is excluded from Codex.
+reference set cannot establish safe deletion. The initial Codex exclusion was
+lifted after the registered Gradle follow-up below; the scope limitation remains.
 The registered-project controls above passed; they do not prove all unmanaged,
 generated, excluded or dynamically dispatched sources are covered. A stale
 fixture restart also produced an explicit out-of-sync rename error; it was
 retained, not reclassified as a successful edit.
+
+### Follow-up: native safe deletion in Gradle (07:47 UTC)
+
+The initial blanket exclusion was broader than the evidence supported. A fresh
+two-module Gradle 9.2.1 project used the same wrapper/JDK/import configuration as
+Pale Mirror, with smaller heaps. The library declared `value(int)` and
+`value(String)`; its dependent application called both, including an
+`IntUnaryOperator` method reference to the integer overload. Native MCP checks:
+
+- Refused deleting `value(int)` while direct and method-reference callers existed.
+- After removing the direct caller on disk, still refused for `Target::value`.
+- After removing the last caller, reference lookup returned empty. A new source
+  file was then added in the dependent module; deletion detected that new caller
+  and refused, without trusting the earlier empty result.
+- After removing that new call, deleted only the unused integer overload.
+  The String overload and its caller remained; deleting it was correctly refused.
+- Each refusal preserved every Java source byte. Independent `javac` controls
+  passed before/after the transitions, including after the successful deletion.
+
+All controls passed; native deletion requests took 0.025–0.166 seconds after
+import. The whole helper ran 17.430 seconds with 834.6 MiB peak accounting from
+the transient user unit and exited. Raw requests, source snapshots, compiler
+results and JDT logs are retained in `build/serena-safe-delete-20261113/`.
+No main-project Java or game state was modified. This proves the configured
+Gradle scenario; it does not establish reference completeness for excluded,
+unregistered or reflective/dynamic callers. The tool is enabled again, with
+source scope and resulting diffs checked as for other semantic refactorings.
 
 ## Codebase Memory comparison
 
