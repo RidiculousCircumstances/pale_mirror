@@ -1544,3 +1544,11 @@ A recognized historical ground UUID grants no current actor custody. Unknown
 components still invalidate evidence. The R98/R99 private ChestMenu diagnostic
 proved TAKE/RETURN and normal saved recovery (six new events through a new menu
 incarnation); it does not prove crash-at-effect, other exits or full migration.
+
+The R106/R107 private diagnostic additionally proved actual economic guard issue,
+saved retirement of epoch1, positive COLD travel, private epoch2 admission with
+the full native exact owner, and the same weapon after normal saved restart on
+the frozen artifact/world/PG. Saved departure alone is not a COLD vacancy: the
+scene must wait for fenced retirement/durable custody before expecting a new
+body incarnation. An ordinary earlier native reload may correctly retain its
+previous epoch. This result does not establish abrupt-crash recovery or full B.

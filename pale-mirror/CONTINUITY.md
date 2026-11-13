@@ -22,13 +22,13 @@ not reassurance/quotas. Every changed-code/profile deployment fresh world; recov
 SAME frozen code/runtime/world/PG, no compatibility/save migrations. No source,
 classes or fixture edits/compile while task games live. No autopush. Private scoped
 checkpoint before long experiments; preserve foreign WIP/services/histories.
-Reports material<=60sec, FULL>=10min. Last FULL22:45UTC Nov13, next22:55. Include
+Reports material<=60sec, FULL>=10min. Last FULL23:17UTC Nov13, next23:27. Include
 full-goal stage, progress/problems/decisions/nextresult and remaining estimate.
 Native runs usually~2min; full elapsed forecast unsupported until lifecycle cuts map.
 
 # Repositories and resources
 
-SOURCE HEAD4411039ca (owned hand checkpoint); prior8c8a07abe exact genesis declaration,
+SOURCE HEAD12ab75b25 (owned hand checkpoint); prior8c8a07abe exact genesis declaration,
 845392583/c8e0451c2 menu chain. No own source WIP. Preserve six FOREIGN MARKET files:
 GoodsProcurementTransport,GoodsSaleQuotes,ProcurementTravelForecast,
 SettlementSourcingMarket,expedition/ExpeditionCrewAdmission,GoodsProcurementTransportTest.
@@ -99,17 +99,53 @@ storedChunk omits mandatory ActorPocketEvidence.KEY, SavedBody.from rejects BEFO
 hand parse. Original failure log b/exact-owned-hand-recovery-check.log retained;
 old tests unchanged, no weakened evidence/full-suite green claim.
 
-R100 ACTIVE server1615194/exec32628, client17427, watcher80589.
-Worldexact-owned-hand-cold-r100-seed139-20261114, profiletextile-world/economic input
-stock1; bind_combat_actor selects actual economic guard (template resident1-22).
-Scene live-owned-guard-exact-hand-cold: real issue -> leave dimension -> positively
-saved departure -> return -> epoch2RUNNING+native exact owner. No result yet.
-Source7d8305b2dce1f7986c8794e77cea9cbb1df10335b0c6c64c53bb1ba81fcb2f20,
+R100 failed BEFORE issue/hand check: initial observer visited exact actor spawn and
+blocked native birth. Explicit PMV3_PHYSICAL_WAIT birth-placement SPACE_OCCUPIED;
+source BodyPlacement.available excludes alive nonspectator player. Savedexit0
+22:52:43.610UTC; all R100 games stopped. d61c58548 gives observer offset(4,0,4),
+not weaker collision. No new native/product result from R100.
+R102 FAILED before hand proof: actual economic guard resident1-16 reached issue
+approach but observer occupied station; explicit traffic foreign player UUID
+c1c7ff52-431b-3e61-8fac-4e0179f849c4 at -1560,63,-1363..-1360. Bind timeout savedexit0
+22:56:56.789UTC. Attempted ordinary RCON move FAILED connection after stop; receipt
+r102-observer-clearance-intervention.json explicitly NOT_APPLIED. No live source
+changes. 88dc5e5fb offsets input observer(6,0,6), no widened movement admission.
+R104 FAILED assertionepoch2 but source-evidenced PARTIAL native proof: actual guard
+resident1-16 received full owned weapon, departure saved and native absent; scene
+returned BEFORE native custody retirement (bodyColdTravelfalse/NO_COLD_CUSTODY).
+Same original epoch1 native reload correctly retained full owner. Test assumption
+saved departure=>new incarnation was wrong. 12ab75b25 adds positive bodyColdTraveltrue
+before return (BodyVacancy requires fenced saved/tombstone/actor durability/no pending
+native operation), then demands epoch2/full native weapon. No forced retirement,
+changed game code, sleep or weaker assertion. R104 all games stopped; manifest/logs
+retain partial evidence, no whole-scene acceptance.
+R106/R107 PASS completed armed-body private reconstruction + SAME frozen normal
+saved restart. Actual economic guardresident1-16: retired epoch1instant2435,
+positive COLDtravel2495, epoch2PREPARED2549, RUNNING/full native owned weapon2649;
+post-restart3145 epoch2RUNNING/fullweapon. Source885caa90c8918721c23d7fbb756e11994d85763f3c2e1b0e68f9f2bcc00767c1,
 runtime2641files687953351d5008ddb5dea0ed44b2bbeb0e019b4b3df613df43496a30e3351cc6.
-R101 launcher ready; validates same frozen artifact/world/PG and binds recovery to
-producer.subjectBinding.actorId, never reselect/refill. On saved producer success:
-b/launch-exact-owned-hand-cold-recovery-r101.mjs, watcher r101, client helper on
-b/r101-stock-death-recovery-bound.json. Do NOT edit/compile while games live.
+Worldexact-owned-hand-cold-r106-seed139-20261114,
+namespacea2044504-809a-4a2c-a320-9796cdd21e6a. Real weapon remains same item/damage0,
+sourcechest0, no refill/reselect. Both manifeststatusok, savedexits0 R10623:06:26.502/
+R10723:08:06.869UTC. ALL task games/clients/watchers stopped. Task PG remains running.
+b/r106-r107-owned-hand-cold-verification.json joins native timeline/frozen proofs/PG:
+4exact eventsseq1..4 all written before producer stopped (SQL export was AFTER
+recovery; do not claim a captured before/after byte comparison). No crash/fullB/
+scale/release/MAIN proof. Reviewer progress_reviewer_hand completed Sol/high:
+no substantive findings; R106 discriminator valid, stop unchanged producer repeats.
+
+Next source cut: proven creative-full exact pickup mismatch. Pinned engine Inventory.add
+source212..282 consumes a stack without inserting when hasInfiniteMaterials and no
+capacity; current OwnedExactPickup permits that and EquipmentGroundPickup.APPLIED
+unconditionally creates Player custody. Native postcondition only checks source
+empty+removed. Fix must distinguish retained native disposition (real inventory
+handoff versus actual creative discard/retirement), preserve original vanilla
+callback and positive operation receipts, never infer recovery from player counts
+or report missing native weapon as Player custody. Static map started: Prepared
+currently has no disposition, successor always Player, codec11, item.retired derives
+ONLY GroundLoss.State.retired. Need trace matched source/native postimage/retired
+availability/rules/codec/recovery together before coherent change. No edits yet;
+no repeat hand/COLD native campaign for reassurance.
 
 # Remaining B boundaries and tools
 
@@ -120,14 +156,11 @@ bypass them. Need connected source map/provider+slot disposition before implemen
 not fabricate actor/death grants. GroundInventoryPickup explicitly holds owned exact
 container ingress until adopted transition. Player Inventory omits menu cursor;
 OperationPlayers omits inventory receipt bag while cursor nonempty. No guessed
-restore/forced UIclose/weaker acknowledgement. Also source-observed creative-full
-OwnedExactPickup risk: eligibility exempts infinite materials from capacity and
-postcondition checks consumed source, not unique actual player destination. Unfixed;
-inspect/fix connected pickup chain when taking it, no duplicate native replay.
+restore/forced UIclose/weaker acknowledgement. Creative-full pickup is next above; no duplicate native replay.
 Broad gates preexisting RED GoodsTradeTest1015/ProcessCatalog1019; no fullgreen claim.
 
-Serena manual retained/current LSP used. CBM refreshed22:37:57UTC at8c8a07abe, semantic
-edges enabled,7partial build/shell parses/no unusable Java; STALE for hand increment.
+Serena manual retained/current LSP used. CBM refreshed23:17UTC at12ab75b25, content_currenttrue, semantic edges enabled,
+7partial build/shell parses/no unusable Java; current for hand increment.
 Use graph/qualified traces/semantic leads, confirm source; empty LSP refs not absence.
 No per-edit index gate. JDK21 diagnostic (system17):
 /home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2/bin/java.
