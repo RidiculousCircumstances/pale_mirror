@@ -22,13 +22,13 @@ not reassurance/quotas. Every changed-code/profile deployment fresh world; recov
 SAME frozen code/runtime/world/PG, no compatibility/save migrations. No source,
 classes or fixture edits/compile while task games live. No autopush. Private scoped
 checkpoint before long experiments; preserve foreign WIP/services/histories.
-Reports material<=60sec, FULL>=10min. Last FULL23:17UTC Nov13, next23:27. Include
+Reports material<=60sec, FULL>=10min. Last FULL23:48UTC Nov13, next23:58. Include
 full-goal stage, progress/problems/decisions/nextresult and remaining estimate.
 Native runs usually~2min; full elapsed forecast unsupported until lifecycle cuts map.
 
 # Repositories and resources
 
-SOURCE HEAD12ab75b25 (owned hand checkpoint); prior8c8a07abe exact genesis declaration,
+SOURCE HEAD33d70fa98 (owned hand checkpoint); prior8c8a07abe exact genesis declaration,
 845392583/c8e0451c2 menu chain. No own source WIP. Preserve six FOREIGN MARKET files:
 GoodsProcurementTransport,GoodsSaleQuotes,ProcurementTravelForecast,
 SettlementSourcingMarket,expedition/ExpeditionCrewAdmission,GoodsProcurementTransportTest.
@@ -134,29 +134,74 @@ recovery; do not claim a captured before/after byte comparison). No crash/fullB/
 scale/release/MAIN proof. Reviewer progress_reviewer_hand completed Sol/high:
 no substantive findings; R106 discriminator valid, stop unchanged producer repeats.
 
-Next source cut: proven creative-full exact pickup mismatch. Pinned engine Inventory.add
-source212..282 consumes a stack without inserting when hasInfiniteMaterials and no
-capacity; current OwnedExactPickup permits that and EquipmentGroundPickup.APPLIED
-unconditionally creates Player custody. Native postcondition only checks source
-empty+removed. Fix must distinguish retained native disposition (real inventory
-handoff versus actual creative discard/retirement), preserve original vanilla
-callback and positive operation receipts, never infer recovery from player counts
-or report missing native weapon as Player custody. Static map started: Prepared
-currently has no disposition, successor always Player, codec11, item.retired derives
-ONLY GroundLoss.State.retired. Need trace matched source/native postimage/retired
-availability/rules/codec/recovery together before coherent change. No edits yet;
-no repeat hand/COLD native campaign for reassurance.
+Current cut33d70fa98: exact pickup Prepared explicitly declares Disposition.INVENTORY
+or CREATIVE_DISCARD. Same native Inventory.add; recheck actual capacity/creative mode
+and no duplicate native identity before effect. Actual callback postimage witnesses
+one correct player stack for INVENTORY, none for CREATIVE_DISCARD, plus removed ground
+source. Native receipts still drive recovery, never matching counts. Positive discard
+APPLIED retires currentItem immediately, historical image retained; own closure still
+accepted through model/Drools retirement guards. UNUSED/AMBIGUOUS cannot retire or
+redirect. Codec12 rejects11, no compatibility. Snapshot/event/Drools discard-cancel/
+ambiguity/foreign disposition/retirement/reacquisition checks and existing pickup/
+toss/loss/menu checks PASS17s; subsequent wiring compile/static PASS10s.
+Existing native pilot now accepts explicitly marked nativeInput player prerequisites
+(plain gamemode/give@self/mainhand replacement; no item metadata/other targets/
+canonical mod commands). Same executor, Node+native parser parity/negative checks
+PASS, native parser/static checks PASS10s. Source test constructors propagated only.
+Read-only inputEquipment pickup/toss/retired/native carrier position+grounded fields
+allow same actual seed asset to be tested without combat/NPC setup.
+
+R108/R109 PASS complete actual ordinary+creative-full pickup and SAME frozen saved
+restart. Chest TAKE -> native drop -> INVENTORY pickup -> same item retoss -> explicit
+plain full inventory2304cobble -> CREATIVE_DISCARD -> RETIRED/currentItemempty, no
+source/ground/player sword. One finite seed, no guard/employment or canonical input.
+Worldexact-creative-pickup-r108-seed139-20261114,
+namespacef1fd2064-89ff-4980-a614-2661f5694f2e/profilewood-production-world/noGUARD.
+Source78cb180efb1f73f000e962bf733618f1010de628925c0091764022de7d56f54c,
+runtime2642filesa876d6c2678137f4446586fd373dc89c17dae507b58f072a79054a77d47719c7.
+Both scenesstatusok/savedexits0; ALL task games/clients/watchers STOPPED. PG running.
+Journal15events:3menu+3toss+3INVENTORY+3toss+3CREATIVE_DISCARD. Same asset/player,
+distinct carriers, one APPLIED/Closed per pickup disposition. Prepare->Closed
+158.855/155.080ms (n=1each, no performance/percentile claim). Raw journal copies equal,
+all15events predate producer stop. Export r108 was during early R109 startup; do not
+claim a captured pre-process-restart byte baseline. Frozen source/runtime verified
+before and after recovery. b/r108-r109-exact-pickup-disposition-verification.json
+joins decoded actualcodec12, native diagnostics and saved process evidence. No
+abrupt crash/fullB/scale/release/MAIN proof. Source33d70fa98 own WIP clean.
+
+Next container exit source map STARTED, no edits/implementation decision yet:
+- ContainerBlockOperation.replace holds in-flight exact MenuMove, then uses legacy
+PhysicalContainer.observedFixed; ContainerDrops.drop uses same resolver.
+- observedFixed maps actual inventory BlockEntity, reads explicit container ID,
+then requires record/surface in old WorldState. For a declared adopted seed missing
+there it THROWS unknown fixed inventory (not a proven unmanaged bypass). Missing/
+untagged native entity alone returns empty. Must dispatch by explicit actual
+provider/declared owner input before old resolver; do not silently skip provenance.
+- Actual fixed provider persistence is OperationBlockEntityParticipant.current,
+not a generic chunk port. Removal also needs chunk/block deletion evidence;
+old slot-drop code cannot simply keep a vanished BlockEntity save participant.
+- ContainerRemovalExecutor writes ContainerSurfaceTransition and custody recovery
+through OLD canonical writer. Adopted EquipmentContainerMove.Storage is immutable
+input; native presence separate. Determine current mutable provider authority and
+connected drop/removal/settlement before choosing the cut; do not invent an actor
+permission, infer a provider owner from an item ID, or hold removals forever.
+- StorageBlockKind/FixedProviders supports CHEST/BARREL/RACK, no HOPPER; owned exact
+GroundInventoryPickup currently refuses. Automation requires declared actual native
+provider support, not a guessed managed hopper. Facility/storage lifecycle may be
+shared B/C dependency; source evidence must decide, not speculative framework work.
+Current CBM graph12ab75b25 is STALE for pickup increment; storage unchanged hints
+used then verified in source. Semantic search had irrelevant neighbors, not evidence.
 
 # Remaining B boundaries and tools
 
 Exact container destruction/automation/other external menus/player loss/use,
 claimed-resource loss, cursor pre-effect crash remain. ContainerBlockOperation and
-ContainerDrops currently resolve legacy WorldState; adopted exact native drop can
-bypass them. Need connected source map/provider+slot disposition before implementation,
+ContainerDrops currently resolve legacy WorldState; declared adopted inputs missing
+old records throw (source map above). Need connected provider+slot disposition before implementation,
 not fabricate actor/death grants. GroundInventoryPickup explicitly holds owned exact
 container ingress until adopted transition. Player Inventory omits menu cursor;
 OperationPlayers omits inventory receipt bag while cursor nonempty. No guessed
-restore/forced UIclose/weaker acknowledgement. Creative-full pickup is next above; no duplicate native replay.
+restore/forced UIclose/weaker acknowledgement. Creative-full pickup verified above; no duplicate native replay.
 Broad gates preexisting RED GoodsTradeTest1015/ProcessCatalog1019; no fullgreen claim.
 
 Serena manual retained/current LSP used. CBM refreshed23:17UTC at12ab75b25, content_currenttrue, semantic edges enabled,

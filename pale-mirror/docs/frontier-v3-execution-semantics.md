@@ -1552,3 +1552,16 @@ the frozen artifact/world/PG. Saved departure alone is not a COLD vacancy: the
 scene must wait for fenced retirement/durable custody before expecting a new
 body incarnation. An ordinary earlier native reload may correctly retain its
 previous epoch. This result does not establish abrupt-crash recovery or full B.
+
+Exact ground pickup retains its native disposition before effect: INVENTORY or
+CREATIVE_DISCARD. Native Inventory.add may consume a stack without insertion for
+a full creative player. Its positive discard retires the exact item; it never
+creates Player custody. Capacity/mode changes before an unattempted callback
+invalidate that binding; UNUSED and ambiguity retain the item. Own resolved
+discard closure remains admissible after retirement. The actual callback must
+witness the declared destination or its absence, but recovery consumes causal
+native receipts rather than matching inventory counts. R108/R109 proved both
+ordinary inventory pickup and creative discard of one item plus normal saved
+restart on the same frozen runtime; this is not abrupt-crash or full-B evidence.
+Explicit nativeInput pilot commands arrange plain player prerequisites separately
+from domain assertions; they do not permit canonical commands or item metadata.
