@@ -8,10 +8,13 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=2,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=3,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
     public static byte[] event(ResourceStockChange event) { return write(out->{out.writeByte(FORMAT);change(out,event);}); }
     public static ResourceStockChange event(byte[] bytes) { return read(bytes,in->{format(in);return change(in,0);}); }
+    public static byte[] nativeEffect(ResourceStockNativeEffect effect) {
+        return write(out->{out.writeByte(FORMAT);ResourceStockNativeCodec.effect(out,effect);});
+    }
     private static void borrow(DataOutputStream out,ResourceStockChange.Borrow value)throws IOException {
         ResidentAuthorityCodec.owner(out,value.target());ResidentAuthorityCodec.operation(out,value.operation());
         ResidentAuthorityCodec.owner(out,value.client());ResidentAuthorityCodec.grant(out,value.activity());
@@ -43,6 +46,7 @@ public final class ResourceStockCodec {
             case ResourceStockChange.LayoutObserved observed -> {
                 out.writeByte(7);ResidentAuthorityCodec.owner(out,observed.target());ResidentAuthorityCodec.operation(out,observed.operation());layout(out,observed.layout());
             }
+            case ResourceStockNativeChange nativeChange -> {out.writeByte(8);ResourceStockNativeCodec.change(out,nativeChange);}
         }
     }
     private static ResourceStockChange change(DataInputStream in,int depth)throws IOException {
@@ -69,6 +73,7 @@ public final class ResourceStockCodec {
                 yield new ResourceStockChange.Closed(observed,ResidentAuthorityCodec.operation(in));
             }
             case 7 -> new ResourceStockChange.LayoutObserved(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),layout(in));
+            case 8 -> ResourceStockNativeCodec.change(in,0);
             default -> throw new IOException("unknown resource event tag");
         };
     }
@@ -126,6 +131,13 @@ public final class ResourceStockCodec {
                 if(pending.observed().isPresent())change(out,pending.observed().orElseThrow());
             }
             out.writeInt(state.closed().size());for(var client:state.closed().keySet().stream().sorted(OWNERS).toList())change(out,state.closed().get(client));
+            out.writeLong(state.nativeEffects().admitted());out.writeInt(state.nativeEffects().pending().size());
+            for(var key:state.nativeEffects().pending().keySet().stream().sorted().toList()) {
+                var value=state.nativeEffects().pending().get(key);ResourceStockNativeCodec.change(out,value.request());out.writeBoolean(value.observed().isPresent());
+                if(value.observed().isPresent())ResourceStockNativeCodec.change(out,value.observed().orElseThrow());
+            }
+            out.writeInt(state.nativeEffects().closed().size());
+            for(var key:state.nativeEffects().closed().keySet().stream().sorted().toList())ResourceStockNativeCodec.change(out,state.nativeEffects().closed().get(key));
         });
     }
     public static ResourceStockState snapshot(byte[] bytes) {
@@ -164,7 +176,22 @@ public final class ResourceStockCodec {
                 if(!(change(in,0) instanceof ResourceStockChange.Closed value))throw new IOException("resource terminal receipt lost its resolved outcome");
                 unique(closed,value.observed().request().access().client(),value);
             }
-            return new ResourceStockState(owner,revision,resources,controllers,access,accessSequences,sequences,pending,closed);
+            long admitted=in.readLong();var nativePending=new LinkedHashMap<Long,ResourceStockNativeState.Pending>();
+            for(int i=0,n=count(in,ResourceStockNativeState.MAX_RETAINED);i<n;i++) {
+                if(!(ResourceStockNativeCodec.change(in,0) instanceof ResourceStockNativeChange.Prepared request))throw new IOException("native resource pending effect lost its preparation");
+                Optional<ResourceStockNativeChange.Observed> observed=Optional.empty();
+                if(in.readBoolean()) {
+                    if(!(ResourceStockNativeCodec.change(in,0) instanceof ResourceStockNativeChange.Observed value))throw new IOException("native resource pending effect lost its observation");
+                    observed=Optional.of(value);
+                }
+                unique(nativePending,request.operation().sequence(),new ResourceStockNativeState.Pending(request,observed));
+            }
+            var nativeClosed=new LinkedHashMap<Long,ResourceStockNativeChange.Closed>();
+            for(int i=0,n=count(in,ResourceStockNativeState.MAX_RETAINED);i<n;i++) {
+                if(!(ResourceStockNativeCodec.change(in,0) instanceof ResourceStockNativeChange.Closed value))throw new IOException("native resource closed reply lost its outcome");
+                unique(nativeClosed,value.observed().request().operation().sequence(),value);
+            }
+            return new ResourceStockState(owner,revision,resources,controllers,access,accessSequences,sequences,pending,closed,new ResourceStockNativeState(admitted,nativePending,nativeClosed));
         });
     }
     private static int count(DataInputStream in,int maximum)throws IOException {return UnitGroupStateCodec.count(in,maximum);}

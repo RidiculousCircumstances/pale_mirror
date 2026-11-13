@@ -13,10 +13,15 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** One local stock authority. Durable client effects sleep independently; there is no legacy ledger publication. */
 public final class PersistentResourceStock extends EventSourcedBehavior<PersistentResourceStock.Command,ResourceStockChange,ResourceStockState> {
-    public sealed interface Command permits Change,Read,ObserveLayout { }
+    public sealed interface Command permits Change,Read,ObserveLayout,AdmitNative { }
     public record Change(ResourceStockChange request,ActorRef<Receipt> reply) implements Command { public Change{Objects.requireNonNull(request);Objects.requireNonNull(reply);} }
     public record Read(ActorRef<Receipt> reply) implements Command { public Read{Objects.requireNonNull(reply);} }
     public record ObserveLayout(ResourceStockLayout layout,ActorRef<Receipt> reply) implements Command { public ObserveLayout{Objects.requireNonNull(layout);Objects.requireNonNull(reply);} }
+    /** expectedAdmission is a proposal basis, not an allocated operation ID. The
+     * owner alone allocates/persists its next ID after admitting the proposal. */
+    public record AdmitNative(UUID intentId,ResourceStockNativeEffect effect,long expectedAdmission,ActorRef<Receipt> reply) implements Command {
+        public AdmitNative {Objects.requireNonNull(intentId);Objects.requireNonNull(effect);Objects.requireNonNull(reply);if(expectedAdmission<0)throw new IllegalArgumentException("invalid native admission basis");}
+    }
     public enum Status { CURRENT,REFUSED }
     public record Receipt(Status status,ResourceStockState state) { }
     public record Layout(long epoch,Map<PhysicalStackAddress,FungiblePhysicalObservation.Stack> stacks) {
@@ -44,7 +49,8 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
     public static Behavior<Command> create(UUID incarnation,ResourceStockGenesis genesis,io.farfrontier.palemirror.frontier.v3.api.WorldId world,ResourceStockRules rules,ActorRef<Projection> publications) {
         var initial=genesis.initial(world);
         Objects.requireNonNull(incarnation);Objects.requireNonNull(initial);Objects.requireNonNull(rules);Objects.requireNonNull(publications);
-        if(initial.revision()!=0 || !initial.access().isEmpty() || !initial.accessSequences().isEmpty() || !initial.operationSequences().isEmpty() || !initial.pending().isEmpty() || !initial.closed().isEmpty())
+        if(initial.revision()!=0 || !initial.access().isEmpty() || !initial.accessSequences().isEmpty() || !initial.operationSequences().isEmpty() || !initial.pending().isEmpty() || !initial.closed().isEmpty()
+                || !initial.nativeEffects().equals(ResourceStockNativeState.fresh()))
             throw new IllegalArgumentException("resource stock requires its exact fresh genesis");
         return Behaviors.setup(context->new PersistentResourceStock(context,incarnation,initial,genesis,rules,publications));
     }
@@ -55,14 +61,27 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
     @Override public ResourceStockState emptyState(){return initial;}
     @Override public CommandHandler<Command,ResourceStockChange,ResourceStockState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState().onCommand(Read.class,(state,command)->Effect().reply(command.reply(),new Receipt(Status.CURRENT,state)))
-                .onCommand(Change.class,this::change).onCommand(ObserveLayout.class,(state,command)-> {
+                .onCommand(Change.class,(state,command)->command.request() instanceof ResourceStockNativeChange.Prepared
+                    ?Effect().reply(command.reply(),new Receipt(Status.REFUSED,state)):change(state,command))
+                .onCommand(AdmitNative.class,this::admitNative).onCommand(ObserveLayout.class,(state,command)-> {
                     if(state.revision()==Long.MAX_VALUE)return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
                     var event=new ResourceStockChange.LayoutObserved(state.owner(),new OwnerOperationId(state.owner(),OwnerOperationId.Kind.RESOURCE_LAYOUT_OBSERVED,state.revision()+1),command.layout());
                     return change(state,new Change(event,command.reply()));
                 }).build();
     }
+    private Effect<ResourceStockChange,ResourceStockState> admitNative(ResourceStockState state,AdmitNative command) {
+        String fingerprint;
+        try {fingerprint=HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(ResourceStockCodec.nativeEffect(command.effect())));}
+        catch(java.security.NoSuchAlgorithmException missing){throw new IllegalStateException(missing);}
+        try {
+            var event=state.prepareNative(command.intentId(),command.effect(),fingerprint,command.expectedAdmission());
+            return change(state,new Change(event,command.reply()));
+        } catch(IllegalArgumentException invalid){return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));}
+    }
     private Effect<ResourceStockChange,ResourceStockState> change(ResourceStockState state,Change command) {
         if(command.request() instanceof ResourceStockChange.LayoutObserved observed && !genesis.admits(observed.layout(),state.owner().world()))
+            return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
+        if(command.request() instanceof ResourceStockNativeChange.Prepared prepared && !genesis.admits(prepared.effect(),state.owner().world()))
             return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
         if(state.accepted(command.request()))return Effect().reply(command.reply(),new Receipt(Status.CURRENT,state));
         if(!rules.admits(state,command.request()))return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
@@ -72,6 +91,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
     }
     @Override public EventHandler<ResourceStockState,ResourceStockChange> eventHandler(){return(state,event)-> {
         if(event instanceof ResourceStockChange.LayoutObserved observed && !genesis.admits(observed.layout(),state.owner().world()))throw new IllegalStateException("resource event changed its declared physical source");
+        if(event instanceof ResourceStockNativeChange.Prepared prepared && !genesis.admits(prepared.effect(),state.owner().world()))throw new IllegalStateException("native resource event changed its declared physical destination");
         return state.apply(event);
     };}
     @Override public SignalHandler<ResourceStockState> signalHandler(){return newSignalHandlerBuilder().onSignal(RecoveryCompleted.class,(state,signal)->publish(state)).build();}
@@ -86,14 +106,17 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             case ResourceStockChange.Observed value -> Set.of(value.request().access().client());
             case ResourceStockChange.Closed value -> Set.of(value.observed().request().access().client());
             case ResourceStockChange.LayoutObserved ignored -> Set.of();
+            case ResourceStockNativeChange ignored -> Set.of();
         };
     }
     private void publish(ResourceStockState state,Set<CanonicalOwnerId> clients) {
         if(lastSequenceNumber(context)!=state.revision())throw new IllegalStateException("resource journal diverged from local revision");
         // Prepare each owner's immutable native view locally. The shared
         // directory only routes it and never serializes stock scans of towns.
-        var busy=state.pending().values().stream().flatMap(value->value.request().accounts().stream()).collect(java.util.stream.Collectors.toUnmodifiableSet());
-        var busyActors=state.pending().values().stream().map(value->value.request().actuation().body().actorId()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        var busy=java.util.stream.Stream.concat(state.pending().values().stream().flatMap(value->value.request().accounts().stream()),
+                state.nativeEffects().pending().values().stream().flatMap(value->value.request().effect().accounts().stream())).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        var busyActors=java.util.stream.Stream.concat(state.pending().values().stream().map(value->value.request().actuation().body().actorId()),
+                state.nativeEffects().pending().values().stream().flatMap(value->value.request().effect().actor().stream())).collect(java.util.stream.Collectors.toUnmodifiableSet());
         if(lastPublished!=null && lastPublished.state().resources()==state.resources())
             lastPublished=new Indexed(state,lastPublished.accounts(),lastPublished.bindings(),lastPublished.layouts(),busy,busyActors,lastPublished.actors(),
                     supply(state,lastPublished.accounts(),lastPublished.bindings(),busy,lastPublished));

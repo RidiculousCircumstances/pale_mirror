@@ -1,0 +1,152 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import java.util.*;
+
+/** Exact quantity consequences, reusing the established ledger arithmetic.
+ * No old WorldState, activity grant or native effect is manufactured here. */
+public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEffect.CorpseDrop,
+        ResourceStockNativeEffect.GroundExit, ResourceStockNativeEffect.GroundHandoff {
+    Set<SubjectId> accounts();
+    Optional<SubjectId> actor();
+    void requireScope(CanonicalOwnerId owner);
+    void requirePreimage(CanonicalOwnerId owner,FungibleResourceLedger resources);
+    FungibleResourceLedger apply(CanonicalOwnerId owner,FungibleResourceLedger resources);
+
+    record CorpseDrop(CustodyAccount expected,PhysicalStackBinding binding,ActorBodyDied death,
+            UUID fatalityTicket,long sourceIncarnation,ResourceCustody.Ground destination,long carrierIncarnation)
+            implements ResourceStockNativeEffect {
+        public CorpseDrop {
+            Objects.requireNonNull(expected);Objects.requireNonNull(binding);Objects.requireNonNull(death);
+            Objects.requireNonNull(fatalityTicket);Objects.requireNonNull(destination);
+            if (!expected.custody().equals(new ResourceCustody.Actor(death.body().actorId()))
+                    || !(binding.address() instanceof PhysicalStackAddress.ActorStack address)
+                    || !address.actorId().equals(death.body().actorId())
+                    || binding.authorityEpoch()!=death.body().physicalEpoch() || sourceIncarnation<1 || carrierIncarnation<1)
+                throw new IllegalArgumentException("corpse quantity drop lost its exact body/epoch/native births");
+            whole(expected,binding);
+        }
+        @Override public Set<SubjectId> accounts(){return Set.of(expected.id(),new SubjectId("custody:world-"+destination.entityId()));}
+        @Override public Optional<SubjectId> actor(){return Optional.of(death.body().actorId());}
+        @Override public void requireScope(CanonicalOwnerId owner) {
+            var address=(PhysicalStackAddress.ActorStack)binding.address();
+            if (!address.entityId().equals(ActorBodyId.entityId(owner.world(),death.body().actorId())))
+                throw new IllegalArgumentException("corpse quantity drop belongs to a foreign native world/body");
+        }
+        @Override public void requirePreimage(CanonicalOwnerId owner,FungibleResourceLedger resources) {
+            requireScope(owner);current(owner,resources,expected,List.of(binding));
+            if (resources.accounts().containsKey(new SubjectId("custody:world-"+destination.entityId())))
+                throw new IllegalArgumentException("corpse quantity drop carrier already has canonical custody");
+        }
+        @Override public FungibleResourceLedger apply(CanonicalOwnerId owner,FungibleResourceLedger resources) {
+            requirePreimage(owner,resources);
+            return resources.releaseObservedActorAccountToGround(expected.id(),death.body().actorId(),
+                    ActorBodyId.entityId(owner.world(),death.body().actorId()),binding.authorityEpoch(),destination);
+        }
+    }
+    enum Exit { PLAYER_PICKUP, DESTROYED }
+    record GroundExit(CustodyAccount expected,PhysicalStackBinding binding,long sourceIncarnation,
+            Exit exit,Optional<UUID> player,Map<SubjectId,Integer> departed,String cause) implements ResourceStockNativeEffect {
+        public GroundExit {
+            Objects.requireNonNull(expected);Objects.requireNonNull(binding);Objects.requireNonNull(exit);Objects.requireNonNull(player);
+            departed=Map.copyOf(departed);Objects.requireNonNull(cause);ground(expected,binding);whole(expected,binding);
+            if (sourceIncarnation<1 || player.isPresent()!=(exit==Exit.PLAYER_PICKUP) || cause.isBlank() || cause.length()>512
+                    || departed.isEmpty() || departed.entrySet().stream().anyMatch(e->e.getValue()<1 || e.getValue()>binding.lotQuantities().getOrDefault(e.getKey(),0))
+                    || exit==Exit.DESTROYED && !departed.equals(binding.lotQuantities()))
+                throw new IllegalArgumentException("ground exit lacks its exact native participant or bounded debit");
+        }
+        @Override public Set<SubjectId> accounts(){return Set.of(expected.id());}
+        @Override public Optional<SubjectId> actor(){return Optional.empty();}
+        @Override public void requireScope(CanonicalOwnerId owner){Objects.requireNonNull(owner);}
+        @Override public void requirePreimage(CanonicalOwnerId owner,FungibleResourceLedger resources){current(owner,resources,expected,List.of(binding));}
+        public List<FungiblePhysicalObservation.Stack> remaining() {
+            int quantity=binding.quantity()-departed.values().stream().mapToInt(Integer::intValue).sum();
+            return quantity==0?List.of():List.of(new FungiblePhysicalObservation.Stack(binding.address(),binding.itemKind(),quantity));
+        }
+        @Override public FungibleResourceLedger apply(CanonicalOwnerId owner,FungibleResourceLedger resources) {
+            requirePreimage(owner,resources);
+            return switch(exit) {
+                case PLAYER_PICKUP -> resources.departObserved(expected.id(),binding.authorityEpoch(),departed,remaining());
+                case DESTROYED -> resources.departObserved(expected.id(),binding.authorityEpoch(),departed,List.of());
+            };
+        }
+    }
+    sealed interface Destination permits GroundDestination,ContainerDestination {
+        CustodyAccount expected();List<PhysicalStackBinding> bindings();long epoch();
+    }
+    record GroundDestination(CustodyAccount expected,PhysicalStackBinding binding,long incarnation) implements Destination {
+        public GroundDestination {
+            Objects.requireNonNull(expected);Objects.requireNonNull(binding);ground(expected,binding);whole(expected,binding);
+            if(incarnation<1)throw new IllegalArgumentException("ground merge lost its native destination incarnation");
+        }
+        @Override public List<PhysicalStackBinding> bindings(){return List.of(binding);}
+        @Override public long epoch(){return binding.authorityEpoch();}
+    }
+    record ContainerDestination(CustodyAccount expected,List<PhysicalStackBinding> bindings,
+            ResourceStockLayout.Container authority,List<FungiblePhysicalHandoff.SlotAmount> slots) implements Destination {
+        public ContainerDestination {
+            Objects.requireNonNull(expected);bindings=List.copyOf(bindings);Objects.requireNonNull(authority);slots=List.copyOf(slots);
+            if(!expected.custody().equals(authority.custody()) || bindings.size()>27 || slots.isEmpty() || slots.size()>27
+                    || bindings.stream().map(PhysicalStackBinding::id).distinct().count()!=bindings.size()
+                    || bindings.stream().map(PhysicalStackBinding::address).distinct().count()!=bindings.size()
+                    || bindings.stream().anyMatch(b->!b.accountId().equals(expected.id()) || b.authorityEpoch()!=authority.epoch())
+                    || slots.stream().map(FungiblePhysicalHandoff.SlotAmount::address).distinct().count()!=slots.size()
+                    || slots.stream().anyMatch(s->!(s.address() instanceof PhysicalStackAddress.ContainerSlot slot)
+                        || !slot.slot().containerId().equals(authority.custody().containerId())))
+                throw new IllegalArgumentException("ground inventory handoff lost its declared container lease/layout");
+        }
+        @Override public long epoch(){return authority.epoch();}
+    }
+    record GroundHandoff(CustodyAccount expected,PhysicalStackBinding binding,long sourceIncarnation,Destination destination)
+            implements ResourceStockNativeEffect {
+        public GroundHandoff {
+            Objects.requireNonNull(expected);Objects.requireNonNull(binding);Objects.requireNonNull(destination);
+            ground(expected,binding);whole(expected,binding);
+            if(sourceIncarnation<1 || expected.id().equals(destination.expected().id())
+                    || !destination.expected().claimQuantities().isEmpty()
+                    || destination instanceof GroundDestination target && binding.quantity()+target.binding().quantity()>64)
+                throw new IllegalArgumentException("ground handoff lost its distinct unclaimed native endpoints");
+        }
+        @Override public Set<SubjectId> accounts(){return Set.of(expected.id(),destination.expected().id());}
+        @Override public Optional<SubjectId> actor(){return Optional.empty();}
+        @Override public void requireScope(CanonicalOwnerId owner) {
+            if(destination instanceof ContainerDestination container && !container.authority().stock().equals(owner))
+                throw new IllegalArgumentException("ground inventory destination belongs to another declared stock owner");
+        }
+        @Override public void requirePreimage(CanonicalOwnerId owner,FungibleResourceLedger resources) {
+            requireScope(owner);current(owner,resources,expected,List.of(binding));
+            current(owner,resources,destination.expected(),destination.bindings());
+        }
+        public FungibleResourceHandoffObserved transfer(FungibleResourceLedger resources) {
+            return switch(destination) {
+                case GroundDestination ground -> FungiblePhysicalHandoff.returnToExisting(resources,expected.id(),binding.authorityEpoch(),binding,
+                        ground.expected().id(),ground.epoch(),ground.binding());
+                case ContainerDestination container -> FungiblePhysicalHandoff.transferToSlots(resources,binding,
+                        container.expected().id(),container.expected().custody(),container.epoch(),container.slots());
+            };
+        }
+        @Override public FungibleResourceLedger apply(CanonicalOwnerId owner,FungibleResourceLedger resources) {
+            requirePreimage(owner,resources);var result=transfer(resources);
+            return resources.transferObservedToExistingAccount(expected.id(),destination.expected().id(),result.sourceEpoch(),result.destinationEpoch(),
+                    result.lotQuantities(),Map.of(),result.remainingSource(),result.destinationBindings());
+        }
+    }
+    private static void whole(CustodyAccount account,PhysicalStackBinding binding) {
+        if(!binding.accountId().equals(account.id()) || !binding.lotQuantities().equals(account.lotQuantities())
+                || !binding.claimQuantities().isEmpty() || !account.claimQuantities().isEmpty() || binding.quantity()>64)
+            throw new IllegalArgumentException("native quantity effect requires its exact whole unclaimed stack");
+    }
+    private static void ground(CustodyAccount account,PhysicalStackBinding binding) {
+        if(!(account.custody() instanceof ResourceCustody.Ground ground)
+                || !binding.address().equals(new PhysicalStackAddress.WorldEntity(ground.entityId())))
+            throw new IllegalArgumentException("native ground effect changed its exact carrier address");
+    }
+    private static void current(CanonicalOwnerId owner,FungibleResourceLedger resources,CustodyAccount account,List<PhysicalStackBinding> bindings) {
+        if(!account.equals(resources.accounts().get(account.id())) || !new HashSet<>(bindings).equals(new HashSet<>(resources.bindingsAtAccount(account.id())))
+                || !account.claimQuantities().isEmpty() || account.lotQuantities().keySet().stream()
+                    .anyMatch(id->!resources.lots().get(id).economicOwnerId().equals(owner.subject())))
+            throw new IllegalArgumentException("native quantity effect changed its account, binding, claims or economic title");
+    }
+}

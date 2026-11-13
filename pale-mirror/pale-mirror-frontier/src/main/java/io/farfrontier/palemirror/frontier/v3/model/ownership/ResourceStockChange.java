@@ -7,7 +7,8 @@ import java.util.*;
 
 /** Addressed stock access and witnessed effects. The ledger remains the only quantity/lineage authority. */
 public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, ResourceStockChange.Release,
-        ResourceStockChange.Prepared, ResourceStockChange.Observed, ResourceStockChange.Closed, ResourceStockChange.LayoutObserved {
+        ResourceStockChange.Prepared, ResourceStockChange.Observed, ResourceStockChange.Closed, ResourceStockChange.LayoutObserved,
+        ResourceStockNativeChange {
     CanonicalOwnerId target();
     OwnerOperationId operation();
 

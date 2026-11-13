@@ -21,6 +21,10 @@ public final class ResourceStockRules implements AutoCloseable {
         var release=DSL.declarationOf(ResourceStockChange.Release.class,"release");var prepared=DSL.declarationOf(ResourceStockChange.Prepared.class,"prepared");
         var observed=DSL.declarationOf(ResourceStockChange.Observed.class,"observed");var closed=DSL.declarationOf(ResourceStockChange.Closed.class,"closed");
         var layout=DSL.declarationOf(ResourceStockChange.LayoutObserved.class,"layout");
+        var nativePrepared=DSL.declarationOf(ResourceStockNativeChange.Prepared.class,"nativePrepared");
+        var nativeObserved=DSL.declarationOf(ResourceStockNativeChange.Observed.class,"nativeObserved");
+        var nativeClosed=DSL.declarationOf(ResourceStockNativeChange.Closed.class,"nativeClosed");
+        var nativeAcknowledged=DSL.declarationOf(ResourceStockNativeChange.Acknowledged.class,"nativeAcknowledged");
         var model=new ModelImpl()
             .addRule(PatternDSL.rule("declared local resource owner").build(
                 PatternDSL.pattern(stock).expr("journal capacity",s->s.revision()<Long.MAX_VALUE),
@@ -30,6 +34,7 @@ public final class ResourceStockRules implements AutoCloseable {
                 PatternDSL.pattern(basis),PatternDSL.pattern(stock),
                 PatternDSL.pattern(layout).expr("same request",basis,(c,b)->c.equals(b.request()))
                     .expr("current owner observation",stock,(c,s)->c.operation().sequence()==s.revision()+1
+                        && s.nativeEffects().available(java.util.Set.of(c.layout().expected().id()))
                         && s.pending().values().stream().noneMatch(p->p.request().accounts().contains(c.layout().expected().id()))),
                 DSL.on(layout).execute((drools,c)->drools.logicalInsert(new Admitted(c)))))
             .addRule(PatternDSL.rule("access for an explicitly admitted local client").build(
@@ -66,7 +71,31 @@ public final class ResourceStockRules implements AutoCloseable {
                 PatternDSL.pattern(closed).expr("same request",basis,(c,b)->c.equals(b.request()))
                     .expr("exact published observation",stock,(c,s)->Optional.ofNullable(s.pending().get(c.observed().request().access().client()))
                         .filter(p->p.observed().equals(Optional.of(c.observed()))).isPresent()),
-                DSL.on(closed).execute((drools,c)->drools.logicalInsert(new Admitted(c)))));
+                DSL.on(closed).execute((drools,c)->drools.logicalInsert(new Admitted(c)))))
+            .addRule(PatternDSL.rule("admit native resource disruption outside borrowed footprints").build(
+                PatternDSL.pattern(basis),PatternDSL.pattern(stock),
+                PatternDSL.pattern(nativePrepared).expr("same request",basis,(c,b)->c.equals(b.request()))
+                    .expr("next independent native intention",stock,(c,s)->s.nativeEffects().admitted()<Long.MAX_VALUE && c.operation().sequence()==s.nativeEffects().admitted()+1
+                        && s.nativeEffects().pending().size()+s.nativeEffects().closed().size()<ResourceStockNativeState.MAX_RETAINED
+                        && s.nativeEffects().available(c.effect().accounts())
+                        && s.pending().values().stream().noneMatch(p->!java.util.Collections.disjoint(p.request().accounts(),c.effect().accounts()))),
+                DSL.on(nativePrepared).execute((drools,c)->drools.logicalInsert(new Admitted(c)))))
+            .addRule(PatternDSL.rule("native resource result continues the exact retained intention").build(
+                PatternDSL.pattern(basis),PatternDSL.pattern(stock),
+                PatternDSL.pattern(nativeObserved).expr("same request",basis,(c,b)->c.equals(b.request()))
+                    .expr("retained native identity",stock,(c,s)->Optional.ofNullable(s.nativeEffects().pending().get(c.request().operation().sequence())).filter(p->p.accepts(c)).isPresent()),
+                DSL.on(nativeObserved).execute((drools,c)->drools.logicalInsert(new Admitted(c)))))
+            .addRule(PatternDSL.rule("native resource closure follows durable resolved result").build(
+                PatternDSL.pattern(basis),PatternDSL.pattern(stock),
+                PatternDSL.pattern(nativeClosed).expr("same request",basis,(c,b)->c.equals(b.request()))
+                    .expr("exact resolved observation",stock,(c,s)->Optional.ofNullable(s.nativeEffects().pending().get(c.observed().request().operation().sequence()))
+                        .filter(p->p.observed().equals(Optional.of(c.observed()))).isPresent()),
+                DSL.on(nativeClosed).execute((drools,c)->drools.logicalInsert(new Admitted(c)))))
+            .addRule(PatternDSL.rule("native resource consumer acknowledges the exact closed reply").build(
+                PatternDSL.pattern(basis),PatternDSL.pattern(stock),
+                PatternDSL.pattern(nativeAcknowledged).expr("same request",basis,(c,b)->c.equals(b.request()))
+                    .expr("exact retained closed reply",stock,(c,s)->c.closed().equals(s.nativeEffects().closed().get(c.closed().observed().request().operation().sequence()))),
+                DSL.on(nativeAcknowledged).execute((drools,c)->drools.logicalInsert(new Admitted(c)))));
         pool=KieBaseBuilder.createKieBaseFromModel(model).newKieSessionsPool(workers);
     }
     public boolean admits(ResourceStockState state,ResourceStockChange request) {

@@ -46,4 +46,16 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
                         && declared.container().compartmentLayout().slots(container.custody().section()).contains(slot.slot().slot())));
         };
     }
+    public boolean admits(ResourceStockNativeEffect effect,WorldId world) {
+        if(!(effect instanceof ResourceStockNativeEffect.GroundHandoff handoff)
+                || !(handoff.destination() instanceof ResourceStockNativeEffect.ContainerDestination destination))return true;
+        var container=destination.authority();
+        return container.stock().world().equals(world) && container.stock().subject().equals(settlement)
+                && sources.stream().anyMatch(declared->declared.container().id().equals(container.custody().containerId())
+                    && declared.custody().equals(container.authority())
+                    && declared.container().compartmentLayout().sections().containsKey(container.custody().section())
+                    && destination.slots().stream().allMatch(slot->slot.address() instanceof PhysicalStackAddress.ContainerSlot address
+                        && address.slot().containerId().equals(container.custody().containerId())
+                        && declared.container().compartmentLayout().slots(container.custody().section()).contains(address.slot().slot())));
+    }
 }
