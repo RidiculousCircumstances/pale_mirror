@@ -59,3 +59,50 @@ expensive path. The retained native comparison is under the owning ignored
 edges, completed in about 35 seconds; the single-worker cross-file pass was
 still running after several minutes. This is a configuration workaround, not
 a vendor source patch or permission to remove semantic analysis.
+
+## Serena Java navigation
+
+`python3 tools/engineering/context/serena_launcher.py --check` resolves the
+same canonical implementation as this graph adapter and prints its pinned
+Serena 1.7.0 launch. Without `--check` it replaces itself with the native
+Serena MCP CLI, using `--project` to activate that checkout automatically.
+It does not start a second routing server or perform onboarding.
+
+For Codex, run the native shared HTTP transport, not one stdio instance per
+connection. Multiple stdio clients otherwise start multiple JDT JVMs against
+the same Eclipse workspace. Install the supplied `pale-mirror-serena.service`
+in `~/.config/systemd/user/`, run `systemctl --user daemon-reload`, then
+`systemctl --user enable --now pale-mirror-serena.service`. The unit binds only
+127.0.0.1:18767, limits its process group to 8 GiB (6 GiB soft) and two CPUs,
+and stops its language-server children together. Its launcher rechecks the
+canonical checkout and installed version metadata on each service start.
+
+The Codex MCP section must always contain a transport, even while disabled:
+
+```toml
+[mcp_servers.pale-mirror-serena]
+url = "http://127.0.0.1:18767/mcp"
+startup_timeout_sec = 30
+tool_timeout_sec = 120
+```
+
+Use the symbol/search/edit/diagnostic tool allowlist. Omit `activate_project`
+from shared clients: changing the active root would affect other sessions.
+After changing the canonical checkout, configure that project's local Java
+settings/trust, restart the user service, and verify its launch root and a real
+cross-module reference. Reload Codex MCP connections after a transport change;
+parsing TOML alone does not validate its required MCP transport fields.
+
+The Java project needs `gradle_wrapper_enabled: true` in its local Serena
+Java settings and a matching JDK. Serena defaults to its bundled Gradle,
+while this project pins its own wrapper. Project-specific LS settings apply
+only when that exact project is trusted in the user's Serena configuration.
+Keep these overrides in `.serena/project.local.yml`; preserve other settings.
+
+Use Codebase Memory to discover the relevant paths and related implementations,
+then use Serena on concrete files/symbols for declarations, references and
+refactorings. Broad symbol scans can traverse thousands of source files; a
+precise file-scoped query is preferable once its path is known. Graph traces
+include the native resolver evidence so heuristic links can be distinguished
+from language-resolved links. Neither provider's empty result establishes
+absence without checking scope, completeness and current source.

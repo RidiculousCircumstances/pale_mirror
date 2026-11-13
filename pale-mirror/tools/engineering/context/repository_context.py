@@ -534,7 +534,7 @@ def bounded_graph(operation: str, value: str | list[str]) -> dict[str, Any]:
     with VendorSession() as vendor:
         if operation == "trace":
             if not isinstance(value, str) or not value or len(value) > MAX_QUERY_CHARS: raise ContextError("trace symbol is invalid")
-            graph = vendor.call("trace_path", {"project": project_id(), "function_name": value, "direction": "both", "depth": 4, "limit": MAX_RESULTS, "mode": "calls", "include_tests": True})
+            graph = vendor.call("trace_path", {"project": project_id(), "function_name": value, "direction": "both", "depth": 4, "limit": MAX_RESULTS, "mode": "calls", "include_tests": True, "include_evidence": True})
             related = (vendor.call("trace_path", {"project": project_id(), "function_name": value, "direction": "both", "depth": 1, "limit": MAX_RESULTS,
                        "mode": "calls", "edge_types": ["SIMILAR_TO", "SEMANTICALLY_RELATED"], "include_tests": True})
                        if current.get("index_mode") == INDEX_MODE else {"state": "unavailable", "reason": "semantic_index_refresh_required"})
