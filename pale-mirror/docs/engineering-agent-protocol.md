@@ -148,6 +148,40 @@ assuming a particular eligible resident or incidental event ordering. Reuse the
 existing setup runner, pilot, persistence test tools and evidence paths; no second
 framework or mandatory per-edit test campaign is introduced.
 
+## Verification cost: static analysis first (2026-11-14)
+
+Prefer source analysis over execution for questions it can settle. Establish the
+real affected path and remaining uncertainty, make the connected correction, then
+choose the least expensive faithful verification. This does not prescribe a fixed
+number of launches, a time quota, a new form or additional user approvals.
+
+A run is justified by new information that can change the implementation,
+diagnosis or an actual acceptance claim. Examples include unresolved engine
+behavior, a materially changed boundary, a recorded failure requiring a focused
+discriminator, or a due integration/release obligation. Routine reassurance,
+private checkpoints, small edits and context loss are not such reasons. Reuse
+source understanding and evidence whose relevant dependencies are unchanged. A
+changed checkout hash alone does not justify repeating an unaffected check. Avoid duplicating the
+same assertion across multiple test layers without a distinct failure risk.
+
+After a failure, diagnose its actual cause before choosing the next action. Prefer
+fixing all evidenced connected defects together to a repeated edit/relaunch cycle.
+A further run is appropriate when it resolves a remaining question; escalating the
+number of tests is not itself progress. Do not create tests or tooling merely to
+validate already adequate testing machinery.
+
+Local native checks use the existing prepared-input facilities. Do not repeat
+settlement establishment, economic appointment or supply to prepare every local
+inventory or physics check. Verify those economic transitions separately when
+they are the subject of acceptance. A new world is still required for changed
+code/profile; the new-world rule does not mandate a complete economic replay.
+
+These rules reduce redundant work, not product guarantees. Keep substantive
+negative/recovery coverage and required final gates, report unresolved evidence
+honestly, and explain an unusually expensive check by the risk it addresses.
+Record only material decisions/results in the existing ledger; no per-run report
+or numerical budget ledger is introduced.
+
 ## Evidence gate and working-result priority
 
 These are binding decision rules, not a new form, approval gate or reporting

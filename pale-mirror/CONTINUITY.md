@@ -1,6 +1,6 @@
 # Goal and authority
 
-Full reachable non-hive migration ACTIVE/unbudgeted; sole executor, NO subagents
+Full reachable non-hive migration PAUSED by user/unbudgeted; sole executor, NO subagents
 or auto-push. Independent Pekko Typed + Persistence/R2DBC/PostgreSQL sole canonical
 store + local Drools. Preserve economy/algorithms, existing CpuServiceScheduler
 urgency/fairness/CPU history/sleeping waits, one Minecraft-thread native executor,
@@ -12,22 +12,29 @@ HOT/COLD/combat/failures +20towns x5 CPU/queues/ready-age/persistence/GC/RAM, fi
 full gates and clean-ref MAIN NEW WORLD deploy remain. No component-only completion.
 Current migration is NOT on MAIN. Goal tool retains full objective.
 
-Implementation /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror (Git root
-parent). PACK /home/rd/proj/minecraft separate history. Governance AGENTS and
+Implementation: /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror
+Git root is its parent. PACK /home/rd/proj/minecraft separate history. Governance AGENTS and
 engineering-agent-protocol.md sole instructions/workflow. Prepare ->semantic
 readiness ->exact bound subject ->one intervention ->terminal, existing pilot,
 no fabricated outcome/second harness/incidental actor/attempt/post assumptions.
 No source/classes/fixture edits or compile while task game processes live.
 Changed code/profile ->fresh world; recovery SAME frozen code/runtime/world/PG.
 Scratch owning ignored build/ or pale-mirror-work/. Meaningful updates<=60s;
-last FULL report18:53UTC Nov13, next19:03 while active. Include whole-goal stage,
+last FULL report19:35UTC Nov13, next19:45 while active. Include whole-goal stage,
 verified scope/problems/decisions/next result and estimates. Ordinary native scenes
 measured2-3min; full elapsed forecast unsupported, report concrete remaining work.
 New tests need distinct risk; old inventory retained. No automatic pushes.
 
+User correction2026-11-14: prefer static analysis and consciously reduce redundant
+checks. No numerical launch/time quotas and no new approval gates. Every run needs
+a concrete remaining uncertainty/acceptance obligation and decision it can change;
+reuse unchanged evidence, batch connected fixes, avoid replaying economics for
+local checks. Canonical AGENTS/protocol updated. Migration remains PAUSED; this
+rule edit does not resume implementation or authorize a new verification cycle.
+
 # Current repositories and processes
 
-MAIN HEAD3dd858833 private checkpoint, not release; own source WIP NONE.
+MAIN HEAD8964b4c1f private checkpoint, not release; own source WIP NONE.
 Six foreign MARKET files untouched: GoodsProcurementTransport,GoodsSaleQuotes,
 ProcurementTravelForecast,SettlementSourcingMarket,expedition/ExpeditionCrewAdmission,
 test/GoodsProcurementTransportTest. Binary diff SHA
@@ -35,18 +42,23 @@ test/GoodsProcurementTransportTest. Binary diff SHA
 Keep both .serena directories. PACK a2164ea tracked clean, unrelated.f0v-baseline/.
 GOV foreign staged architecture patch MUST remain SHA
 1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
-Own normative resource/ranged/native-stock/exact-pickup edits in architecture/
+Own normative resource/ranged/native-stock/exact-pickup/selected-drop edits in architecture/
 execution-semantics remain UNSTAGED beside foreign hunks. Never whole-stage those.
 Own ledger/archive commit with alternate GIT_INDEX_FILE, exact-path real-index
 reset, cached foreign hash recheck. No pushes.
 
 b=Implementation/build/persistent-owner-migration-20261112.
-R82 normal native/client LIVE, NO source/classes/fixture edits/compile:
-PID670165/exec98521; client95891; normal watcher26430.
-Worldeconomic-guard-stock-death-r82-seed139-20261113, port25589,
-run8040e0b9-670b-476b-ad97-725059ea0beb,
-workingSHA086550c7a44e2cc71694f726c81ccb8dc9e168b30457608f030d524d7a22e095.
-All earlier task game/client processes STOPPED; R81 actual savedEXIT0 18:47:07.690.
+All task game/client/watcher processes STOPPED. R83 producer savedEXIT0
+19:25:25.852, R84 recovery savedEXIT0 19:29:26.800. No live task game; source edits
+and compile allowed. SAME worldeconomic-guard-stock-death-r83-seed139-20261113,
+namespace2fd5c53e-0542-44a4-b36a-379b3028807c. Frozen working source
+f9ddfd80ad4fe0262d8b2b27b9bcf3701eb9600f453c4387b551b054601ae7dc;
+2629runtimefiles 492db01c67fc1d3e78559a76fe0d1e905d9061abb59e0f36e3aacbf13e3dd144
+verified before AND after actual recovery. No refill/reselection.
+Earlier task games/client stopped; R82 savedEXIT0 18:56:24.448.
+R82 proof worldeconomic-guard-stock-death-r82-seed139-20261113,
+working086550c7a44e2cc71694f726c81ccb8dc9e168b30457608f030d524d7a22e095;
+2625runtimefiles ad43aba6b80aa136c0c82d38fc7911db4688ff30950f49286042a7b60082484f.
 Task PostgreSQL running/unpaused: pm-persistent-owner-combined-20261112,
 ID1ffd21c026e9ca3daecc74eb4bcc31fc5f2462d51816d1317ddc8d8bd15e4693,
 label pale-mirror.task=persistent-owner-combined-20261112,55438/512MiB/1CPU.
@@ -62,7 +74,7 @@ worldnatural-owner-ranged-actual-range-seed140-20261112 is identity, not current
 # Connected implementation and scoped evidence
 
 c4c286c6e connects quantity native death/pickup/merge/hopper/destruction to SAME
-stock owner. ResourceStockCodec4/ExactEquipmentCodec7, freshworldonly. Owner
+stock owner. ResourceStockCodec4; exact codec now8 below (historical proof7), freshworldonly. Owner
 allocates admission BEFORE common native journal. Typed addresses/native receipts,
 bounded addressed continuations, retained corpse proof until parent closes.
 UnusedBeforeNative requires positive journal absence/callback exclusion; no drift
@@ -125,20 +137,78 @@ ordinaryclose, ordinary unownedstick Q must still succeed. No new scenarioframew
 Read-only player_inventory now includes native totalCount and carried item/count.
 Compile/main+pilot/style/architecture/isolation PASS13s; Java actual scene schema
 +unknownmode negative PASS9s, Node existing scene/binder negative PASS1case.
-R82 native acceptance IN PROGRESS. Need finish, inspect firstfailure/terminalactual
-bytes, normal savedEXIT0/clientexit and RAM; fix real failure before another family.
+R82 actual native22actions/5server assertions PASS. HotbarQ and menuTHROW keep
+inventory total35/onebow; outsidecursor has carriedbow1/inventorytotal34; ordinary
+close restores original inventory. Canonical stillPLAYER/closed/ground0. Ordinary
+unownedstick Q succeeds (nativeinventory34, one unownedstick onground). Actual saved
+player32arrows+originalnamedbow+sword, no duplicateownedcarrier. Receipt
+b/r82-exact-drop-refusal-verification.json. No fullB/functionalretoss claim.
+RAM40GiB available stopped; no retainedGradleworker growth.
+8964b4c1f connects functional HOTBAR Q through SAME exactitem owner:
+EquipmentPlayerToss Prepared/Observed/Closed; explicit item-scoped physical kind12,
+operation tags35/36/37, exact codec8 rejects7. SourcePlayer UUID/incarnation,
+selectedslot, itempreimage/revision; retained newcarrier UUID/birth incarnation and
+destinationcolumn incarnation. Quantity/title/condition preserved. Pendingpickup
+or other itemeffect retains input until completion; movedslot/source/disconnect
+cancels before authority admission, no substitution. No partial canonical envelope.
+Bounded nativeInput cursor prepares full request once source/column ready; owner
+persists viaexistingPekko/R2DBC before common native journal. New registered
+owned-exact-toss CUSTODY executor (1ms/max8), no main-switch/newthread/scheduler.
+NativeScope re-enters actual ServerPlayer.drop(true), bypass limited to SAMEplayer,
+slot/typeditem. Real CommonHooks ItemTossEvent assigns retainedUUID/incarnation
+and worldcarrier tag before native spawn, avoids legacyCanonicalWriter only inside
+that exact scope. Native player+destinationcolumn receipts; matching real effect
+movescanonicalcustodyGround, positiveUnattemptedcancel retainsPlayer, unknown no
+replay. Exactitem prohibits other mutation until closure; old askreply can be
+superseded only by same durablyclosed typedrequest publication. Exactpickup blocks
+while tossunclosed, then can pick sameasset back. No fake seedentity allocation;
+existing NativeMarkers.lifetime allocates futureborn object's explicit incarnation.
+Menu drop paths remain safe refusal; container/ground destruction/playerdeath
+exits and claimed resource losses still unadopted. Do not claim all exact actions
+safe/functional. Player use/wear outside prior model remains unconfirmed/unadopted;
+unknown drift never grants overwrite or replay.
+New1TossRecoveryTest actual compiledDrools+codec: unused/ambiguity/forgedreceipt,
+competingrequest and pickup-before-close; old6fixtures only constructorarity/wrap.
+player-toss-custody-contract.log PASS18s; final focused rules/equipment/death/ranged/
+melee/scene/incomingedges/registry PASS15s, Node existing scene1PASS; last scope/
+finished-publication/seed cleanup compile+pilot/style/architecture/isolation PASS10s
+(player-toss-native-final-compile.log). R83 native26actions PASS; actual saved player originalnamedbow1+32arrows+sword,
+no owned looseitem (only unownedcontrolstick1), savedEXIT0. Sourcefreeze proven.
+R84 PASS: consumer TOSSclosed true/pendingfalse across6actualactor samples,
+84quietworldticks, actualsaved32arrows+originalnamedbow+sword/no ownedlooseitem.
+b/r83-r84-player-toss-recovery-verification.json. R83 PG Prepared19:25:17.7344,
+Observed17.881776, Closed17.935738 =201.338ms canonicalcycle; native throw has
+vanilla40tick pickupdelay, distinct from owner scheduling. No new-toss crash or fullB claim.
+Existing scene now26steps: initial full death/pickup ->actualQ ->requiresWorldCarrier/
+tossclosed/nativeone ->visitcurrentcustodyposition ->actualsameassetpickup ->menu
+refusal2cases +ordinaryunownedstickQ. Same readiness/identity/terminal assertions.
+NEXT extend same Toss protocol to actual menu slot/cursor input, then exact
+container/destruction/loss paths. Source map: AbstractContainerMenu.clicked head
+already intercepts supported THROW and outside PICKUP/QUICK_MOVE; captured source
+must distinguish selected player slot vs menu/player slot vs carried cursor with
+explicit native-menu lifetime (not recycled menuId alone). Existing menu mixin has
+no lifetime yet; use one native-instance identity, no new canonical menu owner.
+NativeScope must bypass old depot canonical-click writer ONLY for admitted exact
+input. Real cursor PRIMARY calls player.drop(carried) BEFORE clearing cursor;
+SECONDARY splits1 first. Event cannot assume sourcecursor alreadyempty; after full
+nativeclick it must be empty and same carrier present. Existing OperationPlayers
+snapshot strips inventory receipt bag while cursor nonempty because vanilla
+Inventory does not save cursor; do not weaken this or claim a partial snapshot as
+complete, guess restores or force UI close. Normal cursor drop empties it before
+save, but pre-effect cursor crash remains a separate exact evidence/ambiguity
+question. Investigate actual existing menu/click/native-save sources before final
+implementation. This extension is source map ONLY; source WIP NONE currently.
 Then full exact retoss/container/destruction and claimed resource loss adoption,
 C/D and final MAIN newworld remain. Guard alone cannot close B.
 
 Broad guardrails remain RED preexisting GoodsTradeTest1015 / ProcessCatalog1019;
 no waiver/fullgreen claim. R46 Nora noattempt/onGroundfalse causeUNCONFIRMED.
 R69 scoped cover and R72/R73 old-code saved-emission recovery receipts retained in
-prior archives; codec4/7 cannot reuse old world for changedcode tests.
+prior archives; codec4/8 cannot reuse old world for changedcode tests.
 
 # Tools and launch
 
-Serena manual/correctroot retained; current pickup callers used. CBM refresh18:41
-HEAD50fc89c8d contentcurrent/coveragePARTIAL7build-shell parses; since source changed,
+Serena manual/correctroot retained; current pickup callers used. CBM refresh18:59 HEAD3dd858833 contentcurrent/coveragePARTIAL7build-shell parses; since8964 source changed,
 refresh incrementally when useful, not during timednative/profile. Graph advisory.
 Release/server-ops/performance skills read; pm-engine-source used for toss source.
 Normal b/launch-economic-group-r82.mjs + watch-owned-ranged.mjs r82 reuse existing

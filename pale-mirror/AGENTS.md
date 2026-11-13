@@ -525,6 +525,31 @@ must never mutate, repair, advance or reclassify canonical state.
 - Fail closed and visibly on an invariant violation. Do not conceal it with a
   fallback unless the architecture map explicitly permits that fallback.
 
+## Verification cost and engineering judgment
+
+Standing user instruction (2026-11-14): prefer static code analysis and actively
+avoid redundant verification. This is an engineering decision, not a numerical
+quota, ritual checklist or new approval gate.
+
+- Trace the affected real callers, owners, waits, native effects and successor
+  state before editing. Read exact dependency code when engine behavior is the
+  uncertainty. A demonstrated source contradiction is enough to fix it; a game
+  reproduction is not a prerequisite. Reuse an unchanged transfer map.
+- Choose each execution by the concrete uncertainty it resolves and the decision
+  its result can change. Use the cheapest faithful check. Do not launch or repeat
+  checks merely for reassurance, after every small edit, or because another
+  checkpoint was made. Batch connected corrections before verification.
+- Reuse accepted evidence when its relevant dependencies are unchanged. A failed
+  check requires diagnosis before repetition; a changed line alone does not
+  justify rerunning the surrounding suites or complete game story.
+- Use existing prepared inputs for a local game check. Replay economic appointment,
+  supply and settlement establishment only when those transitions are under test.
+  Fresh-world policy remains; it does not require replaying the whole economy.
+- Keep required milestone/release acceptance and meaningful failure/recovery
+  coverage. Do not disguise missing evidence as completion. Spend additional
+  resources when a concrete unresolved risk warrants them, and explain that
+  reason briefly. No fixed run/time caps, per-run approval or new test framework.
+
 ## Verification and commits
 
 Standing user instruction (2026-10-18): after completing a coherent implementation,
