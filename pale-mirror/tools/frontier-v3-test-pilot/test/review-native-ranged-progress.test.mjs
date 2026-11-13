@@ -52,3 +52,18 @@ test('independent owners use their declared world clock rather than an unrelated
   rows[4].body.lastRangedEmissionAt = 99;
   assert.equal(reviewNativeRangedProgress(rows, { actor }).status, 'FAIL', 'a pre-assault shot stays old in the same clock');
 });
+
+test('short admitted legs contribute travel without counting the jump between generations', () => {
+  const rows = capture(); rows[3].body.x = 0.6;
+  const next = { ...rows[3].body.canonicalMovement, revision: 4 };
+  rows.splice(4, 0,
+    { kind: 'position', observedNanos: 3200, body: { ...rows[3].body, x: 20, canonicalMovement: next } },
+    { kind: 'position', observedNanos: 3500, body: { ...rows[3].body, x: 20.6, canonicalMovement: next } });
+  rows.at(-1).expectedEvents = rows.at(-1).writtenEvents = rows.length - 2;
+  const review = reviewNativeRangedProgress(rows, { actor });
+  assert.equal(review.status, 'PASS');
+  assert.ok(Math.abs(review.ownedTravelBlocks - 1.2) < 1e-9);
+  assert.ok(review.maximumOwnedDisplacementBlocks < 0.61);
+  delete rows[5].body.canonicalMovement;
+  assert.equal(reviewNativeRangedProgress(rows, { actor }).status, 'FAIL', 'unowned motion and the inter-generation gap add no travel');
+});

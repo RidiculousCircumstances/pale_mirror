@@ -15,7 +15,7 @@ export function reviewNativeRangedProgress(rows, { actor, minimumEmissions = 1, 
   const samples = rows.filter(row => row.kind === 'position' && row.observedNanos > hit.observedNanos
     && row.body?.actor === actor && row.body.uuid === hit.target.uuid && row.body.bodyEpoch === hit.target.bodyEpoch);
   const emissions = new Set();
-  let firstEmission, previous, anchor, maximum = 0, ownedSamples = 0;
+  let firstEmission, previous, anchor, maximum = 0, ownedSamples = 0, ownedTravel = 0, legMaximum = 0;
   for (const row of samples) {
     const body = row.body;
     const hitTick = body.combatClock === 'WORLD' ? hit.worldTick : hit.simulationTick;
@@ -30,15 +30,18 @@ export function reviewNativeRangedProgress(rows, { actor, minimumEmissions = 1, 
       && move.issuedAt > (move.clock === 'WORLD' ? hit.worldTick : hit.simulationTick) && body.approachStatus === 'RESERVED';
     if (!owned || !Number.isFinite(body.x) || !Number.isFinite(body.z)) { previous = anchor = undefined; continue; }
     const key = JSON.stringify([move.owner, move.issuedAt, move.revision]);
-    if (!previous || previous.key !== key) anchor = { x: body.x, z: body.z };
+    if (!previous || previous.key !== key) { anchor = { x: body.x, z: body.z }; legMaximum = 0; }
     ownedSamples++;
-    maximum = Math.max(maximum, Math.hypot(body.x - anchor.x, body.z - anchor.z));
+    const displacement = Math.hypot(body.x - anchor.x, body.z - anchor.z);
+    ownedTravel += Math.max(0, displacement - legMaximum);
+    legMaximum = Math.max(legMaximum, displacement);
+    maximum = Math.max(maximum, displacement);
     previous = { key };
   }
   return { schema: 1, kind: 'native-ranged-owned-progress', capture: first.capture, actor,
-    status: emissions.size >= minimumEmissions && maximum >= minimumOwnedTravelBlocks ? 'PASS' : 'FAIL',
+    status: emissions.size >= minimumEmissions && ownedTravel >= minimumOwnedTravelBlocks ? 'PASS' : 'FAIL',
     emissions: emissions.size, minimumEmissions, ownedMovementSamples: ownedSamples,
-    maximumOwnedDisplacementBlocks: maximum, minimumOwnedTravelBlocks,
+    maximumOwnedDisplacementBlocks: maximum, ownedTravelBlocks: ownedTravel, minimumOwnedTravelBlocks,
     firstEmissionObservedMs: firstEmission ? (firstEmission.observedNanos - hit.observedNanos) / 1e6 : null,
-    interpretation: 'Only post-hit owned combat movement before emission counts; knockback and older patrol movement do not. Latency and projectile hits remain separate.' };
+    interpretation: 'Only post-hit owned combat movement before emission counts. Travel sums maximum displacement within each contiguous admitted movement generation; gaps and generation changes add no connecting jump. Latency and projectile hits remain separate.' };
 }
