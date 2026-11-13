@@ -147,7 +147,7 @@ public final class FrontierV3PersistentGuardFixture {
             input.prepared = true;
         }
         if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_input")) {
-            if (input.stock.size() > 1) prepareGroupTarget(server, input);
+            if (input.stock.size() > 1 || Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_cold_reinforcement")) prepareGroupTarget(server, input);
             if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_recall_input")
                     || Boolean.getBoolean("pale_mirror.frontier_v3.pilot.unissued_guard_recall_input")) economicRecall(server, input);
             return;
@@ -214,14 +214,22 @@ public final class FrontierV3PersistentGuardFixture {
         var facts = host.residents().get(input.person.id()).actuationFacts().orElse(null);
         if (facts == null || facts.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING).isEmpty()) return;
         var home = FrontierWorldStateSupport.settlement(input.bootstrap, input.person.settlementId());
-        int[][] offsets = {{0,0},{-32,0},{0,-32},{-32,-32},{32,0},{0,32},{-40,0},{0,-40},{40,0},{0,40},{-40,-40},{-40,40},{40,-40},{40,40},{-60,0},{0,-60},{60,0},{0,60}};
+        boolean cold = Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_cold_reinforcement");
+        var offsets = new ArrayList<int[]>();
+        if (cold) {
+            // Derive far input poses from real protected sites; a centre-offset table
+            // need not contain any point outside the current guards' scene demand.
+            for (var structure : home.structures()) for (var edge : new int[][] {{0,56},{0,-56},{56,0},{-56,0},{32,24},{-32,24},{32,-24},{-32,-24}})
+                offsets.add(new int[] {structure.anchor().x() - home.anchor().x() + edge[0], structure.anchor().z() - home.anchor().z() + edge[1]});
+        } else Collections.addAll(offsets, new int[][] {{0,0},{-32,0},{0,-32},{-32,-32},{32,0},{0,32},{-40,0},{0,-40},{40,0},{0,40},{-40,-40},{-40,40},{40,-40},{40,40},{-60,0},{0,-60},{60,0},{0,60}});
         for (var offset : offsets) {
             int x = home.anchor().x() + offset[0], z = home.anchor().z() + offset[1];
             if (!FrontierV3LoadedWorld.ready(level, new BlockPos(x - 1, 64, z - 1)) || !FrontierV3LoadedWorld.ready(level, new BlockPos(x + 1, 64, z + 1))) continue;
             int base = input.bootstrap.terrain().supportYAt(x, z);
             for (int dy = -4; dy <= 8; dy++) {
                 int y = base + dy; var point = new SurfaceAnchor(new BlockPosition(x, y, z));
-                if (guards.stream().anyMatch(guard -> Math.max(Math.abs(guard.getX() - x - 0.5), Math.abs(guard.getZ() - z - 0.5)) > 56)) continue;
+                if (guards.stream().anyMatch(guard -> Math.max(Math.abs(guard.getX() - x - 0.5), Math.abs(guard.getZ() - z - 0.5)) > (cold ? 224 : 56))) continue;
+                if (cold && guards.stream().anyMatch(guard -> Math.hypot(guard.getX() - x - 0.5, guard.getZ() - z - 0.5) < 128)) continue;
                 if (guards.stream().anyMatch(guard -> Math.abs(guard.getX() - x - 0.5) + Math.abs(guard.getY() - y - 1)
                         + Math.abs(guard.getZ() - z - 0.5) <= input.bootstrap.ruleset().security().observationRadius() + 8)) continue;
                 if (home.structures().stream().noneMatch(value -> new SurfaceAnchor(value.anchor()).manhattanDistance(point) <= input.bootstrap.ruleset().security().pursuitMargin())) continue;

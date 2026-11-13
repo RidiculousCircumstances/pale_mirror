@@ -155,7 +155,19 @@ final class FrontierV3OwnedGuard {
                         .filter(ignored -> duty.missionOrder().arrivedAt(body.location().supportingSurface())).isPresent();
                 if (needsInvestigation(duty, combatState, level.getGameTime())) advanceInvestigation(runtime, body, duty, arrived, level.getGameTime());
                 else if (peaceful(duty, combatState, level.getGameTime())) advancePatrol(runtime, body, duty, arrived, false, level.getGameTime());
-                else gate = "WAITING_BODY";
+                else if (duty.phase() == GuardDuty.Phase.ON_DUTY && combatState.pending().isEmpty()) {
+                    patrol.clear();
+                    var result = investigation.advanceResponse(runtime, home(), duty, body, level.getGameTime());
+                    result.knowledge().ifPresent(value -> knowledge = value); gate = result.gate();
+                    var vacancy = FrontierV3BodyVacancy.read(level, physical).orElseThrow();
+                    result.mission().ifPresent(mission -> {
+                        var event = new GuardRecruitmentEvent.MissionChanged(duty.id(), duty.revision(), mission, home().security().response(duty.id()), level.getGameTime());
+                        command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
+                                reply -> new PersistentSettlementSecurity.SelectColdResponse(event, physical, vacancy, authority, item, result.observationRevision(),
+                                        result.sighting().orElseThrow(), bootstrap.ruleset().security(), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                        wake(command);
+                    });
+                } else gate = "WAITING_BODY";
             } else gate = "WAITING_BODY";
             return;
         }

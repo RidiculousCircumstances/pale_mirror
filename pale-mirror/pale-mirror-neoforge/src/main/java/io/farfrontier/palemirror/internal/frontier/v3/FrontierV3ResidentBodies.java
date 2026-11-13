@@ -182,6 +182,18 @@ final class FrontierV3ResidentBodies {
         if (indexed != null) {
             if (!(indexed instanceof Mob nativeBody) || !join(level, indexed))
                 throw new IllegalStateException("indexed independent body failed exact ownership proof");
+            // Vanilla may retain an indexed body in its non-ticking visible halo.
+            // Use the common native store/unload protocol before considering COLD
+            // custody; neither an inactive scene nor an unindexed UUID is absence.
+            if (nativeBody.isAlive() && currentBody != null
+                    && (currentBody.phase() == FencedRecoveryPhase.RUNNING || currentBody.phase() == FencedRecoveryPhase.AMBIGUOUS)
+                    && !body.confirmation.pinned() && ledger.bodyOperation(actor).isEmpty()
+                    && ledger.currentBodyResidence(actor, nativeBody.getPersistentData().getLong(FrontierV3ActorBodyController.RESIDENCE_KEY))
+                    && FrontierV3NativeBodyResidence.reconcile(level, nativeBody)) {
+                io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_BODY_RESIDENCY_DRAIN actor={} epoch={} column={} reason=NATIVE_INACTIVE_ENTITY_COLUMN",
+                        actor.value(), currentBody.authorityEpoch(), nativeBody.chunkPosition());
+                return;
+            }
             observe(level, body, state, nativeBody); return;
         }
         FrontierV3BodyStoredRecovery.offerIndependent(level, runtime, () -> storedAccess(body));

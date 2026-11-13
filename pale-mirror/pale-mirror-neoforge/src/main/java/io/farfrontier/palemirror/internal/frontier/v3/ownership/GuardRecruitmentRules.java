@@ -27,6 +27,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
     public record RecallAdmitted(RecallPurpose purpose) { }
     private record PatrolAdmitted(GuardPatrolPermission input) { }
     private record InvestigationAdmitted(GuardInvestigationPermission input) { }
+    private record ColdResponseAdmitted(GuardColdResponsePermission input) { }
     private record ResponseReviewAdmitted(GuardResponseReviewPermission input) { }
     private final KieSessionsPool pool;
     public GuardRecruitmentRules(int workers) {
@@ -41,7 +42,10 @@ public final class GuardRecruitmentRules implements AutoCloseable {
         var patrol = DSL.declarationOf(GuardPatrolPermission.class, "patrol");
         var investigation = DSL.declarationOf(GuardInvestigationPermission.class, "investigation");
         var responseReview = DSL.declarationOf(GuardResponseReviewPermission.class, "responseReview");
-        var model = new ModelImpl().addRule(PatternDSL.rule("dated dispatch with current local participants and knowledge").build(
+        var coldResponse = DSL.declarationOf(GuardColdResponsePermission.class, "coldResponse");
+        var model = new ModelImpl().addRule(PatternDSL.rule("exact vacant body and issued role may approach an assigned sighting").build(
+                PatternDSL.pattern(coldResponse).expr("current custody, role, loan and assigned contact", GuardColdResponsePermission::permits),
+                DSL.on(coldResponse).execute((drools, input) -> drools.logicalInsert(new ColdResponseAdmitted(input))))).addRule(PatternDSL.rule("dated dispatch with current local participants and knowledge").build(
                 PatternDSL.pattern(responseReview).expr("current role, life, incarnation, loan and local knowledge", GuardResponseReviewPermission::permits),
                 DSL.on(responseReview).execute((drools, input) -> drools.logicalInsert(new ResponseReviewAdmitted(input))))).addRule(PatternDSL.rule("exact last-seen search and observed pause progression").build(
                 PatternDSL.pattern(investigation).expr("current role, sighting and arrival", GuardInvestigationPermission::permits),
@@ -163,6 +167,14 @@ public final class GuardRecruitmentRules implements AutoCloseable {
             session.insert(input);
             if (session.fireAllRules(4) == 4) throw new IllegalStateException("security response review activation bound exceeded");
             return session.getObjects(ResponseReviewAdmitted.class::isInstance).stream().map(ResponseReviewAdmitted.class::cast).anyMatch(value -> value.input().equals(input));
+        } finally { session.dispose(); }
+    }
+    public boolean admitsColdResponse(GuardColdResponsePermission input) {
+        var session = pool.newKieSession();
+        try {
+            session.insert(input);
+            if (session.fireAllRules(4) == 4) throw new IllegalStateException("guard COLD approach activation bound exceeded");
+            return session.getObjects(ColdResponseAdmitted.class::isInstance).stream().map(ColdResponseAdmitted.class::cast).anyMatch(value -> value.input().equals(input));
         } finally { session.dispose(); }
     }
     @Override public void close() { pool.shutdown(); }

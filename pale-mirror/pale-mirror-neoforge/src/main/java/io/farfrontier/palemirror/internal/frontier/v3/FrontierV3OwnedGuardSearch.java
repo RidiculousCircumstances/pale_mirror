@@ -14,8 +14,9 @@ import java.util.concurrent.CompletableFuture;
 final class FrontierV3OwnedGuardSearch {
     record Result(Optional<GuardMission> mission, Optional<KnownPedestrianRouteKnowledge> knowledge,
             Optional<SecurityState.Contact> sighting, long observationRevision, boolean exhausted, String gate) { }
+    private enum Purpose { INVESTIGATION, COLD_RESPONSE }
     private record Input(FrontierWorldState geometry, GuardDuty duty, ActorActuationFacts body,
-            List<GuardDuty> roster, SecurityState.Response response, SecurityState.Contact sighting, long observationRevision, boolean probe) { }
+            List<GuardDuty> roster, SecurityState.Response response, SecurityState.Contact sighting, long observationRevision, boolean probe, Purpose purpose) { }
     private static final class Planning {
         final Input input;
         final PedestrianPreparationWaitIndex.Key key;
@@ -79,7 +80,35 @@ final class FrontierV3OwnedGuardSearch {
             if (progress.probe() >= rules.searchProbes()) { clear(); return result(home, contact, Optional.of(mission.post().mission()), true, "RETURN_FROM_COMPLETED_SEARCH"); }
         }
         var roster = home.appointments().values().stream().map(GuardRecruitmentState.Appointment::duty).sorted(Comparator.comparing(GuardDuty::id)).toList();
-        var current = new Input(runtime.decodedState().orElseThrow(), duty, body, roster, assigned.orElseThrow(), sighting, home.security().observationRevision(), probe);
+        var current = new Input(runtime.decodedState().orElseThrow(), duty, body, roster, assigned.orElseThrow(), sighting, home.security().observationRevision(), probe, Purpose.INVESTIGATION);
+        return prepare(runtime, home, current, tick);
+    }
+    Result advanceResponse(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, GuardRecruitmentState home,
+            GuardDuty duty, ActorActuationFacts body, long tick) {
+        var response = home.security().response(duty.id());
+        var contact = response.map(value -> home.security().contacts().get(value.contact()));
+        var policy = runtime.decodedState().orElseThrow().bootstrap().ruleset().security();
+        if (contact.filter(value -> value.current(tick, policy.investigationTicks())
+                && response.orElseThrow().engagement().contains(new SurfaceAnchor(value.position()))).isEmpty()) {
+            clear(); return result(home, contact, Optional.empty(), false, "WAITING_ASSIGNED_CONTACT");
+        }
+        var sighting = contact.orElseThrow();
+        if (duty.mission().filter(mission -> mission.stage() == GuardMission.Stage.INTERCEPT
+                && mission.response().equals(Optional.of(sighting.target())) && response.orElseThrow().engagement().contains(mission.station())
+                && SecurityCoverage.distance(mission.station(), new SurfaceAnchor(sighting.position())) <= GuardResponse.MAX_CONTACT_STATION_DISTANCE).isPresent()) {
+            clear(); return result(home, contact, Optional.empty(), false, "COLD_RESPONSE_APPROACH");
+        }
+        var roster = home.appointments().values().stream().map(GuardRecruitmentState.Appointment::duty).sorted(Comparator.comparing(GuardDuty::id)).toList();
+        return prepare(runtime, home, new Input(runtime.decodedState().orElseThrow(), duty, body, roster, response.orElseThrow(), sighting,
+                home.security().observationRevision(), false, Purpose.COLD_RESPONSE), tick);
+    }
+    private Result prepare(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, GuardRecruitmentState home, Input current, long tick) {
+        var duty = current.duty(); var contact = Optional.of(current.sighting()); var sighting = current.sighting();
+        var mission = duty.mission().orElseGet(() -> new GuardMission(ProtectedTarget.Kind.SETTLEMENT, duty.home(),
+                current.body().location().supportingSurface(), 0, 0, GuardMission.Stage.PATROL));
+        var search = mission.search().filter(value -> value.sightingRevision() == sighting.revision());
+        var rules = runtime.decodedState().orElseThrow().bootstrap().ruleset().security();
+        boolean probe = current.probe();
         if (task != null && !matches(task.input, current)) clear();
         if (negative != null && matches(negative, current) && tick < retryAfter)
             return result(home, contact, Optional.empty(), false, "NO_REACHABLE_LAST_SEEN_STATION");
@@ -98,7 +127,13 @@ final class FrontierV3OwnedGuardSearch {
             observedProbe = search.map(progress -> progress.probe() + 1).orElse(0);
             var station = observation.station(); var knowledge = selected.knowledge;
             clear();
-            var next = station.map(value -> mission.searching(value, search.map(progress -> progress.probe() + 1).orElse(0), 0, sighting.revision()));
+            var next = station.map(value -> {
+                if (current.purpose() == Purpose.COLD_RESPONSE) {
+                    var approach = mission.responding(value, sighting.target());
+                    return sighting.current(tick, rules.contactLifetime()) ? approach : approach.searching(value, 0, 0, sighting.revision());
+                }
+                return mission.searching(value, search.map(progress -> progress.probe() + 1).orElse(0), 0, sighting.revision());
+            });
             // A negative approach remains a finite investigation and ends at its retained deadline.
             if (next.isEmpty() && probe) next = Optional.of(mission.post().mission());
             else if (next.isEmpty()) { negative = current; retryAfter = Math.addExact(tick, rules.observationInterval()); }
@@ -117,7 +152,7 @@ final class FrontierV3OwnedGuardSearch {
         return new Result(mission, Optional.empty(), contact, home.security().observationRevision(), exhausted, gate);
     }
     private static boolean matches(Input old, Input current) {
-        return old.duty().equals(current.duty()) && old.observationRevision() == current.observationRevision()
+        return old.purpose() == current.purpose() && old.duty().equals(current.duty()) && old.observationRevision() == current.observationRevision()
                 && old.response().equals(current.response()) && old.sighting().equals(current.sighting())
                 && old.body().execution().equals(current.body().execution()) && old.body().body().equals(current.body().body())
                 && old.body().location().supportingSurface().equals(current.body().location().supportingSurface())

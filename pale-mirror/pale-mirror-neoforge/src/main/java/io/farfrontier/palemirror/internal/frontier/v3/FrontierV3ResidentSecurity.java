@@ -120,6 +120,18 @@ final class FrontierV3ResidentSecurity {
                         && resource.state().filter(value -> value.item().custody().equals(new InventoryCustody.Actor(member.duty().execution().actorId()))
                             && FrontierV3ExactItemPresentation.exactMatch(mob.getMainHandItem(), value.item())).isPresent()) { armed++; observed = carrier; }
             }
+            long savedCold = roster.stream().filter(member -> {
+                var person = residents.get(member.duty().execution().actorId());
+                return person != null && person.bodyView().filter(view -> FrontierV3BodyVacancy.read(level, view.state())
+                        .filter(vacancy -> vacancy.kind() == io.farfrontier.palemirror.frontier.v3.model.ownership.ActorColdTravel.Vacancy.Kind.FENCED_SAVED).isPresent()).isPresent();
+            }).count();
+            boolean coldResponseTravel = local != null && local.view().filter(view -> roster.stream().anyMatch(member -> {
+                var person = residents.get(member.duty().execution().actorId());
+                return view.state().security().response(member.duty().id()).isPresent() && person != null
+                        && person.bodyView().filter(body -> body.state().travel().isPresent()
+                            && FrontierV3BodyVacancy.read(level, body.state()).isPresent()).isPresent();
+            })).isPresent();
+            input += ",\"homeSavedColdGuardCount\":" + savedCold + ",\"homeHasColdResponseTravel\":" + coldResponseTravel;
             input += ",\"homeGuardCount\":" + roster.size() + ",\"homeArmedGuardCount\":" + armed;
             long used = roster.stream().map(value -> bindings.equipment().get(value.duty().weapon())).filter(Objects::nonNull)
                     .filter(value -> value.state().filter(state -> state.item().condition().damage() > 0).isPresent()).count();
@@ -134,6 +146,11 @@ final class FrontierV3ResidentSecurity {
                     + ",\"homeReturningGuardCount\":" + roster.stream().filter(value -> value.duty().mission().filter(mission -> mission.stage() == GuardMission.Stage.RETURN).isPresent()).count()
                     + ",\"homeSearchingGuardCount\":" + roster.stream().filter(value -> value.duty().mission().filter(mission -> mission.stage() == GuardMission.Stage.SEARCH).isPresent()).count();
             var subjectBody = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
+            boolean allBeyondScene = subjectBody != null && !roster.isEmpty() && roster.stream().allMatch(member -> {
+                var carrier = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), member.duty().execution().actorId()));
+                return carrier != null && carrier.distanceToSqr(subjectBody) > (double) FrontierV3SceneDemand.RADIUS_BLOCKS * FrontierV3SceneDemand.RADIUS_BLOCKS;
+            });
+            input += ",\"homeAllGuardsBeyondActorScene\":" + allBeyondScene;
             long nearbyGuards = subjectBody == null ? -1 : roster.stream().filter(value -> {
                 var guardBody = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), value.duty().execution().actorId()));
                 return guardBody instanceof Mob mob && mob.isAlive() && new SurfaceAnchor(position(mob)).manhattanDistance(new SurfaceAnchor(position(subjectBody)))

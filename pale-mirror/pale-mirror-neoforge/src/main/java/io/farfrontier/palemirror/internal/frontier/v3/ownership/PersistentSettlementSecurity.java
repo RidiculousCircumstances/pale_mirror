@@ -26,7 +26,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     public sealed interface Command permits Consider, Read, EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
             TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sighting, SelectMission, RetireDead,
             RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved,
-            SelectPatrol, SelectInvestigation, SelectResponses { }
+            SelectPatrol, SelectInvestigation, SelectResponses, SelectColdResponse { }
     public record PlanServiceExit(GuardRecruitmentEvent.ServiceExitPlanned event, ActorRef<Receipt> replyTo) implements Command { }
     public record ServiceExitObserved(GuardRecruitmentEvent.ServiceExitCleared event,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId actuation,
@@ -54,6 +54,9 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts body, boolean arrived, long observationRevision,
             Optional<io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Contact> sighting,
             io.farfrontier.palemirror.frontier.v3.model.security.SecurityRules policy, boolean exhausted, ActorRef<Receipt> replyTo) implements Command { }
+    public record SelectColdResponse(GuardRecruitmentEvent.MissionChanged selected, ActorBodyOwnerState body, ActorColdTravel.Vacancy vacancy,
+            ResidentAuthorityState authority, ExactEquipmentState equipment, long observationRevision,
+            io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Contact sighting, io.farfrontier.palemirror.frontier.v3.model.security.SecurityRules policy, ActorRef<Receipt> replyTo) implements Command { }
     public record SelectResponses(io.farfrontier.palemirror.frontier.v3.model.security.SecurityAllocation allocation,
             Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts> observed,
             Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts> current,
@@ -173,6 +176,12 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     var permission = new GuardInvestigationPermission(state, command.selected(), command.body(), command.arrived(),
                             command.observationRevision(), command.sighting(), command.policy(), command.exhausted());
                     return rules.admitsInvestigation(permission) ? observe(state, command.selected(), command.replyTo())
+                            : Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
+                })
+                .onCommand(SelectColdResponse.class, (state, command) -> {
+                    var permission = new GuardColdResponsePermission(state, command.selected(), command.body(), command.vacancy(), command.authority(),
+                            command.equipment(), command.observationRevision(), command.sighting(), command.policy());
+                    return rules.admitsColdResponse(permission) ? observe(state, command.selected(), command.replyTo())
                             : Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
                 })
                 .onCommand(SelectResponses.class, (state, command) -> {
