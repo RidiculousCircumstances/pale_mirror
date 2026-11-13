@@ -1,0 +1,173 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import java.util.*;
+
+/** Local fungible custody. Independent clients sleep with their own retained operation;
+ * an unrelated account change neither revokes their permission nor creates a global revision fence.
+ */
+public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleResourceLedger resources,
+        Map<CanonicalOwnerId,Set<ActorActivityKind>> controllers,
+        Map<CanonicalOwnerId,ResourceStockChange.Borrow> access,Map<CanonicalOwnerId,Long> accessSequences,
+        Map<Requester,Long> operationSequences,Map<CanonicalOwnerId,Pending> pending,
+        Map<CanonicalOwnerId,ResourceStockChange.Closed> closed) {
+    public record Requester(CanonicalOwnerId client,OwnerOperationId.Kind kind) {
+        public Requester {
+            Objects.requireNonNull(client);Objects.requireNonNull(kind);
+            if(kind!=OwnerOperationId.Kind.RESOURCE_TRANSFER && kind!=OwnerOperationId.Kind.RESOURCE_CONSUME)
+                throw new IllegalArgumentException("resource sequence has no declared use kind");
+        }
+        static Requester of(ResourceStockChange.Prepared request){return new Requester(request.operation().producer(),request.operation().kind());}
+    }
+    public record Pending(ResourceStockChange.Prepared request,Optional<ResourceStockChange.Observed> observed) {
+        public Pending {
+            Objects.requireNonNull(request);Objects.requireNonNull(observed);
+            if(observed.filter(value->!value.request().equals(request)).isPresent())throw new IllegalArgumentException("foreign stock outcome");
+        }
+        public boolean accepts(ResourceStockChange.Observed value) {
+            return value.request().equals(request) && (observed.isEmpty() || observed.equals(Optional.of(value))
+                    || observed.filter(prior->prior.outcome()==ResourceStockChange.Outcome.AMBIGUOUS
+                        && prior.operation().equals(value.operation()) && prior.nativeTicket().equals(value.nativeTicket())
+                        && prior.nativeFingerprint().equals(value.nativeFingerprint())).isPresent());
+        }
+    }
+    public ResourceStockState {
+        Objects.requireNonNull(owner);Objects.requireNonNull(resources);
+        controllers=controllers.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,entry->Set.copyOf(entry.getValue())));
+        access=Map.copyOf(access);accessSequences=Map.copyOf(accessSequences);operationSequences=Map.copyOf(operationSequences);
+        pending=Map.copyOf(pending);closed=Map.copyOf(closed);
+        if(owner.kind()!=CanonicalOwnerId.Kind.RESOURCE_CUSTODY || revision<0 || controllers.isEmpty() || controllers.size()>8
+                || access.size()>SimulationCapacity.MAX_RESIDENTS || accessSequences.size()>SimulationCapacity.MAX_RESIDENTS
+                || operationSequences.size()>2*SimulationCapacity.MAX_RESIDENTS || pending.size()>SimulationCapacity.MAX_RESIDENTS || closed.size()>SimulationCapacity.MAX_RESIDENTS)
+            throw new IllegalArgumentException("invalid bounded local resource owner");
+        for(var controller:controllers.entrySet())if(!controller.getKey().world().equals(owner.world())
+                || !controller.getKey().subject().equals(owner.subject()) || controller.getValue().isEmpty()
+                || controller.getKey().kind()!=CanonicalOwnerId.Kind.SETTLEMENT_SECURITY && controller.getKey().kind()!=CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY)
+            throw new IllegalArgumentException("resource access controller belongs to another economic scope");
+        var loans=access;var sequences=operationSequences;
+        for(var entry:access.entrySet())if(!entry.getKey().equals(entry.getValue().client()) || !entry.getValue().target().equals(owner)
+                || accessSequences.getOrDefault(entry.getKey(),0L)!=entry.getValue().operation().sequence())
+            throw new IllegalArgumentException("stock access lost its exact current client");
+        for(var entry:pending.entrySet()) {
+            var request=entry.getValue().request();
+            if(!entry.getKey().equals(request.operation().producer()) || !request.target().equals(owner)
+                    || !request.access().equals(loans.get(entry.getKey()))
+                    || sequences.getOrDefault(Requester.of(request),0L)!=request.operation().sequence())
+                throw new IllegalArgumentException("stock effect lost its exact access/sequence");
+        }
+        for(var entry:closed.entrySet())if(!entry.getKey().equals(entry.getValue().observed().request().operation().producer())
+                || !owner.equals(entry.getValue().target()) || operationSequences.getOrDefault(Requester.of(entry.getValue().observed().request()),0L)<entry.getValue().observed().request().operation().sequence())
+            throw new IllegalArgumentException("stock terminal receipt is foreign or from the future");
+        if(accessSequences.values().stream().anyMatch(value->value<1) || operationSequences.values().stream().anyMatch(value->value<1))
+            throw new IllegalArgumentException("stock operation sequence must be positive");
+    }
+    public static ResourceStockState fresh(CanonicalOwnerId owner,FungibleResourceLedger resources,Map<CanonicalOwnerId,Set<ActorActivityKind>> controllers) {
+        return new ResourceStockState(owner,0,resources,controllers,Map.of(),Map.of(),Map.of(),Map.of(),Map.of());
+    }
+    public boolean accepted(ResourceStockChange change) {
+        if(!owner.equals(change.target()))return false;
+        if(!owner.equals(change.target()))return false;
+        return switch(change) {
+            case ResourceStockChange.LayoutObserved value -> value.layout().expected().equals(resources.accounts().get(value.layout().expected().id()))
+                    && FungiblePhysicalObservation.matchesCurrentLayout(resources,value.layout().expected().id(),value.layout().source().epoch(),value.layout().observed());
+            case ResourceStockChange.Borrow value -> value.equals(access.get(value.client()));
+            case ResourceStockChange.Release value -> !access.containsKey(value.access().client())
+                    && accessSequences.getOrDefault(value.access().client(),0L)==value.operation().sequence();
+            case ResourceStockChange.Prepared value -> Optional.ofNullable(pending.get(value.operation().producer())).filter(entry->entry.request().equals(value)).isPresent()
+                    || Optional.ofNullable(closed.get(value.operation().producer())).filter(entry->entry.observed().request().equals(value)).isPresent();
+            case ResourceStockChange.Observed value -> Optional.ofNullable(pending.get(value.request().operation().producer())).flatMap(Pending::observed).filter(value::equals).isPresent()
+                    || Optional.ofNullable(closed.get(value.request().operation().producer())).filter(entry->entry.observed().equals(value)).isPresent();
+            case ResourceStockChange.Closed value -> value.equals(closed.get(value.observed().request().operation().producer()));
+        };
+    }
+    public ResourceStockState apply(ResourceStockChange change) {
+        if(accepted(change))return this;
+        if(!owner.equals(change.target()))throw new IllegalArgumentException("foreign resource stock command");
+        var nextResources=resources;var nextAccess=access;var nextAccessSequences=accessSequences;
+        var nextSequences=operationSequences;var nextPending=pending;var nextClosed=closed;
+        switch(change) {
+            case ResourceStockChange.LayoutObserved value -> {
+                if(value.operation().sequence()!=revision+1 || pending.values().stream().anyMatch(entry->entry.request().accounts().contains(value.layout().expected().id())))
+                    throw new IllegalArgumentException("resource observation conflicts with an admitted native effect");
+                nextResources=value.layout().apply(resources);
+            }
+            case ResourceStockChange.Borrow value -> {
+                if(!controllers.getOrDefault(value.operation().producer(),Set.of()).contains(value.activity().execution().activityKind())
+                        || access.containsKey(value.client()) || value.operation().sequence()<=accessSequences.getOrDefault(value.client(),0L))
+                    throw new IllegalArgumentException("resource access is foreign, stale or still retained");
+                nextAccess=ImmutableLookupMap.withEntry(access,value.client(),value);
+                nextAccessSequences=ImmutableLookupMap.withEntry(accessSequences,value.client(),value.operation().sequence());
+            }
+            case ResourceStockChange.Release value -> {
+                if(!value.access().equals(access.get(value.access().client())) || pending.containsKey(value.access().client()))
+                    throw new IllegalArgumentException("resource access cannot be released before its outstanding physical effect");
+                nextAccess=ImmutableLookupMap.withoutEntry(access,value.access().client());
+                nextAccessSequences=ImmutableLookupMap.withEntry(accessSequences,value.access().client(),value.operation().sequence());
+            }
+            case ResourceStockChange.Prepared value -> {
+                if(!value.access().equals(access.get(value.operation().producer())) || pending.containsKey(value.operation().producer())
+                        || operationSequences.getOrDefault(Requester.of(value),0L)>=value.operation().sequence()
+                        || !available(value))
+                    throw new IllegalArgumentException("resource preparation has stale access/sequence or competing accounts/slot");
+                requirePreimage(value);
+                nextSequences=ImmutableLookupMap.withEntry(operationSequences,Requester.of(value),value.operation().sequence());
+                nextPending=ImmutableLookupMap.withEntry(pending,value.operation().producer(),new Pending(value,Optional.empty()));
+            }
+            case ResourceStockChange.Observed value -> {
+                var retained=pending.get(value.request().operation().producer());
+                if(retained==null || !retained.accepts(value))throw new IllegalArgumentException("resource outcome changed its request, native identity or resolved result");
+                if(value.outcome()==ResourceStockChange.Outcome.APPLIED)nextResources=applyObserved(value);
+                nextPending=ImmutableLookupMap.withEntry(pending,value.request().operation().producer(),new Pending(retained.request(),Optional.of(value)));
+            }
+            case ResourceStockChange.Closed value -> {
+                var client=value.observed().request().operation().producer();var retained=pending.get(client);
+                if(retained==null || !retained.observed().equals(Optional.of(value.observed())))throw new IllegalArgumentException("resource closure precedes its exact durable outcome");
+                nextPending=ImmutableLookupMap.withoutEntry(pending,client);nextClosed=ImmutableLookupMap.withEntry(closed,client,value);
+            }
+        }
+        return new ResourceStockState(owner,Math.incrementExact(revision),nextResources,controllers,nextAccess,nextAccessSequences,nextSequences,nextPending,nextClosed);
+    }
+    public boolean available(ResourceStockChange.Prepared request) {
+        return pending.values().stream().noneMatch(prior->overlaps(prior.request(),request));
+    }
+    private void requirePreimage(ResourceStockChange.Prepared request) {
+        switch(request) {
+            case ResourceStockChange.Transfer value -> {
+                value.order().requireSourceEvidence(resources);
+                if(!MaterialSourceSelection.select(resources,value.order()).equals(value.step().source()))throw new IllegalArgumentException("resource transfer source changed before admission");
+            }
+            case ResourceStockChange.Consume value -> {
+                var account=resources.accounts().get(value.binding().accountId());
+                if(account==null || !account.custody().equals(new ResourceCustody.Actor(value.actuation().body().actorId()))
+                        || !account.claimQuantities().isEmpty() || !value.binding().equals(resources.bindings().get(value.binding().id()))
+                        || value.lots().keySet().stream().anyMatch(id->!resources.lots().get(id).economicOwnerId().equals(owner.subject())))
+                    throw new IllegalArgumentException("resource consumption lost its owned unclaimed binding");
+            }
+        }
+    }
+    private FungibleResourceLedger applyObserved(ResourceStockChange.Observed value) {
+        return switch(value.request()) {
+            case ResourceStockChange.Transfer transfer -> resources.transferActorOrderObservedStacks(transfer.order(),transfer.step().sourceEpoch(),transfer.step().destinationEpoch(),value.source(),value.destination());
+            case ResourceStockChange.Consume consume -> {
+                if(!value.destination().isEmpty() || !value.source().equals(consume.remaining()))throw new IllegalArgumentException("resource consumption did not witness its exact declared portion");
+                yield resources.consumeUnclaimedObserved(consume.binding().accountId(),consume.binding().authorityEpoch(),consume.lots(),value.source());
+            }
+        };
+    }
+    private record ActorSlot(SubjectId actor,ActorItemSlot slot) { }
+    private static ActorSlot slot(ResourceStockChange.Prepared request) {
+        return switch(request) {
+            case ResourceStockChange.Transfer value -> new ActorSlot(value.order().actorId(),value.order().actorSlot());
+            case ResourceStockChange.Consume value -> new ActorSlot(value.actuation().body().actorId(),switch(value.binding().address()) {
+                case PhysicalStackAddress.ActorPocket pocket -> new ActorItemSlot.Pocket(pocket.slot());
+                case PhysicalStackAddress.ActorHand hand -> new ActorItemSlot.Hand(hand.hand());
+                default -> throw new IllegalArgumentException("consumption has no personal stack address");
+            });
+        };
+    }
+    private static boolean overlaps(ResourceStockChange.Prepared left,ResourceStockChange.Prepared right) {
+        return !Collections.disjoint(left.accounts(),right.accounts()) || slot(left).equals(slot(right));
+    }
+}

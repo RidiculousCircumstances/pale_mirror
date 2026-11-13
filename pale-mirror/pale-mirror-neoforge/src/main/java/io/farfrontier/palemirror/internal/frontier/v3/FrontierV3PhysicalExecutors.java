@@ -18,7 +18,11 @@ final class FrontierV3PhysicalExecutors {
                 var bodies = FrontierV3PersistentHosts.bodies(level);
                 if (bodies != null) bodies.advance(level, runtime, new FrontierV3PhysicalTransitionBudget(1_000_000L, System::nanoTime), 16);
             }),
-            independent("owned-security", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("owned-resident-bodies"), "owned-security-effect", (level, runtime) -> {
+            independent("owned-resource-stock", FrontierV3PhysicalExecutorRegistry.Stage.CUSTODY, Set.of("owned-resident-bodies"), "owned-resource-layout", (level, runtime) -> {
+                var stock = FrontierV3PersistentHosts.stockObservation(level);
+                if (stock != null) stock.advance(level,new FrontierV3PhysicalTransitionBudget(1_000_000L,System::nanoTime),4);
+            }),
+            independent("owned-security", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("owned-resident-bodies", "owned-resource-stock"), "owned-security-effect", (level, runtime) -> {
                 FrontierV3ConfirmedNativeEvent.tickIndependent(level);
                 var security = FrontierV3PersistentHosts.security(level); if (security != null) security.tick(level, runtime);
             }),

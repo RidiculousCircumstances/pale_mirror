@@ -13,7 +13,8 @@ import java.util.concurrent.CompletableFuture;
 final class FrontierV3PersistentHosts {
     private FrontierV3PersistentHosts() { }
     private record PersistentHostBinding(FrontierV3PersistentHost host, FrontierV3WorldGenesis.Prepared genesis,
-            List<io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentGenesis> equipment) { }
+            List<io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentGenesis> equipment,
+            List<io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockGenesis> resources) { }
     private static final Map<MinecraftServer, PersistentHostBinding> PERSISTENT_HOSTS = new IdentityHashMap<>();
     private static final Map<MinecraftServer, CompletableFuture<FrontierV3PersistentHost>> BODY_READ_HOSTS = new IdentityHashMap<>();
     static boolean contains(MinecraftServer server) { return PERSISTENT_HOSTS.containsKey(server); }
@@ -29,11 +30,16 @@ final class FrontierV3PersistentHosts {
     static void start(MinecraftServer server, FrontierV3WorldGenesis.Prepared genesis) { start(server, genesis, List.of()); }
     static void start(MinecraftServer server, FrontierV3WorldGenesis.Prepared genesis,
             List<io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentGenesis> equipment) {
+        start(server,genesis,equipment,List.of());
+    }
+    static void start(MinecraftServer server, FrontierV3WorldGenesis.Prepared genesis,
+            List<io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentGenesis> equipment,
+            List<io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockGenesis> resources) {
         var people = genesis.bootstrap().settlements().stream().flatMap(home -> home.residents().stream())
                 .map(io.farfrontier.palemirror.frontier.v3.model.Resident::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
         genesis = new FrontierV3WorldGenesis.Prepared(genesis.bootstrap().withIndependentResidents(people), genesis.forest());
-        var host = new FrontierV3PersistentHost(FrontierV3PhysicalWorld.require(server), genesis, equipment);
-        if (PERSISTENT_HOSTS.putIfAbsent(server, new PersistentHostBinding(host, genesis, List.copyOf(equipment))) != null) {
+        var host = new FrontierV3PersistentHost(FrontierV3PhysicalWorld.require(server), genesis, equipment,resources);
+        if (PERSISTENT_HOSTS.putIfAbsent(server, new PersistentHostBinding(host, genesis, List.copyOf(equipment),List.copyOf(resources))) != null) {
             host.close(); throw new IllegalStateException("ordinary persistent host started twice");
         }
         BODY_READ_HOSTS.computeIfAbsent(server, ignored -> new java.util.concurrent.CompletableFuture<>()).complete(host);
@@ -56,6 +62,11 @@ final class FrontierV3PersistentHosts {
                 for (var seed : hosted.equipment()) if (configuration.initialState().inventory().items().containsKey(seed.item().id())
                         || configuration.initialState().inventory().containers().containsKey(seed.container().id()))
                     throw new IllegalStateException("independent equipment input competes with a legacy item or container owner");
+                var legacyStock=configuration.initialState().inventory().fungibleResources();
+                for(var seed:hosted.resources())if(!Collections.disjoint(legacyStock.lots().keySet(),seed.resources().lots().keySet())
+                        || !Collections.disjoint(legacyStock.accounts().keySet(),seed.resources().accounts().keySet())
+                        || seed.sources().stream().anyMatch(source->configuration.initialState().inventory().containers().containsKey(source.container().id())))
+                    throw new IllegalStateException("independent resource input competes with a legacy stock/container owner");
                 FrontierV3ServerLifecycle.startConfigured(server, configuration);
                 PaleMirrorMod.LOGGER.info("PMV3_PERSISTENT_WORLD_REGISTERED namespace={} world={} residentOwners={}", host.incarnation(), genesis.bootstrap().worldId(), host.residents().size());
             }
@@ -74,6 +85,10 @@ final class FrontierV3PersistentHosts {
     static FrontierV3ResidentSecurity security(ServerLevel level) {
         if (!FrontierV3PhysicalWorld.isPhysical(level)) return null;
         var host = get(level.getServer()); return host == null ? null : host.security();
+    }
+    static FrontierV3OwnedResourceObservation stockObservation(ServerLevel level) {
+        if (!FrontierV3PhysicalWorld.isPhysical(level)) return null;
+        var host = get(level.getServer()); return host == null ? null : host.stockObservation();
     }
     static Optional<io.farfrontier.palemirror.frontier.v3.model.ActorBodyState> independentBody(ServerLevel level, SubjectId actor) {
         var bodies = bodies(level); return bodies == null ? Optional.empty() : bodies.state(actor);

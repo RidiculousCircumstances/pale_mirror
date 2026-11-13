@@ -92,7 +92,7 @@ final class FrontierV3ActorCarryProjection {
                 && ItemStack.isSameItemSameComponents(actual, expected);
     }
 
-    private static ItemStack stack(FungibleResourceLedger ledger, ActorCarriedResources.Presentation carry) {
+    static ItemStack stack(FungibleResourceLedger ledger, ActorCarriedResources.Presentation carry) {
         CustodyAccount account = carry.requireAccount(ledger);
         String kind = ledger.lots().get(account.lotQuantities().keySet().iterator().next()).itemKind();
         var item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(kind));

@@ -48,8 +48,7 @@ public final class FungiblePhysicalObservation {
         if (account == null) return false;
         var expected = new HashMap<PhysicalStackAddress, Stack>();
         var represented = new HashMap<SubjectId, Integer>();
-        for (var binding : ledger.bindings().values()) {
-            if (!binding.accountId().equals(accountId)) continue;
+        for (var binding : ledger.bindingsAtAccount(accountId)) {
             if (binding.authorityEpoch() != authorityEpoch || expected.put(binding.address(),
                     new Stack(binding.address(), binding.itemKind(), binding.quantity())) != null) return false;
             binding.lotQuantities().forEach((lot, quantity) -> represented.merge(lot, quantity, Math::addExact));

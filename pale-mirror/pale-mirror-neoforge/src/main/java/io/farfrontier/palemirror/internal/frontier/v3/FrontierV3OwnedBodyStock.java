@@ -1,0 +1,62 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import java.util.*;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.ItemStack;
+
+/** Fungible part of the existing private-body admission/departure capability.
+ * Reads exact local stock participants; never owns quantities or live repairs. */
+final class FrontierV3OwnedBodyStock {
+    private FrontierV3OwnedBodyStock(){ }
+    static boolean idle(FrontierV3SecurityOwners.Bindings addresses,SubjectId actor) {
+        if(addresses==null || !addresses.stockInputsReady(actor))return false;
+        for(var handle:addresses.stockInputs(actor)) {
+            var view=handle.failed()?null:handle.read().orElse(null);
+            if(view==null || view.busyActors().contains(actor))return false;
+        }
+        return true;
+    }
+    static Optional<Map<ActorItemSlot,ItemStack>> expected(FrontierV3SecurityOwners.Bindings addresses,SubjectId actor) {
+        if(!idle(addresses,actor))return Optional.empty();
+        var stacks=new LinkedHashMap<ActorItemSlot,ItemStack>();
+        for(var handle:addresses.stockInputs(actor)) {
+            var view=handle.read().orElseThrow();
+            for(var account:view.actors().getOrDefault(actor,List.of())) {
+                if(account.actorPresentation().isEmpty())return Optional.empty();
+                var carry=new ActorCarriedResources.Presentation(actor,account.id(),account.actorPresentation().orElseThrow());
+                var stack=FrontierV3ActorCarryProjection.stack(view.state().resources(),carry);
+                if(stack.isEmpty() || stacks.putIfAbsent(carry.slot(),stack)!=null)return Optional.empty();
+            }
+        }
+        return Optional.of(Map.copyOf(stacks));
+    }
+    static boolean previousIncarnationReleased(FrontierV3SecurityOwners.Bindings addresses,SubjectId actor,Mob body) {
+        var declaration=FrontierV3ActorCarrierComposition.declaredBy(body).orElse(null);
+        if(declaration==null || !declaration.actorId().equals(actor) || !idle(addresses,actor))return false;
+        for(var handle:addresses.stockInputs(actor)) {
+            var view=handle.read().orElseThrow();
+            for(var account:view.actors().getOrDefault(actor,List.of()))
+                if(view.bindings().getOrDefault(account.id(),List.of()).stream().anyMatch(binding->binding.authorityEpoch()>=declaration.epoch()))return false;
+        }
+        // The caller additionally requires the common body's exact private
+        // adoption/insertion permit, not merely an older binding number.
+        return true;
+    }
+    static boolean matchesDeparture(Map<ActorItemSlot,ItemStack> expected,FrontierV3ActorBodyDeparture departure) {
+        var pockets=new HashMap<Integer,FrontierV3ActorBodyDeparture.HandStack>();
+        var off=Optional.<FrontierV3ActorBodyDeparture.HandStack>empty();var main=off;
+        for(var entry:expected.entrySet()) {
+            var observed=FrontierV3ActorHandEvidence.observed(entry.getValue());
+            switch(entry.getKey()) {
+                case ActorItemSlot.Pocket pocket -> pockets.put(pocket.index(),observed.orElseThrow());
+                case ActorItemSlot.Hand hand -> {
+                    if(hand.hand()==ActorContainerItemOrder.Hand.MAIN)main=observed;else off=observed;
+                }
+                case ActorItemSlot.AttachedStorage ignored -> {return false;}
+            }
+        }
+        return departure.offhand().equals(off) && departure.mainhand().equals(main) && departure.pockets().stacks().equals(pockets);
+    }
+}

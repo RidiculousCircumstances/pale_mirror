@@ -1,0 +1,49 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import java.util.*;
+
+/** Finite declared input and immutable physical endpoints. Initial quantity is not a HOT observation. */
+public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger resources,List<Source> sources) {
+    public record Source(ContainerRecord container,ContainerSurface surface,PhysicalCustodyLease custody) {
+        public Source {
+            Objects.requireNonNull(container);Objects.requireNonNull(surface);Objects.requireNonNull(custody);
+            if(!surface.containerId().equals(container.id()) || !surface.fixed() || !custody.objectId().equals(container.id()) || custody.status()!=PhysicalCustodyLeaseStatus.ACQUIRED)
+                throw new IllegalArgumentException("resource genesis lost its declared container/source custody");
+        }
+    }
+    public ResourceStockGenesis {
+        Objects.requireNonNull(settlement);Objects.requireNonNull(resources);sources=List.copyOf(sources);
+        if(!resources.bindings().isEmpty() || !resources.claims().isEmpty() || sources.size()>FungibleResourceLedger.MAX_ACCOUNTS
+                || sources.stream().map(source->source.container().id()).distinct().count()!=sources.size()
+                || sources.stream().anyMatch(source->!source.container().ownerId().equals(settlement)))
+            throw new IllegalArgumentException("resource genesis is not a unique unobserved local stock declaration");
+        var containers=sources.stream().map(source->source.container().id()).collect(java.util.stream.Collectors.toSet());
+        if(resources.accounts().values().stream().anyMatch(account->!(account.custody() instanceof ResourceCustody.Container container) || !containers.contains(container.containerId()))
+                || resources.lots().values().stream().anyMatch(lot->!lot.economicOwnerId().equals(settlement)))
+            throw new IllegalArgumentException("resource genesis stock has a foreign economic owner or undeclared endpoint");
+        var endpoints=sources.stream().collect(java.util.stream.Collectors.toMap(value->value.container().id(),value->value.container()));
+        for(var account:resources.accounts().values()) {
+            var custody=(ResourceCustody.Container)account.custody();
+            endpoints.get(custody.containerId()).compartmentLayout().slots(custody.section());
+        }
+    }
+    public ResourceStockState initial(WorldId world) {
+        var owner=new CanonicalOwnerId(world,CanonicalOwnerId.Kind.RESOURCE_CUSTODY,settlement);
+        return ResourceStockState.fresh(owner,resources,Map.of(new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,settlement),Set.of(ActorActivityKind.GUARD)));
+    }
+    public boolean admits(ResourceStockLayout layout,WorldId world) {
+        var source=layout.source();
+        if(!source.world().equals(world))return false;
+        return switch(source) {
+            case ResourceStockLayout.Actor actor -> actor.authority().body().owner().world().equals(world);
+            case ResourceStockLayout.Container container -> container.stock().subject().equals(settlement)
+                && sources.stream().anyMatch(declared->declared.container().id().equals(container.custody().containerId()) && declared.custody().equals(container.authority())
+                    && layout.observed().stream().allMatch(stack->stack.address() instanceof PhysicalStackAddress.ContainerSlot slot
+                        && slot.slot().containerId().equals(container.custody().containerId())
+                        && declared.container().compartmentLayout().slots(container.custody().section()).contains(slot.slot().slot())));
+        };
+    }
+}

@@ -35,6 +35,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private CompletableFuture<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> residentBindings;
     private Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents = Map.of();
     private FrontierV3ResidentBodies bodies;
+    private FrontierV3OwnedResourceObservation stockObservation;
     private final CompletableFuture<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> ownerAddresses = new CompletableFuture<>();
     private volatile Runnable ready = () -> { };
     private Phase phase = Phase.HASHING_GENESIS;
@@ -47,7 +48,11 @@ final class FrontierV3PersistentHost implements AutoCloseable {
 
     FrontierV3PersistentHost(ServerLevel level, FrontierV3WorldGenesis.Prepared genesis) { this(level, genesis, List.of()); }
     FrontierV3PersistentHost(ServerLevel level, FrontierV3WorldGenesis.Prepared genesis, List<ExactEquipmentGenesis> equipment) {
+        this(level,genesis,equipment,List.of());
+    }
+    FrontierV3PersistentHost(ServerLevel level, FrontierV3WorldGenesis.Prepared genesis, List<ExactEquipmentGenesis> equipment,List<ResourceStockGenesis> stock) {
         var declaredEquipment = List.copyOf(equipment);
+        var declaredStock=List.copyOf(stock);
         this.level = Objects.requireNonNull(level); this.genesis = Objects.requireNonNull(genesis);
         var path = Path.of(System.getProperty(CONFIG_PROPERTY, "config/pale-mirror-persistence.conf")).toAbsolutePath().normalize();
         try {
@@ -71,7 +76,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 context.watch(directory); directory.tell(new FrontierV3ResidentOwners.Open(open.reply())); return Behaviors.same();
             }).onMessage(OpenSecurity.class, open -> {
                 if (context.getChild("security").isPresent()) throw new IllegalStateException("security owners opened twice");
-                var directory = context.spawn(FrontierV3SecurityOwners.create(command.declaration().incarnation(), genesis.bootstrap(), open.residents(), declaredEquipment, open.rules(), () -> ready.run(),
+                var directory = context.spawn(FrontierV3SecurityOwners.create(command.declaration().incarnation(), genesis.bootstrap(), open.residents(), declaredEquipment,declaredStock, open.rules(), () -> ready.run(),
                         context.getChild("residents").orElseThrow().unsafeUpcast()), "security");
                 context.watch(directory); directory.tell(new FrontierV3SecurityOwners.Open(open.reply())); return Behaviors.same();
             }).onSignal(Terminated.class, stopped -> {
@@ -81,11 +86,12 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         system = ActorSystem.create(root, "PM-WorldHost", setup);
         // Pure immutable hashing stays off the Minecraft thread. It accesses no level or mutable world state.
         digest = CompletableFuture.supplyAsync(() -> {
-            if (declaredEquipment.isEmpty()) return genesis.bootstrap().canonicalSha256();
+            if (declaredEquipment.isEmpty() && declaredStock.isEmpty()) return genesis.bootstrap().canonicalSha256();
             try {
                 var hash = java.security.MessageDigest.getInstance("SHA-256");
                 hash.update(genesis.bootstrap().canonicalSha256().getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 hash.update(io.farfrontier.palemirror.frontier.v3.persistence.ExactEquipmentGenesisCodec.encode(declaredEquipment));
+                hash.update(io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockGenesisCodec.encode(declaredStock));
                 return HexFormat.of().formatHex(hash.digest());
             } catch (java.security.NoSuchAlgorithmException missing) { throw new IllegalStateException("SHA-256 unavailable", missing); }
         }, system.executionContext());
@@ -99,6 +105,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     Phase phase() { return phase; }
     Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents() { return residents; }
     FrontierV3ResidentBodies bodies() { return bodies; }
+    FrontierV3OwnedResourceObservation stockObservation() { return stockObservation; }
     FrontierV3ResidentSecurity security() { return security; }
     CompletableFuture<Void> recoveredBodies(Set<SubjectId> actors) {
         return ownerAddresses.thenCompose(addresses -> CompletableFuture.allOf(actors.stream()
@@ -194,6 +201,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                         return false;
                     }
                     if (!securityBindings.isDone()) return false;
+                    stockObservation = new FrontierV3OwnedResourceObservation(securityBindings.join(),residents,system,() -> ready.run());
                     security = new FrontierV3ResidentSecurity(genesis.bootstrap(), residents, securityBindings.join(), system,
                             level::getGameTime, () -> ready.run());
                     phase = Phase.REGISTERED; return true;

@@ -15,6 +15,7 @@ final class OwnerPersistenceIds {
         BODY("resident-body", CanonicalOwnerId.Kind.PHYSICAL_EXECUTION),
         BODY_DEATH_DELIVERY("body-death-delivery", CanonicalOwnerId.Kind.PHYSICAL_EXECUTION),
         EQUIPMENT("exact-equipment", CanonicalOwnerId.Kind.EXACT_CUSTODY),
+        RESOURCES("fungible-stock", CanonicalOwnerId.Kind.RESOURCE_CUSTODY),
         SECURITY("settlement-security", CanonicalOwnerId.Kind.SETTLEMENT_SECURITY),
         ECONOMY("settlement-economy", CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY),
         COMBAT("mechanical-combat", CanonicalOwnerId.Kind.COMBAT),

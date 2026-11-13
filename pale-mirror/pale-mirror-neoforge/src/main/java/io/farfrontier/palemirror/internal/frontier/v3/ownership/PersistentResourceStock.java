@@ -1,0 +1,116 @@
+package io.farfrontier.palemirror.internal.frontier.v3.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockCodec;
+import java.time.Duration;
+import java.util.*;
+import org.apache.pekko.actor.typed.*;
+import org.apache.pekko.actor.typed.javadsl.*;
+import org.apache.pekko.persistence.typed.*;
+import org.apache.pekko.persistence.typed.javadsl.*;
+
+/** One local stock authority. Durable client effects sleep independently; there is no legacy ledger publication. */
+public final class PersistentResourceStock extends EventSourcedBehavior<PersistentResourceStock.Command,ResourceStockChange,ResourceStockState> {
+    public sealed interface Command permits Change,Read,ObserveLayout { }
+    public record Change(ResourceStockChange request,ActorRef<Receipt> reply) implements Command { public Change{Objects.requireNonNull(request);Objects.requireNonNull(reply);} }
+    public record Read(ActorRef<Receipt> reply) implements Command { public Read{Objects.requireNonNull(reply);} }
+    public record ObserveLayout(ResourceStockLayout layout,ActorRef<Receipt> reply) implements Command { public ObserveLayout{Objects.requireNonNull(layout);Objects.requireNonNull(reply);} }
+    public enum Status { CURRENT,REFUSED }
+    public record Receipt(Status status,ResourceStockState state) { }
+    public record Layout(long epoch,Map<PhysicalStackAddress,FungiblePhysicalObservation.Stack> stacks) {
+        public boolean matches(ResourceStockLayout actual) {
+            return epoch==actual.source().epoch() && stacks.size()==actual.observed().size()
+                    && actual.observed().stream().allMatch(value->value.equals(stacks.get(value.address())));
+        }
+    }
+    public record Indexed(ResourceStockState state,List<CustodyAccount> accounts,Map<SubjectId,List<PhysicalStackBinding>> bindings,
+            Map<SubjectId,Layout> layouts,Set<SubjectId> busyAccounts,Set<SubjectId> busyActors,Map<SubjectId,List<CustodyAccount>> actors) { }
+    public record Projection(long sequence,Indexed read) {
+        public ResourceStockState state(){return read.state();}
+    }
+    private final ActorContext<Command> context;
+    private final ResourceStockState initial;
+    private final ResourceStockGenesis genesis;
+    private final ResourceStockRules rules;
+    private final ActorRef<Projection> publications;
+    private Indexed lastPublished;
+    public static Behavior<Command> create(UUID incarnation,ResourceStockGenesis genesis,io.farfrontier.palemirror.frontier.v3.api.WorldId world,ResourceStockRules rules,ActorRef<Projection> publications) {
+        var initial=genesis.initial(world);
+        Objects.requireNonNull(incarnation);Objects.requireNonNull(initial);Objects.requireNonNull(rules);Objects.requireNonNull(publications);
+        if(initial.revision()!=0 || !initial.access().isEmpty() || !initial.accessSequences().isEmpty() || !initial.operationSequences().isEmpty() || !initial.pending().isEmpty() || !initial.closed().isEmpty())
+            throw new IllegalArgumentException("resource stock requires its exact fresh genesis");
+        return Behaviors.setup(context->new PersistentResourceStock(context,incarnation,initial,genesis,rules,publications));
+    }
+    private PersistentResourceStock(ActorContext<Command> context,UUID incarnation,ResourceStockState initial,ResourceStockGenesis genesis,ResourceStockRules rules,ActorRef<Projection> publications) {
+        super(OwnerPersistenceIds.id(incarnation,initial.owner(),OwnerPersistenceIds.Record.RESOURCES),SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200),Duration.ofSeconds(5),0.2));
+        this.context=context;this.initial=initial;this.genesis=genesis;this.rules=rules;this.publications=publications;
+    }
+    @Override public ResourceStockState emptyState(){return initial;}
+    @Override public CommandHandler<Command,ResourceStockChange,ResourceStockState> commandHandler() {
+        return newCommandHandlerBuilder().forAnyState().onCommand(Read.class,(state,command)->Effect().reply(command.reply(),new Receipt(Status.CURRENT,state)))
+                .onCommand(Change.class,this::change).onCommand(ObserveLayout.class,(state,command)-> {
+                    if(state.revision()==Long.MAX_VALUE)return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
+                    var event=new ResourceStockChange.LayoutObserved(state.owner(),new OwnerOperationId(state.owner(),OwnerOperationId.Kind.RESOURCE_LAYOUT_OBSERVED,state.revision()+1),command.layout());
+                    return change(state,new Change(event,command.reply()));
+                }).build();
+    }
+    private Effect<ResourceStockChange,ResourceStockState> change(ResourceStockState state,Change command) {
+        if(command.request() instanceof ResourceStockChange.LayoutObserved observed && !genesis.admits(observed.layout(),state.owner().world()))
+            return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
+        if(state.accepted(command.request()))return Effect().reply(command.reply(),new Receipt(Status.CURRENT,state));
+        if(!rules.admits(state,command.request()))return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
+        try {state.apply(command.request());}
+        catch(IllegalArgumentException unavailable){return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));}
+        return Effect().persist(command.request()).thenRun(this::publish).thenReply(command.reply(),next->new Receipt(Status.CURRENT,next));
+    }
+    @Override public EventHandler<ResourceStockState,ResourceStockChange> eventHandler(){return(state,event)-> {
+        if(event instanceof ResourceStockChange.LayoutObserved observed && !genesis.admits(observed.layout(),state.owner().world()))throw new IllegalStateException("resource event changed its declared physical source");
+        return state.apply(event);
+    };}
+    @Override public SignalHandler<ResourceStockState> signalHandler(){return newSignalHandlerBuilder().onSignal(RecoveryCompleted.class,(state,signal)->publish(state)).build();}
+    private void publish(ResourceStockState state) {
+        if(lastSequenceNumber(context)!=state.revision())throw new IllegalStateException("resource journal diverged from local revision");
+        // Prepare each owner's immutable native view locally. The shared
+        // directory only routes it and never serializes stock scans of towns.
+        var busy=state.pending().values().stream().flatMap(value->value.request().accounts().stream()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        var busyActors=state.pending().values().stream().map(value->value.request().actuation().body().actorId()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        if(lastPublished!=null && lastPublished.state().resources()==state.resources())
+            lastPublished=new Indexed(state,lastPublished.accounts(),lastPublished.bindings(),lastPublished.layouts(),busy,busyActors,lastPublished.actors());
+        else {
+            var accounts=state.resources().accounts().values().stream().sorted(Comparator.comparing(CustodyAccount::id)).toList();
+            var bindings=state.resources().bindings().values().stream().collect(java.util.stream.Collectors.groupingBy(
+                    PhysicalStackBinding::accountId,java.util.stream.Collectors.toUnmodifiableList()));
+            var actors=accounts.stream().filter(value->value.custody() instanceof ResourceCustody.Actor).collect(java.util.stream.Collectors.groupingBy(
+                    value->((ResourceCustody.Actor)value.custody()).actorId(),java.util.stream.Collectors.toUnmodifiableList()));
+            var layouts=new HashMap<SubjectId,Layout>();
+            bindings.forEach((account,rows)-> {
+                long epoch=rows.getFirst().authorityEpoch();
+                var stacks=rows.stream().map(row->new FungiblePhysicalObservation.Stack(row.address(),row.itemKind(),row.quantity())).toList();
+                if(FungiblePhysicalObservation.matchesCurrentLayout(state.resources(),account,epoch,stacks))
+                    layouts.put(account,new Layout(epoch,stacks.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(FungiblePhysicalObservation.Stack::address,value->value))));
+            });
+            lastPublished=new Indexed(state,accounts,Map.copyOf(bindings),Map.copyOf(layouts),busy,busyActors,Map.copyOf(actors));
+        }
+        publications.tell(new Projection(state.revision(),lastPublished));
+    }
+    @Override public RetentionCriteria retentionCriteria(){return RetentionCriteria.snapshotEvery(64,2);}
+    @Override public EventAdapter<ResourceStockChange,byte[]> eventAdapter(){return new EventAdapter<>() {
+        @Override public byte[] toJournal(ResourceStockChange event){return ResourceStockCodec.event(event);}
+        @Override public String manifest(ResourceStockChange event){return "resource-stock-v1";}
+        @Override public EventSeq<ResourceStockChange> fromJournal(byte[] event,String manifest){
+            if(!manifest.equals("resource-stock-v1"))throw new IllegalArgumentException("unsupported resource event manifest");
+            return EventSeq.single(ResourceStockCodec.event(event));
+        }
+    };}
+    @Override public SnapshotAdapter<ResourceStockState> snapshotAdapter(){return new SnapshotAdapter<>() {
+        @Override public Object toJournal(ResourceStockState state){return ResourceStockCodec.snapshot(state);}
+        @Override public ResourceStockState fromJournal(Object value){
+            if(!(value instanceof byte[] bytes))throw new IllegalArgumentException("unsupported resource snapshot representation");
+            var state=ResourceStockCodec.snapshot(bytes);
+            if(!state.owner().equals(initial.owner()) || !state.controllers().equals(initial.controllers()))throw new IllegalArgumentException("resource snapshot changed owner/controllers");
+            return state;
+        }
+    };}
+}

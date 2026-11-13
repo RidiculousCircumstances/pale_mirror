@@ -66,7 +66,7 @@ final class FrontierV3StoredBodyDeparture {
                     FrontierV3ActorCarrierComposition.Representation.INACTIVE_CARRIER, 0L, id.physicalEpoch());
             var receipt = new FrontierV3ActorBodyDeparture(inactive, saved.residenceGeneration(),
                     new SceneMemberPosition(id.actorId(), saved.body(), saved.health()), actor.body(), actor.condition().health(),
-                    execution, saved.offhand(), saved.mainhand(), saved.attachedStorage(), saved.departurePose());
+                    execution, saved.offhand(), saved.mainhand(), saved.attachedStorage(), saved.departurePose(),saved.pockets());
             return saved.matches(receipt) ? Optional.of(receipt) : Optional.empty();
         } catch (IllegalArgumentException staleOrForeign) { return Optional.empty(); }
     }

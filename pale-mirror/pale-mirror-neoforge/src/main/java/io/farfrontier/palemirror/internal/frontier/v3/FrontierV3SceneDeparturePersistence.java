@@ -193,7 +193,14 @@ final class FrontierV3SceneDeparturePersistence {
                      Optional<FrontierV3ActorBodyDeparture.HandStack> offhand,
                      Optional<FrontierV3ActorBodyDeparture.HandStack> mainhand,
                      Optional<FrontierV3StoredAttachedStorage> attachedStorage,
-                     Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> departurePose) {
+                     Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> departurePose,
+                     FrontierV3ActorPocketEvidence.Pockets pockets) {
+        SavedBody(UUID id,String type,String actor,String kind,String owner,String representation,long revision,long epoch,long residence,
+                BodyPosition body,FixedScalar health,Optional<FrontierV3ActorBodyDeparture.HandStack> offhand,
+                Optional<FrontierV3ActorBodyDeparture.HandStack> mainhand,Optional<FrontierV3StoredAttachedStorage> storage,
+                Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> pose) {
+            this(id,type,actor,kind,owner,representation,revision,epoch,residence,body,health,offhand,mainhand,storage,pose,FrontierV3ActorPocketEvidence.Pockets.empty());
+        }
         SavedBody(UUID id,String type,String actor,String kind,String owner,String representation,long revision,long epoch,long residence,
                 BodyPosition body,FixedScalar health,Optional<FrontierV3ActorBodyDeparture.HandStack> offhand,
                 Optional<FrontierV3ActorBodyDeparture.HandStack> mainhand,Optional<FrontierV3StoredAttachedStorage> storage) {
@@ -248,6 +255,9 @@ final class FrontierV3SceneDeparturePersistence {
             if (observedBody.isEmpty()) return Optional.empty();
             Optional<FrontierV3ActorBodyDeparture.HandStack> offhand = Optional.empty();
             Optional<FrontierV3ActorBodyDeparture.HandStack> mainhand = Optional.empty();
+            final FrontierV3ActorPocketEvidence.Pockets pockets;
+            try {pockets=FrontierV3ActorPocketEvidence.saved(entity);}
+            catch(IllegalArgumentException | IllegalStateException invalidInventory){return Optional.empty();}
             if (entity.contains("HandItems", Tag.TAG_LIST)) {
                 ListTag hands = entity.getList("HandItems", Tag.TAG_COMPOUND);
                 if (hands.size() != 2) return Optional.empty();
@@ -267,7 +277,7 @@ final class FrontierV3SceneDeparturePersistence {
                     FrontierV3StoredAttachedStorage.fromEntitySave(entity),
                     FrontierV3BodyObservationSave.readDepartureContact(entity,x,y,z).map(contact->
                             new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(
-                                    new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(actor),tag.getLong(FrontierV3ActorCarrierComposition.EPOCH_KEY)),contact))));
+                                    new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(actor),tag.getLong(FrontierV3ActorCarrierComposition.EPOCH_KEY)),contact)),pockets));
         }
 
         boolean matches(FrontierV3SceneDeparture receipt) {
@@ -299,7 +309,8 @@ final class FrontierV3SceneDeparturePersistence {
                     && type.equals(FrontierV3ActorCarrierFactory.entityType(declaration.kind()))
                     && body.equals(receipt.observed().body()) && health.equals(receipt.observed().health())
                     && offhand.equals(receipt.offhand()) && mainhand.equals(receipt.mainhand())
-                    && attachedStorage.equals(receipt.attachedStorage()) && departurePose.equals(receipt.departurePose());
+                    && attachedStorage.equals(receipt.attachedStorage()) && departurePose.equals(receipt.departurePose())
+                    && pockets.equals(receipt.pockets());
         }
     }
 

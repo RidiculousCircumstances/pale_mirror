@@ -153,10 +153,10 @@ public final class ResidentAuthorityCodec {
         };
         return new ResidentAuthorityChange.Checkpoint(change, party, owner(in));
     }
-    private static void grant(DataOutputStream out, ResidentAuthorityState.Grant grant) throws IOException {
+    static void grant(DataOutputStream out, ResidentAuthorityState.Grant grant) throws IOException {
         change(out, grant.request()); ActorExecutionStateCodec.writeId(out, grant.execution());
     }
-    private static ResidentAuthorityState.Grant grant(DataInputStream in) throws IOException {
+    static ResidentAuthorityState.Grant grant(DataInputStream in) throws IOException {
         var request = change(in);
         if (!(request instanceof ResidentAuthorityChange.Acquire acquire)) throw new IOException("grant requires an acquisition");
         return new ResidentAuthorityState.Grant(acquire, ActorExecutionStateCodec.readId(in));

@@ -382,6 +382,9 @@ final class FrontierV3ActorBodyController {
                 : FrontierV3BodyObservationSave.returnedPosition(body);
         var off = body.getOffhandItem(); var main = body.getMainHandItem();
         if (!FrontierV3ActorHandEvidence.capturable(off) || !FrontierV3ActorHandEvidence.capturable(main)) return java.util.Optional.empty();
+        final FrontierV3ActorPocketEvidence.Pockets pockets;
+        try {pockets=FrontierV3ActorPocketEvidence.observed(body);}
+        catch(IllegalArgumentException unsupportedInventory){return java.util.Optional.empty();}
         var actor = state.location();
         return java.util.Optional.of(new FrontierV3ActorBodyDeparture(declaration.inactiveCarrier(), residence,
                 new io.farfrontier.palemirror.frontier.v3.model.SceneMemberPosition(declaration.actorId(), position,
@@ -391,7 +394,7 @@ final class FrontierV3ActorBodyController {
                 attachedStorage,
                 (departing?FrontierV3BodyObservation.captureForDeparture(body).departureContact():FrontierV3BodyObservationSave.returnedDepartureContact(body))
                         .map(contact->new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(
-                                new ActorBodyId(declaration.actorId(),declaration.epoch()),contact))));
+                                new ActorBodyId(declaration.actorId(),declaration.epoch()),contact)),pockets));
     }
 
     /** Body provenance is independent of the currently selected activity and its scene. */

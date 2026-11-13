@@ -46,6 +46,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 () -> KnownPedestrianRouteKnowledge.forPublicJourney(geometry, duty.home(), List.of()).forProfile(body.location().navigationProfile())));
     }
     private static boolean clear(FrontierV3SecurityOwners.Bindings addresses, GuardRecruitmentState.Appointment appointment) {
+        if(!FrontierV3OwnedBodyStock.idle(addresses,appointment.duty().execution().actorId()))return false;
         var item = addresses.equipment().get(appointment.equipmentOwner().subject());
         var fight = addresses.combat().get(appointment.duty().id());
         if (appointment.retirement().filter(value -> value.phase() == GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE && value.exit().isPresent()).isPresent())
@@ -59,29 +60,42 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 && (fight == null || fight.state().filter(value -> value.pending().isEmpty()).isPresent());
     }
     static boolean prepareBirth(ServerLevel level, FrontierV3SecurityOwners.Bindings addresses, SubjectId actor, Mob body) {
+        var carried=FrontierV3OwnedBodyStock.expected(addresses,actor);
+        if(carried.isEmpty())return false;
+        var expected=new LinkedHashMap<>(carried.orElseThrow());
         var item = held(addresses, actor);
-        if (item == null) return FrontierV3ActorResourceSlots.supportedSlots(body).stream().allMatch(slot -> FrontierV3ActorResourceSlots.get(body, slot).isEmpty());
+        var main=new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN);
+        if(item!=null && expected.putIfAbsent(main,FrontierV3ExactItemPresentation.materializedStack(item.item()))!=null)return false;
+        if(expected.isEmpty())return FrontierV3ActorResourceSlots.supportedSlots(body).stream().allMatch(slot -> FrontierV3ActorResourceSlots.get(body, slot).isEmpty());
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(body).orElse(null);
         if (declaration == null || !declaration.actorId().equals(actor)) return false;
-        var adoption = FrontierV3AmbientCarrierLedger.get(level, item.owner().world()).pendingAdoption(actor).orElse(null);
+        var adoption = FrontierV3AmbientCarrierLedger.get(level, addresses.world()).pendingAdoption(actor).orElse(null);
         // Only the common private-body reconstruction may restore this exact
         // resource presentation. A live hand is never repaired, and a virgin
         // birth cannot manufacture previously issued equipment.
         if (adoption == null || !adoption.admittedBinding().equals(FrontierV3ActorOwnerBinding.body(declaration))) return false;
-        var main = new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN);
-        return FrontierV3ActorResourceSlots.supportedSlots(body).stream().filter(slot -> !slot.equals(main))
-                .allMatch(slot -> FrontierV3ActorResourceSlots.get(body, slot).isEmpty())
-                && FrontierV3ActorExactItemProjection.prepareNew(actor, item.item(), body);
+        if(!FrontierV3OwnedBodyStock.previousIncarnationReleased(addresses,actor,body))return false;
+        var supported=FrontierV3ActorResourceSlots.supportedSlots(body);
+        if(!supported.containsAll(expected.keySet()))return false;
+        for(var slot:supported) {
+            var actual=FrontierV3ActorResourceSlots.get(body,slot);var desired=expected.getOrDefault(slot,net.minecraft.world.item.ItemStack.EMPTY);
+            if(!actual.isEmpty() && !net.minecraft.world.item.ItemStack.matches(actual,desired))return false;
+        }
+        if(item!=null && !FrontierV3ActorExactItemProjection.prepareNew(actor,item.item(),body))return false;
+        carried.orElseThrow().forEach((slot,stack)->FrontierV3ActorResourceSlots.set(body,slot,stack.copy()));
+        return true;
     }
     static boolean departureReady(FrontierV3SecurityOwners.Bindings addresses, SubjectId actor, FrontierV3ActorBodyDeparture departure) {
-        if (departure.offhand().isPresent() || departure.attachedStorage().isPresent()) return false;
+        if (departure.attachedStorage().isPresent()) return false;
         if (addresses == null) return false;
         var appointments = addresses.homes().values().stream().flatMap(home -> home.view().stream())
                 .flatMap(home -> home.state().appointments().values().stream()).filter(value -> value.duty().execution().actorId().equals(actor)).toList();
         if (appointments.stream().anyMatch(appointment -> !clear(addresses, appointment))) return false;
+        var carried=FrontierV3OwnedBodyStock.expected(addresses,actor);if(carried.isEmpty())return false;
+        var expected=new LinkedHashMap<>(carried.orElseThrow());
         var item = held(addresses, actor);
-        return item == null ? departure.mainhand().isEmpty()
-                : departure.mainhand().equals(FrontierV3ActorHandEvidence.observed(FrontierV3ExactItemPresentation.materializedStack(item.item())));
+        if(item!=null && expected.putIfAbsent(new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN),FrontierV3ExactItemPresentation.materializedStack(item.item()))!=null)return false;
+        return FrontierV3OwnedBodyStock.matchesDeparture(expected,departure);
     }
     private static ExactEquipmentState held(FrontierV3SecurityOwners.Bindings addresses, SubjectId actor) {
         if (addresses == null) return null;

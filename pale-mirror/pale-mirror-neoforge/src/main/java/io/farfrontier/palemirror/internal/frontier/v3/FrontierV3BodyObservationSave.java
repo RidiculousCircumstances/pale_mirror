@@ -27,12 +27,14 @@ public final class FrontierV3BodyObservationSave {
                 || !entity.getPersistentData().contains(FrontierV3ActorCarrierComposition.ACTOR_KEY, Tag.TAG_STRING)) return;
         var observation = FrontierV3BodyObservation.captureForDeparture(entity);
         saved.put(KEY, encode(observation, entity.getX(), entity.getY(), entity.getZ()));
+        FrontierV3ActorPocketEvidence.observeSave(entity,saved);
     }
 
     /** Retain the existing save witness only for the exact loaded physical pose. */
     public static void observeLoad(Entity entity, CompoundTag saved) {
         LOADED_POSES.remove(entity);
         if (!(entity instanceof Mob) || !(entity.level() instanceof ServerLevel)) return;
+        FrontierV3ActorPocketEvidence.observeLoad(entity,saved);
         read(saved, entity.getX(), entity.getY(), entity.getZ()).ifPresent(position ->
                 LOADED_POSES.put(entity, new LoadedPose(entity.getX(), entity.getY(), entity.getZ(), position,
                         readDepartureContact(saved,entity.getX(),entity.getY(),entity.getZ()))));

@@ -1,0 +1,186 @@
+package io.farfrontier.palemirror.frontier.v3.persistence;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.io.*;
+import java.util.*;
+
+/** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
+public final class ResourceStockCodec {
+    private static final int FORMAT=1,MAX_BYTES=64*1024*1024;
+    private ResourceStockCodec() { }
+    public static byte[] event(ResourceStockChange event) { return write(out->{out.writeByte(FORMAT);change(out,event);}); }
+    public static ResourceStockChange event(byte[] bytes) { return read(bytes,in->{format(in);return change(in,0);}); }
+    private static void borrow(DataOutputStream out,ResourceStockChange.Borrow value)throws IOException {
+        ResidentAuthorityCodec.owner(out,value.target());ResidentAuthorityCodec.operation(out,value.operation());
+        ResidentAuthorityCodec.owner(out,value.client());ResidentAuthorityCodec.grant(out,value.activity());
+    }
+    private static ResourceStockChange.Borrow borrow(DataInputStream in)throws IOException {
+        return new ResourceStockChange.Borrow(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.grant(in));
+    }
+    static void change(DataOutputStream out,ResourceStockChange value)throws IOException {
+        switch(value) {
+            case ResourceStockChange.Borrow request -> {out.writeByte(1);borrow(out,request);}
+            case ResourceStockChange.Release request -> {
+                out.writeByte(2);ResidentAuthorityCodec.owner(out,request.target());ResidentAuthorityCodec.operation(out,request.operation());borrow(out,request.access());
+            }
+            case ResourceStockChange.Transfer request -> {
+                out.writeByte(3);ResidentAuthorityCodec.owner(out,request.target());ResidentAuthorityCodec.operation(out,request.operation());borrow(out,request.access());
+                CombatWire.actuation(out,request.actuation());ActorSupplyVisitCodec.write(out,new ActorSupplyVisit(request.actuation().execution(),request.target().subject(),request.order(),Optional.of(request.step())));
+            }
+            case ResourceStockChange.Consume request -> {
+                out.writeByte(4);ResidentAuthorityCodec.owner(out,request.target());ResidentAuthorityCodec.operation(out,request.operation());borrow(out,request.access());
+                CombatWire.actuation(out,request.actuation());PhysicalStackBindingCodec.write(out,request.binding());ShipmentStateCodec.lots(out,request.lots());
+            }
+            case ResourceStockChange.Observed observed -> {
+                out.writeByte(5);change(out,observed.request());ResidentAuthorityCodec.operation(out,observed.operation());
+                out.writeByte(switch(observed.outcome()){case APPLIED->1;case UNUSED->2;case AMBIGUOUS->3;});
+                PhysicalObservationStackCodec.writeStacks(out,observed.source());PhysicalObservationStackCodec.writeStacks(out,observed.destination());
+                CombatWire.uuid(out,observed.nativeTicket());out.writeUTF(observed.nativeFingerprint());
+            }
+            case ResourceStockChange.Closed closed -> {out.writeByte(6);change(out,closed.observed());ResidentAuthorityCodec.operation(out,closed.operation());}
+            case ResourceStockChange.LayoutObserved observed -> {
+                out.writeByte(7);ResidentAuthorityCodec.owner(out,observed.target());ResidentAuthorityCodec.operation(out,observed.operation());layout(out,observed.layout());
+            }
+        }
+    }
+    private static ResourceStockChange change(DataInputStream in,int depth)throws IOException {
+        if(depth>2)throw new IOException("resource event nesting bound");
+        return switch(in.readUnsignedByte()) {
+            case 1 -> borrow(in);
+            case 2 -> new ResourceStockChange.Release(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),borrow(in));
+            case 3 -> {
+                var owner=ResidentAuthorityCodec.owner(in);var operation=ResidentAuthorityCodec.operation(in);var access=borrow(in);var actuation=CombatWire.actuation(in);
+                var visit=ActorSupplyVisitCodec.read(in);
+                if(!visit.economicOwner().equals(owner.subject()) || !visit.execution().equals(actuation.execution()))throw new IOException("resource supply lost its declared scope/execution");
+                yield new ResourceStockChange.Transfer(owner,operation,access,actuation,visit.order(),visit.pending().orElseThrow(()->new IOException("resource supply lost its physical preimage")));
+            }
+            case 4 -> new ResourceStockChange.Consume(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),borrow(in),CombatWire.actuation(in),PhysicalStackBindingCodec.read(in),ShipmentStateCodec.lots(in));
+            case 5 -> {
+                if(!(change(in,depth+1) instanceof ResourceStockChange.Prepared request))throw new IOException("resource outcome lacks its exact prepared request");
+                var operation=ResidentAuthorityCodec.operation(in);var outcome=switch(in.readUnsignedByte()) {
+                    case 1->ResourceStockChange.Outcome.APPLIED;case 2->ResourceStockChange.Outcome.UNUSED;case 3->ResourceStockChange.Outcome.AMBIGUOUS;default->throw new IOException("unknown resource outcome");
+                };
+                yield new ResourceStockChange.Observed(request,operation,outcome,PhysicalObservationStackCodec.readStacks(in),PhysicalObservationStackCodec.readStacks(in),CombatWire.uuid(in),in.readUTF());
+            }
+            case 6 -> {
+                if(!(change(in,depth+1) instanceof ResourceStockChange.Observed observed))throw new IOException("resource closure lacks its exact observed request");
+                yield new ResourceStockChange.Closed(observed,ResidentAuthorityCodec.operation(in));
+            }
+            case 7 -> new ResourceStockChange.LayoutObserved(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),layout(in));
+            default -> throw new IOException("unknown resource event tag");
+        };
+    }
+    private static void layout(DataOutputStream out,ResourceStockLayout layout)throws IOException {
+        FungibleResourceStateCodec.writeAccount(out,layout.expected());out.writeByte(layout.bindingsBefore().size());
+        for(var binding:layout.bindingsBefore())PhysicalStackBindingCodec.write(out,binding);
+        switch(layout.source()) {
+            case ResourceStockLayout.Actor actor -> {
+                out.writeByte(1);CombatWire.body(out,actor.body());var proof=ActorBodyOwnerCodec.snapshot(actor.authority());out.writeInt(proof.length);out.write(proof);
+            }
+            case ResourceStockLayout.Container container -> {
+                out.writeByte(2);ResidentAuthorityCodec.owner(out,container.stock());FungibleResourceStateCodec.writeResourceCustody(out,container.custody());
+                PhysicalReplicaCustodyPayloadCodecs.writeLease(out,container.authority());
+            }
+        }
+        PhysicalObservationStackCodec.writeStacks(out,layout.observed());
+    }
+    private static ResourceStockLayout layout(DataInputStream in)throws IOException {
+        var expected=FungibleResourceStateCodec.readAccount(in);int count=in.readUnsignedByte();if(count>27)throw new IOException("resource layout preimage bound");
+        var before=new ArrayList<PhysicalStackBinding>();for(int i=0;i<count;i++)before.add(PhysicalStackBindingCodec.read(in));
+        ResourceStockLayout.Source source=switch(in.readUnsignedByte()) {
+            case 1 -> {
+                var body=CombatWire.body(in);int length=in.readInt();if(length<1 || length>MAX_BYTES || length>in.available())throw new IOException("resource body proof bound");
+                yield new ResourceStockLayout.Actor(body,ActorBodyOwnerCodec.snapshot(in.readNBytes(length)));
+            }
+            case 2 -> {
+                var owner=ResidentAuthorityCodec.owner(in);var custody=FungibleResourceStateCodec.readResourceCustody(in);
+                if(!(custody instanceof ResourceCustody.Container container))throw new IOException("resource layout lost its declared container custody");
+                yield new ResourceStockLayout.Container(owner,container,PhysicalReplicaCustodyPayloadCodecs.readLease(in));
+            }
+            default -> throw new IOException("unknown resource layout source");
+        };
+        return new ResourceStockLayout(expected,before,source,PhysicalObservationStackCodec.readStacks(in));
+    }
+    private static final Comparator<CanonicalOwnerId> OWNERS=Comparator.comparing((CanonicalOwnerId value)->value.world().value())
+            .thenComparingInt(value->value.kind().wireTag()).thenComparing(value->value.subject().value());
+    public static byte[] snapshot(ResourceStockState state) {
+        return write(out->{
+            out.writeByte(FORMAT);ResidentAuthorityCodec.owner(out,state.owner());out.writeLong(state.revision());FungibleResourceStateCodec.write(out,state.resources());
+            out.writeByte(state.controllers().size());
+            for(var controller:state.controllers().keySet().stream().sorted(OWNERS).toList()) {
+                ResidentAuthorityCodec.owner(out,controller);var uses=state.controllers().get(controller);out.writeByte(uses.size());
+                for(var use:uses.stream().sorted(Comparator.comparingInt(FrontierWireTags::tag)).toList())out.writeByte(FrontierWireTags.tag(use));
+            }
+            out.writeInt(state.access().size());for(var client:state.access().keySet().stream().sorted(OWNERS).toList())borrow(out,state.access().get(client));
+            out.writeInt(state.accessSequences().size());for(var client:state.accessSequences().keySet().stream().sorted(OWNERS).toList()) {
+                ResidentAuthorityCodec.owner(out,client);out.writeLong(state.accessSequences().get(client));
+            }
+            out.writeInt(state.operationSequences().size());
+            for(var key:state.operationSequences().keySet().stream().sorted(Comparator.comparing(ResourceStockState.Requester::client,OWNERS).thenComparingInt(value->value.kind().wireTag())).toList()) {
+                ResidentAuthorityCodec.owner(out,key.client());out.writeByte(key.kind().wireTag());out.writeLong(state.operationSequences().get(key));
+            }
+            out.writeInt(state.pending().size());for(var client:state.pending().keySet().stream().sorted(OWNERS).toList()) {
+                var pending=state.pending().get(client);change(out,pending.request());out.writeBoolean(pending.observed().isPresent());
+                if(pending.observed().isPresent())change(out,pending.observed().orElseThrow());
+            }
+            out.writeInt(state.closed().size());for(var client:state.closed().keySet().stream().sorted(OWNERS).toList())change(out,state.closed().get(client));
+        });
+    }
+    public static ResourceStockState snapshot(byte[] bytes) {
+        return read(bytes,in->{
+            format(in);var owner=ResidentAuthorityCodec.owner(in);long revision=in.readLong();var resources=FungibleResourceStateCodec.read(in);
+            var controllers=new LinkedHashMap<CanonicalOwnerId,Set<ActorActivityKind>>();
+            int controllerCount=in.readUnsignedByte();if(controllerCount<1 || controllerCount>8)throw new IOException("resource controller bound");
+            for(int i=0;i<controllerCount;i++) {
+                var controller=ResidentAuthorityCodec.owner(in);int count=in.readUnsignedByte();
+                if(count<1 || count>ActorActivityKind.values().length)throw new IOException("resource controller use bound");
+                var uses=EnumSet.noneOf(ActorActivityKind.class);
+                for(int j=0;j<count;j++)if(!uses.add(FrontierWireTags.require(ActorActivityKind.class,in.readUnsignedByte())))throw new IOException("duplicate resource controller use");
+                unique(controllers,controller,uses);
+            }
+            var access=new LinkedHashMap<CanonicalOwnerId,ResourceStockChange.Borrow>();
+            for(int i=0,n=count(in,SimulationCapacity.MAX_RESIDENTS);i<n;i++){var value=borrow(in);unique(access,value.client(),value);}
+            var accessSequences=new LinkedHashMap<CanonicalOwnerId,Long>();
+            for(int i=0,n=count(in,SimulationCapacity.MAX_RESIDENTS);i<n;i++)unique(accessSequences,ResidentAuthorityCodec.owner(in),in.readLong());
+            var sequences=new LinkedHashMap<ResourceStockState.Requester,Long>();
+            for(int i=0,n=count(in,2*SimulationCapacity.MAX_RESIDENTS);i<n;i++) {
+                var client=ResidentAuthorityCodec.owner(in);var kind=OwnerOperationId.Kind.require(in.readUnsignedByte());
+                unique(sequences,new ResourceStockState.Requester(client,kind),in.readLong());
+            }
+            var pending=new LinkedHashMap<CanonicalOwnerId,ResourceStockState.Pending>();
+            for(int i=0,n=count(in,SimulationCapacity.MAX_RESIDENTS);i<n;i++) {
+                if(!(change(in,0) instanceof ResourceStockChange.Prepared request))throw new IOException("pending resource effect lost its declaration");
+                Optional<ResourceStockChange.Observed> observed=Optional.empty();
+                if(in.readBoolean()) {
+                    if(!(change(in,0) instanceof ResourceStockChange.Observed value))throw new IOException("pending resource effect lost its observation");
+                    observed=Optional.of(value);
+                }
+                unique(pending,request.operation().producer(),new ResourceStockState.Pending(request,observed));
+            }
+            var closed=new LinkedHashMap<CanonicalOwnerId,ResourceStockChange.Closed>();
+            for(int i=0,n=count(in,SimulationCapacity.MAX_RESIDENTS);i<n;i++) {
+                if(!(change(in,0) instanceof ResourceStockChange.Closed value))throw new IOException("resource terminal receipt lost its resolved outcome");
+                unique(closed,value.observed().request().operation().producer(),value);
+            }
+            return new ResourceStockState(owner,revision,resources,controllers,access,accessSequences,sequences,pending,closed);
+        });
+    }
+    private static int count(DataInputStream in,int maximum)throws IOException {return UnitGroupStateCodec.count(in,maximum);}
+    private static <K,V>void unique(Map<K,V> map,K key,V value)throws IOException {if(map.putIfAbsent(key,value)!=null)throw new IOException("duplicate resource owner/client");}
+    private static void format(DataInputStream in)throws IOException {if(in.readUnsignedByte()!=FORMAT)throw new IOException("unsupported resource stock schema");}
+    private interface Writer {void write(DataOutputStream out)throws IOException;}
+    private interface Reader<T> {T read(DataInputStream in)throws IOException;}
+    private static byte[] write(Writer action) {
+        try(var bytes=new ByteArrayOutputStream();var out=new DataOutputStream(bytes)) {
+            action.write(out);out.flush();if(bytes.size()>MAX_BYTES)throw new IOException("resource stock encoding bound");return bytes.toByteArray();
+        }catch(IOException failure){throw new IllegalArgumentException("resource stock encoding failed",failure);}
+    }
+    private static <T>T read(byte[] bytes,Reader<T> action) {
+        if(bytes==null || bytes.length==0 || bytes.length>MAX_BYTES)throw new IllegalArgumentException("resource stock encoding bound");
+        try(var in=new DataInputStream(new ByteArrayInputStream(bytes))) {
+            T value=action.read(in);if(in.available()!=0)throw new IOException("trailing resource stock bytes");return value;
+        }catch(IOException failure){throw new IllegalArgumentException("invalid resource stock encoding",failure);}
+    }
+}

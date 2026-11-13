@@ -31,10 +31,7 @@ final class FungibleResourceStateCodec {
         }
         writeCount(output, ledger.accounts().size());
         for (CustodyAccount account : ledger.accounts().values().stream().sorted(Comparator.comparing(CustodyAccount::id)).toList()) {
-            writeString(output, account.id().value()); writeResourceCustody(output, account.custody()); writeQuantities(output, account.lotQuantities());
-            writeQuantities(output, account.claimQuantities());
-            output.writeBoolean(account.actorPresentation().isPresent());
-            if (account.actorPresentation().isPresent()) ActorItemSlotCodec.write(output, account.actorPresentation().orElseThrow());
+            writeAccount(output, account);
         }
         writeCount(output, ledger.bindings().size());
         for (PhysicalStackBinding binding : ledger.bindings().values().stream().sorted(Comparator.comparing(PhysicalStackBinding::id)).toList()) {
@@ -59,9 +56,8 @@ final class FungibleResourceStateCodec {
         }
         Map<SubjectId, CustodyAccount> accounts = new LinkedHashMap<>();
         for (int index = 0, count = readCount(input); index < count; index++) {
-            SubjectId id = new SubjectId(readString(input)); CustodyAccount account = new CustodyAccount(id, readResourceCustody(input), readQuantities(input), readQuantities(input),
-                    input.readBoolean() ? java.util.Optional.of(ActorItemSlotCodec.read(input)) : java.util.Optional.empty());
-            if (accounts.put(id, account) != null) throw new IllegalArgumentException("duplicate custody account id");
+            CustodyAccount account = readAccount(input);
+            if (accounts.put(account.id(), account) != null) throw new IllegalArgumentException("duplicate custody account id");
         }
         Map<SubjectId, PhysicalStackBinding> bindings = new LinkedHashMap<>();
         for (int index = 0, count = readCount(input); index < count; index++) {
@@ -70,6 +66,16 @@ final class FungibleResourceStateCodec {
             if (bindings.put(id, binding) != null) throw new IllegalArgumentException("duplicate physical stack binding id");
         }
         return new FungibleResourceLedger(lots, claims, accounts, bindings);
+    }
+
+    static void writeAccount(DataOutputStream output, CustodyAccount account) throws IOException {
+        writeString(output, account.id().value()); writeResourceCustody(output, account.custody()); writeQuantities(output, account.lotQuantities());
+        writeQuantities(output, account.claimQuantities()); output.writeBoolean(account.actorPresentation().isPresent());
+        if (account.actorPresentation().isPresent()) ActorItemSlotCodec.write(output, account.actorPresentation().orElseThrow());
+    }
+    static CustodyAccount readAccount(DataInputStream input) throws IOException {
+        return new CustodyAccount(new SubjectId(readString(input)), readResourceCustody(input), readQuantities(input), readQuantities(input),
+                input.readBoolean() ? java.util.Optional.of(ActorItemSlotCodec.read(input)) : java.util.Optional.empty());
     }
 
     static void writeClaim(DataOutputStream output, ClaimAllocation claim) throws IOException {
