@@ -136,9 +136,11 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
     @Override public RetentionCriteria retentionCriteria(){return RetentionCriteria.snapshotEvery(64,2);}
     @Override public EventAdapter<ResourceStockChange,byte[]> eventAdapter(){return new EventAdapter<>() {
         @Override public byte[] toJournal(ResourceStockChange event){return ResourceStockCodec.event(event);}
-        @Override public String manifest(ResourceStockChange event){return "resource-stock-v2";}
+        // The pinned R2DBC journal replays an empty adapter manifest. The binary
+        // ResourceStockCodec header owns schema validation, as for the other owners.
+        @Override public String manifest(ResourceStockChange event){return "";}
         @Override public EventSeq<ResourceStockChange> fromJournal(byte[] event,String manifest){
-            if(!manifest.equals("resource-stock-v2"))throw new IllegalArgumentException("unsupported resource event manifest");
+            if(!manifest.isEmpty())throw new IllegalArgumentException("unsupported resource event manifest");
             return EventSeq.single(ResourceStockCodec.event(event));
         }
     };}
