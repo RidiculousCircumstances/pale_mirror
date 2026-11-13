@@ -244,7 +244,8 @@ final class FrontierV3ResidentSecurity {
         }
         boolean atPost = entity instanceof Mob mob && duty.mission().filter(mission -> mission.response().isEmpty()
                 && FrontierV3SemanticMovement.arrived(level, mob, mission.post().station())).isPresent();
-        return input + (guard == null ? "" : guard.patrolDiagnostic(duty)) + ",\"guardMethod\":\"" + duty.method() + "\",\"guardAtPost\":" + atPost + ",\"guardPhase\":\"" + duty.phase() + "\",\"guardMission\":\"" + duty.mission().map(mission -> mission.stage().name()).orElse("NONE")
+        return input + (guard == null ? "" : guard.patrolDiagnostic(duty)) + ",\"guardMethod\":\"" + duty.method() + "\",\"guardAtPost\":" + atPost
+                + ",\"guardPhase\":\"" + duty.phase() + "\",\"guardMission\":\"" + duty.mission().map(mission -> mission.stage().name()).orElse("NONE")
                 + "\",\"guardGate\":\"" + FrontierV3DiagnosticJson.quote(guard == null ? "RECOVERING" : guard.diagnostic())
                 + "\",\"guardHasResponse\":" + duty.mission().flatMap(GuardMission::response).isPresent()
                 + ",\"guardSearchPausing\":" + duty.mission().flatMap(GuardMission::search).filter(value -> value.pauseUntil() > level.getGameTime()).isPresent()

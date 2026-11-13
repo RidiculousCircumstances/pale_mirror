@@ -211,7 +211,7 @@ final class FrontierV3OwnedGuard {
         if (duty.phase() != GuardDuty.Phase.ON_DUTY) {
             var order = duty.order();
             if (!navigate(level, fighter, actuation, order)) { gate = "EQUIPMENT_APPROACH:" + navigationGate; return; }
-            if (appointment.equipmentTransfer().isEmpty() && item.transfer().isEmpty() && item.meleeUse().pending().isEmpty()) {
+            if (appointment.equipmentTransfer().isEmpty() && item.transfer().isEmpty() && !item.combatPending()) {
                 var seed = resource.seed; var endpoint = seed.container().storage().orElseThrow().endpoint().withStation(order.legalStations().getFirst());
                 var slot = (InventoryCustody.ContainerSlot) seed.item().custody();
                 var visit = new GuardEquipmentVisit(home.owner(), duty.id(), duty.revision(), duty.phase() == GuardDuty.Phase.EQUIPPING

@@ -25,7 +25,7 @@ public final class OwnedCombatRules implements AutoCloseable {
                         .filter(grant -> grant.execution().equals(order.execution())).isPresent()
                     && authority.owner().world().equals(request.target().world()) && authority.owner().subject().equals(order.execution().actorId())
                     && equipment.owner().equals(request.target()) && equipment.revision() == request.expectedRevision()
-                    && equipment.item().equals(request.expectedItem()) && equipment.transfer().isEmpty() && equipment.meleeUse().pending().isEmpty()
+                    && equipment.item().equals(request.expectedItem()) && equipment.transfer().isEmpty() && !equipment.combatPending()
                     && equipment.reservation().filter(loan -> MeleeEquipmentUse.borrowerMatches(loan, request)).isPresent()
                     && strike.attacker().execution().equals(order.execution()) && strike.ownerRevision() == order.revision()
                     && strike.target().equals(order.target()) && strike.weapon().equals(order.weapon()) && strike.actorProfile().equals(order.profile())

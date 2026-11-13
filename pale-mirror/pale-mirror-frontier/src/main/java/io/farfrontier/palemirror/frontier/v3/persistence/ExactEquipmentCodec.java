@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 5, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 6, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
@@ -21,6 +21,7 @@ public final class ExactEquipmentCodec {
             case ExactEquipmentChange.Transfer ignored -> 3; case ExactEquipmentChange.Observed ignored -> 4; case ExactEquipmentChange.Closed ignored -> 5;
             case MeleeEquipmentUse.Prepared ignored -> 6; case MeleeEquipmentUse.Observed ignored -> 7; case MeleeEquipmentUse.Closed ignored -> 8;
             case EquipmentDeath.Prepared ignored -> 9; case EquipmentDeath.Observed ignored -> 10; case EquipmentDeath.Closed ignored -> 11;
+            case RangedEquipmentUse.Prepared ignored -> 12; case RangedEquipmentUse.Observed ignored -> 13; case RangedEquipmentUse.Closed ignored -> 14;
         });
         ResidentAuthorityCodec.owner(out, change.target()); ResidentAuthorityCodec.operation(out, change.operation());
         switch (change) {
@@ -60,6 +61,15 @@ public final class ExactEquipmentCodec {
             }
             case EquipmentDeath.Observed observed -> { change(out, observed.request()); CombatWire.uuid(out, observed.nativeTicket()); out.writeUTF(observed.nativeFingerprint()); }
             case EquipmentDeath.Closed closed -> change(out, closed.observed());
+            case RangedEquipmentUse.Prepared request -> {
+                ResidentAuthorityCodec.operation(out, request.reservation()); out.writeLong(request.expectedRevision());
+                ExactItemStateCodec.write(out, request.expectedItem()); RangedWire.shot(out, request.shot());
+                resource(out, request.ammunition()); out.writeLong(request.attackerIncarnation());
+            }
+            case RangedEquipmentUse.Observed observed -> {
+                change(out, observed.request()); resource(out, observed.ammunition()); out.writeLong(observed.atTick());
+            }
+            case RangedEquipmentUse.Closed closed -> change(out, closed.observed());
         }
     }
     static ExactEquipmentChange change(DataInputStream in) throws IOException { return change(in, 0); }
@@ -125,6 +135,23 @@ public final class ExactEquipmentCodec {
                 if (!(change(in, depth + 1) instanceof EquipmentDeath.Observed observed) || !target.equals(observed.target())) throw new IOException("equipment death closure lost its observation");
                 yield new EquipmentDeath.Closed(observed, operation);
             }
+            case 12 -> {
+                var loan = ResidentAuthorityCodec.operation(in); long revision = in.readLong();
+                var item = ExactItemStateCodec.read(in); var shot = RangedWire.shot(in);
+                if (!(resource(in) instanceof ResourceStockChange.Consume consume)) throw new IOException("ranged use lacks its ammunition participant");
+                yield new RangedEquipmentUse.Prepared(target, operation, loan, revision, item, shot, consume, in.readLong());
+            }
+            case 13 -> {
+                if (!(change(in, depth + 1) instanceof RangedEquipmentUse.Prepared request) || !target.equals(request.target()))
+                    throw new IOException("ranged weapon outcome lost its intention");
+                if (!(resource(in) instanceof ResourceStockChange.Observed observed)) throw new IOException("ranged outcome lost its ammunition receipt");
+                yield new RangedEquipmentUse.Observed(request, operation, observed, in.readLong());
+            }
+            case 14 -> {
+                if (!(change(in, depth + 1) instanceof RangedEquipmentUse.Observed observed) || !target.equals(observed.target()))
+                    throw new IOException("ranged weapon closure lost its native observation");
+                yield new RangedEquipmentUse.Closed(observed, operation);
+            }
             default -> throw new IOException("unknown equipment event");
         };
     }
@@ -160,6 +187,12 @@ public final class ExactEquipmentCodec {
                 out.writeBoolean(pending.observed().isPresent()); if (pending.observed().isPresent()) change(out, pending.observed().orElseThrow());
             }
             out.writeBoolean(state.death().lastClosed().isPresent()); if (state.death().lastClosed().isPresent()) change(out, state.death().lastClosed().orElseThrow());
+            out.writeBoolean(state.rangedUse().pending().isPresent());
+            if (state.rangedUse().pending().isPresent()) {
+                var pending = state.rangedUse().pending().orElseThrow(); change(out, pending.request());
+                out.writeBoolean(pending.observed().isPresent()); if (pending.observed().isPresent()) change(out, pending.observed().orElseThrow());
+            }
+            out.writeBoolean(state.rangedUse().lastClosed().isPresent()); if (state.rangedUse().lastClosed().isPresent()) change(out, state.rangedUse().lastClosed().orElseThrow());
         });
     }
     public static ExactEquipmentState snapshot(byte[] bytes) {
@@ -229,8 +262,32 @@ public final class ExactEquipmentCodec {
                 if (!(change(in) instanceof EquipmentDeath.Closed value)) throw new IOException("equipment death lost its closure");
                 died = Optional.of(value);
             }
-            return new ExactEquipmentState(owner, item, revision, permissions, sequences, claim, receipt, pending, settled, new MeleeEquipmentUse.State(use, used), new EquipmentDeath.State(dying, died));
+            Optional<RangedEquipmentUse.Pending> ranged = Optional.empty();
+            if (in.readBoolean()) {
+                if (!(change(in) instanceof RangedEquipmentUse.Prepared request)) throw new IOException("ranged weapon lost its typed intention");
+                Optional<RangedEquipmentUse.Observed> observation = Optional.empty();
+                if (in.readBoolean()) {
+                    if (!(change(in) instanceof RangedEquipmentUse.Observed value)) throw new IOException("ranged weapon lost its typed outcome");
+                    observation = Optional.of(value);
+                }
+                ranged = Optional.of(new RangedEquipmentUse.Pending(request, observation));
+            }
+            Optional<RangedEquipmentUse.Closed> shot = Optional.empty();
+            if (in.readBoolean()) {
+                if (!(change(in) instanceof RangedEquipmentUse.Closed value)) throw new IOException("ranged weapon lost its typed closure");
+                shot = Optional.of(value);
+            }
+            return new ExactEquipmentState(owner, item, revision, permissions, sequences, claim, receipt, pending, settled,
+                    new MeleeEquipmentUse.State(use, used), new EquipmentDeath.State(dying, died), new RangedEquipmentUse.State(ranged, shot));
         });
+    }
+    private static void resource(DataOutputStream out, ResourceStockChange value) throws IOException {
+        byte[] bytes = ResourceStockCodec.event(value); out.writeInt(bytes.length); out.write(bytes);
+    }
+    private static ResourceStockChange resource(DataInputStream in) throws IOException {
+        int size = in.readInt();
+        if (size < 1 || size > MAX_BYTES || size > in.available()) throw new IOException("ranged ammunition participant size bound");
+        return ResourceStockCodec.event(in.readNBytes(size));
     }
     private static void format(DataInputStream in) throws IOException {
         if (in.readUnsignedByte() != FORMAT) throw new IOException("unsupported equipment owner format; create a fresh world");

@@ -51,7 +51,8 @@ class ResourceStockRecoveryTest {
         return recovered;
     }
     private static ResourceStockChange.Observed outcome(ResourceStockChange.Consume request,ResourceStockChange.Outcome outcome,UUID ticket) {
-        return new ResourceStockChange.Observed(request,new OwnerOperationId(new CanonicalOwnerId(WORLD,CanonicalOwnerId.Kind.PHYSICAL_EXECUTION,request.actuation().body().actorId()),OwnerOperationId.Kind.RESOURCE_OUTCOME,request.operation().sequence()),
+        var physical = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, request.actuation().body().actorId());
+        return new ResourceStockChange.Observed(request,new OwnerOperationId(physical,OwnerOperationId.Kind.RESOURCE_OUTCOME,request.operation().sequence()),
                 outcome,outcome==ResourceStockChange.Outcome.APPLIED?request.remaining():List.of(),List.of(),ticket,"a".repeat(64));
     }
     private static ResourceStockChange.Closed close(ResourceStockChange.Observed outcome) {

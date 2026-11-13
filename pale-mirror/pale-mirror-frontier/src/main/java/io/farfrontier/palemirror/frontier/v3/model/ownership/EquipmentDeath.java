@@ -28,7 +28,7 @@ public final class EquipmentDeath {
         public ExactItemStack successor() { return expectedItem.withCustody(new InventoryCustody.WorldCarrier(carrier)); }
         public boolean matches(ExactEquipmentState state) {
             return state.owner().equals(target) && state.item().equals(expectedItem) && state.revision() == expectedRevision
-                    && state.transfer().isEmpty() && state.meleeUse().pending().isEmpty() && state.death().pending().isEmpty()
+                    && state.transfer().isEmpty() && !state.combatPending() && state.death().pending().isEmpty()
                     && state.reservation().filter(loan -> loan.operation().equals(reservation)
                         && loan.activity().target().subject().equals(death.body().actorId())
                         && death.expectedExecution().filter(execution -> execution.actorId().equals(loan.activity().target().subject())
@@ -101,6 +101,6 @@ public final class EquipmentDeath {
             loan = Optional.empty(); next = new State(Optional.empty(), Optional.of(closed));
         } else throw new IllegalArgumentException("not an equipment death operation");
         return new ExactEquipmentState(state.owner(), item, Math.incrementExact(state.revision()), state.permittedUses(), state.acceptedSequences(),
-                loan, Optional.of(change), state.transfer(), state.lastSettled(), state.meleeUse(), next);
+                loan, Optional.of(change), state.transfer(), state.lastSettled(), state.meleeUse(), next, state.rangedUse());
     }
 }

@@ -58,7 +58,7 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
         var person = residents.get(death.body().actorId());
         var item = resource.state().orElse(null);
         if (item != null && item.item().custody() instanceof InventoryCustody.ContainerSlot
-                && slots.get(hand).isEmpty() && item.transfer().isEmpty() && item.meleeUse().pending().isEmpty() && item.death().pending().isEmpty())
+                && slots.get(hand).isEmpty() && item.transfer().isEmpty() && !item.combatPending() && item.death().pending().isEmpty())
             return storedDeath(level, person, resource, death);
         if (person.bodyView().map(value -> value.state().body().location().condition().status() == ActorLifeStatus.DEAD).orElse(false)
                 && person.authorityView().flatMap(value -> value.state().death()).filter(value -> value.body().equals(death.body())).isPresent()) {

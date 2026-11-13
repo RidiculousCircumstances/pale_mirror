@@ -12,7 +12,8 @@ import java.util.UUID;
 public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserve, ExactEquipmentChange.Release,
         ExactEquipmentChange.Transfer, ExactEquipmentChange.Observed, ExactEquipmentChange.Closed,
         MeleeEquipmentUse.Prepared, MeleeEquipmentUse.Observed, MeleeEquipmentUse.Closed,
-        EquipmentDeath.Prepared, EquipmentDeath.Observed, EquipmentDeath.Closed {
+        EquipmentDeath.Prepared, EquipmentDeath.Observed, EquipmentDeath.Closed,
+        RangedEquipmentUse.Prepared, RangedEquipmentUse.Observed, RangedEquipmentUse.Closed {
     CanonicalOwnerId target();
     OwnerOperationId operation();
 

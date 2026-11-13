@@ -53,10 +53,10 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if (appointment.retirement().filter(value -> value.phase() == GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE && value.exit().isPresent()).isPresent())
             return item != null && item.owner.equals(appointment.equipmentOwner()) && item.state().filter(value ->
                     !value.item().custody().equals(new InventoryCustody.Actor(appointment.duty().execution().actorId()))
-                    && value.transfer().isEmpty() && value.meleeUse().pending().isEmpty() && value.death().pending().isEmpty()).isPresent();
+                    && value.transfer().isEmpty() && !value.combatPending() && value.death().pending().isEmpty()).isPresent();
         return appointment.equipmentTransfer().isEmpty() && appointment.retirement().isEmpty() && appointment.storedDeath().isEmpty() && appointment.storedRecall().isEmpty()
                 && item != null && item.owner.equals(appointment.equipmentOwner()) && item.state().filter(value -> value.transfer().isEmpty()
-                    && value.meleeUse().pending().isEmpty() && value.death().pending().isEmpty()
+                    && !value.combatPending() && value.death().pending().isEmpty()
                     && value.reservation().filter(loan -> loan.operation().equals(appointment.reservation())).isPresent()).isPresent()
                 && (fight == null || fight.state().filter(value -> value.pending().isEmpty()).isPresent());
     }

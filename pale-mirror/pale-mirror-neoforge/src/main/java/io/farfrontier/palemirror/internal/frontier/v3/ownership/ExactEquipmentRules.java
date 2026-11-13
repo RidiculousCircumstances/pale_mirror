@@ -40,6 +40,10 @@ public final class ExactEquipmentRules implements AutoCloseable {
         var deathObserved = DSL.declarationOf(EquipmentDeath.Observed.class, "equipment-death-observed");
         var deathClosed = DSL.declarationOf(EquipmentDeath.Closed.class, "equipment-death-closed");
         var fullState = DSL.declarationOf(ExactEquipmentState.class, "exact-equipment-state");
+        var ranged = DSL.declarationOf(RangedEquipmentUse.Prepared.class, "ranged-use");
+        var rangedPending = DSL.declarationOf(RangedEquipmentUse.Pending.class, "ranged-pending");
+        var rangedObserved = DSL.declarationOf(RangedEquipmentUse.Observed.class, "ranged-observed");
+        var rangedClosed = DSL.declarationOf(RangedEquipmentUse.Closed.class, "ranged-closed");
         var model = new ModelImpl()
                 .addRule(PatternDSL.rule("declared local equipment operation").build(
                         PatternDSL.pattern(equipment).expr("revision capacity", item -> item.revision() < Long.MAX_VALUE),
@@ -116,11 +120,33 @@ public final class ExactEquipmentRules implements AutoCloseable {
                 PatternDSL.pattern(fullState).expr("revision capacity", state -> state.revision() < Long.MAX_VALUE), PatternDSL.pattern(deathPending),
                 PatternDSL.pattern(deathClosed).expr("same positive drop receipt", deathPending, (request, pendingDeath) -> pendingDeath.observed().equals(java.util.Optional.of(request.observed()))),
                 DSL.on(deathClosed).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("retain the exact weapon participant of a ranged shot").build(
+                PatternDSL.pattern(fullState).expr("idle ranged weapon", state -> state.revision() < Long.MAX_VALUE
+                        && state.death().pending().isEmpty() && state.transfer().isEmpty() && !state.combatPending()),
+                PatternDSL.pattern(ranged).expr("current borrowed weapon and paired ammunition", fullState, (request, state) ->
+                        request.target().equals(state.owner()) && request.expectedRevision() == state.revision()
+                        && request.expectedItem().equals(state.item()) && state.rangedUse().fresh(request)
+                        && state.reservation().filter(loan -> RangedEquipmentUse.borrowerMatches(loan, request)).isPresent()),
+                DSL.on(ranged).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("observe only the retained ranged weapon participant").build(
+                PatternDSL.pattern(fullState).expr("revision capacity", state -> state.revision() < Long.MAX_VALUE),
+                PatternDSL.pattern(rangedPending), PatternDSL.pattern(rangedObserved)
+                        .expr("same shared native receipt", rangedPending, (request, retained) -> retained.accepts(request))
+                        .expr("same weapon owner", fullState, (request, state) -> request.target().equals(state.owner())),
+                DSL.on(rangedObserved).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("close only the resolved ranged weapon participant").build(
+                PatternDSL.pattern(fullState).expr("revision capacity", state -> state.revision() < Long.MAX_VALUE),
+                PatternDSL.pattern(rangedPending), PatternDSL.pattern(rangedClosed)
+                        .expr("same resolved receipt", rangedPending, (request, retained) -> retained.resolved()
+                                && retained.observed().equals(java.util.Optional.of(request.observed())))
+                        .expr("same weapon owner", fullState, (request, state) -> request.target().equals(state.owner())),
+                DSL.on(rangedClosed).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))));
         var config = KieServices.Factory.get().newKieBaseConfiguration(null, ExactEquipmentRules.class.getClassLoader());
         pool = KieBaseBuilder.createKieBaseFromModel(model, config).newKieSessionsPool(workers);
     }
     public boolean admits(ExactEquipmentState state, ExactEquipmentChange request) {
         if (state.death().pending().isPresent() && !(request instanceof EquipmentDeath.Observed) && !(request instanceof EquipmentDeath.Closed)) return false;
+        if (state.rangedUse().pending().isPresent() && !(request instanceof RangedEquipmentUse.Observed) && !(request instanceof RangedEquipmentUse.Closed)) return false;
         var session = pool.newKieSession();
         try {
             session.insert(new Equipment(state.owner(), state.item(), state.revision()));
@@ -128,6 +154,7 @@ public final class ExactEquipmentRules implements AutoCloseable {
             state.reservation().ifPresent(reserve -> session.insert(new Claim(reserve))); state.transfer().ifPresent(session::insert);
             session.insert(state); state.death().pending().ifPresent(session::insert);
             session.insert(state.meleeUse()); state.meleeUse().pending().ifPresent(session::insert); session.insert(request);
+            state.rangedUse().pending().ifPresent(session::insert);
             if (session.fireAllRules(8) == 8) throw new IllegalStateException("equipment rule activation bound exceeded");
             return session.getObjects(Admitted.class::isInstance).stream().map(Admitted.class::cast).anyMatch(result -> result.change().equals(request));
         } finally { session.dispose(); }

@@ -506,7 +506,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         if (appointment.storedDeath().isPresent() || appointment.retirement().isPresent() || appointment.storedRecall().isPresent()) return Effect().reply(command.replyTo(), new Receipt(Status.PENDING, state));
         if (appointment.duty().revision() != command.dutyRevision() || appointment.equipmentTransfer().isPresent()
                 || !appointment.duty().execution().actorId().equals(command.death().body().actorId())
-                || !item.owner().equals(appointment.equipmentOwner()) || item.transfer().isPresent() || item.meleeUse().pending().isPresent() || item.death().pending().isPresent()
+                || !item.owner().equals(appointment.equipmentOwner()) || item.transfer().isPresent() || item.combatPending() || item.death().pending().isPresent()
                 || !(item.item().custody() instanceof io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot)
                 || item.reservation().filter(loan -> loan.operation().equals(appointment.reservation())).isEmpty())
             return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));

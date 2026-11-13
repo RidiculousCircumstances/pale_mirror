@@ -111,7 +111,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                                         && input.home().lastOperationSequence() <= Long.MAX_VALUE - 3;
                                 case RELEASE_UNISSUED -> phase == io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.EQUIPPING
                                         && input.home().lastOperationSequence() <= Long.MAX_VALUE - 2 && input.item().filter(item ->
-                                            item.owner().equals(input.appointment().equipmentOwner()) && item.transfer().isEmpty() && item.meleeUse().pending().isEmpty()
+                                            item.owner().equals(input.appointment().equipmentOwner()) && item.transfer().isEmpty() && !item.combatPending()
                                             && item.death().pending().isEmpty() && item.item().custody() instanceof io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot
                                             && item.reservation().filter(loan -> loan.operation().equals(input.appointment().reservation())).isPresent()).isPresent();
                             };
@@ -131,7 +131,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                             && body.location().condition().status()==io.farfrontier.palemirror.frontier.v3.model.ActorLifeStatus.ALIVE
                             && item.owner().equals(current.equipmentOwner()) && item.item().custody().equals(new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.Actor(body.actorId()))
                             && item.reservation().filter(loan->loan.operation().equals(current.reservation()) && loan.activity().successor().equals(current.duty().execution())).isPresent()
-                            && item.transfer().isEmpty() && item.meleeUse().pending().isEmpty() && item.death().pending().isEmpty();})
+                            && item.transfer().isEmpty() && !item.combatPending() && item.death().pending().isEmpty();})
                     .expr("resource-side access still granted",input->{var current=input.appointment();if(current==null || current.stock().isEmpty())return false;var access=current.stock().orElseThrow().access();
                         return input.stock().owner().equals(access.target()) && access.equals(input.stock().access().get(access.client())) && !input.stock().pending().containsKey(access.client());})
                     .expr("bounded exact source and unclaimed owned stock",input->input.sourceDeclared() && input.ownedStockAvailable())
