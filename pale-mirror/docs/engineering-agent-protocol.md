@@ -107,10 +107,47 @@ Communicate material progress/blockers concisely; do not end a goal turn merely
 to restate a plan, restart context reading or produce ceremonial status tables.
 Do not claim background monitoring when no live mechanism exists.
 
-## Accepted persistent-owner migration sequence (2026-11-12)
+## Accepted tactical fork for checkpoint migration (2026-11-14)
+
+The user selected a separate fork with one target resident architecture. This
+replaces continuing the mixed old/new implementation in place. The functional
+scope and gameplay stages below remain; their implementation moves to the fork.
+The concrete transition and goal amendment live in
+[the checkpoint plan](frontier-v3-checkpoint-recovery-transition.md#принятый-подход-отдельный-форк).
+
+Preserve the current branch, histories, WIP and evidence as the reference version.
+Create the fork as a source branch/worktree under `/home/rd/proj/pale-mirror-work/`;
+do not migrate either repository or fork pack/governance authority. Preserve and
+identify unrelated work separately. Develop the fork only; no parallel feature
+maintenance or continuous merging with the reference version is required.
+
+Reuse the implemented Typed owners, canonical Persistence/PostgreSQL, Drools,
+CPU scheduler, joint checkpoint tools and verified native execution. Remove old
+resident execution/recovery infrastructure and old/new dispatch branches from
+the fork. An unported feature is unavailable there, never routed to an old
+executor or canonical store. Keep reusable gameplay algorithms and immutable
+content; remove their dependency on replaced infrastructure as each slice is
+connected. Preserve the explicitly deferred hive behind its existing boundary;
+do not spread its legacy machinery through the new resident core.
+
+Build one connected slice, verify its relevant behavior and joint recovery,
+then add the next slice using the same target architecture. Do not reconstruct
+old crash guarantees or tests solely to reproduce the former implementation.
+Keep existing useful evidence at its stated scope; the assembled fork still
+needs integration evidence. A temporary reduction of available features is
+accepted during development; the full non-hive goal and final fresh-world
+server delivery are unchanged. Prefer static transfer analysis and substantive
+edge checks; no new test framework, second ledger or per-handler game campaign.
+
+The sole continuity ledger records the current activation state and actual
+implementation checkout; do not infer that the fork already exists from this
+accepted method.
+
+## Accepted persistent-owner migration sequence (2026-11-12, scope retained)
 
 The user selected option 2: a bounded ordinary-server host migration followed
-by small complete gameplay slices. The full goal remains all reachable non-hive
+by small complete gameplay slices. Apply that sequence inside the accepted fork,
+without mixed resident executors. The full goal remains all reachable non-hive
 families and required kernel/host boundaries. Hive behaviour is preserved;
 its migration and scheduler replacement remain deferred.
 
