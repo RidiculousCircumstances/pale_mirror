@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "scope": "checkpoint resident fork: ordinary guard combat, last-seen approach and retained native result recovery",
+  "status": "scoped_native_chains_verified; full migration and release promotion incomplete",
+  "source": "894ff9f0c9140a27ea75022f9e136e585a9b1041",
+  "scenarioSource": "894ff9f0c9140a27ea75022f9e136e585a9b1041",
+  "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-guard-combat-r4-20261115/runtime",
+  "world": "guard-combat-r4-natural-seed140-20261115",
+  "database": "pm_guard_combat_natural_r4_20261115",
+  "service": "far-frontier-v3-checkpoint-probe.service",
+  "gamePort": 25589,
+  "profile": "frontier-v3-natural-resources-r41",
+  "seed": 140,
+  "mainServer": "unchanged/inactive",
+  "frozenClassResourcesUnchanged": true,
+  "manifestSha256": "e85d7d9e08b2ec227b4370c91a50c068bbb792db01451372d794f324ce11532e",
+  "fixes": [
+    {
+      "commit": "59592a138",
+      "cause": "a 400-tick contact-memory expiry cancelled a still-moving distant investigation",
+      "change": "one route-derived approach deadline, one search deadline started by actual arrival; dispatch/pruning/recovery preserve them; no extension of live sight or strike permission"
+    },
+    {
+      "commit": "894ff9f0c",
+      "cause": "retired return reserialization recalculated a transient corner support instead of comparing the exact loaded save witness",
+      "change": "reuse the exact-position loaded observation only in temporary historical return comparison; current identity/health/hands/pockets remain freshly serialized"
+    }
+  ],
+  "nativeCombat": {
+    "capture": "combat-cf18f477-b0f4-466c-a609-a4635ba7d138.jsonl",
+    "controller": "existing mineflayer-pvp through VibeCraft native NeoForge player",
+    "victim": "resident:1-17",
+    "guard": "resident:1-16",
+    "scenarioActions": 3,
+    "result": "PASS",
+    "firstDamageTick": 3127,
+    "firstDecisionTick": 3135,
+    "firstHitTick": 4194,
+    "initialDistanceBlocks": 89.51339414807487,
+    "firstHitMillis": 53310.559283,
+    "captureComplete": {
+      "kind": "capture_end",
+      "capture": "cf18f477-b0f4-466c-a609-a4635ba7d138",
+      "reason": "SERVER_STOP",
+      "expectedEvents": 13679,
+      "writtenEvents": 13679,
+      "dataLoss": false,
+      "exportLimit": false,
+      "complete": true
+    },
+    "heldPoint": "stop-1794686074-aeac1944",
+    "nativeHealthAfterHit": 93.81748,
+    "nativeResultPendingBeforeStop": true,
+    "canonicalWeaponWearBeforeDelivery": 0,
+    "exactCornerSupportAtThisPoint": false
+  },
+  "checkpointRecovery": {
+    "result": "PASS",
+    "scenarioActions": 7,
+    "nativeOutcome": "same first HIT closes before player login; no repeated hurt/wear",
+    "post": {
+      "x": 3581,
+      "y": 68,
+      "z": 2392
+    },
+    "actualPosition": {
+      "x": 3581,
+      "y": 68,
+      "z": 2392
+    },
+    "nativePresent": true,
+    "bodyEpoch": 2,
+    "guardAtPost": true,
+    "response": false,
+    "combatPending": false,
+    "attempt": 1,
+    "weaponWear": 1,
+    "nativeHandCount": 1,
+    "nativeSourceCount": 0,
+    "lastCleanPoint": "stop-1794686529-8d65a090"
+  },
+  "edgeCoverage": {
+    "source59592a138": {
+      "checks": 14,
+      "cases": "long approach beyond contact expiry, original cached deadline/roundtrip, false arrival and finite blocked expiry, stale sighting/body/custody rejection, dispatch and security codecs",
+      "logs": [
+        "build/tactical-fork/guard-last-seen-clock-check.log",
+        "build/tactical-fork/guard-last-seen-dispatch-check.log",
+        "build/tactical-fork/guard-last-seen-review-check.log"
+      ]
+    },
+    "source894ff9f0c": {
+      "checks": 12,
+      "cases": "9 stored-body image cases including new corner support/current health/current hand/shifted pose; 2 independent stored-body fence cases; 1 return-read ordering case",
+      "log": "build/tactical-fork/guard-corner-support-return-check.log"
+    },
+    "compileStyleIsolation": "PASS main/pilot/test, Java style and source isolation"
+  },
+  "priorEvidence": {
+    "directRetaliation": "R2 capture3bdaf5a6: 830.295ms/17ticks; correlated pursuit3722-3747 excludes knockback. Overall old script failed second player rendezvous, not a PASS. Unchanged dependent direct-combat code evidence only.",
+    "originalDelay": "R2 capture32910a3d:147.608s from121blocks; journal proves premature RETURN17552 after lastContact17151+400, then incidental patrol reacquisition. Not a timing benchmark against differing positions.",
+    "cornerFailure": "R3 heldpointstop-1794684560-995e4a95: exact disk image matched receipt; saved physicalPos3540.2441579261276,69,2311.815545342919 and nominalbody3539,69,2312. R3 recovery failed WAITING_NATIVE_CUSTODY. Original NBT retained-native-guard-nbt.txt inspected through actual MC/project codecs."
+  },
+  "limits": [
+    "This R4 native point was centre-aligned; the exact corner counterexample is covered at the actual NBT decoder/comparison boundary, not claimed as a corner-specific native replay.",
+    "No new native guard-death, grouped/ranged or multi-settlement load claim.",
+    "No packaged main deployment, HUMAN_CANDIDATE, M3 or full migration completion."
+  ],
+  "evidence": {
+    "build/natural-guard-combat-r4-20261115/frozen-candidate.json": {
+      "sha256": "80897ffc3d9b68d9231f7db0537ecb552ff54e663ee173e7b79fd544bb457164"
+    },
+    "build/natural-guard-combat-r4-20261115/native-hit-before-point.json": {
+      "sha256": "c384f7e2cb69384c54a2aac892843448e26936ea412cd8c3d152a2160b087b13"
+    },
+    "build/natural-guard-combat-r4-20261115/guard-restored-before-player.txt": {
+      "sha256": "d69a51700a289da077de22cc60a30af92f3ffcdeca539f97d20563542c9ce675"
+    },
+    "build/natural-guard-combat-r4-20261115/recovery-actual-watch.json": {
+      "sha256": "915d07650662c72f0ec35e661938215ed8845edb5176c40839a7647884a116c1"
+    },
+    "build/natural-guard-combat-r4-20261115/civilian-client.log": {
+      "sha256": "22a77ff7122b154e0a82cb0b207fdb98964fa177be0a7cff1ca2aa7709e74afc"
+    },
+    "build/natural-guard-combat-r4-20261115/recovery-client.log": {
+      "sha256": "60aff704196723a8256f76b6080f4ae736be3c611e54e1d1a8c0905ad016dbe2"
+    },
+    "build/natural-guard-combat-r4-20261115/civilian-controller.jsonl": {
+      "sha256": "7c5e107014c7c087c66700f8e577e920134d6d54c1dc4837ed5517c65c9d4260"
+    },
+    "build/natural-guard-combat-r4-20261115/held-hit-point.json": {
+      "sha256": "8dc03019785399d78911f716cc97d3de1765b061e590f00f6f71f6117b441452"
+    },
+    "build/natural-guard-combat-r4-20261115/runtime/debug/pale-mirror/combat/combat-cf18f477-b0f4-466c-a609-a4635ba7d138.jsonl": {
+      "sha256": "5bb7b06898c0bb1e2a67bc5ab4d24a9dc158be70cdc6bcfb855ab15370091bfd"
+    }
+  }
+}

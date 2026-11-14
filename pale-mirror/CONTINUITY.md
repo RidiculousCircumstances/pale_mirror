@@ -1,119 +1,170 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
-Source: feat/checkpoint-resident-fork-20261114 HEAD312c93255, trackedclean (.serena local/untracked).
-Development world: build/natural-resident-native-20261114/runtime/fork-natural-seed140-20261114
-Service: far-frontier-v3-checkpoint-probe.service, 127.0.0.1:25589, ACTIVE PID1997758 at17:44UTC.
+Source: feat/checkpoint-resident-fork-20261114 HEAD894ff9f0c, tracked clean; .serena local/untracked.
+Development target: build/natural-guard-combat-r4-20261115/runtime/guard-combat-r4-natural-seed140-20261115
+Service: far-frontier-v3-checkpoint-probe.service, 127.0.0.1:25589, R4RUNNING/ready after final point, PID2581210, native127.0.0.1:25589;59owners recovered.
 
-# Assignment / authority
+# Authority and constraints
 
-User explicitly requested moving the working guard-supply/post slice to a fresh
-geographic world and using it henceforth. DONE for this slice. Canonical AGENTS
-now makes geographic development/integration the default; flat fixtures only
-narrow checks. New code deployments still require a NEW natural world, not save
-compatibility. Current base is Northwatch+Stonefield/seed140, native noise with
-Terralith/Tectonic; it is not agricultural_flat despite historical dimension name.
-Full migration remains incomplete; combat excluded from current adoption.
-Goal API remains paused/cannot resume via tool; direct user instructions authorize
-work. Do not create/complete a goal arbitrarily or claim full migration done.
+User accepted geographic development as default, then full guard combat lifecycle:
+ordinary assault -> response -> pursuit -> actual hit -> target loss -> real post,
+meaningful unavailable/interruption/death/HOT-COLD/wholepoint cases. Combat NOW
+authorized; hive OFF. Full migration incomplete. Goal API remains paused; direct
+instructions authorize work, no arbitrary replacement/completion. Main implements;
+only approved Sol/high read-only progress reviewer allowed, none currently active.
+No autopush, preserve histories/foreign WIP. New CODE deployments create NEW natural
+world/DB; same frozen candidate may restore its whole checkpoint. No compatibility.
+No source/build/fixture edits while task game live. Normal RCON stop, all dimensions
+saved + JVM/port exit + selected wholepoint before next build. Docs/analysis allowed.
 
-Main implements, sole allowed read-only Sol/high reviewer only when justified,
-none active. Preserve histories/foreign WIP, no autopush. Hive OFF. Inspect actual
-connected dependencies/members/bindings before edits; compiler checks closure.
-Pekko Typed, continuous Persistence/PG/R2DBC, Drools and fair scheduler remain.
-One Minecraft writer; whole world+dedicated PG+pending native results checkpoints,
-initial clean point before players; same frozen artifact/config restore loses
-later progress. No per-effect physical WAL/force/SAVED requirement; actual body,
-epoch, resource, once and native IO fences stay. No source/build/fixture edits
-while game live: stop this selected service normally through authenticated RCON,
-prove saved dimensions/exit and whole point before editing/building next cut.
+Pekko Typed/Persistence/PG/R2DBC, Drools, fair CPU scheduler stay. One Minecraft
+writer, joint Minecraft+dedicated PG+pending native outcomes checkpoints. No physical
+per-effect WAL/force/SAVED protocol. Keep actual body/epoch/execution/resource/once
+fences. Trace connected dependencies before edits; compiler verifies closure.
+Native checks answer a concrete uncertainty, not ritual replay of all preparation.
+Use existing NeoForge pilot/VibeCraft mineflayer-pvp policy, one20FPS client;
+actual UUID, healthy duty and active servertrace before attacks. No new harness.
 
-# Verified current base
+# Completed basis and current combat slice
 
-[Native geographic receipt](docs/verification/frontier-v3-fork-natural-basis-20261114.json)
-binds source/compiled bytes/manifest, generator/survey, post and restore, frames,
-remaining limits. Natural rulesetfrontier-v3-natural-resources-r41, seed140,
-Northwatch37residents/19buildings, Stonefield22/16,1363surveyed chunks,
-84004initial fabric cells,566edge connection. Noise generator and native
-preflight/placement complete. World66MiB initially; no huge pregeneration needed.
+Natural Northwatch37residents/19buildings + Stonefield22/16, seed140/r41, Terralith/
+Tectonic noise,1363surveyed chunks/84004fabriccells/566connections. Ordinary economy
+appoints Alex Rowan/resident:1-16, physically takes finite item:guard-supply-input
+from actual warehouse, reaches post. Geographic restart same actor/item, source0/
+hand1 and guardpost proved. Native F2 Northwatch eye+overview inspected, not
+Stonefield frames. [Geographic receipt](docs/verification/frontier-v3-fork-natural-basis-20261114.json).
+Prior cleanup/flat guard proof in archived ledger; do not reintroduce legacy root.
 
-Ordinary economy selected Alex Rowan/resident:1-16 and finite warehouse sword
-item:guard-supply-input. It physically took sword, walked streets/elevation
-changes and reached a real post. Whole pointstop-1794677826-922972ce captured
-and restored: same actor/entity/item identities, bodyepoch2->3 by ordinary
-return, nativehand1/source0, armed actual post again. Corrected recovery scenario
-completed all11setup+1action automatically, no manual intervention.59owners
-recovered,2security owners, source/body conflicts and owner failures zero.
+Combat source map: build/tactical-fork/guard-combat-slice-map.md. Damage nativefact
+-> home incident owner -> COMBAT sliced dispatch -> independent combat/encounter/
+exact-item owners -> actual swing/hurt -> native outcome -> canonical closure.
+Existing shared goal navigation only; no economic-round gate or global worldrev.
 
-First script had observer preparation error: creative fell onto resident birth
-point; spectator removes collision but is excluded from HOT demand. Fixed using
-existing ordinary spectator->creative commands (retains flying=true), then
-observe from above and follow actual selected post. First chain had documented
-manual observer corrections; do not call its failed script an automatic PASS.
-No new pilot action/framework. Native F2 eye+overview frames inspected for
-Northwatch; Stonefield has native placement/connectivity evidence, not inspected
-frames. Loaded nonresident/nonplayer entity query empty, mob spawning false,
-saved structures=false. Combat/other jobs/full HOT-COLD/load not proved.
+R2 frozen7eb2ddfc3 ordinary fullpack NeoForge native controller evidence:
+- Direct guard capture3bdaf5a6: firstreply830.295ms/17ticks; real chase3722-3747
+  excludes knockback, strike3748. Overall script FAILED second standOff3.44 player
+  rendezvous, no teleport, then attacker died4058. Do not call script PASS. Retained
+  trace proves pursuit; generic MotionObserver alone can count knockback/patrol.
+- Civilian capture32910a3d (complete/no loss): new pmcivilprobe attacked ordinary
+  Nora Bell/resident:1-17 seven times. Damage17077 -> dispatch17080 -> INTERCEPT17084.
+  Guard initially121blocks away. Lastcontact17151, SEARCH17220, RETURN17552 exactly
+  firsttick after400tick memory, WATCH18018, patrol18195, incidental reacquire19904,
+  actual HIT20030:147.608sec. This is premature approach expiry, NOT CPU stall.
+  Existing actual ActorBodyOwnerCodec/GuardRecruitmentCodec decoded PGjournal into
+  build/natural-guard-combat-r2-20261114/{guard-body-trajectory,guard-security-decoded}.txt.
+- True nativeHIT22 held before domain delivery: canonicalwear19/native20,
+  playerhealth93.52308. Clean jointpointstop-1794682249-57e03949. Restart SAME frozen
+  bytes closed22/HIT/wear20 before playerlogin, no duplicatehurt. Originalpost reached
+  in COLD. Corrected native recovery scenario all7actionsPASS; actual HOT WATCH30281,
+  position=post3616,71,2380, responsefalse/pendingfalse/currentweapon. Actorbodyepoch4,
+  same UUID/item. Early script rejected overlong milestone; fixed/reparsed; nohiddenPASS.
+  Latest R2pointstop-1794683068-655084aa. R2 STOPPED, clients and Xvfb:89 CLOSED.
 
-6d52d3014 makes ordinary pilot bootstrap require explicit installed ruleset and
-no fixture profile, before touching old fixture catalog. It uses ordinary
-WorldGenesis NATURAL_NOISE and the same PersistentHosts/supply-only input;
-no new runtime/root or forced worker/order/post.312c93255 changes only scenarios.
-Five existing NaturalGenesis recovery/sterility/history/provenance cases PASS,
-pilot/test compile+style/isolation PASS. Both scenarios parsed by actual compiled
-native parser. Frozen class/resources and launch manifest unchanged throughout
-native proof; no packaged release/full suite/HUMAN_CANDIDATE claim.
+59592a138 fixes confirmed expiry via Response optional Investigation(sightingRevision,
+approachUntil,searchUntil). First selected existing last-seen route supplies edgecount;
+approach deadline = selection tick + edges*existing travelTicksPerEdge + investigation
+execution allowance. Redispatch/replan/same sighting cannot restart it. Actual first
+arrival starts separate finite search clock; all probes share it. Contact freshness,
+LOS/reach/weapon/damage permission unchanged; no unseen tracking. Shared dispatch/
+active-time cache/pruning/owner review honor only exact existing response budget.
+Owned HOT/COLD search and Drools permissions publish response and mission together.
+Security wire/GuardRecruitment format11, worldschema367, freshworld only. Read-only
+diagnostics guardApproachUntil/guardSearchUntil added. No new scheduler/observer.
 
-Older base cleanup/supplies/history in [archive](docs/archive/continuity-20261114T1745-before-natural-basis-close.md)
-and [prior flat guard receipt](docs/verification/frontier-v3-fork-economic-guard-20261114.json).
-fdf1deca4 removed old runtime/root/file WAL/writers/adapters; a812f1d85 detached
-native codecs from old static runtime root.93223410c connects finite existing
-initial resources, rack-aware observation, realizable guard employment and
-CheckpointData INITIAL_SOURCES14 once/refusal facts. No refill/player overwrite.
-Native geometry/fresh genesis data and algorithms remain, no legacy executor.
+Focused verification PASS:3 owner/Drools progress cases (one extended to longapproach,
+400tick memory crossing, actual vs falsearrival, finite blocked return, cached review
+expiry and snapshot clocks);9dispatch +2securitycodec cases; main/pilot/test compile,
+Java style/isolation. No new test class/full suite/package release/M3 claim. c88d1f117
+retains the recovery native case. Earlier7eb fixes player-only creativeflight rendezvous
+(ground requirement vs flying), actual LocalPlayer API confirmed ModLens; initial
+1.6landing passed, distant3.44failure remains an oracle limitation, not actor diagnosis.
 
-# Selected runtime / remaining work
+# Current execution / next discriminator
 
-Runtime build/natural-resident-native-20261114/runtime; PGpm_fork_natural_20261114.
-Service above stays running as ordinary geographic development basis. Initial
-checkpoint before playersstop-1794677105-728ef61a. Current selected point is the
-proven guard pointstop-1794677826-922972ce; later progress is not checkpointed
-until next clean stop. Native-command/settings contain private args; never print.
-Ordinary player admission enabled AFTER initial point; existing11level4operator
-identities retained, whitelist off. Test client/Xvfb CLOSED. Old /home/rd/
-far-frontier-server and prior flat task runtime untouched/inactive; do not select
-those instead of current base. start-command.json and frozen-candidate.json in
-new task root retain launch and identity; use existing checkpoint hooks.
+R3 frozen59592a138: civilian protection actualPASS all3actions. New capture4680104c,
+complete/no loss. Damage3877, firstdecision3886, actualHIT5038 (1161ticks/58.022sec),
+initial87.6blocks. SEARCH4107 retainsdeadline5747, noRETURN beforefreshsight4932.
+HeldHIT1/player93.81748/nativewear1(canonical0), wholepointstop-1794684560-995e4a95.
+Recovery closed HIT1/wear1 beforeplayerlogin/no repeathealth, BUT body then stuck
+WAITING_NATIVE_CUSTODY (returnReadtrue, departurepending, bodyRETIREDepoch2). Native
+oldbody returned19:32:40, discarded withabsenceRenewed=false. Recovery wholecaseNOTPASS.
+R3STOPPED/saved19:34UTC, clients/Xvfbclosed; retain failed recovery evidence.
 
-Next complete lifecycle should use this geography. Full remaining goal: guard
-combat/interrupt/death/HOT-COLD, non-hive production/resources/transport/fields/
-meals/care/leisure, failure/recovery/load20towns×5, CPU/queue/ready-age/PG/GC/RAM,
-clean detached release MAIN newworld deployment. No unrequested battle now.
-Updates<=60s and substantive10min reports with whole-goal stage/evidence/problems/
-decisions/remaining estimate basis. Last substantive17:35UTC: natural actual post
-proved, observer corrections and checkpoint continuation pending.17:40 update:
-automatic restoration passed. Current adoption closed; remaining whole-migration
-elapsed estimate unsupported until next family source map, no invented percent.
+Second exact defect mapped beforeedit: StoredBodyDeparture.rejectRetired resaves
+entity -> saveWithoutId mixin recaptures current support and erases loaded witness.
+Actual retained point read via pinnedMC NbtIo plus current departure/image codecs:
+disk image==receiptTRUE, Pos3540.2441579261276,69,2311.815545342919 vs nominal
+Body3539,69,2312, kind1/no subcellcontact. Nativecachedcorner-support isn't saved;
+Entity.load restoresPos/OnGround but notmainSupportingBlockPos, getOnPos thenfloors
+centre. Samepose therefore compares another nominalcell. ModLens actualMC source
+Entity1748..1828/getOnPos around800 confirms. Raw proof
+build/natural-guard-combat-r3-20261115/retained-native-guard-nbt.txt, helper
+build/tactical-fork/ReadGuardNativeNbt.java (javac into separate ignorednbt-read-classes;
+singlefilesource loader can't access package-private models, actualappCPused).
 
-# Repositories / tools
+894ff9f0c narrowfix: existing weak LoadedPose retains copyof original observation
+NBTtag; only temporary historical retired-return comparison restores it if exact
+physicalpositionunchanged. Currentnativeidentity/health/hands/pockets serializedafresh.
+Normal save/support/arrival remainfresh; nofenceweakening. Join log nowshows
+imageMatches/fenced/removed onfailure.12 focused casesPASS:9StoredBodyImage (one new
+corner, shiftedpose/changedhealth/changedhands),2IndependentStoredBody,1ReadFence,
+main/pilot/testcompile+style/isolationPASS. No newharness/framework orformats.
+49f2a6e90 fixes scenario setup race: bind requires homeUnpostedGuardCount0 before
+resolvinghomeGuardStation; firstR3run failedbeforeattack, reused preparedpoint not
+repeated economicsetup.162c4f6eb recoverycase nowboundtofreshHIT1/wear1/health93.81748.
 
-Source reference /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror
-HEADcdfa2010b+17WIP preserved. PACK/home/rd/proj/minecraft HEADad816af trackedclean,
-.f0v-baseline untracked. GOV foreign staged+unstaged WIP preserved, architecture
-STAGED DIFF SHA1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
-Own GOV commits use alternate index in source build/tactical-fork. AGENTS commit
-must contain only new geographic-default block against HEAD, not foreign WIP;
-ledger/receipt/archive own. Reset only own paths in real index afterward.
+R4 build/natural-guard-combat-r4-20261115, worldguard-combat-r4-natural-seed140-20261115,
+PGpm_guard_combat_natural_r4_20261115. Frozen894ff9f0c/class-resource hashes/manifest
+rechecked unchanged afternative proof. [Scoped receipt](docs/verification/frontier-v3-fork-guard-combat-20261115.json)
+binds actualcaptures/logs/points/checks/limitations. All3civilian scenario actionsPASS:
+damage3127 -> decision3135 -> HIT4194,53.310559sec from89.51blocks. Corrected ordinary
+setup selected guard/finite native sword/actualpost; no forcedappointment or response.
+HeldHIT1/canonicalwear0/nativewear1/health93.81748, pointstop-1794686074-aeac1944.
+Recovery SAMEcandidateall7actionsPASS: originalHIT1 closedbeforeplayerlogin/wear1,
+health bounds unchanged, source0/hand1, actualWATCH6530 at3581,68,2392, bodyepoch2,
+responsefalse/pendingfalse. Native oldbody rejected withabsenceRenewedtrue,
+imageMatchestrue/fencedtrue/removedtrue; COLDcustody wait ended and bodyactuallyreturned.
+This R4point was centre-aligned (cornerSupportWitnessfalse); exactcorner counterexample
+has actualNBT comparison-boundary negative coverage, NOT a claimednativecornerreplay.
+No repeatfight solely to hopeforcorner. No newnativeguarddeath/group/ranged/loadclaim.
 
-Serena manual read;18767NEWroot LSP, precise pilot callback refs inspected plus
-actual EventBus bindings/callers. CodebaseMemory refreshed17:41UTC at312c93255,
-moderate semanticsON,7partial nonJava, current source graph. Governance changes
-may mark context stale; read actual source for facts, no refresh loop perdoc.
-ModLens pinnedMC1.21.1/NeoForge21.1.248. Context/release/serverops/visual skills
-read; native frames captured through existing visual-audit-x11.py, not new harness.
+R4final normalstop savedall dimensions20:02UTC, checkpointstop-1794686529-8d65a090;
+client/Xvfbclosed. Restarted same894candidate for ordinary development, PID2581210/port25589ready,
+59ownersregistered. Exactactorinspectok/PEKKO_PERSISTENT, COLD_TRAVEL, returnReadfalse,
+pendingfalse, attempt1/wear1/loanheld/guardcount1. Source trackedclean/.serenaonly,
+noautopush, noothergameserverschanged. Currentmodpackrootuntouched. Existing scripts
+start-command.json/native-command private inR4root; useexactruntime, no edits/builds
+whilelive. OldR2/R3 areSTOPPED diagnostics, cannotrestartwith changedclasspathoutputs.
+
+Full remaining goal: finishguardboundaries, non-hive production/resources/transport/
+fields/meals/care/leisure, failure/recovery/load20towns×5, CPU/queues/ready-age/PG/GC/RAM,
+clean detached packagedMAIN newworlddeployment. Old /home/rd/far-frontier-server/
+far-frontier-v3-live.service inactive/untouched. No fullmigration/M3/packageclaim.
+Updates<=60sec/substantive10min. Last substantive19:59UTC, then20:01/20:03updates: final native chain and recoveryPASS;
+receipting/ordinaryrestart onlyremain for thisincrement. Next whole-goal work is other
+non-hivefamilies; full elapsedforecast unsupported beforetheirsource maps.
+
+# Repositories / tools / resources
+
+PACK /home/rd/proj/minecraft HEADad816af, trackedclean, .f0v-baseline untracked.
+GOV /home/rd/proj/pm-governance HEAD99dc7a41e has foreign staged+unstaged WIP; preserve.
+Original foreign staged architecture.yml diff SHA1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
+Own GOV commits alternate index build/tactical-fork/governance-native-image.index;
+stage only own ledger/archive/receipt or own baseline+insertion, never foreign text.
+Reference /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror cdfa2010b+17WIP untouched.
+
+Serena manual read; shared18767 selects new implementation, Java LSP refs mapped
+Response/callers. CodebaseMemory moderate/semanticON refreshed20:03UTC after894ff9f0c,
+7partial nonJava files, source graph current; no perdoc/peredit refresh. ModLens pinned
+MC1.21.1/NeoForge21.1.248. Context/release/serverops/visual/client-investigation skills
+read/applied; use retained context. Bridge pm.3 reused from identical reference sources,
+fullpack profile20FPS, private token never print. NODE_PATH reference pilot node_modules
+(package-lock identical), mineflayer-pvp1.3.2. No task client/display remains yet.
 
 PGcontainerpm-persistent-owner-combined-20261112 postgres17alpine512MiB/1CPU,
-127.0.0.1:55438,userprobe; keep historical DBs/points. Server~2.7GiB after client
-closed;42GiBavailable during client,swap5.9GiBretained, no swapoff. Disk~14GiBfree.
-Scratch owning build/ or pale-mirror-work/. JDK21/home/rd/.gradle/jdks/
-eclipse_adoptium-21-amd64-linux.2; Java22 pinned/home/rd/.local/share/far-frontier/
-java/temurin-22.0.2+9/bin/java. Gradle no-daemon,maxworkers2,catalog property
+127.0.0.1:55438,userprobe; keep historical DBs/points. RAM48GiBavailable,swap6GiB
+retained, no swapoff. Disk13GiBfree. Scratch only ownbuild/ or pale-mirror-work/.
+JDK21 /home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2;
+runtimeJava22 /home/rd/.local/share/far-frontier/java/temurin-22.0.2+9/bin/java.
+Gradle no-daemon/maxworkers2,catalog property
 frontierV3GrayboxDisabledModsCatalog=/home/rd/proj/minecraft/config/graybox-disabled-mods.txt.
+More previous detail: [archive](docs/archive/continuity-20261114T1921-before-guard-clock.md).
