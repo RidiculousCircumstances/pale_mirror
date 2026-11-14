@@ -47,7 +47,8 @@ final class FrontierV3ContainerDropOperation {
         var previous = ACTIVE.get(); ACTIVE.set(context);
         try { Containers.dropItemStack(level, x, y, z, stack.copy()); }
         finally { if (previous == null) ACTIVE.remove(); else ACTIVE.set(previous); }
-        var ports = new ArrayList<FrontierV3MinecraftOperation.Participant>(); ports.add(physical.persistence().get());
+        var ports = new ArrayList<FrontierV3MinecraftOperation.Participant>();
+        ports.add(FrontierV3ContainerRemovalContext.current(physical.containerId()).map(FrontierV3ContainerRemovalContext.Source::port).orElseGet(()->physical.persistence().get()));
         context.spawned.forEach(drop -> ports.add(FrontierV3OperationEntityParticipant.birth(drop)));
         var before = stack.copy(); var intent = new net.minecraft.nbt.CompoundTag();
         intent.putString("container", address.containerId().value()); intent.putInt("slot", slot);

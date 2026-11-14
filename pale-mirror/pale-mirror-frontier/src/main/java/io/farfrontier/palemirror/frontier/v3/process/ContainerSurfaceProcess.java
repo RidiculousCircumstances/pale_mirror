@@ -56,6 +56,7 @@ public final class ContainerSurfaceProcess {
         if (transition.status() != ContainerSurfaceStatus.RETIRED) return;
         var id = transition.containerId();
         if (!state.inventory().surfaces().get(id).fixed()
+                || !state.inventory().containers().get(id).independentSlots().isEmpty()
                 || ReferenceContainerCustody.hasLiveCustody(state, id)
                 || state.inventory().items().values().stream().anyMatch(item ->
                     item.custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(id))

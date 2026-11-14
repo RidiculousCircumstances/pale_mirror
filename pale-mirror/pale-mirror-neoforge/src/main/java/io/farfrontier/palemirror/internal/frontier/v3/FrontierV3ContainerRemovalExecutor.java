@@ -26,6 +26,10 @@ final class FrontierV3ContainerRemovalExecutor {
             } else {
                 if (!operation.declaration().equals(retained.declaration()) || operation.sequence() != retained.sequence())
                     throw new IllegalStateException("container removal changed its exact native operation");
+                if(operations.recoveredUnused(operation.ticket())) {
+                    if(FrontierV3MinecraftOperation.cancelUnattempted(level,operation.declaration()).isPresent())cancel(level,witness);
+                    return;
+                }
                 if (!FrontierV3MinecraftOperation.recoverOutcome(level, operation.ticket())) continue;
                 if (operation.cancelled()) { cancel(level, witness); return; }
             }
@@ -43,6 +47,7 @@ final class FrontierV3ContainerRemovalExecutor {
                     || surface.status() != ContainerSurfaceStatus.ACTIVE)
                 throw new IllegalStateException("container removal has stale surface authority");
             if (java.util.stream.IntStream.range(0, record.slotCount()).anyMatch(slot -> state.inventory().itemAt(id, slot).isPresent())
+                    || !record.independentSlots().isEmpty()
                     || FungibleResourceCustodySupport.accountAtContainer(state, id).filter(account -> !account.lotQuantities().isEmpty()).isPresent()
                     || journal.dropsFrom(id)) continue;
             var lease = state.replicaCustody().custodyByScope().get(ReferenceContainerCustody.scopeId(id));

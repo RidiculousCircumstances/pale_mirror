@@ -34,41 +34,18 @@ public final class FrontierV3ContainerBlockOperation {
         var physical = FrontierV3PhysicalContainer.observedFixed(level, state, inventory).orElse(null);
         if(physical==null || !ReferenceContainerCustody.isReferenceContainer(state,physical.containerId()))
             return exactMenu!=null && exactMenu.owns(level,position)?exactMenu.replace(level,chunk,position,replacement,mutation):mutation.get();
-        for(int slot=0;slot<inventory.getContainerSize();slot++)if(FrontierV3OwnedExactAddress.declared(inventory.getItem(slot)))return null;
-
-        var id = physical.containerId(); var record = state.inventory().containers().get(id);
-        var surface = state.inventory().surfaces().get(id);
-        var lease = state.replicaCustody().custodyByScope().get(ReferenceContainerCustody.scopeId(id));
-        var recovery = state.fencedRecovery().current().get(FencedRecoveryContainerSupport.bindingId(record));
-        if (surface.status() != ContainerSurfaceStatus.ACTIVE || lease == null || recovery == null
-                || !ReferenceContainerCustody.hasOperationalCustody(state, id)
-                || FrontierV3ContainerEffectFence.pending(level, state, id))
-            throw new IllegalStateException("container removal lacks an uncontested current provider: " + id);
-        var port = FrontierV3OperationChunks.current(level, position);
-        var intent = new CompoundTag(); intent.putString("container", id.value());
-        intent.putLong("custodyEpoch", lease.authorityEpoch()); intent.putLong("recoveryEpoch", recovery.authorityEpoch());
-        intent.putLong("providerIncarnation", physical.persistence().get().identity().incarnation());
-        intent.put("before", NbtUtils.writeBlockState(before)); intent.put("after", NbtUtils.writeBlockState(replacement));
-        var consequence = new ContainerSurfaceTransition(id, ContainerSurfaceStatus.RETIRED);
-        var declaration = new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.CONTAINER_REMOVAL,
-                FrontierExecutionSubjects.PHYSICAL_EXECUTOR, id.value() + "/" + recovery.authorityEpoch() + "/" + FrontierV3OperationFingerprint.of(intent),
-                FrontierV3OperationConfirmation.fingerprint(consequence), Set.of(port.identity()));
-        var operations = FrontierV3OperationLedger.get(level); var journal = FrontierV3ResourceHandoffLedger.get(level);
-        if (!operations.canPrepare(declaration) || !journal.canPrepareRemoval(id))
-            throw new IllegalStateException("container removal cannot proceed under journal backpressure: " + id);
-        var operation = operations.prepare(declaration);
-        var witness = new FrontierV3ContainerRemovalWitness(id, record.ownerId(), surface.position(),
-                lease.authorityEpoch(), recovery.authorityEpoch(), operation);
-        // The common journal is a self-contained outbox before the family index is
-        // published. A crash between these independent writes cannot lose the owner.
-        operations.retainOwnerIntent(operation.ticket(), new FrontierV3OperationLedger.OwnerCommand(
-                new io.farfrontier.palemirror.frontier.v3.api.CommandId("physical-operation:" + operation.ticket()), consequence,
-                FrontierV3OperationLedger.OwnerCommand.Closure.EXPLICIT_OWNER, witness.encode()));
-        operations.persist(level);
-        journal.prepareRemoval(witness); journal.persist(level);
+        var provider=state.inventory().containers().get(physical.containerId());
+        boolean independent=!provider.independentSlots().isEmpty();
+        for(int slot=0;slot<inventory.getContainerSize();slot++)independent|=FrontierV3OwnedExactAddress.declared(inventory.getItem(slot));
+        if(independent && (exactMenu==null || !exactMenu.owns(level,position) || !exactMenu.prepareWrites(level,List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(position,replacement)))))return null;
+        var prepared=prepare(level,runtime,physical,before,replacement);if(prepared==null)return null;
+        var witness=prepared.witness();var operation=witness.operation();var port=prepared.port();
+        var id=physical.containerId();var operations=FrontierV3OperationLedger.get(level);
+        var context=FrontierV3ContainerRemovalContext.source(id,io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER,operation,port);
         var returned = new BlockState[1];
-        var result = FrontierV3MinecraftOperation.apply(level, declaration, List.of(port),
-                () -> chunk.getBlockState(position).equals(before) && chunk.getBlockEntities().get(position) == entity, FrontierV3NativeEffect.observed(() -> { returned[0] = mutation.get(); return returned[0] != null; }),
+        var result = FrontierV3MinecraftOperation.apply(level,operation.declaration(),List.of(port),
+                () -> chunk.getBlockState(position).equals(before) && chunk.getBlockEntities().get(position) == entity,
+                FrontierV3NativeEffect.observed(() -> {returned[0]=FrontierV3ContainerRemovalContext.perform(context,mutation);return returned[0]!=null;}),
                 () -> chunk.getBlockState(position).equals(replacement) && chunk.getBlockEntities().get(position) != entity);
         if (result.pending()
                 && operations.sealUnattemptedCancellation(operation.ticket())) {
@@ -79,5 +56,44 @@ public final class FrontierV3ContainerBlockOperation {
         if (!result.complete())
             throw new IllegalStateException("container removal awaits exact native outcome: " + result.status() + " container=" + id);
         return returned[0];
+    }
+    record Preparation(FrontierV3ContainerRemovalWitness witness,FrontierV3MinecraftOperation.Participant port) { }
+    static Preparation prepare(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,?> runtime,
+            FrontierV3PhysicalContainer physical,BlockState before,BlockState replacement) {
+        var state=runtime.decodedState().orElseThrow();var position=physical.position();
+        var id = physical.containerId(); var record = state.inventory().containers().get(id);
+        var surface = state.inventory().surfaces().get(id);
+        var lease = state.replicaCustody().custodyByScope().get(ReferenceContainerCustody.scopeId(id));
+        var recovery = state.fencedRecovery().current().get(FencedRecoveryContainerSupport.bindingId(record));
+        if (surface.status() != ContainerSurfaceStatus.ACTIVE || lease == null || recovery == null
+                || !ReferenceContainerCustody.hasOperationalCustody(state, id)
+                || FrontierV3ContainerEffectFence.pending(level,state,id) && FrontierV3ResourceHandoffLedger.get(level).removal(id).isEmpty())return null;
+        var port = FrontierV3OperationChunks.current(level, position);
+        var intent = new CompoundTag(); intent.putString("container", id.value());
+        intent.putLong("custodyEpoch", lease.authorityEpoch()); intent.putLong("recoveryEpoch", recovery.authorityEpoch());
+        intent.putLong("providerIncarnation", physical.persistence().get().identity().incarnation());
+        intent.put("before", NbtUtils.writeBlockState(before)); intent.put("after", NbtUtils.writeBlockState(replacement));
+        var consequence = new ContainerSurfaceTransition(id, ContainerSurfaceStatus.RETIRED);
+        var declaration = new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.CONTAINER_REMOVAL,
+                FrontierExecutionSubjects.PHYSICAL_EXECUTOR, id.value() + "/" + recovery.authorityEpoch() + "/" + FrontierV3OperationFingerprint.of(intent),
+                FrontierV3OperationConfirmation.fingerprint(consequence), Set.of(port.identity()));
+        var operations = FrontierV3OperationLedger.get(level); var journal = FrontierV3ResourceHandoffLedger.get(level);
+        var existing=journal.removal(id).orElse(null);
+        if(existing!=null) {
+            if(!existing.operation().declaration().equals(declaration))throw new IllegalStateException("provider destruction replaced its retained intent");
+            return new Preparation(existing,port);
+        }
+        if (!operations.canPrepare(declaration) || !journal.canPrepareRemoval(id))return null;
+        var operation = operations.prepare(declaration);
+        var witness = new FrontierV3ContainerRemovalWitness(id, record.ownerId(), surface.position(),
+                lease.authorityEpoch(), recovery.authorityEpoch(), operation);
+        // The common journal is a self-contained outbox before the family index is
+        // published. A crash between these independent writes cannot lose the owner.
+        operations.retainOwnerIntent(operation.ticket(), new FrontierV3OperationLedger.OwnerCommand(
+                new io.farfrontier.palemirror.frontier.v3.api.CommandId("physical-operation:" + operation.ticket()), consequence,
+                FrontierV3OperationLedger.OwnerCommand.Closure.EXPLICIT_OWNER, witness.encode()));
+        operations.persist(level);
+        journal.prepareRemoval(witness); journal.persist(level);
+        return new Preparation(witness,port);
     }
 }

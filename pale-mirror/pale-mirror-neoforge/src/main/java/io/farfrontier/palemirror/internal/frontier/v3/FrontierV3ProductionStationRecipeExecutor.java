@@ -12,12 +12,13 @@ import java.util.*;
 final class FrontierV3ProductionStationRecipeExecutor {
     static void tick(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         var state = runtime.decodedState().orElse(null); if (state == null) return;
+        var host=FrontierV3PersistentHosts.get(level.getServer());
         for (var machine : state.productionStations().machines().values().stream().sorted(Comparator.comparing(ProductionStations.Machine::stationId)).toList()) {
             if(machine.outputAdmission().isPresent()) {
-                var host=FrontierV3PersistentHosts.get(level.getServer());
                 if(host==null)throw new IllegalStateException("independent production output has no registered resource host");
                 host.outputDelivery().advance(level,runtime,host,machine);continue;
             }
+            if(host!=null)host.outputDelivery().idle(machine.stationId());
             var record = ProductionStationEnergy.record(state, machine.stationId()); var station = record.productionStation().orElseThrow();
             var physical = FrontierV3PhysicalContainer.loaded(level, state, record.id()).orElse(null); if (physical == null) continue;
             if (machine.pendingRecipe().isEmpty()) {

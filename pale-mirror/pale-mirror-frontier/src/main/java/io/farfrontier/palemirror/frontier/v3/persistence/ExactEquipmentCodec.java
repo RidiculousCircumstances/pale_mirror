@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 16, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 17, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
@@ -72,6 +72,18 @@ public final class ExactEquipmentCodec {
         var lease=PhysicalReplicaCustodyPayloadCodecs.readLease(in);
         return switch(role){case 1->new EquipmentContainerMove.Storage(containers.get(id),surface,lease,authority);
             case 2->new EquipmentContainerMove.StationOutput(containers.get(id),surface,lease);default->throw new IOException("unknown exact container source role");};
+    }
+    static void providerRemoval(DataOutputStream out,EquipmentContainerMove.ProviderRemoval value)throws IOException {
+        out.writeByte(value.authority()==EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER?1:2);
+        CombatWire.uuid(out,value.ticket());out.writeLong(value.sequence());out.writeLong(value.chunkIncarnation());
+    }
+    static EquipmentContainerMove.ProviderRemoval providerRemoval(DataInputStream in)throws IOException {
+        var authority=switch(in.readUnsignedByte()) {
+            case 1->EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER;
+            case 2->EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS;
+            default->throw new IOException("provider departure lacks its complete parent authority");
+        };
+        return new EquipmentContainerMove.ProviderRemoval(authority,CombatWire.uuid(in),in.readLong(),in.readLong());
     }
     static void change(DataOutputStream out, ExactEquipmentChange change) throws IOException {
         out.writeByte(switch (change) {
@@ -189,6 +201,7 @@ public final class ExactEquipmentCodec {
                 out.writeLong(request.storageIncarnation());out.writeBoolean(request.expectedReservation().isPresent());
                 if(request.expectedReservation().isPresent())change(out,request.expectedReservation().orElseThrow());
                 CombatWire.uuid(out,request.carrier());out.writeLong(request.carrierIncarnation());FrontierWorldStateCodec.writePosition(out,request.position());
+                providerRemoval(out,request.removal());
             }
             case EquipmentContainerMove.Observed observed -> {
                 change(out,observed.request());out.writeByte(switch(observed.outcome()){case APPLIED -> 1;case UNUSED -> 2;case AMBIGUOUS -> 3;});
@@ -359,8 +372,9 @@ public final class ExactEquipmentCodec {
                     if(!(change(in,depth+1) instanceof ExactEquipmentChange.Reserve value))throw new IOException("untyped storage drop claim");
                     reservation=Optional.of(value);
                 }
-                yield new EquipmentContainerMove.DropPrepared(target,operation,revision,item,storage,incarnation,reservation,
-                        CombatWire.uuid(in),in.readLong(),FrontierWorldStateCodec.readPosition(in));
+                var carrier=CombatWire.uuid(in);long carrierEpoch=in.readLong();var position=FrontierWorldStateCodec.readPosition(in);
+                var removal=providerRemoval(in);
+                yield new EquipmentContainerMove.DropPrepared(target,operation,revision,item,storage,incarnation,reservation,carrier,carrierEpoch,position,removal);
             }
             case 26 -> {
                 if(!(change(in,depth+1) instanceof EquipmentContainerMove.Observed observed) || !target.equals(observed.target()))

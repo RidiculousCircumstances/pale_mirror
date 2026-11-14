@@ -212,6 +212,7 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
         receipt.join(); return true;
     }
     boolean unattempted(UUID ticket) { require(ticket); return unattempted.contains(ticket); }
+    boolean recoveredUnused(UUID ticket){require(ticket);return unusedOnStop.containsKey(ticket);}
     /** Read-only recovery classification, never permission to retry an unobserved effect. */
     boolean unresolvedAttempt(UUID ticket) {
         var value = require(ticket);

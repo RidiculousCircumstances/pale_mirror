@@ -148,9 +148,10 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
         public SubjectId account(){return new SubjectId("custody:world-"+carrier);}
     }
     record ContainerDrop(CustodyAccount expected,List<PhysicalStackBinding> bindings,EquipmentContainerMove.Storage storage,
-            long sourceIncarnation,List<DropPortion> portions) implements ResourceStockNativeEffect {
+            long sourceIncarnation,List<DropPortion> portions,EquipmentContainerMove.ProviderRemoval removal) implements ResourceStockNativeEffect {
         public ContainerDrop {
-            Objects.requireNonNull(expected);Objects.requireNonNull(storage);bindings=List.copyOf(bindings);portions=List.copyOf(portions);
+            Objects.requireNonNull(expected);Objects.requireNonNull(storage);Objects.requireNonNull(removal);bindings=List.copyOf(bindings);portions=List.copyOf(portions);
+            if(removal.authority()!=storage.capacityAuthority())throw new IllegalArgumentException("quantity departure changed its declared provider-removal authority");
             if((!(expected.custody() instanceof ResourceCustody.Container container) || !container.containerId().equals(storage.container().id())) || sourceIncarnation<1
                     || !expected.claimQuantities().isEmpty() || bindings.isEmpty() || bindings.size()>54 || portions.isEmpty() || portions.size()>256
                     || bindings.stream().map(PhysicalStackBinding::id).distinct().count()!=bindings.size()

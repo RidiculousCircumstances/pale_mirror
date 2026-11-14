@@ -60,6 +60,7 @@ final class ResourceStockNativeCodec {
         switch(effect) {
             case ResourceStockNativeEffect.ContainerDrop value -> {
                 source(out,value.expected(),value.binding(),value.sourceIncarnation());bindings(out,value.bindings());ExactEquipmentCodec.menuStorage(out,value.storage());
+                ExactEquipmentCodec.providerRemoval(out,value.removal());
                 out.writeInt(value.portions().size());for(var part:value.portions()) {
                     out.writeInt(part.slot());out.writeInt(part.quantity());CombatWire.uuid(out,part.carrier());out.writeLong(part.incarnation());FrontierWorldStateCodec.writePosition(out,part.position());
                 }
@@ -106,11 +107,12 @@ final class ResourceStockNativeCodec {
             case 4 -> {
                 var bindings=bindings(in);var provider=ExactEquipmentCodec.menuStorage(in);
                 if(!(provider instanceof EquipmentContainerMove.Storage storage))throw new IOException("quantity drop requires its declared warehouse source");
+                var removal=ExactEquipmentCodec.providerRemoval(in);
                 int size=in.readInt();
                 if(size<1 || size>256 || bindings.isEmpty() || !bindings.getFirst().equals(source.binding()))throw new IOException("native storage drop portion/preimage bound");
                 var portions=new ArrayList<ResourceStockNativeEffect.DropPortion>();
                 for(int i=0;i<size;i++)portions.add(new ResourceStockNativeEffect.DropPortion(in.readInt(),in.readInt(),CombatWire.uuid(in),in.readLong(),FrontierWorldStateCodec.readPosition(in)));
-                yield new ResourceStockNativeEffect.ContainerDrop(source.account(),bindings,storage,source.incarnation(),portions);
+                yield new ResourceStockNativeEffect.ContainerDrop(source.account(),bindings,storage,source.incarnation(),portions,removal);
             }
             case 1 -> {
                 int size=in.readInt();if(size<1 || size>32768 || size>in.available())throw new IOException("native resource fatality bound");

@@ -84,19 +84,26 @@ public final class EquipmentContainerMove {
     }
     /** Slot egress retains the existing claim for its controller's release after a positive applied receipt.
      * A transfer already in flight must settle first; its native attempt is never stolen. */
+    public record ProviderRemoval(CapacityAuthority authority,UUID ticket,long sequence,long chunkIncarnation) {
+        public ProviderRemoval {
+            Objects.requireNonNull(authority);Objects.requireNonNull(ticket);
+            if(sequence<1 || chunkIncarnation<1)throw new IllegalArgumentException("provider departure requires its complete durable native parent");
+        }
+    }
     public record DropPrepared(CanonicalOwnerId target,OwnerOperationId operation,long expectedRevision,ExactItemStack expectedItem,
             Source storage,long storageIncarnation,Optional<ExactEquipmentChange.Reserve> expectedReservation,
-            UUID carrier,long carrierIncarnation,BlockPosition position) implements Request {
+            UUID carrier,long carrierIncarnation,BlockPosition position,ProviderRemoval removal) implements Request {
         public DropPrepared {
             Objects.requireNonNull(target);Objects.requireNonNull(operation);Objects.requireNonNull(expectedItem);
             Objects.requireNonNull(storage);Objects.requireNonNull(expectedReservation);Objects.requireNonNull(carrier);Objects.requireNonNull(position);
+            Objects.requireNonNull(removal);
             if(target.kind()!=CanonicalOwnerId.Kind.EXACT_CUSTODY || !target.subject().equals(expectedItem.id())
                     || !operation.producer().equals(EquipmentGroundPickup.publisher(target)) || operation.kind()!=OwnerOperationId.Kind.EQUIPMENT_CONTAINER_DROP_PREPARE
                     || expectedRevision<0 || expectedRevision==Long.MAX_VALUE || operation.sequence()!=expectedRevision+1 || expectedItem.count()!=1
                     || !storage.container().ownerId().equals(expectedItem.economicOwnerId())
                     || !(expectedItem.custody() instanceof InventoryCustody.ContainerSlot slot)
                     || !slot.containerId().equals(storage.container().id()) || slot.slot()>=storage.container().slotCount()
-                    || storageIncarnation<1 || carrierIncarnation<1
+                    || storageIncarnation<1 || carrierIncarnation<1 || removal.authority()!=storage.capacityAuthority()
                     || expectedReservation.filter(claim->!claim.target().equals(target) || !claim.expectedItem().id().equals(expectedItem.id())
                         || !claim.source().containerId().equals(storage.container().id()) || claim.expectedRevision()>=expectedRevision).isPresent())
                 throw new IllegalArgumentException("exact storage drop lost its current source, claim or native birth");

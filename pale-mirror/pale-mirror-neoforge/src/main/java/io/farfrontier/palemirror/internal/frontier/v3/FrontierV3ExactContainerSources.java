@@ -15,6 +15,8 @@ final class FrontierV3ExactContainerSources {
         var surface=state.inventory().surfaces().get(id);var lease=state.replicaCustody().custodyByScope().get(ReferenceContainerCustody.scopeId(id));
         if(surface==null || !surface.fixed() || surface.status()!=ContainerSurfaceStatus.ACTIVE || lease==null
                 || !ReferenceContainerCustody.hasOperationalCustody(state,id) || ReferenceContainerCustody.blocksCanonicalUse(state,id))return null;
+        var output=FrontierV3ProductionOutputSlots.retained(state,id);
+        if(output.isPresent() && !FrontierV3ProductionOutputMaterialization.ready(level,output.orElseThrow()))return null;
         EquipmentContainerMove.Source source=switch(record.purpose()) {
             case RESOURCE_STORAGE->new EquipmentContainerMove.Storage(record,surface,lease,EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER);
             case PRODUCTION_STATION->new EquipmentContainerMove.StationOutput(record,surface,lease);

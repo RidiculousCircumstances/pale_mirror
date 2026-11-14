@@ -29,7 +29,8 @@ class StorageEgressRecoveryTest {
     }
     private static EquipmentContainerMove.DropPrepared prepare(ExactEquipmentState item) {
         return new EquipmentContainerMove.DropPrepared(item.owner(),new OwnerOperationId(EquipmentPlayerToss.publisher(item.owner()),
-                OwnerOperationId.Kind.EQUIPMENT_CONTAINER_DROP_PREPARE,item.revision()+1),item.revision(),item.item(),storage(),3,item.reservation(),UUID.randomUUID(),4,new BlockPosition(0,64,0));
+                OwnerOperationId.Kind.EQUIPMENT_CONTAINER_DROP_PREPARE,item.revision()+1),item.revision(),item.item(),storage(),3,item.reservation(),UUID.randomUUID(),4,new BlockPosition(0,64,0),
+                new EquipmentContainerMove.ProviderRemoval(EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS,UUID.randomUUID(),1,1));
     }
     private static EquipmentContainerMove.Observed observe(EquipmentContainerMove.DropPrepared request,long sequence,ExactEquipmentChange.Outcome outcome,UUID ticket) {
         return new EquipmentContainerMove.Observed(request,new OwnerOperationId(request.operation().producer(),OwnerOperationId.Kind.EQUIPMENT_MENU_MOVE_OUTCOME,sequence),outcome,ticket,"a".repeat(64));
@@ -50,6 +51,14 @@ class StorageEgressRecoveryTest {
         try(var rules=new ExactEquipmentRules(1);var guardRules=new GuardRecruitmentRules(1)) {
             var item=persist(rules,ExactEquipmentState.fresh(owner,sword,Map.of(SECURITY,Set.of(ActorActivityKind.GUARD))),claim);
             var request=prepare(item);item=persist(rules,item,request);
+            var substituted=new EquipmentContainerMove.DropPrepared(request.target(),request.operation(),request.expectedRevision(),request.expectedItem(),request.storage(),
+                    request.storageIncarnation(),request.expectedReservation(),request.carrier(),request.carrierIncarnation(),request.position(),
+                    new EquipmentContainerMove.ProviderRemoval(request.removal().authority(),UUID.randomUUID(),request.removal().sequence(),request.removal().chunkIncarnation()));
+            assertFalse(rules.admits(item,observe(substituted,10,ExactEquipmentChange.Outcome.APPLIED,UUID.randomUUID())),"another provider's parent cannot settle this prepared departure");
+            var original=request;
+            assertThrows(IllegalArgumentException.class,()->new EquipmentContainerMove.DropPrepared(original.target(),original.operation(),original.expectedRevision(),original.expectedItem(),
+                    original.storage(),original.storageIncarnation(),original.expectedReservation(),original.carrier(),original.carrierIncarnation(),original.position(),
+                    new EquipmentContainerMove.ProviderRemoval(EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER,original.removal().ticket(),1,1)));
             var unused=observe(request,10,ExactEquipmentChange.Outcome.UNUSED,UUID.randomUUID());item=persist(rules,persist(rules,item,unused),close(unused));
             assertEquals(sword,item.item());assertEquals(Optional.of(claim),item.reservation());assertFalse(item.storedSourceLost());
             assertTrue(guardRules.recall(new GuardRecruitmentRules.RecallInput(home,policy,home.appointments().get(offer.duty()),Optional.of(item))).isEmpty());
@@ -98,7 +107,8 @@ class StorageEgressRecoveryTest {
                 Map.of(),Map.of(account,expected),Map.of(a.id(),a,b.id(),b));
         var portions=List.of(new ResourceStockNativeEffect.DropPortion(1,30,UUID.randomUUID(),5,new BlockPosition(0,64,0)),
                 new ResourceStockNativeEffect.DropPortion(1,34,UUID.randomUUID(),6,new BlockPosition(0,64,0)),new ResourceStockNativeEffect.DropPortion(2,8,UUID.randomUUID(),7,new BlockPosition(0,64,0)));
-        var effect=new ResourceStockNativeEffect.ContainerDrop(expected,List.of(a,b),storage(),3,portions);
+        var removal=new EquipmentContainerMove.ProviderRemoval(EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS,UUID.randomUUID(),1,1);
+        var effect=new ResourceStockNativeEffect.ContainerDrop(expected,List.of(a,b),storage(),3,portions,removal);
         var state=ResourceStockState.fresh(owner,resources,Map.of(SECURITY,Set.of(ActorActivityKind.GUARD)));
         try(var rules=new ResourceStockRules(1)) {
         var request=state.prepareNative(UUID.randomUUID(),effect,"b".repeat(64),0);state=persist(rules,state,request);
@@ -113,8 +123,8 @@ class StorageEgressRecoveryTest {
         assertEquals(3,state.resources().accounts().size());assertEquals(Map.of(wheat,64,coal,8),state.resources().lots().entrySet().stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey,e->e.getValue().quantity())));
         var acknowledged=new ResourceStockNativeChange.Acknowledged(closed,new OwnerOperationId(physical,OwnerOperationId.Kind.RESOURCE_NATIVE_ACKNOWLEDGED,21));state=persist(rules,state,acknowledged);
         var finished=state;assertThrows(IllegalArgumentException.class,()->finished.apply(request));
-        assertThrows(IllegalArgumentException.class,()->new ResourceStockNativeEffect.ContainerDrop(expected,List.of(a,b),storage(),3,portions.subList(0,2)));
-        assertThrows(IllegalArgumentException.class,()->new ResourceStockNativeEffect.ContainerDrop(expected,List.of(a,b),storage(),3,List.of(portions.getFirst(),portions.getFirst(),portions.getLast())));
+        assertThrows(IllegalArgumentException.class,()->new ResourceStockNativeEffect.ContainerDrop(expected,List.of(a,b),storage(),3,portions.subList(0,2),removal));
+        assertThrows(IllegalArgumentException.class,()->new ResourceStockNativeEffect.ContainerDrop(expected,List.of(a,b),storage(),3,List.of(portions.getFirst(),portions.getFirst(),portions.getLast()),removal));
         }
     }
 }
