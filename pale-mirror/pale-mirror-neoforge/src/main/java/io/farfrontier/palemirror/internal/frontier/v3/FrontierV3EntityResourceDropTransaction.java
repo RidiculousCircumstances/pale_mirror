@@ -2,7 +2,6 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.FrontierPayload;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects;
-import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
 import net.minecraft.nbt.CompoundTag;
 import java.util.*;
 
@@ -34,12 +33,12 @@ record FrontierV3EntityResourceDropTransaction(FrontierV3OperationReceipt.Partic
     CompoundTag save() {
         var tag = new CompoundTag(); tag.put("operation", FrontierV3OperationReceiptCodec.write(operation));
         tag.putString("source", source.identity()); tag.putString("destination", destination.identity());
-        tag.putString("type", outcome.type()); tag.putByteArray("outcome", FrontierWorldRuntimeDefinition.payloadCodecs().encode(outcome));
+        tag.putString("type", outcome.type()); tag.putByteArray("outcome", FrontierV3OperationConfirmation.payloadCodecs().encode(outcome));
         return tag;
     }
     static FrontierV3EntityResourceDropTransaction read(CompoundTag tag) {
         var operation = FrontierV3OperationReceiptCodec.read(tag.getCompound("operation"));
-        var outcome = FrontierWorldRuntimeDefinition.payloadCodecs().decode(tag.getString("type"), tag.getByteArray("outcome"));
+        var outcome = FrontierV3OperationConfirmation.payloadCodecs().decode(tag.getString("type"), tag.getByteArray("outcome"));
         var source = participant(operation, tag.getString("source"));
         var destination = participant(operation, tag.getString("destination"));
         var result = new FrontierV3EntityResourceDropTransaction(source, destination, operation, outcome);

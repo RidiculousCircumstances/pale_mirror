@@ -52,7 +52,7 @@ record FrontierV3ContainerClickTransaction(List<FrontierV3DepotClickWitness> mem
         var tag = new CompoundTag(); var entries = new ListTag();
         members.forEach(m -> entries.add(m.save())); tag.put("members", entries);
         operation.ifPresent(value -> tag.put("operation", FrontierV3OperationReceiptCodec.write(value)));
-        outcome.ifPresent(value -> tag.putByteArray("outcome", io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.payloadCodecs().encode(value)));
+        outcome.ifPresent(value -> tag.putByteArray("outcome", FrontierV3OperationConfirmation.payloadCodecs().encode(value)));
         return tag;
     }
     static FrontierV3ContainerClickTransaction read(CompoundTag tag) {
@@ -65,7 +65,7 @@ record FrontierV3ContainerClickTransaction(List<FrontierV3DepotClickWitness> mem
         return new FrontierV3ContainerClickTransaction(members, tag.contains("operation")
                 ? Optional.of(FrontierV3OperationReceiptCodec.read(tag.getCompound("operation"))) : Optional.empty(),
                 tag.contains("outcome") ? Optional.of((io.farfrontier.palemirror.frontier.v3.model.ContainerPlayerEditObserved)
-                    io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.payloadCodecs()
+                    FrontierV3OperationConfirmation.payloadCodecs()
                         .decode("frontier.container_player_edit_observed", tag.getByteArray("outcome"))) : Optional.empty());
     }
 }

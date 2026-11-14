@@ -13,7 +13,7 @@ final class NavigationGeometryProcessModule implements FrontierWorldProcessModul
             Set.of(NavigationGeometryObserved.TYPE), Set.of(NavigationGeometryObserved.TYPE));
     @Override public CommandPlan planCommand(FrontierWorldState state, FrontierCommand command) {
         var value = (NavigationGeometryObserved) command.payload();
-        if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+        if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
             return FrontierWorldCommandPlanner.rejected("navigation geometry requires its physical observation producer");
         try { value.validated(state, NavigationGeometryObserved.OWNER); }
         catch (IllegalArgumentException rejected) { return FrontierWorldCommandPlanner.rejected(rejected.getMessage()); }

@@ -8,7 +8,6 @@ import io.farfrontier.palemirror.frontier.v3.model.PhysicalStackAddress;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierWireTags;
-import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.*;
 import net.minecraft.server.level.ServerLevel;
@@ -280,10 +279,10 @@ final class FrontierV3ResourceHandoffLedger extends FrontierV3CheckpointData {
     }
     private static CompoundTag encode(UUID id, Pending entry) {
         var tag = new CompoundTag(); tag.putUUID("id", id); tag.putLong("sequence", entry.sequence());
-        tag.putByteArray("receipt", FrontierWorldRuntimeDefinition.payloadCodecs().encode(entry.receipt())); return tag;
+        tag.putByteArray("receipt", FrontierV3OperationConfirmation.payloadCodecs().encode(entry.receipt())); return tag;
     }
     private static CompoundTag encodeLoss(GroundStockExit loss) {
-        var tag = new CompoundTag(); tag.putString("type", loss.type()); tag.putByteArray("receipt", FrontierWorldRuntimeDefinition.payloadCodecs().encode(loss)); return tag;
+        var tag = new CompoundTag(); tag.putString("type", loss.type()); tag.putByteArray("receipt", FrontierV3OperationConfirmation.payloadCodecs().encode(loss)); return tag;
     }
     @Override protected CompoundTag metadata() { var tag = new CompoundTag(); tag.putInt("format", 10); tag.putLong("nextSequence", nextSequence); return tag; }
     @Override public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
@@ -311,7 +310,7 @@ final class FrontierV3ResourceHandoffLedger extends FrontierV3CheckpointData {
         var values = new LinkedHashMap<UUID, Pending>();
         for (int i = 0; i < entries.size(); i++) {
             var entry = entries.getCompound(i);
-            var receipt = (FungibleResourceHandoffObserved) FrontierWorldRuntimeDefinition.payloadCodecs()
+            var receipt = (FungibleResourceHandoffObserved) FrontierV3OperationConfirmation.payloadCodecs()
                     .decode("frontier.fungible_resource_handoff_observed", entry.getByteArray("receipt"));
             if (values.putIfAbsent(entry.getUUID("id"), new Pending(entry.getLong("sequence"), receipt)) != null) throw new IllegalArgumentException("duplicate resource witness");
         }
@@ -325,7 +324,7 @@ final class FrontierV3ResourceHandoffLedger extends FrontierV3CheckpointData {
         var losses = new LinkedHashMap<UUID, GroundStockExit>(); var lossTags = tag.getList("groundLosses", Tag.TAG_COMPOUND);
         if (values.size() + pickups.size() + lossTags.size() > MAX_PENDING) throw new IllegalArgumentException("resource witness bound exceeded");
         for (int i = 0; i < lossTags.size(); i++) {
-            var loss = (GroundStockExit) FrontierWorldRuntimeDefinition.payloadCodecs().decode(lossTags.getCompound(i).getString("type"), lossTags.getCompound(i).getByteArray("receipt"));
+            var loss = (GroundStockExit) FrontierV3OperationConfirmation.payloadCodecs().decode(lossTags.getCompound(i).getString("type"), lossTags.getCompound(i).getByteArray("receipt"));
             if (losses.putIfAbsent(loss.source().entityId(), loss) != null) throw new IllegalArgumentException("duplicate ground destruction witness");
         }
         var removals = new LinkedHashMap<SubjectId, FrontierV3ContainerRemovalWitness>();

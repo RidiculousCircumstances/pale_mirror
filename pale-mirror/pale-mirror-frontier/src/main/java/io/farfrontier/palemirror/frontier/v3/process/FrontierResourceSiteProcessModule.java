@@ -302,7 +302,7 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof HarvestDeathSettled settled) {
-            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
                 return FrontierWorldCommandPlanner.rejected("field death settlement requires physical executor");
             try {
                 HarvestDeathResources.settle(state, settled.siteId(), settled);
@@ -315,7 +315,7 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
             }
         }
         if (command.payload() instanceof HarvestRetiredHandObserved retired) {
-            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
                 return FrontierWorldCommandPlanner.rejected("retired field hand requires physical executor");
             try {
                 HarvestHandBinding.retired(state, retired.siteId(), retired);
@@ -325,7 +325,7 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
             }
         }
         if (command.payload() instanceof HarvestRetiredDeliveryObserved retired) {
-            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
                 return FrontierWorldCommandPlanner.rejected("retired field delivery requires physical executor");
             try {
                 HarvestDeathResources.settleDelivery(state, retired.siteId(), retired);
@@ -342,7 +342,7 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
             }
         }
         if (command.payload() instanceof HarvestRetiredEffectObserved retired) {
-            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
                 return FrontierWorldCommandPlanner.rejected("retired field effect requires physical executor");
             try {
                 ResourceSiteHarvestProcess.reduceRetiredEffect(state, retired.effect().siteId(), retired);

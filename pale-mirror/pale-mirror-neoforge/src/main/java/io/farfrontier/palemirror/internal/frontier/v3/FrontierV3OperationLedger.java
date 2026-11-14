@@ -418,7 +418,7 @@ final class FrontierV3OperationLedger extends FrontierV3CheckpointData {
         for (int i = 0; i < commandTags.size(); i++) {
             var row = commandTags.getCompound(i); UUID id = row.getUUID("ticket");
             var command = new OwnerCommand(new io.farfrontier.palemirror.frontier.v3.api.CommandId(row.getString("command")),
-                    io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.payloadCodecs()
+                    FrontierV3OperationConfirmation.payloadCodecs()
                             .decode(row.getString("type"), row.getByteArray("consequence")),
                     switch (row.getString("closure")) {
                         case "automatic" -> OwnerCommand.Closure.AUTOMATIC;
@@ -456,6 +456,6 @@ final class FrontierV3OperationLedger extends FrontierV3CheckpointData {
         tag.putString("fingerprint", command.fingerprint()); tag.putString("type", command.consequence().type());
         tag.putString("closure", switch (command.closure()) { case AUTOMATIC -> "automatic"; case EXPLICIT_OWNER -> "explicit-owner"; });
         tag.putByteArray("context", command.context());
-        tag.putByteArray("consequence", io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.payloadCodecs().encode(command.consequence())); return tag;
+        tag.putByteArray("consequence", FrontierV3OperationConfirmation.payloadCodecs().encode(command.consequence())); return tag;
     }
 }

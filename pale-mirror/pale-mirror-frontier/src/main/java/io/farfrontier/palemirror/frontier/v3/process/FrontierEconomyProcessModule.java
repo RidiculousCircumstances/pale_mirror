@@ -166,7 +166,7 @@ final class FrontierEconomyProcessModule implements FrontierWorldProcessModule {
         }
         if (command.payload() instanceof ProductionWorkProgressed progressed) return planHotProgress(state, command, progressed);
         if (command.payload() instanceof BakeryHotDeliveryAborted aborted) {
-            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
                 return FrontierWorldCommandPlanner.rejected("bakery delivery cancellation requires the physical executor");
             try {
                 var job = FrontierProductionWorkSceneSupport.require(state, new ProductionWorkSceneCause(aborted.jobId()));
@@ -182,7 +182,7 @@ final class FrontierEconomyProcessModule implements FrontierWorldProcessModule {
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof BakeryDeathSettled settled) {
-            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
                 return FrontierWorldCommandPlanner.rejected("bakery death settlement requires the physical executor");
             try {
                 var job = FrontierProductionWorkSceneSupport.require(state, new ProductionWorkSceneCause(settled.identity().execution().activityOwnerId()));
@@ -193,7 +193,7 @@ final class FrontierEconomyProcessModule implements FrontierWorldProcessModule {
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof BakeryRetiredEffectObserved retired) {
-            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
                 return FrontierWorldCommandPlanner.rejected("retired bakery outcome requires the physical executor");
             try {
                 var job = FrontierProductionWorkSceneSupport.require(state, new ProductionWorkSceneCause(retired.effect().jobId()));
@@ -210,7 +210,7 @@ final class FrontierEconomyProcessModule implements FrontierWorldProcessModule {
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof BakeryHotEffectObserved observed) {
-            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
                 return FrontierWorldCommandPlanner.rejected("bakery physical receipt requires the physical executor");
             try {
                 ProductionJob job = FrontierProductionWorkSceneSupport.require(state, new ProductionWorkSceneCause(observed.jobId()));
@@ -229,7 +229,7 @@ final class FrontierEconomyProcessModule implements FrontierWorldProcessModule {
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof BakeryWorkChanged changed) {
-            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR)
+            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR)
                     || changed.change().atTick() != command.submittedAt().ticks())
                 return FrontierWorldCommandPlanner.rejected("bakery labour requires a current physical observation");
             try {
@@ -239,7 +239,7 @@ final class FrontierEconomyProcessModule implements FrontierWorldProcessModule {
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof BakeryStationSceneReconciled receipt) {
-            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
                 return FrontierWorldCommandPlanner.rejected("station reconciliation requires physical inspection");
             try {
                 var job = state.productionJobs().get(receipt.jobId());
@@ -249,7 +249,7 @@ final class FrontierEconomyProcessModule implements FrontierWorldProcessModule {
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof BakerySceneReconciled receipt) {
-            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
                 return FrontierWorldCommandPlanner.rejected("bakery reconciliation requires physical inspection");
             try {
                 var job = state.productionJobs().get(receipt.jobId());
@@ -266,7 +266,7 @@ final class FrontierEconomyProcessModule implements FrontierWorldProcessModule {
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof BakeryHotHandMaterialized observed) {
-            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
                 return FrontierWorldCommandPlanner.rejected("bakery hand materialization requires the physical executor");
             try {
                 ProductionJob job = FrontierProductionWorkSceneSupport.require(state, new ProductionWorkSceneCause(observed.jobId()));
@@ -275,7 +275,7 @@ final class FrontierEconomyProcessModule implements FrontierWorldProcessModule {
             } catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
         }
         if (command.payload() instanceof BakeryHotBlockChanged changed) {
-            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+            if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
                 return FrontierWorldCommandPlanner.rejected("bakery block witness requires the physical executor");
             try {
                 ProductionJob job = FrontierProductionWorkSceneSupport.require(state, new ProductionWorkSceneCause(changed.jobId()));

@@ -34,7 +34,6 @@ import io.farfrontier.palemirror.frontier.v3.model.ReferenceProjectionDeferred;
 import io.farfrontier.palemirror.frontier.v3.model.ReplicaCustodyDiagnosticProducer;
 import io.farfrontier.palemirror.frontier.v3.model.ResourceCustody;
 import io.farfrontier.palemirror.frontier.v3.model.FungibleStackBindingsReleased;
-import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;

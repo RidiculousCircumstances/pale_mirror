@@ -2,7 +2,6 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
-import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
 import net.minecraft.nbt.*;
 import java.util.*;
 
@@ -52,12 +51,12 @@ record FrontierV3ContainerDropTransaction(SubjectId container, int slot, Frontie
     CompoundTag save() {
         var tag = new CompoundTag(); tag.putString("container", container.value()); tag.putInt("slot", slot);
         tag.put("operation", FrontierV3OperationReceiptCodec.write(operation));
-        tag.putByteArray("outcome", FrontierWorldRuntimeDefinition.payloadCodecs().encode(outcome()));
+        tag.putByteArray("outcome", FrontierV3OperationConfirmation.payloadCodecs().encode(outcome()));
         return tag;
     }
     static FrontierV3ContainerDropTransaction read(CompoundTag tag) {
         if (!tag.contains("outcome", Tag.TAG_BYTE_ARRAY)) throw new IllegalArgumentException("native drop lacks its complete plan");
-        var draft = (PhysicalInventoryTransfersObserved) FrontierWorldRuntimeDefinition.payloadCodecs()
+        var draft = (PhysicalInventoryTransfersObserved) FrontierV3OperationConfirmation.payloadCodecs()
                 .decode("frontier.physical_inventory_transfers_observed", tag.getByteArray("outcome"));
         var result = new FrontierV3ContainerDropTransaction(new SubjectId(tag.getString("container")), tag.getInt("slot"),
                 FrontierV3OperationReceiptCodec.read(tag.getCompound("operation")), draft.resources(), draft.exactItems());

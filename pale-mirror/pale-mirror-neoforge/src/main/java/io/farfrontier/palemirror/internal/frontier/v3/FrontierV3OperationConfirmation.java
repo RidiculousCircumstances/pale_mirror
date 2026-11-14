@@ -1,13 +1,17 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
-import io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition;
+import io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs;
+import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldPayloadCodecs;
 import net.minecraft.server.level.ServerLevel;
 import java.util.UUID;
 
 /** Delivers retained native results to their canonical owner. Minecraft and PG
  * recovery use one world checkpoint; ordinary owner acceptance remains durable. */
 final class FrontierV3OperationConfirmation {
+    // Serialization has no world engine, process scheduler or recovery lifecycle.
+    private static final PayloadCodecs PAYLOAD_CODECS = FrontierWorldPayloadCodecs.create();
+    static PayloadCodecs payloadCodecs() { return PAYLOAD_CODECS; }
     enum Outcome { CONFIRMED, AWAITING_NATIVE_EVIDENCE, AWAITING_CANONICAL_COMMIT, REJECTED }
     /** The coordinator needs exact durable acceptance, not a legacy WAL receipt shape. */
     interface ReceiptBoundary {
@@ -142,7 +146,7 @@ final class FrontierV3OperationConfirmation {
         try {
             var digest = java.security.MessageDigest.getInstance("SHA-256");
             digest.update(payload.type().getBytes(java.nio.charset.StandardCharsets.UTF_8)); digest.update((byte) 0);
-            return java.util.HexFormat.of().formatHex(digest.digest(FrontierWorldRuntimeDefinition.payloadCodecs().encode(payload)));
+            return java.util.HexFormat.of().formatHex(digest.digest(FrontierV3OperationConfirmation.payloadCodecs().encode(payload)));
         } catch (java.security.NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
     }
 }

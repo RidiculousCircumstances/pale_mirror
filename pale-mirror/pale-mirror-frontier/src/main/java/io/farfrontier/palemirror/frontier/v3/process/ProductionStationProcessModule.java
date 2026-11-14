@@ -162,7 +162,7 @@ final class ProductionStationProcessModule implements FrontierWorldProcessModule
         };
     }
     @Override public CommandPlan planCommand(FrontierWorldState state, FrontierCommand command) {
-        if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldRuntimeDefinition.PHYSICAL_EXECUTOR))
+        if (!command.actor().equals(io.farfrontier.palemirror.frontier.v3.model.FrontierExecutionSubjects.PHYSICAL_EXECUTOR))
             return FrontierWorldCommandPlanner.rejected("station observation requires the physical executor");
         try {
             SubjectId subject;
