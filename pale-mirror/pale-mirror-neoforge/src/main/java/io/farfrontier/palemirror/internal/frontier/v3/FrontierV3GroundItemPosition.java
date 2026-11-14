@@ -34,7 +34,7 @@ public final class FrontierV3GroundItemPosition {
                 new SubjectId("custody:ground-" + entity.getUUID() + "-" + epoch), new ResourceCustody.Ground(entity.getUUID(), position), epoch,
                 new PhysicalStackAddress.WorldEntity(entity.getUUID())).forfeitAffectedClaims(resources);
         if (!receipt.forfeitedClaimIds().isEmpty() && !FungibleClaimForfeitureStateSupport.supports(state, receipt)) return;
-        journal.prepare(entity.getUUID(), receipt); journal.persist(level);
+        journal.prepare(entity.getUUID(), receipt); journal.setDirty();
         FrontierV3ContainerDrops.reconcile(level, runtime, entity.getUUID(), receipt);
     }
     private FrontierV3GroundItemPosition() { }

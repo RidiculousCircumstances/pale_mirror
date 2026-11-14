@@ -328,7 +328,7 @@ public final class FrontierV3CombatExecutor {
         FrontierV3CombatTrace.strike(level,fighter,target,strike,"CANONICAL_READY","PUBLISHED");
         // Native preparation begins in prepareStrike only after this intent is durable.
         // Storage waiting cannot consume the visible windup or its finite contact window.
-        var result=FrontierV3MinecraftOperation.applyDeferred(level,declaration,ports,()->{
+        var result=FrontierV3MinecraftOperation.apply(level,declaration,ports,()->{
                     var current=runtime.decodedState().orElseThrow();
                     return canActuate(current,strike) && strike.equals(current.combat().pending().get(strike.owner())) && target.isAlive() && fighter.isAlive()
                             && fighter.hasLineOfSight(target)
@@ -348,13 +348,7 @@ public final class FrontierV3CombatExecutor {
                                 .ifPresent(fact->FrontierV3ConfirmedNativeEvent.capture(level,fact.subject(),fact.payload()));
                         }),()->attempt(fighter,strike));
         FrontierV3CombatTrace.strike(level,fighter,target,strike,"OPERATION",result.status().name());
-        if(result.status()==FrontierV3MinecraftOperation.Status.WAITING_DURABILITY) {
-            ledger.find(declaration).ifPresent(operation->ledger.notifyWhenDurable(operation.ticket(),
-                    ()->runtime.enqueueResponsive(strike,()->{
-                        execute(level,runtime,strike);
-                        return !strike.equals(runtime.decodedState().orElseThrow().combat().pending().get(strike.owner()));
-                    })));
-        }
+
         if(result.pending())return;
         // A native outcome can precede a lagging logical deadline. Its positive operation
         // receipt remains authoritative and prevents another attempt while confirmation waits.
@@ -518,7 +512,7 @@ public final class FrontierV3CombatExecutor {
                 || !declaration.operation().equals("strike-"+strike.attemptOrdinal()) || !declaration.fingerprint().equals(strike.toString()))
             throw new IllegalArgumentException("withdrawal lost its exact melee declaration");
         if(!FrontierV3CombatPresentation.reversiblePreparation(level,fighter,strike,rules))return java.util.Optional.empty();
-        var cancelled=FrontierV3MinecraftOperation.cancelUnattemptedDeferred(level,declaration);
+        var cancelled=FrontierV3MinecraftOperation.cancelUnattempted(level,declaration);
         if(cancelled.isPresent())FrontierV3CombatPresentation.cancel(level,fighter,strike);
         return cancelled;
     }

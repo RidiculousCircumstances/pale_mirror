@@ -710,7 +710,7 @@ public final class FrontierV3AmbientPhysicsGameTests {
         var store = new EphemeralStore();
         var ledger = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
         FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, state, store.recover(state.bootstrap().worldId()),
-                () -> ledger.persist(level, state.bootstrap().worldId()));
+                () -> ledger.setDirty());
         return FrontierV3ServerRuntime.start(configuration, store, 10_000);
     }
 

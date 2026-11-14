@@ -128,7 +128,7 @@ public final class FrontierV3ReferenceContainerCustodyGameTests {
         helper.assertTrue(runtime.decodedState().orElseThrow().replicaCustody().custodyByScope().get(lease.scopeId()).status()
                 == PhysicalCustodyLeaseStatus.ACQUIRED, "retirement without native save acknowledgement cannot release storage");
         helper.assertTrue(ledger.confirmSavedBodyDeparture(departure), "fixture positive serialized-image acknowledgement");
-        ledger.persist(helper.getLevel(), world);
+        ledger.setDirty();
         FrontierV3ReferenceContainerCustodyExecutor.tick(helper.getLevel(), runtime);
         FrontierV3ReferenceContainerCustodyExecutor.tick(helper.getLevel(), runtime);
         var released = runtime.decodedState().orElseThrow();

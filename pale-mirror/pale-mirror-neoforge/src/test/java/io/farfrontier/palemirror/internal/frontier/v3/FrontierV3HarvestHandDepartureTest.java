@@ -47,7 +47,7 @@ class FrontierV3HarvestHandDepartureTest {
         operation = operation.applied(operation.nativeReceipt(participant));
         assertTrue(FrontierV3HarvestHandOperation.savedProjection(state, lease, witness, departure, operation).isEmpty(),
                 "APPLIED without a saved native participant must retain the release barrier");
-        operation = operation.saved(operation.nativeReceipt(participant));
+        operation = operation.applied(operation.nativeReceipt(participant));
         var projected = FrontierV3HarvestHandOperation.savedProjection(state, lease, witness, departure, operation).orElseThrow();
         var after = ResourceSiteHarvestProcess.reduceHandProjected(state, job.siteId(), projected);
         assertEquals(SceneLeaseStatus.UNKNOWN_AFTER_RESTART, after.sceneLeases().get(lease.id()).status());
@@ -64,7 +64,7 @@ class FrontierV3HarvestHandDepartureTest {
         assertTrue(FrontierV3HarvestHandOperation.savedProjection(state, lease, witness, wrongHand, operation).isEmpty());
         var foreign = new FrontierV3OperationReceipt.Declaration(declaration.protocol(), new SubjectId("job:foreign-hand"),
                 fingerprint, fingerprint, Set.of(participant));
-        var wrongOwner = new FrontierV3OperationReceipt(foreign, operation.ticket(), 1L, Set.of(participant), Set.of(participant), false, false);
+        var wrongOwner = new FrontierV3OperationReceipt(foreign, operation.ticket(), 1L, Set.of(participant), false, false);
         assertTrue(FrontierV3HarvestHandOperation.savedProjection(state, lease, witness, departure, wrongOwner).isEmpty());
         var changed = new FrontierV3ResourceSiteHandProjectionWitness(witness.siteId(), witness.jobId(), witness.actorAccountId(),
                 witness.lotId(), witness.workerId(), witness.entityId(), witness.leaseId(), witness.actorEpoch(), witness.fieldEpoch(),

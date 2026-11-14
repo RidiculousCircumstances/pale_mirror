@@ -143,12 +143,9 @@ class FrontierV3ResourceHandoffLedgerTest {
         assertEquals(lot, finalResources.lots().get(lot.id()));
         assertEquals(64, state.inventory().fungibleResources().accounts().get(accountId).lotQuantities().get(lot.id()), "preview must not publish its result");
         Path path = directory.resolve("handoffs.dat");
-        var store = FrontierV3JournalStore.open(path, FrontierV3JournalStore.PHYSICAL);
-        var world = new WorldId("frontier:drop-fragments"); var dimension = ResourceLocation.parse("minecraft:overworld");
-        journal.attachJournal(path, world, dimension, store); journal.setDirty(); journal.save(path.toFile(), null);
-        var recovered = FrontierV3JournaledSavedData.readFile(path, world.value(), dimension.toString(),
-                FrontierV3ResourceHandoffLedgerTest::empty, FrontierV3ResourceHandoffLedger::load, null);
-        assertEquals(ids, new ArrayList<>(recovered.pending().keySet()));
+        FrontierV3CheckpointData.writeImage(journal, null, path);
+        var recovered = FrontierV3ResourceHandoffLedger.load(net.minecraft.nbt.NbtIo.readCompressed(path,
+                net.minecraft.nbt.NbtAccounter.create(64L * 1024 * 1024)).getCompound("data"), null);
         assertEquals(journal.projected(state, 0), recovered.projected(state, 0));
         var first = recovered.pending().get(ids.getFirst());
         var nativeJournal = empty();
@@ -230,6 +227,5 @@ class FrontierV3ResourceHandoffLedgerTest {
         durableLoss.retireLoss(destroyed); assertTrue(durableLoss.lossOperation(destroyed).isEmpty());
         var obsolete = exits.save(new CompoundTag(), null); obsolete.putInt("format", 3);
         assertThrows(IllegalArgumentException.class, () -> FrontierV3ResourceHandoffLedger.load(obsolete, null));
-        journal.finish(); // Offline readFile returns a read-only image, not a live writable store.
     }
 }

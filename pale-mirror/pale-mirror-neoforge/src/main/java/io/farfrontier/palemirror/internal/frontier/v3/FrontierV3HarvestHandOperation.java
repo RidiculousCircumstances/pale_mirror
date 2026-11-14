@@ -65,7 +65,7 @@ final class FrontierV3HarvestHandOperation {
                 || !operation.declaration().operation().equals(fingerprint)
                 || !operation.declaration().fingerprint().equals(fingerprint)
                 || operation.declaration().participants().size() != 1
-                || !operation.saved().equals(operation.declaration().participants())) return java.util.Optional.empty();
+                || !operation.applied().equals(operation.declaration().participants())) return java.util.Optional.empty();
         var participant = operation.declaration().participants().iterator().next();
         return participant.medium() == FrontierV3OperationReceipt.Medium.ENTITIES
                 && participant.identity().equals(witness.entityId().toString()) ? projected : java.util.Optional.empty();
@@ -115,7 +115,7 @@ final class FrontierV3HarvestHandOperation {
     static void retireProjection(ServerLevel level, FrontierV3ResourceSiteLedger ledger,
             FrontierV3ResourceSiteHandProjectionWitness witness) {
         if (!witness.equals(ledger.fieldHandProjection(witness.siteId()))) return;
-        ledger.retireFieldHandProjection(witness); ledger.persist(level);
+        ledger.retireFieldHandProjection(witness); ledger.setDirty();
     }
 
     static Binding binding(FrontierWorldState state, FrontierV3ResourceSiteHandProjectionWitness witness, Mob body) {

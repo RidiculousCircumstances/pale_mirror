@@ -13,7 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Bounded durable provenance for v3 TextDisplay boards; it never grants recreation authority. */
-final class FrontierV3ObjectBoardLedger extends FrontierV3JournaledSavedData {
+final class FrontierV3ObjectBoardLedger extends FrontierV3CheckpointData {
     private static final int FORMAT = 1;
     // Durable world catalogue, not simultaneous loaded entities. Current validated producers
     // declare at most2065 boards (900structures,1024sites,12seed/128added organs,1route).
@@ -23,13 +23,10 @@ final class FrontierV3ObjectBoardLedger extends FrontierV3JournaledSavedData {
 
     private FrontierV3ObjectBoardLedger() { this(new LinkedHashMap<>()); }
     private FrontierV3ObjectBoardLedger(Map<String, Claim> claims) {
-        super(FrontierV3PhysicalStoreKind.BOARDS); this.claims = table("claims", claims, java.util.function.Function.identity(), (owner, claim) -> {
-            var value = new CompoundTag(); value.putString("owner", claim.owner()); value.putLong("pos", claim.position());
-            value.putString("uuid", claim.uuid()); value.putBoolean("conflict", claim.conflicted()); return value;
-        }); }
+        super(FrontierV3PhysicalStoreKind.BOARDS); this.claims = table("claims", claims); }
 
     static FrontierV3ObjectBoardLedger get(ServerLevel level) {
-        return FrontierV3JournaledSavedData.get(level, FrontierV3PhysicalStoreKind.BOARDS, FrontierV3ObjectBoardLedger::new, FrontierV3ObjectBoardLedger::load);
+        return FrontierV3CheckpointData.get(level, FrontierV3PhysicalStoreKind.BOARDS, FrontierV3ObjectBoardLedger::new, FrontierV3ObjectBoardLedger::load);
     }
     Claim claim(String owner) { return claims.get(owner); }
     void applied(String owner, long position, String uuid) {

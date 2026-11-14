@@ -78,10 +78,9 @@ public final class FrontierV3InfectionOverlayGameTests {
     /** Component fixture owns a separate journal; it cannot replace a live registered writer. */
     private static FrontierV3InfectionOverlayLedger boundComponentReload(ServerLevel level, net.minecraft.nbt.CompoundTag image) {
         var ledger=FrontierV3InfectionOverlayLedger.load(image,level.registryAccess());
-        var path=FrontierV3JournaledSavedData.storageFile(level,FrontierV3PhysicalStoreKind.INFECTION)
+        var path=FrontierV3CheckpointData.storageFile(level,FrontierV3PhysicalStoreKind.INFECTION)
                 .resolveSibling("component-infection-"+java.util.UUID.randomUUID()+".dat");
-        try { ledger.attach(level,path,FrontierV3JournalStore.open(path,FrontierV3JournalStore.PHYSICAL)); ledger.persist(level); }
-        catch(java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
+        ledger.attach(level,path,FrontierV3PhysicalStoreKind.INFECTION);
         return ledger;
     }
 

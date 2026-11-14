@@ -18,7 +18,7 @@ import java.util.NavigableSet;
 import java.util.TreeSet;
 
 /** Spatially partitioned durable provenance; it never grants overwrite authority. */
-final class FrontierV3GrayboxLedger extends FrontierV3JournaledSavedData {
+final class FrontierV3GrayboxLedger extends FrontierV3CheckpointData {
     /* Format 7 retains auxiliary structural observations alongside the exclusive physical owner. */
     private static final int FORMAT = 7;
     private final Map<Long, Claim> claims;
@@ -39,17 +39,9 @@ final class FrontierV3GrayboxLedger extends FrontierV3JournaledSavedData {
     private FrontierV3GrayboxLedger() { this(new HashMap<>(), new HashMap<>(), new HashMap<>()); }
     private FrontierV3GrayboxLedger(Map<Long, Claim> claims, Map<Long, FrontierV3WorksiteBlockWitness> worksiteCells, Map<Long, CompoundTag> structuralChanges) {
         super(FrontierV3PhysicalStoreKind.BLOCKS);
-        this.claims = pagedTable("claims", claims, Object::toString, Long::parseLong, FrontierV3GrayboxLedger::encodeClaim,
-                FrontierV3GrayboxLedger::decodeClaim);
-        this.worksiteCells = pagedTable("worksiteCells", worksiteCells, Object::toString, Long::parseLong, (position, witness) -> {
-            var encoded = witness.write(); encoded.putLong("pos", position); return encoded;
-        }, FrontierV3GrayboxLedger::decodeWorksite);
-        this.structuralChanges = pagedTable("structuralChanges", structuralChanges, Object::toString, Long::parseLong,
-                (position, value) -> value.copy(), (position, value) -> {
-                    if (!value.contains("pos", Tag.TAG_LONG) || value.getLong("pos") != position)
-                        throw new IllegalStateException("structural capture has a foreign address");
-                    return value.copy();
-                });
+        this.claims = table("claims", claims);
+        this.worksiteCells = table("worksiteCells", worksiteCells);
+        this.structuralChanges = table("structuralChanges", structuralChanges);
         pendingStructures.addAll(structuralChanges.keySet());
         this.worksiteStagingPositions = new TreeSet<>();
         claims.forEach((position, claim) -> {
@@ -58,46 +50,12 @@ final class FrontierV3GrayboxLedger extends FrontierV3JournaledSavedData {
         worksiteCells.forEach(this::indexExternalWorksite);
     }
     static FrontierV3GrayboxLedger get(ServerLevel level) {
-        var ledger = FrontierV3JournaledSavedData.get(level, FrontierV3PhysicalStoreKind.BLOCKS, FrontierV3GrayboxLedger::new, FrontierV3GrayboxLedger::load);
+        var ledger = FrontierV3CheckpointData.get(level, FrontierV3PhysicalStoreKind.BLOCKS, FrontierV3GrayboxLedger::new, FrontierV3GrayboxLedger::load);
         ledger.initialClaims = position -> FrontierV3GeneratedStructures.claim(level, position);
         return ledger;
     }
     /** Same bounded provenance implementation for the physical-owner composition harness. */
     static FrontierV3GrayboxLedger inMemory() { return new FrontierV3GrayboxLedger(); }
-    @Override boolean pagedRecovery() { return true; }
-    @Override FrontierV3PhysicalJournal openJournal(java.nio.file.Path path) throws java.io.IOException {
-        return openBlocks(path);
-    }
-    static FrontierV3BlockJournal openBlocks(java.nio.file.Path path) throws java.io.IOException {
-        return FrontierV3BlockJournal.open(path, queryIndex());
-    }
-    static FrontierV3BlockJournal.IndexPolicy queryIndex() {
-        return new FrontierV3BlockJournal.IndexPolicy("graybox-reconciliation-v1", row -> {
-            // Closed table codec, not generic storage deciding a worksite's business outcome.
-            var record = row.getCompound("record");
-            return switch (FrontierV3PhysicalStoreKind.BLOCKS.table(row.getInt("table")).wireTag()) {
-                case 1 -> decodeClaim(record.getLong("pos"), record).semanticPart().equals(GrayboxSemanticPart.WORKSITE_STAGING.name());
-                case 2 -> external(decodeWorksite(record.getLong("pos"), record));
-                case 3 -> true;
-                default -> throw new IllegalStateException("unregistered block query codec");
-            };
-        });
-    }
-    @Override void attachedJournal(FrontierV3PhysicalJournal journal) throws java.io.IOException {
-        // Initial decoded/unsaved rows may precede attachment in an offline composition.
-        // Preserve their indexes; point reads below also see those pending replacements.
-        for (String key : journal.indexedKeys()) {
-            byte[] bytes = journal.read(key); if (bytes == null) continue; // Conservative stale index after a partial save.
-            var row = FrontierV3JournalNbt.decode(bytes); var record = row.getCompound("record");
-            long position = Long.parseLong(row.getString("key"));
-            switch (FrontierV3PhysicalStoreKind.BLOCKS.table(row.getInt("table")).wireTag()) {
-                case 1 -> index(java.util.Objects.requireNonNull(claims.get(position)), position);
-                case 2 -> indexExternalWorksite(position, java.util.Objects.requireNonNull(worksiteCells.get(position)));
-                case 3 -> pendingStructures.add(position);
-                default -> throw new java.io.IOException("unregistered block query codec");
-            }
-        }
-    }
     private static boolean external(FrontierV3WorksiteBlockWitness witness) {
         return witness.phase() == FrontierV3WorksiteBlockWitness.Phase.EXTERNAL
                 || witness.phase() == FrontierV3WorksiteBlockWitness.Phase.EXTERNAL_PENDING;
@@ -125,7 +83,7 @@ final class FrontierV3GrayboxLedger extends FrontierV3JournaledSavedData {
             if (pendingStructures.size() >= 8192) return false;
             structuralChanges.put(address, value.copy()); pendingStructures.add(address); setDirty();
         } else if (!prior.equals(value)) return false;
-        return durable(scalarDurabilityFence("structuralChanges", Map.of(Long.toString(address), value)));
+        return value.equals(structuralChanges.get(address));
     }
     void bindStructuralReceipt(BlockPos position, UUID receipt) {
         var value = structuralChanges.get(position.asLong());
@@ -153,17 +111,6 @@ final class FrontierV3GrayboxLedger extends FrontierV3JournaledSavedData {
         var ledger = inMemory(); ledger.initialClaims = java.util.Objects.requireNonNull(initialClaims); return ledger;
     }
     FrontierV3WorksiteBlockWitness worksite(BlockPos position) { return worksiteCells.get(position.asLong()); }
-    DurabilityFence worksiteFence(List<FrontierV3WorksiteBlockWitness> witnesses) {
-        var records = new java.util.LinkedHashMap<String, CompoundTag>();
-        for (var witness : witnesses) {
-            var point = witness.declaration().position();
-            long position = BlockPos.asLong(point.x(), point.y(), point.z());
-            if (!witness.equals(worksiteCells.get(position))) throw new IllegalArgumentException("worksite fence is not current");
-            var record = witness.write(); record.putLong("pos", position);
-            if (records.putIfAbsent(Long.toString(position), record) != null) throw new IllegalArgumentException("duplicate worksite fence");
-        }
-        return scalarDurabilityFence("worksiteCells", records);
-    }
     java.util.Set<Long> takeWorksiteChanges() {
         var changes = java.util.Set.copyOf(changedWorksites); changedWorksites.clear(); return changes;
     }

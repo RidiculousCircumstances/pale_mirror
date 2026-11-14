@@ -43,7 +43,7 @@ final class FrontierV3EntityResourceDropOperation {
         if (!journal.canPrepareEntityDrop(drop.getUUID()) || !operations.canPrepare(declaration))
             throw new IllegalStateException("resource drop cannot discard stock under journal backpressure");
         var transaction = new FrontierV3EntityResourceDropTransaction(source.identity(), destination.identity(), operations.prepare(declaration), outcome);
-        journal.prepareEntityDrop(transaction); journal.persist(level); operations.persist(level);
+        journal.prepareEntityDrop(transaction); journal.setDirty(); operations.setDirty();
         var result = FrontierV3MinecraftOperation.applyBatch(level, List.of(new FrontierV3MinecraftOperation.Request(declaration,
                 ports,
                 () -> ItemStack.matches(before, FrontierV3ActorResourceSlots.get(body, slot)) && level.getEntity(drop.getUUID()) == null,
@@ -51,7 +51,7 @@ final class FrontierV3EntityResourceDropOperation {
                 () -> completed(level, body, slot, drop, after)))).getFirst();
         if (!result.complete()) throw new IllegalStateException("resource drop did not complete: " + result.status() + " ticket=" + transaction.id());
         var applied = transaction.bind(operations.require(result.ticket()));
-        journal.updateEntityDrop(transaction, applied); journal.persist(level);
+        journal.updateEntityDrop(transaction, applied); journal.setDirty();
         // The outbox already retains the exact native outcome and immutable consequence.
         // Queued canonical durability is a continuation, never a failed physical effect.
         return reconcile(level, runtime, applied);
@@ -82,23 +82,20 @@ final class FrontierV3EntityResourceDropOperation {
             FrontierV3EntityResourceDropTransaction transaction) {
         var operations = FrontierV3OperationLedger.get(level); var journal = FrontierV3ResourceHandoffLedger.get(level);
         var current = operations.find(transaction.id()).orElse(null);
-        if (current == null) {
-            if (!operations.prunable(transaction.operation().nativeReceipt(transaction.source()))) return false;
-            // Positive retirement alone closes a cancelled PREPARED or completed
-            // APPLIED owner cut. Neither authorizes another spawn or canonical command.
-        } else {
+        if (current == null) throw new IllegalStateException("local owner lost its native continuation");
+        {
             transaction.bind(current); // Validate identity even before examining native markers.
             if (current.cancelled()) {
                 // Positive refusal leaves custody unchanged. Never submit the retained
                 // successful-transfer consequence for a cancelled operation.
-                operations.closeOwner(current.ticket()); operations.retire(current.ticket()); operations.persist(level);
-                journal.retireEntityDrop(transaction); journal.persist(level); return true;
+                operations.closeOwner(current.ticket()); operations.retire(current.ticket()); operations.setDirty();
+                journal.retireEntityDrop(transaction); journal.setDirty(); return true;
             }
             if (!FrontierV3MinecraftOperation.recoverOutcome(level, current.ticket())) return false;
             current = operations.require(current.ticket());
-            var applied = transaction.bind(current); journal.updateEntityDrop(transaction, applied); journal.persist(level); transaction = applied;
+            var applied = transaction.bind(current); journal.updateEntityDrop(transaction, applied); journal.setDirty(); transaction = applied;
             if (!FrontierV3OperationConfirmation.submitRequired(level, runtime, current.ticket(), transaction.outcome())) return false;
         }
-        journal.retireEntityDrop(transaction); journal.persist(level); return true;
+        journal.retireEntityDrop(transaction); journal.setDirty(); return true;
     }
 }

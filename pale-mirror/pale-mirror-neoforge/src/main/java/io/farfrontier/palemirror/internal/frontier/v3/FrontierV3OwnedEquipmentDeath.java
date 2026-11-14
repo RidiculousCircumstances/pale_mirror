@@ -91,9 +91,9 @@ final class FrontierV3OwnedEquipmentDeath {
         var before = corpse.getMainHandItem().copy(); var stack = before.copy(); FrontierV3ExactItemPresentation.bindWorldCarrier(stack, request.carrier());
         FrontierV3OwnedExactAddress.bind(stack,request.target());
         var p = request.position(); var drop = new ItemEntity(level, p.x() + .5, p.y() + .25, p.z() + .5, stack); drop.setUUID(request.carrier()); drop.setDefaultPickUpDelay();
-        drop.getPersistentData().putLong(FrontierV3NativeOperationMarkers.LIFETIME, request.carrierIncarnation());
+        drop.getPersistentData().putLong(FrontierV3NativeObjectIdentity.LIFETIME, request.carrierIncarnation());
         var destination = FrontierV3OperationEntityParticipant.birth(drop); var after = drop.getItem().copy();
-        var result = FrontierV3MinecraftOperation.applyCheckpoint(level, declaration, List.of(source, destination),
+        var result = FrontierV3MinecraftOperation.apply(level, declaration, List.of(source, destination),
                 () -> current(request) && !corpse.isAlive() && ItemStack.matches(before, corpse.getMainHandItem()) && level.getEntity(request.carrier()) == null,
                 FrontierV3EntityResourceDropOperation.effect(level, corpse, HAND, before, drop),
                 () -> FrontierV3EntityResourceDropOperation.completed(level, corpse, HAND, drop, after));

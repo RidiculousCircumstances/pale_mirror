@@ -8,8 +8,7 @@ import java.util.*;
 /** Shared bounded block projection. Never re-evaluates loot, force-loads or overwrites foreign facts. */
 final class FrontierV3WorksiteProjection {
     private static final Map<ServerLevel, FrontierV3PendingProjection> QUEUES = new WeakHashMap<>();
-    private record PreparedWindow(List<FrontierV3WorksiteBlockWitness> writes,
-                                  FrontierV3JournaledSavedData.DurabilityFence fence) { }
+    private record PreparedWindow(List<FrontierV3WorksiteBlockWitness> writes) { }
     private static final int MAX_PREPARING_WINDOWS = 4;
     private static final Map<ServerLevel, List<PreparedWindow>> PREPARING = new WeakHashMap<>();
     private static final Map<ServerLevel, Progress> PROGRESS = new WeakHashMap<>();
@@ -184,7 +183,7 @@ final class FrontierV3WorksiteProjection {
         // revalidated below even when later unrelated rows remain dirty.
         if (!writes.isEmpty()) {
             progress.prepared += writes.size();
-            windows.add(new PreparedWindow(List.copyOf(writes), ledger.worksiteFence(writes)));
+            windows.add(new PreparedWindow(List.copyOf(writes)));
         }
         completePrepared(level, runtime);
         for (var owner : FrontierV3WorksiteRegistry.OWNERS) owner.afterProjection(level, runtime);
@@ -208,9 +207,6 @@ final class FrontierV3WorksiteProjection {
                         .min().orElse(Long.MAX_VALUE)).min().orElse(Long.MAX_VALUE)));
         var retained = new ArrayList<PreparedWindow>();
         for (var pending : windows) {
-            if (!ledger.durable(pending.fence())) {
-                progress.durabilityWaits++; retained.add(pending); continue;
-            }
             writes.clear(); writes.addAll(pending.writes());
             writes.removeIf(write -> !currentPreparation(level, runtime.decodedState().orElseThrow(), ledger, write)
                     || !FrontierV3WorksiteRegistry.owner(write.declaration().key().family())
@@ -223,7 +219,7 @@ final class FrontierV3WorksiteProjection {
                             FrontierV3MinecraftBlockExtraction.block(write.declaration().block()))).toList();
             if (!planned.isEmpty() && !FrontierV3ManagedBlockWrites.preparePlannedWrites(level, runtime, planned,
                     () -> completePrepared(level, runtime))) {
-                retained.add(new PreparedWindow(List.copyOf(writes), pending.fence())); continue;
+                retained.add(new PreparedWindow(List.copyOf(writes))); continue;
             }
             var permitted = planned.stream().map(FrontierV3ManagedBlockWrites.PlannedWrite::position)
                     .collect(java.util.stream.Collectors.toSet());
@@ -253,10 +249,10 @@ final class FrontierV3WorksiteProjection {
                     progress.settled++;
                 }
             }
-            if (!remaining.isEmpty()) retained.add(new PreparedWindow(List.copyOf(remaining), pending.fence()));
+            if (!remaining.isEmpty()) retained.add(new PreparedWindow(List.copyOf(remaining)));
         }
         PREPARING.put(level, retained);
-        if (ledger.isDirty()) ledger.persistAsync(level);
+        if (ledger.isDirty()) ledger.setDirty();
     }
     private static boolean currentPreparation(ServerLevel level, FrontierWorldState state,
             FrontierV3GrayboxLedger ledger, FrontierV3WorksiteBlockWitness write) {

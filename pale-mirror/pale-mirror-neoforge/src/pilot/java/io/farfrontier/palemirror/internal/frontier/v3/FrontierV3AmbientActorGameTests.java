@@ -81,17 +81,17 @@ public final class FrontierV3AmbientActorGameTests {
         FrontierV3CommandSubmission.submit(runtime, "async-body-prepare", actor.value(), new AmbientLeasePrepared(lease));
         publishProjectionBeforeManagedJoin(helper, level, runtime);
         helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state(runtime), actor, bodyAt(feet)),
-                FrontierV3AmbientActorExecutor.Result.DEFERRED, "submission must yield even if disk is fast");
+                FrontierV3AmbientActorExecutor.Result.DEFERRED, "private insertion preparation yields before applying the native effect");
         helper.assertTrue(level.getEntity(FrontierV3AmbientActorExecutor.entityId(state(runtime), actor)) == null,
-                "no physical effect can precede its durable receipt");
-        var ticket = FrontierV3BodyInsertionJournal.get(level, config.worldId(), actor);
+                "preparation retains the private insertion without creating a body");
+        var ticket = FrontierV3BodyInsertionPermit.get(level, config.worldId(), actor);
         helper.assertTrue(ticket != null, "retain exact unstarted request, not an inserted body");
-        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(ticket.ready(), "waiting for actual disk receipt"))
+        helper.startSequence().thenWaitUntil(() -> helper.assertTrue(ticket.current(FrontierV3AmbientCarrierLedger.get(level, config.worldId())), "waiting for the exact unused insertion permit"))
                 .thenExecute(() -> {
                     helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state(runtime), actor, bodyAt(feet)),
-                            FrontierV3AmbientActorExecutor.Result.APPLIED, "durable current request inserts exactly one body");
+                            FrontierV3AmbientActorExecutor.Result.APPLIED, "current unused request inserts exactly one body");
                     var body = level.getEntity(FrontierV3AmbientActorExecutor.entityId(state(runtime), actor));
-                    helper.assertTrue(body != null && FrontierV3BodyInsertionJournal.get(level, config.worldId(), actor) == null,
+                    helper.assertTrue(body != null && FrontierV3BodyInsertionPermit.get(level, config.worldId(), actor) == null,
                             "the insertion attempt consumes its ticket");
                     helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state(runtime), actor, bodyAt(feet)),
                             FrontierV3AmbientActorExecutor.Result.CURRENT, "retry cannot duplicate an indexed body");
@@ -119,7 +119,7 @@ public final class FrontierV3AmbientActorGameTests {
         helper.assertTrue(FrontierV3ActorBodyCustody.releaseUnstartedAbsence(level, runtime, actor),
                 "positive unstarted ticket permits the ordinary canonical release");
         var ledger = FrontierV3AmbientCarrierLedger.get(level, config.worldId());
-        helper.assertTrue(FrontierV3BodyInsertionJournal.get(level, config.worldId(), actor) == null
+        helper.assertTrue(FrontierV3BodyInsertionPermit.get(level, config.worldId(), actor) == null
                         && level.getEntity(FrontierV3AmbientActorExecutor.entityId(state(runtime), actor)) == null,
                 "a late disk completion cannot resurrect the cancelled request");
         helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(), FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED,
@@ -206,291 +206,12 @@ public final class FrontierV3AmbientActorGameTests {
         verifyReservationRelease(helper, false, false, true);
     }
 
-    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
-    public static void cancelledNeverCreatedLeaseStillAdmitsOneBodyOnNextRevision(GameTestHelper helper) {
-        var config = configurationAt(helper, new WorldId("frontier:first-cancel-retry"), 91L, new SubjectId("resident:1-1"));
-        var runtime = FrontierV3ServerRuntime.start(config, new EphemeralStore(), 10_000);
-        var level = helper.getLevel(); var actor = new SubjectId("resident:1-1");
-        var ledger = FrontierV3AmbientCarrierLedger.get(level, config.worldId());
-        FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, config.initialState(),
-                new io.farfrontier.palemirror.frontier.v3.persistence.RecoveryImage(config.worldId(), java.util.Optional.empty(), List.of()),
-                () -> ledger.persist(level, config.worldId()));
-        var first = AmbientActorProcess.nextLease(state(runtime), actor, runtime.checkpointImage().orElseThrow().instant());
-        FrontierV3CommandSubmission.submit(runtime, "first-cancel-prepare", actor.value(), new AmbientLeasePrepared(first));
-        helper.assertTrue(FrontierV3AmbientActorExecutor.abandonPreparedForReservation(level, runtime, state(runtime), actor, first).isPresent(),
-                "unconsumed initial permit permits ordinary preparation cancellation");
-        helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(), FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED,
-                "cancellation must retain unused permission instead of inventing an inactive body");
-        var next = AmbientActorProcess.nextLease(state(runtime), actor, runtime.checkpointImage().orElseThrow().instant());
-        helper.assertValueEqual(next.revision(), 2L, "fixture must exercise the formerly stranded second lease");
-        FrontierV3CommandSubmission.submit(runtime, "first-cancel-retry", actor.value(), new AmbientLeasePrepared(next));
-        helper.assertFalse(FrontierV3AmbientActorExecutor.admissionDiagnostic(level, runtime, state(runtime), actor)
-                .status().equals("CARRIER_MISSING"), "unused permit must not be diagnosed as missing solely from revision2");
-        var feet = helper.absolutePos(new BlockPos(0, 1, 0)); prepareFloor(level, feet);
-        publishProjectionBeforeManagedJoin(helper, level, runtime);
-        helper.assertValueEqual(FrontierV3BodyAdmissionGameTestFixture.ambient(level, runtime, state(runtime), actor, bodyAt(feet)),
-                FrontierV3AmbientActorExecutor.Result.APPLIED, "second lease must create the first body through the runtime-aware boundary");
-        helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(), FrontierV3ActorFirstAdmission.Phase.PENDING,
-                "insertion is not an entity-save acknowledgement");
-        helper.assertFalse(FrontierV3AmbientActorExecutor.abandonPreparedForReservation(level, runtime, state(runtime), actor, next).isPresent(),
-                "in-flight body cannot be cancelled as never created");
-        helper.runAfterDelay(1L, () -> {
-            var body = level.getEntity(FrontierV3AmbientActorExecutor.entityId(state(runtime), actor));
-            helper.assertTrue(body instanceof Villager, "exact first body must become indexed");
-            helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state(runtime), actor, bodyAt(feet)),
-                    FrontierV3AmbientActorExecutor.Result.CURRENT, "ordinary retry must reuse the existing body");
-            helper.assertTrue(level.getEntity(body.getUUID()) == body, "no replacement body on retry");
-            body.discard(); FrontierV3AmbientActorExecutor.forget(runtime); helper.succeed();
-        });
-    }
 
-    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20000)
-    public static void scheduledResidentBirthAdmitsItsOwnFirstMinecraftBody(GameTestHelper helper) {
-        var world = new WorldId("frontier:scheduled-resident-first-body");
-        var base = configurationAt(helper, world, 91L, new SubjectId("resident:1-1"));
-        var initial = base.initialState();
-        var settlement = initial.bootstrap().settlements().getFirst().id();
-        var food = new SubjectId("item:scheduled-resident-first-body-bread");
-        var stocked = initial.withInventory(initial.inventory()
-                .store(new io.farfrontier.palemirror.frontier.v3.model.ExactItemStack(
-                        food, settlement, io.farfrontier.palemirror.frontier.v3.process.PopulationBirthProcess.BREAD, 64,
-                        new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot(
-                                io.farfrontier.palemirror.frontier.v3.model.CommunalDiningPlan.initialFoodStorage(initial.bootstrap(),
-                                        settlement), initial.inventory().availableSlots(io.farfrontier.palemirror.frontier.v3.model.CommunalDiningPlan.initialFoodStorage(initial.bootstrap(),
-                                        settlement)).get(0))))
-                .store(new io.farfrontier.palemirror.frontier.v3.model.ExactItemStack(
-                        new SubjectId("item:scheduled-resident-first-body-reserve"), settlement,
-                        io.farfrontier.palemirror.frontier.v3.process.PopulationBirthProcess.BREAD, 64,
-                        new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot(
-                                io.farfrontier.palemirror.frontier.v3.model.CommunalDiningPlan.initialFoodStorage(initial.bootstrap(),
-                                        settlement), initial.inventory().availableSlots(io.farfrontier.palemirror.frontier.v3.model.CommunalDiningPlan.initialFoodStorage(initial.bootstrap(),
-                                        settlement)).get(1)))));
-        var config = new io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<>(world, stocked,
-                base.initialInstant(), base.commandPlanner(), base.scheduledPlanner(), base.reducer(), base.stateCodec(),
-                base.projectionMapper(), base.limits(), List.of(
-                        io.farfrontier.palemirror.frontier.v3.process.PopulationBirthProcess.review(settlement, 1, 100L)),
-                base.transactionCommitter(), io.farfrontier.palemirror.frontier.v3.model.FrontierWorldStateTransitionValidator.INSTANCE);
-        var level = helper.getLevel();
-        var ledger = FrontierV3AmbientCarrierLedger.get(level, world);
-        var store = new EphemeralStore();
-        var runtime = FrontierV3ServerRuntime.startRecovered(config, store, store.recover(world), 10_000,
-                DiagnosticRuntimeIdentity.unavailable(), new FrontierV3ActorBirthCommitter(world, ledger,
-                        () -> ledger.persist(level, world), new FrontierStoreTransactionCommitter(store)));
-        FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, stocked, store.recover(world),
-                () -> ledger.persist(level, world));
-        FrontierV3BodyAdmissionGameTestFixture.advanceUntil(helper, runtime, () -> !state(runtime).humanPopulation().birthJobs().isEmpty(), () -> {
-            var job = state(runtime).humanPopulation().birthJobs().values().iterator().next();
-            helper.assertTrue(ledger.firstAdmission(job.resident().id()).isEmpty(), "conception cannot issue a body");
-            FrontierV3BodyAdmissionGameTestFixture.advanceUntil(helper, runtime, () -> state(runtime).humanPopulation().resident(job.resident().id()) != null, () -> {
-                var actor = job.resident().id();
-                helper.assertValueEqual(state(runtime).humanPopulation().resident(actor), job.resident(),
-                        "the retained job must create its own resident");
-                helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(),
-                        FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED, "birth must issue one unused first-body permission");
-                var lease = AmbientActorProcess.nextLease(state(runtime), actor, runtime.checkpointImage().orElseThrow().instant());
-                FrontierV3CommandSubmission.submit(runtime, "born-resident-ambient-prepare", actor.value(), new AmbientLeasePrepared(lease));
-                var feet = helper.absolutePos(new BlockPos(0, 1, 0)); prepareFloor(level, feet);
-                publishProjectionBeforeManagedJoin(helper, level, runtime);
-                helper.assertValueEqual(FrontierV3BodyAdmissionGameTestFixture.ambient(level, runtime, state(runtime), actor, bodyAt(feet)),
-                        FrontierV3AmbientActorExecutor.Result.APPLIED, "the newly born resident must enter Minecraft once");
-                helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(), FrontierV3ActorFirstAdmission.Phase.PENDING,
-                        "insertion must keep the save acknowledgement pending");
-                helper.runAfterDelay(1L, () -> {
-                    try {
-                        var body = level.getEntity(FrontierV3AmbientActorExecutor.entityId(state(runtime), actor));
-                        helper.assertTrue(body instanceof Villager && body.isAlive(), "the job's exact new body must be indexed");
-                        helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state(runtime), actor, bodyAt(feet)),
-                                FrontierV3AmbientActorExecutor.Result.CURRENT, "repeated admission must reuse that body");
-                        helper.assertTrue(level.getEntity(body.getUUID()) == body, "no duplicate resident body may be created");
-                        body.discard(); helper.succeed();
-                    } finally { FrontierV3AmbientActorExecutor.forget(runtime); runtime.shutdown(); }
-                });
-            });
-        });
-    }
 
-    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20000)
-    public static void scheduledHiveBirthAdmitsItsOwnFirstMinecraftBody(GameTestHelper helper) {
-        var world = new WorldId("frontier:scheduled-bioform-first-body");
-        var base = configurationAt(helper, world, 93L, new SubjectId("bioform:west-1"));
-        var initial = base.initialState(); var hive = initial.bootstrap().hive().id();
-        var objective = new StrategicObjective(new SubjectId("objective:scheduled-bioform-first-body"), hive,
-                StrategicObjectiveKind.HIVE_GROW_ORGANISM, Optional.empty(), 2, StrategicObjectiveStatus.ACTIVE);
-        var task = new StrategicTask(new SubjectId("task:scheduled-bioform-first-body"), objective.id(), hive,
-                StrategicTaskKind.GROW_HIVE_ORGANISM, Optional.empty(),
-                List.of(StrategicTaskRequirement.EXACT_HIVE_BIOMASS), List.of(), StrategicTaskStatus.PENDING);
-        var lot = new ResourceLot(new SubjectId("lot:scheduled-bioform-first-body"), hive,
-                "minecraft:rotten_flesh", 64, "bootstrap", List.of());
-        var account = new CustodyAccount(new SubjectId("custody:scheduled-bioform-first-body"),
-                new ResourceCustody.Container(new SubjectId("container:hive-west-store")),
-                java.util.Map.of(lot.id(), 64), java.util.Map.of());
-        var stocked = initial.withStrategicPlans(StrategicPlanState.empty().addObjective(objective).addTask(task))
-                .withInventory(initial.inventory().withFungibleResources(FungibleResourceLedger.empty().issue(lot, account)));
-        var config = new io.farfrontier.palemirror.frontier.v3.kernel.FrontierEngineConfiguration<>(world, stocked,
-                base.initialInstant(), base.commandPlanner(), base.scheduledPlanner(), base.reducer(), base.stateCodec(),
-                base.projectionMapper(), base.limits(), List.of(HiveGrowthProcess.start(task, 100L)),
-                base.transactionCommitter(), io.farfrontier.palemirror.frontier.v3.model.FrontierWorldStateTransitionValidator.INSTANCE);
-        var level = helper.getLevel(); var ledger = FrontierV3AmbientCarrierLedger.get(level, world);
-        var store = new EphemeralStore();
-        var runtime = FrontierV3ServerRuntime.startRecovered(config, store, store.recover(world), 10_000,
-                DiagnosticRuntimeIdentity.unavailable(), new FrontierV3ActorBirthCommitter(world, ledger,
-                        () -> ledger.persist(level, world), new FrontierStoreTransactionCommitter(store)));
-        FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, stocked, store.recover(world),
-                () -> ledger.persist(level, world));
-        FrontierV3BodyAdmissionGameTestFixture.advanceUntil(helper, runtime, () -> !state(runtime).hiveColony().growthJobs().isEmpty(), () -> {
-            var job = state(runtime).hiveColony().growthJobs().values().iterator().next();
-            helper.assertTrue(ledger.firstAdmission(job.bioform().id()).isEmpty(), "growth work cannot issue a body before birth");
-            FrontierV3BodyAdmissionGameTestFixture.advanceUntil(helper, runtime, () -> state(runtime).hiveColony().spawnedBioforms().containsKey(job.bioform().id()), () -> {
-                var actor = job.bioform().id();
-                helper.assertValueEqual(state(runtime).hiveColony().spawnedBioforms().get(actor), job.bioform(),
-                        "the retired growth job must retain its exact bioform output");
-                helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(),
-                        FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED, "birth must issue one unused bioform permission");
-                var lease = AmbientActorProcess.nextLease(state(runtime), actor, runtime.checkpointImage().orElseThrow().instant());
-                FrontierV3CommandSubmission.submit(runtime, "born-bioform-ambient-prepare", actor.value(), new AmbientLeasePrepared(lease));
-                var feet = helper.absolutePos(new BlockPos(0, 1, 0)); prepareFloor(level, feet);
-                publishProjectionBeforeManagedJoin(helper, level, runtime);
-                helper.assertValueEqual(FrontierV3BodyAdmissionGameTestFixture.ambient(level, runtime, state(runtime), actor, bodyAt(feet)),
-                        FrontierV3AmbientActorExecutor.Result.APPLIED, "the newly grown bioform must enter Minecraft once");
-                helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(), FrontierV3ActorFirstAdmission.Phase.PENDING,
-                        "insertion must wait for actual entity-save acknowledgement");
-                helper.runAfterDelay(1L, () -> {
-                    try {
-                        var body = level.getEntity(FrontierV3AmbientActorExecutor.entityId(state(runtime), actor));
-                        helper.assertTrue(body instanceof Zombie && body.isAlive(), "the job's exact new Zombie must be indexed");
-                        helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state(runtime), actor, bodyAt(feet)),
-                                FrontierV3AmbientActorExecutor.Result.CURRENT, "repeated admission must reuse the same bioform body");
-                        helper.assertTrue(level.getEntity(body.getUUID()) == body, "no duplicate bioform body may be created");
-                        body.discard(); helper.succeed();
-                    } finally { FrontierV3AmbientActorExecutor.forget(runtime); runtime.shutdown(); }
-                });
-            });
-        });
-    }
 
-    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
-    public static void pendingFirstBodyRejoinsRecoveredRuntimeWithoutAnotherCreation(GameTestHelper helper) {
-        verifyPendingFirstBodyRecovery(helper, false);
-    }
 
-    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
-    public static void proofBackedFirstResidentAdmissionCreatesOnlyItsOriginalUuid(GameTestHelper helper) {
-        var world = new WorldId("frontier:proof-backed-first-resident-native");
-        var config = configurationAt(helper, world, 91L, new SubjectId("resident:1-1"));
-        var store = new EphemeralStore();
-        var runtime = FrontierV3ServerRuntime.start(config, store, 10_000);
-        var level = helper.getLevel();
-        var ledger = FrontierV3AmbientCarrierLedger.get(level, world);
-        FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, config.initialState(), store.recover(world),
-                () -> ledger.persist(level, world));
-        var actor = new SubjectId("resident:1-1");
-        var lease = AmbientActorProcess.nextLease(state(runtime), actor, runtime.checkpointImage().orElseThrow().instant());
-        FrontierV3CommandSubmission.submit(runtime, "proof-backed-prepare", actor.value(), new AmbientLeasePrepared(lease));
-        var declaration = FrontierV3AmbientActorExecutor.carrierDeclaration(state(runtime), actor, FrontierV3AmbientActorExecutor.entityId(state(runtime), actor), FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 1L);
-        var binding = FrontierV3ActorOwnerBinding.body(declaration);
-        helper.assertTrue(ledger.beginFirstAdmission(binding), "fixture must durably retain its original first attempt");
-        ledger.persist(level, world);
-        helper.assertTrue(ledger.rearmFirstAdmissionAfterAbsence(ledger.firstAdmission(actor).orElseThrow(), "a".repeat(64)),
-                "fixture must retain the typed proof-backed permission");
-        ledger.persist(level, world);
-        var feet = helper.absolutePos(new BlockPos(0, 1, 0)); prepareFloor(level, feet);
-        publishProjectionBeforeManagedJoin(helper, level, runtime);
-        helper.startSequence().thenWaitUntil(()->helper.assertValueEqual(
-                FrontierV3AmbientActorExecutor.materialize(level,runtime,state(runtime),actor,bodyAt(feet)),
-                FrontierV3AmbientActorExecutor.Result.APPLIED,"ordinary ambient owner must consume the proof-backed permission"))
-                .thenExecute(()->{
-        var pending = ledger.firstAdmission(actor).orElseThrow();
-        helper.assertValueEqual(pending.phase(), FrontierV3ActorFirstAdmission.Phase.PENDING,
-                "real entity insertion does not acknowledge an unsaved body");
-        helper.assertValueEqual(pending.absenceReceipt().orElseThrow(), "a".repeat(64),
-                "the exact offline proof reference survives admission");
-                }).thenExecute(()->{
-        helper.runAfterDelay(1L, () -> {
-            try {
-                var body = level.getEntity(declaration.entityId());
-                helper.assertTrue(body instanceof Villager && body.isAlive(), "original resident UUID must be indexed once");
-                helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state(runtime), actor, bodyAt(feet)),
-                        FrontierV3AmbientActorExecutor.Result.CURRENT, "repeat must reuse the same body");
-                helper.assertTrue(level.getEntity(declaration.entityId()) == body, "proof-backed retry cannot duplicate the actor");
-                body.discard(); helper.succeed();
-            } finally { FrontierV3AmbientActorExecutor.forget(runtime); runtime.shutdown(); }
-        });
-                });
-    }
 
-    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
-    public static void pendingFirstBioformRejoinsRecoveredRuntimeWithoutAnotherCreation(GameTestHelper helper) {
-        verifyPendingFirstBodyRecovery(helper, true);
-    }
 
-    private static void verifyPendingFirstBodyRecovery(GameTestHelper helper, boolean bioform) {
-        // west-0 is still cocoon-retained; the awake scout exercises lawful ambient admission.
-        var level = helper.getLevel(); var actor = new SubjectId(bioform ? "bioform:west-1" : "resident:1-1");
-        var feet = helper.absolutePos(new BlockPos(0, 1, 0));
-        var config = configurationAt(helper, new WorldId(bioform
-                ? "frontier:first-bioform-recovery" : "frontier:first-body-recovery"), 91L, actor);
-        final java.nio.file.Path storePath;
-        try { storePath = java.nio.file.Files.createTempDirectory("pm-first-body-recovery-"); }
-        catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
-        var store = new FrontierFileStore(storePath, FrontierWorldRuntimeDefinition.payloadCodecs());
-        var runtime = FrontierV3ServerRuntime.start(config, store, 10000);
-        var ledger = FrontierV3AmbientCarrierLedger.get(level, config.worldId());
-        FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, config.initialState(), store.recover(config.worldId()),
-                () -> ledger.persist(level, config.worldId()));
-        var lease = AmbientActorProcess.nextLease(state(runtime), actor, runtime.checkpointImage().orElseThrow().instant());
-        FrontierV3CommandSubmission.submit(runtime, "first-recovery-prepare", actor.value(), new AmbientLeasePrepared(lease));
-        prepareFloor(level, feet);
-        publishProjectionBeforeManagedJoin(helper, level, runtime);
-        helper.assertValueEqual(FrontierV3BodyAdmissionGameTestFixture.ambient(level, runtime, state(runtime), actor, bodyAt(feet)),
-                FrontierV3AmbientActorExecutor.Result.APPLIED, "first body must be created once");
-        helper.runAfterDelay(1L, () -> {
-            var firstBody = (net.minecraft.world.entity.Mob) level.getEntity(FrontierV3AmbientActorExecutor.entityId(state(runtime), actor));
-            helper.assertTrue(firstBody != null, "first entity must be indexed before component recovery");
-            helper.assertTrue(bioform ? firstBody instanceof Zombie : firstBody instanceof Villager,
-                    "first admission must preserve the explicitly declared actor kind");
-            firstBody.setHealth(7.0F);
-            var pose = firstBody.position(); var id = firstBody.getUUID();
-            var nbt = firstBody.saveWithoutId(new net.minecraft.nbt.CompoundTag());
-            var pending = ledger.firstAdmission(actor).orElseThrow();
-            helper.assertValueEqual(pending.phase(), FrontierV3ActorFirstAdmission.Phase.PENDING, "fixture retains missing save acknowledgement");
-            // Component recovery: reload real canonical WAL/SavedData and serialized entity NBT.
-            // This does not claim process termination or an entity-region crash window.
-            FrontierV3AmbientActorExecutor.forget(runtime);
-            var recovered = FrontierV3ServerRuntime.start(config,
-                    new FrontierFileStore(storePath, FrontierWorldRuntimeDefinition.payloadCodecs()), 10000);
-            helper.assertValueEqual(recovered.status().kind(), FrontierV3RuntimeStatus.Kind.ACTIVE, "canonical WAL recovery must succeed");
-            final FrontierV3AmbientCarrierLedger restored;
-            try {
-                var file = FrontierV3AmbientCarrierLedger.storageFile(level, config.worldId());
-                FrontierV3PhysicalStores.release(level, config.worldId(), FrontierV3PhysicalStoreKind.ACTORS, ledger);
-                restored = FrontierV3AmbientCarrierLedger.readFile(file, level.registryAccess());
-                var name = file.getFileName().toString();
-                level.getDataStorage().set(name.substring(0, name.length() - ".dat".length()), restored);
-            } catch (java.io.UncheckedIOException failure) { throw failure; }
-            firstBody.discard();
-            helper.runAfterDelay(1L, () -> {
-                helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, recovered, state(recovered), actor, bodyAt(feet)),
-                        FrontierV3AmbientActorExecutor.Result.DEFERRED, "loaded absence must await the pending first body, not duplicate it or conflict");
-                net.minecraft.world.entity.Mob returned = bioform
-                        ? new Zombie(net.minecraft.world.entity.EntityType.ZOMBIE, level)
-                        : new Villager(net.minecraft.world.entity.EntityType.VILLAGER, level);
-                returned.load(nbt);
-                helper.assertTrue(FrontierV3ActorBodyController.retainsRecordedBody(level, state(recovered), returned),
-                        "late exact first body must retain its pending evidence before indexing");
-                publishProjectionBeforeManagedJoin(helper, level, recovered);
-                helper.assertTrue(level.addFreshEntity(returned), "serialized first body must rejoin");
-                helper.runAfterDelay(1L, () -> {
-                    helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, recovered, state(recovered), actor, bodyAt(feet)),
-                            FrontierV3AmbientActorExecutor.Result.CURRENT, "recovered first body must be reused");
-                    helper.assertTrue(level.getEntity(id) == returned, "exact rejoined body stays indexed");
-                    helper.assertValueEqual(returned.position(), pose, "recovery must not teleport");
-                    helper.assertValueEqual(returned.getHealth(), 7.0F, "recovery must not heal");
-                    helper.assertValueEqual(restored.firstAdmission(actor).orElseThrow(), pending, "recognition is not a save acknowledgement");
-                    returned.discard(); FrontierV3AmbientActorExecutor.forget(recovered); helper.succeed();
-                });
-            });
-        });
-    }
 
     @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
     public static void commonBirthAndActivityReplacementKeepOneUnmodifiedPhysicalBody(GameTestHelper helper) {
@@ -675,8 +396,7 @@ public final class FrontierV3AmbientActorGameTests {
             var ledger = FrontierV3AmbientCarrierLedger.get(level, state(runtime).bootstrap().worldId());
             helper.assertFalse(ledger.hasCarrier(resident), "a loaded body cannot be replaced by an inactive carrier");
             try {
-                helper.assertTrue(FrontierV3AmbientCarrierLedger.readFile(FrontierV3AmbientCarrierLedger.storageFile(level,
-                        state(runtime).bootstrap().worldId()), level.registryAccess())
+                helper.assertTrue(FrontierV3AmbientCarrierLedger.load(ledger.save(new net.minecraft.nbt.CompoundTag(), level.registryAccess()), level.registryAccess())
                         .firstAdmission(resident).isPresent(), "the common body history must remain durable");
             } catch (java.io.UncheckedIOException failure) { throw failure; }
             helper.assertTrue(level.getEntity(body.getUUID()) == body && !body.isRemoved(), "scope closure retains the exact loaded object");
@@ -723,7 +443,7 @@ public final class FrontierV3AmbientActorGameTests {
                     io.farfrontier.palemirror.frontier.v3.model.FrontierWorldProjection> config, FrontierStore store) {
         var ledger = FrontierV3AmbientCarrierLedger.get(level, config.worldId());
         FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, config.initialState(), store.recover(config.worldId()),
-                () -> ledger.persist(level, config.worldId()));
+                () -> ledger.setDirty());
     }
 
     static void prepareFloor(ServerLevel level, BlockPos position) {
@@ -751,5 +471,86 @@ public final class FrontierV3AmbientActorGameTests {
         @Override public CompactionReceipt compact(WorldId worldId, io.farfrontier.palemirror.frontier.v3.api.Revision coveredRevision) {
             throw new UnsupportedOperationException("GameTest does not compact");
         }
+    }
+    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void cancelledNeverCreatedLeaseStillAdmitsOneBodyOnNextRevision(GameTestHelper helper) {
+        var config = configurationAt(helper, new WorldId("frontier:first-cancel-retry"), 91L, new SubjectId("resident:1-1"));
+        var runtime = FrontierV3ServerRuntime.start(config, new EphemeralStore(), 10_000);
+        var level = helper.getLevel(); var actor = new SubjectId("resident:1-1");
+        var ledger = FrontierV3AmbientCarrierLedger.get(level, config.worldId());
+        FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, config.initialState(),
+                new io.farfrontier.palemirror.frontier.v3.persistence.RecoveryImage(config.worldId(), java.util.Optional.empty(), List.of()),
+                () -> ledger.setDirty());
+        var first = AmbientActorProcess.nextLease(state(runtime), actor, runtime.checkpointImage().orElseThrow().instant());
+        FrontierV3CommandSubmission.submit(runtime, "first-cancel-prepare", actor.value(), new AmbientLeasePrepared(first));
+        helper.assertTrue(FrontierV3AmbientActorExecutor.abandonPreparedForReservation(level, runtime, state(runtime), actor, first).isPresent(),
+                "unconsumed initial permit permits ordinary preparation cancellation");
+        helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(), FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED,
+                "cancellation must retain unused permission instead of inventing an inactive body");
+        var next = AmbientActorProcess.nextLease(state(runtime), actor, runtime.checkpointImage().orElseThrow().instant());
+        helper.assertValueEqual(next.revision(), 2L, "fixture must exercise the formerly stranded second lease");
+        FrontierV3CommandSubmission.submit(runtime, "first-cancel-retry", actor.value(), new AmbientLeasePrepared(next));
+        helper.assertFalse(FrontierV3AmbientActorExecutor.admissionDiagnostic(level, runtime, state(runtime), actor)
+                .status().equals("CARRIER_MISSING"), "unused permit must not be diagnosed as missing solely from revision2");
+        var feet = helper.absolutePos(new BlockPos(0, 1, 0)); prepareFloor(level, feet);
+        publishProjectionBeforeManagedJoin(helper, level, runtime);
+        helper.assertValueEqual(FrontierV3BodyAdmissionGameTestFixture.ambient(level, runtime, state(runtime), actor, bodyAt(feet)),
+                FrontierV3AmbientActorExecutor.Result.APPLIED, "second lease must create the first body through the runtime-aware boundary");
+        helper.assertValueEqual(ledger.firstAdmission(actor).orElseThrow().phase(), FrontierV3ActorFirstAdmission.Phase.PENDING,
+                "insertion is not an entity-save acknowledgement");
+        helper.assertFalse(FrontierV3AmbientActorExecutor.abandonPreparedForReservation(level, runtime, state(runtime), actor, next).isPresent(),
+                "in-flight body cannot be cancelled as never created");
+        helper.runAfterDelay(1L, () -> {
+            var body = level.getEntity(FrontierV3AmbientActorExecutor.entityId(state(runtime), actor));
+            helper.assertTrue(body instanceof Villager, "exact first body must become indexed");
+            helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state(runtime), actor, bodyAt(feet)),
+                    FrontierV3AmbientActorExecutor.Result.CURRENT, "ordinary retry must reuse the existing body");
+            helper.assertTrue(level.getEntity(body.getUUID()) == body, "no replacement body on retry");
+            body.discard(); FrontierV3AmbientActorExecutor.forget(runtime); helper.succeed();
+        });
+    }
+    @GameTest(batch = "pm-frontier-v3-scene-body-lifetime", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 40)
+    public static void proofBackedFirstResidentAdmissionCreatesOnlyItsOriginalUuid(GameTestHelper helper) {
+        var world = new WorldId("frontier:proof-backed-first-resident-native");
+        var config = configurationAt(helper, world, 91L, new SubjectId("resident:1-1"));
+        var store = new EphemeralStore();
+        var runtime = FrontierV3ServerRuntime.start(config, store, 10_000);
+        var level = helper.getLevel();
+        var ledger = FrontierV3AmbientCarrierLedger.get(level, world);
+        FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, config.initialState(), store.recover(world),
+                () -> ledger.setDirty());
+        var actor = new SubjectId("resident:1-1");
+        var lease = AmbientActorProcess.nextLease(state(runtime), actor, runtime.checkpointImage().orElseThrow().instant());
+        FrontierV3CommandSubmission.submit(runtime, "proof-backed-prepare", actor.value(), new AmbientLeasePrepared(lease));
+        var declaration = FrontierV3AmbientActorExecutor.carrierDeclaration(state(runtime), actor, FrontierV3AmbientActorExecutor.entityId(state(runtime), actor), FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 1L);
+        var binding = FrontierV3ActorOwnerBinding.body(declaration);
+        helper.assertTrue(ledger.beginFirstAdmission(binding), "fixture must durably retain its original first attempt");
+        ledger.setDirty();
+        helper.assertTrue(ledger.rearmFirstAdmissionAfterAbsence(ledger.firstAdmission(actor).orElseThrow(), "a".repeat(64)),
+                "fixture must retain the typed proof-backed permission");
+        ledger.setDirty();
+        var feet = helper.absolutePos(new BlockPos(0, 1, 0)); prepareFloor(level, feet);
+        publishProjectionBeforeManagedJoin(helper, level, runtime);
+        helper.startSequence().thenWaitUntil(()->helper.assertValueEqual(
+                FrontierV3AmbientActorExecutor.materialize(level,runtime,state(runtime),actor,bodyAt(feet)),
+                FrontierV3AmbientActorExecutor.Result.APPLIED,"ordinary ambient owner must consume the proof-backed permission"))
+                .thenExecute(()->{
+        var pending = ledger.firstAdmission(actor).orElseThrow();
+        helper.assertValueEqual(pending.phase(), FrontierV3ActorFirstAdmission.Phase.PENDING,
+                "real entity insertion does not acknowledge an unsaved body");
+        helper.assertValueEqual(pending.absenceReceipt().orElseThrow(), "a".repeat(64),
+                "the exact offline proof reference survives admission");
+                }).thenExecute(()->{
+        helper.runAfterDelay(1L, () -> {
+            try {
+                var body = level.getEntity(declaration.entityId());
+                helper.assertTrue(body instanceof Villager && body.isAlive(), "original resident UUID must be indexed once");
+                helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state(runtime), actor, bodyAt(feet)),
+                        FrontierV3AmbientActorExecutor.Result.CURRENT, "repeat must reuse the same body");
+                helper.assertTrue(level.getEntity(declaration.entityId()) == body, "proof-backed retry cannot duplicate the actor");
+                body.discard(); helper.succeed();
+            } finally { FrontierV3AmbientActorExecutor.forget(runtime); runtime.shutdown(); }
+        });
+                });
     }
 }

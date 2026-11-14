@@ -52,7 +52,7 @@ final class FrontierV3BodyStoredRecovery {
         var recorded = ledger.bodyDeparture(actor); var entity = ActorBodyId.entityId(state.owner().world(), actor);
         if (ledger.hasDepartureConflict(actor) || ledger.returnRead(actor) || ledger.pendingAdoption(actor).isPresent()
                 || (recorded.isPresent() ? !recorded.orElseThrow().current(state) || ledger.savedBodyDeparture(recorded.orElseThrow()) : ledger.hasBodyDeparture(actor))
-                || level.getEntity(entity) != null || FrontierV3BodyInsertionJournal.get(level, state.owner().world(), actor) != null) return;
+                || level.getEntity(entity) != null || FrontierV3BodyInsertionPermit.get(level, state.owner().world(), actor) != null) return;
         var stamp = FrontierV3EntityWriteEpochs.globalStamp(level); if (stamp.isEmpty()) return;
         var candidate = new Candidate(new ActorBodyId(actor, binding.authorityEpoch()), state.location(), entity);
         var queue = QUEUES.computeIfAbsent(environment, ignored -> new Queue());

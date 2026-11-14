@@ -89,7 +89,7 @@ final class FrontierV3StationWorkPhysicalEffect {
         if (work.block().map(value -> value.reason() == BakeryWorkBlock.Reason.AMBIGUOUS_EFFECT).orElse(false)) return;
         var participants = participants(shape);
         var declaration = declaration(shape, participants);
-        var effect = FrontierV3MinecraftOperation.applyDeferred(level, declaration, participants, shape::before, FrontierV3NativeEffect.observed(() -> { shape.apply(); return true; }), shape::after);
+        var effect = FrontierV3MinecraftOperation.apply(level, declaration, participants, shape::before, FrontierV3NativeEffect.observed(() -> { shape.apply(); return true; }), shape::after);
         if (effect.pending()) return;
         if (effect.complete()) {
             observe(level, runtime, lease, job, containerId, effect.ticket(), shape.observation());

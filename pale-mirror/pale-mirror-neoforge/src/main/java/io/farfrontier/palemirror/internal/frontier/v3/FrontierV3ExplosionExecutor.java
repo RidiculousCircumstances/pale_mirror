@@ -49,7 +49,7 @@ final class FrontierV3ExplosionExecutor {
         var ledger = FrontierV3ManagedExplosionLedger.get(level);
         for (var intent : state.physicalIntents().values()) {
             if (intent.kind() == PhysicalIntentKind.EXPLOSION && intent.status() == PhysicalIntentStatus.CONFIRMED && ledger.has(intent.id())) {
-                ledger.retireConfirmed(intent.id()); ledger.persist(level);
+                ledger.retireConfirmed(intent.id()); ledger.setDirty();
             }
         }
         state.physicalIntents().values().stream().filter(intent -> intent.kind() == PhysicalIntentKind.EXPLOSION)
@@ -69,7 +69,7 @@ final class FrontierV3ExplosionExecutor {
                 FrontierV3GrayboxLedger.get(level), FrontierV3InfectionOverlayLedger.get(level),
                 position -> state.bootstrap().bounds().contains(new BlockPosition(position.getX(), position.getY(), position.getZ()))
                         && !resourceSiteCells.contains(position.asLong()));
-        if (captured) ledger.persist(level);
+        if (captured) ledger.setDirty();
         return captured;
     }
 
@@ -98,12 +98,12 @@ final class FrontierV3ExplosionExecutor {
                 || !reconcileBlocks(level, runtime, ledger, intent.id())) return;
         FrontierV3ManagedExplosionLedger.Completion completion = ledger.completeIfResolved(intent.id(), level.getGameTime()).orElse(null);
         if (completion == null) return;
-        ledger.persist(level);
+        ledger.setDirty();
         ExplosionObservation receipt = new ExplosionObservation(new PhysicalObservationId("observation:" + intent.id().value().replace(':', '-')),
                 intent.id(), intent.origin(), intent.radiusBlocks(), completion.affectedBlockCount(), completion.changedBlockCount(), completion.entityImpacts(),
                 completion.itemImpacts(), completion.affectedInfectionOverlayCount(), completion.changedInfectionOverlayCount());
         if (!transition(runtime, intent.id(), PhysicalIntentStatus.CONFIRMED, Optional.of(receipt), "confirmed")) throw new IllegalStateException("managed explosion confirmation was rejected");
-        ledger.retireConfirmed(intent.id()); ledger.persist(level);
+        ledger.retireConfirmed(intent.id()); ledger.setDirty();
     }
 
     private static boolean reconcileItems(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,

@@ -81,7 +81,7 @@ final class FrontierV3OwnedExactPickup {
             channel.denied=true;ready(address.subject());return false;
         }
         var current=channel;var before=stack.copy();var result=new boolean[1];
-        var operation=FrontierV3MinecraftOperation.applyDeferred(level,current.declaration,ports,
+        var operation=FrontierV3MinecraftOperation.apply(level,current.declaration,ports,
                 ()->!current.denied && eligible(level,current) && current.owner.state().flatMap(s->s.groundPickup().pending())
                         .filter(p->p.request().equals(current.request) && p.observed().isEmpty()).isPresent() && ItemStack.matches(before,stack),
                 FrontierV3NativeEffect.observed(()-> {
@@ -89,7 +89,6 @@ final class FrontierV3OwnedExactPickup {
                     if(!stack.isEmpty() || !destinationMatches(player,current.request))return false;
                     FrontierV3GroundItemDestruction.discardConsumed(entity);return true;
                 }),()->stack.isEmpty() && entity.isRemoved() && destinationMatches(player,current.request));
-        var journal=FrontierV3OperationLedger.get(level);journal.find(current.declaration).ifPresent(value->journal.notifyWhenDurable(value.ticket(),()->ready(address.subject())));
         ready(address.subject());return result[0];
     }
     private Channel track(FrontierV3SecurityOwners.EquipmentHandle owner,EquipmentGroundPickup.Prepared request) {
@@ -129,13 +128,13 @@ final class FrontierV3OwnedExactPickup {
             if(operation.applied().equals(operation.declaration().participants())) {observe(level,channel,operation,ExactEquipmentChange.Outcome.APPLIED);return;}
         }
         if(!journal.unattempted(operation.ticket())) {
-            if(journal.isDirty() || !journal.durableReady())journal.persistAsync(level).whenComplete((ignored,error)->ready(channel.owner.owner.subject()));
+
             // A partial/missing saved effect is not permission to invoke inventory.add again.
             return;
         }
         if(channel.denied || !eligible(level,channel)) {
-            channel.denied=true;FrontierV3MinecraftOperation.cancelUnattemptedDeferred(level,channel.declaration);
-            journal.notifyWhenDurable(operation.ticket(),()->ready(channel.owner.owner.subject()));waiting.add(channel.owner.owner.subject());return;
+            channel.denied=true;FrontierV3MinecraftOperation.cancelUnattempted(level,channel.declaration);
+            ready(channel.owner.owner.subject());waiting.add(channel.owner.owner.subject());return;
         }
         // Only the actual ItemEntity.playerTouch callback may perform the pickup.
         waiting.add(channel.owner.owner.subject());
@@ -149,6 +148,7 @@ final class FrontierV3OwnedExactPickup {
                 if(channel.sent instanceof EquipmentGroundPickup.Prepared) {channels.remove(channel.owner.owner.subject(),channel);return false;}
                 throw new IllegalStateException("exact pickup consequence refused");
             }
+            if(channel.sent instanceof EquipmentGroundPickup.Closed closed) FrontierV3OperationLedger.get(level).forgetCheckpoint(closed.observed().nativeTicket());
             channel.sent=null;return true;
         }catch(CompletionException unavailable){send(level,channel,channel.sent);return false;}
     }
@@ -159,32 +159,27 @@ final class FrontierV3OwnedExactPickup {
     }
     private void close(ServerLevel level,Channel channel,EquipmentGroundPickup.Observed observed) {
         var journal=FrontierV3OperationLedger.get(level);var operation=journal.find(observed.nativeTicket()).orElse(null);
-        if(operation==null) {
-            if(!journal.retired(observed.nativeTicket(),observed.operation().sequence())) {
-                if(journal.isDirty() || !journal.durableReady())journal.persistAsync(level).whenComplete((ignored,error)->ready(channel.owner.owner.subject()));
-                return;
-            }
-        }else {
+        if(operation==null) throw new IllegalStateException("canonical outcome lost its native continuation");
+        {
             if(!operation.declaration().equals(channel.declaration) || operation.sequence()!=observed.operation().sequence()
                     || !operation.declaration().fingerprint().equals(observed.nativeFingerprint())
                     || operation.cancelled()!=(observed.outcome()==ExactEquipmentChange.Outcome.UNUSED))throw new IllegalStateException("foreign exact pickup native receipt");
             if(!operation.cancelled() && !FrontierV3MinecraftOperation.recoverOutcome(level,operation.ticket()))return;
-            journal.closeOwner(operation.ticket());if(journal.require(operation.ticket()).retirable())journal.retire(operation.ticket());
+            journal.closeOwner(operation.ticket());
         }
         send(level,channel,new EquipmentGroundPickup.Closed(observed,new OwnerOperationId(observed.operation().producer(),OwnerOperationId.Kind.EQUIPMENT_PICKUP_CLOSED,observed.operation().sequence())));
     }
     private void send(ServerLevel level,Channel channel,ExactEquipmentChange change) {
         channel.sent=Objects.requireNonNull(change);
-        var prerequisite=change instanceof EquipmentGroundPickup.Prepared?CompletableFuture.<Void>completedFuture(null):FrontierV3OperationLedger.get(level).persistAsync(level);
-        channel.reply=prerequisite.thenCompose(ignored->AskPattern.<PersistentExactEquipment.Command,PersistentExactEquipment.Receipt>ask(channel.owner.actor,
-                response->new PersistentExactEquipment.Change(change,response),Duration.ofSeconds(3),system.scheduler())).toCompletableFuture();
+        channel.reply=AskPattern.<PersistentExactEquipment.Command,PersistentExactEquipment.Receipt>ask(channel.owner.actor,
+                response->new PersistentExactEquipment.Change(change,response),Duration.ofSeconds(3),system.scheduler()).toCompletableFuture();
         channel.reply.whenComplete((ignored,error)->ready(channel.owner.owner.subject()));
     }
     private static boolean eligible(ServerLevel level,Channel channel) {
         var request=channel.request;var player=level.getServer().getPlayerList().getPlayer(request.player());var nativeEntity=level.getEntity(request.carrier());
         if(!(nativeEntity instanceof ItemEntity entity) || entity.isRemoved() || player==null || player.level()!=level || !player.isAlive() || player.isSpectator()
                 || !entity.chunkPosition().equals(new ChunkPos(request.sourceChunkX(),request.sourceChunkZ()))
-                || entity.getPersistentData().getLong(FrontierV3NativeOperationMarkers.LIFETIME)!=request.sourceIncarnation()
+                || entity.getPersistentData().getLong(FrontierV3NativeObjectIdentity.LIFETIME)!=request.sourceIncarnation()
                 || !FrontierV3OwnedExactAddress.declared(entity.getItem()) || !FrontierV3OwnedExactAddress.read(entity.getItem()).equals(request.target())
                 || !FrontierV3ExactItemPresentation.exactMatch(entity.getItem(),request.expectedItem())
                 || !player.getBoundingBox().inflate(1,.5,1).intersects(entity.getBoundingBox()))return false;

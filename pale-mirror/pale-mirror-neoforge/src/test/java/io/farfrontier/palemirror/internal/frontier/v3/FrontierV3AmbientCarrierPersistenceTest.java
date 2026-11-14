@@ -15,26 +15,27 @@ class FrontierV3AmbientCarrierPersistenceTest {
         net.minecraft.SharedConstants.tryDetectVersion();
     }
 
-    @Test void keepsMinecraftCheckpointAndDurablyAppendsOnlyChangedActors() throws Exception {
+    @Test void completeImageIncludesEveryChangedActor() throws Exception {
         var ledger = FrontierV3AmbientCarrierLedger.emptyForTest();
         Path file = directory.resolve("carriers.dat");
-        ledger.setDirty(); ledger.save(file.toFile(), null);
+        ledger.setDirty(); FrontierV3CheckpointData.writeImage(ledger, null, file);
         assertFalse(ledger.isDirty());
         var before = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
         assertTrue(before.contains("DataVersion", Tag.TAG_INT));
-        assertEquals(0, FrontierV3AmbientCarrierLedger.readFile(file, null).inactiveCount());
-        var state = FrontierV3OfflineActorRecoveryPlanTest.prepared();
+        assertEquals(0, read(file).inactiveCount());
         var actor = new SubjectId("resident:1-1");
-        var declaration = FrontierV3AmbientActorExecutor.carrierDeclaration(state, actor, FrontierV3AmbientActorExecutor.entityId(state, actor), FrontierV3ActorCarrierComposition.Representation.INACTIVE_CARRIER, 1L);
+        var declaration = new FrontierV3ActorCarrierComposition.Declaration(actor, ActorKind.RESIDENT,
+                FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, new java.util.UUID(0, 1),
+                FrontierV3ActorCarrierComposition.Representation.INACTIVE_CARRIER, 0L, 1L);
         assertTrue(ledger.fence(declaration, 2L, 2L));
-        ledger.save(file.toFile(), null);
+        FrontierV3CheckpointData.writeImage(ledger, null, file);
         assertFalse(ledger.isDirty());
-        var restored = FrontierV3AmbientCarrierLedger.readFile(file, null);
+        var restored = read(file);
         assertTrue(restored.matchesCarrier(declaration, 2L, 2L));
-        try (var paths = Files.list(directory)) { assertEquals(2L, paths.count()); }
-        assertEquals(before, NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap()), "one actor change must not rewrite the checkpoint");
+        try (var paths = Files.list(directory)) { assertEquals(1L, paths.count()); }
+        assertNotEquals(before, NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap()), "the full image includes the changed actor");
         byte[] saved = Files.readAllBytes(file);
-        ledger.save(file.toFile(), null);
+        FrontierV3CheckpointData.writeImage(ledger, null, file);
         assertArrayEquals(saved, Files.readAllBytes(file));
     }
 
@@ -42,7 +43,7 @@ class FrontierV3AmbientCarrierPersistenceTest {
         var ledger = FrontierV3AmbientCarrierLedger.emptyForTest(); ledger.setDirty();
         Path blocked = Files.createDirectory(directory.resolve("carriers.dat"));
         Path sentinel = Files.writeString(blocked.resolve("preserved"), "untouched");
-        assertThrows(java.io.UncheckedIOException.class, () -> ledger.save(blocked.toFile(), null));
+        assertThrows(java.io.UncheckedIOException.class, () -> FrontierV3CheckpointData.writeImage(ledger, null, blocked));
         assertTrue(ledger.isDirty());
         assertEquals("untouched", Files.readString(sentinel));
         try (var paths = Files.list(directory)) { assertEquals(1L, paths.count()); }
@@ -58,8 +59,8 @@ class FrontierV3AmbientCarrierPersistenceTest {
         var other = new FrontierV3ActorCarrierComposition.Declaration(new SubjectId("resident:1-2"), old.kind(), old.owner(),
                 new java.util.UUID(0, 2), old.representation(), 0L, 4L);
         assertTrue(ledger.fence(other, 7L, 7L));
-        Path file = directory.resolve("mixed.dat"); ledger.save(file.toFile(), null);
-        var restored = FrontierV3AmbientCarrierLedger.readFile(file, null);
+        Path file = directory.resolve("mixed.dat"); FrontierV3CheckpointData.writeImage(ledger, null, file);
+        var restored = read(file);
         assertEquals(1, restored.inactiveCount());
         assertTrue(restored.matchesCarrier(other, 7L, 7L));
         var pending = restored.pendingAdoption(old.actorId()).orElseThrow();
@@ -67,7 +68,7 @@ class FrontierV3AmbientCarrierPersistenceTest {
     }
     @Test void nativeReadFencingAndServerPublicationKeepEveryActorRow() throws Exception {
         Path file = directory.resolve("concurrent.dat");
-        var ledger = FrontierV3AmbientCarrierLedger.readFile(file, null);
+        var ledger = FrontierV3AmbientCarrierLedger.emptyForTest();
         var start = new java.util.concurrent.CountDownLatch(1);
         var workers = java.util.concurrent.Executors.newFixedThreadPool(2);
         try {
@@ -90,11 +91,15 @@ class FrontierV3AmbientCarrierPersistenceTest {
             start.countDown();
             changes.get(10, java.util.concurrent.TimeUnit.SECONDS);
             publication.get(10, java.util.concurrent.TimeUnit.SECONDS);
-            ledger.save(file.toFile(), null);
-            var restored = FrontierV3AmbientCarrierLedger.readFile(file, null);
+            FrontierV3CheckpointData.writeImage(ledger, null, file);
+            var restored = read(file);
             assertEquals(256, restored.inactiveCount(), "concurrent native callbacks must neither lose dirty rows nor corrupt iteration");
             for (int index = 1; index <= 256; index++) assertTrue(restored.hasCarrier(new SubjectId("resident:concurrent-" + index)));
         } finally { workers.shutdownNow(); }
     }
 
+    private static FrontierV3AmbientCarrierLedger read(Path path) {
+        try { return FrontierV3AmbientCarrierLedger.load(NbtIo.readCompressed(path, NbtAccounter.create(64L * 1024 * 1024)).getCompound("data"), null); }
+        catch (java.io.IOException failure) { throw new java.io.UncheckedIOException(failure); }
+    }
 }

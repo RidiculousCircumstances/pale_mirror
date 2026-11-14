@@ -58,7 +58,7 @@ final class FrontierV3ClinicalTreatmentExecutor {
         }
         var target=level.getEntity(ActorBodyId.entityId(state.bootstrap().worldId(),task.patient()));var patient=target instanceof Mob mob?mob:null;
         var participants=List.of(FrontierV3OperationEntityParticipant.current(medic,tend.performer().body().physicalEpoch()));
-        var operation=FrontierV3MinecraftOperation.applyDeferred(level,FrontierV3MinecraftOperation.declaration(FrontierV3OperationReceipt.Protocol.CLINICAL_TEND,task.id(),before,participants),participants,
+        var operation=FrontierV3MinecraftOperation.apply(level,FrontierV3MinecraftOperation.declaration(FrontierV3OperationReceipt.Protocol.CLINICAL_TEND,task.id(),before,participants),participants,
                 ()->permitted(runtime,task,tend,medic,patient)&&bandageBefore(medic,tend),new FrontierV3NativeEffect(()->{
                     if(runtime.executionView().orElseThrow().instant().ticks()<tend.startedAt()+tend.duration()){
                         if(patient!=null)medic.getLookControl().setLookAt(patient,30,30);

@@ -56,6 +56,7 @@ final class FrontierV3OwnedResourceExecutor {
     private final Duration timeout;
     private CompletableFuture<PersistentResourceStock.Receipt> reply;
     private Throwable failure;
+    private java.util.UUID closingNative;
 
     FrontierV3OwnedResourceExecutor(CanonicalOwnerId owner, CanonicalOwnerId client, ActorRef<PersistentResourceStock.Command> resource,
             ActorSystem<?> system, Source source, Runnable ready, Duration timeout) {
@@ -76,6 +77,7 @@ final class FrontierV3OwnedResourceExecutor {
                     throw new IllegalStateException("stock consequence refused or misaddressed: " + received.status());
                 // The resource actor builds and publishes its own indexes. A
                 // reply never rebuilds the ledger/indexes on the Minecraft thread.
+                if(closingNative != null) { FrontierV3OperationLedger.get(level).forgetCheckpoint(closingNative); closingNative = null; }
                 failure = null;
             } catch (CompletionException unavailable) { failure = unavailable.getCause(); return Step.WAITING_CANONICAL; }
             finally { reply = null; }
@@ -115,7 +117,6 @@ final class FrontierV3OwnedResourceExecutor {
                     && request.access().equals(current.read().state().access().get(client));
         }).flatMap(Access::nativeAccess).filter(current -> current.permitted(request, resident) && current.ready(request, resident)).isPresent());
         if (result.pending()) {
-            journal.find(transfer.declaration()).ifPresent(operation -> journal.notifyWhenDurable(operation.ticket(), ready));
             return Step.WAITING_NATIVE;
         }
         var operation = journal.require(result.ticket()); if (!valid(request, operation)) return Step.CONFLICT;
@@ -139,30 +140,24 @@ final class FrontierV3OwnedResourceExecutor {
     }
     private Step close(ServerLevel level, ResourceStockChange.Observed observed) {
         var journal = FrontierV3OperationLedger.get(level); var operation = journal.find(observed.nativeTicket()).orElse(null);
-        if (operation == null) {
-            if (!journal.retired(observed.nativeTicket(), observed.operation().sequence())) {
-                if (journal.isDirty() || !journal.durableReady()) {
-                    journal.persistAsync(level).whenComplete((ignored, error) -> ready.run()); return Step.WAITING_NATIVE;
-                }
-                return Step.CONFLICT;
-            }
-        } else {
+        if (operation == null) return Step.CONFLICT;
+        {
             if (!(observed.request() instanceof ResourceStockChange.Transfer request) || !valid(request, operation)
                     || operation.sequence() != observed.operation().sequence() || !operation.declaration().fingerprint().equals(observed.nativeFingerprint())
                     || (observed.outcome() == ResourceStockChange.Outcome.UNUSED) != operation.cancelled()) return Step.CONFLICT;
             if (!FrontierV3MinecraftOperation.recoverOutcome(level, operation.ticket())) return Step.WAITING_NATIVE;
             journal.closeOwner(operation.ticket());
-            if (journal.require(operation.ticket()).retirable()) journal.retire(operation.ticket());
+            closingNative = operation.ticket();
         }
         send(level, new ResourceStockChange.Closed(observed, new OwnerOperationId(observed.operation().producer(),
                 OwnerOperationId.Kind.RESOURCE_CLOSED, observed.operation().sequence())));
         return Step.WAITING_CANONICAL;
     }
     private void send(ServerLevel level, ResourceStockChange change) {
-        reply = FrontierV3OperationLedger.get(level).persistAsync(level).thenCompose(ignored -> Patterns.retry(
+        reply = Patterns.retry(
                 () -> AskPattern.<PersistentResourceStock.Command,PersistentResourceStock.Receipt>ask(resource,
                         response -> new PersistentResourceStock.Change(change, response), timeout, system.scheduler()),
-                2, Duration.ofMillis(50), system)).toCompletableFuture();
+                2, Duration.ofMillis(50), system).toCompletableFuture();
         reply.whenComplete((ignored, error) -> ready.run());
     }
 }

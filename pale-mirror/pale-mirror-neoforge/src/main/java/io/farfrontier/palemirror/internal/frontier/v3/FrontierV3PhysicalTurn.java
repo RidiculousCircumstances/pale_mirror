@@ -22,7 +22,6 @@ final class FrontierV3PhysicalTurn {
     static void run(ServerLevel physicalWorld, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
         FrontierV3PhysicalExecutors.registry().tick(Objects.requireNonNull(physicalWorld, "physical world"),
                 Objects.requireNonNull(runtime, "runtime"));
-        FrontierV3PhysicalStores.advance(physicalWorld);
     }
     static void observeAndRun(ServerLevel physicalWorld,
                                         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
@@ -31,8 +30,7 @@ final class FrontierV3PhysicalTurn {
         if (!runtime.commandAdmissionCapacity().orElseThrow().hasCausalHeadroom()) {
             // Completed journal closures release retained receipts even when those
             // very receipts currently prevent admitting another physical action.
-            FrontierV3PhysicalStores.advance(physicalWorld);
-            return;
+                return;
         }
         for (ServerPlayer player : physicalWorld.players()) {
             FrontierV3GrayboxExecutor.observePlayerIngress(runtime,

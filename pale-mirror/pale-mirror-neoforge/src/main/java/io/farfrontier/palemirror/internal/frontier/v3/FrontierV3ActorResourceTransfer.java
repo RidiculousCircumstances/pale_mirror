@@ -172,7 +172,7 @@ final class FrontierV3ActorResourceTransfer {
             @Override public boolean after() { return retainedWitness() && plain(source(), slice.before() - slice.moved()) && plain(destination(), slice.moved()); }
             @Override public boolean apply() {
                 if (!before()) return false;
-                journal.preparePickup(pickup); journal.persist(level);
+                journal.preparePickup(pickup); journal.setDirty();
                 FrontierV3ActorResourceSlots.set(request.actor(), order.actorSlot(), new ItemStack(item, slice.moved()));
                 int remaining = slice.before() - slice.moved();
                 if (remaining == 0) {
@@ -187,7 +187,7 @@ final class FrontierV3ActorResourceTransfer {
             }
             @Override public List<FungiblePhysicalObservation.Stack> destinationLayout() { return actorLayout(request); }
             @Override public void ownerConfirmed() {
-                journal.retirePickup(pickup); journal.persist(level);
+                journal.retirePickup(pickup); journal.setDirty();
             }
         });
     }

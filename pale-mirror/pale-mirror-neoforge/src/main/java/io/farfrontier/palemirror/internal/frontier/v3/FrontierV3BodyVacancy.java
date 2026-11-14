@@ -16,7 +16,7 @@ final class FrontierV3BodyVacancy {
                 || level.getEntity(uuid) != null || FrontierV3OperationLedger.get(level).hasOpenEntity(uuid)) return Optional.empty();
         var ledger = FrontierV3AmbientCarrierLedger.get(level, owner.world());
         if (ledger.hasDepartureConflict(actor) || ledger.pendingAdoption(actor).isPresent() || ledger.bodyOperation(actor).isPresent()
-                || FrontierV3BodyInsertionJournal.get(level, owner.world(), actor) != null) return Optional.empty();
+                || FrontierV3BodyInsertionPermit.get(level, owner.world(), actor) != null) return Optional.empty();
         var permission = ledger.firstAdmission(actor).orElse(null);
         if (permission == null || !permission.identity().actorId().equals(actor) || !permission.identity().entityId().equals(uuid)
                 || permission.identity().kind() != body.location().kind()) return Optional.empty();
@@ -29,7 +29,6 @@ final class FrontierV3BodyVacancy {
                 || permission.phase() != FrontierV3ActorFirstAdmission.Phase.ESTABLISHED
                 || carrier.identity().epoch() != retired.retiredEpoch() || !carrier.identity().equals(departure.identity())
                 || !ledger.savedBodyDeparture(departure) || !ledger.currentBodyResidence(actor, departure.residenceGeneration())
-                || !ledger.actorDurable(actor)
                 || FrontierV3ActorBodyController.departureReadPending(level, departure)) return Optional.empty();
         return Optional.of(new ActorColdTravel.Vacancy(owner, ActorColdTravel.Vacancy.Kind.FENCED_SAVED,
                 retired.retiredEpoch(), permission.attemptGeneration(), departure.residenceGeneration()));

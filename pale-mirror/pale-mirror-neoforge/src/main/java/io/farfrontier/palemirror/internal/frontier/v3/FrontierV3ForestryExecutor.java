@@ -92,7 +92,7 @@ final class FrontierV3ForestryExecutor {
                 if (tree.extracted(log)) ledger.worksite(new FrontierV3WorksiteBlockWitness(declared, block.effect().definition().before(),
                         FrontierV3WorksiteBlockWitness.Phase.SETTLED));
                 else ledger.worksite(new FrontierV3WorksiteBlockWitness(declared, block.effect().definition().before(), FrontierV3WorksiteBlockWitness.Phase.EXTERNAL));
-                ledger.persist(level);
+                ledger.setDirty();
               }
               FrontierV3ActorCarryProjection.rememberConfirmed(runtime.decodedState().orElseThrow(), actor, worker);
             });
@@ -201,7 +201,7 @@ final class FrontierV3ForestryExecutor {
                 var participants = List.of(FrontierV3OperationChunks.current(level, source),
                         FrontierV3OperationEntityParticipant.current(worker, actuation.id().body().physicalEpoch()));
                 var declaration = FrontierV3MinecraftOperation.declaration(FrontierV3OperationReceipt.Protocol.FORESTRY_BLOCK, job.id(), new ForestryPhysicalEvent.Prepared(job.id(), step), participants);
-                var operation = FrontierV3MinecraftOperation.applyDeferred(level, declaration, participants,
+                var operation = FrontierV3MinecraftOperation.apply(level, declaration, participants,
                     () -> FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(source)).equals(block.effect().definition().before())
                             && FrontierV3ToolUse.before(worker.getMainHandItem(), block.toolUse())
                             && plain(worker.getOffhandItem(), job.outputKind(), block.carriedBefore()), FrontierV3ManagedBlockWrites.effect(level, List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(source,
@@ -215,7 +215,7 @@ final class FrontierV3ForestryExecutor {
                             throw new IllegalArgumentException("retained forestry block effect refused: " + result[0]);
                         ledger.worksite(new FrontierV3WorksiteBlockWitness(witness.declaration(), witness.before(),
                                 FrontierV3WorksiteBlockWitness.Phase.EFFECT_BLOCK_APPLIED, Optional.of(block.effect().operationId())));
-                        ledger.persist(level);
+                        ledger.setDirty();
                         worker.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(job.outputKind())), resultCount));
                         return FrontierV3ToolUse.apply(worker.getMainHandItem(), block.toolUse());
                     }, resume), () -> FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(source)).equals(external.orElse(block.effect().definition().after()))
@@ -234,7 +234,7 @@ final class FrontierV3ForestryExecutor {
                 var declaration = FrontierV3MinecraftOperation.declaration(FrontierV3OperationReceipt.Protocol.FORESTRY_EQUIPMENT, job.id(), new ForestryPhysicalEvent.Prepared(job.id(), step), participants);
                 var adapter = new FrontierV3EquipmentItemTransfer(chest, worker, expected, equipment.transfer().slot(), take
                         ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE);
-                var operation = FrontierV3MinecraftOperation.applyDeferred(level, declaration, participants, adapter::before, FrontierV3NativeEffect.observed(adapter::apply), adapter::after);
+                var operation = FrontierV3MinecraftOperation.apply(level, declaration, participants, adapter::before, FrontierV3NativeEffect.observed(adapter::apply), adapter::after);
                 return operation.complete() ? new Applied(operation.ticket(), new ForestryPhysicalEvent.Observed(job.id(), step, List.of(), List.of(), Optional.empty())) : null;
             }
             case ForestryPhysicalStep.Cargo cargo -> {
@@ -246,7 +246,7 @@ final class FrontierV3ForestryExecutor {
                         transfer.source(), transfer.destinationSlot(), transfer.destinationBefore());
                 var participants = List.of(physical.persistence().get(), FrontierV3OperationEntityParticipant.current(worker, actuation.id().body().physicalEpoch()));
                 var declaration = FrontierV3MinecraftOperation.declaration(FrontierV3OperationReceipt.Protocol.FORESTRY_CARGO, job.id(), new ForestryPhysicalEvent.Prepared(job.id(), step), participants);
-                var operation = FrontierV3MinecraftOperation.applyDeferred(level, declaration, participants, adapter::before, FrontierV3NativeEffect.observed(adapter::apply), adapter::after);
+                var operation = FrontierV3MinecraftOperation.apply(level, declaration, participants, adapter::before, FrontierV3NativeEffect.observed(adapter::apply), adapter::after);
                 return operation.complete() ? new Applied(operation.ticket(), new ForestryPhysicalEvent.Observed(job.id(), step, List.of(),
                         FrontierV3ContainerSurfaceExecutor.observedFungibleSlots(physical.inventory(), state, container), Optional.empty())) : null;
             }

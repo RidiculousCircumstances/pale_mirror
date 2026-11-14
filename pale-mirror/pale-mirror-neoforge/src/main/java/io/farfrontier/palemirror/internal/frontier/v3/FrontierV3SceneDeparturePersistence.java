@@ -78,7 +78,7 @@ final class FrontierV3SceneDeparturePersistence {
                             : receipt.current(current))
                         && !FrontierV3ActorBodyController.departureReadPending(level, receipt)
                         && level.getEntity(receipt.identity().entityId()) == null,
-                        () -> currentLedger.persist(level, current.bootstrap().worldId()));
+                        () -> currentLedger.setDirty());
                 if (bodiesAcknowledged) for (var receipt : ticket.bodies())
                     FrontierV3ActorBodyController.savedDepartureAvailable(level, runtime, current, receipt);
                 selectedIndex.batch.acknowledge(ticket, currentLedger, receipt -> {
@@ -92,7 +92,7 @@ final class FrontierV3SceneDeparturePersistence {
                             .filter(receipt::equals).isPresent();
                 }, receipt -> receipt.current(current)
                         && level.getEntity(receipt.carrier().identity().entityId()) == null,
-                        () -> currentLedger.persist(level, current.bootstrap().worldId()));
+                        () -> currentLedger.setDirty());
             } catch (RuntimeException failedPublication) {
                 PaleMirrorMod.LOGGER.error("Scene departure save proof could not be published; release remains pending", failedPublication);
             }

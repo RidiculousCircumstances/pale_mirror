@@ -18,15 +18,11 @@ final class FrontierV3ContainerRemovalExecutor {
                     || !surface.position().equals(witness.position()))
                 throw new IllegalStateException("container removal lost its exact declaration");
             var retained = witness.operation(); var operation = operations.find(retained.ticket()).orElse(null);
-            if (operation == null) {
-                if (!operations.prunable(retained.nativeReceipt(retained.declaration().participants().iterator().next()))) continue;
-                if (retained.cancelled()) { journal.retireRemoval(witness); journal.persist(level); return; }
-                if (surface.status() != ContainerSurfaceStatus.RETIRED)
-                    throw new IllegalStateException("retired container operation lacks its canonical consequence");
-            } else {
+            if (operation == null) throw new IllegalStateException("container removal lost its native continuation");
+            {
                 if (!operation.declaration().equals(retained.declaration()) || operation.sequence() != retained.sequence())
                     throw new IllegalStateException("container removal changed its exact native operation");
-                if(operations.recoveredUnused(operation.ticket())) {
+                if(operations.restoredUnattempted(operation.ticket())) {
                     if(FrontierV3MinecraftOperation.cancelUnattempted(level,operation.declaration()).isPresent())cancel(level,witness);
                     return;
                 }
@@ -82,13 +78,13 @@ final class FrontierV3ContainerRemovalExecutor {
             if (existing.isPresent() && !witness.bind(existing.orElseThrow().operation()).equals(existing.orElseThrow()))
                 throw new IllegalStateException("container removal index contradicts its retained owner context");
             if (existing.isEmpty() && journal.canPrepareRemoval(witness.container())) {
-                journal.prepareRemoval(witness); journal.persist(level);
+                journal.prepareRemoval(witness); journal.setDirty();
             }
         }
     }
     private static void finish(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
             FrontierV3ResourceHandoffLedger journal, FrontierV3ContainerRemovalWitness witness, boolean retained) {
-        journal.retireRemoval(witness); journal.persist(level);
+        journal.retireRemoval(witness); journal.setDirty();
         if (retained && !FrontierV3OperationConfirmation.completeOwner(level, runtime, witness.operation().ticket()))
             throw new IllegalStateException("container retirement lost its canonical acceptance receipt");
     }
@@ -96,8 +92,8 @@ final class FrontierV3ContainerRemovalExecutor {
         var operations = FrontierV3OperationLedger.get(level); var journal = FrontierV3ResourceHandoffLedger.get(level);
         var operation = operations.require(witness.operation().ticket());
         if (!operation.cancelled()) throw new IllegalArgumentException("container cancellation lacks positive unused permission");
-        var cancelled = witness.bind(operation); journal.updateRemoval(witness, cancelled); journal.persist(level);
-        operations.closeOwner(operation.ticket()); operations.retire(operation.ticket()); operations.persist(level);
-        journal.retireRemoval(cancelled); journal.persist(level);
+        var cancelled = witness.bind(operation); journal.updateRemoval(witness, cancelled); journal.setDirty();
+        operations.closeOwner(operation.ticket()); operations.retire(operation.ticket()); operations.setDirty();
+        journal.retireRemoval(cancelled); journal.setDirty();
     }
 }

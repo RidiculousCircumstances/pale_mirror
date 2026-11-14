@@ -10,10 +10,8 @@ import java.util.concurrent.CompletableFuture;
 /** One addressed pending creation per occupied station output. No current-item ledger or retry polling. */
 final class FrontierV3ProductionOutputDelivery {
     private record Pending(ManufacturedEquipmentOrigin request,CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> reply) { }
-    private record Closing(ManufacturedEquipmentOrigin request,CompletableFuture<Void> persisted) { }
     private final Map<SubjectId,Pending> waiting=new HashMap<>();
-    private final Map<SubjectId,Closing> closing=new HashMap<>();
-    void idle(SubjectId station){waiting.remove(station);closing.remove(station);}
+    void idle(SubjectId station){waiting.remove(station);}
     void advance(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,?> runtime,FrontierV3PersistentHost host,ProductionStations.Machine machine) {
         var retained=machine.outputAdmission().orElseThrow();var request=retained.request();
         if(!request.authority().world().equals(host.worldRegistration()))throw new IllegalStateException("production output belongs to another registered native world");
@@ -40,16 +38,8 @@ final class FrontierV3ProductionOutputDelivery {
         if(current.currentItem().filter(item->item.custody().equals(request.item().custody())).isPresent()) {
             FrontierV3ProductionOutputMaterialization.advance(level,runtime,retained,owner,host::outputReady);return;
         }
-        var pendingClose=closing.get(machine.stationId());
-        if(pendingClose==null) {
-            var completion=FrontierV3ProductionOutputMaterialization.close(level,retained);if(completion.isEmpty())return;
-            pendingClose=new Closing(request,completion.orElseThrow());closing.put(machine.stationId(),pendingClose);
-            pendingClose.persisted().whenComplete((ignored,error)->host.outputReady());
-        }
-        if(!pendingClose.request().equals(request))throw new IllegalStateException("station replaced its retained native closure");
-        if(!pendingClose.persisted().isDone())return;pendingClose.persisted().join();
+        if(!FrontierV3ProductionOutputMaterialization.close(level,retained))return;
         var result=FrontierV3CommandSubmission.submit(runtime,"station-output-departed",machine.stationId().value(),new ProductionOutputHandoffChanged(
                 request,ProductionOutputHandoffChanged.Stage.DEPARTED,current.owner(),current.revision()));
-        if(result instanceof CommandResult.Accepted)closing.remove(machine.stationId());
     }
 }

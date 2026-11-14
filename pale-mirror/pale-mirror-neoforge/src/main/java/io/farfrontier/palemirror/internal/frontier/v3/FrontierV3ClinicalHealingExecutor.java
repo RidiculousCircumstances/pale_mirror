@@ -47,7 +47,7 @@ final class FrontierV3ClinicalHealingExecutor {
             }return;
         }
         var participants=List.of(FrontierV3OperationEntityParticipant.current(body,h.actor().body().physicalEpoch()));
-        var operation=FrontierV3MinecraftOperation.applyDeferred(level,FrontierV3MinecraftOperation.declaration(FrontierV3OperationReceipt.Protocol.CLINICAL_HEAL,actor,before,participants),participants,
+        var operation=FrontierV3MinecraftOperation.apply(level,FrontierV3MinecraftOperation.declaration(FrontierV3OperationReceipt.Protocol.CLINICAL_HEAL,actor,before,participants),participants,
                 ()->permitted(runtime,body,h),new FrontierV3NativeEffect(()->FrontierV3NativeEffect.Admission.READY,()->{
                     if(!permitted(runtime,body,h))return FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT;
                     return heal(body,h);

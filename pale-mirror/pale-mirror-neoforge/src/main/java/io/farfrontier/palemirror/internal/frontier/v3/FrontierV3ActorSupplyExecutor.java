@@ -50,7 +50,7 @@ final class FrontierV3ActorSupplyExecutor {
             var session=FrontierV3ActorResourceTransfer.open(level,state,visit.order(),actor,pending.source(),pending.destinationSlot(),pending.destinationBefore()).orElse(null);
             if(session==null){cancelUnused(level,runtime,port,visit,pending);continue;}
             var participants=session.participants();
-            var operation=FrontierV3MinecraftOperation.applyDeferred(level,FrontierV3MinecraftOperation.declaration(port.protocol(),owner,before,participants),participants,
+            var operation=FrontierV3MinecraftOperation.apply(level,FrontierV3MinecraftOperation.declaration(port.protocol(),owner,before,participants),participants,
                     ()->actor.isAlive()&&session.before(),FrontierV3NativeEffect.observed(session::apply),session::after);
             if(operation.pending())continue;
             if(operation.status()==FrontierV3MinecraftOperation.Status.NOT_APPLIED||operation.status()==FrontierV3MinecraftOperation.Status.SOURCE_CHANGED){

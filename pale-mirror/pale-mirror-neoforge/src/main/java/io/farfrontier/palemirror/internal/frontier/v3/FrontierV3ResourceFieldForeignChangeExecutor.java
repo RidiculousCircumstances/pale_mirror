@@ -67,7 +67,7 @@ final class FrontierV3ResourceFieldForeignChangeExecutor {
                 cell.id(), before, cause);
         var witness = new FrontierV3ResourceFieldForeignChangeWitness(held, retained.committed(), Optional.empty());
         ledger.beginFieldForeignChange(witness);
-        ledger.persist(level);
+        ledger.setDirty();
         var accepted = submit(runtime, held, "field-foreign-hold");
         FrontierV3DiagnosticTrace.record(level.getServer(), "field-foreign-prewrite:" + siteId.value(),
                 "resource_field_foreign_change_held:prewrite", siteId, accepted);
@@ -89,7 +89,7 @@ final class FrontierV3ResourceFieldForeignChangeExecutor {
         if (decision != CellMutationProtocol.Resolution.CAPTURE
                 && decision != CellMutationProtocol.Resolution.SUPERSEDE_CAPTURE) return;
         var next = witness.observe(actual);
-        ledger.observeFieldForeignChange(witness, next); ledger.persist(level);
+        ledger.observeFieldForeignChange(witness, next); ledger.setDirty();
         if (decision == CellMutationProtocol.Resolution.SUPERSEDE_CAPTURE)
             com.mojang.logging.LogUtils.getLogger().info("PMV3 cell_mutation_superseded key={} cause={} version={} previous={} current={}",
                     witness.mutationKey(), witness.hold().causationId(), next.observationVersion(),
@@ -131,7 +131,7 @@ final class FrontierV3ResourceFieldForeignChangeExecutor {
         if (blocks == null) return false;
         var witness = new FrontierV3ResourceFieldForeignChangeWitness(held, retained.committed(), Optional.of(blocks));
         ledger.beginFieldForeignChange(witness);
-        ledger.persist(level);
+        ledger.setDirty();
         submit(runtime, held, "field-foreign-hold");
         return true;
     }
@@ -171,7 +171,7 @@ final class FrontierV3ResourceFieldForeignChangeExecutor {
             if (resolution == CellMutationProtocol.Resolution.CAPTURE
                     || resolution == CellMutationProtocol.Resolution.SUPERSEDE_CAPTURE) {
                 var captured = witness.observe(currentBlocks);
-                ledger.observeFieldForeignChange(witness, captured); ledger.persist(level);
+                ledger.observeFieldForeignChange(witness, captured); ledger.setDirty();
                 if (resolution == CellMutationProtocol.Resolution.SUPERSEDE_CAPTURE)
                     com.mojang.logging.LogUtils.getLogger().info(
                             "PMV3 cell_mutation_superseded key={} cause={} version={} previous={} current={}",
@@ -202,7 +202,7 @@ final class FrontierV3ResourceFieldForeignChangeExecutor {
                 throw new IllegalStateException("cell observation lost its physical owner: " + witness.mutationKey());
             var next = owner.witness().acknowledgeForeignChange(witness, cycle, captured, reading);
             if (next != owner.witness()) {
-                ledger.replaceFieldClaim(owner, owner.withWitness(next)); ledger.persist(level);
+                ledger.replaceFieldClaim(owner, owner.withWitness(next)); ledger.setDirty();
             }
             if (receiptAlreadyReleased) finishAcknowledged(level, runtime, witness);
             else runtime.afterCommand(submit(runtime,
@@ -243,7 +243,7 @@ final class FrontierV3ResourceFieldForeignChangeExecutor {
         var currentBlocks = readBlocks(level, cycle.layout().requireCell(held.cellId()));
         // Capture later drift through normal observation, including after an unload. The
         // acknowledged observation itself is finished even when its value equalled before.
-        ledger.retireFieldForeignChange(witness); ledger.persist(level);
+        ledger.retireFieldForeignChange(witness); ledger.setDirty();
         if (currentBlocks != null && !witness.observed().orElseThrow().equals(currentBlocks))
             observeOne(level, runtime, witness.siteId(), witness.cellId());
         com.mojang.logging.LogUtils.getLogger().info("PMV3 cell_mutation_closed key={} cause={} version={}",

@@ -540,10 +540,9 @@ final class FrontierV3AmbientActorExecutor {
                     new BlockPosition(pending.getBlockX(), pending.getBlockY(), pending.getBlockZ()),
                     new ObservedPosition(pending.getX(), pending.getY(), pending.getZ()));
         }
-        var journalRequest = FrontierV3BodyInsertionJournal.get(level, state.bootstrap().worldId(), actorId);
+        var journalRequest = FrontierV3BodyInsertionPermit.get(level, state.bootstrap().worldId(), actorId);
         if (existing == null && journalRequest != null && journalRequest.current(ledger)) {
-            return new FrontierV3AmbientAdmissionDiagnostic(journalRequest.ready()
-                    ? "DURABLE_INSERTION_READY" : "JOURNAL_RECEIPT_PENDING", expectedId, true, null, null, null);
+            return new FrontierV3AmbientAdmissionDiagnostic("UNUSED_INSERTION_READY", expectedId, true, null, null, null);
         }
         var unresolved = FrontierV3AmbientAdmissionDiagnostic.unresolvedCreationReason(ledger, actorId);
         if (existing == null && unresolved.isPresent()) {
@@ -603,7 +602,7 @@ final class FrontierV3AmbientActorExecutor {
         var declaration = carrierDeclaration(state, actorId, expectedId,
                 FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, io.farfrontier.palemirror.frontier.v3.model.ActorBodyAuthority.current(state, actorId).physicalEpoch());
         var binding = FrontierV3ActorOwnerBinding.body(declaration);
-        var bodyTicket = FrontierV3BodyInsertionJournal.get(level, state.bootstrap().worldId(), actorId);
+        var bodyTicket = FrontierV3BodyInsertionPermit.get(level, state.bootstrap().worldId(), actorId);
         var decision = bodyTicket != null && bodyTicket.binding().equals(binding) && bodyTicket.current(ledger)
                 ? bodyTicket.admission() : FrontierV3ActorBodyController.admission(state, binding,
                     ledger, false);
@@ -852,7 +851,6 @@ final class FrontierV3AmbientActorExecutor {
         // Cancellation consumes this actor's saved absence proof, not a global
         // journal barrier. Withhold the transition until that exact prefix is
         // durable; unrelated actors continue while the writer acknowledges it.
-        if (!ledger.prepareActorDurable(level, state.bootstrap().worldId(), actorId)) return Optional.empty();
         var result = submit(runtime, "ambient-reserved-draining", actorId.value(),
                 new AmbientLeaseTransition(actorId, AmbientLeaseStatus.DRAINING));
         var draining = lease.withStatus(AmbientLeaseStatus.DRAINING);

@@ -14,7 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** Durable pre/post physical witness for one player edit at each PM-owned depot. */
-final class FrontierV3DepotClickLedger extends FrontierV3JournaledSavedData {
+final class FrontierV3DepotClickLedger extends FrontierV3CheckpointData {
     private static final int FORMAT = 5;
     private static final int MAX_PENDING = 1_024;
     private final Map<SubjectId, FrontierV3ContainerClickTransaction> pending;
@@ -30,15 +30,14 @@ final class FrontierV3DepotClickLedger extends FrontierV3JournaledSavedData {
                         .distinct().count() != pending.values().stream().mapToLong(t -> t.members().size()).sum()) {
             throw new IllegalArgumentException("invalid bounded depot click witnesses");
         }
-        this.pending = table("pending", pending, SubjectId::value, (id, witness) -> witness.save());
+        this.pending = table("pending", pending);
         if (pending.values().stream().flatMap(value -> value.operation().stream()).anyMatch(value -> completed.containsKey(value.ticket())))
             throw new IllegalArgumentException("completed click still retains a pending operation owner");
-        this.completed = new FrontierV3LocalOperationReceipts(table("completed", completed, java.util.UUID::toString,
-                (id, operation) -> FrontierV3OperationReceiptCodec.write(operation)));
+        this.completed = new FrontierV3LocalOperationReceipts(table("completed", completed));
     }
 
     static FrontierV3DepotClickLedger get(ServerLevel level) {
-        var ledger = FrontierV3JournaledSavedData.get(level, FrontierV3PhysicalStoreKind.PLAYER_CLICKS, FrontierV3DepotClickLedger::new, FrontierV3DepotClickLedger::load);
+        var ledger = FrontierV3CheckpointData.get(level, FrontierV3PhysicalStoreKind.PLAYER_CLICKS, FrontierV3DepotClickLedger::new, FrontierV3DepotClickLedger::load);
         ledger.complete(level); return ledger;
     }
 
@@ -97,7 +96,7 @@ final class FrontierV3DepotClickLedger extends FrontierV3JournaledSavedData {
     void retireNoEffect(FrontierV3ContainerClickTransaction witness, FrontierV3OperationReceipt receipt, ServerLevel level) {
         completed.add(receipt); retire(witness); complete(level);
     }
-    private void complete(ServerLevel level) { completed.complete(level, () -> persist(level)); }
+    private void complete(ServerLevel level) { completed.complete(level); }
 
     @Override protected CompoundTag metadata() { var tag = new CompoundTag(); tag.putInt("format", FORMAT); return tag; }
 

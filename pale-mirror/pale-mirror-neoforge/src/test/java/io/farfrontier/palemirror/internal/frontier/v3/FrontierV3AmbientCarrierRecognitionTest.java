@@ -45,7 +45,7 @@ class FrontierV3AmbientCarrierRecognitionTest {
     }
 
     @Test void closingActivityCannotAuthorizeRetiringItsPhysicalBody() {
-        var prepared = FrontierV3OfflineActorRecoveryPlanTest.prepared();
+        var prepared = FrontierV3PreparedActorFixture.prepared();
         var body = declaration(prepared);
         var draining = AmbientLeaseStateProcess.transition(prepared, ACTOR, AmbientLeaseStatus.DRAINING);
         var location = draining.actorLocations().get(ACTOR);
@@ -62,7 +62,7 @@ class FrontierV3AmbientCarrierRecognitionTest {
     }
 
     @Test void retainedInactiveCustodyAndDifferentPendingGenerationCannotBecomeHot() {
-        var state = FrontierV3OfflineActorRecoveryPlanTest.prepared();
+        var state = FrontierV3PreparedActorFixture.prepared();
         var old = declaration(state);
         state = ActorBodyAuthority.demand(ActorBodyAuthority.released(state, ActorBodyAuthority.current(state, ACTOR)), ACTOR);
         var current = declaration(state);
@@ -81,7 +81,7 @@ class FrontierV3AmbientCarrierRecognitionTest {
     }
 
     @Test void stableUuidAloneDoesNotRecoverStaleForeignOrMissingAuthority() {
-        var state = FrontierV3OfflineActorRecoveryPlanTest.prepared();
+        var state = FrontierV3PreparedActorFixture.prepared();
         var body = declaration(state);
         assertTrue(FrontierV3AmbientCarrierRecognition.recognizesOwnership(state, observed(body)));
         for (var invalid : java.util.List.of(

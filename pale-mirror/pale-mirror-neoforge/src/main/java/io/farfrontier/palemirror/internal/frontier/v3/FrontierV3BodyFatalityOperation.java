@@ -50,10 +50,10 @@ final class FrontierV3BodyFatalityOperation {
                 FrontierV3OperationLedger.OwnerCommand.Closure.EXPLICIT_OWNER,
                 snapshot.encode()));
         snapshot.retain(ledger, operation.ticket());
-        if(!checkpoint)ledger.persist(level);
+        if(!checkpoint)ledger.setDirty();
         BooleanSupplier before=()->!died.getAsBoolean() && !body.isRemoved() && level.getEntity(body.getUUID())==body;
         var effect=FrontierV3NativeEffect.observed(()->{nativeDeath.run();return true;});
-        var result=checkpoint?FrontierV3MinecraftOperation.applyCheckpoint(level,declaration,List.of(participant),before,effect,died)
+        var result=checkpoint?FrontierV3MinecraftOperation.apply(level,declaration,List.of(participant),before,effect,died)
                 :FrontierV3MinecraftOperation.apply(level,declaration,List.of(participant),before,effect,died);
         if (!result.complete()) throw new IllegalStateException("body fatality lacks an exact native outcome: "
                 + operation.ticket() + " " + result.status());
@@ -97,10 +97,10 @@ final class FrontierV3BodyFatalityOperation {
         if(operation==null || operation.ownerClosed() || operation.cancelled() || operation.declaration().participants().size()!=1)return false;
         var participant=operation.declaration().participants().iterator().next();var retained=ledger.ownerCommand(operation.ticket()).orElse(null);
         return participant.medium()==FrontierV3OperationReceipt.Medium.ENTITIES && participant.identity().equals(body.getUUID().toString())
-                && participant.incarnation()==body.getPersistentData().getLong(FrontierV3NativeOperationMarkers.LIFETIME)
+                && participant.incarnation()==body.getPersistentData().getLong(FrontierV3NativeObjectIdentity.LIFETIME)
                 && retained!=null && retained.closure()==FrontierV3OperationLedger.OwnerCommand.Closure.EXPLICIT_OWNER
                 && retained.consequence() instanceof ActorBodyDied death && death.body().actorId().equals(declaration.actorId()) && death.body().physicalEpoch()==declaration.epoch()
-                && FrontierV3NativeOperationMarkers.contains(body.getPersistentData(),operation.nativeReceipt(participant));
+                && operation.applied().contains(participant);
     }
     static boolean holdsBody(ServerLevel level, FrontierWorldState state, net.minecraft.world.entity.Entity body) {
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(body).orElse(null);
@@ -139,7 +139,7 @@ final class FrontierV3BodyFatalityOperation {
                     && !io.farfrontier.palemirror.frontier.v3.model.ActorBodyAuthority.current(state, consequence.body().actorId())
                         .equals(consequence.body())) continue;
             var entity = level.getEntity(java.util.UUID.fromString(participant.identity()));
-            if (entity != null && entity.getPersistentData().getLong(FrontierV3NativeOperationMarkers.LIFETIME) != participant.incarnation()) continue;
+            if (entity != null && entity.getPersistentData().getLong(FrontierV3NativeObjectIdentity.LIFETIME) != participant.incarnation()) continue;
             if (!FrontierV3OperationConfirmation.submit(level, runtime, operation.ticket(), consequence)) continue;
             state = runtime.decodedState().orElseThrow();
             var carriers = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());

@@ -176,7 +176,7 @@ final class FrontierV3ExtractionWorksiteOwner implements FrontierV3WorksiteProje
     }
     @Override public void afterProjection(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         var state = runtime.decodedState().orElseThrow(); var ledger = FrontierV3GrayboxLedger.get(level);
-        if (!ledger.prepareDurable(level)) return; // Never publish custody from a submitted-but-unforced image.
+
         var index = geometry(state);
         for (var region : custody(state).preparing()) {
             var lease = state.replicaCustody().custodyByScope().get(region.scopeId());
@@ -200,7 +200,7 @@ final class FrontierV3ExtractionWorksiteOwner implements FrontierV3WorksiteProje
                         return FrontierV3WorksiteEvidence.retainCurrent(ledger, current,
                                 FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(position)), witness);
                     });
-            if (complete && ledger.prepareDurable(level)) {
+            if (complete) {
                 submit(runtime, new ExtractionSourceBoundary(region, ExtractionSourceBoundary.Operation.CONFIRM,
                         lease.authorityEpoch(), lease.expectedReplicaRevision(), ExtractionSourceCustody.fingerprint(state.extractionSites(), region)));
                 return;
@@ -230,7 +230,7 @@ final class FrontierV3ExtractionWorksiteOwner implements FrontierV3WorksiteProje
                 var witness = ledger.worksite(FrontierV3WorksiteProjection.position(declaration));
                 if (witness == null || !witness.settledCurrent(declaration, declaration.block())) return;
             }
-            if (!ledger.prepareDurable(level)) return;
+
             submit(runtime, new ExtractionSourceBoundary(region, ExtractionSourceBoundary.Operation.RELEASE,
                     lease.authorityEpoch(), lease.expectedReplicaRevision(), ExtractionSourceCustody.fingerprint(state.extractionSites(), region)));
             return;
@@ -245,7 +245,7 @@ final class FrontierV3ExtractionWorksiteOwner implements FrontierV3WorksiteProje
             if (chunk != null && witness != null && !FrontierV3MinecraftBlockExtraction.describe(chunk.getBlockState(position))
                     .equals(witness.declaration().block())) return;
         }
-        if (!ledger.prepareDurable(level)) return;
+
         submit(runtime, new ExtractionSourceBoundary(region, ExtractionSourceBoundary.Operation.WITHDRAW_PROJECTION,
                 lease.authorityEpoch(), lease.expectedReplicaRevision(), ExtractionSourceCustody.fingerprint(state.extractionSites(), region)));
     }
@@ -264,7 +264,7 @@ final class FrontierV3ExtractionWorksiteOwner implements FrontierV3WorksiteProje
         // Native unload has the last physical image, but is not a transaction
         // drain. beforeTurn withdraws the exact retained lease only after these
         // witnesses are durable, including after restart or a pending operation.
-        ledger.persistAsync(level);
+        ledger.setDirty();
     }
     private void departure(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
             net.minecraft.world.level.chunk.LevelChunk chunk, boolean withdrawPreparing) {

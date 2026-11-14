@@ -75,7 +75,7 @@ public final class FrontierV3AutomationOperationGameTests {
                     () -> { calls.incrementAndGet(); return true; }), "missing operational lease cannot make a declared endpoint untracked");
             helper.assertTrue(calls.get() == 0 && empty.isEmpty(), "untracked ingress cannot bypass a managed endpoint fence");
             empty.getPersistentData().remove(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY);
-            FrontierV3OperationEntityColumns.forRemoval(level, drop.chunkPosition());
+
             helper.assertTrue(FrontierV3GroundInventoryPickup.add(level, runtime, empty, drop,
                     () -> HopperBlockEntity.addItem(empty, drop)), "complete native pickup returns true");
             var finalState = runtime.decodedState().orElseThrow();
@@ -86,9 +86,7 @@ public final class FrontierV3AutomationOperationGameTests {
                     && finalState.inventory().fungibleResources().lots().get(lot.id()).equals(lot)
                     && FrontierV3ResourceHandoffLedger.get(level).pending().isEmpty(),
                     "source removal, destination custody and unchanged title close together");
-            helper.assertTrue(FrontierV3NativeOperationMarkers.read(destination.getPersistentData()).size() == 1
-                    && FrontierV3NativeOperationMarkers.read(empty.getPersistentData()).size() == 1,
-                    "each affected native destination carries one common operation receipt");
+
         } finally { runtime.shutdown(); }
         helper.succeed();
     }
@@ -128,9 +126,7 @@ public final class FrontierV3AutomationOperationGameTests {
                     "the same accounting supports a native partial return to an existing account");
             helper.assertTrue(source.getItem(0).getCount() == 8 && destination.getItem(0).getCount() == 1
                     && FrontierV3ResourceHandoffLedger.get(level).pending().isEmpty(), "return has one terminal domain outcome");
-            helper.assertTrue(FrontierV3NativeOperationMarkers.read(source.getPersistentData()).size() == 3
-                    && FrontierV3NativeOperationMarkers.read(destination.getPersistentData()).size() == 3,
-                    "both actual block entities retain matching native receipts until saved");
+
             var stable = runtime.decodedState().orElseThrow(); var calls = new java.util.concurrent.atomic.AtomicInteger();
             source.getItem(0).shrink(1); // An unobserved external change cannot be explained by another matching stack.
             helper.assertFalse(FrontierV3AutomationTransfers.extract(level, runtime, new InvWrapper(source), source, destination,

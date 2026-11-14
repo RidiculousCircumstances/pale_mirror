@@ -107,7 +107,7 @@ final class FrontierV3ResourceFieldWorkExecutor {
                 witness = witness.begin(transition.orElseThrow(), cause(job, cycle, id));
             }
             ledger.replaceFieldClaim(owner, owner.withWitness(witness));
-            ledger.persist(level);
+            ledger.setDirty();
             return Result.pending();
         }
         var pending = retained.pending().orElseThrow();

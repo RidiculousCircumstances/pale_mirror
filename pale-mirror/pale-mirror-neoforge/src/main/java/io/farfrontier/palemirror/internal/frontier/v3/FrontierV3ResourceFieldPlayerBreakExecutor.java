@@ -110,7 +110,7 @@ final class FrontierV3ResourceFieldPlayerBreakExecutor {
         if (!(submit(runtime, "prepare", prepared) instanceof CommandResult.Accepted))
             return FrontierV3ResourceSiteExecutor.BlockBreakObservation.REJECTED;
         ledger.beginFieldPlayerBreak(FrontierV3ResourceFieldPlayerBreakWitness.prepared(prepared));
-        ledger.persist(level);
+        ledger.setDirty();
         return FrontierV3ResourceSiteExecutor.BlockBreakObservation.ACCEPTED;
     }
 
@@ -201,7 +201,7 @@ final class FrontierV3ResourceFieldPlayerBreakExecutor {
                 return true;
             }
             witness = before.observed(change);
-            ledger.observeFieldPlayerBreak(before, witness); ledger.persist(level);
+            ledger.observeFieldPlayerBreak(before, witness); ledger.setDirty();
         }
         if (!owned.condition().equals(witness.after())) {
             conflict(level, runtime, state.resourceSite(before.siteId()), cell.crop(), "player-break-postcondition-diverged");
@@ -222,9 +222,9 @@ final class FrontierV3ResourceFieldPlayerBreakExecutor {
         if (owner == null || owner.status() != FrontierV3ResourceSiteLedger.Status.ACTIVE) return false;
         var next = owner.witness().acknowledgePlayerBreak(witness, cycle, owned);
         if (next != owner.witness()) {
-            ledger.replaceFieldClaim(owner, owner.withWitness(next)); ledger.persist(level);
+            ledger.replaceFieldClaim(owner, owner.withWitness(next)); ledger.setDirty();
         }
-        ledger.retireFieldPlayerBreak(witness); ledger.persist(level);
+        ledger.retireFieldPlayerBreak(witness); ledger.setDirty();
         FrontierV3PlayerBreakDisposition.consume(level.getServer(), witness.playerId(), minecraft(cell.crop()));
         return true;
     }

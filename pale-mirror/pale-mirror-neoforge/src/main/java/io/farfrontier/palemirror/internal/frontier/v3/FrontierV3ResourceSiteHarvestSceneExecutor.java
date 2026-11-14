@@ -123,7 +123,7 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
                 candidate.cropSlot().y(), candidate.cropSlot().z()));
         var cycle = state.resourceSites().cycle(site.id());
         var fieldLedger = FrontierV3ResourceSiteLedger.get(level);
-        if (!fieldLedger.prepareFieldDurable(level, site.id())) return false;
+        if (!fieldLedger.retainFieldClaim(level, site.id())) return false;
         var siteClaim = fieldLedger.siteClaim(site.id());
         if (siteClaim instanceof FrontierV3ResourceSiteLedger.CellSiteClaim cellClaim) {
             if (!(cellClaim.claim() instanceof FrontierV3ResourceSiteLedger.FieldOwnership owner)
@@ -727,7 +727,7 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
                     || !binding.getFirst().address().equals(hand.stack().orElseThrow().address())) {
                 conflict(level, runtime, lease, "cold-carried-hand-bound-witness-diverged"); return true;
             }
-            ledger.retireFieldHandProjection(pending); ledger.persist(level);
+            ledger.retireFieldHandProjection(pending); ledger.setDirty();
             return true;
         }
         if (pending == null) {
@@ -737,7 +737,7 @@ final class FrontierV3ResourceSiteHarvestSceneExecutor {
             // The already-accounted COLD wheat belongs to the actor account. A
             // first-visibility field writer is a separate physical owner and may
             // still be initializing while this worker appears by the depot.
-            ledger.beginFieldHandProjection(expected); ledger.persist(level);
+            ledger.beginFieldHandProjection(expected); ledger.setDirty();
         }
         var result = FrontierV3HarvestHandOperation.apply(level, state, expected, worker);
         if (result.pending()) return true;

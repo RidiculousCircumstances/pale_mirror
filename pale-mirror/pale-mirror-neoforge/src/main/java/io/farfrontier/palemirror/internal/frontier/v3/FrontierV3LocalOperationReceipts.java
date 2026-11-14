@@ -9,8 +9,6 @@ import java.util.*;
  * Neither this protocol nor its recovery callback interprets that transition. */
 final class FrontierV3LocalOperationReceipts {
     private final Map<UUID, FrontierV3OperationReceipt> receipts;
-    private Map<UUID, FrontierV3OperationReceipt> completing = Map.of();
-    private java.util.concurrent.CompletableFuture<Long> ownerWrite, closureWrite;
     FrontierV3LocalOperationReceipts(Map<UUID, FrontierV3OperationReceipt> receipts) {
         validate(receipts); this.receipts = receipts;
     }
@@ -30,49 +28,17 @@ final class FrontierV3LocalOperationReceipts {
             throw new IllegalArgumentException("changed local confirmation identity");
     }
     boolean isEmpty() { return receipts.isEmpty(); }
-    void complete(ServerLevel level, Runnable forceOwner) {
+    void complete(ServerLevel level) { complete(FrontierV3OperationLedger.get(level)); }
+    /** The local family transition and operation cleanup share one native turn
+     * and one full checkpoint. No independent outbox append is needed. */
+    void complete(FrontierV3OperationLedger ledger) {
         if (isEmpty()) return;
-        var ledger = FrontierV3OperationLedger.get(level);
-        complete(ledger, forceOwner, () -> ledger.persist(level));
+        close(ledger, receipts.values()); receipts.clear();
     }
-    void complete(FrontierV3OperationLedger ledger, Runnable forceOwner, Runnable forceOperations) {
-        if (isEmpty()) return;
-        forceOwner.run(); // Also persists the family's transition, not merely this outbox.
-        close(ledger, receipts.values());
-        forceOperations.run();
-        receipts.clear();
-        forceOwner.run(); // Crash before this append replays closure only, never the physical action.
-        clearContinuation();
-    }
-    /** The same outbox protocol, polled by its owner. Each stage retains its exact
-     * prefix: new owner edits cannot postpone or borrow an older acknowledgement. */
-    void completeDeferred(FrontierV3OperationLedger ledger,
-            java.util.function.Supplier<java.util.concurrent.CompletableFuture<Long>> persistOwner,
-            java.util.function.Supplier<java.util.concurrent.CompletableFuture<Long>> persistOperations) {
-        if (isEmpty()) { clearContinuation(); return; }
-        if (ownerWrite == null) {
-            completing = Map.copyOf(receipts); ownerWrite = persistOwner.get();
-        }
-        if (!ownerWrite.isDone()) return;
-        ownerWrite.join();
-        if (closureWrite == null) {
-            close(ledger, completing.values()); closureWrite = persistOperations.get();
-        }
-        if (!closureWrite.isDone()) return;
-        closureWrite.join();
-        completing.forEach((ticket, proof) -> receipts.remove(ticket, proof));
-        persistOwner.get(); // Durable closure permits clearing; stale outbox on restart is harmless.
-        clearContinuation();
-    }
-    private void clearContinuation() { completing = Map.of(); ownerWrite = null; closureWrite = null; }
     private static void close(FrontierV3OperationLedger ledger, Collection<FrontierV3OperationReceipt> proofs) {
         for (var proof : proofs) {
             var current = ledger.find(proof.ticket()).orElse(null);
-            if (current == null) {
-                if (!ledger.prunable(proof.nativeReceipt(proof.declaration().participants().iterator().next())))
-                    throw new IllegalStateException("local owner confirmation lost its issued operation");
-                continue; // Positive retirement, never absence as evidence.
-            }
+            if (current == null) throw new IllegalStateException("local confirmation lost its native continuation");
             if (!sameOperation(current, proof) || ledger.ownerCommand(current.ticket()).isPresent())
                 throw new IllegalStateException("local confirmation competes with another operation/owner");
             ledger.closeOwner(current.ticket());

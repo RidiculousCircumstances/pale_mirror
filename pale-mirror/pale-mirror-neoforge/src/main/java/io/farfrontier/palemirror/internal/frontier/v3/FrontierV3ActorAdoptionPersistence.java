@@ -66,7 +66,7 @@ final class FrontierV3ActorAdoptionPersistence {
             // Entity writes and synchronization are already positively complete. This
             // retires conservative recovery metadata, not permission to create a body.
             // New actor operations still await their exact prepareActorDurable prefix.
-            if (acknowledged > 0) ledger.persistAsync(level, state.bootstrap().worldId());
+            if (acknowledged > 0) ledger.setDirty();
         }));
     }
 

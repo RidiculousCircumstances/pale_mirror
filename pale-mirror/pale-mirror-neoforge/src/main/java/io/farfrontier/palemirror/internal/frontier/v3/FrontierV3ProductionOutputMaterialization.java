@@ -17,8 +17,7 @@ final class FrontierV3ProductionOutputMaterialization {
         if(admission.request().completion().stage()!=ProductionStationRecipeChanged.Stage.COLD_COMPLETED)return true;
         var journal=FrontierV3OperationLedger.get(level);var operation=journal.find(PROTOCOL,admission.target().subject(),key(admission.request())).orElse(null);
         return operation!=null && !operation.cancelled() && operation.applied().equals(operation.declaration().participants())
-                && FrontierV3MinecraftOperation.recoverOutcome(level,operation.ticket())
-                && journal.durableOperation(operation.ticket());
+                && FrontierV3MinecraftOperation.recoverOutcome(level,operation.ticket());
     }
     static void advance(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,?> runtime,
             ProductionOutputAdmission admission,FrontierV3SecurityOwners.EquipmentHandle owner,Runnable wake) {
@@ -47,23 +46,22 @@ final class FrontierV3ProductionOutputMaterialization {
         if(previous!=null && !previous.declaration().equals(declaration)) {
             FrontierV3ContainerSurfaceExecutor.reportConflictResult(runtime,provider.id());return;
         }
-        var result=FrontierV3MinecraftOperation.applyDeferred(level,declaration,List.of(port),
+        var result=FrontierV3MinecraftOperation.apply(level,declaration,List.of(port),
                 ()->physical.inventory().getItem(slot.slot()).isEmpty() && owner.state().filter(value->value.currentItem().filter(request.item()::equals).isPresent()
                         && value.containerMove().pending().isEmpty() && value.transfer().isEmpty()).isPresent()
                     && runtime.decodedState().filter(value->IndependentContainerSlot.manufactured(request).equals(value.inventory().containers().get(provider.id())
                             .independentSlots().get(slot.slot())) && ReferenceContainerCustody.hasOperationalCustody(value,provider.id())).isPresent(),
                 FrontierV3NativeEffect.observed(()->{physical.inventory().setItem(slot.slot(),stack);physical.inventory().setChanged();return true;}),
                 ()->FrontierV3ProductionOutputSlots.matches(physical.inventory().getItem(slot.slot()),admission));
-        journal.find(declaration).ifPresent(operation->journal.notifyWhenDurable(operation.ticket(),wake));
         if(!result.pending() && !result.complete())FrontierV3ContainerSurfaceExecutor.reportConflictResult(runtime,provider.id());
     }
-    static Optional<CompletableFuture<Void>> close(ServerLevel level,ProductionOutputAdmission admission) {
-        if(admission.request().completion().stage()!=ProductionStationRecipeChanged.Stage.COLD_COMPLETED)return Optional.of(CompletableFuture.completedFuture(null));
+    static boolean close(ServerLevel level,ProductionOutputAdmission admission) {
+        if(admission.request().completion().stage()!=ProductionStationRecipeChanged.Stage.COLD_COMPLETED)return true;
         var journal=FrontierV3OperationLedger.get(level);var operation=journal.find(PROTOCOL,admission.target().subject(),key(admission.request())).orElse(null);
-        if(operation==null)return Optional.of(CompletableFuture.completedFuture(null));
+        if(operation==null)return true;
         if(!operation.cancelled() && (!operation.applied().equals(operation.declaration().participants())
-                || !FrontierV3MinecraftOperation.recoverOutcome(level,operation.ticket())))return Optional.empty();
+                || !FrontierV3MinecraftOperation.recoverOutcome(level,operation.ticket())))return false;
         journal.closeOwner(operation.ticket());if(journal.require(operation.ticket()).retirable())journal.retire(operation.ticket());
-        return Optional.of(journal.persistAsync(level).thenApply(ignored->null));
+        return journal.find(operation.ticket()).isEmpty();
     }
 }

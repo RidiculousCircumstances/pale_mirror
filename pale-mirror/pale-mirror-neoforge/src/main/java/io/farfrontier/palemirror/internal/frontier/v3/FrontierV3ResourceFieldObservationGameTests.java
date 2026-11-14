@@ -65,7 +65,7 @@ public final class FrontierV3ResourceFieldObservationGameTests {
             var ledger = FrontierV3ResourceSiteLedger.get(level);
             ledger.adoptSurveyedField(declaration, target,
                     new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId("intent:surveyed-ingress-" + changed));
-            ledger.persist(level);
+            ledger.setDirty();
             var accepted = new FrontierCanonicalState<>(new WorldId("frontier:surveyed-ingress"),
                     new Revision(3), new SimInstant(30), target);
             var result = FrontierV3ResourceFieldGrowthProjector.projectAccepted(level, site, accepted, cell(1, soil).id());
@@ -79,7 +79,7 @@ public final class FrontierV3ResourceFieldObservationGameTests {
                 helper.assertTrue(result == FrontierV3ResourceFieldGrowthProjector.Result.ADVANCED
                                 && level.getBlockState(soil).is(Blocks.FARMLAND)
                                 && level.getBlockState(soil.above()).getValue(CropBlock.AGE) == 7
-                                && ((FrontierV3ResourceSiteLedger.FieldOwnership) persistedField(level, id))
+                                && ((FrontierV3ResourceSiteLedger.FieldOwnership) serializedField(level, id))
                                         .witness().cell(cell(1, soil).id()).pending().isEmpty(),
                         "the retained COLD target projects from real soil over a cave through durable per-cell operations");
             }
@@ -115,7 +115,7 @@ public final class FrontierV3ResourceFieldObservationGameTests {
                 FrontierV3ResourceFieldInitialWriter.activate(level, site, target, witness);
                 helper.assertTrue(level.getBlockState(first.above()).getValue(CropBlock.AGE) == 7
                         && level.getBlockState(second).is(Blocks.DIRT) && level.getBlockState(second.above()).isAir()
-                        && persistedField(level, siteId) instanceof FrontierV3ResourceSiteLedger.FieldOwnership owner
+                        && serializedField(level, siteId) instanceof FrontierV3ResourceSiteLedger.FieldOwnership owner
                         && owner.witness().matchesCycle(target) && target.harvestedCount() == 0,
                         "initial materialization shows the retained mature/absent COLD surface and awards no crop work");
                 helper.succeed();
@@ -133,7 +133,7 @@ public final class FrontierV3ResourceFieldObservationGameTests {
             });
             helper.runAfterDelay(1, () -> rejectInitialPreparationBeforeEffect(helper, site, completed));
         } catch (RefusedPreparation refused) {
-            var persisted = (FrontierV3ResourceSiteLedger.FieldInitialization) persistedField(helper.getLevel(), site.id());
+            var persisted = (FrontierV3ResourceSiteLedger.FieldInitialization) serializedField(helper.getLevel(), site.id());
             helper.assertTrue(persisted.cursor().prepared() && persisted.cursor().nextWrite() == 0,
                     "failed cross-owner preparation retains the durable unapplied field range");
             for (var soil : site.soilSlots()) helper.assertTrue(helper.getLevel().getBlockState(
@@ -172,7 +172,7 @@ public final class FrontierV3ResourceFieldObservationGameTests {
                     new Revision(5), new SimInstant(5), grown);
             FrontierV3ResourceFieldGrowthProjector.projectAcceptedBatch(level, site, accepted, ids);
             var ledger = FrontierV3ResourceSiteLedger.get(level);
-            var owner = (FrontierV3ResourceSiteLedger.FieldOwnership) persistedField(level, siteId);
+            var owner = (FrontierV3ResourceSiteLedger.FieldOwnership) serializedField(level, siteId);
             helper.assertTrue(ids.stream().allMatch(id -> owner.witness().cell(id).pending().isEmpty()
                             && owner.witness().cell(id).committed().growthStage() == 1)
                             && level.getBlockState(first.above()).getValue(CropBlock.AGE) == 1
@@ -188,22 +188,22 @@ public final class FrontierV3ResourceFieldObservationGameTests {
                 witness = witness.beginCanonicalProjection(acceptedNext, transition, "batch:prepared:" + id.value(), before);
             }
             var live = (FrontierV3ResourceSiteLedger.FieldOwnership) ledger.fieldClaim(siteId);
-            ledger.replaceFieldClaim(live, live.withWitness(witness)); ledger.persist(level);
+            ledger.replaceFieldClaim(live, live.withWitness(witness)); ledger.setDirty();
             helper.assertTrue(FrontierV3FieldProjectionOperation.apply(level, siteId, io.farfrontier.palemirror.frontier.v3.model.ResourceSiteKind.WHEAT_FIELD, layout.requireCell(ids.getFirst()),
                     witness.cell(ids.getFirst()).pending().orElseThrow()).complete(), "first real operation applied before owner confirmation");
             // Restore the actual persisted pending claims: first physical effect applied, second not.
-            var saved = (FrontierV3ResourceSiteLedger.FieldOwnership) persistedField(level, siteId);
+            var saved = (FrontierV3ResourceSiteLedger.FieldOwnership) serializedField(level, siteId);
             ledger.replaceFieldClaim((FrontierV3ResourceSiteLedger.FieldOwnership) ledger.fieldClaim(siteId), saved);
             boolean completed = false;
             for (int attempt = 0; attempt < 4 && !completed; attempt++) {
                 FrontierV3ResourceFieldGrowthProjector.projectAcceptedBatch(level, site, acceptedNext, ids, true);
                 // Resolve genuine storage receipts, never substitute a physical or canonical result.
-                ledger.persist(level); FrontierV3OperationLedger.get(level).persist(level);
+                ledger.setDirty(); FrontierV3OperationLedger.get(level).setDirty();
                 var progress = (FrontierV3ResourceSiteLedger.FieldOwnership) ledger.fieldClaim(siteId);
                 completed = ids.stream().allMatch(id -> progress.witness().cell(id).pending().isEmpty());
             }
             helper.assertTrue(completed, "deferred batch must resume after its exact durable permissions");
-            var recovered = (FrontierV3ResourceSiteLedger.FieldOwnership) persistedField(level, siteId);
+            var recovered = (FrontierV3ResourceSiteLedger.FieldOwnership) serializedField(level, siteId);
             helper.assertTrue(ids.stream().allMatch(id -> recovered.witness().cell(id).pending().isEmpty()
                             && recovered.witness().cell(id).committed().growthStage() == 2)
                             && level.getBlockState(first.above()).getValue(CropBlock.AGE) == 2
@@ -214,14 +214,14 @@ public final class FrontierV3ResourceFieldObservationGameTests {
             var singleResult = FrontierV3ResourceFieldGrowthProjector.Result.RETRY;
             for (int attempt = 0; attempt < 8 && singleResult == FrontierV3ResourceFieldGrowthProjector.Result.RETRY; attempt++) {
                 singleResult = FrontierV3ResourceFieldGrowthProjector.projectAccepted(level, site, single, ids.getFirst(), true);
-                ledger.persist(level); FrontierV3OperationLedger.get(level).persist(level);
+                ledger.setDirty(); FrontierV3OperationLedger.get(level).setDirty();
             }
             helper.assertTrue(singleResult == FrontierV3ResourceFieldGrowthProjector.Result.CURRENT
                             || singleResult == FrontierV3ResourceFieldGrowthProjector.Result.ADVANCED,
                     "single-cell admission must resume through the same durable operation permissions");
             helper.assertTrue(level.getBlockState(first.above()).getValue(CropBlock.AGE) == 3
                             && level.getBlockState(second.above()).getValue(CropBlock.AGE) == 2
-                            && ((FrontierV3ResourceSiteLedger.FieldOwnership) persistedField(level, siteId))
+                            && ((FrontierV3ResourceSiteLedger.FieldOwnership) serializedField(level, siteId))
                                     .witness().cell(ids.getFirst()).pending().isEmpty(),
                     "deferred single-cell result is durable and does not rewrite its neighbour");
             var interrupted = new FrontierCanonicalState<>(accepted.worldId(), new Revision(8), new SimInstant(8),
@@ -234,7 +234,7 @@ public final class FrontierV3ResourceFieldObservationGameTests {
                 prepared = prepared.beginCanonicalProjection(interrupted, transition, "batch:unknown:" + id.value(),
                         FrontierV3ResourceFieldObservation.observe(level, io.farfrontier.palemirror.frontier.v3.model.ResourceSiteKind.WHEAT_FIELD, interrupted.state(), prepared, id, "batch:unknown-before"));
             }
-            ledger.replaceFieldClaim(latest, latest.withWitness(prepared)); ledger.persist(level);
+            ledger.replaceFieldClaim(latest, latest.withWitness(prepared)); ledger.setDirty();
             var request = FrontierV3FieldProjectionOperation.request(level, siteId, io.farfrontier.palemirror.frontier.v3.model.ResourceSiteKind.WHEAT_FIELD, layout.requireCell(ids.getFirst()),
                     prepared.cell(ids.getFirst()).pending().orElseThrow(), () -> { });
             // Inject an unknown live outcome, not a synthetic physical/canonical success.
@@ -314,18 +314,18 @@ public final class FrontierV3ResourceFieldObservationGameTests {
         helper.runAtTickTime(1, () -> {
             FrontierV3ResourceFieldInitialWriter.reserve(level, site,
                     new io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentId("intent:field-durable-writer-test"));
-            helper.assertTrue(persistedField(level, siteId) instanceof FrontierV3ResourceSiteLedger.FieldInitialization initial
+            helper.assertTrue(serializedField(level, siteId) instanceof FrontierV3ResourceSiteLedger.FieldInitialization initial
                             && initial.cursor().nextWrite() == 0 && !initial.cursor().prepared()
                             && level.getBlockState(soil).is(Blocks.DIRT),
                     "reservation is durable before the first physical effect");
             finishInitialProjection(helper, site, () -> {
-            helper.assertTrue(persistedField(level, siteId) instanceof FrontierV3ResourceSiteLedger.FieldInitialization complete
+            helper.assertTrue(serializedField(level, siteId) instanceof FrontierV3ResourceSiteLedger.FieldInitialization complete
                             && complete.cursor().complete() && level.getBlockState(soil.above()).is(Blocks.WHEAT),
                     "last real crop write has a durable completed cursor");
             var target = ResourceFieldCycle.seeded(siteId, layout, 1);
             var witness = FrontierV3ResourceFieldWitness.claimed(siteId, 1, ResourceFieldPhysicalSurface.fromCycle(target));
             FrontierV3ResourceFieldInitialWriter.activate(level, site, target, witness);
-            helper.assertTrue(persistedField(level, siteId) instanceof FrontierV3ResourceSiteLedger.FieldOwnership,
+            helper.assertTrue(serializedField(level, siteId) instanceof FrontierV3ResourceSiteLedger.FieldOwnership,
                     "only a complete physical field becomes a durably owned field");
             var activeLedger = FrontierV3ResourceSiteLedger.get(level);
             helper.assertTrue(FrontierV3ResourceSiteExecutor.blocksNativeCropGrowth(level, activeLedger, site, soil.above()),
@@ -351,7 +351,7 @@ public final class FrontierV3ResourceFieldObservationGameTests {
             helper.assertTrue(FrontierV3ResourceFieldGrowthProjector.projectAccepted(level, site, accepted,
                             cell(1, soil).id()) == FrontierV3ResourceFieldGrowthProjector.Result.ADVANCED
                             && level.getBlockState(soil.above()).getValue(CropBlock.AGE) == 1
-                            && persistedField(level, siteId) instanceof FrontierV3ResourceSiteLedger.FieldOwnership projected
+                            && serializedField(level, siteId) instanceof FrontierV3ResourceSiteLedger.FieldOwnership projected
                             && projected.witness().cell(cell(1, soil).id()).pending().isEmpty()
                             && projected.witness().cell(cell(1, soil).id()).committed().growthStage() == 1,
                     "one preaccepted canonical growth target reaches the real crop and durable cell claim");
@@ -371,15 +371,15 @@ public final class FrontierV3ResourceFieldObservationGameTests {
                     owner.witness(), cellId, "native:second-growth-before");
             ledger.replaceFieldClaim(owner, owner.withWitness(owner.witness().beginCanonicalProjection(
                     acceptedSecond, secondTransition, "projection:prepared-second", beforeSecondGrowth)));
-            ledger.persist(level);
-            helper.assertTrue(persistedField(level, siteId) instanceof FrontierV3ResourceSiteLedger.FieldOwnership beforeSecond
+            ledger.setDirty();
+            helper.assertTrue(serializedField(level, siteId) instanceof FrontierV3ResourceSiteLedger.FieldOwnership beforeSecond
                             && beforeSecond.witness().cell(cellId).pending().orElseThrow().completedSteps() == 0
                             && level.getBlockState(soil.above()).getValue(CropBlock.AGE) == 1,
                     "restart can find the accepted projection before any block effect");
             helper.assertTrue(FrontierV3ResourceFieldGrowthProjector.projectAccepted(level, site, acceptedSecond, cellId)
                             == FrontierV3ResourceFieldGrowthProjector.Result.ADVANCED
                             && level.getBlockState(soil.above()).getValue(CropBlock.AGE) == 2
-                            && ((FrontierV3ResourceSiteLedger.FieldOwnership) persistedField(level, siteId))
+                            && ((FrontierV3ResourceSiteLedger.FieldOwnership) serializedField(level, siteId))
                                     .witness().cell(cellId).pending().isEmpty(),
                     "a saved pre-effect projection resumes from its exact physical predecessor");
             var thirdGrowth = secondGrowth.advanceGrowth(cellId);
@@ -393,14 +393,14 @@ public final class FrontierV3ResourceFieldObservationGameTests {
                     owner.witness(), cellId, "native:third-growth-before");
             ledger.replaceFieldClaim(owner, owner.withWitness(owner.witness().beginCanonicalProjection(
                     acceptedThird, thirdTransition, "projection:already-written-third", beforeThirdGrowth)));
-            ledger.persist(level);
+            ledger.setDirty();
             var thirdPending = ((FrontierV3ResourceSiteLedger.FieldOwnership) ledger.fieldClaim(siteId))
                     .witness().cell(cellId).pending().orElseThrow();
             helper.assertTrue(FrontierV3FieldProjectionOperation.apply(level, siteId, io.farfrontier.palemirror.frontier.v3.model.ResourceSiteKind.WHEAT_FIELD, layout.requireCell(cellId), thirdPending).complete(),
                     "third physical operation retains its native receipt before field acknowledgement");
             helper.assertTrue(FrontierV3ResourceFieldGrowthProjector.projectAccepted(level, site, acceptedThird, cellId)
                             == FrontierV3ResourceFieldGrowthProjector.Result.ADVANCED
-                            && ((FrontierV3ResourceSiteLedger.FieldOwnership) persistedField(level, siteId))
+                            && ((FrontierV3ResourceSiteLedger.FieldOwnership) serializedField(level, siteId))
                                     .witness().cell(cellId).pending().isEmpty(),
                     "a crash after the block effect confirms the observed later prefix without replaying work");
             var fifthGrowth = thirdGrowth.advanceGrowth(cellId).advanceGrowth(cellId);
@@ -409,7 +409,7 @@ public final class FrontierV3ResourceFieldObservationGameTests {
             helper.assertTrue(FrontierV3ResourceFieldGrowthProjector.projectAccepted(level, site, acceptedFifth, cellId)
                             == FrontierV3ResourceFieldGrowthProjector.Result.ADVANCED
                             && level.getBlockState(soil.above()).getValue(CropBlock.AGE) == 5
-                            && ((FrontierV3ResourceSiteLedger.FieldOwnership) persistedField(level, siteId))
+                            && ((FrontierV3ResourceSiteLedger.FieldOwnership) serializedField(level, siteId))
                                     .witness().cell(cellId).committed().growthStage() == 5
                             && fifthGrowth.harvestedCount() == 0,
                     "external growth inside a lagging accepted biological target is inspected, then projected without yield");
@@ -437,7 +437,7 @@ public final class FrontierV3ResourceFieldObservationGameTests {
             helper.assertTrue(FrontierV3ResourceFieldGrowthProjector.projectAccepted(level, site, acceptedMature, cellId)
                             == FrontierV3ResourceFieldGrowthProjector.Result.ADVANCED,
                     "the field owner projects the accepted maturity before any farmer effect");
-            owner = (FrontierV3ResourceSiteLedger.FieldOwnership) persistedField(level, siteId);
+            owner = (FrontierV3ResourceSiteLedger.FieldOwnership) serializedField(level, siteId);
             var ready = FrontierV3ResourceFieldObservation.observe(level, io.farfrontier.palemirror.frontier.v3.model.ResourceSiteKind.WHEAT_FIELD, mature, owner.witness(), cellId,
                     "native:projected-harvest-predecessor");
             helper.assertTrue(ready.matchesWorkPredecessor(owner.witness(), harvest)
@@ -460,10 +460,10 @@ public final class FrontierV3ResourceFieldObservationGameTests {
         helper.runAfterDelay(1, () -> finishInitialProjection(helper, site, completed));
     }
 
-    private static FrontierV3ResourceSiteLedger.FieldClaim persistedField(ServerLevel level, SubjectId siteId) {
-        return FrontierV3JournaledSavedData.readFile(FrontierV3ResourceSiteLedger.storageFile(level),
-                FrontierV3PhysicalWorld.WORLD_ID.value(), level.dimension().location().toString(),
-                FrontierV3ResourceSiteLedger::fixture, FrontierV3ResourceSiteLedger::load, level.registryAccess()).fieldClaim(siteId);
+    private static FrontierV3ResourceSiteLedger.FieldClaim serializedField(ServerLevel level, SubjectId siteId) {
+        var ledger = FrontierV3ResourceSiteLedger.get(level);
+        return FrontierV3ResourceSiteLedger.load(ledger.save(new net.minecraft.nbt.CompoundTag(), level.registryAccess()),
+                level.registryAccess()).fieldClaim(siteId);
     }
 
     @GameTest(batch = "pm-frontier-v3-field-turns", templateNamespace = "minecraft",

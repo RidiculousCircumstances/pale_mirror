@@ -14,18 +14,16 @@ final class FrontierV3GroundLossOperation {
         var linked = journal.lossOperation(receipt).orElse(null);
         var operation = linked == null ? ledger.find(protocol, receipt.economicOwner(), receipt.witnessId().toString()).orElse(null)
                 : ledger.find(linked.ticket()).orElse(null);
-        if (operation == null) {
-            if (linked == null || linked.declaration().protocol() != protocol
-                    || !ledger.prunable(linked.nativeReceipt(linked.declaration().participants().iterator().next()))) return false;
-        } else {
+        if (operation == null) throw new IllegalStateException("local owner lost its native continuation");
+        {
             if (operation.declaration().protocol() != protocol
                     || !operation.declaration().fingerprint().equals(FrontierV3OperationConfirmation.fingerprint(receipt)))
                 throw new IllegalStateException("ground exit changed its declared native intent");
             if (!FrontierV3MinecraftOperation.recoverOutcome(level, operation.ticket())) return false;
             operation = ledger.require(operation.ticket());
-            journal.bindLossOperation(receipt, operation); journal.persist(level);
+            journal.bindLossOperation(receipt, operation); journal.setDirty();
             if (!FrontierV3OperationConfirmation.submit(level, runtime, operation.ticket(), receipt)) return false;
         }
-        journal.retireLoss(receipt); journal.persist(level); return true;
+        journal.retireLoss(receipt); journal.setDirty(); return true;
     }
 }

@@ -123,7 +123,7 @@ final class FrontierV3OwnedMeleeExecutor {
             }
         }
         FrontierV3CombatTrace.strike(level, fighter, target, strike, "CANONICAL_READY", "PERSISTENT_OWNERS");
-        var result = FrontierV3MinecraftOperation.applyCheckpoint(level, declaration, ports,
+        var result = FrontierV3MinecraftOperation.apply(level, declaration, ports,
                 () -> source.current().filter(current -> current.admits(request, fighter, target)).isPresent(),
                 FrontierV3CombatExecutor.nativeEffect(level, fighter, target, strike, () -> {
                     var current = source.current().orElseThrow();

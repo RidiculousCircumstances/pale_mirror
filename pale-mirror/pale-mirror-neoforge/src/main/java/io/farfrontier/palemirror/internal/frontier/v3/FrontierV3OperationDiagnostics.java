@@ -46,9 +46,9 @@ final class FrontierV3OperationDiagnostics {
         if (status == FrontierV3MinecraftOperation.Status.AMBIGUOUS || status == FrontierV3MinecraftOperation.Status.SOURCE_CHANGED) {
             var previous = reported.put(operation.ticket(), status);
             if (previous != status) io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn(
-                    "PMV3_OPERATION_UNRESOLVED ticket={} protocol={} owner={} operation={} status={} reason={} participants={} applied={} saved={} ownerClosed={}; automatic replay refused",
+                    "PMV3_OPERATION_UNRESOLVED ticket={} protocol={} owner={} operation={} status={} reason={} participants={} applied={} ownerClosed={}; automatic replay refused",
                     operation.ticket(), operation.declaration().protocol(), operation.declaration().owner(), operation.declaration().operation(),
-                    status, reason, operation.declaration().participants(), operation.applied(), operation.saved(), operation.ownerClosed());
+                    status, reason, operation.declaration().participants(), operation.applied(), operation.ownerClosed());
             while (reported.size() > 2048) reported.remove(reported.keySet().iterator().next());
         } else reported.remove(operation.ticket());
         return new FrontierV3MinecraftOperation.Result(status, operation.ticket());

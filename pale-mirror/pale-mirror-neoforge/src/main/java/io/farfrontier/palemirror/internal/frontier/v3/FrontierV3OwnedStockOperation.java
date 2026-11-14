@@ -43,7 +43,7 @@ final class FrontierV3OwnedStockOperation {
         var closed=effects.closed().get(key);
         if(closed!=null) {
             if(!closed.request().equals(request))throw new IllegalStateException("conflicting closed native resource intention");
-            if(checkpointed() && closed instanceof ResourceStockNativeChange.Closed observed)
+            if(closed instanceof ResourceStockNativeChange.Closed observed)
                 FrontierV3OperationLedger.get(level).forgetCheckpoint(observed.observed().nativeTicket());
             return Step.CLOSED;
         }
@@ -74,9 +74,6 @@ final class FrontierV3OwnedStockOperation {
             }
         }
         if(!journal.unattempted(operation.ticket())) {
-            if(!checkpointed() && (journal.isDirty() || !journal.durableReady())) {
-                journal.persistAsync(level).whenComplete((ignored,error)->ready.run());return Step.WAITING_NATIVE;
-            }
             return Step.CONFLICT;
         }
         if(attempt.isEmpty())return Step.AWAITING_CALLBACK;
@@ -85,16 +82,15 @@ final class FrontierV3OwnedStockOperation {
                 .collect(java.util.stream.Collectors.toSet())))return Step.CONFLICT;
         BooleanSupplier permitted=()->resource.state().map(s->Optional.ofNullable(s.nativeEffects().pending().get(key))
                 .filter(p->p.request().equals(request) && p.observed().isEmpty()).isPresent()).orElse(false) && current.permitted().getAsBoolean();
-        var result=checkpointed()?FrontierV3MinecraftOperation.applyCheckpoint(level,declaration,current.participants(),permitted,current.effect(),current.completed())
-                :FrontierV3MinecraftOperation.applyDeferred(level,declaration,current.participants(),permitted,current.effect(),current.completed());
+        var result=FrontierV3MinecraftOperation.apply(level,declaration,current.participants(),permitted,current.effect(),current.completed());
         if(result.pending()) {
-            if(!checkpointed())journal.notifyWhenDurable(operation.ticket(),ready);return Step.WAITING_NATIVE;
+            return Step.WAITING_NATIVE;
         }
         var retained=journal.require(operation.ticket());
         if(!valid(request,retained))return Step.CONFLICT;
         if(result.complete()) {
             if(!FrontierV3MinecraftOperation.recoverOutcome(level,operation.ticket())) {
-                if(!checkpointed())journal.notifyWhenDurable(operation.ticket(),ready);return Step.WAITING_NATIVE;
+                return Step.WAITING_NATIVE;
             }
             observe(level,request,operation,ResourceStockChange.Outcome.APPLIED);
         }
@@ -108,7 +104,7 @@ final class FrontierV3OwnedStockOperation {
     }
     Step acknowledge(ServerLevel level,ResourceStockNativeChange.Terminal closed) {
         retain(closed.request());
-        if(checkpointed() && closed instanceof ResourceStockNativeChange.Closed observed)
+        if(closed instanceof ResourceStockNativeChange.Closed observed)
             FrontierV3OperationLedger.get(level).forgetCheckpoint(observed.observed().nativeTicket());
         serverThread(level);var command=new ResourceStockNativeChange.Acknowledged(closed,
                 new OwnerOperationId(closed.operation().producer(),OwnerOperationId.Kind.RESOURCE_NATIVE_ACKNOWLEDGED,closed.operation().sequence()));
@@ -140,18 +136,11 @@ final class FrontierV3OwnedStockOperation {
     }
     private Step close(ServerLevel level,ResourceStockNativeChange.Observed observed) {
         var journal=FrontierV3OperationLedger.get(level);var operation=journal.find(observed.nativeTicket()).orElse(null);
-        if(operation==null) {
-            if(checkpointed())return Step.CONFLICT;
-            if(!journal.retired(observed.nativeTicket(),observed.operation().sequence())) {
-                if(journal.isDirty() || !journal.durableReady()) {
-                    journal.persistAsync(level).whenComplete((ignored,error)->ready.run());return Step.WAITING_NATIVE;
-                }
-                return Step.CONFLICT;
-            }
-        } else {
+        if(operation==null) return Step.CONFLICT;
+        {
             if(!valid(observed.request(),operation) || operation.sequence()!=observed.operation().sequence() || (observed.outcome()==ResourceStockChange.Outcome.UNUSED)!=operation.cancelled())return Step.CONFLICT;
             if(!operation.cancelled() && !FrontierV3MinecraftOperation.recoverOutcome(level,operation.ticket()))return Step.WAITING_NATIVE;
-            journal.closeOwner(operation.ticket());if(!checkpointed() && journal.require(operation.ticket()).retirable())journal.retire(operation.ticket());
+            journal.closeOwner(operation.ticket());
         }
         send(level,new ResourceStockNativeChange.Closed(observed,
                 new OwnerOperationId(observed.operation().producer(),OwnerOperationId.Kind.RESOURCE_NATIVE_CLOSED,observed.operation().sequence())));
@@ -169,9 +158,8 @@ final class FrontierV3OwnedStockOperation {
     }
     private void send(ServerLevel level,ResourceStockNativeChange change) {
         sent=Objects.requireNonNull(change);
-        var prerequisite=checkpointed()?CompletableFuture.<Void>completedFuture(null):FrontierV3OperationLedger.get(level).persistAsync(level);
-        reply=prerequisite.thenCompose(ignored->AskPattern.<PersistentResourceStock.Command,PersistentResourceStock.Receipt>ask(resource.actor,
-                response->new PersistentResourceStock.Change(change,response),Duration.ofSeconds(3),system.scheduler())).toCompletableFuture();
+        reply=AskPattern.<PersistentResourceStock.Command,PersistentResourceStock.Receipt>ask(resource.actor,
+                response->new PersistentResourceStock.Change(change,response),Duration.ofSeconds(3),system.scheduler()).toCompletableFuture();
         reply.whenComplete((ignored,error)->ready.run());
     }
     private void retain(ResourceStockNativeChange.Prepared request) {
@@ -180,7 +168,6 @@ final class FrontierV3OwnedStockOperation {
             bound=request;
         }else if(!bound.equals(request))throw new IllegalArgumentException("native resource continuation cannot change intention");
     }
-    private boolean checkpointed(){return bound!=null && FrontierV3OperationLedger.checkpointed(FrontierV3OwnedStockNativeEffects.protocol(bound.effect()));}
     static String fingerprint(ResourceStockNativeEffect effect) {
         try{return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(ResourceStockCodec.nativeEffect(effect)));}
         catch(java.security.NoSuchAlgorithmException missing){throw new IllegalStateException(missing);}

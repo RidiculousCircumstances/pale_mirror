@@ -35,7 +35,7 @@ final class FrontierV3SceneBodyGameTestFixture {
         var world = configuration.worldId();
         var ledger = FrontierV3AmbientCarrierLedger.get(helper.getLevel(), world);
         FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, configuration.initialState(), store.recover(world),
-                () -> ledger.persist(helper.getLevel(), world));
+                () -> ledger.setDirty());
     }
 
     static void materializeAndObserve(GameTestHelper helper,
@@ -94,12 +94,12 @@ final class FrontierV3SceneBodyGameTestFixture {
             if (helper.getLevel().getEntity(member.entityId()) != null) continue;
             var support = positions.get(member.actorId()).supportingSurface();
             var point = new BlockPos(support.x(), support.y(), support.z());
-            var ticket = FrontierV3BodyInsertionJournal.get(helper.getLevel(), state.bootstrap().worldId(), member.actorId());
+            var ticket = FrontierV3BodyInsertionPermit.get(helper.getLevel(), state.bootstrap().worldId(), member.actorId());
             return "actor=" + member.actorId() + " support=" + support
                     + " residenceReady=" + FrontierV3NativeBodyResidence.admissionReady(helper.getLevel(), support)
                     + " block=" + helper.getLevel().getBlockState(point)
                     + " standing=" + FrontierV3StandingPosition.aboveExactFloor(helper.getLevel(), point)
-                    + " ticket=" + (ticket != null) + " durable=" + (ticket != null && ticket.ready());
+                    + " ticket=" + (ticket != null) + " currentPermit=" + (ticket != null && ticket.current(FrontierV3AmbientCarrierLedger.get(helper.getLevel(), state.bootstrap().worldId())));
         }
         return "all members indexed but completion deferred";
     }

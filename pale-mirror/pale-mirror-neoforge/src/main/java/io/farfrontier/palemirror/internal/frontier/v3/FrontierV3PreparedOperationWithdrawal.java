@@ -20,7 +20,7 @@ final class FrontierV3PreparedOperationWithdrawal {
                 "unprepared-withdrawal", owner.value(), cancelled) instanceof CommandResult.Accepted;
         var receipt = operation.orElseThrow();
         if (!ledger.sealUnattemptedCancellation(receipt.ticket())) return false;
-        ledger.persist(level);
+        ledger.setDirty();
         return FrontierV3OperationConfirmation.submitRecovery(level, runtime, receipt.ticket(), cancelled, java.util.Optional.empty());
     }
 }

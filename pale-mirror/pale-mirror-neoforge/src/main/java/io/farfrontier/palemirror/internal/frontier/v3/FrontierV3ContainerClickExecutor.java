@@ -59,7 +59,7 @@ final class FrontierV3ContainerClickExecutor {
                 runtime.settleNativeBoundary();
                 var retained = ledger.transaction(target.record().id());
                 if (retained != null && FrontierV3PlayerClickOperation.confirmed(level, retained)) {
-                    ledger.retire(retained); ledger.persist(level);
+                    ledger.retire(retained); ledger.setDirty();
                 }
             }
         }
@@ -75,7 +75,7 @@ final class FrontierV3ContainerClickExecutor {
         }
         var witnessLedger = FrontierV3DepotClickLedger.get(level);
         witnessLedger.prepare(new FrontierV3ContainerClickTransaction(members));
-        witnessLedger.persist(level);
+        witnessLedger.setDirty();
         return Admission.ACCEPTED;
     }
 

@@ -17,12 +17,12 @@ record FrontierV3OwnedGroundAddress(CanonicalOwnerId stock,SubjectId account,UUI
     static FrontierV3OwnedGroundAddress read(ItemEntity entity) {
         var result=load(entity.getPersistentData().getCompound(KEY));
         if(!entity.getPersistentData().contains(KEY,Tag.TAG_COMPOUND) || !result.entity().equals(entity.getUUID())
-                || entity.getPersistentData().getLong(FrontierV3NativeOperationMarkers.LIFETIME)!=result.incarnation())
+                || entity.getPersistentData().getLong(FrontierV3NativeObjectIdentity.LIFETIME)!=result.incarnation())
             throw new IllegalArgumentException("owned ground native identity changed");
         return result;
     }
     void bind(ItemEntity entity) {
-        if(!entity.getUUID().equals(this.entity) || entity.getPersistentData().getLong(FrontierV3NativeOperationMarkers.LIFETIME)!=incarnation)
+        if(!entity.getUUID().equals(this.entity) || entity.getPersistentData().getLong(FrontierV3NativeObjectIdentity.LIFETIME)!=incarnation)
             throw new IllegalArgumentException("owned ground address cannot bind another native birth");
         if(declared(entity) && !read(entity).equals(this))throw new IllegalArgumentException("owned ground address cannot replace another owner");
         entity.getPersistentData().put(KEY,save());

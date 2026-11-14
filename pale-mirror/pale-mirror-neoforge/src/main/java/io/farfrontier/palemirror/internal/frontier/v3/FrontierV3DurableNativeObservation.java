@@ -20,7 +20,7 @@ final class FrontierV3DurableNativeObservation {
             throw new IllegalArgumentException("durable observation requires an explicit saved-snapshot participant");
         if (!currentSavedEvidence.getAsBoolean() || !ledger.canPrepare(declaration)) return Optional.empty();
         var operation = ledger.prepare(declaration);
-        for (var participant : declaration.participants()) ledger.saved(operation.nativeReceipt(participant));
+        for (var participant : declaration.participants()) ledger.applied(operation.nativeReceipt(participant));
         return Optional.of(ledger.require(operation.ticket()));
     }
 }

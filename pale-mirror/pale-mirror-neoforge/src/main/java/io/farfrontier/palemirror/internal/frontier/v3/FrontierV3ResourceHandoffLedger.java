@@ -15,7 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import java.util.*;
 
 /** Physical causal witnesses only. Quantities, title and claims remain in the domain ledger. */
-final class FrontierV3ResourceHandoffLedger extends FrontierV3JournaledSavedData {
+final class FrontierV3ResourceHandoffLedger extends FrontierV3CheckpointData {
     private static final int MAX_PENDING = 1024;
     private record Pending(long sequence, FungibleResourceHandoffObserved receipt) {
         Pending { if (sequence < 1) throw new IllegalArgumentException("resource witness needs its causal sequence"); Objects.requireNonNull(receipt); }
@@ -56,14 +56,14 @@ final class FrontierV3ResourceHandoffLedger extends FrontierV3JournaledSavedData
                 || initial.values().stream().map(Pending::sequence).distinct().count() != initial.size())
             throw new IllegalArgumentException("invalid resource witness causal order");
         this.nextSequence = nextSequence;
-        pending = table("pending", initial, UUID::toString, (id, receipt) -> encode(id, receipt));
-        actorPickups = table("actorPickups", pickups, SubjectId::value, (id, pickup) -> pickup.save());
-        groundLosses = table("groundLosses", losses, UUID::toString, (id, loss) -> encodeLoss(loss));
-        containerRemovals = table("containerRemovals", removals, SubjectId::value, (id, removal) -> removal.save());
-        lossOperations = table("lossOperations", operations, UUID::toString, FrontierV3ResourceHandoffLedger::encodeOperation);
-        handoffOperations = table("handoffOperations", handoffs, UUID::toString, FrontierV3ResourceHandoffLedger::encodeOperation);
-        containerDrops = table("containerDrops", nativeDrops, UUID::toString, (id, drop) -> drop.save());
-        entityDrops = table("entityDrops", bodyDrops, UUID::toString, (id, drop) -> drop.save());
+        pending = table("pending", initial);
+        actorPickups = table("actorPickups", pickups);
+        groundLosses = table("groundLosses", losses);
+        containerRemovals = table("containerRemovals", removals);
+        lossOperations = table("lossOperations", operations);
+        handoffOperations = table("handoffOperations", handoffs);
+        containerDrops = table("containerDrops", nativeDrops);
+        entityDrops = table("entityDrops", bodyDrops);
         initial.forEach((id, value) -> index.add(FrontierV3ResourceHandoffIndex.handoff(id, value.receipt())));
         pickups.values().forEach(value -> index.add(FrontierV3ResourceHandoffIndex.pickup(value)));
         losses.values().forEach(value -> index.add(FrontierV3ResourceHandoffIndex.loss(value)));
@@ -110,7 +110,7 @@ final class FrontierV3ResourceHandoffLedger extends FrontierV3JournaledSavedData
             throw new IllegalArgumentException("recovered handoff competes with ground pickup or exit");
     }
     static FrontierV3ResourceHandoffLedger get(ServerLevel level) {
-        return FrontierV3JournaledSavedData.get(level, FrontierV3PhysicalStoreKind.RESOURCE_HANDOFFS,
+        return FrontierV3CheckpointData.get(level, FrontierV3PhysicalStoreKind.RESOURCE_HANDOFFS,
                 FrontierV3ResourceHandoffLedger::new, FrontierV3ResourceHandoffLedger::load);
     }
     Map<UUID, FungibleResourceHandoffObserved> pending() {

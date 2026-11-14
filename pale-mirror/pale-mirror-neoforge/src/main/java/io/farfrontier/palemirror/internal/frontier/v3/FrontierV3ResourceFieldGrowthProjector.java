@@ -111,7 +111,7 @@ final class FrontierV3ResourceFieldGrowthProjector {
         var ledger = FrontierV3ResourceSiteLedger.get(level);
         if (!(ledger.fieldClaim(siteId) instanceof FrontierV3ResourceSiteLedger.FieldOwnership owner)
                 || owner.status() != FrontierV3ResourceSiteLedger.Status.ACTIVE || !owner.witness().matchesCycle(cycle)) return BatchResult.empty();
-        if (deferred && !ledger.prepareFieldDurable(level, siteId)) return BatchResult.waiting();
+        if (deferred && !ledger.retainFieldClaim(level, siteId)) return BatchResult.waiting();
         var witness = owner.witness();
         var admitted = new java.util.ArrayList<ResourceFieldLayout.CellId>();
         for (var id : cells) {
@@ -147,11 +147,11 @@ final class FrontierV3ResourceFieldGrowthProjector {
         }
         if (witness != owner.witness()) {
             ledger.replaceFieldClaim(owner, owner.withWitness(witness));
-            if (deferred) ledger.persistAsync(level); else ledger.persist(level);
+            if (deferred) ledger.setDirty(); else ledger.setDirty();
         }
         if (admitted.isEmpty()) return BatchResult.empty();
         // Exact field intent AND common operation permission must precede effects.
-        if (deferred && !ledger.prepareFieldDurable(level, siteId)) return BatchResult.waiting();
+        if (deferred && !ledger.retainFieldClaim(level, siteId)) return BatchResult.waiting();
         var outcomes = new java.util.LinkedHashMap<ResourceFieldLayout.CellId, Result>();
         try {
             var requests = new java.util.LinkedHashMap<ResourceFieldLayout.CellId, FrontierV3MinecraftOperation.Request>();
@@ -169,7 +169,7 @@ final class FrontierV3ResourceFieldGrowthProjector {
                 var window = java.util.List.copyOf(requests.keySet());
                 if (!FrontierV3FieldProjectionOperation.prepareBatch(level, site, witness, window,
                         () -> resumeCurrentBatch(level, siteId, window))) return BatchResult.waiting();
-                var completed = deferred ? FrontierV3MinecraftOperation.applyBatchDeferred(level, java.util.List.copyOf(requests.values()))
+                var completed = deferred ? FrontierV3MinecraftOperation.applyBatch(level, java.util.List.copyOf(requests.values()))
                         : FrontierV3MinecraftOperation.applyBatch(level, java.util.List.copyOf(requests.values()));
                 int index = 0;
                 for (var id : requests.keySet()) results.put(id, completed.get(index++));
@@ -181,8 +181,8 @@ final class FrontierV3ResourceFieldGrowthProjector {
         } finally {
             // A failure may leave some cells applied and others pending. The original persisted
             // per-cell witnesses recover that split; no all-or-nothing application is invented.
-            if (deferred) { ledger.persistAsync(level); ledger.completeOperationsDeferred(level); }
-            else { ledger.persist(level); ledger.completeOperations(level); }
+            if (deferred) { ledger.setDirty(); ledger.completeOperations(level); }
+            else { ledger.setDirty(); ledger.completeOperations(level); }
         }
         return new BatchResult(outcomes, false);
     }
@@ -204,7 +204,7 @@ final class FrontierV3ResourceFieldGrowthProjector {
         if (!(ledger.fieldClaim(site.id()) instanceof FrontierV3ResourceSiteLedger.FieldOwnership owner))
             throw new IllegalStateException("growth projection has no active cell-owned field");
         if (owner.status() != FrontierV3ResourceSiteLedger.Status.ACTIVE) return Result.PHYSICAL_CONFLICT;
-        if (publication == Publication.DEFERRED && !ledger.prepareFieldDurable(level, site.id())) return Result.RETRY;
+        if (publication == Publication.DEFERRED && !ledger.retainFieldClaim(level, site.id())) return Result.RETRY;
         FrontierV3ResourceFieldWitness witness = owner.witness();
         if (!witness.matchesCycle(cycle)) return Result.STALE_CANONICAL;
         if (cycle.pendingPlayerBreaks().containsKey(cellId)) return Result.PENDING_PLAYER;
@@ -262,7 +262,7 @@ final class FrontierV3ResourceFieldGrowthProjector {
                 var applied = switch (publication) {
                     case BATCH -> batchResult;
                     case SYNCHRONOUS -> FrontierV3FieldProjectionOperation.apply(level, site.id(), site.kind(), geometry, pending);
-                    case DEFERRED -> FrontierV3MinecraftOperation.applyBatchDeferred(level,
+                    case DEFERRED -> FrontierV3MinecraftOperation.applyBatch(level,
                             java.util.List.of(FrontierV3FieldProjectionOperation.request(level, site.id(), site.kind(), geometry, pending,
                                     () -> resumeCurrent(level, site.id(), cellId)))).getFirst();
                 };
@@ -327,15 +327,15 @@ final class FrontierV3ResourceFieldGrowthProjector {
     }
 
     private static boolean publish(ServerLevel level, FrontierV3ResourceSiteLedger ledger, SubjectId site, Publication publication) {
-        if (publication == Publication.DEFERRED) return ledger.prepareFieldDurable(level, site);
-        ledger.persist(level);
+        if (publication == Publication.DEFERRED) return ledger.retainFieldClaim(level, site);
+        ledger.setDirty();
         return true;
     }
     private static Result finish(ServerLevel level, FrontierV3ResourceSiteLedger ledger, SubjectId site, Publication publication) {
-        if (publication == Publication.SYNCHRONOUS) { ledger.persist(level); ledger.completeOperations(level); }
+        if (publication == Publication.SYNCHRONOUS) { ledger.setDirty(); ledger.completeOperations(level); }
         else if (publication == Publication.DEFERRED) {
-            ledger.persistAsync(level); ledger.completeOperationsDeferred(level);
-            if (!ledger.prepareFieldDurable(level, site)) return Result.RETRY;
+            ledger.setDirty(); ledger.completeOperations(level);
+            if (!ledger.retainFieldClaim(level, site)) return Result.RETRY;
         }
         return Result.ADVANCED;
     }

@@ -81,9 +81,8 @@ public final class FrontierV3GroundItemDestruction {
         }
         // setRemoved cannot suspend halfway through removal. Preserve this column's
         // ordered native receipt bag before entering the callback (no terrain load).
-        FrontierV3OperationEntityColumns.forRemoval(level, entity.chunkPosition());
         var port = FrontierV3OperationEntityColumns.current(level, entity.chunkPosition()).orElseThrow();
-        journal.prepareLoss(loss); journal.persist(level);
+        journal.prepareLoss(loss); journal.setDirty();
         var declaration = new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.GROUND_DESTRUCTION,
                 loss.economicOwner(), loss.witnessId().toString(), FrontierV3OperationConfirmation.fingerprint(loss), Set.of(port.identity()));
         var result = FrontierV3MinecraftOperation.apply(level, declaration, List.of(port), () -> !entity.isRemoved(), FrontierV3NativeEffect.observed(() -> {
@@ -95,7 +94,7 @@ public final class FrontierV3GroundItemDestruction {
         }), () -> entity.isRemoved() && entity.getRemovalReason() == reason);
         if (result.pending()
                 || result.status() == FrontierV3MinecraftOperation.Status.NOT_APPLIED) {
-            journal.retireLoss(loss); journal.persist(level);
+            journal.retireLoss(loss); journal.setDirty();
         } else if (result.complete()) reconcile(level, runtime, loss);
         return false;
     }

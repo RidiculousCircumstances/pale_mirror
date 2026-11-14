@@ -81,14 +81,14 @@ final class FrontierV3HarvestDeliveryOperation {
                     || (effect.outcome() == FrontierV3OperationAftermath.Outcome.APPLIED) != outcome.applied().isPresent())
                 throw new IllegalStateException("retired field delivery has a foreign operation or outcome");
             var current = operations.find(effect.child().ticket()).orElse(null);
-            if (current != null && !current.ownerClosed() || current == null && !operations.prunable(
-                    effect.child().nativeReceipt(effect.child().declaration().participants().iterator().next()))) continue;
+            if (current == null) throw new IllegalStateException("retired field aftermath lost its native continuation");
+            if (!current.ownerClosed()) continue;
             var witness = ledger.fieldDelivery(outcome.siteId());
             if (witness == null || !witness.jobId().equals(outcome.identity().execution().activityOwnerId())) continue;
             if (!effect.child().declaration().operation().equals(witness.witnessId())
                     || !effect.child().declaration().fingerprint().equals(FrontierV3OperationFingerprint.of(witness.write())))
                 throw new IllegalStateException("settled field delivery substituted its retained witness");
-            ledger.retireFieldDelivery(witness); ledger.persist(level);
+            ledger.retireFieldDelivery(witness); ledger.setDirty();
         }
     }
 }

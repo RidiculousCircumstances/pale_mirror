@@ -48,7 +48,7 @@ final class FrontierV3OwnedStockNativeEffects {
                 || !fatality.applied().equals(fatality.declaration().participants()))return Optional.empty();
         var p=request.destination().position();var drop=new ItemEntity(level,p.x()+.5,p.y()+.25,p.z()+.5,before.copy());
         drop.setUUID(request.destination().entityId());drop.setDefaultPickUpDelay();
-        drop.getPersistentData().putLong(FrontierV3NativeOperationMarkers.LIFETIME,request.carrierIncarnation());
+        drop.getPersistentData().putLong(FrontierV3NativeObjectIdentity.LIFETIME,request.carrierIncarnation());
         new FrontierV3OwnedGroundAddress(owner.owner,request.destinationAccountId(),drop.getUUID(),1,request.carrierIncarnation()).bind(drop);
         var destination=FrontierV3OperationEntityParticipant.birth(drop);var after=drop.getItem().copy();
         return Optional.of(new FrontierV3OwnedStockOperation.Attempt(List.of(source,destination),

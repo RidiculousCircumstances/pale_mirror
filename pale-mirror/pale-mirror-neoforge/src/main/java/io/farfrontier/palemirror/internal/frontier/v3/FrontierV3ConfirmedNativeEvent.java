@@ -15,7 +15,7 @@ final class FrontierV3ConfirmedNativeEvent {
                 owner,id,FrontierV3OperationConfirmation.fingerprint(fact),Set.of(witness)));
         // The positive native event has already occurred. Its witness is saved with this journal,
         // not fabricated in a player/entity image and never usable as a mutation port.
-        ledger.saved(operation.nativeReceipt(witness));
+        ledger.applied(operation.nativeReceipt(witness));
         ledger.bindOwnerCommand(operation.ticket(),new FrontierV3OperationLedger.OwnerCommand(
                 new CommandId("physical-operation:"+operation.ticket()),fact));
         return ledger.require(operation.ticket());
@@ -24,13 +24,11 @@ final class FrontierV3ConfirmedNativeEvent {
         if(!level.getServer().isSameThread())throw new IllegalStateException("native fact outside its server thread");
         var ledger=FrontierV3OperationLedger.get(level);var operation=record(ledger,owner,fact);
         var runtime=FrontierV3ServerLifecycle.runtimeFor(level.getServer());
-        ledger.persistAsync(level).whenComplete((ignored,failure)->{
-            if(runtime!=null)runtime.enqueueResponsive(operation.ticket(),()->{
-                var retained=ledger.find(operation.ticket());
-                if(retained.isEmpty() || retained.orElseThrow().ownerClosed())return true;
-                return submit(level,runtime,operation.ticket(),fact);
-            });
+        if(runtime!=null)runtime.enqueueResponsive(operation.ticket(),()->{
+            var retained=ledger.find(operation.ticket());
+            return retained.isEmpty() || retained.orElseThrow().ownerClosed() || submit(level,runtime,operation.ticket(),fact);
         });
+        var host=FrontierV3PersistentHosts.get(level.getServer()); if(host!=null)host.outputReady();
         io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_NATIVE_FACT_CAPTURED ticket={} owner={} type={} nativeTick={}",
                 operation.ticket(),owner.value(),fact.type(),level.getGameTime());
         return operation.ticket();

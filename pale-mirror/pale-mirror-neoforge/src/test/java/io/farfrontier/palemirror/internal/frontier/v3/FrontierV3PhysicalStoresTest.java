@@ -20,9 +20,9 @@ class FrontierV3PhysicalStoresTest {
     private static final WorldId WORLD = new WorldId("frontier:shared-storage-test");
     private static final ResourceLocation DIMENSION = ResourceLocation.parse("minecraft:overworld");
     private static final SubjectId SITE = new SubjectId("site:1-wheat-field");
-    private record Case(String name, Supplier<FrontierV3JournaledSavedData> fresh,
-                        Function<CompoundTag,FrontierV3JournaledSavedData> decode,
-                        Consumer<FrontierV3JournaledSavedData> change) { }
+    private record Case(String name, Supplier<FrontierV3CheckpointData> fresh,
+                        Function<CompoundTag,FrontierV3CheckpointData> decode,
+                        Consumer<FrontierV3CheckpointData> change) { }
     private static CompoundTag empty(int format, String... tables) {
         var root = new CompoundTag(); root.putInt("format",format);
         for (String table : tables) root.put(table,new ListTag());
@@ -118,56 +118,23 @@ class FrontierV3PhysicalStoresTest {
         assertTrue(recovered.externalWorksites().isEmpty());
         assertEquals(List.of(position), ledger.externalWorksites(), "hydration must not mutate the original witness index");
     }
-    @TestFactory Collection<DynamicTest> everyAdapterRecoversCheckpointAndTailAndNoopDoesNotWrite() {
+    @TestFactory Collection<DynamicTest> everyAdapterRecoversItsCompleteNativeImage() {
         return cases().stream().map(item -> DynamicTest.dynamicTest(item.name, () -> {
-            Path path=directory.resolve(item.name+".dat"); var ledger=item.fresh.get();
-            var store=ledger.openJournal(path);
-            ledger.attachJournal(path,WORLD,DIMENSION,store); ledger.setDirty(); ledger.save(path.toFile(),null);
-            byte[] checkpoint=Files.readAllBytes(path);
-            item.change.accept(ledger); ledger.save(path.toFile(),null);
-            assertArrayEquals(checkpoint,Files.readAllBytes(path),"delta must not rewrite the whole checkpoint");
-            var recovered=FrontierV3JournaledSavedData.readFile(path,WORLD.value(),DIMENSION.toString(),item.fresh,
-                    (tag,registries) -> item.decode.apply(tag),null);
-            assertEquals(ledger.save(new CompoundTag(),null),recovered.save(new CompoundTag(),null));
-            long sequence=store.pressure().durableSequence(); ledger.save(path.toFile(),null);
-            assertEquals(sequence,store.pressure().durableSequence(),"clean fence must not append a redundant image");
-            ledger.finish();
-            assertThrows(java.io.UncheckedIOException.class, () -> FrontierV3JournaledSavedData.readFile(path,"frontier:wrong",
-                    DIMENSION.toString(),item.fresh,(tag,registries) -> item.decode.apply(tag),null));
+            Path path = directory.resolve(item.name + ".dat"); var ledger = item.fresh.get();
+            FrontierV3CheckpointData.writeImage(ledger, null, path);
+            item.change.accept(ledger);
+            assertTrue(ledger.isDirty(), "changed table must request native autosave");
+            FrontierV3CheckpointData.writeImage(ledger, null, path);
+            var recovered = item.decode.apply(NbtIo.readCompressed(path, NbtAccounter.create(64L * 1024 * 1024)).getCompound("data"));
+            assertEquals(ledger.save(new CompoundTag(), null), recovered.save(new CompoundTag(), null));
+            assertFalse(ledger.isDirty());
         })).toList();
     }
     @Test void failingDiskFenceKeepsDirtyStateAndCannotAcknowledgeTheWitness() throws Exception {
-        var ledger=FrontierV3DepotClickLedger.load(empty(5,"pending","completed"),null);
-        Path path=directory.resolve("failed.dat");
-        var store=FrontierV3JournalStore.open(path,FrontierV3JournalStore.PHYSICAL);
-        ledger.attachJournal(path,WORLD,DIMENSION,store); ledger.prepare(click()); Files.createDirectory(path);
-        assertThrows(java.io.UncheckedIOException.class, () -> ledger.save(path.toFile(),null));
-        assertTrue(ledger.isDirty()); assertEquals(click(),ledger.pending(click().containerId()));
-        assertThrows(java.io.IOException.class,store::checkHealthy);
-    }
-    @Test void fieldHeadersDoNotRebuildCellShardsAndRecoveryRequiresAllBuckets() {
-        var cells=new ArrayList<BlockPosition>();
-        for(int x=0;x<32;x++) for(int z=0;z<16;z++) cells.add(new BlockPosition(x,64,z));
-        var layoutCells=new ArrayList<ResourceFieldLayout.Cell>();
-        for(var crop:cells) {
-            var soil=new SurfaceAnchor(crop.offset(0,-1,0));
-            layoutCells.add(new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(layoutCells.size()+1L),crop,soil,soil));
-        }
-        var site=new ResourceSite(SITE,new SubjectId("settlement:1"),new SubjectId("structure:1-farm"),
-                ResourceSiteKind.WHEAT_FIELD,new ResourceFieldLayout(1,513,layoutCells,List.of()));
-        var ledger=FrontierV3ResourceSiteLedger.fixture();
-        ledger.reserveFieldInitialization(site,new PhysicalIntentId("intent:site-prepare-1-wheat-field"));
-        var codec=new FrontierV3FieldJournalCodec(); var before=codec.split(SITE,ledger.fieldClaim(SITE));
-        ledger.conflict(SITE); var after=codec.split(SITE,ledger.fieldClaim(SITE));
-        assertEquals(3,after.size());
-        assertSame(before.get("bucket:0"),after.get("bucket:0"));
-        assertSame(before.get("bucket:1"),after.get("bucket:1"));
-        assertEquals(FrontierV3ResourceSiteLedger.encodeField(ledger.fieldClaim(SITE)),codec.merge(after));
-        var missing=new HashMap<>(after); missing.remove("bucket:1");
-        assertThrows(NullPointerException.class, () -> codec.merge(missing));
-        var foreign=new HashMap<>(after); var wrong=after.get("bucket:1").copy();
-        wrong.getList("cells",10).getCompound(0).putLong("id",1); foreign.put("bucket:1",wrong);
-        assertThrows(IllegalStateException.class, () -> codec.merge(foreign));
+        var ledger = FrontierV3DepotClickLedger.load(empty(5,"pending","completed"),null);
+        var path = directory.resolve("blocked"); Files.createFile(path); ledger.prepare(click());
+        assertThrows(java.io.UncheckedIOException.class, () -> FrontierV3CheckpointData.writeImage(ledger, null, path.resolve("image.dat")));
+        assertTrue(ledger.isDirty()); assertEquals(click(), ledger.pending(click().containerId()));
     }
     @Test void replacementWitnessRetainsItsExactPredecessorAcrossRecovery() {
         var ledger=FrontierV3InfectionOverlayLedger.load(empty(6,"claims"),null);
@@ -194,21 +161,15 @@ class FrontierV3PhysicalStoresTest {
         assertEquals(tail,recovered); assertEquals(tail.start(),recovered.start());
         var empty=FrontierV3WitnessQueue.restored(List.of(),600); assertEquals(600,empty.start()); assertTrue(empty.isEmpty());
     }
-    @Test void largeObservationResolutionWritesOnlyCursorUntilWholeShardRetires() throws Exception {
-        var cells=java.util.stream.IntStream.range(0,600).mapToObj(i ->
+    @Test void largeObservationResumesAtItsSavedCursor() throws Exception {
+        var cells = java.util.stream.IntStream.range(0,600).mapToObj(i ->
                 new FrontierV3PhysicalObservationLedger.Candidate(i,block(),Optional.empty())).toList();
         var root=empty(3,"pending"); root.putLong("nextSequence",1);
         root.getList("pending",10).add(new FrontierV3PhysicalObservationLedger.Pending("effect:external-explosion:0",1,cells).save());
-        var ledger=FrontierV3PhysicalObservationLedger.load(root,null); Path path=directory.resolve("large.dat");
-        var store=FrontierV3JournalStore.open(path,FrontierV3JournalStore.PHYSICAL);
-        ledger.attachJournal(path,WORLD,DIMENSION,store); ledger.setDirty(); ledger.save(path.toFile(),null);
-        var before=store.image(); ledger.resolve(ledger.nextReady(2).orElseThrow()); ledger.save(path.toFile(),null);
-        var after=store.image();
-        long changed=after.entrySet().stream().filter(entry -> !Arrays.equals(entry.getValue(),before.get(entry.getKey()))).count();
-        assertEquals(1,changed,"only the small effect cursor changes, not immutable candidates or unchanged sequence");
-        for(int i=1;i<257;i++) ledger.resolve(ledger.nextReady(2).orElseThrow());
-        ledger.save(path.toFile(),null); var recovered=FrontierV3JournaledSavedData.readFile(path,WORLD.value(),DIMENSION.toString(),
-                () -> FrontierV3PhysicalObservationLedger.load(empty(3,"pending"),null),FrontierV3PhysicalObservationLedger::load,null);
+        var ledger=FrontierV3PhysicalObservationLedger.load(root,null);
+        for(int i=0;i<257;i++) ledger.resolve(ledger.nextReady(2).orElseThrow());
+        var path=directory.resolve("large.dat"); FrontierV3CheckpointData.writeImage(ledger,null,path);
+        var recovered=FrontierV3PhysicalObservationLedger.load(NbtIo.readCompressed(path,NbtAccounter.create(64L*1024*1024)).getCompound("data"),null);
         assertEquals(257,recovered.nextReady(2).orElseThrow().candidate().position());
         assertEquals(ledger.save(new CompoundTag(),null),recovered.save(new CompoundTag(),null));
     }

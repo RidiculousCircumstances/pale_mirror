@@ -6,7 +6,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 public interface FrontierV3MenuIdentity {
     long frontierV3$menuIncarnation();
     static long allocate() {
-        return FrontierV3NativeOperationMarkers.lifetime(new net.minecraft.nbt.CompoundTag());
+        return FrontierV3NativeObjectIdentity.lifetime(new net.minecraft.nbt.CompoundTag());
     }
     static long current(AbstractContainerMenu menu) {
         if(!(menu instanceof FrontierV3MenuIdentity identity) || identity.frontierV3$menuIncarnation()<1)

@@ -95,20 +95,20 @@ final class FrontierV3BodyAdmissionGameTestFixture {
             Supplier<FrontierV3AmbientActorExecutor.Result> attempt) {
         var result = attempt.get();
         if (result != FrontierV3AmbientActorExecutor.Result.DEFERRED) return result;
-        FrontierV3AmbientCarrierLedger.get(level, world).persist(level, world);
-        FrontierV3OperationLedger.get(level).persist(level);
+        FrontierV3AmbientCarrierLedger.get(level, world).setDirty();
+        FrontierV3OperationLedger.get(level).setDirty();
         var admitted = attempt.get();
-        FrontierV3OperationLedger.get(level).persist(level);
+        FrontierV3OperationLedger.get(level).setDirty();
         return admitted;
     }
     static FrontierV3ActorBodyController.Result body(ServerLevel level, WorldId world,
             Supplier<FrontierV3ActorBodyController.Result> attempt) {
         var result = attempt.get();
         if (result != FrontierV3ActorBodyController.Result.DEFERRED) return result;
-        FrontierV3AmbientCarrierLedger.get(level, world).persist(level, world);
-        FrontierV3OperationLedger.get(level).persist(level);
+        FrontierV3AmbientCarrierLedger.get(level, world).setDirty();
+        FrontierV3OperationLedger.get(level).setDirty();
         var admitted = attempt.get();
-        FrontierV3OperationLedger.get(level).persist(level);
+        FrontierV3OperationLedger.get(level).setDirty();
         return admitted;
     }
 }

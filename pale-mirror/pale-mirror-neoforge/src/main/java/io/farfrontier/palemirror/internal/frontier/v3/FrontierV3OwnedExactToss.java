@@ -69,7 +69,7 @@ final class FrontierV3OwnedExactToss {
                 || !FrontierV3ExactTossSource.atTossEvent(player,request)
                 || !entity.chunkPosition().equals(new ChunkPos(request.destinationChunkX(),request.destinationChunkZ())))
             throw new IllegalStateException("ordinary exact toss changed its admitted source or birth column");
-        entity.setUUID(request.carrier());entity.getPersistentData().putLong(FrontierV3NativeOperationMarkers.LIFETIME,request.carrierIncarnation());
+        entity.setUUID(request.carrier());entity.getPersistentData().putLong(FrontierV3NativeObjectIdentity.LIFETIME,request.carrierIncarnation());
         FrontierV3ExactItemPresentation.bindWorldCarrier(entity.getItem(),request.carrier());
         FrontierV3OwnedExactAddress.bind(entity.getItem(),request.target());current.carrier=entity;return true;
     }
@@ -144,12 +144,12 @@ final class FrontierV3OwnedExactToss {
             if(operation.applied().equals(operation.declaration().participants())){observe(level,channel,operation,ExactEquipmentChange.Outcome.APPLIED);return;}
         }
         if(!journal.unattempted(operation.ticket())) {
-            if(journal.isDirty() || !journal.durableReady())journal.persistAsync(level).whenComplete((ignored,error)->ready(channel.owner.owner.subject()));
+
             return; // Missing/partial native evidence cannot replay the input.
         }
         if(channel.denied || !eligible(level,channel)) {
-            channel.denied=true;FrontierV3MinecraftOperation.cancelUnattemptedDeferred(level,channel.declaration);
-            journal.notifyWhenDurable(operation.ticket(),()->ready(channel.owner.owner.subject()));waiting.add(channel.owner.owner.subject());return;
+            channel.denied=true;FrontierV3MinecraftOperation.cancelUnattempted(level,channel.declaration);
+            ready(channel.owner.owner.subject());waiting.add(channel.owner.owner.subject());return;
         }
         apply(level,channel);
     }
@@ -174,7 +174,7 @@ final class FrontierV3OwnedExactToss {
         var column=FrontierV3OperationEntityColumns.current(level,player.chunkPosition()).orElse(null);
         if(column==null){waiting.add(channel.owner.owner.subject());return;}
         var carrier=UUID.nameUUIDFromBytes((channel.owner.owner.world().value()+"/exact-player-toss/"+channel.owner.owner.subject().value()+"/"+state.revision()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        var birthIncarnation=FrontierV3NativeOperationMarkers.lifetime(new net.minecraft.nbt.CompoundTag());
+        var birthIncarnation=FrontierV3NativeObjectIdentity.lifetime(new net.minecraft.nbt.CompoundTag());
         var publisher=EquipmentPlayerToss.publisher(channel.owner.owner);
         var request=new EquipmentPlayerToss.Prepared(channel.owner.owner,new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_TOSS_PREPARE,state.revision()+1),
                 state.revision(),state.item(),player.getUUID(),input.playerIncarnation(),input.source(),carrier,birthIncarnation,
@@ -190,7 +190,7 @@ final class FrontierV3OwnedExactToss {
             channel.denied=true;ready(channel.owner.owner.subject());return;
         }
         var frame=new Invocation(player,request);
-        var result=FrontierV3MinecraftOperation.applyDeferred(level,channel.declaration,ports,()->!channel.denied && eligible(level,channel),
+        var result=FrontierV3MinecraftOperation.apply(level,channel.declaration,ports,()->!channel.denied && eligible(level,channel),
                 FrontierV3NativeEffect.observed(()-> {
                     if(INVOCATION.get()!=null)throw new IllegalStateException("nested exact player toss");
                     INVOCATION.set(frame);
@@ -198,11 +198,10 @@ final class FrontierV3OwnedExactToss {
                             && FrontierV3ExactTossSource.cleared(player,request.source());}
                     finally {INVOCATION.remove();}
                 }),()->level.getEntity(request.carrier()) instanceof ItemEntity entity
-                        && entity.getPersistentData().getLong(FrontierV3NativeOperationMarkers.LIFETIME)==request.carrierIncarnation()
+                        && entity.getPersistentData().getLong(FrontierV3NativeObjectIdentity.LIFETIME)==request.carrierIncarnation()
                         && FrontierV3ExactItemPresentation.exactMatch(entity.getItem(),request.successor())
                         && FrontierV3ExactTossSource.cleared(player,request.source()));
         var journal=FrontierV3OperationLedger.get(level);
-        journal.find(channel.declaration).ifPresent(operation->journal.notifyWhenDurable(operation.ticket(),()->ready(channel.owner.owner.subject())));
         if(result.complete())ready(channel.owner.owner.subject());
     }
     private static boolean eligible(ServerLevel level,Channel channel) {
@@ -227,14 +226,14 @@ final class FrontierV3OwnedExactToss {
                 if(channel.sent instanceof EquipmentPlayerToss.Prepared){channels.remove(channel.owner.owner.subject(),channel);return false;}
                 throw new IllegalStateException("exact toss consequence refused");
             }
+            if(channel.sent instanceof EquipmentPlayerToss.Closed closed) FrontierV3OperationLedger.get(level).forgetCheckpoint(closed.observed().nativeTicket());
             channel.sent=null;return true;
         }catch(CompletionException unavailable){send(level,channel,channel.sent);return false;}
     }
     private void send(ServerLevel level,Channel channel,ExactEquipmentChange change) {
         channel.sent=Objects.requireNonNull(change);
-        var prerequisite=change instanceof EquipmentPlayerToss.Prepared?CompletableFuture.<Void>completedFuture(null):FrontierV3OperationLedger.get(level).persistAsync(level);
-        channel.reply=prerequisite.thenCompose(ignored->AskPattern.<PersistentExactEquipment.Command,PersistentExactEquipment.Receipt>ask(channel.owner.actor,
-                response->new PersistentExactEquipment.Change(change,response),Duration.ofSeconds(3),system.scheduler())).toCompletableFuture();
+        channel.reply=AskPattern.<PersistentExactEquipment.Command,PersistentExactEquipment.Receipt>ask(channel.owner.actor,
+                response->new PersistentExactEquipment.Change(change,response),Duration.ofSeconds(3),system.scheduler()).toCompletableFuture();
         channel.reply.whenComplete((ignored,error)->ready(channel.owner.owner.subject()));
     }
     private void observe(ServerLevel level,Channel channel,FrontierV3OperationReceipt operation,ExactEquipmentChange.Outcome outcome) {
@@ -243,17 +242,13 @@ final class FrontierV3OwnedExactToss {
     }
     private void close(ServerLevel level,Channel channel,EquipmentPlayerToss.Observed observed) {
         var journal=FrontierV3OperationLedger.get(level);var operation=journal.find(observed.nativeTicket()).orElse(null);
-        if(operation==null) {
-            if(!journal.retired(observed.nativeTicket(),observed.operation().sequence())) {
-                if(journal.isDirty() || !journal.durableReady())journal.persistAsync(level).whenComplete((ignored,error)->ready(channel.owner.owner.subject()));
-                return;
-            }
-        }else {
+        if(operation==null) throw new IllegalStateException("canonical outcome lost its native continuation");
+        {
             if(!operation.declaration().equals(channel.declaration) || operation.sequence()!=observed.operation().sequence()
                     || !operation.declaration().fingerprint().equals(observed.nativeFingerprint())
                     || operation.cancelled()!=(observed.outcome()==ExactEquipmentChange.Outcome.UNUSED))throw new IllegalStateException("foreign exact toss native receipt");
             if(!operation.cancelled() && !FrontierV3MinecraftOperation.recoverOutcome(level,operation.ticket()))return;
-            journal.closeOwner(operation.ticket());if(journal.require(operation.ticket()).retirable())journal.retire(operation.ticket());
+            journal.closeOwner(operation.ticket());
         }
         send(level,channel,new EquipmentPlayerToss.Closed(observed,new OwnerOperationId(observed.operation().producer(),OwnerOperationId.Kind.EQUIPMENT_TOSS_CLOSED,observed.operation().sequence())));
     }

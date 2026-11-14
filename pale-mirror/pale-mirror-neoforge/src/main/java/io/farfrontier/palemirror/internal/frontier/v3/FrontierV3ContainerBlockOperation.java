@@ -49,7 +49,7 @@ public final class FrontierV3ContainerBlockOperation {
                 () -> chunk.getBlockState(position).equals(replacement) && chunk.getBlockEntities().get(position) != entity);
         if (result.pending()
                 && operations.sealUnattemptedCancellation(operation.ticket())) {
-            operations.persist(level);
+            operations.setDirty();
             FrontierV3ContainerRemovalExecutor.cancel(level, witness);
             return null; // Vanilla retry; no block, inventory or canonical surface changed.
         }
@@ -92,8 +92,8 @@ public final class FrontierV3ContainerBlockOperation {
         operations.retainOwnerIntent(operation.ticket(), new FrontierV3OperationLedger.OwnerCommand(
                 new io.farfrontier.palemirror.frontier.v3.api.CommandId("physical-operation:" + operation.ticket()), consequence,
                 FrontierV3OperationLedger.OwnerCommand.Closure.EXPLICIT_OWNER, witness.encode()));
-        operations.persist(level);
-        journal.prepareRemoval(witness); journal.persist(level);
+        operations.setDirty();
+        journal.prepareRemoval(witness); journal.setDirty();
         return new Preparation(witness,port);
     }
 }

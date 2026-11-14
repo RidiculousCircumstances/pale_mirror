@@ -152,13 +152,13 @@ public final class FrontierV3MeleeBoundaryGameTests {
             return FrontierV3NativeEffect.Outcome.APPLIED;
         });
         helper.onEachTick(()->{
-            var result=FrontierV3MinecraftOperation.applyDeferred(level,declaration,ports,
+            var result=FrontierV3MinecraftOperation.apply(level,declaration,ports,
                     ()->FrontierV3CombatPresentation.preparationAvailable(level,fighter,strike),effect,()->hits.get()==1);
             if(level.getGameTime()<admittedAfter)helper.assertTrue(visibleSince.get()==-1 && target.getHealth()==health,"waiting for admission must neither animate nor hurt");
             if(!result.complete())return;
             helper.assertTrue(Math.abs(target.getHealth()-(health-(retreat?0:CombatMechanics.damage(strike.actorProfile(),strike.profile(),strike.attack()))))<0.001 && hits.get()==1,
                 "one calibrated native hit, not merely a swing");
-            var observed=FrontierV3MinecraftOperation.applyDeferred(level,declaration,ports,()->false,effect,()->hits.get()==1);
+            var observed=FrontierV3MinecraftOperation.apply(level,declaration,ports,()->false,effect,()->hits.get()==1);
             helper.assertTrue(observed.complete() && hits.get()==1,"completed native receipts never repeat the damage");
             FrontierV3CombatPresentation.cancel(level,fighter,strike);
             helper.assertFalse(FrontierV3CombatPresentation.preparationRetained(level,fighter,strike),"a cancelled exact cue cannot be restarted");
@@ -183,11 +183,11 @@ public final class FrontierV3MeleeBoundaryGameTests {
         });
         helper.onEachTick(()->{
             if(level.getGameTime()-began<=strike.timing(rules).preparationTicks()+strike.timing(rules).activeTicks())return;
-            var result=FrontierV3MinecraftOperation.applyDeferred(level,declaration,ports,
+            var result=FrontierV3MinecraftOperation.apply(level,declaration,ports,
                     ()->FrontierV3CombatPresentation.preparationRetained(level,fighter,strike),effect,()->attempts.get()==1);
             if(!result.complete())return;
             helper.assertTrue(attempts.get()==1 && target.getHealth()==health,"one journaled miss settles without damage or cancellation");
-            var observed=FrontierV3MinecraftOperation.applyDeferred(level,declaration,ports,()->false,effect,()->attempts.get()==1);
+            var observed=FrontierV3MinecraftOperation.apply(level,declaration,ports,()->false,effect,()->attempts.get()==1);
             helper.assertTrue(observed.complete() && attempts.get()==1,"even an expired native attempt cannot replay");
             fighter.discard();target.discard();helper.succeed();
         });
@@ -280,7 +280,7 @@ public final class FrontierV3MeleeBoundaryGameTests {
         var effect=new FrontierV3NativeEffect(()->FrontierV3NativeEffect.Admission.READY,()->{
             attempts.incrementAndGet();target.hurt(fighter.damageSources().mobAttack(fighter),6);return FrontierV3NativeEffect.Outcome.APPLIED;
         });
-        FrontierV3MinecraftOperation.applyDeferred(level,declaration,ports,()->true,effect,()->false);
+        FrontierV3MinecraftOperation.apply(level,declaration,ports,()->true,effect,()->false);
         helper.assertTrue(attempts.get()==0 && target.getHealth()==health && fighter.getMainHandItem().getDamageValue()==wear,
                 "cancelled preparation cannot later apply damage or weapon wear");
         helper.runAfterDelay(1,()->{
@@ -321,11 +321,11 @@ public final class FrontierV3MeleeBoundaryGameTests {
             applied.set(true);return FrontierV3NativeEffect.Outcome.APPLIED;
         });
         helper.onEachTick(()->{
-            var result=FrontierV3MinecraftOperation.applyDeferred(level,declaration,ports,()->FrontierV3CombatPresentation.preparationAvailable(level,fighter,strike),effect,applied::get);
+            var result=FrontierV3MinecraftOperation.apply(level,declaration,ports,()->FrontierV3CombatPresentation.preparationAvailable(level,fighter,strike),effect,applied::get);
             if(!result.complete())return;
             helper.assertTrue(primary.getHealth()<20 && other.getHealth()<20,"both explicitly permitted physical targets receive damage");
             helper.assertTrue(revoked.getHealth()==untouched,"revoked permission must prevent collateral damage");
-            var again=FrontierV3MinecraftOperation.applyDeferred(level,declaration,ports,()->false,effect,applied::get);
+            var again=FrontierV3MinecraftOperation.apply(level,declaration,ports,()->false,effect,applied::get);
             helper.assertTrue(again.complete() && attempts.get()==1,"multi-participant operation cannot replay any impact");
             fighter.discard();primary.discard();other.discard();revoked.discard();helper.succeed();
         });

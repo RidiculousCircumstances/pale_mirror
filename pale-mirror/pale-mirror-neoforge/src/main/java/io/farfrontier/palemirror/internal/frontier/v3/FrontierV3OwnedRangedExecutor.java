@@ -120,7 +120,7 @@ final class FrontierV3OwnedRangedExecutor {
         var ports = List.of(FrontierV3OperationEntityParticipant.current(fighter, carrier.epoch()));
         if (!ports.stream().map(FrontierV3MinecraftOperation.Participant::identity).collect(java.util.stream.Collectors.toSet()).equals(declaration.participants()))
             return withdraw(level, request, retained);
-        var result = FrontierV3MinecraftOperation.applyCheckpoint(level, declaration, ports,
+        var result = FrontierV3MinecraftOperation.apply(level, declaration, ports,
                 () -> source.current().filter(current -> current.admits(request, fighter, target)).isPresent(),
                 new FrontierV3NativeEffect(() -> FrontierV3RangedCombatExecutor.prepare(level, fighter, target, shot, access.rules()),
                     () -> FrontierV3RangedCombatExecutor.emit(level, fighter, target, shot, access.rules(), FrontierV3RangedCombatExecutor.slot(shot.binding().address()))),

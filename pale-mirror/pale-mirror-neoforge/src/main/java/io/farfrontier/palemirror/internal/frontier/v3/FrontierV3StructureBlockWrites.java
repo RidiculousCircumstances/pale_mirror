@@ -24,10 +24,6 @@ final class FrontierV3StructureBlockWrites implements FrontierV3ManagedBlockWrit
             List<FrontierV3ManagedBlockWrites.PlannedWrite> writes, Runnable resume) {
         boolean ready=true;
         for (var write:writes) ready &= observe(level,runtime,write.position(),write.replacement(),false);
-        if (!ready) {
-            var ledger=FrontierV3GrayboxLedger.get(level);
-            ledger.afterDurable(ledger.persistAsync(level),resume);
-        }
         return ready;
     }
     @Override public void finishPlannedWrites(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
@@ -41,7 +37,7 @@ final class FrontierV3StructureBlockWrites implements FrontierV3ManagedBlockWrit
                 var live=LIVE_PREPARATIONS.get(runtime);if(live!=null)live.remove(write.position().asLong());
             }
         }
-        ledger.persistAsync(level);
+        ledger.setDirty();
     }
     @Override public boolean observe(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
             BlockPos position, BlockState replacement, boolean committed) {
@@ -79,7 +75,7 @@ final class FrontierV3StructureBlockWrites implements FrontierV3ManagedBlockWrit
             if (live != null && level.getGameTime() - live < MAX_UNCONFIRMED_NATIVE_TICKS
                     && capture.getCompound("before").equals(NbtUtils.writeBlockState(level.getBlockState(position)))) continue;
             if (publish(level, runtime, ledger, position)) {
-                ledger.finishStructuralChange(position); ledger.persistAsync(level);
+                ledger.finishStructuralChange(position); ledger.setDirty();
                 var preparations = LIVE_PREPARATIONS.get(runtime); if (preparations != null) preparations.remove(position.asLong());
             }
             return; // Exact bounded progress; no global building scan on ordinary ticks.
@@ -139,6 +135,6 @@ final class FrontierV3StructureBlockWrites implements FrontierV3ManagedBlockWrit
         if (original) {
             if (claim.deferred()) ledger.repaired(position, claim.owner(), claim.targetTag(), claim.material(), claim.semanticPart());
         } else ledger.defer(position);
-        ledger.persistAsync(level); return true;
+        ledger.setDirty(); return true;
     }
 }

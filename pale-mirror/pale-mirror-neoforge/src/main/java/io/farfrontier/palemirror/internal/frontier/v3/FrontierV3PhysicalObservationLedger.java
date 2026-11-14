@@ -29,7 +29,7 @@ import java.util.Optional;
  * provenance until the following server tick can inspect the real postcondition. This prevents a
  * restart from pretending that an uninspected blast either succeeded or did nothing.</p>
  */
-final class FrontierV3PhysicalObservationLedger extends FrontierV3JournaledSavedData {
+final class FrontierV3PhysicalObservationLedger extends FrontierV3CheckpointData {
     private static final int FORMAT = 3;
     private static final int MAX_PENDING_EFFECTS = 64;
     private static final int MAX_PENDING_CELLS = 65_536;
@@ -39,13 +39,11 @@ final class FrontierV3PhysicalObservationLedger extends FrontierV3JournaledSaved
     private FrontierV3PhysicalObservationLedger() { this(new LinkedHashMap<>(), 0L); }
     private FrontierV3PhysicalObservationLedger(LinkedHashMap<String, Pending> pending, long nextSequence) {
         super(FrontierV3PhysicalStoreKind.OBSERVATIONS);
-        this.pending = fragmentedTable("pending", pending, java.util.function.Function.identity(),
-                new FrontierV3ListJournalCodec<>((id, value) -> value.header(),
-                        new FrontierV3ListJournalCodec.Facet<>("cells", Pending::candidates, Candidate::save))); this.nextSequence = nextSequence;
+        this.pending = table("pending", pending); this.nextSequence = nextSequence;
     }
 
     static FrontierV3PhysicalObservationLedger get(ServerLevel level) {
-        return FrontierV3JournaledSavedData.get(level, FrontierV3PhysicalStoreKind.OBSERVATIONS, FrontierV3PhysicalObservationLedger::new, FrontierV3PhysicalObservationLedger::load);
+        return FrontierV3CheckpointData.get(level, FrontierV3PhysicalStoreKind.OBSERVATIONS, FrontierV3PhysicalObservationLedger::new, FrontierV3PhysicalObservationLedger::load);
     }
 
     boolean captureExternalExplosion(ServerLevel level, long gameTime, List<BlockPos> affected, FrontierV3GrayboxLedger provenance,

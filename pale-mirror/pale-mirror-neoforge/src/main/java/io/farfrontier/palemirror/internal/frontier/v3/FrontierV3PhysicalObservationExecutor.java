@@ -36,7 +36,7 @@ final class FrontierV3PhysicalObservationExecutor {
         boolean captured = ledger.captureExternalExplosion(level, level.getGameTime(), affected,
                 FrontierV3GrayboxLedger.get(level), position -> state.bootstrap().bounds().contains(new BlockPosition(position.getX(), position.getY(), position.getZ()))
                         && !resourceSiteCells.contains(position.asLong()));
-        if (captured) ledger.persist(level);
+        if (captured) ledger.setDirty();
         return captured;
     }
 

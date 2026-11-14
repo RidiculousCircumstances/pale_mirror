@@ -20,7 +20,6 @@ abstract class FrontierV3OperationChunkSerializerMixin {
     private static void paleMirror$read(ServerLevel level, PoiManager poi, RegionStorageInfo storage,
             ChunkPos position, CompoundTag data, CallbackInfoReturnable<ProtoChunk> callback) {
         FrontierV3OperationChunks.read(callback.getReturnValue(), data);
-        FrontierV3OperationChunks.requestReceiptResave(callback.getReturnValue(), data);
     }
     @Inject(method = "write", at = @At("RETURN"), require = 1)
     private static void paleMirror$write(ServerLevel level, ChunkAccess chunk, CallbackInfoReturnable<CompoundTag> callback) {

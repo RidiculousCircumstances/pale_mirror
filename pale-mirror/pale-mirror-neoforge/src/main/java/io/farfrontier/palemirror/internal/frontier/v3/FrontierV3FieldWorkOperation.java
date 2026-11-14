@@ -55,14 +55,14 @@ final class FrontierV3FieldWorkOperation {
                             && pending.handEffect().map(hand.get()::matches).orElse(true));
         // Native pre-loot observation cannot defer its exact effect into a later
         // tick: the entity is about to die. Preserve this irreversible barrier.
-        if (applied && retained.isPresent()) confirmWitness(level, state, job, cell.id(), hand.get()).persist(level);
+        if (applied && retained.isPresent()) confirmWitness(level, state, job, cell.id(), hand.get()).setDirty();
         return retained;
     }
     /** Called only after the common operation proves the complete native outcome. */
     static boolean confirmWitness(ServerLevel level, FrontierWorldState state, SceneLease lease,
             ResourceSiteHarvestJob job, ResourceFieldLayout.CellId id) {
         return confirmWitness(level, state, job, id, FrontierV3ActorHandObservation.observe(level, state, lease, job))
-                .prepareFieldDurable(level, job.siteId());
+                .retainFieldClaim(level, job.siteId());
     }
     private static FrontierV3ResourceSiteLedger confirmWitness(ServerLevel level, FrontierWorldState state,
             ResourceSiteHarvestJob job, ResourceFieldLayout.CellId id, FrontierV3ActorHandObservation.Review hand) {
@@ -86,7 +86,7 @@ final class FrontierV3FieldWorkOperation {
         var kind = state.resourceSite(job.siteId()).kind();
         var writes = pending.transition().steps().stream().map(step -> new FrontierV3ManagedBlockWrites.PlannedWrite(
                 position(cell, step.part()), block(kind, step))).toList();
-        return FrontierV3MinecraftOperation.applyDeferred(level, new FrontierV3MinecraftOperation.Request(binding.declaration(), binding.participants(),
+        return FrontierV3MinecraftOperation.apply(level, new FrontierV3MinecraftOperation.Request(binding.declaration(), binding.participants(),
                 () -> preparationPermitted(level, worker, cell, pending)
                         && condition(level, state.resourceSite(job.siteId()).kind(), cell, pending).equals(new FrontierV3ResourceFieldObservation.Owned(pending.transition().before()))
                         && toolMatches(worker, job, false)

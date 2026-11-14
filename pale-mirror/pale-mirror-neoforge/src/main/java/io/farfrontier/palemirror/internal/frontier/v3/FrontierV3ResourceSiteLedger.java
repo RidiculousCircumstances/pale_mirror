@@ -24,10 +24,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /** One current cell-owned field journal; no stage/prefix compatibility authority. */
-final class FrontierV3ResourceSiteLedger extends FrontierV3JournaledSavedData {
+final class FrontierV3ResourceSiteLedger extends FrontierV3CheckpointData {
     private static final int FORMAT = 20;
     static final int MAX_SITES = ResourceSiteState.MAX_SITES;
-    private final RecordedTable<SubjectId, FieldClaim> fieldClaims;
+    private final Map<SubjectId, FieldClaim> fieldClaims;
     /** A positive cell-owned delivery is fenced before either Vanilla inventory is edited. */
     private final Map<SubjectId, FrontierV3ResourceSiteDeliveryWitness> fieldDeliveries;
     /** A COLD actor part cannot first appear in a HOT hand without this before-effect owner. */
@@ -62,35 +62,27 @@ final class FrontierV3ResourceSiteLedger extends FrontierV3JournaledSavedData {
                 || foreign.keySet().stream().anyMatch(site -> !fieldClaims.containsKey(site.owner())
                     || world.containsKey(site) || breaks.containsKey(site)))
             throw new IllegalArgumentException("invalid cell-owned field evidence");
-        this.fieldClaims = fragmentedTable("fieldClaims", fieldClaims, SubjectId::value, new FrontierV3FieldJournalCodec());
-        fieldDeliveries = table("fieldDeliveries", deliveries, SubjectId::value, (id, value) -> value.write());
-        fieldHandProjections = table("fieldHandProjections", hands, SubjectId::value, (id, value) -> value.write());
-        fieldPlayerBreaks = table("fieldPlayerBreaks", breaks, FrontierV3ResourceSiteLedger::mutationAddress, (id, value) -> value.write());
-        fieldWorldChanges = table("fieldWorldChanges", world, FrontierV3ResourceSiteLedger::mutationAddress, (id, value) -> value.write());
-        fieldForeignChanges = table("fieldForeignChanges", foreign, FrontierV3ResourceSiteLedger::mutationAddress, (id, value) -> value.write());
-        operationReceipts = new FrontierV3LocalOperationReceipts(table("operationReceipts", receipts,
-                java.util.UUID::toString, (id, value) -> FrontierV3OperationReceiptCodec.write(value)));
+        this.fieldClaims = table("fieldClaims", fieldClaims);
+        fieldDeliveries = table("fieldDeliveries", deliveries);
+        fieldHandProjections = table("fieldHandProjections", hands);
+        fieldPlayerBreaks = table("fieldPlayerBreaks", breaks);
+        fieldWorldChanges = table("fieldWorldChanges", world);
+        fieldForeignChanges = table("fieldForeignChanges", foreign);
+        operationReceipts = new FrontierV3LocalOperationReceipts(table("operationReceipts", receipts));
     }
     static FrontierV3ResourceSiteLedger get(ServerLevel level) {
-        var ledger = FrontierV3JournaledSavedData.get(level, FrontierV3PhysicalStoreKind.FIELDS,
+        var ledger = FrontierV3CheckpointData.get(level, FrontierV3PhysicalStoreKind.FIELDS,
                 FrontierV3ResourceSiteLedger::new, FrontierV3ResourceSiteLedger::load);
-        if (!ledger.operationReceipts.isEmpty()) ledger.completeOperationsDeferred(level);
+        if (!ledger.operationReceipts.isEmpty()) ledger.completeOperations(level);
         return ledger;
     }
     void operationCompleted(ServerLevel level, java.util.UUID ticket) {
         operationReceipts.add(FrontierV3OperationLedger.get(level).require(ticket));
     }
-    void completeOperations(ServerLevel level) { operationReceipts.complete(level, () -> persist(level)); }
-    void completeOperationsDeferred(ServerLevel level) {
-        operationReceipts.completeDeferred(FrontierV3OperationLedger.get(level), () -> persistAsync(level),
-                () -> FrontierV3OperationLedger.get(level).persistAsync(level));
-    }
-    boolean prepareFieldDurable(ServerLevel level, SubjectId site) {
-        persistAsync(level);
-        return fieldClaims.durable(site);
-    }
+    void completeOperations(ServerLevel level) { operationReceipts.complete(level); }
+    boolean retainFieldClaim(ServerLevel level, SubjectId site) { return fieldClaims.containsKey(site); }
     static java.nio.file.Path storageFile(ServerLevel level) {
-        return FrontierV3JournaledSavedData.storageFile(level, FrontierV3PhysicalStoreKind.FIELDS);
+        return FrontierV3CheckpointData.storageFile(level, FrontierV3PhysicalStoreKind.FIELDS);
     }
     @Override protected CompoundTag metadata() { var tag = new CompoundTag(); tag.putInt("format", FORMAT); return tag; }
     static CompoundTag encodeField(FieldClaim claim) {

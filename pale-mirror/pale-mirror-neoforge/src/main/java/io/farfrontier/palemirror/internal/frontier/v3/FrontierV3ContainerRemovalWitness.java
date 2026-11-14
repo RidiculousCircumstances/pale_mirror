@@ -46,7 +46,7 @@ record FrontierV3ContainerRemovalWitness(SubjectId container, SubjectId owner, B
     FrontierV3ContainerRemovalWitness bind(FrontierV3OperationReceipt next) {
         if (!next.ticket().equals(operation.ticket()) || next.sequence() != operation.sequence()
                 || !next.declaration().equals(operation.declaration()) || !next.applied().containsAll(operation.applied())
-                || !next.saved().containsAll(operation.saved()) || operation.cancelled() && !next.cancelled()
+                || operation.cancelled() && !next.cancelled()
                 || operation.ownerClosed() && !next.ownerClosed())
             throw new IllegalArgumentException("container removal changed its retained operation");
         return new FrontierV3ContainerRemovalWitness(container, owner, position, custodyEpoch, recoveryEpoch, next);

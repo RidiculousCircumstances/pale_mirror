@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /** Durable one-to-one provenance for hopper WorldCarrier identities. */
-final class FrontierV3HopperCarrierLedger extends FrontierV3JournaledSavedData {
+final class FrontierV3HopperCarrierLedger extends FrontierV3CheckpointData {
     private static final int FORMAT = 1;
     static final int MAX_CARRIERS = 4_096;
     private final Map<UUID, Long> positionsByCarrier;
@@ -23,16 +23,14 @@ final class FrontierV3HopperCarrierLedger extends FrontierV3JournaledSavedData {
     private FrontierV3HopperCarrierLedger() { this(new HashMap<>()); }
     private FrontierV3HopperCarrierLedger(Map<UUID, Long> positionsByCarrier) {
         super(FrontierV3PhysicalStoreKind.HOPPERS);
-        this.positionsByCarrier = table("carriers", positionsByCarrier, UUID::toString, (id, pos) -> {
-            var value = new CompoundTag(); value.putUUID("id", id); value.putLong("pos", pos); return value;
-        }); carriersByPosition = new HashMap<>();
+        this.positionsByCarrier = table("carriers", positionsByCarrier); carriersByPosition = new HashMap<>();
         positionsByCarrier.forEach((carrier, position) -> {
             if (carriersByPosition.put(position, carrier) != null) throw new IllegalStateException("duplicate hopper carrier position");
         });
     }
 
     static FrontierV3HopperCarrierLedger get(ServerLevel level) {
-        return FrontierV3JournaledSavedData.get(level, FrontierV3PhysicalStoreKind.HOPPERS, FrontierV3HopperCarrierLedger::new, FrontierV3HopperCarrierLedger::load);
+        return FrontierV3CheckpointData.get(level, FrontierV3PhysicalStoreKind.HOPPERS, FrontierV3HopperCarrierLedger::new, FrontierV3HopperCarrierLedger::load);
     }
 
     /** Claims only a stable one-to-one physical hopper address; false is terminal conflict evidence. */

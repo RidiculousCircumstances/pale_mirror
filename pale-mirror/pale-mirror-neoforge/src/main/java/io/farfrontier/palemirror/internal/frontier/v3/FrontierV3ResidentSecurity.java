@@ -307,7 +307,7 @@ final class FrontierV3ResidentSecurity {
     private static String nativeRangedDiagnostic(FrontierV3SecurityOwners.CombatHandle fight, net.minecraft.world.entity.Entity entity) {
         var request=fight==null?null:fight.state().flatMap(value->value.ranged().pending()).map(value->value.request()).orElse(null);
         if (!(entity instanceof Mob mob) || request==null
-                || mob.getPersistentData().getLong(FrontierV3NativeOperationMarkers.LIFETIME)!=request.attackerIncarnation())
+                || mob.getPersistentData().getLong(FrontierV3NativeObjectIdentity.LIFETIME)!=request.attackerIncarnation())
             return ",\"combatRangedNativePreparation\":null";
         var observation=FrontierV3RangedCombatExecutor.preparationObservation(mob,request.shot()).orElse(null);
         return observation==null?",\"combatRangedNativePreparation\":null":",\"combatRangedNativePreparation\":{\"attempt\":"

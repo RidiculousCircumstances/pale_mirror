@@ -61,7 +61,7 @@ public final class FrontierV3AmbientMotionGameTests {
         var ledger = FrontierV3AmbientCarrierLedger.get(level, bootstrap.worldId());
         FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, initial,
                 new io.farfrontier.palemirror.frontier.v3.persistence.RecoveryImage(bootstrap.worldId(), java.util.Optional.empty(), java.util.List.of()),
-                () -> ledger.persist(level, bootstrap.worldId()));
+                () -> ledger.setDirty());
         prepareFloor(level, feet);
         helper.assertFalse(FrontierV3ActorBodyController.readyForExecution(level, prepared, java.util.List.of(id)),
                 "prepared demand cannot grant activity readiness before its body exists");
@@ -211,7 +211,7 @@ public final class FrontierV3AmbientMotionGameTests {
         var store = new EphemeralStore();
         var ledger = FrontierV3AmbientCarrierLedger.get(level, world);
         FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, config.initialState(), store.recover(world),
-                () -> ledger.persist(level, world));
+                () -> ledger.setDirty());
         FrontierV3ServerRuntime<FrontierWorldState, io.farfrontier.palemirror.frontier.v3.model.FrontierWorldProjection> runtime =
                 FrontierV3ServerRuntime.start(config, store, 10_000);
         SubjectId resident = new SubjectId("resident:1-1");
@@ -236,7 +236,7 @@ public final class FrontierV3AmbientMotionGameTests {
         // A declared UUID without this history is correctly rejected by the firewall.
         joining.getPersistentData().putLong(FrontierV3ActorBodyController.RESIDENCE_KEY,
                 ledger.beginBodyResidence(FrontierV3ActorCarrierComposition.declaredBy(joining).orElseThrow()));
-        ledger.persist(level, world);
+        ledger.setDirty();
         FrontierV3ServerLifecycle.JoinFirewallProof joiningProof = FrontierV3ServerLifecycle.observeSourceJoin(runtime, joining);
         helper.assertValueEqual(joiningProof.lifecycleAdmission(), FrontierV3ServerLifecycle.EntityJoinAdmission.RETAINED,
                 "an exact PREPARED managed body must be retained while its UUID is not yet indexed");

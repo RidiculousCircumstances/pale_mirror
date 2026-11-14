@@ -38,8 +38,7 @@ record FrontierV3OperationAftermath(FrontierV3OperationReceipt child, Outcome ou
         var enclosing = ledger.require(parent);
         if (enclosing.cancelled() || !enclosing.applied().equals(enclosing.declaration().participants())
                 || !ledger.nativeOutcomeAvailable(parent)) return false;
-        if (ledger.find(child.ticket()).isEmpty())
-            return ledger.prunable(child.nativeReceipt(child.declaration().participants().iterator().next()));
+        if (ledger.find(child.ticket()).isEmpty()) throw new IllegalStateException("aftermath lost its native continuation");
         var current = requireChild(ledger);
         if (current.ownerClosed()) return true;
         if (outcome == Outcome.CANCEL_UNUSED && !ledger.sealUnattemptedCancellation(child.ticket())) return false;

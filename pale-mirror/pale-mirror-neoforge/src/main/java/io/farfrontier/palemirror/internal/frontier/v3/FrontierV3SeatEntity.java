@@ -112,7 +112,7 @@ final class FrontierV3SeatEntity extends Seat implements FrontierV3SeatCarrier {
         if (!getPassengers().isEmpty()) { emptyTicks = 0; super.tick(); return; }
         if (!level().isClientSide && !isRemoved() && ++emptyTicks % 20 == 0) {
             var ledger = FrontierV3OperationLedger.get((net.minecraft.server.level.ServerLevel) level());
-            if (FrontierV3NativeOperationMarkers.read(getPersistentData()).stream().allMatch(ledger::prunable)) removeSeat();
+            if (!ledger.hasOpenEntity(getUUID())) removeSeat();
         }
     }
     @Override protected void addPassenger(Entity passenger) {

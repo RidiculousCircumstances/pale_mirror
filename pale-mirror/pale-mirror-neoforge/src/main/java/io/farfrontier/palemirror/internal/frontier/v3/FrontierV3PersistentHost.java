@@ -18,7 +18,7 @@ import org.apache.pekko.pattern.Patterns;
 /** Ordinary-world persistent host lifecycle. Native admission cannot precede the exact PG registration and native routing witness. */
 final class FrontierV3PersistentHost implements AutoCloseable {
     static final String CONFIG_PROPERTY = "pale_mirror.frontier_v3.persistence.config";
-    enum Phase { HASHING_GENESIS, NATIVE_ADDRESS, DATABASE_REGISTRATION, NATIVE_PERMISSIONS, NATIVE_CONFIRMATION, RESIDENT_OWNERS, SECURITY_OWNERS, REGISTERED, FAILED, STOPPED }
+    enum Phase { HASHING_GENESIS, DATABASE_REGISTRATION, RESIDENT_RULES, RESIDENT_OWNERS, SECURITY_OWNERS, REGISTERED, FAILED, STOPPED }
     private sealed interface Command permits Start,Stop,ChildStopped,OpenResidents,OpenSecurity,AdmitManufactured,ManufacturedDelivered { }
     private record Stop(CompletableFuture<Void> completed) implements Command { }
     private record ChildStopped(ActorRef<?> child) implements Command { }
@@ -64,7 +64,6 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private Phase phase = Phase.HASHING_GENESIS;
     private FrontierV3WorldNamespace namespace;
     private FrontierV3WorldNamespace.Stamp stamp;
-    private CompletableFuture<Long> nativeWrite;
     private CompletableFuture<PersistentWorldRegistration.Receipt> registration;
     private Throwable failure;
     private boolean hostAdmitted;
@@ -256,10 +255,6 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     var owner = new CanonicalOwnerId(genesis.bootstrap().worldId(), CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:root"));
                     namespace = FrontierV3WorldNamespace.get(level);
                     stamp = namespace.open(level, owner, genesis.bootstrap().seed(), digest.join());
-                    nativeWrite = namespace.persistAsync(level); phase = Phase.NATIVE_ADDRESS;
-                }
-                case NATIVE_ADDRESS -> {
-                    if (!nativeWrite.isDone()) return false; nativeWrite.join();
                     var address = stamp; var declaration = address.declaration();
                     var ref = AskPattern.<Command, ActorRef<PersistentWorldRegistration.Command>>ask(system,
                             reply -> new Start(declaration, reply), Duration.ofSeconds(10), system.scheduler());
@@ -279,15 +274,11 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     var receipt = registration.join();
                     if (receipt.status() != PersistentWorldRegistration.Status.REGISTERED || !receipt.registration().equals(Optional.of(stamp.declaration())))
                         throw new IllegalStateException("PostgreSQL registration conflicts with the exact native world");
-                    nativeWrite = residentAdmissionPrefix(); phase = Phase.NATIVE_PERMISSIONS;
+                    registerResidentAdmissions(); namespace.registered(stamp.declaration()); phase = Phase.RESIDENT_RULES;
                 }
-                case NATIVE_PERMISSIONS -> {
-                    if (!nativeWrite.isDone()) return false; nativeWrite.join();
-                    namespace.registered(stamp.declaration()); nativeWrite = namespace.persistAsync(level); phase = Phase.NATIVE_CONFIRMATION;
-                }
-                case NATIVE_CONFIRMATION -> {
-                    if (!nativeWrite.isDone() || !residentRules.isDone()) return false;
-                    nativeWrite.join(); var rules = residentRules.join();
+                case RESIDENT_RULES -> {
+                    if (!residentRules.isDone()) return false;
+                    var rules = residentRules.join();
                     if (rules == null) { phase = Phase.REGISTERED; return true; }
                     residentBindings = AskPattern.<Command, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>>ask(system,
                             reply -> new OpenResidents(rules, reply), Duration.ofSeconds(10), system.scheduler()).toCompletableFuture();
@@ -336,9 +327,9 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         if (phase != Phase.REGISTERED || hostAdmitted) return false;
         hostAdmitted = true; return true;
     }
-    private CompletableFuture<Long> residentAdmissionPrefix() {
+    private void registerResidentAdmissions() {
         var bootstrap = genesis.bootstrap();
-        if (bootstrap.independentlyOwnedResidents().isEmpty()) return CompletableFuture.completedFuture(0L);
+        if (bootstrap.independentlyOwnedResidents().isEmpty()) return;
         var ledger = FrontierV3AmbientCarrierLedger.get(level, bootstrap.worldId());
         var permissions = bootstrap.independentlyOwnedResidents().stream().sorted().map(person ->
                 FrontierV3ActorFirstAdmission.neverCreated(new FrontierV3ActorFirstAdmission.Identity(person,
@@ -355,7 +346,6 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             // permissions in this prefix cannot be reclassified as a fresh birth.
             throw new IllegalStateException("initial resident permissions contradict physical history");
         }
-        return ledger.persistAsync(level, bootstrap.worldId());
     }
     void fail(Throwable error) {
         failure = Objects.requireNonNull(error); phase = Phase.FAILED; ownerAddresses.completeExceptionally(error); system.terminate();

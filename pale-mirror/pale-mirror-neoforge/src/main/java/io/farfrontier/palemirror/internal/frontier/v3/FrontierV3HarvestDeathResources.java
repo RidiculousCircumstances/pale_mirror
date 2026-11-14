@@ -65,11 +65,10 @@ final class FrontierV3HarvestDeathResources {
                     || !retired.identity().body().equals(id) || !retired.effect().jobId().equals(job.id()) || retired.applied()) continue;
             var operation = FrontierV3OperationLedger.get(level).find(effect.child().ticket()).orElse(null);
             if (operation != null && (!operation.cancelled() || !operation.ownerClosed())) return;
-            if (operation == null && !FrontierV3OperationLedger.get(level).prunable(
-                    effect.child().nativeReceipt(effect.child().declaration().participants().iterator().next()))) return;
+            if (operation == null) throw new IllegalStateException("field death aftermath lost its native continuation");
             var owner = (FrontierV3ResourceSiteLedger.FieldOwnership) ledger.fieldClaim(job.siteId());
             var witness = owner.witness().cancelUnusedWork(retired);
-            if (witness != owner.witness()) { ledger.replaceFieldClaim(owner, owner.withWitness(witness)); ledger.persist(level); }
+            if (witness != owner.witness()) { ledger.replaceFieldClaim(owner, owner.withWitness(witness)); ledger.setDirty(); }
         }
         // Pending delivery/projection are different native operations. Their unresolved
         // outcome must not turn into a second drop or disappear with this body.

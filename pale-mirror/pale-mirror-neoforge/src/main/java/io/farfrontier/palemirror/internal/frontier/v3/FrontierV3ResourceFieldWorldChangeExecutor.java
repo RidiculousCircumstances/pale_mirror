@@ -111,7 +111,7 @@ final class FrontierV3ResourceFieldWorldChangeExecutor {
                     owner.siteId(), cycle.epoch(), cycle.layout().revision(), cell.id(), before, after,
                     change, ResourceFieldCellObserved.Source.WORLD, cause));
             ledger.beginFieldWorldChange(witness);
-            ledger.persist(level);
+            ledger.setDirty();
             var accepted = hold(runtime, witness);
             FrontierV3DiagnosticTrace.record(level.getServer(), "field-world-prewrite:" + owner.siteId().value(),
                     "resource_field_world_change_held:prewrite", owner.siteId(), accepted);
@@ -165,7 +165,7 @@ final class FrontierV3ResourceFieldWorldChangeExecutor {
                     if (owner == null || owner.witness().cell(change.cellId()).pending().isPresent()
                             || !owner.witness().cell(change.cellId()).committed().equals(change.after()))
                         throw new IllegalStateException("released world cell receipt lacks its durable physical claim");
-                    ledger.retireFieldWorldChange(change); ledger.persist(level);
+                    ledger.retireFieldWorldChange(change); ledger.setDirty();
                     observeOne(level, runtime, change.siteId(), change.cellId());
                     return true;
                 }
@@ -242,7 +242,7 @@ final class FrontierV3ResourceFieldWorldChangeExecutor {
                 cycle.epoch(), cycle.layout().revision(), cellId, before, owned.condition(), change,
                 ResourceFieldCellObserved.Source.WORLD, cause));
         ledger.beginFieldWorldChange(witness);
-        ledger.persist(level); // Exact physical predecessor/postcondition precede canonical WAL admission.
+        ledger.setDirty(); // Exact physical predecessor/postcondition precede canonical WAL admission.
         hold(runtime, witness);
         return true;
     }
@@ -322,7 +322,7 @@ final class FrontierV3ResourceFieldWorldChangeExecutor {
                 if (owner == null) throw new IllegalStateException("world cell receipt lost its physical owner");
                 var next = owner.witness().acknowledgeWorldChange(change, cycle,
                         new FrontierV3ResourceFieldObservation.Owned(change.after()));
-                if (next != owner.witness()) { ledger.replaceFieldClaim(owner, owner.withWitness(next)); ledger.persist(level); }
+                if (next != owner.witness()) { ledger.replaceFieldClaim(owner, owner.withWitness(next)); ledger.setDirty(); }
             }
             // Pending durability is not a rejection. Keep the exact witness until
             // release commits, then observe any later explosion/player change.
@@ -355,7 +355,7 @@ final class FrontierV3ResourceFieldWorldChangeExecutor {
         if (owner == null || owner.status() != FrontierV3ResourceSiteLedger.Status.ACTIVE) return false;
         var next = owner.witness().acknowledgeWorldChange(change, cycle, owned);
         if (next != owner.witness()) {
-            ledger.replaceFieldClaim(owner, owner.withWitness(next)); ledger.persist(level);
+            ledger.replaceFieldClaim(owner, owner.withWitness(next)); ledger.setDirty();
         }
         finishAfterAcknowledgement(level, runtime, ledger, change, held, change.after());
         return true;
@@ -369,7 +369,7 @@ final class FrontierV3ResourceFieldWorldChangeExecutor {
             if (!change.equals(ledger.fieldWorldChange(change.siteId(), change.cellId()))) return;
             if (runtime.decodedState().orElseThrow().resourceSites().pendingWorldChange(change.siteId(), change.cellId()) != null)
                 throw new IllegalStateException("world field acknowledgement has not released its exact hold: " + change.mutationKey());
-            ledger.retireFieldWorldChange(change); ledger.persist(level);
+            ledger.retireFieldWorldChange(change); ledger.setDirty();
             observeOne(level, runtime, change.siteId(), change.cellId());
             com.mojang.logging.LogUtils.getLogger().info("PMV3 cell_mutation_closed key={} cause={} successor_observed=true",
                     change.mutationKey(), change.observation().causationId());

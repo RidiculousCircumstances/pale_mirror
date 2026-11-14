@@ -137,7 +137,7 @@ final class FrontierV3ForestryWorksiteOwner implements FrontierV3WorksiteProject
                         ? witness != null && witness.settledCurrent(cell, cell.block())
                         : FrontierV3WorksiteBlockWitness.permitsProjectionWithdrawal(witness, cell);
             });
-            if (!proof || !ledger.prepareDurable(level)) continue;
+            if (!proof) continue;
             submit(runtime, new ForestrySourceBoundary(tree.reference(), lease.status() == PhysicalCustodyLeaseStatus.ACQUIRED
                     ? ForestrySourceBoundary.Operation.RELEASE : ForestrySourceBoundary.Operation.WITHDRAW_PROJECTION,
                     lease.authorityEpoch(), lease.expectedReplicaRevision(), ForestrySourceCustody.fingerprint(tree)));
@@ -146,7 +146,7 @@ final class FrontierV3ForestryWorksiteOwner implements FrontierV3WorksiteProject
     }
     @Override public void afterProjection(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         var state = runtime.decodedState().orElseThrow(); var ledger = FrontierV3GrayboxLedger.get(level);
-        if (!ledger.prepareDurable(level)) return;
+
         for (var tree : custody(state).preparing()) {
             var lease = state.replicaCustody().custodyByScope().get(ForestrySourceCustody.scope(tree.reference()));
             if (lease == null || lease.status() != PhysicalCustodyLeaseStatus.PREPARING) continue;
@@ -155,7 +155,7 @@ final class FrontierV3ForestryWorksiteOwner implements FrontierV3WorksiteProject
                 var witness = FrontierV3WorksiteEvidence.at(level, ledger, state, position);
                 return FrontierV3WorksiteEvidence.retainCurrent(ledger, cell, nativeBlock(level, cell), witness);
             });
-            if (complete && ledger.prepareDurable(level)) { submit(runtime, new ForestrySourceBoundary(tree.reference(), ForestrySourceBoundary.Operation.CONFIRM,
+            if (complete) { submit(runtime, new ForestrySourceBoundary(tree.reference(), ForestrySourceBoundary.Operation.CONFIRM,
                     lease.authorityEpoch(), lease.expectedReplicaRevision(), ForestrySourceCustody.fingerprint(tree))); return; }
         }
     }
@@ -176,13 +176,13 @@ final class FrontierV3ForestryWorksiteOwner implements FrontierV3WorksiteProject
                 var witness = FrontierV3WorksiteEvidence.at(level, ledger, state, position);
                 if (witness != null) witness.departure(cell, FrontierV3MinecraftBlockExtraction.describe(chunk.getBlockState(position))).ifPresent(ledger::worksite);
             }
-        ledger.persistAsync(level);
+        ledger.setDirty();
     }
     @Override public void shutdown(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         FrontierV3ForestryExecutor.shutdown(level, runtime);
         beforeTurn(level, runtime);
         var state = runtime.decodedState().orElseThrow(); var ledger = FrontierV3GrayboxLedger.get(level);
         for (var part : state.forest().regions().values()) for (var tree : part.values()) captureLoaded(level, state, tree, ledger);
-        ledger.persistAsync(level);
+        ledger.setDirty();
     }
 }

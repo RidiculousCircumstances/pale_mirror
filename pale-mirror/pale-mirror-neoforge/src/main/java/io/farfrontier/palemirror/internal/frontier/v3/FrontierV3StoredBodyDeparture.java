@@ -44,7 +44,7 @@ final class FrontierV3StoredBodyDeparture {
         if (!FrontierV3GoalNavigation.retireIncarnation(body, new ActorBodyId(declaration.actorId(), declaration.epoch()))) return false;
         body.stopRiding(); body.discard();
         boolean renewed = renewable && body.isRemoved() && ledger.confirmFencedReturnDiscarded(receipt);
-        if (renewed) ledger.persistAsync(level, state.owner().world());
+        if (renewed) ledger.setDirty();
         io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_BODY_RETIRED_RETURN actor={} epoch={} residence={} absenceRenewed={}",
                 declaration.actorId().value(), declaration.epoch(), residence, renewed);
         return true;
@@ -92,7 +92,7 @@ final class FrontierV3StoredBodyDeparture {
                     FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, 0L, id.physicalEpoch())))
                 || !ledger.recordBodyDeparture(receipt)) return false;
         ledger.publishSavedDepartures(List.of(receipt), List.of(), List.of(),
-                () -> ledger.persistAsync(level, expected.body().owner().world()));
+                () -> ledger.setDirty());
         // The existing prepareActorDurable fence must finish this exact journal
         // prefix before body retirement or COLD custody.
         return ledger.savedBodyDeparture(receipt);

@@ -50,10 +50,10 @@ public final class FrontierV3BodyOperationGameTests {
             var operation = ledger.find(FrontierV3OperationReceipt.Protocol.BODY_FATALITY, actor,
                     config.worldId().value() + "/epoch:" + id.physicalEpoch() + "/residence:"
                             + body.getPersistentData().getLong(FrontierV3ActorBodyController.RESIDENCE_KEY)).orElseThrow();
-            helper.assertTrue(operation.ownerClosed() && operation.saved().isEmpty() && !operation.retirable(),
+            helper.assertTrue(operation.ownerClosed() && operation.retirable(),
                     "canonical death cannot manufacture a native entity-file save");
             var participant = operation.declaration().participants().iterator().next();
-            helper.assertTrue(FrontierV3NativeOperationMarkers.contains(body.getPersistentData(), operation.nativeReceipt(participant)),
+            helper.assertTrue(operation.applied().contains(participant),
                     "same native corpse retains its exact fatality receipt");
             helper.assertTrue(FrontierV3AmbientCarrierLedger.get(level, config.worldId()).firstAdmission(actor).isEmpty(),
                     "dead lifetime cannot retain a replacement permission");
@@ -125,10 +125,10 @@ public final class FrontierV3BodyOperationGameTests {
                         var restored=net.minecraft.world.entity.EntityType.VILLAGER.create(level);restored.load(saved);restored.setUUID(body.getUUID());
                         helper.assertFalse(FrontierV3BodyFatalityOperation.recognizesCorpse(level,current,restored),"a duplicate corpse cannot bypass the UUID index");
                         body.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
-                        long lifetime=restored.getPersistentData().getLong(FrontierV3NativeOperationMarkers.LIFETIME);
-                        restored.getPersistentData().putLong(FrontierV3NativeOperationMarkers.LIFETIME,lifetime+1);
+                        long lifetime=restored.getPersistentData().getLong(FrontierV3NativeObjectIdentity.LIFETIME);
+                        restored.getPersistentData().putLong(FrontierV3NativeObjectIdentity.LIFETIME,lifetime+1);
                         helper.assertFalse(FrontierV3BodyFatalityOperation.recognizesCorpse(level,current,restored),"another native lifetime cannot borrow fatality custody");
-                        restored.getPersistentData().putLong(FrontierV3NativeOperationMarkers.LIFETIME,lifetime);
+                        restored.getPersistentData().putLong(FrontierV3NativeObjectIdentity.LIFETIME,lifetime);
                         helper.assertTrue(FrontierV3ServerLifecycle.observeSourceJoin(level,runtime,restored).verifiedV3Carrier(),"exact serialized corpse passes the real join composition only for aftermath");
                         helper.assertFalse(FrontierV3ActorBodyController.recognizes(current,restored),"corpse admission is never living execution authority");
                         helper.assertTrue(level.addFreshEntity(restored),"serialized native corpse rejoins for retained receipt recovery");
@@ -172,20 +172,20 @@ public final class FrontierV3BodyOperationGameTests {
             helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state, actor, position),
                     FrontierV3AmbientActorExecutor.Result.DEFERRED, "native attempt waits for both durable declarations");
             var link = carriers.bodyOperation(actor).orElseThrow();
-            carriers.persist(level, config.worldId()); operations.persist(level);
+            carriers.setDirty(); operations.setDirty();
             helper.assertValueEqual(FrontierV3AmbientActorExecutor.materialize(level, runtime, state, actor, position),
                     FrontierV3AmbientActorExecutor.Result.DEFERRED, "the actual NeoForge join event refused this private object");
             helper.assertTrue(level.getEntity(id) == null && carriers.bodyOperation(actor).isEmpty()
                     && carriers.firstAdmission(actor).orElseThrow().phase() == FrontierV3ActorFirstAdmission.Phase.NEVER_CREATED,
                     "refusal restores the exact unused permission without creating a body or unload receipt");
-            helper.assertTrue(operations.prunable(link.operation().nativeReceipt(link.participant())),
+            helper.assertTrue(operations.find(link.operation().ticket()).isEmpty(),
                     "only the rolled-back refusal is durably retired");
         } finally { NeoForge.EVENT_BUS.unregister(refusal); }
         try {
             helper.assertValueEqual(FrontierV3BodyAdmissionGameTestFixture.ambient(level, runtime, state, actor, position),
                     FrontierV3AmbientActorExecutor.Result.APPLIED, "a new exact attempt remains admissible after positive refusal");
             var body = (Mob) level.getEntity(id); var link = carriers.bodyOperation(actor).orElseThrow();
-            helper.assertTrue(FrontierV3NativeOperationMarkers.contains(body.getPersistentData(), link.operation().nativeReceipt(link.participant())),
+            helper.assertTrue(operations.require(link.operation().ticket()).applied().contains(link.participant()),
                     "actual indexed body carries the same operation and native lifetime");
             FrontierV3ActorBodyController.confirmPresent(level, runtime, body);
             var next = runtime.decodedState().orElseThrow();

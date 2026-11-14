@@ -60,7 +60,7 @@ final class FrontierV3ContainerDropOperation {
         if (!operations.canPrepare(declaration)) throw new IllegalStateException("native container drop cannot discard stock under journal backpressure");
         var transaction = new FrontierV3ContainerDropTransaction(address.containerId(), slot, operations.prepare(declaration),
                 context.resources, context.exactItems);
-        journal.prepareDrop(transaction); journal.persist(level); operations.persist(level);
+        journal.prepareDrop(transaction); journal.setDirty(); operations.setDirty();
         var result = FrontierV3MinecraftOperation.apply(level, declaration, ports, () -> ItemStack.matches(stack, before)
                 && context.spawned.stream().allMatch(e -> level.getEntity(e.getUUID()) == null), FrontierV3NativeEffect.observed(() -> {
             for (var drop : context.spawned) {
@@ -79,7 +79,7 @@ final class FrontierV3ContainerDropOperation {
                 && context.spawned.stream().allMatch(e -> !e.isRemoved() && level.getEntity(e.getUUID()) == e
                     && ItemStack.matches(e.getItem(), context.expected.get(e.getUUID()))));
         if (!result.complete()) throw new IllegalStateException("native container drop did not complete: " + result.status() + " ticket=" + transaction.id());
-        var applied = transaction.bind(operations.require(result.ticket())); journal.updateDrop(transaction, applied); journal.persist(level);
+        var applied = transaction.bind(operations.require(result.ticket())); journal.updateDrop(transaction, applied); journal.setDirty();
         if (!reconcile(level, runtime, applied))
             throw new IllegalStateException("native container drop awaits canonical confirmation: " + transaction.id());
     }
@@ -115,17 +115,14 @@ final class FrontierV3ContainerDropOperation {
     static boolean reconcile(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, FrontierV3ContainerDropTransaction transaction) {
         var operations = FrontierV3OperationLedger.get(level); var journal = FrontierV3ResourceHandoffLedger.get(level);
         var current = operations.find(transaction.id()).orElse(null);
-        if (current == null) {
-            if (!operations.prunable(transaction.operation().nativeReceipt(transaction.operation().declaration().participants().iterator().next()))) return false;
-            // Positive retirement with a PREPARED owner link is the explicit
-            // unattempted-cancellation cut. Neither cut permits another spawn.
-        } else {
+        if (current == null) throw new IllegalStateException("local owner lost its native continuation");
+        {
             if (!FrontierV3MinecraftOperation.recoverOutcome(level, current.ticket())) return false;
             current = operations.require(current.ticket());
-            var linked = transaction.bind(current); journal.updateDrop(transaction, linked); journal.persist(level); transaction = linked;
+            var linked = transaction.bind(current); journal.updateDrop(transaction, linked); journal.setDirty(); transaction = linked;
             if (!FrontierV3OperationConfirmation.submit(level, runtime, current.ticket(), transaction.outcome())) return false;
         }
-        journal.retireDrop(transaction); journal.persist(level); return true;
+        journal.retireDrop(transaction); journal.setDirty(); return true;
     }
     private static PhysicalStackBinding binding(FrontierWorldState state, InventoryCustody.ContainerSlot slot) {
         var address = new PhysicalStackAddress.ContainerSlot(slot);

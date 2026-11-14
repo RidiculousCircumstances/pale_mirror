@@ -22,7 +22,7 @@ class FrontierV3DurableNativeObservationTest {
         assertFalse(recovered.nativeOutcomeAvailable(intent.ticket()));
         assertTrue(FrontierV3DurableNativeObservation.record(recovered, declaration, () -> false).isEmpty());
         var observed = FrontierV3DurableNativeObservation.record(recovered, declaration, () -> true).orElseThrow();
-        assertEquals(Set.of(participant), observed.saved());
+        assertEquals(Set.of(participant), observed.applied());
         assertFalse(observed.ownerClosed(), "positive native disk proof is not canonical acknowledgement");
         assertFalse(recovered.beginAttempt(intent.ticket()), "even a validated observation can never replay an unload");
         var reread = FrontierV3OperationLedger.load(recovered.save(new CompoundTag(), null), null);

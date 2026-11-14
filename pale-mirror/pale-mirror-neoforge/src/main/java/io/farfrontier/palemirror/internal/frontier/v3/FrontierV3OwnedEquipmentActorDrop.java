@@ -54,11 +54,11 @@ final class FrontierV3OwnedEquipmentActorDrop {
             if(operation.applied().equals(declaration.participants())){observe(level,request,operation,ExactEquipmentChange.Outcome.APPLIED);return;}
         }
         if(!journal.unattempted(operation.ticket())) {
-            if(journal.isDirty() || !journal.durableReady())journal.persistAsync(level).whenComplete((ignored,error)->ready.run());
+
             return; // An uncertain attempt never authorizes a second carrier.
         }
         if(!eligible(level,request)) {
-            FrontierV3MinecraftOperation.cancelUnattemptedDeferred(level,declaration)
+            FrontierV3MinecraftOperation.cancelUnattempted(level,declaration)
                     .ifPresent(cancelled->observe(level,request,cancelled,ExactEquipmentChange.Outcome.UNUSED));
             return;
         }
@@ -67,13 +67,12 @@ final class FrontierV3OwnedEquipmentActorDrop {
         var before=actor.getMainHandItem().copy();var stack=before.copy();FrontierV3ExactItemPresentation.bindWorldCarrier(stack,request.carrier());
         FrontierV3OwnedExactAddress.bind(stack,request.target());
         var p=request.position();var drop=new ItemEntity(level,p.x()+.5,p.y()+.25,p.z()+.5,stack);drop.setUUID(request.carrier());drop.setDefaultPickUpDelay();
-        drop.getPersistentData().putLong(FrontierV3NativeOperationMarkers.LIFETIME,request.carrierIncarnation());
+        drop.getPersistentData().putLong(FrontierV3NativeObjectIdentity.LIFETIME,request.carrierIncarnation());
         var destination=FrontierV3OperationEntityParticipant.birth(drop);var after=drop.getItem().copy();
-        var result=FrontierV3MinecraftOperation.applyDeferred(level,declaration,List.of(source,destination),
+        var result=FrontierV3MinecraftOperation.apply(level,declaration,List.of(source,destination),
                 ()->eligible(level,request) && ItemStack.matches(before,actor.getMainHandItem()),
                 FrontierV3EntityResourceDropOperation.effect(level,actor,HAND,before,drop),
                 ()->FrontierV3EntityResourceDropOperation.completed(level,actor,HAND,drop,after));
-        journal.find(declaration).ifPresent(value->journal.notifyWhenDurable(value.ticket(),ready));
         if(result.complete())ready.run();
     }
     private boolean eligible(ServerLevel level,EquipmentActorDrop.Prepared request) {
@@ -91,24 +90,20 @@ final class FrontierV3OwnedEquipmentActorDrop {
     }
     private void close(ServerLevel level,EquipmentActorDrop.Observed observed) {
         var journal=FrontierV3OperationLedger.get(level);var operation=journal.find(observed.nativeTicket()).orElse(null);
-        if(operation==null) {
-            if(!journal.retired(observed.nativeTicket(),observed.operation().sequence())) {
-                if(journal.isDirty() || !journal.durableReady())journal.persistAsync(level).whenComplete((ignored,error)->ready.run());
-                return;
-            }
-        }else {
+        if(operation==null) throw new IllegalStateException("canonical outcome lost its native continuation");
+        {
             if(!operation.declaration().equals(declaration(observed.request())) || operation.sequence()!=observed.operation().sequence()
                     || !operation.declaration().fingerprint().equals(observed.nativeFingerprint())
                     || operation.cancelled()!=(observed.outcome()==ExactEquipmentChange.Outcome.UNUSED))throw new IllegalStateException("foreign actor drop native receipt");
             if(!operation.cancelled() && !FrontierV3MinecraftOperation.recoverOutcome(level,operation.ticket()))return;
-            journal.closeOwner(operation.ticket());if(journal.require(operation.ticket()).retirable())journal.retire(operation.ticket());
+            journal.closeOwner(operation.ticket());
         }
         send(level,new EquipmentActorDrop.Closed(observed,new OwnerOperationId(observed.operation().producer(),OwnerOperationId.Kind.EQUIPMENT_ACTOR_DROP_CLOSED,observed.operation().sequence())));
     }
     private void send(ServerLevel level,ExactEquipmentChange change) {
         sent=Objects.requireNonNull(change);
-        reply=FrontierV3OperationLedger.get(level).persistAsync(level).thenCompose(ignored->AskPattern.<PersistentExactEquipment.Command,PersistentExactEquipment.Receipt>ask(resource.actor,
-                response->new PersistentExactEquipment.Change(change,response),Duration.ofSeconds(3),system.scheduler())).toCompletableFuture();
+        reply=AskPattern.<PersistentExactEquipment.Command,PersistentExactEquipment.Receipt>ask(resource.actor,
+                response->new PersistentExactEquipment.Change(change,response),Duration.ofSeconds(3),system.scheduler()).toCompletableFuture();
         reply.whenComplete((ignored,error)->ready.run());
     }
     private static FrontierV3OperationReceipt.Declaration declaration(EquipmentActorDrop.Prepared request) {

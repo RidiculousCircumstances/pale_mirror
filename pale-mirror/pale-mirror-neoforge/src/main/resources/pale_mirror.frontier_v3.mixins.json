@@ -2,7 +2,10 @@
   "required": true,
   "package": "io.farfrontier.palemirror.internal.frontier.v3.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["FrontierV3PredictionStateAccessor", "FrontierV3ClientPredictionAccessor"],
+  "client": [
+    "FrontierV3PredictionStateAccessor",
+    "FrontierV3ClientPredictionAccessor"
+  ],
   "mixins": [
     "FrontierV3NbtOutputMixin",
     "FrontierV3NativeMobGenerationMixin",
@@ -41,14 +44,12 @@
     "FrontierV3EntityPermanentStorageAccessor",
     "FrontierV3UnloadingTerrainAccessor",
     "FrontierV3ChunkUnloadQueueMixin",
-    "FrontierV3EntitySavePassMixin",
     "FrontierV3PlayerActionMixin",
     "FrontierV3PlayerDropMixin",
     "FrontierV3PlayerUsePacketMixin",
     "FrontierV3BlockItemAccessor",
     "FrontierV3PlayerTerrainTickMixin",
     "FrontierV3PlayerPositionResetMixin",
-    "FrontierV3PlayerOperationSaveMixin",
     "FrontierV3DepotMenuClickMixin",
     "FrontierV3HorseMenuAccessor",
     "FrontierV3CompoundContainerAccessor",
@@ -56,7 +57,6 @@
     "FrontierV3RackLifecycleMixin",
     "FrontierV3RackDropsMixin",
     "FrontierV3CombinedItemHandlerMixin",
-    "FrontierV3CombinedInvWrapperMixin",
-    "FrontierV3NativeAutosaveMixin"
+    "FrontierV3CombinedInvWrapperMixin"
   ]
 }

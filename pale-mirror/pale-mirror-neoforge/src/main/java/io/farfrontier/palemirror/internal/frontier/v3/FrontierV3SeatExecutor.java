@@ -129,7 +129,7 @@ final class FrontierV3SeatExecutor {
             return;
         }
         var declaration = FrontierV3MinecraftOperation.declaration(FrontierV3OperationReceipt.Protocol.SEAT_CONTACT, actorId, before, participants);
-        var operation = FrontierV3MinecraftOperation.applyDeferred(level, declaration, participants,
+        var operation = FrontierV3MinecraftOperation.apply(level, declaration, participants,
                 () -> permitted(level, runtime, use, actor), new FrontierV3NativeEffect(() -> FrontierV3NativeEffect.Admission.READY,
                         () -> changePose(actor, use, authority, contact.orElseThrow())), () -> witness(actor, authority, use));
         if (operation.pending()) return;

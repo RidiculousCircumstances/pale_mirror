@@ -4,26 +4,24 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 import net.minecraft.server.level.ServerLevel;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
 
 /** Common body's unstarted insertion, not an activity lease or physical custody grant.
- * Server-thread ticket ownership is independent of the disk worker. Only the retained
- * durable prefix permits consuming a ticket and attempting insertion once.
+ * An exact unused ticket resumes from the matching whole-world checkpoint.
+ * No per-effect disk prefix or present-day UUID absence grants another attempt.
  */
-final class FrontierV3BodyInsertionJournal {
+final class FrontierV3BodyInsertionPermit {
     private record Key(WorldId world, SubjectId actor) { }
     private static final Map<ServerLevel, Map<Key, Ticket>> PENDING = new WeakHashMap<>();
-    private FrontierV3BodyInsertionJournal() { }
+    private FrontierV3BodyInsertionPermit() { }
     record Ticket(WorldId world, FrontierV3ActorOwnerBinding binding, long residence, FrontierV3ActorBodyController.Admission admission,
-                  Undo undo, CompletableFuture<Long> durable) {
+                  Undo undo) {
         Ticket {
-            Objects.requireNonNull(world); Objects.requireNonNull(binding); Objects.requireNonNull(admission); Objects.requireNonNull(undo); Objects.requireNonNull(durable);
+            Objects.requireNonNull(world); Objects.requireNonNull(binding); Objects.requireNonNull(admission); Objects.requireNonNull(undo);
             if (residence < 1 || admission == FrontierV3ActorBodyController.Admission.FIRST && !(undo instanceof First)
                     || admission == FrontierV3ActorBodyController.Admission.RECONSTRUCTION && !(undo instanceof Adoption)
                     || admission == FrontierV3ActorBodyController.Admission.DEFERRED || admission == FrontierV3ActorBodyController.Admission.CONFLICT)
                 throw new IllegalArgumentException("incomplete unstarted insertion declaration");
         }
-        boolean ready() { if (!durable.isDone()) return false; durable.join(); return true; }
         boolean current(FrontierV3AmbientCarrierLedger ledger) {
             return ledger.currentBodyResidence(binding.declaration().actorId(), residence) && undo.current(ledger);
         }
@@ -64,7 +62,22 @@ final class FrontierV3BodyInsertionJournal {
         }
         public boolean reject(FrontierV3AmbientCarrierLedger ledger) { return ledger.rejectUncreatedAdoption(pending); }
     }
-    static Ticket get(ServerLevel level, WorldId world, SubjectId actor) { return PENDING.getOrDefault(level, Map.of()).get(new Key(world, actor)); }
+    static Ticket get(ServerLevel level, WorldId world, SubjectId actor) {
+        var key = new Key(world, actor);
+        var tickets = PENDING.computeIfAbsent(level, ignored -> new LinkedHashMap<>());
+        var present = tickets.get(key); if (present != null) return present;
+        var actors = FrontierV3AmbientCarrierLedger.get(level, world);
+        var link = actors.bodyOperation(actor).orElse(null);
+        if (link == null || link.rejected()) return null;
+        var operation = FrontierV3OperationLedger.get(level).require(link.operation().ticket());
+        if (!operation.declaration().equals(link.operation().declaration())) throw new IllegalStateException("body operation binding changed");
+        if (!FrontierV3OperationLedger.get(level).unattempted(operation.ticket())) return null;
+        var admission = link.undo() instanceof First ? FrontierV3ActorBodyController.Admission.FIRST
+                : FrontierV3ActorBodyController.Admission.RECONSTRUCTION;
+        var restored = new Ticket(world, link.binding(), link.residence(), admission, link.undo());
+        if (!restored.current(actors)) throw new IllegalStateException("restored body permit lost exact admission");
+        tickets.put(key, restored); return restored;
+    }
     static Ticket prepare(ServerLevel level, WorldId world, FrontierV3AmbientCarrierLedger ledger,
                           FrontierV3ActorOwnerBinding binding, FrontierV3ActorBodyController.Admission admission,
                           net.minecraft.world.entity.Mob privateBody) {
@@ -90,35 +103,18 @@ final class FrontierV3BodyInsertionJournal {
         var operations = FrontierV3OperationLedger.get(level);
         var declaration = FrontierV3BodyAdmissionOperation.declaration(key.world(), binding, residence, undo, port);
         var retained = operations.find(declaration).orElse(null);
-        if (retained != null) {
-            // A crash can leave the common prepare without the independent actor
-            // publication. Reattach only its exact declaration; never turn a
-            // recovered prepare into this process's unattempted insertion ticket.
-            if (retained.declaration().fingerprint().equals(declaration.fingerprint())
-                    && !retained.cancelled() && !retained.ownerClosed() && retained.applied().isEmpty())
-                ledger.retainBodyOperation(new FrontierV3BodyAdmissionOperation(key.world(), binding, residence, undo, retained, false));
-            ledger.persist(level, key.world());
-            FrontierV3OperationDiagnostics.result(level, retained, FrontierV3MinecraftOperation.Status.AMBIGUOUS);
-            return null;
-        }
+        if (retained != null) throw new IllegalStateException("body preparation bypassed its retained insertion permit");
         if (!operations.canPrepare(declaration)) {
             if (!undo.reject(ledger)) throw new IllegalStateException("body capacity refusal lost unused permission");
-            ledger.persistAsync(level, key.world()); return null;
+            return null;
         }
         var operation = operations.prepare(declaration);
         ledger.retainBodyOperation(new FrontierV3BodyAdmissionOperation(key.world(), binding, residence, undo, operation, false));
-        var ownerDurable = ledger.persistAsync(level, key.world());
-        var nativeDurable = operations.persistAsync(level);
-        var ticket = new Ticket(key.world(), binding, residence, admission, undo,
-                ownerDurable.thenCombine(nativeDurable, (ownerSequence, nativeSequence) -> nativeSequence));
+        var ticket = new Ticket(key.world(), binding, residence, admission, undo);
         tickets.put(key, ticket);
-        FrontierV3ActorProbeSchedule.whenDurable(level, key.world(),
-                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(actor, binding.declaration().epoch()),
-                residence, ticket.durable());
         return ticket;
     }
     static boolean consume(ServerLevel level, Ticket ticket) {
-        if (!ticket.ready()) return false;
         var tickets = PENDING.get(level);
         return tickets != null && tickets.remove(new Key(ticket.world(), ticket.binding().declaration().actorId()), ticket);
     }

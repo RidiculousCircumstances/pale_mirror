@@ -31,13 +31,12 @@ final class FrontierV3ActorBodyController {
     static final String RESIDENCE_KEY = "pm_v3_body_residence_generation";
     /** Source firewall and the Forge join event may observe the same object twice. */
     private static final java.util.Map<Mob, JoinedResidence> JOINED_RESIDENCES = new java.util.WeakHashMap<>();
-    private record JoinedResidence(long generation, java.util.concurrent.CompletableFuture<Long> durable) { }
+    private record JoinedResidence(long generation) { }
     static boolean residenceReady(Mob body) {
         var joined = JOINED_RESIDENCES.get(body);
         // This fences only this join, not unrelated later owner-journal changes.
         // Other insertion paths already hold their own durable admission ticket.
-        return joined == null || joined.generation() == body.getPersistentData().getLong(RESIDENCE_KEY)
-                && joined.durable().getNow(null) != null;
+        return joined == null || joined.generation() == body.getPersistentData().getLong(RESIDENCE_KEY);
     }
     enum Result { APPLIED, DEFERRED, CONFLICT }
     enum Admission { FIRST, RECONSTRUCTION, DEFERRED, CONFLICT }
@@ -108,7 +107,7 @@ final class FrontierV3ActorBodyController {
         if (runtime.decodedState().orElseThrow().actorLocations().get(declaration.actorId())
                 .condition().status() == io.farfrontier.palemirror.frontier.v3.model.ActorLifeStatus.ALIVE) return true;
         FrontierV3BodyOperationIntegration.recover(level, runtime.decodedState().orElseThrow(), ledger, declaration.actorId());
-        ledger.persist(level, state.bootstrap().worldId());
+        ledger.setDirty();
         FrontierV3GoalNavigation.retireIncarnation(body, id);
         resources.settle();
         // A witnessed death is handled even while an exact resource owner awaits
@@ -177,10 +176,6 @@ final class FrontierV3ActorBodyController {
         if (io.farfrontier.palemirror.frontier.v3.model.ActorInventoryInteractionFences.pending(state, actor)) return;
         var declaration = receipt.identity();
         if (!ledger.fence(declaration, declaration.epoch(), 0L)) return;
-        if (!ledger.prepareActorDurable(level, state.bootstrap().worldId(), actor)) {
-            FrontierV3ActorProbeSchedule.wake(runtime, state, actor, level.getGameTime());
-            return;
-        }
         var location = state.actorLocations().get(actor);
         var payload = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyUnloaded(body,
                 location.body(), location.condition().health(), receipt.observed().body(), receipt.observed().health(),
@@ -296,15 +291,14 @@ final class FrontierV3ActorBodyController {
                 || ledger.firstAdmission(declaration.actorId()).filter(value ->
                     value.phase() == FrontierV3ActorFirstAdmission.Phase.PENDING).isPresent()) {
             if (!ledger.currentBodyResidence(declaration.actorId(), residence)) return;
-            JOINED_RESIDENCES.put(body, new JoinedResidence(residence, java.util.concurrent.CompletableFuture.completedFuture(0L))); return;
+            JOINED_RESIDENCES.put(body, new JoinedResidence(residence)); return;
         }
         if (!FrontierV3ActorBodyRecognition.recorded(level, state, body)) return;
         long next = ledger.beginBodyResidence(FrontierV3ActorOwnerBinding.from(body).orElseThrow().declaration());
         body.getPersistentData().putLong(RESIDENCE_KEY, next);
         // Native entity writes await this journal prefix at the storage boundary;
         // execution/inspection polls the actor receipt instead of stalling each join.
-        var durable = ledger.persistAsync(level, state.owner().world());
-        JOINED_RESIDENCES.put(body, new JoinedResidence(next, durable));
+        JOINED_RESIDENCES.put(body, new JoinedResidence(next));
     }
 
     static boolean hasKnownResidence(FrontierV3AmbientCarrierLedger ledger, net.minecraft.world.entity.Entity body,
@@ -603,9 +597,7 @@ final class FrontierV3ActorBodyController {
             if (!(result instanceof io.farfrontier.palemirror.frontier.v3.api.CommandResult.Accepted)) return false;
         }
         if (!ledger.fence(physical.identity(), id.physicalEpoch(), 0L)) return false;
-        boolean durable = ledger.prepareActorDurable(level, state.bootstrap().worldId(), actorId);
-        if (!durable) FrontierV3ActorProbeSchedule.wake(runtime, runtime.decodedState().orElseThrow(), actorId, level.getGameTime());
-        return durable;
+        return ledger.fencesBody(physical.identity());
     }
 
     /** Protect the reservation interval before the durable returned-body fence is published. */
@@ -658,7 +650,7 @@ final class FrontierV3ActorBodyController {
                     receipt.identity().liveBody(FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, 0L, body.physicalEpoch())))
                 || !ledger.recordBodyDeparture(receipt)) return false;
         ledger.publishSavedDepartures(java.util.List.of(receipt), java.util.List.of(), java.util.List.of(),
-                () -> ledger.persist(level, state.bootstrap().worldId()));
+                () -> ledger.setDirty());
         if (!ledger.savedBodyDeparture(receipt)) return false;
         savedDepartureAvailable(level, runtime, state, receipt);
         return true;
@@ -668,7 +660,7 @@ final class FrontierV3ActorBodyController {
     static void retireDeadActor(ServerLevel level,FrontierWorldState state,io.farfrontier.palemirror.frontier.v3.api.SubjectId actor){
         if(FrontierV3BodyFatalityOperation.holdsActor(level,actor))return;
         var ledger=FrontierV3AmbientCarrierLedger.get(level,state.bootstrap().worldId());
-        ledger.retireDeadActor(state,actor);ledger.persist(level,state.bootstrap().worldId());
+        ledger.retireDeadActor(state,actor);ledger.setDirty();
     }
     /** Bounded actor probes supply candidates; historical scene membership never authorizes removal. */
     static void cleanRetired(ServerLevel level, FrontierWorldState state,
@@ -712,8 +704,7 @@ final class FrontierV3ActorBodyController {
         boolean dead = recognizesRetiredDeadBody(level, state, body);
         if (dead && FrontierV3BodyFatalityOperation.holdsBody(level, state, body)) return false;
         var ledger = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
-        if (!dead && (!ledger.fencesBody(declaration)
-                || !ledger.prepareActorDurable(level, state.bootstrap().worldId(), declaration.actorId()))) return false;
+        if (!dead && !ledger.fencesBody(declaration)) return false;
         if (!FrontierV3GoalNavigation.retireIncarnation(body, id)) return false;
         body.discard();
         return true;
@@ -768,9 +759,8 @@ final class FrontierV3ActorBodyController {
             throw new IllegalArgumentException("body birth facts belong to another actor");
         var ledger = FrontierV3AmbientCarrierLedger.get(level, state.owner().world());
         FrontierV3BodyOperationIntegration.recover(level, state.owner().world(), java.util.Optional.of(actor), ledger, declaration.actorId());
-        var ticket = FrontierV3BodyInsertionJournal.get(level, state.owner().world(), declaration.actorId());
+        var ticket = FrontierV3BodyInsertionPermit.get(level, state.owner().world(), declaration.actorId());
         if (ticket != null && (!ticket.binding().equals(request.binding()) || !ticket.current(ledger))) return Result.CONFLICT;
-        if (ticket != null && !ticket.ready()) return Result.DEFERRED;
         Admission admission = ticket == null ? admission(state, request.binding(), ledger, level.getEntity(declaration.entityId()) != null)
                 : ticket.admission();
         if (ticket != null && (!recognizesDeclaration(state, declaration)
@@ -841,10 +831,10 @@ final class FrontierV3ActorBodyController {
             // Family initializers may prepare independent attached-inventory custody.
             // Do not open that dependent boundary while the insertion permit still
             // waits for disk: loss of HOT demand must remain safely cancellable.
-            ticket = FrontierV3BodyInsertionJournal.prepare(level, state.owner().world(), ledger, request.binding(), admission, body);
+            ticket = FrontierV3BodyInsertionPermit.prepare(level, state.owner().world(), ledger, request.binding(), admission, body);
             return Result.DEFERRED; // No server-thread wait or dependent projection.
         }
-        body.getPersistentData().putLong(FrontierV3NativeOperationMarkers.LIFETIME,
+        body.getPersistentData().putLong(FrontierV3NativeObjectIdentity.LIFETIME,
                 ledger.bodyOperation(declaration.actorId()).orElseThrow().participant().incarnation());
         if (!request.projection().initialize(body)) return Result.CONFLICT;
         // Every managed body uses the witnessed resource-transfer port, never autonomous Vanilla pickup.
@@ -859,8 +849,19 @@ final class FrontierV3ActorBodyController {
         if (!FrontierV3BodyPlacement.available(level, body, body.getBoundingBox())) return Result.DEFERRED;
         body.getPersistentData().putLong(RESIDENCE_KEY, ticket.residence());
         var result = FrontierV3BodyOperationIntegration.insert(level, body, ledger, ticket);
+        if (result.complete()) {
+            var observation = FrontierV3BodyObservation.capture(body);
+            var id = new ActorBodyId(declaration.actorId(), declaration.epoch());
+            var present = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyPresent(id,
+                    actor.body(), actor.condition().health(), observation.supportedBody().orElseThrow(),
+                    FrontierV3HealthObservation.survivor(body.getHealth()).orElseThrow(), actor.departurePose(),
+                    observation.departureContact().map(contact -> new io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose(id, contact)));
+            FrontierV3OperationLedger.get(level).bindOwnerCommand(result.ticket(), new FrontierV3OperationLedger.OwnerCommand(
+                    new io.farfrontier.palemirror.frontier.v3.api.CommandId("body-admission:" + result.ticket()), present));
+        }
+
         if (result.status() == FrontierV3MinecraftOperation.Status.NOT_APPLIED) {
-            FrontierV3BodyInsertionJournal.consume(level, ticket); // A refused precondition may leave the unattempted ticket.
+            FrontierV3BodyInsertionPermit.consume(level, ticket); // A refused precondition may leave the unattempted ticket.
             FrontierV3BodyOperationIntegration.reject(level, state.owner().world(), ledger,
                     ledger.bodyOperation(declaration.actorId()).orElseThrow());
         }
@@ -903,7 +904,7 @@ final class FrontierV3ActorBodyController {
     /** Whole-set recovery preflight uses the same common admission and exact pending ticket. */
     static boolean resumableAdmission(ServerLevel level, FrontierWorldState state, FrontierV3ActorOwnerBinding binding) {
         var ledger = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
-        var ticket = FrontierV3BodyInsertionJournal.get(level, state.bootstrap().worldId(), binding.declaration().actorId());
+        var ticket = FrontierV3BodyInsertionPermit.get(level, state.bootstrap().worldId(), binding.declaration().actorId());
         if (ticket != null) return ticket.binding().equals(binding) && ticket.current(ledger)
                 && recognizesDeclaration(state, binding.declaration())
                 && ActorBodyAuthority.require(state, ActorBodyAuthority.current(state, binding.declaration().actorId())).phase() == FencedRecoveryPhase.PREPARED

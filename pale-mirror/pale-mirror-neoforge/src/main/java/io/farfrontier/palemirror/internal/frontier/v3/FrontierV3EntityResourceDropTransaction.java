@@ -27,7 +27,7 @@ record FrontierV3EntityResourceDropTransaction(FrontierV3OperationReceipt.Partic
     FrontierV3EntityResourceDropTransaction bind(FrontierV3OperationReceipt next) {
         if (!operation.ticket().equals(next.ticket()) || operation.sequence() != next.sequence()
                 || !operation.declaration().equals(next.declaration()) || !next.applied().containsAll(operation.applied())
-                || !next.saved().containsAll(operation.saved()) || operation.ownerClosed() && !next.ownerClosed())
+                || operation.ownerClosed() && !next.ownerClosed())
             throw new IllegalArgumentException("resource drop changed or regressed its native operation");
         return new FrontierV3EntityResourceDropTransaction(source, destination, next, outcome);
     }

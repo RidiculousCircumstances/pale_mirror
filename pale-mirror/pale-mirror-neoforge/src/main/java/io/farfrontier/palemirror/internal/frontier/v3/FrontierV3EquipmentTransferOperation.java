@@ -15,10 +15,7 @@ final class FrontierV3EquipmentTransferOperation {
     record Transfer(FrontierV3OperationReceipt.Declaration declaration,
             List<FrontierV3MinecraftOperation.Participant> participants, FrontierV3EquipmentItemTransfer stacks) {
         FrontierV3MinecraftOperation.Result apply(ServerLevel level, BooleanSupplier admitted) {
-            return FrontierV3OperationLedger.checkpointed(declaration)
-                    ? FrontierV3MinecraftOperation.applyCheckpoint(level, declaration, participants,
-                        () -> admitted.getAsBoolean() && stacks.before(), FrontierV3NativeEffect.observed(stacks::apply), stacks::after)
-                    : FrontierV3MinecraftOperation.applyDeferred(level, declaration, participants,
+            return FrontierV3MinecraftOperation.apply(level, declaration, participants,
                     () -> admitted.getAsBoolean() && stacks.before(), FrontierV3NativeEffect.observed(stacks::apply), stacks::after);
         }
     }

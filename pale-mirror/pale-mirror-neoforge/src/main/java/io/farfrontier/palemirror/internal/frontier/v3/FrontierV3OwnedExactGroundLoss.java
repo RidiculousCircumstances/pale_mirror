@@ -117,13 +117,13 @@ final class FrontierV3OwnedExactGroundLoss {
             if(operation.applied().equals(operation.declaration().participants())){observe(level,channel,operation,ExactEquipmentChange.Outcome.APPLIED);return;}
         }
         if(!journal.unattempted(operation.ticket())) {
-            if(journal.isDirty() || !journal.durableReady())journal.persistAsync(level).whenComplete((ignored,error)->ready(channel.owner.owner.subject()));
+
             return; // Missing/partial native evidence never permits another removal attempt.
         }
         if(!eligible(level,channel)) {
             // Positive movement of this exact source plus an unused callback permits rebinding.
             // An absent, unloaded or foreign source is deliberately insufficient.
-            if(moved(level,channel))FrontierV3MinecraftOperation.cancelUnattemptedDeferred(level,channel.declaration)
+            if(moved(level,channel))FrontierV3MinecraftOperation.cancelUnattempted(level,channel.declaration)
                     .ifPresent(cancelled->observe(level,channel,cancelled,ExactEquipmentChange.Outcome.UNUSED));
             waiting.add(channel.owner.owner.subject());return;
         }
@@ -156,7 +156,7 @@ final class FrontierV3OwnedExactGroundLoss {
             io.farfrontier.palemirror.frontier.v3.model.ExactItemStack image) {
         return !entity.isRemoved() && FrontierV3OwnedExactAddress.declared(entity.getItem())
                 && FrontierV3OwnedExactAddress.read(entity.getItem()).equals(owner)
-                && entity.getPersistentData().getLong(FrontierV3NativeOperationMarkers.LIFETIME)==incarnation
+                && entity.getPersistentData().getLong(FrontierV3NativeObjectIdentity.LIFETIME)==incarnation
                 && FrontierV3ExactItemPresentation.exactMatch(entity.getItem(),image);
     }
     private static boolean moved(ServerLevel level,Channel channel) {
@@ -180,12 +180,11 @@ final class FrontierV3OwnedExactGroundLoss {
         var column=FrontierV3OperationEntityColumns.current(level,entity.chunkPosition()).orElseThrow();
         if(!channel.declaration.participants().equals(Set.of(column.identity())))return;
         var reason=switch(request.removal()){case KILLED->Entity.RemovalReason.KILLED;case DISCARDED->Entity.RemovalReason.DISCARDED;};
-        var result=FrontierV3MinecraftOperation.applyDeferred(level,channel.declaration,List.of(column),()->eligible(level,channel),
+        var result=FrontierV3MinecraftOperation.apply(level,channel.declaration,List.of(column),()->eligible(level,channel),
                 FrontierV3NativeEffect.observed(()-> {
                     FrontierV3GroundItemDestruction.nativeRemoval(entity,()->entity.setRemoved(reason));return entity.isRemoved();
                 }),()->entity.isRemoved() && entity.getRemovalReason()==reason);
         var journal=FrontierV3OperationLedger.get(level);
-        journal.find(channel.declaration).ifPresent(operation->journal.notifyWhenDurable(operation.ticket(),()->ready(channel.owner.owner.subject())));
         if(result.complete())ready(channel.owner.owner.subject());
     }
     private boolean receive(ServerLevel level,Channel channel) {
@@ -197,14 +196,14 @@ final class FrontierV3OwnedExactGroundLoss {
                 if(channel.sent instanceof EquipmentGroundLoss.Prepared){channels.remove(channel.owner.owner.subject(),channel);return false;}
                 throw new IllegalStateException("exact loss consequence refused");
             }
+            if(channel.sent instanceof EquipmentGroundLoss.Closed closed) FrontierV3OperationLedger.get(level).forgetCheckpoint(closed.observed().nativeTicket());
             channel.sent=null;return true;
         }catch(CompletionException unavailable){send(level,channel,channel.sent);return false;}
     }
     private void send(ServerLevel level,Channel channel,ExactEquipmentChange change) {
         channel.sent=Objects.requireNonNull(change);
-        var prerequisite=change instanceof EquipmentGroundLoss.Prepared?CompletableFuture.<Void>completedFuture(null):FrontierV3OperationLedger.get(level).persistAsync(level);
-        channel.reply=prerequisite.thenCompose(ignored->AskPattern.<PersistentExactEquipment.Command,PersistentExactEquipment.Receipt>ask(channel.owner.actor,
-                response->new PersistentExactEquipment.Change(change,response),Duration.ofSeconds(3),system.scheduler())).toCompletableFuture();
+        channel.reply=AskPattern.<PersistentExactEquipment.Command,PersistentExactEquipment.Receipt>ask(channel.owner.actor,
+                response->new PersistentExactEquipment.Change(change,response),Duration.ofSeconds(3),system.scheduler()).toCompletableFuture();
         channel.reply.whenComplete((ignored,error)->ready(channel.owner.owner.subject()));
     }
     private void observe(ServerLevel level,Channel channel,FrontierV3OperationReceipt operation,ExactEquipmentChange.Outcome outcome) {
@@ -213,17 +212,13 @@ final class FrontierV3OwnedExactGroundLoss {
     }
     private void close(ServerLevel level,Channel channel,EquipmentGroundLoss.Observed observed) {
         var journal=FrontierV3OperationLedger.get(level);var operation=journal.find(observed.nativeTicket()).orElse(null);
-        if(operation==null) {
-            if(!journal.retired(observed.nativeTicket(),observed.operation().sequence())) {
-                if(journal.isDirty() || !journal.durableReady())journal.persistAsync(level).whenComplete((ignored,error)->ready(channel.owner.owner.subject()));
-                return;
-            }
-        }else {
+        if(operation==null) throw new IllegalStateException("canonical outcome lost its native continuation");
+        {
             if(!operation.declaration().equals(channel.declaration) || operation.sequence()!=observed.operation().sequence()
                     || !operation.declaration().fingerprint().equals(observed.nativeFingerprint())
                     || operation.cancelled()!=(observed.outcome()==ExactEquipmentChange.Outcome.UNUSED))throw new IllegalStateException("foreign exact loss native receipt");
             if(!operation.cancelled() && !FrontierV3MinecraftOperation.recoverOutcome(level,operation.ticket()))return;
-            journal.closeOwner(operation.ticket());if(journal.require(operation.ticket()).retirable())journal.retire(operation.ticket());
+            journal.closeOwner(operation.ticket());
         }
         send(level,channel,new EquipmentGroundLoss.Closed(observed,new OwnerOperationId(observed.operation().producer(),OwnerOperationId.Kind.EQUIPMENT_LOSS_CLOSED,observed.operation().sequence())));
     }

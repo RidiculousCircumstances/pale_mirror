@@ -74,7 +74,7 @@ public final class FrontierV3GroundPlayerOperationGameTests {
             helper.assertTrue(drop != null && drop.getItem().getCount() == 7 && body.getInventory().getItem(3).isEmpty(),
                     "physical pocket emptied exactly once into the accounted native entity");
             var journal = FrontierV3ResourceHandoffLedger.get(level); var operations = FrontierV3OperationLedger.get(level);
-            helper.assertTrue(journal.entityDrops().isEmpty() && FrontierV3NativeOperationMarkers.read(body.getPersistentData()).size() == 1,
+            helper.assertTrue(journal.entityDrops().isEmpty(),
                     "owner outbox closes through the shared operation, not a private item tag");
             if (recovered) FrontierV3UnitInventoryDeathResources.recover(level, runtime, body, id, image);
             else settlement.settle();
@@ -86,16 +86,16 @@ public final class FrontierV3GroundPlayerOperationGameTests {
             var unproved = operations.prepare(new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.ENTITY_RESOURCE_DROP,
                     FrontierExecutionSubjects.PHYSICAL_EXECUTOR, UUID.randomUUID().toString(), FrontierV3OperationConfirmation.fingerprint(outcome), Set.of(source, birth)));
             var transaction = new FrontierV3EntityResourceDropTransaction(source, birth, unproved, outcome);
-            journal.prepareEntityDrop(transaction); journal.persist(level); operations.persist(level);
+            journal.prepareEntityDrop(transaction); journal.setDirty(); operations.setDirty();
             helper.assertTrue(!FrontierV3EntityResourceDropOperation.reconcile(level, runtime, transaction)
                     && runtime.decodedState().orElseThrow().equals(after), "matching empty pocket and dropped quantity do not prove another operation");
-            helper.assertTrue(operations.cancelUnattempted(unproved.ticket()), "unattempted effect is explicitly cancelled"); operations.persist(level);
+            helper.assertTrue(operations.cancelUnattempted(unproved.ticket()), "unattempted effect is explicitly cancelled"); operations.setDirty();
             helper.assertTrue(FrontierV3EntityResourceDropOperation.reconcile(level, runtime, transaction)
                     && runtime.decodedState().orElseThrow().equals(after) && journal.entityDrops().isEmpty(),
                     "cancel-before-owner-retire cut neither repeats the physical effect nor submits its unperformed consequence");
             var player = helper.makeMockServerPlayerInLevel();
             player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
-            FrontierV3OperationEntityColumns.forRemoval(level, drop.chunkPosition());
+
             helper.assertTrue(FrontierV3GroundPlayerPickup.add(level, drop, player.getInventory(), drop.getItem(), runtime),
                     "a body drop uses the same native pickup as container drops");
             helper.assertTrue(drop.isRemoved() && player.getInventory().countItem(Items.COBBLESTONE) == 7
@@ -136,12 +136,8 @@ public final class FrontierV3GroundPlayerOperationGameTests {
                     && next.lots().get(lot.id()).equals(lot), "fragmented drops preserve the original lot and all 64 resources");
             helper.assertTrue(drops.stream().allMatch(a -> level.getEntity(((ResourceCustody.Ground) a.custody()).entityId()) instanceof ItemEntity e
                     && e.getItem().getCount() == a.lotQuantities().get(lot.id())), "every canonical fragment is the actual native drop");
-            var sourceMarkers = FrontierV3NativeOperationMarkers.read(chest.getPersistentData());
-            helper.assertTrue(FrontierV3ResourceHandoffLedger.get(level).containerDrops().stream()
-                    .noneMatch(drop -> sourceMarkers.stream().anyMatch(marker -> marker.ticket().equals(drop.id()))),
-                    "one owner outcome closes this native split, independent of other fixtures' retained operations");
-            helper.assertTrue(FrontierV3NativeOperationMarkers.read(chest.getPersistentData()).size() == 1,
-                    "one operation covers the original stack, not one operation per fragment");
+            helper.assertTrue(FrontierV3ResourceHandoffLedger.get(level).containerDrops().isEmpty(),
+                    "the native split has delivered its complete owner outcome");
             var fragment = (ItemEntity) level.getEntity(((ResourceCustody.Ground) drops.getFirst().custody()).entityId());
             var operations = FrontierV3OperationLedger.get(level); var journal = FrontierV3ResourceHandoffLedger.get(level);
             var unproved = operations.prepare(new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.CONTAINER_DROP,
@@ -151,11 +147,11 @@ public final class FrontierV3GroundPlayerOperationGameTests {
             var exact = new ExactItemCustodyChanged(new SubjectId("item:unproved-drop"), new InventoryCustody.ContainerSlot(container, 26),
                     new InventoryCustody.WorldCarrier(fragment.getUUID()));
             var retained = new FrontierV3ContainerDropTransaction(container, 26, unproved, List.of(), List.of(exact));
-            journal.prepareDrop(retained); journal.persist(level); operations.persist(level);
+            journal.prepareDrop(retained); journal.setDirty(); operations.setDirty();
             var canonical = runtime.decodedState().orElseThrow();
             helper.assertTrue(!FrontierV3ContainerDropOperation.reconcile(level, runtime, retained)
                     && runtime.decodedState().orElseThrow().equals(canonical), "existing destination and empty source never prove another drop");
-            helper.assertTrue(operations.cancelUnattempted(unproved.ticket()), "only unattempted callback is cancellable"); operations.persist(level);
+            helper.assertTrue(operations.cancelUnattempted(unproved.ticket()), "only unattempted callback is cancellable"); operations.setDirty();
             helper.assertTrue(FrontierV3ContainerDropOperation.reconcile(level, runtime, retained)
                     && runtime.decodedState().orElseThrow().equals(canonical)
                     && journal.containerDrops().stream().noneMatch(drop -> drop.id().equals(retained.id())),
@@ -190,7 +186,7 @@ public final class FrontierV3GroundPlayerOperationGameTests {
         var nativeMerge = ItemEntity.class.getDeclaredMethod("merge", ItemEntity.class, ItemStack.class, ItemEntity.class, ItemStack.class);
         nativeMerge.setAccessible(true);
         try {
-            FrontierV3OperationEntityColumns.forRemoval(level, source.chunkPosition());
+
             var from = resources.bindings().values().stream().filter(b -> b.accountId().equals(accounts.getFirst())).findFirst().orElseThrow();
             var to = resources.bindings().values().stream().filter(b -> b.accountId().equals(accounts.getLast())).findFirst().orElseThrow();
             var receipt = FungiblePhysicalHandoff.returnToExisting(resources, from.accountId(), 1, from, to.accountId(), 1, to);
@@ -199,8 +195,8 @@ public final class FrontierV3GroundPlayerOperationGameTests {
             var cancelled = operations.prepare(new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.GROUND_MERGE,
                     FrontierExecutionSubjects.PHYSICAL_EXECUTOR, UUID.randomUUID().toString(), FrontierV3OperationConfirmation.fingerprint(receipt),
                     Set.of(column.identity(), FrontierV3OperationEntityParticipant.nativeObject(destination).identity())));
-            journal.prepareNative(destination.getUUID(), receipt, cancelled); journal.persist(level); operations.persist(level);
-            helper.assertTrue(operations.cancelUnattempted(cancelled.ticket()), "only an unattempted operation can be cancelled"); operations.persist(level);
+            journal.prepareNative(destination.getUUID(), receipt, cancelled); journal.setDirty(); operations.setDirty();
+            helper.assertTrue(operations.cancelUnattempted(cancelled.ticket()), "only an unattempted operation can be cancelled"); operations.setDirty();
             helper.assertTrue(FrontierV3NativeHandoffOperation.reconcile(level, runtime, destination.getUUID(), receipt)
                     && runtime.decodedState().orElseThrow().equals(initial), "cancel-before-owner-retire cut never invents a canonical transfer");
             helper.assertTrue(!FrontierV3GroundItemMerge.before(level, runtime, destination, destination.getItem(), source, source.getItem(), () -> {
@@ -236,9 +232,9 @@ public final class FrontierV3GroundPlayerOperationGameTests {
         try {
             var journal = FrontierV3ResourceHandoffLedger.get(level);
             var unproved = new GroundResourceDestroyed(account, ground, 1, owner, UUID.randomUUID(), "DISCARDED", Map.of(lot.id(), 2), Set.of());
-            journal.prepareLoss(unproved); journal.persist(level);
+            journal.prepareLoss(unproved); journal.setDirty();
             helper.assertTrue(!FrontierV3GroundItemDestruction.reconcile(level, runtime, unproved), "a witness is not proof of execution");
-            journal.retireLoss(unproved); journal.persist(level);
+            journal.retireLoss(unproved); journal.setDirty();
             helper.assertTrue(FrontierV3GroundItemDestruction.before(level, item,
                     net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK, runtime), "unloading never consumes resource stock");
             helper.assertTrue(!FrontierV3GroundItemDestruction.before(level, item,
@@ -248,14 +244,11 @@ public final class FrontierV3GroundPlayerOperationGameTests {
             helper.assertTrue(!runtime.decodedState().orElseThrow().inventory().fungibleResources().accounts().containsKey(account)
                     && journal.losses().isEmpty(), "confirmed destruction retires stock and its owner witness");
             var bag = FrontierV3OperationEntityColumns.current(level, item.chunkPosition()).orElseThrow().persistent();
-            helper.assertTrue(FrontierV3NativeOperationMarkers.read(bag).stream()
-                    .anyMatch(r -> FrontierV3OperationLedger.get(level).require(r.ticket()).declaration().protocol()
-                            == FrontierV3OperationReceipt.Protocol.GROUND_DESTRUCTION),
-                    "exact native column receipt survives destruction of the source entity");
+
             // Even an absent entity and absent canonical stock cannot prove an unrelated operation.
-            journal.prepareLoss(unproved); journal.persist(level);
+            journal.prepareLoss(unproved); journal.setDirty();
             helper.assertTrue(!FrontierV3GroundItemDestruction.reconcile(level, runtime, unproved), "absence cannot forge a retirement receipt");
-            journal.retireLoss(unproved); journal.persist(level);
+            journal.retireLoss(unproved); journal.setDirty();
         } finally { runtime.shutdown(); }
         helper.succeed();
     }
@@ -294,18 +287,17 @@ public final class FrontierV3GroundPlayerOperationGameTests {
             // A matching empty postimage without an operation must never be accepted as
             // causal proof of another pickup, even though the player has matching bread.
             var unwitnessed = GroundResourcePlayerWithdrawal.prepare(state, account, player.getUUID(), UUID.randomUUID(), 2);
-            var journal = FrontierV3ResourceHandoffLedger.get(level); journal.prepareLoss(unwitnessed); journal.persist(level);
+            var journal = FrontierV3ResourceHandoffLedger.get(level); journal.prepareLoss(unwitnessed); journal.setDirty();
             helper.assertTrue(!FrontierV3GroundPlayerPickup.reconcile(level, runtime, unwitnessed), "counts do not manufacture an operation receipt");
-            journal.retireLoss(unwitnessed); journal.persist(level);
+            journal.retireLoss(unwitnessed); journal.setDirty();
             player.getInventory().setItem(1, ItemStack.EMPTY);
-            FrontierV3OperationEntityColumns.forRemoval(level, item.chunkPosition());
+
             helper.assertTrue(FrontierV3GroundPlayerPickup.add(level, item, player.getInventory(), item.getItem(), runtime), "last-item pickup succeeds");
             helper.assertTrue(item.isRemoved() && player.getInventory().getItem(1).getCount() == 2,
                     "native removal and player insertion actually occur");
             helper.assertTrue(!runtime.decodedState().orElseThrow().inventory().fungibleResources().accounts().containsKey(account)
                     && journal.losses().isEmpty(), "canonical source retires through the common confirmation, not count inference");
-            var receipts = FrontierV3NativeOperationMarkers.read(FrontierV3OperationPlayers.current(player).persistent());
-            helper.assertTrue(receipts.size() == 2, "both distinct pickup receipts await real player persistence");
+
         } finally { runtime.shutdown(); }
         helper.succeed();
     }

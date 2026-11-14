@@ -26,7 +26,7 @@ final class FrontierV3ForestryBlockWrites implements FrontierV3ManagedBlockWrite
         if (prior != null && prior.phase() == FrontierV3WorksiteBlockWitness.Phase.EFFECT_BLOCK_APPLIED) {
             if (committed) {
                 ledger.worksite(new FrontierV3WorksiteBlockWitness(prior.declaration(), prior.before(), prior.phase(), prior.effectOperation(),
-                        Optional.of(FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(position))))); ledger.persist(level);
+                        Optional.of(FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(position))))); ledger.setDirty();
             }
             return true; // Original felling receipt must settle before its external successor.
         }
@@ -38,7 +38,7 @@ final class FrontierV3ForestryBlockWrites implements FrontierV3ManagedBlockWrite
                 || prior.phase() == FrontierV3WorksiteBlockWitness.Phase.EXTERNAL) ? prior.before() : actual;
         ledger.worksite(new FrontierV3WorksiteBlockWitness(declared, before, committed
                 ? FrontierV3WorksiteBlockWitness.Phase.EXTERNAL : FrontierV3WorksiteBlockWitness.Phase.EXTERNAL_PENDING));
-        ledger.persist(level); return true;
+        ledger.setDirty(); return true;
     }
     static void reconcile(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         var state = runtime.decodedState().orElseThrow(); var ledger = FrontierV3GrayboxLedger.get(level);
@@ -48,7 +48,7 @@ final class FrontierV3ForestryBlockWrites implements FrontierV3ManagedBlockWrite
                     || !FrontierV3LoadedWorld.ready(level, position)) continue;
             var tree = ForestryWorksiteBlocks.tree(state, witness.declaration()); int log = Math.toIntExact(witness.declaration().key().cell()-1);
             if (!tree.present(log) && !tree.extracted(log)) {
-                if (witness.phase() == FrontierV3WorksiteBlockWitness.Phase.EXTERNAL) { ledger.retireExternalWorksite(witness); ledger.persistAsync(level); }
+                if (witness.phase() == FrontierV3WorksiteBlockWitness.Phase.EXTERNAL) { ledger.retireExternalWorksite(witness); ledger.setDirty(); }
                 continue;
             }
             var current = ForestryWorksiteBlocks.cell(tree, log);
@@ -56,7 +56,7 @@ final class FrontierV3ForestryBlockWrites implements FrontierV3ManagedBlockWrite
             if (witness.phase() == FrontierV3WorksiteBlockWitness.Phase.EXTERNAL_PENDING && actual.equals(witness.before())) {
                 ledger.worksite(new FrontierV3WorksiteBlockWitness(current, actual, actual.equals(current.block())
                         ? FrontierV3WorksiteBlockWitness.Phase.SETTLED : FrontierV3WorksiteBlockWitness.Phase.EXTERNAL));
-                ledger.persistAsync(level); continue;
+                ledger.setDirty(); continue;
             }
             if (state.forest().work().values().stream().anyMatch(job -> job.pending().isPresent()
                     && job.target().filter(target -> target.tree().equals(tree.reference())).isPresent())) continue;
@@ -65,7 +65,7 @@ final class FrontierV3ForestryBlockWrites implements FrontierV3ManagedBlockWrite
             var event = new ForestObservation.Withdrawn(List.of(new ForestObservation.Withdrawal(tree.declaration(), tree.revision(),
                     lease.authorityEpoch(), lease.expectedReplicaRevision(), List.of(log))));
             if (FrontierV3CommandSubmission.submit(runtime, "forest-external-log", current.key().owner().value(), event) instanceof CommandResult.Accepted) {
-                ledger.retireExternalWorksite(witness); ledger.persistAsync(level);
+                ledger.retireExternalWorksite(witness); ledger.setDirty();
             }
             return; // Bounded semantic capture; no whole-forest reconciliation scan.
         }

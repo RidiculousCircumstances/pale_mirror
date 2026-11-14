@@ -213,7 +213,7 @@ final class FrontierV3ResourceSiteExecutor {
         var declaration = state.resourceSites().declarations().get(site.id());
         if (siteClaim == null && declaration.land().kind() == io.farfrontier.palemirror.frontier.v3.model.FieldLandOrigin.Kind.SURVEYED) {
             ledger.adoptSurveyedField(declaration, state.resourceSites().cycle(site.id()), projectionClaim(site));
-            ledger.persist(level);
+            ledger.setDirty();
             siteClaim = ledger.siteClaim(site.id());
         }
         if (siteClaim == null && baseline(level, site)) {
@@ -239,7 +239,7 @@ final class FrontierV3ResourceSiteExecutor {
                     && !ledger.hasPendingFieldMutation(site.id()) && !state.resourceSites().hasPendingWorldChange(site.id())
                     && cycle.pendingPlayerBreaks().isEmpty()) {
                 ledger.replaceFieldClaim(owner, owner.withWitness(predecessor.extendDeclaration(cycle)));
-                ledger.persist(level);
+                ledger.setDirty();
                 owner = (FrontierV3ResourceSiteLedger.FieldOwnership) ledger.fieldClaim(site.id());
                 predecessor = owner.witness();
             }
@@ -250,7 +250,7 @@ final class FrontierV3ResourceSiteExecutor {
                     && cycle.pendingPlayerBreaks().isEmpty()
                     && cycle.layout().cells().stream().noneMatch(cell -> exactPredecessor.cell(cell.id()).pending().isPresent())) {
                 ledger.replaceFieldClaim(owner, owner.withWitness(predecessor.rebaseColdEpoch(cycle)));
-                ledger.persist(level);
+                ledger.setDirty();
                 owner = (FrontierV3ResourceSiteLedger.FieldOwnership) ledger.fieldClaim(site.id());
             }
             if (!owner.witness().matchesCycle(cycle)) return;

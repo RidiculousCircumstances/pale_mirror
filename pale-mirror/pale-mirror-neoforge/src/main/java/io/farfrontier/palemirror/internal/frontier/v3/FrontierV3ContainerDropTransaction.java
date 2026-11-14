@@ -45,7 +45,7 @@ record FrontierV3ContainerDropTransaction(SubjectId container, int slot, Frontie
     FrontierV3ContainerDropTransaction bind(FrontierV3OperationReceipt receipt) {
         if (!receipt.ticket().equals(id()) || !receipt.declaration().equals(operation.declaration())
                 || receipt.sequence() != operation.sequence() || !receipt.applied().containsAll(operation.applied())
-                || !receipt.saved().containsAll(operation.saved()) || operation.ownerClosed() && !receipt.ownerClosed())
+                || operation.ownerClosed() && !receipt.ownerClosed())
             throw new IllegalArgumentException("drop changed its native operation");
         return new FrontierV3ContainerDropTransaction(container, slot, receipt, resources, exactItems);
     }

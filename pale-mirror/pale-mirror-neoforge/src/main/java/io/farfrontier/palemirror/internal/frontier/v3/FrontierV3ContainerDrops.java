@@ -49,7 +49,7 @@ public final class FrontierV3ContainerDrops {
         var state = runtime.decodedState().orElseThrow(); var resources = state.inventory().fungibleResources();
         var arrived = resources.accounts().get(receipt.destinationAccount().id());
         if (arrived != null && arrived.equals(receipt.withoutForfeitedClaims().destinationAccount())) {
-            var journal = FrontierV3ResourceHandoffLedger.get(level); journal.retire(id, receipt); journal.persist(level); return true;
+            var journal = FrontierV3ResourceHandoffLedger.get(level); journal.retire(id, receipt); journal.setDirty(); return true;
         }
         if (!(level.getEntity(id) instanceof ItemEntity drop) || drop.isRemoved()) return false;
         var binding = receipt.destinationBindings().getFirst();
@@ -57,6 +57,6 @@ public final class FrontierV3ContainerDrops {
                 || !BuiltInRegistries.ITEM.getKey(drop.getItem().getItem()).toString().equals(binding.itemKind())) return false;
         if (!receipt.forfeitedClaimIds().isEmpty() && !FungibleClaimForfeitureStateSupport.supports(state, receipt)) return false;
         if (!(FrontierV3CommandSubmission.submit(runtime, "container-causal-drop", id.toString(), receipt) instanceof CommandResult.Accepted)) return false;
-        var journal = FrontierV3ResourceHandoffLedger.get(level); journal.retire(id, receipt); journal.persist(level); return true;
+        var journal = FrontierV3ResourceHandoffLedger.get(level); journal.retire(id, receipt); journal.setDirty(); return true;
     }
 }

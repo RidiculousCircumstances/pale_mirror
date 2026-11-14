@@ -25,7 +25,7 @@ final class FrontierV3ResourceTransferOperation {
             List<FrontierV3MinecraftOperation.Participant> participants, FrontierV3ActorItemTransfer.FungibleStep stacks,
             BooleanSupplier sourceBefore, BooleanSupplier sourceAfter, Images images) {
         FrontierV3MinecraftOperation.Result apply(ServerLevel level, BooleanSupplier admitted) {
-            return FrontierV3MinecraftOperation.applyDeferred(level, declaration, participants,
+            return FrontierV3MinecraftOperation.apply(level, declaration, participants,
                     () -> admitted.getAsBoolean() && sourceBefore.getAsBoolean() && stacks.before(),
                     FrontierV3NativeEffect.observed(stacks::apply), () -> sourceAfter.getAsBoolean() && stacks.after());
         }

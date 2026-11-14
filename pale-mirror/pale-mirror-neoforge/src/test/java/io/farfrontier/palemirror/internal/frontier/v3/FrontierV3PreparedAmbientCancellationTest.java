@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class FrontierV3PreparedAmbientCancellationTest {
     @Test void restartClosureRequiresExactRetainedGenerationRatherThanEmptyAnchor() {
         var actor = new io.farfrontier.palemirror.frontier.v3.api.SubjectId("resident:1-1");
-        var prepared = FrontierV3OfflineActorRecoveryPlanTest.prepared();
+        var prepared = FrontierV3PreparedActorFixture.prepared();
         var hot = io.farfrontier.palemirror.frontier.v3.process.AmbientLeaseStateProcess.transition(
                 io.farfrontier.palemirror.frontier.v3.model.ModeledActorBodyFacts.present(prepared, actor), actor,
                 io.farfrontier.palemirror.frontier.v3.model.AmbientLeaseStatus.HOT);

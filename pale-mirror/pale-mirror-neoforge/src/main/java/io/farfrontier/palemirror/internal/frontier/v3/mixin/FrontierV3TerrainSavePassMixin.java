@@ -19,8 +19,4 @@ abstract class FrontierV3TerrainSavePassMixin implements FrontierV3TerrainStorag
         }
     }
     @Override public ServerLevel frontierV3$terrainLevel() { return level; }
-    @Inject(method = {"saveAllChunks", "processUnloads"}, at = @At("TAIL"), require = 2)
-    private void frontierV3$completeTerrainPass(CallbackInfo callback) {
-        FrontierV3OperationTerrainSaves.complete(level, ((FrontierV3TerrainStorageAccess) this)::frontierV3$synchronizeTerrain);
-    }
 }

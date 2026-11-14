@@ -35,7 +35,7 @@ final class FrontierV3ResourceFieldInitialWriter {
     static void reserve(ServerLevel level, ResourceSite site, PhysicalIntentId intentId, ResourceFieldCycle target) {
         FrontierV3ResourceSiteLedger ledger = FrontierV3ResourceSiteLedger.get(Objects.requireNonNull(level));
         ledger.reserveFieldInitialization(Objects.requireNonNull(site), Objects.requireNonNull(intentId), target);
-        ledger.persist(level);
+        ledger.setDirty();
     }
 
     static Result writeBatch(ServerLevel level, FrontierV3ServerRuntime<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState, ?> runtime,
@@ -83,7 +83,7 @@ final class FrontierV3ResourceFieldInitialWriter {
             }
             ledger.prepareFieldInitializationBatch(site, before);
             // A failed fsync propagates; no block is touched before this returns.
-            ledger.persist(level);
+            ledger.setDirty();
         }
         // Includes restored prepared ranges: a failed cross-owner fence must be retried
         // before any effect, even when the field's own predecessor journal survived.
@@ -115,7 +115,7 @@ final class FrontierV3ResourceFieldInitialWriter {
         } finally {
             // The prepared range survives partial application; publish observed progress
             // once, never pretend that SavedData and region files saved atomically.
-            ledger.persist(level);
+            ledger.setDirty();
         }
     }
 
@@ -123,6 +123,6 @@ final class FrontierV3ResourceFieldInitialWriter {
                          FrontierV3ResourceFieldWitness witness) {
         FrontierV3ResourceSiteLedger ledger = FrontierV3ResourceSiteLedger.get(Objects.requireNonNull(level));
         ledger.activateField(level, site, target, witness);
-        ledger.persist(level);
+        ledger.setDirty();
     }
 }

@@ -13,7 +13,7 @@ import java.util.concurrent.CompletableFuture;
 
 /** A saved departure cannot be reused after vanilla begins reloading its body. */
 final class FrontierV3DepartureReturnReadFence {
-    /** Pending vanilla entity reads, including the interval before their durable return fence. */
+    /** Pending vanilla entity reads, including the interval before their live return fence. */
     private static final ReadReservations<ServerLevel> PENDING_READS = new ReadReservations<>();
     private FrontierV3DepartureReturnReadFence() { }
 
@@ -26,8 +26,8 @@ final class FrontierV3DepartureReturnReadFence {
         PENDING_READS.reserve(level, chunk);
         return beforeDeserialize(source, deserializer, raw -> {
             try {
-                FrontierV3OperationEntityColumns.loaded(level, chunk, raw.orElse(null));
-                return actors.publishStoredReturnFence(chunk, raw.orElse(null)).thenCompose(ignored -> ownersReady.apply(raw));
+                actors.publishStoredReturnFence(chunk, raw.orElse(null));
+                return ownersReady.apply(raw);
             }
             catch (RuntimeException publicationFailure) {
                 PaleMirrorMod.LOGGER.error("Entity return-read fence could not be published chunk={}; vanilla load held", chunk, publicationFailure);

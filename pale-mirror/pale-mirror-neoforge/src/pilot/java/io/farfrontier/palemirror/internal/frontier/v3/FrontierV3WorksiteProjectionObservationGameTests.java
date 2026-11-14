@@ -139,7 +139,7 @@ public final class FrontierV3WorksiteProjectionObservationGameTests {
             if (extracted) {
                 if (requested) {
                     FrontierV3ForestryWorksiteOwner.prepare(runtime, runtime.decodedState().orElseThrow(), tree);
-                    ledger.persist(level);
+                    ledger.setDirty();
                     var preparedRevision = runtime.canonicalState().orElseThrow().revision();
                     var owner = new FrontierV3ForestryWorksiteOwner();
                     owner.beforeTurn(level, runtime);

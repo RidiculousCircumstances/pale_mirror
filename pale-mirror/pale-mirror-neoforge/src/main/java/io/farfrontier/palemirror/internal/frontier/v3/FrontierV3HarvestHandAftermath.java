@@ -38,7 +38,7 @@ final class FrontierV3HarvestHandAftermath {
                     || !bindings.getFirst().address().equals(new PhysicalStackAddress.ActorHand(job.workerId(), body.getUUID()))
                     || !FrontierV3HarvestHandOperation.after(state, witness, body))
                 throw new IllegalStateException("accepted field projection differs from its actual death hand");
-            ledger.retireFieldHandProjection(witness); ledger.persist(level); return Optional.empty();
+            ledger.retireFieldHandProjection(witness); ledger.setDirty(); return Optional.empty();
         }
         // Complete only this retained projection while the body is still present,
         // before the parent's immutable pre-loot snapshot. The common operation
@@ -89,13 +89,13 @@ final class FrontierV3HarvestHandAftermath {
                     || !effect.child().declaration().owner().equals(outcome.identity().execution().activityOwnerId()))
                 throw new IllegalStateException("retired hand has a foreign native operation or outcome");
             var current = operations.find(effect.child().ticket()).orElse(null);
-            if (current != null && !current.ownerClosed() || current == null && !operations.prunable(
-                    effect.child().nativeReceipt(effect.child().declaration().participants().iterator().next()))) continue;
+            if (current == null) throw new IllegalStateException("retired field aftermath lost its native continuation");
+            if (!current.ownerClosed()) continue;
             var witness = ledger.fieldHandProjection(outcome.siteId());
             if (witness == null || !witness.jobId().equals(outcome.identity().execution().activityOwnerId())) continue;
             if (!effect.child().declaration().fingerprint().equals(FrontierV3OperationFingerprint.of(witness.write())))
                 throw new IllegalStateException("retired hand substituted its original projection witness");
-            ledger.retireFieldHandProjection(witness); ledger.persist(level);
+            ledger.retireFieldHandProjection(witness); ledger.setDirty();
         }
     }
 }

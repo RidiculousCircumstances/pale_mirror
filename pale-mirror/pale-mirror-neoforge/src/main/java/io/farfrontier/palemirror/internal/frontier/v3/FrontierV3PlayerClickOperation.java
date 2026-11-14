@@ -18,7 +18,7 @@ final class FrontierV3PlayerClickOperation {
         if (transaction == null || !transaction.members().getFirst().playerId().equals(player.getUUID()))
             throw new IllegalStateException("native click lacks its exact admitted player witness");
         var ports = ports(level, state, transaction);
-        if (ports.isEmpty()) { owner.retire(transaction); owner.persist(level); return; } // No native callback occurred.
+        if (ports.isEmpty()) { owner.retire(transaction); owner.setDirty(); return; } // No native callback occurred.
         var first = transaction.members().getFirst();
         var declaration = new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.PLAYER_CONTAINER_CLICK,
                 FrontierExecutionSubjects.PHYSICAL_EXECUTOR, first.interactionId().toString(),
@@ -26,14 +26,14 @@ final class FrontierV3PlayerClickOperation {
                 ports.stream().map(FrontierV3MinecraftOperation.Participant::identity).collect(java.util.stream.Collectors.toSet()));
         var result = FrontierV3MinecraftOperation.apply(level, declaration, ports, () -> true, FrontierV3NativeEffect.observed(() -> {
                     nativeClick.run();
-                    owner.capture(transaction, FrontierV3PlayerClickObservation.capture(player, state, transaction)); owner.persist(level);
+                    owner.capture(transaction, FrontierV3PlayerClickObservation.capture(player, state, transaction)); owner.setDirty();
                     return true;
                 }), () -> owner.transaction(transaction.id()).outcome().isPresent());
         if (result.complete()) {
-            owner.bind(owner.transaction(transaction.id()), FrontierV3OperationLedger.get(level).require(result.ticket())); owner.persist(level);
+            owner.bind(owner.transaction(transaction.id()), FrontierV3OperationLedger.get(level).require(result.ticket())); owner.setDirty();
         } else if (result.pending()
                 || result.status() == FrontierV3MinecraftOperation.Status.NOT_APPLIED) {
-            owner.retire(transaction); owner.persist(level);
+            owner.retire(transaction); owner.setDirty();
         }
     }
     static FrontierV3ContainerClickTransaction ready(ServerLevel level, FrontierWorldState state,
@@ -43,7 +43,7 @@ final class FrontierV3PlayerClickOperation {
         if (operation == null) return null; // Missing evidence cannot be replaced by a matching layout.
         if (!FrontierV3MinecraftOperation.recoverOutcome(level, operation.ticket())) return null;
         operation = FrontierV3OperationLedger.get(level).require(operation.ticket());
-        var owner = FrontierV3DepotClickLedger.get(level); var linked = owner.bind(transaction, operation); owner.persist(level); return linked;
+        var owner = FrontierV3DepotClickLedger.get(level); var linked = owner.bind(transaction, operation); owner.setDirty(); return linked;
     }
     static Optional<FrontierV3OperationReceipt> operation(ServerLevel level, FrontierV3ContainerClickTransaction transaction) {
         var ledger = FrontierV3OperationLedger.get(level);
@@ -55,8 +55,7 @@ final class FrontierV3PlayerClickOperation {
         var current = operation(level, transaction);
         if (current.isPresent()) return current.orElseThrow().ownerClosed()
                 && FrontierV3MinecraftOperation.recoverOutcome(level, current.orElseThrow().ticket());
-        return transaction.operation().map(proof -> FrontierV3OperationLedger.get(level).prunable(
-                proof.nativeReceipt(proof.declaration().participants().iterator().next()))).orElse(false);
+        return transaction.operation().map(FrontierV3OperationReceipt::ownerClosed).orElse(false);
     }
     static FrontierV3OperationConfirmation.Outcome confirm(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
             FrontierV3ContainerClickTransaction transaction, ContainerPlayerEditObserved consequence) {

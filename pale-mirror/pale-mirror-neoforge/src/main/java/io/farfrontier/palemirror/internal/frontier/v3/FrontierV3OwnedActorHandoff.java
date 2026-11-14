@@ -41,7 +41,6 @@ final class FrontierV3OwnedActorHandoff {
     private final Runnable ready;
     private final Duration timeout;
     private ResidentAuthorityChange.Checkpoint checkpoint;
-    private CompletableFuture<Long> durable;
     private CompletableFuture<PersistentResidentAuthority.Receipt> reply;
     private Throwable failure;
     Optional<Throwable> failure() { return Optional.ofNullable(failure); }
@@ -68,7 +67,7 @@ final class FrontierV3OwnedActorHandoff {
         if (access == null) return Step.WAITING_FACTS;
         if (!access.body().body().owner().equals(owner)) throw new IllegalArgumentException("foreign physical handoff source");
         var pending = access.authority().pending().orElse(null);
-        if (pending == null || pending.physicalReady()) { checkpoint = null; durable = null; return Step.IDLE; }
+        if (pending == null || pending.physicalReady()) { checkpoint = null; return Step.IDLE; }
         if (!pending.activityReady()) return Step.WAITING_ACTIVITY;
         var facts = access.facts(); var binding = facts.body().orElse(null);
         if (access.body().travel().isPresent()) return Step.WAITING_FACTS;
@@ -79,7 +78,6 @@ final class FrontierV3OwnedActorHandoff {
             var proof = source.cold(level, access);
             if (entity != null || proof.isEmpty()) return Step.WAITING_FACTS;
             proof.orElseThrow().require(access.body().body());
-            if (!FrontierV3AmbientCarrierLedger.get(level, owner.world()).prepareActorDurable(level, owner.world(), owner.subject())) return Step.WAITING_NATIVE;
         } else {
             bodyId = new ActorBodyId(owner.subject(), binding.authorityEpoch());
             if (!(entity instanceof Mob nativeBody) || !FrontierV3ActorActuation.currentBody(facts, bodyId, nativeBody)) return Step.WAITING_FACTS;
@@ -87,18 +85,10 @@ final class FrontierV3OwnedActorHandoff {
         }
         if (journal.hasOpenEntity(ActorBodyId.entityId(owner.world(), owner.subject()))) return Step.WAITING_EFFECTS;
         var expected = new ResidentAuthorityChange.Checkpoint(pending.change(), ResidentAuthorityChange.Party.PHYSICAL, owner);
-        if (!expected.equals(checkpoint)) { checkpoint = expected; durable = null; }
-        if (durable == null) {
-            if (body != null && !FrontierV3GoalNavigation.retireIncarnation(body, bodyId)) return Step.WAITING_FACTS;
-            durable = journal.persistAsync(level); durable.whenComplete((ignored, failure) -> ready.run());
-            return Step.WAITING_NATIVE;
-        }
-        if (!durable.isDone()) return Step.WAITING_NATIVE;
-        try { durable.join(); failure = null; }
-        catch (java.util.concurrent.CompletionException unavailable) { failure = unavailable.getCause(); return Step.FAILED; }
-        finally { durable = null; }
-        // All owner/body/effect checks above are repeated on the Minecraft thread
-        // after the native force. The receiver independently checks the same pending handoff.
+        if (!expected.equals(checkpoint)) { checkpoint = expected; }
+        if (body != null && !FrontierV3GoalNavigation.retireIncarnation(body, bodyId)) return Step.WAITING_FACTS;
+        // Exact body, pending owner handoff and open native effects were checked
+        // in this turn; PG persists its acknowledgement asynchronously.
         var acknowledgement = checkpoint;
         reply = Patterns.retry(() -> AskPattern.<PersistentResidentAuthority.Command, PersistentResidentAuthority.Receipt>ask(authority,
                 response -> new PersistentResidentAuthority.Checkpoint(acknowledgement, response), timeout, system.scheduler()),

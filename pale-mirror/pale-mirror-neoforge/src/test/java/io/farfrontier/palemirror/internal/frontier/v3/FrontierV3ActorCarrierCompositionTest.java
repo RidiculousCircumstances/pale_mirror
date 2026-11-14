@@ -102,12 +102,12 @@ class FrontierV3ActorCarrierCompositionTest {
                 methodCallBoundaries(FrontierV3SceneExecutor.class, "materializeBodiesForFixture"),
                 "fixture-only translated poses cannot become a production activity-position bypass");
         assertEquals(Set.of(FrontierV3ActorBodyController.class.getName()),
-                methodCallBoundaries(FrontierV3BodyInsertionJournal.class, "prepare"),
+                methodCallBoundaries(FrontierV3BodyInsertionPermit.class, "prepare"),
                 "first insertion is not an activity-owned physical operation");
         assertEquals(Set.of(FrontierV3ActorBodyController.class.getName(), FrontierV3BodyOperationIntegration.class.getName()),
-                methodCallBoundaries(FrontierV3BodyInsertionJournal.class, "consume"),
+                methodCallBoundaries(FrontierV3BodyInsertionPermit.class, "consume"),
                 "the body owner and its common-operation adapter exclusively consume insertion; activities cannot bypass them");
-        assertEquals(Set.of(FrontierV3ActorBodyController.class.getName(), FrontierV3BodyInsertionJournal.class.getName()),
+        assertEquals(Set.of(FrontierV3ActorBodyController.class.getName(), FrontierV3BodyInsertionPermit.class.getName()),
                 methodCallBoundaries(FrontierV3AmbientCarrierLedger.class, "beginBodyResidence"),
                 "only the common body owner may start a new loaded residency; an activity cannot reset unload proof");
         assertEquals(Set.of(FrontierV3ActorBodyController.class.getName(), FrontierV3BodyOperationIntegration.class.getName()),

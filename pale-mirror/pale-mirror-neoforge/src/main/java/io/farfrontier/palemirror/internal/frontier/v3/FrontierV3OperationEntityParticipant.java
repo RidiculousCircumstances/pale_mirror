@@ -32,7 +32,7 @@ final class FrontierV3OperationEntityParticipant {
         // Body authority can change on the SAME native object. Its operation receipts
         // must survive that handoff, while a newly constructed body gets a distinct lifetime.
         var identity = new FrontierV3OperationReceipt.Participant(FrontierV3OperationReceipt.Medium.ENTITIES,
-                entity.getUUID().toString(), FrontierV3NativeOperationMarkers.lifetime(data));
+                entity.getUUID().toString(), FrontierV3NativeObjectIdentity.lifetime(data));
         // EntityStorage serializes the actual live body on its normal save/unload pass;
         // unlike block entities, entities expose no separate setChanged() inventory flag.
         return new FrontierV3MinecraftOperation.Participant(identity, data, () -> { });

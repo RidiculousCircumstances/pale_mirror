@@ -69,7 +69,7 @@ public final class FrontierV3GroundPlayerPickup {
         if (source == null) return false; // Native column read is pending; no witnessed mutation yet.
         var ports = List.of(source, FrontierV3OperationPlayers.current(player));
         var receipt = GroundResourcePlayerWithdrawal.prepare(state, account.id(), inventory.player.getUUID(), UUID.randomUUID(), amount);
-        journal.prepareLoss(receipt); journal.persist(level); // Before either the player inventory or source stack changes.
+        journal.prepareLoss(receipt); journal.setDirty(); // Before either the player inventory or source stack changes.
         var declaration = new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.PLAYER_GROUND_PICKUP,
                 receipt.economicOwner(), receipt.witnessId().toString(), FrontierV3OperationConfirmation.fingerprint(receipt),
                 ports.stream().map(FrontierV3MinecraftOperation.Participant::identity).collect(java.util.stream.Collectors.toSet()));
@@ -83,7 +83,7 @@ public final class FrontierV3GroundPlayerPickup {
                 }), () -> stack.getCount() == before - amount && (amount != before || entity.isRemoved()));
         if (result.pending()
                 || result.status() == FrontierV3MinecraftOperation.Status.NOT_APPLIED) {
-            journal.retireLoss(receipt); journal.persist(level); return false;
+            journal.retireLoss(receipt); journal.setDirty(); return false;
         }
         if (result.complete()) reconcile(level, runtime, receipt);
         return added[0];

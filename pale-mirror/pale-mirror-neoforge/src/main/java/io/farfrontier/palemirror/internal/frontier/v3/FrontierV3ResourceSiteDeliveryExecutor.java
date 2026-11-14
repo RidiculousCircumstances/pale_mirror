@@ -137,7 +137,7 @@ final class FrontierV3ResourceSiteDeliveryExecutor {
                     ActorCarriedResources.requireBinding(state.inventory().fungibleResources(), job.workerId(),
                             job.actorAccountId(), hand.stack().orElseThrow()).authorityEpoch());
             ledger.beginFieldDelivery(witness);
-            ledger.persist(level);
+            ledger.setDirty();
             return;
         }
     }
@@ -199,7 +199,7 @@ final class FrontierV3ResourceSiteDeliveryExecutor {
         var intent = state.physicalIntents().get(witness.intentId());
         if (witness.intermediate() && acceptedBatchObservation(state, witness)
                 || !witness.intermediate() && intent != null && intent.status() == PhysicalIntentStatus.CONFIRMED) {
-            ledger.retireFieldDelivery(witness); ledger.persist(level); return true;
+            ledger.retireFieldDelivery(witness); ledger.setDirty(); return true;
         }
         if (intent == null || intent.status() != PhysicalIntentStatus.RUNNING) return false;
         var lifecycle = state.resourceSites().sites().get(witness.siteId());
@@ -277,7 +277,7 @@ final class FrontierV3ResourceSiteDeliveryExecutor {
         var transfer = new FrontierV3ActorItemTransfer.FungibleStep(order, chest, farmer, witness.entityId(),
                 MaterialSourceSelection.select(resources, order), witness.slot(), 0);
         var binding = FrontierV3HarvestDeliveryOperation.binding(state, witness, farmer, chest);
-        var operation = FrontierV3MinecraftOperation.applyDeferred(level, binding.declaration(), binding.participants(),
+        var operation = FrontierV3MinecraftOperation.apply(level, binding.declaration(), binding.participants(),
                 transfer::before, FrontierV3NativeEffect.observed(transfer::apply), transfer::after);
         if (!operation.complete()) return false;
         List<FungiblePhysicalObservation.Stack> stacks = FrontierV3ContainerSurfaceExecutor.observedFungibleSlots(
@@ -291,7 +291,7 @@ final class FrontierV3ResourceSiteDeliveryExecutor {
         if (current != null && (witness.intermediate() && acceptedBatchObservation(current, witness)
                 || !witness.intermediate() && current.physicalIntents().get(witness.intentId()) != null
                 && current.physicalIntents().get(witness.intentId()).status() == PhysicalIntentStatus.CONFIRMED)) {
-            ledger.retireFieldDelivery(witness); ledger.persist(level);
+            ledger.retireFieldDelivery(witness); ledger.setDirty();
         }
         return true;
     }

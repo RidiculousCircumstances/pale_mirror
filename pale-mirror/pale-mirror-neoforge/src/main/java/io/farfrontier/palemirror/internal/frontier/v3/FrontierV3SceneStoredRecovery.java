@@ -128,7 +128,7 @@ final class FrontierV3SceneStoredRecovery {
         for (var receipt : attempt.receipts().actors().values()) {
             if (!ledger.confirmSavedDeparture(receipt)) return;
         }
-        ledger.persist(level, current.bootstrap().worldId());
+        ledger.setDirty();
         // The proof, latest entity-write/read stamps and canonical owner are checked on the
         // server thread immediately before this WAL transition. Generic release then consumes
         // the same saved departures, preserves exact cargo and publishes physical actor health.

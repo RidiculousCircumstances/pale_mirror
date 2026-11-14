@@ -146,10 +146,10 @@ final class FrontierV3InfectionOverlayExecutor {
         }
         ledger.ensureCapacityFor(desired.cell());
         ledger.prepare(desired.cell(), positions, desired.stage());
-        ledger.persist(level);
+        ledger.setDirty();
         BlockState expected = material(desired.stage());
         if (!replace(level, positions, expected)) return ProjectionResult.DEFERRED;
-        ledger.activate(desired.cell()); ledger.persist(level);
+        ledger.activate(desired.cell()); ledger.setDirty();
         return ProjectionResult.APPLIED;
     }
 
@@ -167,7 +167,7 @@ final class FrontierV3InfectionOverlayExecutor {
         if (claim.prepared()) return reconcilePrepared(level, ledger, desired, state, claim, positions);
         if (claim.cleared()) {
             if (positions.stream().anyMatch(position -> !level.getBlockState(position).isAir())) { ledger.defer(desired.cell()); return ProjectionResult.CONFLICT; }
-            ledger.prepareReplacement(desired.cell(), desired.stage()); ledger.persist(level);
+            ledger.prepareReplacement(desired.cell(), desired.stage()); ledger.setDirty();
             return reconcilePrepared(level,ledger,desired,state,ledger.claim(desired.cell()),positions);
         }
         if (positions.stream().anyMatch(position -> state.physicalDeltas().containsKey(canonical(position))
@@ -175,7 +175,7 @@ final class FrontierV3InfectionOverlayExecutor {
             ledger.defer(desired.cell()); return ProjectionResult.CONFLICT;
         }
         if (claim.stage() == desired.stage()) return ProjectionResult.CURRENT;
-        ledger.prepareReplacement(desired.cell(), desired.stage()); ledger.persist(level);
+        ledger.prepareReplacement(desired.cell(), desired.stage()); ledger.setDirty();
         return reconcilePrepared(level,ledger,desired,state,ledger.claim(desired.cell()),positions);
     }
 
@@ -193,15 +193,15 @@ final class FrontierV3InfectionOverlayExecutor {
         }
         BlockState preparedMaterial = material(claim.stage());
         if (positions.stream().allMatch(position -> level.getBlockState(position).equals(preparedMaterial))) {
-            ledger.activate(desired.cell()); ledger.persist(level); return ProjectionResult.APPLIED;
+            ledger.activate(desired.cell()); ledger.setDirty(); return ProjectionResult.APPLIED;
         }
         BlockState before = claim.predecessor().map(FrontierV3InfectionOverlayExecutor::material).orElse(Blocks.AIR.defaultBlockState());
         if (positions.stream().allMatch(position -> level.getBlockState(position).equals(before))) {
             ledger.retargetPrepared(desired.cell(), desired.stage());
-            ledger.persist(level);
+            ledger.setDirty();
             BlockState expected = material(desired.stage());
             if (!replace(level, positions, expected)) return ProjectionResult.DEFERRED;
-            ledger.activate(desired.cell()); ledger.persist(level); return ProjectionResult.APPLIED;
+            ledger.activate(desired.cell()); ledger.setDirty(); return ProjectionResult.APPLIED;
         }
         ledger.defer(desired.cell()); return ProjectionResult.CONFLICT;
     }

@@ -61,7 +61,7 @@ final class FrontierV3ExtractionBlockWrites implements FrontierV3ManagedBlockWri
             if (committed) {
                 ledger.worksite(new FrontierV3WorksiteBlockWitness(prior.declaration(), prior.before(), prior.phase(),
                         prior.effectOperation(), Optional.of(FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(position)))));
-                ledger.persist(level);
+                ledger.setDirty();
             }
             return true; // Original production receipt closes before this ordinary external successor.
         }
@@ -90,7 +90,7 @@ final class FrontierV3ExtractionBlockWrites implements FrontierV3ManagedBlockWri
                 || prior.phase() == FrontierV3WorksiteBlockWitness.Phase.EXTERNAL) ? prior.before() : actual;
         ledger.worksite(new FrontierV3WorksiteBlockWitness(declaration, preimage, committed
                 ? FrontierV3WorksiteBlockWitness.Phase.EXTERNAL : FrontierV3WorksiteBlockWitness.Phase.EXTERNAL_PENDING));
-        ledger.persist(level);
+        ledger.setDirty();
         return true;
     }
     static void reconcile(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
@@ -110,12 +110,12 @@ final class FrontierV3ExtractionBlockWrites implements FrontierV3ManagedBlockWri
                 // Native setBlock may refuse. No physical fact changed and no production was awarded.
                 ledger.worksite(new FrontierV3WorksiteBlockWitness(current, witness.before(), actual.equals(current.block())
                         ? FrontierV3WorksiteBlockWitness.Phase.SETTLED : FrontierV3WorksiteBlockWitness.Phase.EXTERNAL));
-                ledger.persist(level); continue;
+                ledger.setDirty(); continue;
             }
             if (current.revision() > witness.declaration().revision() && current.block().equals(actual)) {
                 // Canonical acknowledgement was durable before the native capture retired.
                 ledger.worksite(new FrontierV3WorksiteBlockWitness(current, actual, FrontierV3WorksiteBlockWitness.Phase.SETTLED));
-                ledger.persist(level); continue;
+                ledger.setDirty(); continue;
             }
             if (current.key().role() != WorksiteBlock.Role.RESOURCE) {
                 var event = new ExtractionGeometryChanged(current, actual);
@@ -123,7 +123,7 @@ final class FrontierV3ExtractionBlockWrites implements FrontierV3ManagedBlockWri
                         instanceof CommandResult.Accepted) {
                     var successor = FrontierV3WorksiteRegistry.owner(current.key().family()).current(runtime.decodedState().orElseThrow(), indexed);
                     ledger.worksite(new FrontierV3WorksiteBlockWitness(successor, actual, FrontierV3WorksiteBlockWitness.Phase.SETTLED));
-                    ledger.persist(level);
+                    ledger.setDirty();
                 }
                 return;
             }
@@ -177,7 +177,7 @@ final class FrontierV3ExtractionBlockWrites implements FrontierV3ManagedBlockWri
             if (accepted) {
                 var successor = FrontierV3WorksiteRegistry.owner(indexed.key().family()).current(runtime.decodedState().orElseThrow(), indexed);
                 ledger.worksite(new FrontierV3WorksiteBlockWitness(successor, actual, FrontierV3WorksiteBlockWitness.Phase.SETTLED));
-                ledger.persist(level);
+                ledger.setDirty();
             }
             return; // One canonical foreign fact per turn; no unbounded catch-up batch.
         }

@@ -31,7 +31,7 @@ final class FrontierV3GroundPickupRecovery {
         for (var witness : journal.pickups()) {
             var port = PORTS.get(witness.kind());
             if (port == null) throw new IllegalStateException("ground pickup has no registered recovery owner: " + witness.kind());
-            if (port.completed(state, witness)) { journal.retirePickup(witness); journal.persist(level); return true; }
+            if (port.completed(state, witness)) { journal.retirePickup(witness); journal.setDirty(); return true; }
         }
         return false;
     }

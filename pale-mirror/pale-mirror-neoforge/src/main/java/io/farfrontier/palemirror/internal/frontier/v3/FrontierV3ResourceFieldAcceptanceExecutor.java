@@ -14,7 +14,7 @@ final class FrontierV3ResourceFieldAcceptanceExecutor {
                 .sorted(java.util.Comparator.comparing(ResourceSiteLifecycle::siteId)).toList()) {
             for (var job : site.harvestJobs().values().stream()
                     .sorted(java.util.Comparator.comparing(ResourceSiteHarvestJob::id)).toList()) {
-                if (acknowledge(level, runtime, job, ledger -> ledger.prepareFieldDurable(level, job.siteId()))) return true;
+                if (acknowledge(level, runtime, job, ledger -> ledger.retainFieldClaim(level, job.siteId()))) return true;
             }
         }
         return false;
@@ -22,7 +22,7 @@ final class FrontierV3ResourceFieldAcceptanceExecutor {
     /** Exact owner path for fatality/recovery; never scans unrelated workers. */
     static boolean acknowledge(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, ResourceSiteHarvestJob job) {
         // Native fatality must finish this owner's retirement before loot proceeds.
-        return acknowledge(level, runtime, job, ledger -> { ledger.persist(level); return true; });
+        return acknowledge(level, runtime, job, ledger -> { ledger.setDirty(); return true; });
     }
     private static boolean acknowledge(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
             ResourceSiteHarvestJob job, java.util.function.Predicate<FrontierV3ResourceSiteLedger> sealDurable) {

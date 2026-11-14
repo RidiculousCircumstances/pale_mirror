@@ -60,13 +60,13 @@ public final class FrontierV3HarvestFatalityGameTests {
             var owner = (FrontierV3ResourceSiteLedger.FieldOwnership) ledger.fieldClaim(job.siteId());
             var witness = FrontierV3ResourceFieldWitness.claimed(job.siteId(), cycle.epoch(), ResourceFieldPhysicalSurface.fromCycle(cycle))
                     .begin(cycle.physicalWorkTransition(cell.id()).orElseThrow(), FrontierV3ResourceFieldWorkExecutor.cause(job, cycle, cell.id()));
-            ledger.replaceFieldClaim(owner, owner.withWitness(witness)); ledger.persist(level);
+            ledger.replaceFieldClaim(owner, owner.withWitness(witness)); ledger.setDirty();
             // Tilling changes terrain and the retained hoe condition in one operation.
             var operation = FrontierV3FieldWorkOperation.apply(level, state, lease, job, body, cell,
                     witness.cell(cell.id()).pending().orElseThrow(), null, () -> { });
             if (operation.pending()) {
                 helper.assertTrue(level.getBlockState(target.below()).is(Blocks.DIRT), "pending permission cannot till early");
-                FrontierV3OperationLedger.get(level).persist(level);
+                FrontierV3OperationLedger.get(level).setDirty();
                 operation = FrontierV3FieldWorkOperation.apply(level, state, lease, job, body, cell,
                         witness.cell(cell.id()).pending().orElseThrow(), null, () -> { });
             }

@@ -25,7 +25,7 @@ import java.util.Optional;
  * foreign change conflicts the whole canonical cell and is permanent evidence; it is never a
  * permit to repaint the changed column.</p>
  */
-final class FrontierV3InfectionOverlayLedger extends FrontierV3JournaledSavedData {
+final class FrontierV3InfectionOverlayLedger extends FrontierV3CheckpointData {
     /*
      * Format 5 deliberately distinguishes a physical adapter block from a canonical conflict.
      * This ledger has no command/cause identity, so it cannot author terminal diagnostic truth.
@@ -39,11 +39,7 @@ final class FrontierV3InfectionOverlayLedger extends FrontierV3JournaledSavedDat
     private FrontierV3InfectionOverlayLedger() { this(new LinkedHashMap<>()); }
     private FrontierV3InfectionOverlayLedger(Map<InfectionCell, Claim> claims) {
         super(FrontierV3PhysicalStoreKind.INFECTION);
-        this.claims = table("claims", claims, cell -> cell.x() + "," + cell.z(), (cell, claim) -> {
-            var value = new CompoundTag(); value.putInt("x", cell.x()); value.putInt("z", cell.z());
-            value.putLongArray("positions", claim.positions()); value.putString("stage", claim.stage().name()); value.putString("phase", claim.phase().name()); value.putString("baseline",
-            claim.predecessor().map(Enum::name).orElse("AIR")); return value;
-        });
+        this.claims = table("claims", claims);
         this.cellsByPosition = new LinkedHashMap<>();
         claims.forEach((cell, claim) -> claim.positions().forEach(position -> {
             if (cellsByPosition.put(position, cell) != null) throw new IllegalStateException("duplicate v3 infection overlay position");
@@ -51,7 +47,7 @@ final class FrontierV3InfectionOverlayLedger extends FrontierV3JournaledSavedDat
     }
 
     static FrontierV3InfectionOverlayLedger get(ServerLevel level) {
-        return FrontierV3JournaledSavedData.get(level, FrontierV3PhysicalStoreKind.INFECTION, FrontierV3InfectionOverlayLedger::new, FrontierV3InfectionOverlayLedger::load);
+        return FrontierV3CheckpointData.get(level, FrontierV3PhysicalStoreKind.INFECTION, FrontierV3InfectionOverlayLedger::new, FrontierV3InfectionOverlayLedger::load);
     }
 
     Claim claim(InfectionCell cell) { return claims.get(cell); }

@@ -65,7 +65,7 @@ final class FrontierV3RestPlaceExecutor {
         var head=position(use.place().head());var foot=position(use.place().foot());
         if(!FrontierV3LoadedWorld.ready(level,head)||!FrontierV3LoadedWorld.ready(level,foot))return;
         var participants=List.of(FrontierV3OperationEntityParticipant.current(actor,actuation.body().physicalEpoch()),FrontierV3OperationChunks.current(level,head),FrontierV3OperationChunks.current(level,foot));
-        var operation=FrontierV3MinecraftOperation.applyDeferred(level,FrontierV3MinecraftOperation.declaration(FrontierV3OperationReceipt.Protocol.REST_PLACE,actorId,before,participants),participants,
+        var operation=FrontierV3MinecraftOperation.apply(level,FrontierV3MinecraftOperation.declaration(FrontierV3OperationReceipt.Protocol.REST_PLACE,actorId,before,participants),participants,
                 ()->permitted(level,runtime,use,actor),new FrontierV3NativeEffect(()->FrontierV3NativeEffect.Admission.READY,()->{
                     if(!permitted(level,runtime,use,actor))return FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT;
                     if(!FrontierV3GoalNavigation.stop(actor,new FrontierV3ActorActuation(actuation,FrontierV3ActorActuation.fromWorld(actuation.execution(),runtime::decodedState))))

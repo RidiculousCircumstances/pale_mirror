@@ -11,7 +11,7 @@ final class FrontierV3OperationBlockEntityParticipant {
             throw new IllegalArgumentException("native operation requires the current naturally loaded block entity");
         var data = entity.getPersistentData();
         var identity = new FrontierV3OperationReceipt.Participant(FrontierV3OperationReceipt.Medium.TERRAIN,
-                Long.toString(entity.getBlockPos().asLong()), FrontierV3NativeOperationMarkers.lifetime(data));
+                Long.toString(entity.getBlockPos().asLong()), FrontierV3NativeObjectIdentity.lifetime(data));
         return new FrontierV3MinecraftOperation.Participant(identity, data, entity::setChanged);
     }
 }

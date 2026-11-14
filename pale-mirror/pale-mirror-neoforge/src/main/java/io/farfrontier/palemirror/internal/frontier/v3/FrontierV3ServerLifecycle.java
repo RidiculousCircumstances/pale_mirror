@@ -230,19 +230,18 @@ public final class FrontierV3ServerLifecycle {
                 var firstLedger = FrontierV3AmbientCarrierLedger.get(physicalWorld, configuration.worldId());
                 var firstWorld = configuration.worldId();
                 FrontierV3ActorFirstAdmissionBootstrap.initialize(firstLedger, configuration.initialState(), recovery,
-                        () -> firstLedger.persist(physicalWorld, firstWorld));
+                        () -> firstLedger.setDirty());
             }
             var birthLedger = FrontierV3AmbientCarrierLedger.get(physicalWorld, configuration.worldId());
             var birthWorld = configuration.worldId();
-            var birthCommitter = FrontierV3ActorBirthCommitter.forLevel(physicalWorld, birthWorld, birthLedger,
-                    new FrontierStoreTransactionCommitter(store));
+            var birthCommitter = new FrontierStoreTransactionCommitter(store);
             runtime = FrontierV3ServerRuntime.startRecovered(configuration.withExecutionMetrics(metrics), store, recovery, 200,
                     diagnosticIdentity, birthCommitter);
             if (runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE)
                 FrontierV3OperationConfirmation.recover(physicalWorld, runtime);
             runtime.decodedState().ifPresent(recovered -> FrontierV3BodyOperationIntegration.recover(physicalWorld, recovered, birthLedger));
             runtime.decodedState().ifPresent(recovered -> FrontierV3ActorBirthRecovery.retireUnpublished(recovered,
-                    birthLedger, () -> birthLedger.persist(physicalWorld, birthWorld)));
+                    birthLedger, () -> birthLedger.setDirty()));
         } catch (RuntimeException error) {
             startupFailure = error;
             runtime = FrontierV3ServerRuntime.failedStart(configuration.withExecutionMetrics(metrics), store, 200, error, diagnosticIdentity);
@@ -502,8 +501,8 @@ public final class FrontierV3ServerLifecycle {
                 // Finishing native/file stores can deliver final owner commands.
                 // Persistent owners must remain alive until those callbacks finish.
                 if (runtime != null) releaseRuntime(server, runtime);
-                else FrontierV3PhysicalStores.finish(server);
             } finally { FrontierV3PersistentHosts.stop(server); }
+            FrontierV3PhysicalStores.finish(server);
             if (checkpoint) FrontierV3CheckpointStop.completed(server, host.database(), namespace);
         } finally {
             FrontierV3OwnedResultControl.forget(server);
@@ -525,10 +524,9 @@ public final class FrontierV3ServerLifecycle {
             for (var owner : FrontierV3WorksiteRegistry.OWNERS) owner.shutdown(physicalWorld, runtime);
             FrontierV3WorksiteProjection.forget(physicalWorld);
             var ledger = FrontierV3AmbientCarrierLedger.get(physicalWorld, FrontierV3PhysicalWorld.WORLD_ID);
-            FrontierV3BodyInsertionJournal.cancelAll(physicalWorld, FrontierV3PhysicalWorld.WORLD_ID, ledger);
-            ledger.persist(physicalWorld, FrontierV3PhysicalWorld.WORLD_ID);
+            FrontierV3BodyInsertionPermit.cancelAll(physicalWorld, FrontierV3PhysicalWorld.WORLD_ID, ledger);
+            ledger.setDirty();
         }
-        FrontierV3PhysicalStores.finish(server);
         FrontierV3NativeFieldOwnership.retain(server, runtime);
         FrontierV3NativeActorOwnership.retain(server, runtime);
         RUNTIMES.remove(server, runtime);
@@ -881,23 +879,7 @@ public final class FrontierV3ServerLifecycle {
         if (FrontierV3PhysicalWorld.isPhysical(level)) {
             FrontierV3EntityWriteEpochs.began(level, chunk);
         }
-        return submissions.submit(FrontierV3EntityPersistenceObservers.writePrerequisite(level), write);
-    }
-
-    public static void observeEntityChunkWrite(ServerLevel level, net.minecraft.world.level.ChunkPos chunk,
-                                               net.minecraft.nbt.CompoundTag data,
-                                               java.util.concurrent.CompletableFuture<Void> written) {
-        FrontierV3EntityPersistenceObservers.write(level, RUNTIMES.get(level.getServer()), chunk, data, written);
-    }
-
-    public static void completeEntitySavePass(ServerLevel level, boolean complete,
-                                              java.util.function.Supplier<java.util.concurrent.CompletableFuture<Void>> synchronize) {
-        FrontierV3EntityPersistenceObservers.complete(level, RUNTIMES.get(level.getServer()), complete, synchronize);
-    }
-
-    /** Retain raw unload observations at the completed chunk-store boundary. */
-    public static void persistRawEntityDepartures(ServerLevel level, Supplier<java.util.concurrent.CompletableFuture<Void>> synchronize) {
-        FrontierV3EntityPersistenceObservers.departed(level, RUNTIMES.get(level.getServer()), synchronize);
+        return submissions.submit(write);
     }
 
     public static java.util.concurrent.CompletableFuture<java.util.Optional<net.minecraft.nbt.CompoundTag>> observeEntityChunkRead(

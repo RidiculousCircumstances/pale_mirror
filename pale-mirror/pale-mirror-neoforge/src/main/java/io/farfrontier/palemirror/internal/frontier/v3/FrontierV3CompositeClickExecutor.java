@@ -13,7 +13,7 @@ final class FrontierV3CompositeClickExecutor {
         if (transaction == null) return false;
         var ledger = FrontierV3DepotClickLedger.get(level);
         if (FrontierV3PlayerClickOperation.confirmed(level, transaction)) {
-            ledger.retire(transaction); ledger.persist(level); return true;
+            ledger.retire(transaction); ledger.setDirty(); return true;
         }
         var outcome = transaction.outcome().orElse(null);
         if (outcome == null) {
@@ -33,6 +33,6 @@ final class FrontierV3CompositeClickExecutor {
                 FrontierV3ContainerClickExecutor.conflict(runtime, transaction.members().getFirst(), "captured canonical click outcome rejected");
             return false;
         }
-        ledger.retire(transaction); ledger.persist(level); return true;
+        ledger.retire(transaction); ledger.setDirty(); return true;
     }
 }

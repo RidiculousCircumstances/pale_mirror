@@ -31,14 +31,14 @@ class FrontierV3ConfirmedNativeEventTest {
             }
         };
         assertEquals(FrontierV3OperationConfirmation.Outcome.AWAITING_CANONICAL_COMMIT,
-                FrontierV3OperationConfirmation.submitOutcome(ledger,()->{},canonical,operation.ticket(),fact));
+                FrontierV3OperationConfirmation.submitOutcome(ledger,canonical,operation.ticket(),fact));
         assertTrue(pins.isEmpty());assertEquals(0,submissions.get());assertTrue(ledger.find(operation.ticket()).isPresent());
         var recovered=FrontierV3OperationLedger.load(before,null);ready.set(true);
         assertEquals(fact,recovered.ownerCommand(operation.ticket()).orElseThrow().consequence());
         assertEquals(FrontierV3OperationConfirmation.Outcome.CONFIRMED,
-                FrontierV3OperationConfirmation.submitOutcome(recovered,()->{},canonical,operation.ticket(),fact));
+                FrontierV3OperationConfirmation.submitOutcome(recovered,canonical,operation.ticket(),fact));
         assertEquals(1,submissions.get());assertTrue(recovered.find(operation.ticket()).isEmpty());assertTrue(pins.isEmpty());
-        var repeat=FrontierV3OperationLedger.load(before,null);FrontierV3OperationConfirmation.recover(repeat,()->{},canonical);
+        var repeat=FrontierV3OperationLedger.load(before,null);FrontierV3OperationConfirmation.recover(repeat,canonical);
         assertEquals(1,submissions.get());assertTrue(repeat.find(operation.ticket()).isEmpty());
     }
     @Test void eventEvidenceCannotBecomeANativeMutationPermission() {

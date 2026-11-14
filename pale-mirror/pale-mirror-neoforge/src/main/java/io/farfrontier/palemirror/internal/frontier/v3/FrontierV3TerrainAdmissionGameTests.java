@@ -37,7 +37,7 @@ public final class FrontierV3TerrainAdmissionGameTests {
                     new SubjectId("test:field-preparation"), "soil-transition", "stone-to-dirt", Set.of(port.identity()));
             var operations = FrontierV3OperationLedger.get(level);
             // Intent may already be durable while another owner still has to withdraw its knowledge.
-            var prepared = operations.prepare(declaration); operations.persist(level);
+            var prepared = operations.prepare(declaration); operations.setDirty();
             var effects = new java.util.concurrent.atomic.AtomicInteger();
             var planned = List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(pos, Blocks.DIRT.defaultBlockState()));
             var request = new FrontierV3MinecraftOperation.Request[1];
@@ -51,11 +51,11 @@ public final class FrontierV3TerrainAdmissionGameTests {
                         return runtime.runEnvironmentalMutation(() -> {
                             effects.incrementAndGet(); return level.setBlock(pos, Blocks.DIRT.defaultBlockState(), 3);
                         });
-                    }, () -> FrontierV3MinecraftOperation.applyDeferred(level, request[0])),
+                    }, () -> FrontierV3MinecraftOperation.apply(level, request[0])),
                     () -> level.getBlockState(pos).is(Blocks.DIRT));
             delay.set(true);
             runtime.runEnvironmentalSample(() -> helper.assertTrue(
-                    FrontierV3MinecraftOperation.applyDeferred(level, request[0]).status() == FrontierV3MinecraftOperation.Status.WAITING_PREPARATION,
+                    FrontierV3MinecraftOperation.apply(level, request[0]).status() == FrontierV3MinecraftOperation.Status.WAITING_PREPARATION,
                     "pending prerequisite is a wait, not an unknown attempted effect"));
             helper.assertTrue(!writes.isEmpty() && effects.get() == 0 && operations.unattempted(prepared.ticket())
                     && !operations.unresolvedAttempt(prepared.ticket()), "waiting preserves the original unused permission");
@@ -65,7 +65,7 @@ public final class FrontierV3TerrainAdmissionGameTests {
             helper.assertTrue(effects.get() == 1 && runtime.decodedState().orElseThrow()
                     .extractionSites().geologicalExclusions().positions().contains(point),
                     "durability must wake the retained producer before a second poll");
-            helper.assertTrue(FrontierV3MinecraftOperation.applyDeferred(level, request[0]).complete()
+            helper.assertTrue(FrontierV3MinecraftOperation.apply(level, request[0]).complete()
                     && effects.get() == 1, "repeat observes the retained receipt without another effect");
         } finally {
             delay.set(false); while (!writes.isEmpty()) writes.remove().run();

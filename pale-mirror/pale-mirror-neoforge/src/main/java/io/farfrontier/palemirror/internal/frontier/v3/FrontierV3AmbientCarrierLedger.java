@@ -23,7 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 /** Bounded inactive-body evidence; canonical actors and rosters remain domain-owned. */
-final class FrontierV3AmbientCarrierLedger extends SavedData implements FrontierV3NativeAutosave.Target {
+final class FrontierV3AmbientCarrierLedger extends SavedData {
     private static final String NAME = "pale_mirror_frontier_v3_ambient_carriers";
     static final int FORMAT = 12;
     private static final int MAX_CARRIERS = 4_096;
@@ -31,11 +31,7 @@ final class FrontierV3AmbientCarrierLedger extends SavedData implements Frontier
     // EntityStorage's deserializer must fence returned bodies even while the
     // server waits in vanilla flush. All mutable ledger access shares this
     // monitor; disk workers receive immutable rows and never acquire it.
-    private final java.util.Set<SubjectId> dirtyActors = new java.util.TreeSet<>();
-    private final FrontierV3RecordDurability<SubjectId> writeReceipts = new FrontierV3RecordDurability<>();
-    private FrontierV3JournalStore journal;
-    private java.nio.file.Path journalPath;
-    private synchronized void markDirty(SubjectId actor) { dirtyActors.add(actor); setDirty(); }
+    private synchronized void markDirty(SubjectId actor) { setDirty(); }
     private final Map<SubjectId, FrontierV3ActorAdoption> pendingAdoptions = new LinkedHashMap<>();
     /** Separately bounded lifetime markers; successful save never makes an actor fresh again. */
     private final Map<SubjectId, FrontierV3ActorFirstAdmission> firstAdmissions = new LinkedHashMap<>();
@@ -141,7 +137,6 @@ final class FrontierV3AmbientCarrierLedger extends SavedData implements Frontier
         savedBodyDepartures.put(actor, receipt.residenceGeneration()); markDirty(actor); return true;
     }
 
-    synchronized boolean actorDurable(SubjectId actor) { return !dirtyActors.contains(actor) && writeReceipts.ready(actor); }
 
     /** One durable publication for one positively saved batch, never one whole-ledger write per body. */
     synchronized void publishSavedDepartures(List<FrontierV3ActorBodyDeparture> bodies,
@@ -310,135 +305,24 @@ final class FrontierV3AmbientCarrierLedger extends SavedData implements Frontier
                 || carriers.containsKey(actor) || hasDepartureConflict(actor)) return false;
         firstAdmissions.put(actor, expected.saved(saved)); markDirty(actor); return true;
     }
-    /** Mandatory durable boundaries append only exact changed actors, never a whole-world image. */
-    @Override public synchronized void save(java.io.File file, HolderLookup.Provider registries) {
-        try {
-            if (journal != null) journal.checkHealthy();
-            if (!isDirty()) {
-                if (journal != null) journal.append(Map.of()); // A synchronous boundary includes earlier queued writes.
-                return;
-            }
-            var path = file.toPath().toAbsolutePath().normalize();
-            if (journal == null) { journal = FrontierV3JournalStore.open(path); journalPath = path; }
-            else if (!journalPath.equals(path)) throw new IllegalArgumentException("carrier ledger changed storage target");
-            var updates = new java.util.TreeMap<String, byte[]>();
-            for (var actor : dirtyActors) {
-                var row = actorImage(actor);
-                updates.put(actor.value(), row == null ? null : FrontierV3CarrierJournalImage.encode(row));
-            }
-            journal.append(updates);
-            dirtyActors.forEach(writeReceipts::forget);
-            dirtyActors.clear(); setDirty(false);
-        } catch (java.io.IOException failure) {
-            throw new java.io.UncheckedIOException("unable to persist carrier journal", failure);
-        }
-    }
-    synchronized java.util.concurrent.CompletableFuture<Long> persistAsync(ServerLevel level, WorldId worldId) {
-        if (get(level, worldId) != this) throw new IllegalArgumentException("foreign actor carrier ledger");
-        return submitRows(storageFile(level, worldId).toAbsolutePath().normalize());
-    }
-    @Override public synchronized void submitAutosave(java.io.File file, HolderLookup.Provider registries) {
-        submitRows(file.toPath().toAbsolutePath().normalize());
-    }
-    private synchronized java.util.concurrent.CompletableFuture<Long> submitRows(java.nio.file.Path path) {
-        try {
-            if (journal == null) { journal = FrontierV3JournalStore.open(path); journalPath = path; }
-            else if (!journalPath.equals(path)) throw new IllegalArgumentException("carrier ledger changed storage target");
-            var updates = new java.util.TreeMap<String, byte[]>();
-            for (var actor : dirtyActors) {
-                var row = actorImage(actor);
-                updates.put(actor.value(), row == null ? null : FrontierV3CarrierJournalImage.encode(row));
-            }
-            var receipt = journal.appendAsync(updates);
-            for (var actor : dirtyActors) {
-                if (updates.get(actor.value()) == null) writeReceipts.forget(actor);
-                else writeReceipts.submitted(actor, receipt);
-            }
-            dirtyActors.clear(); setDirty(false); // Submitted is not durable: the caller retains the exact receipt.
-            return receipt;
-        } catch (java.io.IOException failure) {
-            throw new java.io.UncheckedIOException("unable to admit carrier journal write", failure);
-        }
-    }
-    /** Submit current changes, then poll only this actor's exact journal prefix. */
-    /** Called with the retained owner captured before the native asynchronous read.
-     * Fence selection, mutation and immutable journal submission are atomic against
-     * server saves; no SavedData lookup or server-queue round trip occurs here. */
-    synchronized java.util.concurrent.CompletableFuture<Long> publishStoredReturnFence(
-            net.minecraft.world.level.ChunkPos chunk, CompoundTag raw) {
-        if (journalPath == null) throw new IllegalStateException("entity return fence lacks its retained carrier journal");
+    /** Runs on the native entity-storage mailbox before the same bytes deserialize.
+     * This is a live custody fence, not an independent disk commit. */
+    synchronized void publishStoredReturnFence(net.minecraft.world.level.ChunkPos chunk, CompoundTag raw) {
         FrontierV3DepartureReturnReadFence.fenceStoredInventory(chunk, raw, this);
-        return submitRows(journalPath);
-    }
-
-    synchronized boolean prepareActorDurable(ServerLevel level, WorldId worldId, SubjectId actor) {
-        persistAsync(level, worldId);
-        return !dirtyActors.contains(actor) && writeReceipts.ready(actor);
-    }
-
-    static FrontierV3AmbientCarrierLedger readFile(java.nio.file.Path path, HolderLookup.Provider registries) {
-        try {
-            var store = FrontierV3JournalStore.open(path);
-            var ledger = load(FrontierV3CarrierJournalImage.merge(store.image()), registries);
-            ledger.journal = store; ledger.journalPath = path.toAbsolutePath().normalize();
-            return ledger;
-        } catch (java.io.IOException failure) {
-            throw new java.io.UncheckedIOException("unable to recover carrier journal", failure);
-        }
-    }
-    synchronized void finishCheckpoints() {
-        if (journal == null) return;
-        try { journal.append(Map.of()); journal.awaitCheckpoint(); }
-        catch (java.io.IOException failure) { throw new java.io.UncheckedIOException("carrier checkpoint shutdown failed", failure); }
-    }
-    synchronized String journalDiagnostic() {
-        if (journal == null) return "{\"attached\":false}";
-        var pressure = journal.pressure();
-        return "{\"attached\":true,\"durableSequence\":" + pressure.durableSequence()
-                + ",\"checkpointSequence\":" + pressure.checkpointSequence()
-                + ",\"queuedWrites\":" + pressure.queuedWrites() + ",\"queuedBytes\":" + pressure.queuedBytes()
-                + ",\"retainedBytes\":" + pressure.retainedBytes() + ",\"forcedGroups\":" + pressure.forcedGroups()
-                + ",\"appendedBytes\":" + pressure.appendedBytes() + "}";
     }
     static FrontierV3AmbientCarrierLedger get(ServerLevel level, WorldId worldId) {
         var path = storageFile(level, worldId);
-        var ledger = level.getDataStorage().computeIfAbsent(new SavedData.Factory<>(() -> readFile(path, level.registryAccess()),
-                (tag, registries) -> readFile(path, registries), DataFixTypes.SAVED_DATA_COMMAND_STORAGE), fileName(worldId));
-        try { if (ledger.journal != null) ledger.journal.checkHealthy(); }
-        catch (java.io.IOException failure) { throw new java.io.UncheckedIOException("carrier journal writer failed", failure); }
+        var ledger = level.getDataStorage().computeIfAbsent(new SavedData.Factory<>(() -> {
+            if (java.nio.file.Files.exists(path)) throw new IllegalStateException("actor checkpoint could not be decoded");
+            return new FrontierV3AmbientCarrierLedger();
+        }, FrontierV3AmbientCarrierLedger::load), fileName(worldId));
         FrontierV3PhysicalStores.register(level, worldId, FrontierV3PhysicalStoreKind.ACTORS, ledger,
-                () -> ledger.persistAsync(level, worldId), () -> ledger.persist(level, worldId),
-                () -> { ledger.persist(level, worldId); ledger.finishCheckpoints(); }, ledger::journalDiagnostic);
+                () -> FrontierV3CheckpointData.writeImage(ledger, level.registryAccess(), path),
+                () -> "{\"mode\":\"WORLD_CHECKPOINT\",\"dirty\":" + ledger.isDirty() + "}");
         return ledger;
-    }
-    private synchronized CompoundTag actorImage(SubjectId actor) {
-        var row = new CompoundTag(); row.putInt("format", FORMAT); row.putString("actor", actor.value());
-        FrontierV3CarrierJournalImage.list(row, "bodyOperations", bodyOperations.containsKey(actor) ? bodyOperations.get(actor).save() : null);
-        FrontierV3CarrierJournalImage.list(row, "bodyResidences", bodyResidences.containsKey(actor)
-                ? FrontierV3CarrierJournalImage.marker(actor, "generation", bodyResidences.get(actor)) : null);
-        FrontierV3CarrierJournalImage.list(row, "bodyDepartures", bodyDepartures.containsKey(actor) ? bodyDepartures.get(actor).save() : null);
-        FrontierV3CarrierJournalImage.list(row, "bodyDepartureConflicts", bodyDepartureConflicts.containsKey(actor) ? bodyDepartureConflicts.get(actor).save() : null);
-        FrontierV3CarrierJournalImage.list(row, "savedBodyDepartures", savedBodyDepartures.containsKey(actor)
-                ? FrontierV3CarrierJournalImage.marker(actor, "residenceGeneration", savedBodyDepartures.get(actor)) : null);
-        FrontierV3CarrierJournalImage.list(row, "carriers", carriers.containsKey(actor) ? carriers.get(actor).save() : null);
-        FrontierV3CarrierJournalImage.list(row, "pendingAdoptions", pendingAdoptions.containsKey(actor) ? pendingAdoptions.get(actor).save() : null);
-        FrontierV3CarrierJournalImage.list(row, "firstAdmissions", firstAdmissions.containsKey(actor) ? firstAdmissions.get(actor).save() : null);
-        FrontierV3CarrierJournalImage.list(row, "departures", departures.containsKey(actor) ? departures.get(actor).save() : null);
-        FrontierV3CarrierJournalImage.list(row, "savedDepartures", savedDepartures.contains(actor) ? FrontierV3CarrierJournalImage.marker(actor) : null);
-        FrontierV3CarrierJournalImage.list(row, "readFencedDepartures", readFencedDepartures.contains(actor) ? FrontierV3CarrierJournalImage.marker(actor) : null);
-        FrontierV3CarrierJournalImage.list(row, "returnReads", returnReads.contains(actor) ? FrontierV3CarrierJournalImage.marker(actor) : null);
-        FrontierV3CarrierJournalImage.list(row, "departureConflicts", departureConflicts.containsKey(actor) ? departureConflicts.get(actor).save() : null);
-        FrontierV3CarrierJournalImage.list(row, "ambientDepartures", ambientDepartures.containsKey(actor) ? ambientDepartures.get(actor).save() : null);
-        FrontierV3CarrierJournalImage.list(row, "savedAmbientDepartures", savedAmbientDepartures.contains(actor) ? FrontierV3CarrierJournalImage.marker(actor) : null);
-        FrontierV3CarrierJournalImage.list(row, "ambientDepartureConflicts", ambientDepartureConflicts.containsKey(actor) ? ambientDepartureConflicts.get(actor).save() : null);
-        return FrontierV3CarrierJournalImage.hasRows(row) ? row : null;
     }
     private static String fileName(WorldId worldId) {
         return NAME + "_" + Base64.getUrlEncoder().withoutPadding().encodeToString(worldId.value().getBytes(StandardCharsets.UTF_8));
-    }
-    synchronized void persist(ServerLevel level, WorldId worldId) {
-        if (get(level, worldId) != this) throw new IllegalArgumentException("foreign actor carrier ledger");
-        save(storageFile(level, worldId).toFile(), level.registryAccess());
     }
     static java.nio.file.Path storageFile(ServerLevel level, WorldId worldId) {
         var dimension = net.minecraft.world.level.dimension.DimensionType.getStorageFolder(level.dimension(),
@@ -727,7 +611,7 @@ final class FrontierV3AmbientCarrierLedger extends SavedData implements Frontier
     synchronized List<FrontierV3ActorAdoption> pendingAdoptions() {
         return pendingAdoptions.values().stream().sorted(Comparator.comparing(value -> value.admitted().actorId())).toList();
     }
-    /** Caller must supply current successful entity-write + synchronization evidence. */
+    /** Caller supplies the exact completed admission accepted by its canonical owner. */
     synchronized boolean acknowledgeAdoption(FrontierV3ActorAdoption expected,
                                 FrontierV3ActorOwnerBinding binding) {
         var saved = binding.declaration();
@@ -908,7 +792,7 @@ final class FrontierV3AmbientCarrierLedger extends SavedData implements Frontier
         for (var actor : ledger.bodyResidences.keySet()) {
             if (!ledger.firstAdmissions.containsKey(actor)) throw new IllegalStateException("orphan body residence history");
         }
-        ledger.dirtyActors.clear(); ledger.setDirty(false);
+        ledger.setDirty(false);
         return ledger;
     }
     private static ListTag inventory(CompoundTag tag, String key) {

@@ -34,22 +34,16 @@ import java.util.Optional;
 import java.util.UUID;
 
 /** Durable post-impact evidence for a real v3-owned explosion, never a replay queue. */
-final class FrontierV3ManagedExplosionLedger extends FrontierV3JournaledSavedData {
+final class FrontierV3ManagedExplosionLedger extends FrontierV3CheckpointData {
     private static final int FORMAT = 5, MAX_EFFECTS = 64, MAX_CELLS = 65_536, MAX_ENTITIES = 128, MAX_ITEMS = 256;
     private final java.util.Map<String, Pending> pending;
 
     private FrontierV3ManagedExplosionLedger() { this(new LinkedHashMap<>()); }
     private FrontierV3ManagedExplosionLedger(LinkedHashMap<String, Pending> pending) { super(FrontierV3PhysicalStoreKind.MANAGED_EFFECTS);
-        this.pending = fragmentedTable("pending", pending, java.util.function.Function.identity(),
-                new FrontierV3ListJournalCodec<>((id, value) -> value.header(),
-                    new FrontierV3ListJournalCodec.Facet<>("blocks",Pending::blocks,BlockCandidate::save),
-                    new FrontierV3ListJournalCodec.Facet<>("entities",Pending::entities,EntityCandidate::save),
-                    new FrontierV3ListJournalCodec.Facet<>("items",Pending::items,ItemCandidate::save),
-                    new FrontierV3ListJournalCodec.Facet<>("entityImpacts",Pending::entityImpacts,Pending::saveEntityImpact),
-                    new FrontierV3ListJournalCodec.Facet<>("itemImpacts",Pending::itemImpacts,Pending::saveItemImpact))); }
+        this.pending = table("pending", pending); }
 
     static FrontierV3ManagedExplosionLedger get(ServerLevel level) {
-        return FrontierV3JournaledSavedData.get(level, FrontierV3PhysicalStoreKind.MANAGED_EFFECTS, FrontierV3ManagedExplosionLedger::new, FrontierV3ManagedExplosionLedger::load);
+        return FrontierV3CheckpointData.get(level, FrontierV3PhysicalStoreKind.MANAGED_EFFECTS, FrontierV3ManagedExplosionLedger::new, FrontierV3ManagedExplosionLedger::load);
     }
 
     boolean capture(ServerLevel level, long gameTime, PhysicalIntentId intentId, List<BlockPos> affected, FrontierV3GrayboxLedger provenance,

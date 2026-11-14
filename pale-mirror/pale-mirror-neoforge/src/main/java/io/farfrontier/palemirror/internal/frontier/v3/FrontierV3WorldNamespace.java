@@ -10,17 +10,17 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.storage.LevelResource;
 
 /** Native routing witness for PostgreSQL, not a store of resident/item state or an alternative registration authority. */
-final class FrontierV3WorldNamespace extends FrontierV3JournaledSavedData {
+final class FrontierV3WorldNamespace extends FrontierV3CheckpointData {
     record Stamp(WorldRegistration declaration, boolean registered) {
         Stamp { Objects.requireNonNull(declaration); }
     }
     private final Map<String, Stamp> namespace;
     private FrontierV3WorldNamespace(Map<String, Stamp> initial) {
         super(FrontierV3PhysicalStoreKind.WORLD_NAMESPACE);
-        namespace = table("namespace", initial, java.util.function.Function.identity(), (key, value) -> encode(value));
+        namespace = table("namespace", initial);
     }
     static FrontierV3WorldNamespace get(ServerLevel level) {
-        return FrontierV3JournaledSavedData.get(level, FrontierV3PhysicalStoreKind.WORLD_NAMESPACE,
+        return FrontierV3CheckpointData.get(level, FrontierV3PhysicalStoreKind.WORLD_NAMESPACE,
                 () -> new FrontierV3WorldNamespace(Map.of()), FrontierV3WorldNamespace::load);
     }
     Stamp open(ServerLevel level, CanonicalOwnerId owner, long seed, String bootstrapSha256) {

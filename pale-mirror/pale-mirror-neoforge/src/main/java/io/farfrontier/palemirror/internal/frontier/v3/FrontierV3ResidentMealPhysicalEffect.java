@@ -142,7 +142,7 @@ final class FrontierV3ResidentMealPhysicalEffect {
                 ActorBodyAuthority.current(state, meal.residentId()).physicalEpoch());
         var containerParticipant = physical.persistence().get();
         var declaration = FrontierV3ResidentMealNativeOperation.take(meal, pending, actorParticipant, containerParticipant);
-        var operation = FrontierV3MinecraftOperation.applyDeferred(level, declaration, List.of(actorParticipant, containerParticipant),
+        var operation = FrontierV3MinecraftOperation.apply(level, declaration, List.of(actorParticipant, containerParticipant),
                 transfer::before, FrontierV3NativeEffect.observed(transfer::apply), transfer::after);
         if (!operation.complete()) return false;
         List<FungiblePhysicalObservation.Stack> remaining =
@@ -197,7 +197,7 @@ final class FrontierV3ResidentMealPhysicalEffect {
                 || !use.pendingMode().equals(Optional.of(SeatUse.ExecutionMode.COMPOSED_ACTIVITY_EFFECT))).isPresent()) return false;
         var carrier = seat.flatMap(use -> FrontierV3SeatExecutor.contact(level, state, use, worker, authority, SeatUse.Action.EXIT));
         var declaration = FrontierV3ResidentMealNativeOperation.consume(meal, pending, held, ports.orElseThrow());
-        var operation = FrontierV3MinecraftOperation.applyDeferred(level, declaration, ports.orElseThrow(),
+        var operation = FrontierV3MinecraftOperation.apply(level, declaration, ports.orElseThrow(),
                 () -> FrontierV3ResidentMealItems.matches(FrontierV3ActorResourceSlots.get(worker, meal.inventorySlot()), held)
                         && FrontierV3SupportedBodyCapture.observe(level, worker)
                             .filter(position -> ResidentMealProcess.mayConsumeAt(runtime.decodedState().orElseThrow(), meal, position)).isPresent()

@@ -105,7 +105,7 @@ final class FrontierV3RangedCombatExecutor {
         var rules=state.bootstrap().ruleset().ranged();var ammoSlot=slot(shot.binding().address());
         var participants=List.of(FrontierV3OperationEntityParticipant.current(fighter,shot.attacker().body().physicalEpoch()));
         var declaration=FrontierV3MinecraftOperation.declaration(FrontierV3OperationReceipt.Protocol.RANGED_SHOT,shot.owner(),preparation,participants);
-        var operation=FrontierV3MinecraftOperation.applyDeferred(level,declaration,participants,
+        var operation=FrontierV3MinecraftOperation.apply(level,declaration,participants,
                 ()->permitted(runtime,shot,fighter,target)&&ammunitionBefore(fighter,shot),
                 new FrontierV3NativeEffect(()->prepare(level,fighter,target,shot,rules),()->{
                     return emit(level,fighter,target,shot,rules,ammoSlot);

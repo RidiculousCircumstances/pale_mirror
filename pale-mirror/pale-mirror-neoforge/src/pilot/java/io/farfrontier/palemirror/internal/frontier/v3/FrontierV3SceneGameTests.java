@@ -317,7 +317,7 @@ public final class FrontierV3SceneGameTests {
         WorldId world = state.bootstrap().worldId();
         FrontierV3AmbientCarrierLedger ledger = FrontierV3AmbientCarrierLedger.get(level, world);
         FrontierV3ActorFirstAdmissionBootstrap.initialize(ledger, state,
-                new RecoveryImage(world, Optional.empty(), List.of()), () -> ledger.persist(level, world));
+                new RecoveryImage(world, Optional.empty(), List.of()), () -> ledger.setDirty());
     }
 
 
