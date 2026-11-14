@@ -22,6 +22,8 @@ public final class FrontierV3ContainerDrops {
         if (runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) {
             Containers.dropItemStack(level, x, y, z, stack); return;
         }
+        var owned=FrontierV3PersistentHosts.exactMenuMove(server);
+        if(owned!=null && owned.drop(server,container,stack))return;
         var state = runtime.decodedState().orElseThrow();
         var physical = FrontierV3PhysicalContainer.observedFixed(server, state, container).orElse(null);
         if (physical == null) { Containers.dropItemStack(level, x, y, z, stack); return; }
@@ -31,7 +33,7 @@ public final class FrontierV3ContainerDrops {
         throw new IllegalStateException("managed native drop has no exact source slot");
     }
     public static boolean addFreshEntity(Level level, Entity entity) {
-        return FrontierV3ContainerDropOperation.addFreshEntity(level, entity);
+        return FrontierV3OwnedExactMenuMove.captureDrop(level,entity) || FrontierV3ContainerDropOperation.addFreshEntity(level, entity);
     }
     static boolean reconcileOne(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         for (var transaction : FrontierV3ResourceHandoffLedger.get(level).containerDrops())

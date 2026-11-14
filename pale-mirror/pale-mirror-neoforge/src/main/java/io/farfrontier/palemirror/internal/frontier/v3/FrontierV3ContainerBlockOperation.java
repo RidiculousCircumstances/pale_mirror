@@ -27,6 +27,7 @@ public final class FrontierV3ContainerBlockOperation {
         if (before.is(replacement.getBlock())) return mutation.get();
         var exactMenu=FrontierV3PersistentHosts.exactMenuMove(level);
         if(exactMenu!=null && exactMenu.blocks(position))return null;
+        if(exactMenu!=null && exactMenu.owns(level,position))return exactMenu.replace(level,chunk,position,replacement,mutation);
         var entity = chunk.getBlockEntities().get(position);
         var inventory = entity instanceof Container container ? container : entity == null ? null : FrontierV3ItemHandlerStorage.inventory(entity);
         if (inventory == null) return mutation.get();

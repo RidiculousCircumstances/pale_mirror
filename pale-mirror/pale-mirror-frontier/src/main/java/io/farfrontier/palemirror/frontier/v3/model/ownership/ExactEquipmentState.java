@@ -85,7 +85,8 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
             var request=value.request();var expected=value.observed().filter(result->result.outcome()==ExactEquipmentChange.Outcome.APPLIED)
                     .map(ignored->request.successor()).orElse(request.expectedItem());
             if(!request.target().equals(owner) || request.expectedRevision()>=revision || !expected.equals(lastItem)
-                    || reservation.isPresent() || transfer.isPresent() || meleeUse.pending().isPresent() || rangedUse.pending().isPresent()
+                    || !reservation.equals(request.expectedReservation())
+                    || transfer.isPresent() || meleeUse.pending().isPresent() || rangedUse.pending().isPresent()
                     || death.pending().isPresent() || groundPickup.pending().isPresent() || playerToss.pending().isPresent() || groundLoss.active() || groundLoss.retired())
                 throw new IllegalArgumentException("exact menu move lost its exclusive current item");
         });
@@ -97,7 +98,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
         var combatUse = meleeUse;
         lastAccepted.ifPresent(change -> {
             if (!change.target().equals(owner)) throw new IllegalArgumentException("equipment receipt belongs to another owner");
-            if(change instanceof EquipmentContainerMove.Prepared || change instanceof EquipmentContainerMove.Observed || change instanceof EquipmentContainerMove.Closed) {
+            if(change instanceof EquipmentContainerMove.Request || change instanceof EquipmentContainerMove.Observed || change instanceof EquipmentContainerMove.Closed) {
                 if(!containerMove.accepted(change))throw new IllegalArgumentException("equipment receipt lost its retained menu move");
             } else if(change instanceof EquipmentGroundLoss.Prepared || change instanceof EquipmentGroundLoss.Observed || change instanceof EquipmentGroundLoss.Closed) {
                 if(!groundLoss.accepted(change))throw new IllegalArgumentException("equipment receipt lost its retained loss");
@@ -127,13 +128,20 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
                 MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty(), RangedEquipmentUse.State.empty(),
                 EquipmentGroundPickup.State.empty(), EquipmentPlayerToss.State.empty(), EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty());
     }
+    /** Positive completed native egress, still tied to this exact outstanding loan.
+     * Absence of a block or a coincidentally matching ground item cannot release it. */
+    public boolean storedSourceLost() {
+        return containerMove.pending().isEmpty() && containerMove.lastClosed().filter(closed->closed.observed().outcome()==ExactEquipmentChange.Outcome.APPLIED
+                && closed.observed().request() instanceof EquipmentContainerMove.DropPrepared drop
+                && drop.expectedReservation().isPresent() && drop.expectedReservation().equals(reservation) && drop.successor().equals(lastItem)).isPresent();
+    }
     public boolean retired(){return groundLoss.retired() || groundPickup.retired();}
     public Optional<ExactItemStack> currentItem(){return retired()?Optional.empty():Optional.of(lastItem);}
     /** Historical image is not a resurrectable live stack after a proven loss. */
     public ExactItemStack item(){return currentItem().orElseThrow(()->new IllegalStateException("retired exact item has no current stack"));}
     public boolean combatPending() { return meleeUse.pending().isPresent() || rangedUse.pending().isPresent(); }
     public ExactEquipmentState apply(ExactEquipmentChange change) {
-        if(change instanceof EquipmentContainerMove.Prepared || change instanceof EquipmentContainerMove.Observed || change instanceof EquipmentContainerMove.Closed)
+        if(change instanceof EquipmentContainerMove.Request || change instanceof EquipmentContainerMove.Observed || change instanceof EquipmentContainerMove.Closed)
             return EquipmentContainerMove.apply(this,change);
         if(containerMove.pending().isPresent())throw new IllegalArgumentException("exact menu move is outstanding");
         if(change instanceof EquipmentGroundLoss.Prepared || change instanceof EquipmentGroundLoss.Observed || change instanceof EquipmentGroundLoss.Closed)
@@ -189,7 +197,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
             return next(lastItem, sequences, reservation, change, Optional.of(new PendingTransfer(request, Optional.empty())), lastSettled);
         }
         var release = (ExactEquipmentChange.Release) change;
-        if (!(lastItem.custody() instanceof InventoryCustody.ContainerSlot)
+        if (!(lastItem.custody() instanceof InventoryCustody.ContainerSlot) && !storedSourceLost()
                 || reservation.filter(claim -> claim.operation().equals(release.reservation())).isEmpty())
             throw new IllegalArgumentException("release lacks the current stored equipment claim; held equipment must first return");
         return next(lastItem, sequences, Optional.empty(), change, Optional.empty(), lastSettled);

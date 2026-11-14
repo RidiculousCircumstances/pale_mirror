@@ -100,6 +100,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                                             && input.home().security().response(value.duty().id()).isEmpty();
                                 })
                                 .expr("same staffing release policy or rejected unissued stock access", input -> input.appointment().stock().filter(stock->stock.phase()==GuardStockService.Phase.REFUSED).isPresent()
+                                        || input.item().filter(ExactEquipmentState::storedSourceLost).isPresent()
                                         || io.farfrontier.palemirror.frontier.v3.model.GuardStaffingRelease.requested(
                                         input.policy().permissions(), input.home().appointments().values().stream().map(GuardRecruitmentState.Appointment::duty)
                                             .sorted(java.util.Comparator.comparing(io.farfrontier.palemirror.frontier.v3.model.GuardDuty::id)).toList(),
@@ -112,7 +113,7 @@ public final class GuardRecruitmentRules implements AutoCloseable {
                                 case RELEASE_UNISSUED -> phase == io.farfrontier.palemirror.frontier.v3.model.GuardDuty.Phase.EQUIPPING
                                         && input.home().lastOperationSequence() <= Long.MAX_VALUE - 2 && input.item().filter(item ->
                                             !item.retired() && item.owner().equals(input.appointment().equipmentOwner()) && item.transfer().isEmpty() && !item.combatPending()
-                                            && item.death().pending().isEmpty() && item.item().custody() instanceof io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot
+                                            && item.death().pending().isEmpty() && (item.item().custody() instanceof io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot || item.storedSourceLost())
                                             && item.reservation().filter(loan -> loan.operation().equals(input.appointment().reservation())).isPresent()).isPresent();
                             };
                         }), DSL.on(purpose).execute((drools, selected) -> drools.logicalInsert(new RecallAdmitted(selected)))));

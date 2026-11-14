@@ -111,9 +111,11 @@ final class FrontierV3OwnedEquipmentExecutor {
         if (declaration == null || declaration.epoch() != request.actuation().body().physicalEpoch()) return Step.WAITING_FACTS;
         // A live grant with an unfinished approach/service turn is waiting, not a rejected attempt.
         // Revoked authority still goes through the native journal to positively record an unused effect.
-        if (physical.permitted(request, resident) && !physical.ready(request, resident)) return Step.WAITING_FACTS;
+        var storageWrites=FrontierV3PersistentHosts.exactMenuMove(level);
+        boolean disrupted=storageWrites!=null && storageWrites.disrupting(request.slot().containerId());
+        if (!disrupted && physical.permitted(request, resident) && !physical.ready(request, resident)) return Step.WAITING_FACTS;
         var transfer = FrontierV3EquipmentTransferOperation.prepare(level, request, storage, resident);
-        var result = transfer.apply(level, () -> source.current().filter(current -> current.equipment().transfer()
+        var result = transfer.apply(level, () -> !disrupted && source.current().filter(current -> current.equipment().transfer()
                 .filter(value -> value.request().equals(request) && !value.resolved()).isPresent())
                 .flatMap(Access::nativeAccess).filter(current -> current.admits(request, resident)).isPresent());
         if (result.pending()) {

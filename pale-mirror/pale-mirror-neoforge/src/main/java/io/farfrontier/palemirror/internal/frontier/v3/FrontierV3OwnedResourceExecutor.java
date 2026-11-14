@@ -105,9 +105,11 @@ final class FrontierV3OwnedResourceExecutor {
         if (storage == null || !(entity instanceof Villager resident)) return Step.WAITING_FACTS;
         var body = FrontierV3ActorCarrierComposition.declaredBy(resident).orElse(null);
         if (body == null || body.epoch() != request.actuation().body().physicalEpoch()) return Step.WAITING_FACTS;
-        if (physical.permitted(request, resident) && !physical.ready(request, resident)) return Step.WAITING_FACTS;
+        var storageWrites=FrontierV3PersistentHosts.exactMenuMove(level);
+        boolean disrupted=storageWrites!=null && storageWrites.disrupting(physical.source().container().id());
+        if (!disrupted && physical.permitted(request, resident) && !physical.ready(request, resident)) return Step.WAITING_FACTS;
         var transfer = FrontierV3ResourceTransferOperation.prepare(level, request, physical.source(), storage, resident, before, source::exactItem);
-        var result = transfer.apply(level, () -> source.current().filter(current -> {
+        var result = transfer.apply(level, () -> !disrupted && source.current().filter(current -> {
             var retainedRequest = current.read().state().pending().get(client);
             return retainedRequest != null && retainedRequest.request().equals(request) && retainedRequest.observed().isEmpty()
                     && request.access().equals(current.read().state().access().get(client));

@@ -15,7 +15,7 @@ final class FrontierV3ManagedBlockWrites {
             Objects.requireNonNull(replacement);
         }
     }
-    enum OwnerKind { RESOURCE_SITE, EXTRACTIVE_SITE, FOREST_TREE, STRUCTURE }
+    enum OwnerKind { RESOURCE_SITE, EXTRACTIVE_SITE, FOREST_TREE, STRUCTURE, STORAGE }
     interface Owner {
         OwnerKind family();
         default boolean defersPlayerInput(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
@@ -40,7 +40,7 @@ final class FrontierV3ManagedBlockWrites {
             FrontierV3ResourceFieldWorldChangeExecutor.observeBlockWrite(level, runtime, position, replacement, committed);
             return true;
         }
-    }, new FrontierV3ExtractionBlockWrites(), new FrontierV3ForestryBlockWrites(), new FrontierV3StructureBlockWrites());
+    }, new FrontierV3ExtractionBlockWrites(), new FrontierV3ForestryBlockWrites(), new FrontierV3StructureBlockWrites(), new FrontierV3StorageBlockWrites());
     static {
         var keys = new HashSet<OwnerKind>();
         for (var owner : OWNERS) if (!keys.add(owner.family())) throw new IllegalStateException("duplicate native mutation owner");

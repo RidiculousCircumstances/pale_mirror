@@ -147,6 +147,8 @@ final class FrontierV3SecurityOwners {
         private Map<SubjectId,EquipmentContainerMove.Storage> equipmentStorages=Map.of();
         Map<SubjectId,EquipmentContainerMove.Storage> equipmentStorages(){return equipmentStorages;}
         private volatile Map<SubjectId,ResourceHandle> resources=Map.of();
+        private Map<SubjectId,List<ResourceHandle>> containerStocks=Map.of();
+        List<ResourceHandle> containerStocks(SubjectId container){return containerStocks.getOrDefault(container,List.of());}
         private volatile Map<SubjectId,Optional<ResourceHandle>> residentStockInputs=Map.of();
         private final Map<SubjectId,List<ResourceHandle>> actorStocks=new java.util.concurrent.ConcurrentHashMap<>();
         private final Map<SubjectId,List<EquipmentHandle>> actorEquipment=new java.util.concurrent.ConcurrentHashMap<>();
@@ -301,6 +303,9 @@ final class FrontierV3SecurityOwners {
                 if (offset < total) getContext().getSelf().tell(new Continue());
                 else {
                     bindings.homes = Map.copyOf(homes); bindings.economies = Map.copyOf(economies); bindings.equipment = Map.copyOf(items); bindings.encounters = Map.copyOf(encounters);bindings.resources=Map.copyOf(resources);
+                    var byContainer=new HashMap<SubjectId,List<ResourceHandle>>();
+                    resources.values().forEach(stock->stock.sources.keySet().forEach(container->byContainer.computeIfAbsent(container,missingContainer->new ArrayList<>()).add(stock)));
+                    bindings.containerStocks=byContainer.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,entry->List.copyOf(entry.getValue())));
                     bindings.residentStockInputs=residents.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
                             entry->Optional.ofNullable(resources.get(entry.getValue().declaration().settlementId()))));
                     reply.tell(bindings);

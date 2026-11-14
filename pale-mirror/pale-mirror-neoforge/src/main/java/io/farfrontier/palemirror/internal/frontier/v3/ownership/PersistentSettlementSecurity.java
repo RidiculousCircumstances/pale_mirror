@@ -610,7 +610,8 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> recall(GuardRecruitmentState state) {
         if (economicRead == null) return Effect().none();
-        if (state.appointments().values().stream().noneMatch(value->value.stock().filter(stock->stock.phase()==GuardStockService.Phase.REFUSED).isPresent())
+        if (state.appointments().values().stream().noneMatch(value->value.stock().filter(stock->stock.phase()==GuardStockService.Phase.REFUSED).isPresent()
+                    || Optional.ofNullable(equipmentReads.get(value.equipmentOwner())).map(PersistentExactEquipment.Projection::state).filter(ExactEquipmentState::storedSourceLost).isPresent())
                 && state.appointments().size() <= Math.min(state.policy().staffingLimit(), economicRead.guardTarget())
                 && state.appointments().values().stream().allMatch(value -> economicRead.permissions().permits(
                     io.farfrontier.palemirror.frontier.v3.model.ResidentWorkKind.GUARD, value.duty().execution().actorId()))) return Effect().none();

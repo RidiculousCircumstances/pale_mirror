@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentContainerMove;
+
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.GuardRecruitmentState;
@@ -313,8 +315,12 @@ final class FrontierV3ResidentSecurity {
     }
     private static String inputMenuMoveDiagnostic(ServerLevel level,ExactEquipmentState state) {
         var item=state.lastItem();
-        UUID player=item.custody() instanceof InventoryCustody.Player held?held.playerId():state.containerMove().pending().map(value->value.request().player())
-                .orElseGet(()->state.containerMove().lastClosed().map(value->value.observed().request().player()).orElse(null));
+        UUID player=item.custody() instanceof InventoryCustody.Player held?held.playerId():state.containerMove().pending()
+                .map(EquipmentContainerMove.Pending::request).filter(EquipmentContainerMove.Prepared.class::isInstance)
+                .map(EquipmentContainerMove.Prepared.class::cast).map(EquipmentContainerMove.Prepared::player)
+                .orElseGet(()->state.containerMove().lastClosed().map(value->value.observed().request())
+                    .filter(EquipmentContainerMove.Prepared.class::isInstance).map(EquipmentContainerMove.Prepared.class::cast)
+                    .map(EquipmentContainerMove.Prepared::player).orElse(null));
         var nativePlayer=player==null?null:level.getServer().getPlayerList().getPlayer(player);Integer playerCount=null;
         if(nativePlayer!=null) {
             playerCount=0;
@@ -339,6 +345,9 @@ final class FrontierV3ResidentSecurity {
                 +",\"inputEquipmentContainerSlot\":"+(item.custody() instanceof InventoryCustody.ContainerSlot slot?slot.slot():-1)
                 +",\"inputEquipmentNativePlayerCount\":"+playerCount+",\"inputEquipmentMenuMovePending\":"+state.containerMove().pending().isPresent()
                 +",\"inputEquipmentMenuMoveClosed\":"+state.containerMove().lastClosed().isPresent()
+                +",\"inputEquipmentContainerMoveKind\":\""+state.containerMove().pending().map(EquipmentContainerMove.Pending::request)
+                    .or(()->state.containerMove().lastClosed().map(value->value.observed().request()))
+                    .map(value->value instanceof EquipmentContainerMove.DropPrepared?"DROP":"MENU").orElse("NONE")+"\""
                 +",\"inputEquipmentMenuMoveOutcome\":\""+state.containerMove().lastClosed().map(value->value.observed().outcome().name()).orElse("NONE")+"\""
                 +",\"inputEquipmentRetired\":"+state.retired()+",\"inputEquipmentPickupPending\":"+state.groundPickup().pending().isPresent()
                 +",\"inputEquipmentPickupClosed\":"+state.groundPickup().lastClosed().isPresent()

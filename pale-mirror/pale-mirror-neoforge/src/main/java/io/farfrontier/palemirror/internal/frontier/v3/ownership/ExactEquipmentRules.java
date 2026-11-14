@@ -66,7 +66,7 @@ public final class ExactEquipmentRules implements AutoCloseable {
                         DSL.on(reserve).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
                 .addRule(PatternDSL.rule("release only the current exact claim").build(
                         PatternDSL.pattern(basis), PatternDSL.pattern(claim), DSL.not(PatternDSL.pattern(pending)), DSL.not(PatternDSL.pattern(usePending)),
-                        PatternDSL.pattern(equipment).expr("equipment returned to storage", item -> item.item().custody() instanceof InventoryCustody.ContainerSlot),
+                        PatternDSL.pattern(fullState).expr("equipment returned or positively ejected from storage", state -> state.lastItem().custody() instanceof InventoryCustody.ContainerSlot || state.storedSourceLost()),
                         PatternDSL.pattern(release).expr("same request", basis, (request, admitted) -> request.equals(admitted.change()))
                                 .expr("exact retained reservation", claim, (request, retained) -> request.reservation().equals(retained.reservation().operation())),
                         DSL.on(release).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
@@ -189,7 +189,7 @@ public final class ExactEquipmentRules implements AutoCloseable {
                 PatternDSL.pattern(fullState),PatternDSL.pattern(lossClosed).expr("same resolved loss",fullState,(request,state)->
                     state.groundLoss().pending().flatMap(EquipmentGroundLoss.Pending::observed).filter(request.observed()::equals).isPresent()),
                 DSL.on(lossClosed).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
-        var menuMove=DSL.declarationOf(EquipmentContainerMove.Prepared.class,"menu-move");
+        var menuMove=DSL.declarationOf(EquipmentContainerMove.Request.class,"container-move");
         var menuMoveObserved=DSL.declarationOf(EquipmentContainerMove.Observed.class,"menu-move-observed");
         var menuMoveClosed=DSL.declarationOf(EquipmentContainerMove.Closed.class,"menu-move-closed");
         model.addRule(PatternDSL.rule("exact container quick move retains its unclaimed current item").build(

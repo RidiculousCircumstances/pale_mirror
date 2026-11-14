@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "id": "live_owned_storage_egress_recovery",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmownerprobe"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode spectator"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "position"
+        }
+      },
+      "settleMs": 1000,
+      "offset": {
+        "x": 4,
+        "y": 0,
+        "z": 4
+      }
+    }
+  ],
+  "actions": [
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
+      },
+      "offset": {
+        "x": -2,
+        "y": 1,
+        "z": 0
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "wait_until_block",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        },
+        "offset": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "block": "minecraft:air",
+      "timeoutMs": 20000
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "inputEquipmentId": "item:prepared-owner-guard-sword",
+        "inputEquipmentLoanHeld": false,
+        "inputEquipmentStored": false,
+        "inputEquipmentCustody": "WORLD_CARRIER",
+        "inputEquipmentRetired": false,
+        "inputEquipmentNativeStoredCount": 0,
+        "inputEquipmentMenuMovePending": false,
+        "inputEquipmentMenuMoveClosed": true,
+        "inputEquipmentContainerMoveKind": "DROP",
+        "inputEquipmentMenuMoveOutcome": "APPLIED",
+        "inputEquipmentNativeCarrierCount": 1,
+        "homeGuardCount": 0,
+        "economicGuardTarget": 0,
+        "homeStockReady": true,
+        "homeManagedArrows": 64,
+        "homeGroundArrows": 64,
+        "homeNativeGroundArrows": 64,
+        "homeStockNativePending": 0,
+        "homeStockNativeClosed": 0
+      },
+      "timeoutMs": 20000,
+      "causalMilestone": "saved_restart_preserved_owned_storage_egress"
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-1"
+    }
+  ],
+  "assertions": [
+    {
+      "after": 3,
+      "view": "actor",
+      "id": "resident:1-1",
+      "expect": {
+        "inputEquipmentId": "item:prepared-owner-guard-sword",
+        "inputEquipmentLoanHeld": false,
+        "inputEquipmentStored": false,
+        "inputEquipmentCustody": "WORLD_CARRIER",
+        "inputEquipmentRetired": false,
+        "inputEquipmentNativeStoredCount": 0,
+        "inputEquipmentMenuMovePending": false,
+        "inputEquipmentMenuMoveClosed": true,
+        "inputEquipmentContainerMoveKind": "DROP",
+        "inputEquipmentMenuMoveOutcome": "APPLIED",
+        "inputEquipmentNativeCarrierCount": 1,
+        "homeGuardCount": 0,
+        "economicGuardTarget": 0,
+        "homeStockReady": true,
+        "homeManagedArrows": 64,
+        "homeGroundArrows": 64,
+        "homeNativeGroundArrows": 64,
+        "homeStockNativePending": 0,
+        "homeStockNativeClosed": 0
+      }
+    }
+  ],
+  "frames": []
+}

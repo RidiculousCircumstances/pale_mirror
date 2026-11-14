@@ -513,3 +513,14 @@ uses the existing operator command transport. The bounded allowlist accepts play
 gamemode, plain `/give @s namespace:item count`, and plain main-hand replacement;
 it rejects other targets, item metadata and canonical mod commands. These records
 arrange input conditions and are not evidence of the subsequent domain outcome.
+
+The `live-owned-storage-egress` scenario uses the existing persistent-guard input
+fixture with `economic_guard_input=true`, `economic_guard_stock=1`,
+`ranged_guard_input=false`, and `storage_egress_input=true`. The last flag only
+adds64 finite owned arrows to the same declared input chest; it appoints no
+worker and grants no effect. With the wood-production-world profile, guard
+staffing remains absent. An ordinary player break must move both the exact
+weapon and all quantity fragments to their existing owners' ground custody.
+The paired recovery scenario opens the same frozen runtime/world/database and
+must retain the absent chest and both outcomes without refilling the fixture.
+This proves that input path, not complete security or abrupt-crash recovery.

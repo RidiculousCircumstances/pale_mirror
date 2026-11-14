@@ -3,10 +3,19 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import java.util.*;
 
-/** A retained ordinary shift-click of one exact item, independent of a resident's work permission. */
+/** Retained native moves across a declared storage boundary, independent of work permission. */
 public final class EquipmentContainerMove {
     private EquipmentContainerMove() { }
     public enum Direction { TAKE, RETURN }
+    public sealed interface Request extends ExactEquipmentChange permits Prepared, DropPrepared {
+        long expectedRevision();
+        ExactItemStack expectedItem();
+        Storage storage();
+        long storageIncarnation();
+        ExactItemStack successor();
+        boolean matches(ExactEquipmentState state);
+        default Optional<ExactEquipmentChange.Reserve> expectedReservation(){return Optional.empty();}
+    }
     /** Immutable declared storage input; current native presence remains a separate requirement. */
     public record Storage(ContainerRecord container,ContainerSurface surface,PhysicalCustodyLease custody) {
         public Storage {
@@ -25,7 +34,7 @@ public final class EquipmentContainerMove {
     }
     public record Prepared(CanonicalOwnerId target,OwnerOperationId operation,long expectedRevision,ExactItemStack expectedItem,
             Direction direction,Storage storage,long storageIncarnation,UUID player,long playerIncarnation,
-            int menuId,long menuIncarnation,PlayerSlot playerSlot,ContainerSlot containerSlot,int button) implements ExactEquipmentChange {
+            int menuId,long menuIncarnation,PlayerSlot playerSlot,ContainerSlot containerSlot,int button) implements Request {
         public Prepared {
             Objects.requireNonNull(target);Objects.requireNonNull(operation);Objects.requireNonNull(expectedItem);Objects.requireNonNull(direction);
             Objects.requireNonNull(storage);Objects.requireNonNull(player);Objects.requireNonNull(playerSlot);Objects.requireNonNull(containerSlot);
@@ -54,7 +63,35 @@ public final class EquipmentContainerMove {
                     && state.containerMove().pending().isEmpty();
         }
     }
-    public record Observed(Prepared request,OwnerOperationId operation,ExactEquipmentChange.Outcome outcome,
+    /** Slot egress retains the existing claim for its controller's release after a positive applied receipt.
+     * A transfer already in flight must settle first; its native attempt is never stolen. */
+    public record DropPrepared(CanonicalOwnerId target,OwnerOperationId operation,long expectedRevision,ExactItemStack expectedItem,
+            Storage storage,long storageIncarnation,Optional<ExactEquipmentChange.Reserve> expectedReservation,
+            UUID carrier,long carrierIncarnation,BlockPosition position) implements Request {
+        public DropPrepared {
+            Objects.requireNonNull(target);Objects.requireNonNull(operation);Objects.requireNonNull(expectedItem);
+            Objects.requireNonNull(storage);Objects.requireNonNull(expectedReservation);Objects.requireNonNull(carrier);Objects.requireNonNull(position);
+            if(target.kind()!=CanonicalOwnerId.Kind.EXACT_CUSTODY || !target.subject().equals(expectedItem.id())
+                    || !operation.producer().equals(EquipmentGroundPickup.publisher(target)) || operation.kind()!=OwnerOperationId.Kind.EQUIPMENT_CONTAINER_DROP_PREPARE
+                    || expectedRevision<0 || expectedRevision==Long.MAX_VALUE || operation.sequence()!=expectedRevision+1 || expectedItem.count()!=1
+                    || !storage.container().ownerId().equals(expectedItem.economicOwnerId())
+                    || !(expectedItem.custody() instanceof InventoryCustody.ContainerSlot slot)
+                    || !slot.containerId().equals(storage.container().id()) || slot.slot()>=storage.container().slotCount()
+                    || storageIncarnation<1 || carrierIncarnation<1
+                    || expectedReservation.filter(claim->!claim.target().equals(target) || !claim.expectedItem().id().equals(expectedItem.id())
+                        || !claim.source().containerId().equals(storage.container().id()) || claim.expectedRevision()>=expectedRevision).isPresent())
+                throw new IllegalArgumentException("exact storage drop lost its current source, claim or native birth");
+        }
+        public InventoryCustody.ContainerSlot slot(){return (InventoryCustody.ContainerSlot)expectedItem.custody();}
+        @Override public ExactItemStack successor(){return expectedItem.withCustody(new InventoryCustody.WorldCarrier(carrier));}
+        @Override public boolean matches(ExactEquipmentState state) {
+            return target.equals(state.owner()) && expectedRevision==state.revision() && state.currentItem().filter(expectedItem::equals).isPresent()
+                    && expectedReservation.equals(state.reservation()) && state.transfer().isEmpty() && !state.combatPending() && state.death().pending().isEmpty()
+                    && state.groundPickup().pending().isEmpty() && state.playerToss().pending().isEmpty() && !state.groundLoss().active()
+                    && state.containerMove().pending().isEmpty();
+        }
+    }
+    public record Observed(Request request,OwnerOperationId operation,ExactEquipmentChange.Outcome outcome,
             UUID nativeTicket,String nativeFingerprint) implements ExactEquipmentChange {
         public Observed {
             Objects.requireNonNull(request);Objects.requireNonNull(operation);Objects.requireNonNull(outcome);
@@ -73,7 +110,7 @@ public final class EquipmentContainerMove {
         }
         @Override public CanonicalOwnerId target(){return observed.target();}
     }
-    public record Pending(Prepared request,Optional<Observed> observed) {
+    public record Pending(Request request,Optional<Observed> observed) {
         public Pending {
             Objects.requireNonNull(request);Objects.requireNonNull(observed);
             if(observed.filter(value->!value.request().equals(request)).isPresent())throw new IllegalArgumentException("foreign exact menu move result");
@@ -89,7 +126,7 @@ public final class EquipmentContainerMove {
         public State {Objects.requireNonNull(pending);Objects.requireNonNull(lastClosed);}
         public static State empty(){return new State(Optional.empty(),Optional.empty());}
         public boolean accepted(ExactEquipmentChange change) {
-            if(change instanceof Prepared request)return pending.map(Pending::request).filter(request::equals).isPresent()
+            if(change instanceof Request request)return pending.map(Pending::request).filter(request::equals).isPresent()
                     || lastClosed.map(value->value.observed().request()).filter(request::equals).isPresent();
             if(change instanceof Observed observed)return pending.flatMap(Pending::observed).filter(observed::equals).isPresent()
                     || lastClosed.map(Closed::observed).filter(observed::equals).isPresent();
@@ -99,14 +136,18 @@ public final class EquipmentContainerMove {
     public static ExactEquipmentState apply(ExactEquipmentState state,ExactEquipmentChange change) {
         if(state.containerMove().accepted(change))return state;
         if(!change.target().equals(state.owner()) || state.revision()==Long.MAX_VALUE)throw new IllegalArgumentException("foreign exact menu move owner");
-        State next;var item=state.item();
-        if(change instanceof Prepared request) {
+        State next;var item=state.item();var reservation=state.reservation();
+        if(change instanceof Request request) {
             if(!request.matches(state))throw new IllegalArgumentException("stale or busy exact menu move source");
             next=new State(Optional.of(new Pending(request,Optional.empty())),state.containerMove().lastClosed());
         }else if(change instanceof Observed observed) {
             var pending=state.containerMove().pending().orElseThrow(()->new IllegalArgumentException("exact menu move lost its retained preparation"));
             if(!pending.accepts(observed))throw new IllegalArgumentException("exact menu move replaced its native result");
-            if(observed.outcome()==ExactEquipmentChange.Outcome.APPLIED)item=observed.request().successor();
+            if(observed.outcome()==ExactEquipmentChange.Outcome.APPLIED) {
+                item=observed.request().successor();
+                // The reserving controller retires its own claim after this receipt.
+                // Native execution cannot impersonate that controller's Release.
+            }
             next=new State(Optional.of(new Pending(pending.request(),Optional.of(observed))),state.containerMove().lastClosed());
         }else if(change instanceof Closed closed) {
             if(state.containerMove().pending().flatMap(Pending::observed).filter(closed.observed()::equals).isEmpty())
@@ -114,7 +155,7 @@ public final class EquipmentContainerMove {
             next=new State(Optional.empty(),Optional.of(closed));
         }else throw new IllegalArgumentException("not an exact menu move transition");
         return new ExactEquipmentState(state.owner(),item,Math.incrementExact(state.revision()),state.permittedUses(),state.acceptedSequences(),
-                state.reservation(),Optional.of(change),state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),
+                reservation,Optional.of(change),state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),
                 state.groundPickup(),state.playerToss(),state.groundLoss(),next);
     }
 }

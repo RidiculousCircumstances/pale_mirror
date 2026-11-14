@@ -96,7 +96,7 @@ public final class FrontierV3PersistentGuardFixture {
                     new ItemCondition(crossbow ? 465 : 250, 0)), container, seed.surface(), seed.custody()));
         }
         Optional<ResourceStockGenesis> ammunition = Optional.empty();
-        if (ranged) {
+        if (ranged || Boolean.getBoolean("pale_mirror.frontier_v3.pilot.storage_egress_input")) {
             var lot = new SubjectId("lot:prepared-owner-guard-arrows"); var account = new SubjectId("account:prepared-owner-guard-arrows");
             var resources = new FungibleResourceLedger(Map.of(lot, new ResourceLot(lot, home.id(), GuardAmmunition.ARROW, 64, "arranged finite input", List.of())),
                     Map.of(), Map.of(account, new CustodyAccount(account, new ResourceCustody.Container(containerId), Map.of(lot, 64), Map.of())), Map.of());

@@ -53,8 +53,17 @@ final class ResourceStockNativeCodec {
         };
     }
     static void effect(DataOutputStream out,ResourceStockNativeEffect effect)throws IOException {
-        out.writeByte(switch(effect){case ResourceStockNativeEffect.CorpseDrop ignored->1;case ResourceStockNativeEffect.GroundExit ignored->2;case ResourceStockNativeEffect.GroundHandoff ignored->3;});
+        out.writeByte(switch(effect) {
+            case ResourceStockNativeEffect.CorpseDrop ignored->1;case ResourceStockNativeEffect.GroundExit ignored->2;
+            case ResourceStockNativeEffect.GroundHandoff ignored->3;case ResourceStockNativeEffect.ContainerDrop ignored->4;
+        });
         switch(effect) {
+            case ResourceStockNativeEffect.ContainerDrop value -> {
+                source(out,value.expected(),value.binding(),value.sourceIncarnation());bindings(out,value.bindings());ExactEquipmentCodec.menuStorage(out,value.storage());
+                out.writeInt(value.portions().size());for(var part:value.portions()) {
+                    out.writeInt(part.slot());out.writeInt(part.quantity());CombatWire.uuid(out,part.carrier());out.writeLong(part.incarnation());FrontierWorldStateCodec.writePosition(out,part.position());
+                }
+            }
             case ResourceStockNativeEffect.CorpseDrop value -> {
                 source(out,value.expected(),value.binding(),value.sourceIncarnation());
                 var bytes=BODIES.encode(value.death());out.writeInt(bytes.length);out.write(bytes);
@@ -94,6 +103,13 @@ final class ResourceStockNativeCodec {
     private static ResourceStockNativeEffect effect(DataInputStream in)throws IOException {
         int tag=in.readUnsignedByte();var source=source(in);
         return switch(tag) {
+            case 4 -> {
+                var bindings=bindings(in);var storage=ExactEquipmentCodec.menuStorage(in);int size=in.readInt();
+                if(size<1 || size>256 || bindings.isEmpty() || !bindings.getFirst().equals(source.binding()))throw new IOException("native storage drop portion/preimage bound");
+                var portions=new ArrayList<ResourceStockNativeEffect.DropPortion>();
+                for(int i=0;i<size;i++)portions.add(new ResourceStockNativeEffect.DropPortion(in.readInt(),in.readInt(),CombatWire.uuid(in),in.readLong(),FrontierWorldStateCodec.readPosition(in)));
+                yield new ResourceStockNativeEffect.ContainerDrop(source.account(),bindings,storage,source.incarnation(),portions);
+            }
             case 1 -> {
                 int size=in.readInt();if(size<1 || size>32768 || size>in.available())throw new IOException("native resource fatality bound");
                 var death=(ActorBodyDied)BODIES.decode("frontier.actor_body_died",in.readNBytes(size));var ticket=CombatWire.uuid(in);long sequence=in.readLong();
@@ -134,7 +150,7 @@ final class ResourceStockNativeCodec {
         out.writeByte(bindings.size());for(var binding:bindings)PhysicalStackBindingCodec.write(out,binding);
     }
     private static List<PhysicalStackBinding> bindings(DataInputStream in)throws IOException {
-        int count=in.readUnsignedByte();if(count>27)throw new IOException("native resource binding bound");
+        int count=in.readUnsignedByte();if(count>54)throw new IOException("native resource binding bound");
         var result=new ArrayList<PhysicalStackBinding>();for(int i=0;i<count;i++)result.add(PhysicalStackBindingCodec.read(in));return List.copyOf(result);
     }
     private ResourceStockNativeCodec(){ }

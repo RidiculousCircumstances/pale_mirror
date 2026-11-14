@@ -17,7 +17,7 @@ public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserv
         EquipmentGroundPickup.Prepared, EquipmentGroundPickup.Observed, EquipmentGroundPickup.Closed,
         EquipmentPlayerToss.Prepared, EquipmentPlayerToss.Observed, EquipmentPlayerToss.Closed,
         EquipmentGroundLoss.Prepared, EquipmentGroundLoss.Observed, EquipmentGroundLoss.Closed,
-        EquipmentContainerMove.Prepared, EquipmentContainerMove.Observed, EquipmentContainerMove.Closed {
+        EquipmentContainerMove.Request, EquipmentContainerMove.Observed, EquipmentContainerMove.Closed {
     CanonicalOwnerId target();
     OwnerOperationId operation();
 

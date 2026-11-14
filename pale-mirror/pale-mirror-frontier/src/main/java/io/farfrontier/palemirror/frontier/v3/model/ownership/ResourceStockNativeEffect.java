@@ -8,7 +8,7 @@ import java.util.*;
 /** Exact quantity consequences, reusing the established ledger arithmetic.
  * No old WorldState, activity grant or native effect is manufactured here. */
 public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEffect.CorpseDrop,
-        ResourceStockNativeEffect.GroundExit, ResourceStockNativeEffect.GroundHandoff {
+        ResourceStockNativeEffect.GroundExit, ResourceStockNativeEffect.GroundHandoff, ResourceStockNativeEffect.ContainerDrop {
     CustodyAccount expected();
     PhysicalStackBinding binding();
     long sourceIncarnation();
@@ -137,6 +137,61 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
             return resources.transferObservedToExistingAccount(expected.id(),destination.expected().id(),result.sourceEpoch(),result.destinationEpoch(),
                     result.lotQuantities(),Map.of(),result.remainingSource(),result.destinationBindings());
         }
+    }
+    /** A single account-wide native drop. All slots are fenced together, so
+     * separately prepared slot requests cannot invalidate each other's preimage. */
+    record DropPortion(int slot,int quantity,UUID carrier,long incarnation,BlockPosition position) {
+        public DropPortion {
+            Objects.requireNonNull(carrier);Objects.requireNonNull(position);
+            if(slot<0 || slot>=54 || quantity<1 || quantity>64 || incarnation<1)throw new IllegalArgumentException("invalid native storage drop portion");
+        }
+        public SubjectId account(){return new SubjectId("custody:world-"+carrier);}
+    }
+    record ContainerDrop(CustodyAccount expected,List<PhysicalStackBinding> bindings,EquipmentContainerMove.Storage storage,
+            long sourceIncarnation,List<DropPortion> portions) implements ResourceStockNativeEffect {
+        public ContainerDrop {
+            Objects.requireNonNull(expected);Objects.requireNonNull(storage);bindings=List.copyOf(bindings);portions=List.copyOf(portions);
+            if((!(expected.custody() instanceof ResourceCustody.Container container) || !container.containerId().equals(storage.container().id())) || sourceIncarnation<1
+                    || !expected.claimQuantities().isEmpty() || bindings.isEmpty() || bindings.size()>54 || portions.isEmpty() || portions.size()>256
+                    || bindings.stream().map(PhysicalStackBinding::id).distinct().count()!=bindings.size()
+                    || bindings.stream().map(PhysicalStackBinding::address).distinct().count()!=bindings.size()
+                    || portions.stream().map(DropPortion::carrier).distinct().count()!=portions.size())
+                throw new IllegalArgumentException("native storage drop lost its bounded account/layout or distinct births");
+            var quantities=new HashMap<Integer,Integer>();portions.forEach(part->quantities.merge(part.slot(),part.quantity(),Math::addExact));
+            for(var binding:bindings) {
+                if(!binding.accountId().equals(expected.id()) || binding.authorityEpoch()!=storage.custody().authorityEpoch()
+                        || !binding.claimQuantities().isEmpty() || !(binding.address() instanceof PhysicalStackAddress.ContainerSlot slot)
+                        || !slot.slot().containerId().equals(storage.container().id()) || slot.slot().slot()>=storage.container().slotCount()
+                        || quantities.getOrDefault(slot.slot().slot(),0)!=binding.quantity())
+                    throw new IllegalArgumentException("native storage drop changed its slot, lease or quantity");
+                quantities.remove(slot.slot().slot());
+            }
+            if(!quantities.isEmpty())throw new IllegalArgumentException("native storage drop invented a source slot");
+        }
+        @Override public PhysicalStackBinding binding(){return bindings.getFirst();}
+        @Override public Set<SubjectId> accounts(){var accounts=new HashSet<SubjectId>();accounts.add(expected.id());portions.forEach(p->accounts.add(p.account()));return Set.copyOf(accounts);}
+        @Override public Optional<SubjectId> actor(){return Optional.empty();}
+        @Override public void requireScope(CanonicalOwnerId owner) {
+            if(!owner.subject().equals(storage.container().ownerId()))throw new IllegalArgumentException("native storage drop changed economic title");
+        }
+        @Override public void requirePreimage(CanonicalOwnerId owner,FungibleResourceLedger resources) {
+            requireScope(owner);current(owner,resources,expected,bindings);
+            if(portions.stream().anyMatch(p->resources.accounts().containsKey(p.account())))throw new IllegalArgumentException("native storage drop reused a ground account");
+            // Exercise the existing conservation arithmetic before accepting any native intent.
+            moved(resources);
+        }
+        private FungibleResourceLedger moved(FungibleResourceLedger resources) {
+            for(var portion:portions) {
+                var address=new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(storage.container().id(),portion.slot()));
+                var source=resources.bindingsAtAccount(expected.id()).stream().filter(b->b.address().equals(address)).findFirst().orElseThrow();
+                var receipt=FungiblePhysicalHandoff.transferToSlot(resources,source,portion.quantity(),portion.account(),
+                        new ResourceCustody.Ground(portion.carrier(),portion.position()),1,new PhysicalStackAddress.WorldEntity(portion.carrier()));
+                resources=resources.transferObservedToNewAccount(expected.id(),receipt.destinationAccount(),receipt.sourceEpoch(),receipt.destinationEpoch(),
+                        receipt.lotQuantities(),receipt.claimQuantities(),receipt.remainingSource(),receipt.destinationBindings());
+            }
+            return resources;
+        }
+        @Override public FungibleResourceLedger apply(CanonicalOwnerId owner,FungibleResourceLedger resources){requirePreimage(owner,resources);return moved(resources);}
     }
     private static void whole(CustodyAccount account,PhysicalStackBinding binding) {
         if(!binding.accountId().equals(account.id()) || !binding.lotQuantities().equals(account.lotQuantities())

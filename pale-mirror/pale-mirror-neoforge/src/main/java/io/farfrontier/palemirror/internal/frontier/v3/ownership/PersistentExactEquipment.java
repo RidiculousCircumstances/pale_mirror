@@ -67,7 +67,7 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
                 || request instanceof EquipmentGroundPickup.Prepared || request instanceof EquipmentGroundPickup.Observed || request instanceof EquipmentGroundPickup.Closed
                 || request instanceof EquipmentPlayerToss.Prepared || request instanceof EquipmentPlayerToss.Observed || request instanceof EquipmentPlayerToss.Closed
                 || request instanceof EquipmentGroundLoss.Prepared || request instanceof EquipmentGroundLoss.Observed || request instanceof EquipmentGroundLoss.Closed
-                || request instanceof EquipmentContainerMove.Prepared || request instanceof EquipmentContainerMove.Observed || request instanceof EquipmentContainerMove.Closed;
+                || request instanceof EquipmentContainerMove.Request || request instanceof EquipmentContainerMove.Observed || request instanceof EquipmentContainerMove.Closed;
         boolean delegated = request instanceof MeleeEquipmentUse.Prepared || request instanceof RangedEquipmentUse.Prepared;
         if (!request.target().equals(state.owner()) || !physical && !delegated && !state.acceptedSequences().containsKey(request.operation().producer()))
             return Effect().reply(command.replyTo(), new Receipt(Status.REJECTED, state));

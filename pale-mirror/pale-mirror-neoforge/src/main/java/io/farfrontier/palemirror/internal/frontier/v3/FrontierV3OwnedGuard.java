@@ -223,6 +223,17 @@ final class FrontierV3OwnedGuard {
             advanceSupply(level, runtime, fighter, actuation, appointment);
             return;
         }
+        if (duty.phase() == GuardDuty.Phase.RETURNING && appointment.equipmentTransfer().isEmpty() && item.transfer().isEmpty() && !item.combatPending()) {
+            var destination=returnDestination(level,duty,item.item());
+            if(destination==null){gate="WAITING_DECLARED_RETURN_STORAGE";return;}
+            var storage=destination.storage();var endpoint=storage.container().storage().orElseThrow().endpoint();
+            var visit=new GuardEquipmentVisit(home.owner(),duty.id(),duty.revision(),PhysicalIntentKind.EQUIPMENT_RETURN,resource.owner,item.item(),item.revision(),
+                    appointment.reservation(),actuation.id(),endpoint,new InventoryCustody.ContainerSlot(storage.container().id(),destination.slot()),storage.custody(),
+                    new FixedPosition(FixedScalar.whole(body.location().body().x()),FixedScalar.whole(body.location().body().y()),FixedScalar.whole(body.location().body().z())),level.getGameTime());
+            command=AskPattern.<PersistentSettlementSecurity.Command,PersistentSettlementSecurity.Receipt>ask(home.actor(),
+                    reply->new PersistentSettlementSecurity.PrepareEquipment(visit,reply),Duration.ofSeconds(3),system.scheduler()).toCompletableFuture();
+            wake(command);gate="SELECTING_RETURN_STORAGE";return;
+        }
         if (duty.phase() != GuardDuty.Phase.ON_DUTY) {
             var order = duty.order();
             if (!navigate(level, fighter, actuation, order)) { gate = "EQUIPMENT_APPROACH:" + navigationGate; return; }
@@ -473,13 +484,37 @@ final class FrontierV3OwnedGuard {
             wake(command);
         });
     }
+    private record ReturnDestination(EquipmentContainerMove.Storage storage,int slot) { }
+    private ReturnDestination returnDestination(ServerLevel level,GuardDuty duty,ExactItemStack item) {
+        var service=FrontierV3PersistentHosts.exactMenuMove(level);
+        for(var storage:bindings.equipmentStorages().values().stream().filter(value->value.container().ownerId().equals(duty.home()))
+                .sorted(Comparator.comparing((EquipmentContainerMove.Storage value)->!value.container().id().equals(duty.source().containerId()))
+                    .thenComparing(value->value.container().id())).toList()) {
+            if(!ResourceStorageSelection.permits(storage.container(),item.economicOwnerId(),item.itemKind(),Set.of(ResourceStorageRole.WAREHOUSE))
+                    || service!=null && service.disrupting(storage.container().id()))continue;
+            var at=storage.surface().position();var physical=FrontierV3FixedContainerProviders.inspect(level,new net.minecraft.core.BlockPos(at.x(),at.y(),at.z()),storage.container())
+                    .filter(FrontierV3PhysicalContainer::declared).orElse(null);if(physical==null)continue;
+            for(int slot=0;slot<physical.inventory().getContainerSize();slot++) {
+                if(!physical.inventory().getItem(slot).isEmpty())continue;
+                var address=new InventoryCustody.ContainerSlot(storage.container().id(),slot);
+                boolean occupied=bindings.equipment().values().stream().filter(owner->owner.seed.item().economicOwnerId().equals(duty.home()))
+                        .map(FrontierV3SecurityOwners.EquipmentHandle::state).flatMap(Optional::stream)
+                        .anyMatch(state->state.currentItem().filter(current->current.custody().equals(address)).isPresent()
+                            || state.transfer().filter(pending->pending.request().slot().equals(address)).isPresent()
+                            || state.containerMove().pending().map(EquipmentContainerMove.Pending::request).filter(request->request.successor().custody().equals(address)).isPresent());
+                if(!occupied)return new ReturnDestination(storage,slot);
+            }
+        }
+        return null;
+    }
     private void installExecutors(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, FrontierV3SecurityOwners.EquipmentHandle resource) {
         transfers.computeIfAbsent(resource.owner.subject(), ignored -> new FrontierV3OwnedEquipmentExecutor(resource.owner, resource.actor, system, new FrontierV3OwnedEquipmentExecutor.Source() {
             public Optional<FrontierV3OwnedEquipmentExecutor.Access> current() {
                 return resource.state().map(state -> {
                     var pending = state.transfer().map(ExactEquipmentState.PendingTransfer::request).orElse(null);
-                    var nativeAccess = pending == null ? Optional.<FrontierV3OwnedEquipmentExecutor.NativeAccess>empty() : Optional.ofNullable(facts(pending.actuation().body().actorId()))
-                            .map(actor -> new FrontierV3OwnedEquipmentExecutor.NativeAccess(actor, resource.seed.container(), resource.seed.surface(), resource.seed.custody(),
+                    var storage=pending==null?null:bindings.equipmentStorages().get(pending.slot().containerId());
+                    var nativeAccess = pending == null || storage==null ? Optional.<FrontierV3OwnedEquipmentExecutor.NativeAccess>empty() : Optional.ofNullable(facts(pending.actuation().body().actorId()))
+                            .map(actor -> new FrontierV3OwnedEquipmentExecutor.NativeAccess(actor, storage.container(), storage.surface(), storage.custody(),
                                 pending.intent().equipmentServiceRequest().orElseThrow().identity(), pending.endpoint().station()));
                     return new FrontierV3OwnedEquipmentExecutor.Access(state, nativeAccess);
                 });
@@ -719,13 +754,13 @@ final class FrontierV3OwnedGuard {
             var order = new MovementOrder(duty.id(), duty.execution().actorId(), 1, revision, stations,
                     TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.ANY_DECLARED_STATION);
             var event = new GuardRecruitmentEvent.ServiceExitPlanned(duty.id(), expected,
-                    new GuardRecruitmentState.ServiceExit(StorageInteractionStations.boundary(resource.seed.surface().position()), order));
+                    new GuardRecruitmentState.ServiceExit(StorageInteractionStations.boundary(bindings.equipmentStorages().get(duty.source().containerId()).surface().position()), order));
             command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
                     reply -> new PersistentSettlementSecurity.PlanServiceExit(event, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             releaseExitPreparation(); wake(command); gate = "PUBLISHING_SERVICE_EXIT_GOAL"; return;
         }
         var captured = exitGeometry; var profile = body.location().navigationProfile();
-        var boundary = StorageInteractionStations.boundary(resource.seed.surface().position());
+        var boundary = StorageInteractionStations.boundary(bindings.equipmentStorages().get(duty.source().containerId()).surface().position());
         runtime.<ExitCandidates>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, duty.home()),
                 io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY, new java.util.function.Supplier<Optional<ExitCandidates>>() {
                     private KnownPedestrianRouteKnowledge currentKnowledge;
