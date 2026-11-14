@@ -88,20 +88,22 @@ public final class ResidentDiningPlaces {
         var area = (MealDestination.DiningArea) place; var building = facility(state, home, area);
         return BuildingSpatialPlan.of(building).inZone(building.definition().zones().get(area.zoneId()), station.support().offset(0, 1, 0));
     }
-    public static List<SurfaceAnchor> stations(FrontierWorldState state, SubjectId home, MealDestination place,
-            KnownPedestrianRouteKnowledge knowledge) {
-        if (place instanceof MealDestination.Here here) return knowledge.clearStation(here.station()) ? List.of(here.station()) : List.of();
-        if (place instanceof MealDestination.Seat seat) {
-            var exact = SeatContacts.place(state, home, seat.id());
-            return knowledge.clearStation(exact.approach()) ? List.of(exact.approach()) : List.of();
-        }
-        var area = (MealDestination.DiningArea) place; var building = facility(state, home, area);
-        var plan = BuildingSpatialPlan.of(building);
-        return plan.authoredFloors().stream().filter(s -> contains(state, home, place, s))
-                .filter(s -> FacilityFunctionAvailability.assess(state, new FacilityFunctionAvailability.Requirements(
-                        building.id(), Set.of(), Set.of(s)), knowledge).status() == FacilityFunctionAvailability.Status.ELIGIBLE)
-                .filter(s -> !plan.circulation().contains(s))
-                .sorted(Comparator.comparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z))
+    /** Declared candidate geometry, without route queries or the movement-order batch limit. */
+    public static List<SurfaceAnchor> authoredStations(FrontierWorldState state, SubjectId home, MealDestination place) {
+        if (place instanceof MealDestination.Here here) return List.of(here.station());
+        if (place instanceof MealDestination.Seat seat) return List.of(SeatContacts.place(state, home, seat.id()).approach());
+        var area = (MealDestination.DiningArea) place; var building = facility(state, home, area); var plan = BuildingSpatialPlan.of(building);
+        return plan.authoredFloors().stream().filter(surface -> contains(state, home, place, surface)).filter(surface -> !plan.circulation().contains(surface))
+                .sorted(Comparator.comparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z)).toList();
+    }
+    /** One candidate at a time lets an independent owner retain its cursor across geometry waits. */
+    public static boolean stationEligible(FrontierWorldState state, SubjectId home, MealDestination place, SurfaceAnchor station, KnownPedestrianRouteKnowledge knowledge) {
+        if (place instanceof MealDestination.Here || place instanceof MealDestination.Seat) return knowledge.clearStation(station);
+        var building = facility(state, home, (MealDestination.DiningArea) place);
+        return FacilityFunctionAvailability.assess(state, new FacilityFunctionAvailability.Requirements(building.id(), Set.of(), Set.of(station)), knowledge).status() == FacilityFunctionAvailability.Status.ELIGIBLE;
+    }
+    public static List<SurfaceAnchor> stations(FrontierWorldState state, SubjectId home, MealDestination place, KnownPedestrianRouteKnowledge knowledge) {
+        return authoredStations(state, home, place).stream().filter(station -> stationEligible(state, home, place, station, knowledge))
                 .limit(io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.MAX_LEGAL_STATIONS).toList();
     }
     /** Validate the retained declaration, never rank a replacement from its current position. */

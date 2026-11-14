@@ -265,6 +265,16 @@ final class FrontierV3ResidentSecurity {
         input += deathDiagnostic(level, actor);
         var stockNative=FrontierV3PersistentHosts.stockNative(level);
         if(stockNative!=null && resident!=null)input+=stockNative.diagnostic(level,resident.declaration().settlementId());
+        if (resident != null) {
+            var household = bindings.activities().get(resident.declaration().settlementId());
+            if (household != null) input += household.state().map(state -> {
+                var person = state.people().get(actor); if (person == null) return "";
+                return ",\"householdRevision\":" + state.revision() + ",\"nutritionSatiety\":" + person.nutrition().satietyUnits()
+                        + ",\"mealsConsumed\":" + person.mealsConsumed() + ",\"mealStage\":\"" + person.meal().map(value -> value.stage().name()).orElse("NONE")
+                        + "\",\"mealPhase\":\"" + person.meal().map(value -> value.activity().phase().name()).orElse("NONE")
+                        + "\",\"householdStockPending\":" + state.stock().isPresent();
+            }).orElse("");
+        }
         if (appointment == null) return input + ",\"guardPhase\":null";
         var duty = appointment.duty(); var guard = guards.get(duty.id()); var fight = bindings.combat().get(duty.id());
         var investigation = homes.get(duty.home()).view().flatMap(value -> value.state().security().response(duty.id())).flatMap(SecurityState.Response::investigation);

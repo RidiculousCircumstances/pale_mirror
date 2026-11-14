@@ -1,0 +1,168 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import java.util.*;
+
+/** Bounded household decision over actual owner projections. No routes or Minecraft calls. */
+public final class SettlementMealReview {
+    public record Offer(ResidentAuthorityChange.Acquire admission, ResidentMeal meal, ActorContainerItemOrder supply, SurfaceAnchor dining, SurfaceAnchor returnTo) { }
+    public record Input(long expectedRevision, SettlementActivityState.Person expectedPerson, ResidentAuthorityState authority, ActorBodyOwnerState body,
+            ResourceStockState resources, Optional<ActorActuationId> actuation, Optional<Offer> offer,
+            Optional<ActorItemTransferStep> transfer, boolean transferUnavailable, long tick) {
+        public Input {
+            Objects.requireNonNull(expectedPerson); Objects.requireNonNull(authority); Objects.requireNonNull(body); Objects.requireNonNull(resources);
+            Objects.requireNonNull(actuation); Objects.requireNonNull(offer); Objects.requireNonNull(transfer);
+            if (!body.body().owner().subject().equals(authority.owner().subject()) || !body.body().owner().world().equals(authority.owner().world()) || tick < 0)
+                throw new IllegalArgumentException("household input names another body or time");
+        }
+    }
+    private SettlementMealReview() { }
+    public static Optional<SettlementActivityState.Changed> review(SettlementActivityState state, Input input, FrontierRuleset.ResidentLife rules) {
+        var actor = input.authority().owner().subject(); var before = state.people().get(actor);
+        if (input.expectedRevision() > state.revision() || before == null || !before.equals(input.expectedPerson()) || !input.resources().owner().subject().equals(state.owner().subject())
+                || !input.authority().owner().world().equals(state.owner().world()) || !input.resources().owner().world().equals(state.owner().world())) return Optional.empty();
+        int metabolism = input.authority().profile().orElseThrow().characteristics().effectiveMetabolismPermille(input.tick());
+        var nutrition = before.nutrition().accrueThrough(input.tick(), rules, metabolism);
+        var use = state.stock().filter(value -> value.resident().equals(actor)).orElse(null);
+        var meal = before.meal().orElse(null);
+        if (use != null) {
+            var request = use.request(); var stock = input.resources();
+            if (request instanceof ResourceStockChange.Release release && stock.accepted(release))
+                return changed(state, actor, before, Optional.empty());
+            if (request instanceof ResourceStockChange.Prepared prepared) {
+                var closed = Optional.ofNullable(stock.closed().get(state.owner())).filter(value -> value.observed().request().equals(prepared)).orElse(null);
+                var unused = Optional.ofNullable(stock.unattempted().get(state.owner())).filter(value -> value.request().equals(prepared)).orElse(null);
+                if (closed == null && unused == null) return Optional.empty();
+                var next = before;
+                if ((closed == null || closed.observed().outcome() == ResourceStockChange.Outcome.UNUSED) && prepared instanceof ResourceStockChange.Transfer && meal != null
+                        && input.authority().permitsActuation(meal.activity().executionId()))
+                    next = before.withMeal(Optional.of(meal.releasing(release(state, input, meal), input.tick())));
+                if (closed != null && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED && meal != null) {
+                    if (prepared instanceof ResourceStockChange.Transfer) {
+                        if (meal.activity().phase() != ResidentMeal.Phase.TAKE) throw new IllegalArgumentException("meal take closed in another phase");
+                        next = before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.CLEAR_ACCESS), input.tick())));
+                    } else if (prepared instanceof ResourceStockChange.Consume consume) {
+                        if (meal.activity().phase() != ResidentMeal.Phase.CONSUME || !consume.lots().equals(meal.activity().portion().lotQuantities()))
+                            throw new IllegalArgumentException("food consequence belongs to another retained portion");
+                        var fed = before.nutrition().consumeNutritionAt(input.tick(), meal.activity().portion().nutritionUnits(), rules, metabolism);
+                        next = new SettlementActivityState.Person(fed, Optional.of(meal.clearing(input.tick())), Math.incrementExact(before.mealsConsumed()));
+                    }
+                }
+                var release = new ResourceStockChange.Release(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE,
+                        Math.incrementExact(use.access().operation().sequence())), use.access());
+                return changed(state, actor, next, Optional.of(new SettlementActivityState.StockUse(actor, release)));
+            }
+            if (request instanceof ResourceStockChange.Borrow access && stock.accepted(access) && meal != null) {
+                if (!input.authority().permitsActuation(access.activity().execution()) || input.actuation().isEmpty()
+                        || !input.actuation().orElseThrow().execution().equals(access.activity().execution()))
+                    return changed(state, actor, before, Optional.of(new SettlementActivityState.StockUse(actor, new ResourceStockChange.Release(stock.owner(),
+                            new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access))));
+                ResourceStockChange.Prepared prepared;
+                if (meal.activity().phase() == ResidentMeal.Phase.TAKE) {
+                    if (input.transferUnavailable()) {
+                        var cancelled = before.withMeal(Optional.of(meal.releasing(release(state, input, meal), input.tick())));
+                        return changed(state, actor, cancelled, Optional.of(new SettlementActivityState.StockUse(actor, new ResourceStockChange.Release(stock.owner(),
+                                new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access))));
+                    }
+                    if (input.transfer().isEmpty()) return Optional.empty();
+                    var step = input.transfer().orElseThrow(); var order = meal.supply();
+                    if (!step.observation().actuation().equals(input.actuation().orElseThrow())) return Optional.empty();
+                    prepared = new ResourceStockChange.Transfer(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_TRANSFER,
+                            stock.operationSequences().getOrDefault(new ResourceStockState.Requester(state.owner(), OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1),
+                            access, input.actuation().orElseThrow(), order, step);
+                } else if (meal.activity().phase() == ResidentMeal.Phase.CONSUME) {
+                    var binding = stock.resources().bindings().values().stream().filter(value -> value.accountId().equals(meal.activity().actorAccountId())
+                            && value.authorityEpoch() == input.actuation().orElseThrow().body().physicalEpoch()).findFirst().orElse(null);
+                    if (binding == null) {
+                        var person = carriesPortion(stock.resources(), meal.activity()) ? before : before.withMeal(Optional.of(meal.releasing(release(state, input, meal), input.tick())));
+                        return changed(state, actor, person, Optional.of(new SettlementActivityState.StockUse(actor, new ResourceStockChange.Release(stock.owner(),
+                                new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access))));
+                    }
+                    prepared = new ResourceStockChange.Consume(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_CONSUME,
+                            stock.operationSequences().getOrDefault(new ResourceStockState.Requester(state.owner(), OwnerOperationId.Kind.RESOURCE_CONSUME), 0L) + 1),
+                            access, input.actuation().orElseThrow(), binding, meal.activity().portion().lotQuantities());
+                } else throw new IllegalArgumentException("household borrowed stock while not interacting");
+                return changed(state, actor, before, Optional.of(new SettlementActivityState.StockUse(actor, prepared)));
+            }
+            return Optional.empty();
+        }
+        if (meal == null) {
+            if (input.authority().alive() && nutrition.wantsFood(rules) && input.offer().isPresent()) {
+                var offer = input.offer().orElseThrow(); offer.meal().portion().validate(rules.foods());
+                if (!offer.admission().operation().producer().equals(state.owner()) || !offer.admission().target().equals(input.authority().owner())
+                        || offer.admission().expectedGeneration() != input.authority().generation()
+                        || !offer.returnTo().equals(input.body().body().location().supportingSurface())
+                        || state.people().values().stream().flatMap(value -> value.meal().stream())
+                            .anyMatch(value -> value.stage() != SettlementActivityState.Stage.CLEARING && value.stage() != SettlementActivityState.Stage.RELEASING && value.dining().equals(offer.dining()))
+                        || !offer.admission().predecessor().equals(input.authority().current().map(ResidentAuthorityState.Grant::execution))
+                        || offer.meal().portion().quantity() > rules.foods().require(offer.meal().portion().itemKind()).portionFor(nutrition.nutritionWanted(rules), 64))
+                    return Optional.empty();
+                var admitted = new SettlementActivityState.Meal(offer.admission(), offer.meal(), offer.supply(), SettlementActivityState.Stage.ADMITTING, input.tick(), offer.dining(), offer.returnTo(), Optional.empty());
+                return changed(state, actor, new SettlementActivityState.Person(nutrition, Optional.of(admitted), before.mealsConsumed()), state.stock());
+            }
+            // Nutrition sleeps until its next semantic threshold; no journal entry per tick/unit.
+            if (input.tick() >= before.nutrition().nextThresholdTick(rules, metabolism))
+                return changed(state, actor, new SettlementActivityState.Person(nutrition, Optional.empty(), before.mealsConsumed()), state.stock());
+            return Optional.empty();
+        }
+        if (meal.stage() == SettlementActivityState.Stage.RELEASING) {
+            if (input.authority().lastCompleted().equals(meal.release()) || !input.authority().alive())
+                return changed(state, actor, before.withMeal(Optional.empty()), state.stock());
+            return Optional.empty();
+        }
+        if (!input.authority().alive()) return changed(state, actor, before.withMeal(Optional.empty()), state.stock());
+        var grant = input.authority().current().filter(value -> value.execution().activityOwnerId().equals(meal.activity().claimId())
+                && value.controller().equals(state.owner())).orElse(null);
+        if (meal.stage() == SettlementActivityState.Stage.ADMITTING) {
+            if (grant != null && input.authority().permitsActuation(grant.execution()))
+                return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity(), input.tick()))), state.stock());
+            if (!input.authority().alive() || input.authority().acceptedSequences().getOrDefault(state.owner(), 0L) > meal.admission().operation().sequence()
+                    && input.authority().pending().isEmpty()) return changed(state, actor, before.withMeal(Optional.empty()), state.stock());
+            return Optional.empty();
+        }
+        if (grant == null || !input.authority().permitsActuation(grant.execution())) return Optional.empty();
+        if (!grant.execution().equals(meal.activity().executionId())) {
+            var resumed = new SettlementActivityState.Meal(grant.request(), meal.activity().resumed(grant.execution()), meal.supply(), meal.stage(), input.tick(), meal.dining(), meal.returnTo(), Optional.empty());
+            return changed(state, actor, before.withMeal(Optional.of(resumed)), state.stock());
+        }
+        var phase = meal.activity().phase(); var location = input.body().body().location().supportingSurface();
+        if (meal.stage() == SettlementActivityState.Stage.CLEARING) {
+            if (location.equals(meal.returnTo())) return changed(state, actor, before.withMeal(Optional.of(meal.releasing(release(state, input, meal), input.tick()))), state.stock());
+            return Optional.empty();
+        }
+        if (phase == ResidentMeal.Phase.MOVE && location.equals(meal.supply().station()))
+            return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.TAKE), input.tick()))), state.stock());
+        if (phase == ResidentMeal.Phase.CLEAR_ACCESS && location.equals(meal.activity().clearingSurface()))
+            return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.MOVE_TO_DINING), input.tick()))), state.stock());
+        if (phase == ResidentMeal.Phase.MOVE_TO_DINING && location.equals(meal.dining()))
+            return changed(state, actor, before.withMeal(Optional.of(meal.active(meal.activity().advance(ResidentMeal.Phase.CONSUME), input.tick()))), state.stock());
+        if (phase == ResidentMeal.Phase.CONSUME) {
+            if (!carriesPortion(input.resources().resources(), meal.activity()))
+                return changed(state, actor, before.withMeal(Optional.of(meal.releasing(release(state, input, meal), input.tick()))), state.stock());
+            if (input.actuation().isEmpty() || input.resources().resources().bindingsAtAccount(meal.activity().actorAccountId()).stream()
+                    .noneMatch(value -> value.authorityEpoch() == input.actuation().orElseThrow().body().physicalEpoch())) return Optional.empty();
+        }
+        if ((phase == ResidentMeal.Phase.TAKE || phase == ResidentMeal.Phase.CONSUME && input.tick() - meal.phaseAt() >= rules.routines().eatingTicks())
+                && input.actuation().filter(value -> value.execution().equals(grant.execution())).isPresent() && state.stock().isEmpty()
+                && !input.resources().access().containsKey(state.owner()) && !input.resources().pending().containsKey(state.owner())) {
+            var access = new ResourceStockChange.Borrow(input.resources().owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_BORROW,
+                    input.resources().accessSequences().getOrDefault(state.owner(), 0L) + 1), state.owner(), grant);
+            return changed(state, actor, before, Optional.of(new SettlementActivityState.StockUse(actor, access)));
+        }
+        return Optional.empty();
+    }
+    private static boolean carriesPortion(FungibleResourceLedger resources, ResidentMeal meal) {
+        var account = resources.accounts().get(meal.actorAccountId());
+        return account != null && account.custody().equals(new ResourceCustody.Actor(meal.residentId()))
+                && meal.portion().lotQuantities().entrySet().stream().allMatch(entry -> account.lotQuantities().getOrDefault(entry.getKey(), 0) >= entry.getValue());
+    }
+    private static ResidentAuthorityChange.Release release(SettlementActivityState state, Input input, SettlementActivityState.Meal meal) {
+        return new ResidentAuthorityChange.Release(input.authority().owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
+                input.authority().acceptedSequences().getOrDefault(state.owner(), 0L) + 1), meal.activity().executionId().generation(), meal.activity().executionId());
+    }
+    private static Optional<SettlementActivityState.Changed> changed(SettlementActivityState state, SubjectId actor, SettlementActivityState.Person next, Optional<SettlementActivityState.StockUse> stock) {
+        return Optional.of(new SettlementActivityState.Changed(state.revision(), actor, next, stock));
+    }
+}

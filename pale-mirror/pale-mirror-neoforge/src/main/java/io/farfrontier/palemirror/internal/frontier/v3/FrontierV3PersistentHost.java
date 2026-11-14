@@ -33,6 +33,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private final CompletableFuture<FrontierV3SecurityOwners.Rules> securityRules;
     private CompletableFuture<FrontierV3SecurityOwners.Bindings> securityBindings;
     private FrontierV3ResidentSecurity security;
+    private FrontierV3ResidentEconomy economy;
     private final ServerLevel level;
     private final FrontierV3WorldGenesis.Prepared genesis;
     private final ActorSystem<Command> system;
@@ -94,7 +95,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             () -> exactMenuMove.advance(level, nativeBudget(), 8),
             () -> exactLoss.advance(level, nativeBudget(), 8),
             () -> exactPickup.advance(level, nativeBudget(), 8),
-            () -> { FrontierV3ConfirmedNativeEvent.tickIndependent(level); security.tick(level, environment); });
+            () -> { FrontierV3ConfirmedNativeEvent.tickIndependent(level); security.tick(level, environment); },
+            () -> economy.tick(level, environment));
 
 
         var path = Path.of(System.getProperty(CONFIG_PROPERTY, "config/pale-mirror-persistence.conf")).toAbsolutePath().normalize();
@@ -319,6 +321,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     exactMenuMove=new FrontierV3OwnedExactMenuMove(securityBindings.join(),system,()->ready.run());
                     security = new FrontierV3ResidentSecurity(genesis.bootstrap(), residents, securityBindings.join(), system,
                             level::getGameTime, () -> ready.run());
+                    economy = new FrontierV3ResidentEconomy(genesis.bootstrap(), securityBindings.join(), residents, system, () -> ready.run());
                     phase = Phase.REGISTERED; return true;
                 }
                 case REGISTERED -> { return true; }

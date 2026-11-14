@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Addressed stock access and witnessed effects. The ledger remains the only quantity/lineage authority. */
 public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, ResourceStockChange.Release,
-        ResourceStockChange.Prepared, ResourceStockChange.Observed, ResourceStockChange.Closed, ResourceStockChange.LayoutObserved,
+        ResourceStockChange.Prepared, ResourceStockChange.Unattempted, ResourceStockChange.Observed, ResourceStockChange.Closed, ResourceStockChange.LayoutObserved,
         ResourceStockNativeChange {
     CanonicalOwnerId target();
     OwnerOperationId operation();
@@ -88,6 +88,16 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
             int rest=binding.quantity()-lots.values().stream().mapToInt(Integer::intValue).sum();
             return rest==0?List.of():List.of(new FungiblePhysicalObservation.Stack(binding.address(),binding.itemKind(),rest));
         }
+    }
+    /** Positive absence of an attempted native operation, reported by its sole physical executor. */
+    record Unattempted(Prepared request, CanonicalOwnerId publisher) implements ResourceStockChange {
+        public Unattempted {
+            Objects.requireNonNull(request); Objects.requireNonNull(publisher);
+            if (publisher.kind() != CanonicalOwnerId.Kind.PHYSICAL_EXECUTION || !publisher.world().equals(request.target().world())
+                    || !publisher.subject().equals(request.actuation().body().actorId())) throw new IllegalArgumentException("unused interaction has another physical publisher");
+        }
+        @Override public CanonicalOwnerId target() { return request.target(); }
+        @Override public OwnerOperationId operation() { return request.operation(); }
     }
     enum Outcome { APPLIED, UNUSED, AMBIGUOUS }
     record Observed(Prepared request, OwnerOperationId operation, Outcome outcome,

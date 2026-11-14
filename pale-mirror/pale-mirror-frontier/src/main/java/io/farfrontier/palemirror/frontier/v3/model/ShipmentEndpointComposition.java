@@ -54,7 +54,7 @@ public final class ShipmentEndpointComposition {
     public static SurfaceAnchor interactionStation(FrontierWorldState state, ShipmentEndpoint endpoint) {
         return port(endpoint).interactionStation(state, endpoint);
     }
-    static List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState state, ShipmentEndpoint endpoint) {
+    public static List<KnownPedestrianRouteKnowledge.SettlementPassage> passages(FrontierWorldState state, ShipmentEndpoint endpoint) {
         return port(endpoint).passages(state, endpoint);
     }
     /** Nearby fixed declarations only. Providers validate their own contact policy;

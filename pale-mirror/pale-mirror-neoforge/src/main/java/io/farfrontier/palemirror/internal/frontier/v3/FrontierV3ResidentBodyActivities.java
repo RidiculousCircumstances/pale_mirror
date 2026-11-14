@@ -23,8 +23,38 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 yield Optional.empty();
             }
             case GUARD -> guard(authority, body, geometry, grant);
+            case MEAL -> meal(authority, body, geometry, grant);
             default -> throw new IllegalArgumentException("activity has no registered independent body capability");
         };
+    }
+    private Optional<FrontierV3OwnedBodyTravel.Goal> meal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
+        var addresses = bindings.get(); if (addresses == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
+        var home = addresses.activities().get(grant.controller().subject());
+        if (home == null || home.failed() || !home.owner.equals(grant.controller())) return Optional.empty();
+        var person = home.state().map(value -> value.people().get(authority.owner().subject())).orElse(null);
+        var job = person == null ? null : person.meal().orElse(null);
+        if (job == null || (job.stage() != SettlementActivityState.Stage.ACTIVE && job.stage() != SettlementActivityState.Stage.CLEARING) || !job.activity().executionId().equals(grant.execution())) return Optional.empty();
+        var meal = job.activity();
+        var station = job.stage() == SettlementActivityState.Stage.CLEARING ? job.returnTo() : switch (meal.phase()) {
+            case MOVE -> job.supply().station();
+            case CLEAR_ACCESS -> meal.clearingSurface();
+            case MOVE_TO_DINING -> job.dining();
+            case TAKE, CONSUME -> null;
+        };
+        if (station == null) return Optional.empty();
+        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(meal.claimId(), meal.residentId(), job.stage() == SettlementActivityState.Stage.CLEARING ? 100 : FrontierWireTags.tag(meal.phase()), 1,
+                List.of(station), TraversalCapability.PEDESTRIAN, io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+        long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry,
+                () -> {
+                    var source = addresses.resources().get(grant.controller().subject()).sources.get(meal.depotId());
+                    var passages = new ArrayList<>(ResidentDiningPlaces.passages(geometry, meal.settlementId(), meal.destination()));
+                    passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, meal.settlementId(), job.returnTo()));
+                    passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));
+                    return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
+                            io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts.owned(body.owner(), body.location(),
+                                Optional.ofNullable(body.recovery().current().get(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.recoveryBindingId(meal.residentId()))), authority), passages);
+                }));
     }
     private Optional<FrontierV3OwnedBodyTravel.Goal> guard(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
         if (grant.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_SECURITY) throw new IllegalArgumentException("guard body capability has another controller");

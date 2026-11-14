@@ -31,12 +31,36 @@ public final class PedestrianLocalDeparture {
         var passages = new ArrayList<>(exits(state, start));
         var body = state.actorLocations().get(resident);
         var profile = state.humanPopulation().resident(resident);
-        if (body != null && profile != null && body.condition().status() == ActorLifeStatus.ALIVE
+        if (body != null && profile != null) addInteriorExit(state, profile, body, start, passages);
+        passages.addAll(continuation);
+        return journey(state, passages).forActor(state, resident);
+    }
+
+    /** Actual independent owner facts grant the same interior departure as the legacy read adapter. */
+    public static KnownPedestrianRouteKnowledge forOwnedResident(FrontierWorldState geometry, ResidentProfile profile,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts body,
+            List<KnownPedestrianRouteKnowledge.SettlementPassage> continuation) {
+        if (!profile.id().equals(body.actorId()) || !body.world().equals(geometry.bootstrap().worldId()))
+            throw new IllegalArgumentException("resident departure has foreign owner facts");
+        var start = body.location().supportingSurface(); var passages = new ArrayList<>(exits(geometry, start));
+        addInteriorExit(geometry, profile, body.location(), start, passages); passages.addAll(continuation);
+        return journey(geometry, passages).forProfile(body.location().navigationProfile());
+    }
+    private static void addInteriorExit(FrontierWorldState state, ResidentProfile profile, ActorLocation body, SurfaceAnchor start,
+            List<KnownPedestrianRouteKnowledge.SettlementPassage> passages) {
+        if (body.condition().status() == ActorLifeStatus.ALIVE
                 && body.supportingSurface().equals(start)
                 && FacilityPedestrianContacts.of(state.bootstrap()).noParking().contains(start.support())) {
             // Outside routes take only the indexed membership check. For an
             // actual interior floor inspect this resident's bounded home plots.
-            var home = FrontierWorldStateSupport.settlement(state.bootstrap(), profile.settlementId());
+            passages.addAll(interiorPassages(state, profile.settlementId(), start));
+        }
+    }
+
+    /** Declaration geometry only; the activity owner supplies its separately admitted origin/destination. */
+    public static List<KnownPedestrianRouteKnowledge.SettlementPassage> interiorPassages(FrontierWorldState state, SubjectId homeId, SurfaceAnchor start) {
+        var passages = new ArrayList<KnownPedestrianRouteKnowledge.SettlementPassage>();
+            var home = FrontierWorldStateSupport.settlement(state.bootstrap(), homeId);
             for (var facility : home.structures()) {
                 var definition = facility.definition();
                 if (definition.representation() != BuildingDefinition.Representation.AUTHORED
@@ -46,9 +70,7 @@ public final class PedestrianLocalDeparture {
                 passages.add(new KnownPedestrianRouteKnowledge.SettlementPassage(home.id(),
                         new KnownPedestrianRouteKnowledge.Passage(facility, KnownPedestrianRouteKnowledge.Passage.Reach.STATIONS)));
             }
-        }
-        passages.addAll(continuation);
-        return journey(state, passages).forActor(state, resident);
+        return List.copyOf(passages);
     }
 
     private static KnownPedestrianRouteKnowledge journey(FrontierWorldState state,

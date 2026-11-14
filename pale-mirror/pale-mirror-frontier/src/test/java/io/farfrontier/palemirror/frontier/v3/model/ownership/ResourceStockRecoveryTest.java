@@ -85,6 +85,20 @@ class ResourceStockRecoveryTest {
         assertThrows(IllegalArgumentException.class,()->ResourceStockCodec.snapshot(incompatible));
     }
 
+    @Test void unusedPreparationReleasesOnlyItsOwnFootprintAndCannotHideAnAttemptedOutcome() {
+        var client=client(1); var state=persisted(initial(client),client.access()); var first=client.use(1,client.binding()); state=persisted(state,first);
+        var publisher=new CanonicalOwnerId(WORLD,CanonicalOwnerId.Kind.PHYSICAL_EXECUTION,client.actor());
+        var unused=new ResourceStockChange.Unattempted(first,publisher);
+        var attempted=state.apply(outcome(first,ResourceStockChange.Outcome.AMBIGUOUS,UUID.randomUUID()));
+        assertThrows(IllegalArgumentException.class,()->attempted.apply(unused));
+        state=persisted(state,unused); assertEquals(5,quantity(state)); assertTrue(state.pending().isEmpty());
+        assertSame(state,state.apply(unused)); var second=client.use(2,client.binding()); state=persisted(state,second);
+        assertSame(state,state.apply(unused),"a late cancellation must not release the next interaction");
+        assertEquals(second,state.pending().get(client.access().client()).request());
+        var later=state; assertThrows(IllegalArgumentException.class,()->later.apply(outcome(first,ResourceStockChange.Outcome.APPLIED,UUID.randomUUID())));
+        assertEquals(5,quantity(state));
+    }
+
     @Test void matchingReleasedCounterCannotAcknowledgeAnotherStockOwnerAndNativeBodyCannotBeSubstituted() {
         var a=client(1);var state=persisted(initial(a),a.access());
         var release=new ResourceStockChange.Release(OWNER,new OwnerOperationId(SECURITY,OwnerOperationId.Kind.RESOURCE_RELEASE,2),a.access());

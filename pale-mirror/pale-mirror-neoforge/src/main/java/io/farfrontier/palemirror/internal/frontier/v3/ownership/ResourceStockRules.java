@@ -20,6 +20,7 @@ public final class ResourceStockRules implements AutoCloseable {
         var basis=DSL.declarationOf(Basis.class,"basis");var borrow=DSL.declarationOf(ResourceStockChange.Borrow.class,"borrow");
         var release=DSL.declarationOf(ResourceStockChange.Release.class,"release");var prepared=DSL.declarationOf(ResourceStockChange.Prepared.class,"prepared");
         var observed=DSL.declarationOf(ResourceStockChange.Observed.class,"observed");var closed=DSL.declarationOf(ResourceStockChange.Closed.class,"closed");
+        var unused=DSL.declarationOf(ResourceStockChange.Unattempted.class,"unusedInteraction");
         var layout=DSL.declarationOf(ResourceStockChange.LayoutObserved.class,"layout");
         var nativePrepared=DSL.declarationOf(ResourceStockNativeChange.Prepared.class,"nativePrepared");
         var nativeObserved=DSL.declarationOf(ResourceStockNativeChange.Observed.class,"nativeObserved");
@@ -38,6 +39,12 @@ public final class ResourceStockRules implements AutoCloseable {
                         && s.nativeEffects().available(java.util.Set.of(c.layout().expected().id()))
                         && s.pending().values().stream().noneMatch(p->p.request().accounts().contains(c.layout().expected().id()))),
                 DSL.on(layout).execute((drools,c)->drools.logicalInsert(new Admitted(c)))))
+            .addRule(PatternDSL.rule("unused interaction releases its exact unobserved preparation").build(
+                PatternDSL.pattern(basis), PatternDSL.pattern(stock),
+                PatternDSL.pattern(unused).expr("same request", basis, (c,b) -> c.equals(b.request()))
+                    .expr("no observed attempt", stock, (c,s) -> Optional.ofNullable(s.pending().get(c.request().access().client()))
+                        .filter(p -> p.request().equals(c.request()) && p.observed().isEmpty()).isPresent()),
+                DSL.on(unused).execute((drools,c) -> drools.logicalInsert(new Admitted(c)))))
             .addRule(PatternDSL.rule("access for an explicitly admitted local client").build(
                 PatternDSL.pattern(basis),PatternDSL.pattern(stock),
                 PatternDSL.pattern(borrow).expr("same request",basis,(c,b)->c.equals(b.request()))

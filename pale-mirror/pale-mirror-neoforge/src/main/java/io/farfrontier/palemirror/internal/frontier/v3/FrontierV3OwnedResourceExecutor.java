@@ -46,6 +46,9 @@ final class FrontierV3OwnedResourceExecutor {
     interface Source {
         Optional<Access> current();
         boolean exactItem(InventoryCustody.ContainerSlot slot, ItemStack actual);
+        default boolean stillAdmitted(ResourceStockChange.Prepared request) { return true; }
+        default Optional<ActorActuationFacts> consumption(ResourceStockChange.Consume request) { return Optional.empty(); }
+        default boolean consumptionAdmitted(ResourceStockChange.Consume request, Villager resident) { return false; }
     }
     enum Step { IDLE, WAITING_FACTS, WAITING_NATIVE, WAITING_CANONICAL, CONFLICT }
     private final CanonicalOwnerId owner, client;
@@ -86,7 +89,18 @@ final class FrontierV3OwnedResourceExecutor {
         var state = access.read().state();
         if (!state.owner().equals(owner)) throw new IllegalArgumentException("foreign stock executor read model");
         var pending = state.pending().get(client);
-        if (pending == null || !(pending.request() instanceof ResourceStockChange.Transfer request)) return Step.IDLE;
+        if (pending == null) return Step.IDLE;
+        if (client.kind() == CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY && pending.observed().isEmpty() && !source.stillAdmitted(pending.request())) {
+            var request = pending.request();
+            var protocol = request instanceof ResourceStockChange.Consume ? FrontierV3OperationReceipt.Protocol.MEAL_CONSUME : FrontierV3ResourceTransferOperation.PROTOCOL;
+            var unused = FrontierV3MinecraftOperation.cancelUnusedOperation(level, protocol, owner.subject(), FrontierV3ResourceTransferOperation.key(request));
+            if (unused.isPresent() && unused.orElseThrow().cancelledTicket().isEmpty()) {
+                send(level, new ResourceStockChange.Unattempted(request, new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, request.actuation().body().actorId())));
+                return Step.WAITING_CANONICAL;
+            }
+        }
+        if (pending.request() instanceof ResourceStockChange.Consume request) return consume(level, pending, request);
+        if (!(pending.request() instanceof ResourceStockChange.Transfer request)) return Step.IDLE;
         var observed = pending.observed().orElse(null);
         if (observed != null && observed.outcome() != ResourceStockChange.Outcome.AMBIGUOUS) return close(level, observed);
         var journal = FrontierV3OperationLedger.get(level);
@@ -127,12 +141,56 @@ final class FrontierV3OwnedResourceExecutor {
         if (!pending.observed().equals(Optional.of(next))) send(level, next);
         return outcome == ResourceStockChange.Outcome.AMBIGUOUS ? Step.CONFLICT : Step.WAITING_CANONICAL;
     }
-    private boolean valid(ResourceStockChange.Transfer request, FrontierV3OperationReceipt operation) {
-        return operation.declaration().protocol() == FrontierV3ResourceTransferOperation.PROTOCOL && operation.declaration().owner().equals(owner.subject())
+    private Step consume(ServerLevel level, ResourceStockState.Pending pending, ResourceStockChange.Consume request) {
+        var observed = pending.observed().orElse(null);
+        if (observed != null && observed.outcome() != ResourceStockChange.Outcome.AMBIGUOUS) return close(level, observed);
+        var journal = FrontierV3OperationLedger.get(level);
+        var protocol = FrontierV3OperationReceipt.Protocol.MEAL_CONSUME;
+        var retained = journal.find(protocol, owner.subject(), FrontierV3ResourceTransferOperation.key(request)).orElse(null);
+        var images = new FrontierV3ResourceTransferOperation.Images(request.remaining(), List.of());
+        if (retained != null && valid(request, retained) && (retained.cancelled()
+                || retained.applied().equals(retained.declaration().participants()) && FrontierV3MinecraftOperation.recoverOutcome(level, retained.ticket()))) {
+            send(level, observation(request, retained, retained.cancelled() ? ResourceStockChange.Outcome.UNUSED : ResourceStockChange.Outcome.APPLIED,
+                    retained.cancelled() ? null : images)); return Step.WAITING_CANONICAL;
+        }
+        var facts = source.consumption(request).orElse(null);
+        var entity = level.getEntity(ActorBodyId.entityId(owner.world(), request.actuation().body().actorId()));
+        if (facts == null || !(entity instanceof Villager resident)) return Step.WAITING_FACTS;
+        var declaration = FrontierV3ActorCarrierComposition.declaredBy(resident).orElse(null);
+        if (declaration == null || declaration.epoch() != request.actuation().body().physicalEpoch()) return Step.WAITING_FACTS;
+        var slot = switch (request.binding().address()) {
+            case PhysicalStackAddress.ActorPocket pocket -> new ActorItemSlot.Pocket(pocket.slot());
+            case PhysicalStackAddress.ActorHand hand -> new ActorItemSlot.Hand(hand.hand());
+            default -> throw new IllegalArgumentException("food consumption lacks its carried slot");
+        };
+        var before = new ItemStack(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(request.binding().itemKind())), request.binding().quantity());
+        var after = before.copy(); after.shrink(request.lots().values().stream().mapToInt(Integer::intValue).sum());
+        var participant = FrontierV3OperationEntityParticipant.current(resident, declaration.epoch());
+        var operation = new FrontierV3OperationReceipt.Declaration(protocol, owner.subject(), FrontierV3ResourceTransferOperation.key(request),
+                FrontierV3ResourceTransferOperation.fingerprint(request), Set.of(participant.identity()));
+        var result = FrontierV3MinecraftOperation.apply(level, operation, List.of(participant),
+                () -> source.current().filter(current -> Optional.ofNullable(current.read().state().pending().get(client)).filter(value -> value.request().equals(request) && value.observed().isEmpty()).isPresent()).isPresent()
+                        && source.consumptionAdmitted(request, resident)
+                        && source.consumption(request).filter(current -> FrontierV3ActorActuation.current(current, request.actuation(), resident)).isPresent()
+                        && ItemStack.matches(FrontierV3ActorResourceSlots.get(resident, slot), before),
+                FrontierV3NativeEffect.observed(() -> { FrontierV3ActorResourceSlots.set(resident, slot, after.copy()); return true; }),
+                () -> ItemStack.matches(FrontierV3ActorResourceSlots.get(resident, slot), after));
+        if (result.pending()) return Step.WAITING_NATIVE;
+        var receipt = journal.require(result.ticket());
+        if (!valid(request, receipt)) return Step.CONFLICT;
+        var outcome = result.complete() ? ResourceStockChange.Outcome.APPLIED
+                : result.status() == FrontierV3MinecraftOperation.Status.NOT_APPLIED && receipt.cancelled() ? ResourceStockChange.Outcome.UNUSED : ResourceStockChange.Outcome.AMBIGUOUS;
+        var next = observation(request, receipt, outcome, outcome == ResourceStockChange.Outcome.APPLIED ? images : null);
+        if (!pending.observed().equals(Optional.of(next))) send(level, next);
+        return outcome == ResourceStockChange.Outcome.AMBIGUOUS ? Step.CONFLICT : Step.WAITING_CANONICAL;
+    }
+    private boolean valid(ResourceStockChange.Prepared request, FrontierV3OperationReceipt operation) {
+        return operation.declaration().protocol() == (request instanceof ResourceStockChange.Consume ? FrontierV3OperationReceipt.Protocol.MEAL_CONSUME : FrontierV3ResourceTransferOperation.PROTOCOL)
+                && operation.declaration().owner().equals(owner.subject())
                 && operation.declaration().operation().equals(FrontierV3ResourceTransferOperation.key(request))
                 && operation.declaration().fingerprint().equals(FrontierV3ResourceTransferOperation.fingerprint(request));
     }
-    private ResourceStockChange.Observed observation(ResourceStockChange.Transfer request, FrontierV3OperationReceipt operation,
+    private ResourceStockChange.Observed observation(ResourceStockChange.Prepared request, FrontierV3OperationReceipt operation,
             ResourceStockChange.Outcome outcome, FrontierV3ResourceTransferOperation.Images images) {
         var publisher = new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, request.actuation().body().actorId());
         return new ResourceStockChange.Observed(request, new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_OUTCOME, operation.sequence()), outcome,
@@ -142,7 +200,7 @@ final class FrontierV3OwnedResourceExecutor {
         var journal = FrontierV3OperationLedger.get(level); var operation = journal.find(observed.nativeTicket()).orElse(null);
         if (operation == null) return Step.CONFLICT;
         {
-            if (!(observed.request() instanceof ResourceStockChange.Transfer request) || !valid(request, operation)
+            if (!valid(observed.request(), operation)
                     || operation.sequence() != observed.operation().sequence() || !operation.declaration().fingerprint().equals(observed.nativeFingerprint())
                     || (observed.outcome() == ResourceStockChange.Outcome.UNUSED) != operation.cancelled()) return Step.CONFLICT;
             if (!FrontierV3MinecraftOperation.recoverOutcome(level, operation.ticket())) return Step.WAITING_NATIVE;

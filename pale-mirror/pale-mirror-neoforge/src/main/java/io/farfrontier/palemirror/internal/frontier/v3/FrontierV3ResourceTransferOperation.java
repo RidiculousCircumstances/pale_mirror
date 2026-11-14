@@ -32,12 +32,12 @@ final class FrontierV3ResourceTransferOperation {
     }
     private FrontierV3ResourceTransferOperation() { }
 
-    static String key(ResourceStockChange.Transfer request) {
+    static String key(ResourceStockChange.Prepared request) {
         var operation = request.operation(); var producer = operation.producer();
         return producer.world().value() + "|" + producer.kind().wireTag() + "|" + producer.subject().value()
                 + "|" + operation.kind().wireTag() + "|" + operation.sequence();
     }
-    static String fingerprint(ResourceStockChange.Transfer request) {
+    static String fingerprint(ResourceStockChange.Prepared request) {
         var tag = new CompoundTag(); tag.putByteArray("resourceTransfer", ResourceStockCodec.event(request));
         return FrontierV3OperationFingerprint.of(tag);
     }

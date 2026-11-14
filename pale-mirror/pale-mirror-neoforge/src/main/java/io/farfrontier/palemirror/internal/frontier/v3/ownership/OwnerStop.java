@@ -10,6 +10,7 @@ public enum OwnerStop implements PersistentBodyOwner.Command,
         PersistentResidentAuthority.Command,
         PersistentResourceStock.Command,
         PersistentSettlementEconomy.Command,
+        PersistentSettlementActivity.Command,
         PersistentSettlementSecurity.Command,
         PersistentWorldRegistration.Command {
     INSTANCE

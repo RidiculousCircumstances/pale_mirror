@@ -32,7 +32,8 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
     }
     public ResourceStockState initial(WorldId world) {
         var owner=new CanonicalOwnerId(world,CanonicalOwnerId.Kind.RESOURCE_CUSTODY,settlement);
-        return ResourceStockState.fresh(owner,resources,Map.of(new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,settlement),Set.of(ActorActivityKind.GUARD)));
+        return ResourceStockState.fresh(owner,resources,Map.of(new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,settlement),Set.of(ActorActivityKind.GUARD),
+                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY,settlement),Set.of(ActorActivityKind.MEAL)));
     }
     public boolean admits(ResourceStockLayout layout,WorldId world) {
         var source=layout.source();
