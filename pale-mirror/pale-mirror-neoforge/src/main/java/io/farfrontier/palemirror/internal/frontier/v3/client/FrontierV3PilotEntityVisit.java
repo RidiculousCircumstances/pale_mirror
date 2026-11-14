@@ -36,6 +36,13 @@ final class FrontierV3PilotEntityVisit {
             targetId=target.getId();minecraft.options.keyUp.setDown(false);minecraft.options.keyJump.setDown(false);
             double[] offset=standOff(minecraft,target,action.has("standOff")?action.get("standOff").getAsDouble():0);
             if(offset==null)return false;
+            // Overview visits may retain creative flight. A supported rendezvous
+            // requires normal gravity/contact so arrived can observe onGround.
+            // Change only the player's ordinary ability after a safe floor was found.
+            if(minecraft.player.getAbilities().flying){
+                minecraft.player.getAbilities().flying=false;
+                minecraft.player.onUpdateAbilities();
+            }
             requestedPoint=target.position().add(offset[0],offset[1],offset[2]);
             minecraft.player.connection.sendCommand("execute at "+target.getUUID()+" run tp @s ~"+offset[0]+" ~"+offset[1]+" ~"+offset[2]);sent=true;retryAt=minecraft.level.getGameTime()+20;return false;
         }
