@@ -22,26 +22,13 @@ public final class FrontierV3SecurityExecutor {
     private static final Map<ServerLevel,Long> NEXT_OBSERVATION_TICK=new WeakHashMap<>();
     public static void observedDamage(ServerLevel level,LivingEntity victim,Entity attacker,float damage) {
         if(!(attacker instanceof ServerPlayer) && !(attacker instanceof Enemy) || damage<=0 || !FrontierV3PhysicalWorld.isPhysical(level))return;
-        var runtime=FrontierV3ServerLifecycle.runtimeFor(level.getServer());
-        if(runtime==null||runtime.status().kind()!=FrontierV3RuntimeStatus.Kind.ACTIVE)return;
-        var state=runtime.decodedState().orElseThrow();var declaration=FrontierV3ActorCarrierComposition.declaredBy(victim).orElse(null);
+        if(FrontierV3ServerLifecycle.stopping(level.getServer()))return;
+        var declaration=FrontierV3ActorCarrierComposition.declaredBy(victim).orElse(null);
         if(declaration==null || declaration.owner()!=FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY)return;
         var independent=FrontierV3PersistentHosts.security(level);
-        if(independent!=null && independent.observedDamage(level,victim,attacker,damage))return;
-        var resident=state.humanPopulation().resident(declaration.actorId());if(resident==null)return;
-        var body=new ActorBodyId(resident.id(),declaration.epoch());
-        if(!victim.getUUID().equals(ActorBodyId.entityId(state.bootstrap().worldId(),body.actorId())))return;
-        var binding=state.fencedRecovery().current().get(ActorBodyId.recoveryBindingId(body.actorId()));
-        if(binding==null || binding.authorityEpoch()!=body.physicalEpoch())return; // A stale replica is not this resident's body.
-        ActorBodyAuthority.require(state,body); // The victim need not have an active job or a running actuator.
-        var target=new CombatTarget(attacker instanceof ServerPlayer?CombatTarget.Kind.PLAYER:CombatTarget.Kind.HOSTILE_MOB,
-                attacker.getUUID(),level.dimension().location().toString());
-        int radius=state.bootstrap().ruleset().security().observationRadius();
-        var seen=victim.distanceToSqr(attacker)<=radius*(double)radius && victim.hasLineOfSight(attacker)
-                ?Optional.of(position(attacker)):Optional.<BlockPosition>empty();
-        FrontierV3ConfirmedNativeEvent.capture(level,resident.settlementId(),
-                new SecurityEvent.Incident(resident.settlementId(),body,target,position(victim),seen,damage));
+        if(independent!=null)independent.observedDamage(level,victim,attacker,damage);
     }
+
     static void tick(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,FrontierWorldProjection> runtime) {
         var state=runtime.decodedState().orElseThrow();
         // Cooperative passes can resume on any tick. A modulo-only gate can miss

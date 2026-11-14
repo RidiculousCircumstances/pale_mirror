@@ -100,7 +100,7 @@ final class FrontierV3PhysicalExecutors {
             responsive("combat-melee", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("security-perception"), "combat-melee", FrontierV3CombatExecutor::tick),
             executor("defender-equipment-return", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("settlement-service-decontamination"), "defender-equipment-return-effect", FrontierV3EquipmentReturnExecutor::tick),
             executor("exact-item-consumption", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("production-transformation", "hive-nutrient-endpoints"), "exact-item-consumption-effect", FrontierV3ExactItemConsumptionExecutor::tick),
-            executor("player-native-inputs", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("navigation-geometry", "exact-item-consumption"), "player-native-inputs", FrontierV3PlayerNativeInputs::tick),
+            executor("player-native-inputs", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("navigation-geometry", "exact-item-consumption"), "player-native-inputs", (level, runtime) -> FrontierV3PlayerNativeInputs.tick(level)),
             executor("structural-repair", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("player-native-inputs"), "structural-repair-effect", FrontierV3StructuralRepairExecutor::tick),
             executor("route-construction", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("structural-repair"), "route-construction-effect", FrontierV3RouteConstructionExecutor::tick),
             executor("route-maintenance", FrontierV3PhysicalExecutorRegistry.Stage.EFFECT, Set.of("route-construction"), "route-maintenance-effect", FrontierV3RouteMaintenanceExecutor::tick),

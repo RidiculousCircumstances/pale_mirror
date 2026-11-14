@@ -83,6 +83,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             () -> { FrontierV3NativeBodyResidence.restore(level);
                 bodies.advance(level, environment, nativeBudget(), 16); },
             () -> exactMenuMove.admitSourceHeaders(level, nativeBudget(), 8),
+            () -> FrontierV3PlayerNativeInputs.tick(level),
             () -> stockObservation.advance(level, nativeBudget(), 4),
             () -> stockNative.advance(level, nativeBudget(), 8),
             () -> exactToss.advance(level, nativeBudget(), 8),

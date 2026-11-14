@@ -28,21 +28,19 @@ public final class FrontierV3GroundItemDestruction {
         if (!(nativeEntity instanceof ItemEntity entity) || entity.isRemoved()
                 || reason != Entity.RemovalReason.KILLED && reason != Entity.RemovalReason.DISCARDED
                 || !(entity.level() instanceof ServerLevel level) || !FrontierV3PhysicalWorld.isPhysical(level)) return true;
-        var runtime = FrontierV3ServerLifecycle.runtimeForNativeMutation(level.getServer());
+        boolean active = !FrontierV3ServerLifecycle.stopping(level.getServer());
         if(entity.getUUID().equals(NATIVE_REMOVAL.get()) || entity.getUUID().equals(CONSUMED_REMOVAL.get()) && entity.getItem().isEmpty())return true;
         if(FrontierV3OwnedExactAddress.declared(entity.getItem())) {
             var loss=FrontierV3PersistentHosts.exactLoss(level);
-            if(runtime!=null && runtime.status().kind()==FrontierV3RuntimeStatus.Kind.ACTIVE && loss!=null)loss.request(entity,reason);
+            if(active && loss!=null)loss.request(entity,reason);
             return false; // The original callback waits for this exact item's persisted loss intention.
         }
         if(FrontierV3OwnedGroundAddress.declared(entity)) {
             var service=FrontierV3PersistentHosts.stockNative(level);
-            if(runtime!=null && runtime.status().kind()==FrontierV3RuntimeStatus.Kind.ACTIVE && service!=null)service.removal(entity,reason);
+            if(active && service!=null)service.removal(entity,reason);
             return false;
         }
-        if (runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return true;
-        if (entity.getUUID().equals(NATIVE_REMOVAL.get())) return true;
-        return before(level, entity, reason, runtime);
+        return true;
     }
     /** A false result cancels the outer call: an admitted destruction has already
      * executed the original native method once inside the common operation. */

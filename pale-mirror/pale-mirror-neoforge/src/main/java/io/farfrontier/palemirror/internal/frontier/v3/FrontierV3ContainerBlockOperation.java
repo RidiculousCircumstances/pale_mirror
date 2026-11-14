@@ -16,9 +16,15 @@ public final class FrontierV3ContainerBlockOperation {
     private FrontierV3ContainerBlockOperation() { }
     public static BlockState replace(LevelChunk chunk, BlockPos position, BlockState replacement, Supplier<BlockState> mutation) {
         if (!(chunk.getLevel() instanceof ServerLevel level) || !FrontierV3PhysicalWorld.isPhysical(level)) return mutation.get();
-        var runtime = FrontierV3ServerLifecycle.runtimeForNativeMutation(level.getServer());
-        if (runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return mutation.get();
-        return replace(level, runtime, chunk, position, replacement, mutation);
+        var before = chunk.getBlockState(position);
+        if (before.is(replacement.getBlock())) return mutation.get();
+        var service = FrontierV3PersistentHosts.exactMenuMove(level);
+        if (service == null || !service.owns(level, position)) return mutation.get();
+        if (FrontierV3ServerLifecycle.stopping(level.getServer()) || service.blocks(position)) return null;
+        var writes = List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(position, replacement));
+        if (!service.prepareWrites(level, writes)) return null;
+        try { return service.replace(level, chunk, position, replacement, mutation); }
+        finally { service.finishWrites(level, writes); }
     }
     static BlockState replace(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
             LevelChunk chunk, BlockPos position, BlockState replacement, Supplier<BlockState> mutation) {

@@ -30,18 +30,17 @@ public final class FrontierV3GroundPlayerPickup {
     public static boolean add(ItemEntity entity, Inventory inventory, ItemStack stack) {
         var touch=TOUCH.get();if(touch!=null && touch.entity.equals(entity.getUUID()) && touch.player.equals(inventory.player.getUUID()))touch.inventory=true;
         if (!(entity.level() instanceof ServerLevel level) || !FrontierV3PhysicalWorld.isPhysical(level)) return inventory.add(stack);
-        var runtime = FrontierV3ServerLifecycle.runtimeForNativeMutation(level.getServer());
+        boolean active = !FrontierV3ServerLifecycle.stopping(level.getServer());
         if(FrontierV3OwnedExactAddress.declared(stack)) {
             var service=FrontierV3PersistentHosts.exactPickup(level);
-            return runtime!=null && runtime.status().kind()==FrontierV3RuntimeStatus.Kind.ACTIVE && service!=null && service.pickup(level,entity,inventory,stack);
+            return active && service!=null && service.pickup(level,entity,inventory,stack);
         }
         if(FrontierV3OwnedGroundAddress.declared(entity)) {
             var service=FrontierV3PersistentHosts.stockNative(level);
-            return runtime!=null && runtime.status().kind()==FrontierV3RuntimeStatus.Kind.ACTIVE && service!=null
+            return active && service!=null
                     && FrontierV3OwnedGroundCallbacks.player(level,service,entity,inventory,stack);
         }
-        if (runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return inventory.add(stack);
-        return add(level, entity, inventory, stack, runtime);
+        return inventory.add(stack);
     }
     static boolean add(ServerLevel level, ItemEntity entity, Inventory inventory, ItemStack stack,
             FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {

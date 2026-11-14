@@ -21,9 +21,9 @@ public final class FrontierV3PlayerNativeInputs {
     private static final ArrayDeque<Pending<?>> CANCELLED = new ArrayDeque<>();
     private static final int MAX_PENDING=32;
     private FrontierV3PlayerNativeInputs() { }
-    static void tick(ServerLevel level, FrontierV3ServerRuntime<?,?> runtime) {
+    static void tick(ServerLevel level) {
         for (var retired:List.copyOf(CANCELLED)) if(retired.level==level) { CANCELLED.remove(retired);retired.finish(); }
-        for(var input:List.copyOf(PENDING.values()).stream().filter(p -> p.level==level && p.runtime==runtime).limit(8).toList()) input.attempt();
+        for(var input:List.copyOf(PENDING.values()).stream().filter(p -> p.level==level).limit(8).toList()) input.attempt();
     }
     static void forget(net.minecraft.server.MinecraftServer server) {
         PENDING.entrySet().removeIf(e -> e.getValue().level.getServer()==server);
@@ -103,37 +103,39 @@ public final class FrontierV3PlayerNativeInputs {
     private static <T> T execute(ServerPlayer player,ServerLevel level,InteractionHand hand,
             List<FrontierV3ManagedBlockWrites.PlannedWrite> writes,Supplier<T> action,T waiting,Runnable rejected,boolean destruction) {
         if (!FrontierV3PhysicalWorld.isPhysical(level)) return action.get();
-        var runtime=FrontierV3ServerLifecycle.runtimeFor(level.getServer());
-        if (runtime==null || runtime.status().kind()!=FrontierV3RuntimeStatus.Kind.ACTIVE) return action.get();
+        var host=FrontierV3PersistentHosts.get(level.getServer());
+        var storage=FrontierV3PersistentHosts.exactMenuMove(level);
+        if (host==null || storage==null) return action.get();
         var previous=PENDING.get(player);
         // Creative/held breaking can repeat before persistence replies. Keep the
         // same live original action; replacing it here repeatedly cancels its own
         // preparations. Coalescing never extends expiry or changes native fences.
-        if(destruction && previous!=null && previous.destruction && previous.level==level && previous.runtime==runtime
+        if(destruction && previous!=null && previous.destruction && previous.level==level && previous.host==host
                 && previous.hand==hand && previous.writes.equals(writes) && previous.valid())return waiting;
         cancel(player);
-        if (!FrontierV3ManagedBlockWrites.defersPlayerInput(level,runtime,writes)) return action.get();
+        if (!storage.defers(level,writes)) return action.get();
         if (PENDING.size()+CANCELLED.size()>=MAX_PENDING) { rejected.run();return waiting; }
-        var input=new Pending<>(player,level,hand,writes,action,waiting,rejected,runtime,destruction);
+        var input=new Pending<>(player,level,hand,writes,action,waiting,rejected,host,storage,destruction);
         PENDING.put(player,input);
-        return waiting; // Ordinary persistence turn owns preparation; never force the WAL from the packet thread.
+        host.signalNativeReady();
+        return waiting; // The native pass resumes this exact input after owner preparation.
     }
     private static final class Pending<T> {
         final ServerPlayer player; final ServerLevel level; final InteractionHand hand;
         final List<FrontierV3ManagedBlockWrites.PlannedWrite> writes;
         final Map<BlockPos,BlockState> predecessors=new HashMap<>(); final ItemStack item,itemReference;
-        final Supplier<T> action; final T waiting; final Runnable rejected; final FrontierV3ServerRuntime<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState,?> runtime;
+        final Supplier<T> action; final T waiting; final Runnable rejected; final FrontierV3PersistentHost host; final FrontierV3OwnedExactMenuMove storage;
         final long expires; final net.minecraft.world.level.GameType gameMode; final boolean destruction; boolean finished;
         Pending(ServerPlayer player,ServerLevel level,InteractionHand hand,List<FrontierV3ManagedBlockWrites.PlannedWrite> writes,
-                Supplier<T> action,T waiting,Runnable rejected,FrontierV3ServerRuntime<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState,?> runtime,boolean destruction) {
-            this.player=player;this.level=level;this.hand=hand;this.writes=List.copyOf(writes);this.action=action;this.waiting=waiting;this.rejected=rejected;this.runtime=runtime;this.destruction=destruction;
+                Supplier<T> action,T waiting,Runnable rejected,FrontierV3PersistentHost host,FrontierV3OwnedExactMenuMove storage,boolean destruction) {
+            this.player=player;this.level=level;this.hand=hand;this.writes=List.copyOf(writes);this.action=action;this.waiting=waiting;this.rejected=rejected;this.host=host;this.storage=storage;this.destruction=destruction;
             itemReference=player.getItemInHand(hand);item=itemReference.copy();expires=level.getGameTime()+200; gameMode=player.gameMode.getGameModeForPlayer();
             for (var write:writes) predecessors.put(write.position(),level.getBlockState(write.position()));
         }
         T attempt() {
             if (finished || PENDING.get(player)!=this) return waiting;
             if (!valid()) { finish();return waiting; }
-            if (!FrontierV3ManagedBlockWrites.preparePlannedWrites(level,runtime,writes,this::attempt)) return waiting;
+            if (!storage.prepareWrites(level,writes)) return waiting;
             // Preparation may synchronously deliver a durable continuation. It must
             // not let this outer stack execute an already-consumed input again.
             if (finished || PENDING.get(player)!=this) return waiting;
@@ -143,13 +145,14 @@ public final class FrontierV3PlayerNativeInputs {
             finished=true;PENDING.remove(player,this);
             try { return action.get(); }
             finally {
-                FrontierV3ManagedBlockWrites.finishPlannedWrites(level,runtime,writes);
+                storage.finishWrites(level,writes);
                 for (var write:writes) player.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(level,write.position()));
                 player.containerMenu.broadcastChanges();
             }
         }
         boolean valid() {
-            return runtime.status().kind()==FrontierV3RuntimeStatus.Kind.ACTIVE && !player.isRemoved() && player.isAlive()
+            return FrontierV3PersistentHosts.get(level.getServer())==host && host.phase()==FrontierV3PersistentHost.Phase.REGISTERED
+                    && !FrontierV3ServerLifecycle.stopping(level.getServer()) && !player.isRemoved() && player.isAlive()
                     && player.serverLevel()==level && !player.isSpectator() && level.getGameTime()<=expires
                     && player.gameMode.getGameModeForPlayer()==gameMode && player.getItemInHand(hand)==itemReference && ItemStack.matches(item,player.getItemInHand(hand))
                     && predecessors.entrySet().stream().allMatch(e -> FrontierV3LoadedWorld.ready(level,e.getKey())
@@ -159,7 +162,7 @@ public final class FrontierV3PlayerNativeInputs {
         void finish() {
             if(finished)return;
             finished=true;PENDING.remove(player,this);
-            try { FrontierV3ManagedBlockWrites.finishPlannedWrites(level,runtime,writes); }
+            try { storage.finishWrites(level,writes); }
             finally {
                 rejected.run();
                 if (!player.isRemoved() && player.serverLevel()==level && player.connection.isAcceptingMessages())
