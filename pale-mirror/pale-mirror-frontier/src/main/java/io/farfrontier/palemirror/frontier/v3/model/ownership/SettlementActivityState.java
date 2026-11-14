@@ -26,6 +26,14 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
         public Meal active(ResidentMeal next, long tick) { return new Meal(admission, next, supply, Stage.ACTIVE, tick, dining, returnTo, Optional.empty()); }
         public Meal clearing(long tick) { return new Meal(admission, activity, supply, Stage.CLEARING, tick, dining, returnTo, Optional.empty()); }
         public Meal releasing(ResidentAuthorityChange.Release request, long tick) { return new Meal(admission, activity, supply, Stage.RELEASING, tick, dining, returnTo, Optional.of(request)); }
+        public SurfaceAnchor station() {
+            if (stage == Stage.CLEARING) return returnTo;
+            return switch (activity.phase()) {
+                case MOVE, TAKE -> supply.station();
+                case CLEAR_ACCESS -> activity.clearingSurface();
+                case MOVE_TO_DINING, CONSUME -> dining;
+            };
+        }
     }
     public record Person(ResidentNutrition nutrition, Optional<Meal> meal, long mealsConsumed) {
         public Person {

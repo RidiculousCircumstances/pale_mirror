@@ -90,6 +90,9 @@ final class FrontierV3ResidentEconomy {
                     if (!authority.permitsActuation(request.actuation().execution())) return false;
                     var binding = body.recovery().current().get(ActorBodyId.recoveryBindingId(actor));
                     if (binding == null || binding.authorityEpoch() != request.actuation().body().physicalEpoch() || binding.phase() != FencedRecoveryPhase.RUNNING) return false;
+                    var activity = meal(actor).filter(value -> value.activity().executionId().equals(request.actuation().execution())).orElse(null);
+                    var entity = nativeLevel == null ? null : nativeLevel.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
+                    if (activity != null && entity instanceof Villager resident && !FrontierV3SemanticMovement.arrived(nativeLevel, resident, activity.station())) return false;
                     if (request instanceof ResourceStockChange.Transfer transfer && transfer.order() instanceof ActorContainerItemOrder order) {
                         var source = stock.sources.get(order.containerEndpoint().containerId()); if (source == null) return false;
                         var at = source.surface().position(); var position = new net.minecraft.core.BlockPos(at.x(), at.y(), at.z());
@@ -155,6 +158,12 @@ final class FrontierV3ResidentEconomy {
             if (activity.meal().isPresent()) navigation.computeIfAbsent(actor, ignored -> new FrontierV3OwnedActivityNavigation(person,
                     new FrontierV3ResidentBodyActivities(() -> bindings), ready)).advance(level, environment);
             var hot = actuation(level, facts);
+            var arrival = Optional.<ActorStationArrival>empty();
+            if (hot.isPresent() && activity.meal().isPresent() && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident) {
+                var station = activity.meal().orElseThrow().station();
+                if (FrontierV3SemanticMovement.arrived(level, resident, station))
+                    arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), station));
+            }
             var offer = Optional.<SettlementMealReview.Offer>empty();
             if (activity.meal().isEmpty() && authority.alive() && authority.current().isEmpty() && authority.pending().isEmpty() && authority.continuations().isEmpty()) {
                 var policy = authority.current().map(value -> value.request().activity().interruption());
@@ -199,7 +208,7 @@ final class FrontierV3ResidentEconomy {
                 var meal = activity.meal().orElseThrow().activity(); var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
                 if (entity instanceof Villager resident) FrontierV3MealPresentation.eating(resident, hot.orElseThrow(), FrontierV3ActorResourceSlots.get(resident, meal.inventorySlot()), 0);
             }
-            var input = new SettlementMealReview.Input(state.revision(), activity, authority, body, stock.state().orElseThrow(), hot, offer, step, unavailable, level.getGameTime());
+            var input = new SettlementMealReview.Input(state.revision(), activity, authority, body, stock.state().orElseThrow(), hot, arrival, offer, step, unavailable, level.getGameTime());
             var reviewing = AskPattern.<PersistentSettlementActivity.Command, PersistentSettlementActivity.Receipt>ask(home.actor, reply -> new PersistentSettlementActivity.Review(input, reply),
                     Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             reviews.put(actor, reviewing); reviewing.whenComplete((ignored, error) -> ready.run());
