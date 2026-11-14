@@ -35,18 +35,22 @@ final class FrontierV3StoredBodyDeparture {
         // hands must match before rejection can renew an absence certificate.
         var receipt = ledger.bodyDeparture(declaration.actorId()).orElse(null);
         var raw = body.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+        // Loading does not restore vanilla's cached corner-support block. A fresh
+        // terrain capture is not the historical pose being fenced and discarded.
+        FrontierV3BodyObservationSave.preserveLoadedObservation(body, raw);
         raw.putString("id", net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(body.getType()).toString());
         var saved = FrontierV3StoredBodyImage.from(raw);
+        boolean imageMatches = receipt != null && saved.filter(value -> value.matches(receipt)).isPresent();
+        boolean fenced = ledger.fencesBody(declaration);
         boolean renewable = state.location().condition().status() == ActorLifeStatus.ALIVE && state.recovery().current().isEmpty()
                 && retired.disposition() == FencedRecoveryDisposition.RESUME_COLD && receipt != null
-                && declaration.epoch() == retired.retiredEpoch() && ledger.fencesBody(declaration)
-                && saved.filter(value -> value.matches(receipt)).isPresent();
+                && declaration.epoch() == retired.retiredEpoch() && fenced && imageMatches;
         if (!FrontierV3GoalNavigation.retireIncarnation(body, new ActorBodyId(declaration.actorId(), declaration.epoch()))) return false;
         body.stopRiding(); body.discard();
         boolean renewed = renewable && body.isRemoved() && ledger.confirmFencedReturnDiscarded(receipt);
         if (renewed) ledger.setDirty();
-        io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_BODY_RETIRED_RETURN actor={} epoch={} residence={} absenceRenewed={}",
-                declaration.actorId().value(), declaration.epoch(), residence, renewed);
+        io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_BODY_RETIRED_RETURN actor={} epoch={} residence={} absenceRenewed={} imageMatches={} fenced={} removed={}",
+                declaration.actorId().value(), declaration.epoch(), residence, renewed, imageMatches, fenced, body.isRemoved());
         return true;
     }
 

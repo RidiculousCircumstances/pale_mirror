@@ -19,6 +19,40 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3StoredBodyImageTest {
+    @Test void loadedCornerSupportIsHistoricalEvidenceOnlyAtItsExactPoseAndNeverHidesChangedHealthOrHands() {
+        var entity = storedChunk(9).getList("Entities", Tag.TAG_COMPOUND).getCompound(0);
+        double x = 13.244, y = 65, z = 9.815;
+        var surface = io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor.at(12, 64, 10);
+        var pos = entity.getList("Pos", Tag.TAG_DOUBLE);
+        pos.set(0, DoubleTag.valueOf(x)); pos.set(1, DoubleTag.valueOf(y)); pos.set(2, DoubleTag.valueOf(z));
+        var historical = FrontierV3BodyObservationSave.encode(new FrontierV3BodyObservation.Observation(
+                surface.standingBody(), java.util.Optional.of(surface)), x, y, z);
+        entity.put(FrontierV3BodyObservationSave.KEY, historical);
+        var original = FrontierV3StoredBodyImage.from(entity).orElseThrow();
+        var receipt = new FrontierV3ActorBodyDeparture(receipt(9).carrier().identity(), 1,
+                new SceneMemberPosition(ACTOR, original.body(), original.health()), original.body(), FixedScalar.whole(20),
+                java.util.Optional.empty(), original.offhand(), original.mainhand(), original.attachedStorage(), original.departurePose(), original.pockets());
+        var loaded = new FrontierV3BodyObservationSave.LoadedPose(x, y, z, original.body(), original.departurePose().map(value -> value.contact()), historical);
+        // Entity.load does not restore mainSupportingBlockPos. Its next save can
+        // report the centre column instead of the unchanged corner-support cell.
+        var centre = new BodyPosition(13, 65, 9);
+        entity.put(FrontierV3BodyObservationSave.KEY, FrontierV3BodyObservationSave.encode(
+                new FrontierV3BodyObservation.Observation(centre, java.util.Optional.empty()), x, y, z));
+        assertFalse(FrontierV3StoredBodyImage.from(entity).orElseThrow().matches(receipt));
+        assertTrue(loaded.preserve(entity, x, y, z));
+        assertTrue(FrontierV3StoredBodyImage.from(entity).orElseThrow().matches(receipt));
+        entity.putFloat("Health", 8);
+        assertFalse(FrontierV3StoredBodyImage.from(entity).orElseThrow().matches(receipt), "historical support cannot hide a current health change");
+        entity.putFloat("Health", 9);
+        var changedHand = new CompoundTag(); changedHand.putString("id", "minecraft:iron_sword"); changedHand.putInt("count", 1);
+        var hands = new ListTag(); hands.add(changedHand); hands.add(new CompoundTag()); entity.put("HandItems", hands);
+        assertFalse(FrontierV3StoredBodyImage.from(entity).orElseThrow().matches(receipt), "current items are still compared");
+        var shifted = entity.copy(); shifted.getList("Pos", Tag.TAG_DOUBLE).set(0, DoubleTag.valueOf(x + .01));
+        shifted.put(FrontierV3BodyObservationSave.KEY, FrontierV3BodyObservationSave.encode(
+                new FrontierV3BodyObservation.Observation(centre, java.util.Optional.empty()), x + .01, y, z));
+        assertFalse(loaded.preserve(shifted, x + .01, y, z), "motion invalidates the loaded historical witness");
+        assertFalse(FrontierV3StoredBodyImage.from(shifted).orElseThrow().matches(receipt));
+    }
     @Test void savedSubCellContactRetainsNominalBodyAndRejectsShiftedOrIncompleteWitness() {
         var entity = storedChunk(9).getList("Entities", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
         var surface = io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor.at(12, 64, 10);

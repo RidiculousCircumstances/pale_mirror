@@ -37,7 +37,13 @@ public final class FrontierV3BodyObservationSave {
         FrontierV3ActorPocketEvidence.observeLoad(entity,saved);
         read(saved, entity.getX(), entity.getY(), entity.getZ()).ifPresent(position ->
                 LOADED_POSES.put(entity, new LoadedPose(entity.getX(), entity.getY(), entity.getZ(), position,
-                        readDepartureContact(saved,entity.getX(),entity.getY(),entity.getZ()))));
+                        readDepartureContact(saved,entity.getX(),entity.getY(),entity.getZ()), saved.getCompound(KEY).copy())));
+    }
+
+    /** Historical return comparison only. Current health, identity and inventories remain freshly serialized. */
+    static void preserveLoadedObservation(Entity entity, CompoundTag saved) {
+        var loaded = LOADED_POSES.get(entity);
+        if (loaded != null) loaded.preserve(saved, entity.getX(), entity.getY(), entity.getZ());
     }
 
     static BodyPosition returnedPosition(Entity entity) {
@@ -55,9 +61,14 @@ public final class FrontierV3BodyObservationSave {
         return FrontierV3BodyObservation.capture(entity).departureContact();
     }
     record LoadedPose(double x, double y, double z, BodyPosition position,
-            Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> departureContact) {
+            Optional<io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationContact> departureContact, CompoundTag observation) {
+        LoadedPose { observation = observation.copy(); }
         boolean matches(double currentX, double currentY, double currentZ) {
             return Double.compare(x, currentX) == 0 && Double.compare(y, currentY) == 0 && Double.compare(z, currentZ) == 0;
+        }
+        boolean preserve(CompoundTag saved, double currentX, double currentY, double currentZ) {
+            if (!matches(currentX, currentY, currentZ)) return false;
+            saved.put(KEY, observation.copy()); return true;
         }
     }
 
