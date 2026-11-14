@@ -67,7 +67,7 @@
     },
     {
       "type": "assert_fixture",
-      "timeoutMs": 240000,
+      "timeoutMs": 120000,
       "checks": [
         {
           "view": "actor",
@@ -99,7 +99,7 @@
         "birthOwnerPending": false,
         "guardHasResponse": false
       },
-      "timeoutMs": 240000
+      "timeoutMs": 120000
     }
   ],
   "actions": [
@@ -110,11 +110,5 @@
     }
   ],
   "assertions": [],
-  "frames": [
-    {
-      "after": 0,
-      "name": "economic-guard-at-post",
-      "presentation": "clean"
-    }
-  ]
+  "frames": []
 }
