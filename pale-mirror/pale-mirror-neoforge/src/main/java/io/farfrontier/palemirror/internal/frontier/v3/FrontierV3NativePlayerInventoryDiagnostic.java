@@ -21,6 +21,12 @@ final class FrontierV3NativePlayerInventoryDiagnostic {
         var carried=player.containerMenu.getCarried();var cursor=new JsonObject();cursor.addProperty("count",carried.getCount());
         if(!carried.isEmpty())cursor.addProperty("item",net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(carried.getItem()).toString());
         json.add("carried",cursor);
+        if(player.containerMenu!=player.inventoryMenu) {
+            var stored=new java.util.TreeMap<String,Integer>();
+            for(var slot:player.containerMenu.slots)if(slot.container!=player.getInventory() && !slot.getItem().isEmpty())
+                stored.merge(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(slot.getItem().getItem()).toString(),slot.getItem().getCount(),Math::addExact);
+            var countsInMenu=new JsonObject();stored.forEach(countsInMenu::addProperty);json.add("openContainerItemCounts",countsInMenu);
+        }
         return FrontierV3DiagnosticJson.bounded("player_inventory",name,checkpoint,json.toString());
     }
     private FrontierV3NativePlayerInventoryDiagnostic(){ }

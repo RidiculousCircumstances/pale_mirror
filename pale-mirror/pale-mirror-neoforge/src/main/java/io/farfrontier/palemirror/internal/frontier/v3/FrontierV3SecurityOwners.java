@@ -352,7 +352,7 @@ final class FrontierV3SecurityOwners {
                         throw new IllegalStateException("equipment journal discovery crossed its world or pagination cursor");
                     discoveryAfter=Optional.of(address.persistenceId());
                     if(!itemAddresses.containsKey(address.persistenceId())) {
-                        var actor=getContext().spawn(PersistentExactEquipment.recover(address,rules.equipment(),equipmentPublications),"stored-item-"+key(new SubjectId(address.persistenceId())));
+                        var actor=getContext().spawn(PersistentExactEquipment.recover(address,rules.equipment(),equipmentPublications),"stored-item-"+key(address.persistenceId()));
                         itemAddresses.put(address.persistenceId(),actor);recoveringItems.add(address.persistenceId());
                         getContext().watchWith(actor,new EquipmentStopped(address));
                     }
@@ -595,6 +595,7 @@ final class FrontierV3SecurityOwners {
                     rules.combat(), equipmentPeers(duty.home()), stockPeers, encounters.get(duty.home()).actor, combatPublications), "combat-" + key(duty.id()));
             fightHomes.put(duty.id(), duty.home()); fights.put(duty.id(), new CombatHandle(owner, actor)); bindings.combat = Map.copyOf(fights); getContext().watchWith(actor, new Stopped(owner));
         }
-        private static UUID key(SubjectId id) { return UUID.nameUUIDFromBytes(id.value().getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
+        private static UUID key(SubjectId id) { return key(id.value()); }
+        private static UUID key(String id) { return UUID.nameUUIDFromBytes(id.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
     }
 }
