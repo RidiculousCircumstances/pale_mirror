@@ -59,10 +59,22 @@ class StorageEgressRecoveryTest {
             assertFalse(rules.admits(item,observe(request,11,ExactEquipmentChange.Outcome.APPLIED,UUID.randomUUID())));
             var applied=observe(request,11,ExactEquipmentChange.Outcome.APPLIED,ticket);item=persist(rules,item,applied);
             assertFalse(item.storedSourceLost(),"the borrowed source cannot be released before native closure");
+            assertFalse(item.bodyCustodyReleased(PERSON),"an unfinished native departure cannot authorize corpse-resource completion");
             item=persist(rules,item,close(applied));assertTrue(item.storedSourceLost());assertEquals(request.successor(),item.item());
             assertEquals(Optional.of(claim),item.reservation(),"native execution does not impersonate the borrowing controller");
             assertEquals(Optional.of(GuardRecruitmentRules.RecallPurpose.RELEASE_UNISSUED),guardRules.recall(
                     new GuardRecruitmentRules.RecallInput(home,policy,home.appointments().get(offer.duty()),Optional.of(item))),"staffing demand still wants this guard; positive source loss is its own recall cause");
+            assertTrue(item.bodyCustodyReleased(PERSON));
+            var notice=new ResidentDeathNotice(resident,new CanonicalOwnerId(WORLD,CanonicalOwnerId.Kind.PHYSICAL_EXECUTION,PERSON),3,
+                    new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(PERSON,1));
+            var deathRelease=new ExactEquipmentChange.Release(owner,new OwnerOperationId(SECURITY,OwnerOperationId.Kind.EQUIPMENT_RELEASE,home.lastOperationSequence()+1),claim.operation());
+            var waiting=new GuardRecruitmentState.StoredDeath(notice,deathRelease);
+            var deathHome=new GuardRecruitmentEvent.StoredDeathOpened(offer.duty(),home.appointments().get(offer.duty()).duty().revision(),waiting).apply(home);
+            deathHome=GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.snapshot(deathHome));
+            var outsideCorpse=persist(rules,item,deathRelease);
+            assertEquals(item.item(),outsideCorpse.item(),"death after storage egress must not generate a second ground carrier");
+            assertTrue(outsideCorpse.bodyCustodyReleased(PERSON));assertEquals(EquipmentDeath.State.empty(),outsideCorpse.death());
+            assertTrue(new GuardRecruitmentEvent.StoredDeathFinished(offer.duty(),waiting).apply(deathHome).appointments().isEmpty());
             var release=new ExactEquipmentChange.Release(owner,new OwnerOperationId(SECURITY,OwnerOperationId.Kind.EQUIPMENT_RELEASE,home.lastOperationSequence()+1),claim.operation());
             item=persist(rules,item,release);assertTrue(item.reservation().isEmpty());assertFalse(item.storedSourceLost());assertEquals(sword.condition(),item.item().condition());
             assertFalse(rules.admits(item,applied));var old=ExactEquipmentCodec.snapshot(item);old[0]=12;

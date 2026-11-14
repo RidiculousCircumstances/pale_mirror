@@ -72,8 +72,7 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
         if (resource == null || !resource.owner.equals(owner)) throw new IllegalStateException("retained death resource address changed");
         var person = residents.get(death.body().actorId());
         var item = resource.state().orElse(null);
-        if (item != null && !item.retired() && item.item().custody() instanceof InventoryCustody.ContainerSlot
-                && slots.get(hand).isEmpty() && item.transfer().isEmpty() && !item.combatPending() && item.death().pending().isEmpty())
+        if (item != null && item.bodyCustodyReleased(death.body().actorId()) && slots.get(hand).isEmpty())
             return storedDeath(level, person, resource, death);
         if (person.bodyView().map(value -> value.state().body().location().condition().status() == ActorLifeStatus.DEAD).orElse(false)
                 && person.authorityView().flatMap(value -> value.state().death()).filter(value -> value.body().equals(death.body())).isPresent()) {

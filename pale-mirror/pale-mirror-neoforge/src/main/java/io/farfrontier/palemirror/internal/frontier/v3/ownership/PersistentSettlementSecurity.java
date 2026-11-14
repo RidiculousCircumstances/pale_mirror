@@ -507,8 +507,8 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         if (appointment.duty().revision() != command.dutyRevision() || appointment.equipmentTransfer().isPresent()
                 || !appointment.duty().execution().actorId().equals(command.death().body().actorId())
                 || !item.owner().equals(appointment.equipmentOwner()) || item.transfer().isPresent() || item.combatPending() || item.death().pending().isPresent()
-                || item.retired() || !(item.item().custody() instanceof io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot)
-                || item.reservation().filter(loan -> loan.operation().equals(appointment.reservation())).isEmpty())
+                || !item.bodyCustodyReleased(command.death().body().actorId())
+                || item.reservation().filter(loan -> !loan.operation().equals(appointment.reservation())).isPresent())
             return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
         if(appointment.stock().filter(stock->!stock.closed()).isPresent())return stockBeforeDeath(state,appointment,command.death(),command.replyTo());
         var release = new ExactEquipmentChange.Release(appointment.equipmentOwner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.EQUIPMENT_RELEASE,

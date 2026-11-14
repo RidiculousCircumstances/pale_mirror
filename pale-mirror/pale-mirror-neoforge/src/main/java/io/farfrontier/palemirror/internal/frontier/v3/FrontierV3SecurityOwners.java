@@ -79,8 +79,12 @@ final class FrontierV3SecurityOwners {
             // Direct acknowledgements may publish before the directory receives
             // its queued event. Update the incoming edges at this single publication
             // boundary, before exposing the new view to another native callback.
-            bindings.equipmentActors(this,view==null?Set.of():Bindings.equipmentActors(view.state()),Bindings.equipmentActors(next.state()));
+            var before=view==null?Set.<SubjectId>of():Bindings.equipmentActors(view.state());var after=Bindings.equipmentActors(next.state());
+            bindings.equipmentActors(this,before,after);
             view = next;
+            // A direct acknowledgement can precede the queued directory message.
+            // Wake after the new view is visible, retaining the removed incoming edge.
+            bindings.wakeDeadEquipmentBodies(before,after);
         }
     }
     static final class CombatHandle {
@@ -139,7 +143,15 @@ final class FrontierV3SecurityOwners {
     /** One routing writer publishes immutable address maps; native consumers never create an actor. */
     static final class Bindings {
         private final io.farfrontier.palemirror.frontier.v3.api.WorldId world;
-        Bindings(io.farfrontier.palemirror.frontier.v3.api.WorldId world){this.world=Objects.requireNonNull(world);}
+        private final java.util.function.Predicate<SubjectId> deadBody;
+        Bindings(io.farfrontier.palemirror.frontier.v3.api.WorldId world){this(world,ignored->false);}
+        Bindings(io.farfrontier.palemirror.frontier.v3.api.WorldId world,java.util.function.Predicate<SubjectId> deadBody) {
+            this.world=Objects.requireNonNull(world);this.deadBody=Objects.requireNonNull(deadBody);
+        }
+        private void wakeDeadEquipmentBodies(Set<SubjectId> before,Set<SubjectId> after) {
+            var affected=new HashSet<>(before);affected.addAll(after);
+            for(var actor:affected)if(deadBody.test(actor))nativeBodyReady(actor);
+        }
         io.farfrontier.palemirror.frontier.v3.api.WorldId world(){return world;}
         private volatile Map<SubjectId, Handle> homes = Map.of();
         private volatile Map<SubjectId, EconomyHandle> economies = Map.of();
@@ -262,7 +274,9 @@ final class FrontierV3SecurityOwners {
                 Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, List<ExactEquipmentGenesis> equipment,List<ResourceStockGenesis> stock, Rules rules, Runnable ready,
             ActorRef<FrontierV3ResidentOwners.Command> residentDirectory) {
             super(context); this.incarnation = incarnation; this.bootstrap = bootstrap; this.residents = Map.copyOf(residents);
-            this.bindings=new Bindings(bootstrap.worldId());
+            var residentViews=this.residents;
+            this.bindings=new Bindings(bootstrap.worldId(),actor->Optional.ofNullable(residentViews.get(actor))
+                    .flatMap(FrontierV3ResidentOwners.ResidentHandle::authorityView).flatMap(view->view.state().death()).isPresent());
             this.equipment = List.copyOf(equipment); this.rules = rules; this.ready = ready;
             this.stock=List.copyOf(stock);
             var declaredStorages=new LinkedHashMap<SubjectId,EquipmentContainerMove.Storage>();

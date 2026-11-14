@@ -135,6 +135,12 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
                 && closed.observed().request() instanceof EquipmentContainerMove.DropPrepared drop
                 && drop.expectedReservation().isPresent() && drop.expectedReservation().equals(reservation) && drop.successor().equals(lastItem)).isPresent();
     }
+    /** A current canonical external custody (or proven loss), without an unfinished
+     * hand/storage departure. The native death owner still requires its actual empty-hand snapshot. */
+    public boolean bodyCustodyReleased(io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
+        return currentItem().filter(item->item.custody().equals(new InventoryCustody.Actor(actor))).isEmpty()
+                && transfer.isEmpty() && !combatPending() && death.pending().isEmpty() && containerMove.pending().isEmpty();
+    }
     public boolean retired(){return groundLoss.retired() || groundPickup.retired();}
     public Optional<ExactItemStack> currentItem(){return retired()?Optional.empty():Optional.of(lastItem);}
     /** Historical image is not a resurrectable live stack after a proven loss. */
