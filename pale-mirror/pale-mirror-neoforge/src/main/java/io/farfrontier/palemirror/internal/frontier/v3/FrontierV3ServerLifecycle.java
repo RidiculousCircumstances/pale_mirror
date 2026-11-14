@@ -240,8 +240,6 @@ public final class FrontierV3ServerLifecycle {
             if (runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE)
                 FrontierV3OperationConfirmation.recover(physicalWorld, runtime);
             runtime.decodedState().ifPresent(recovered -> FrontierV3BodyOperationIntegration.recover(physicalWorld, recovered, birthLedger));
-            runtime.decodedState().ifPresent(recovered -> FrontierV3ActorBirthRecovery.retireUnpublished(recovered,
-                    birthLedger, () -> birthLedger.setDirty()));
         } catch (RuntimeException error) {
             startupFailure = error;
             runtime = FrontierV3ServerRuntime.failedStart(configuration.withExecutionMetrics(metrics), store, 200, error, diagnosticIdentity);
@@ -536,7 +534,6 @@ public final class FrontierV3ServerLifecycle {
     }
     static void releaseRuntime(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         FrontierV3PedestrianPlanning.forget(runtime);
-        FrontierV3ActorAdoptionPersistence.forget(runtime);
         FrontierV3SceneDeparturePersistence.forget(runtime);
         FrontierV3GrayboxExecutor.forgetFirstVisibility(runtime);
         FrontierV3GrayboxExecutor.forget(runtime);

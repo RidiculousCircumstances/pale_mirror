@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.world.entity.Entity;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,7 +23,20 @@ record FrontierV3ActorOwnerBinding(Declaration declaration) {
         FrontierV3ActorCarrierComposition.stamp(entity, declaration);
     }
     boolean matchesSaved(CompoundTag entity) {
-        return FrontierV3ActorAdoptionPersistence.matchesSaved(declaration, entity);
+        if (entity == null || !entity.hasUUID("UUID") || !declaration.entityId().equals(entity.getUUID("UUID"))
+                || !entity.contains("NeoForgeData", Tag.TAG_COMPOUND)) return false;
+        String expectedEntity = FrontierV3ActorCarrierFactory.entityType(declaration.kind());
+        if (!expectedEntity.equals(entity.getString("id"))) return false;
+        var tag = entity.getCompound("NeoForgeData");
+        return declaration.actorId().value().equals(tag.getString(FrontierV3ActorCarrierComposition.ACTOR_KEY))
+                && declaration.kind().name().equals(tag.getString(FrontierV3ActorCarrierComposition.KIND_KEY))
+                && declaration.owner().name().equals(tag.getString(FrontierV3ActorCarrierComposition.OWNER_KEY))
+                && declaration.representation().name().equals(tag.getString(FrontierV3ActorCarrierComposition.REPRESENTATION_KEY))
+                && tag.contains(FrontierV3ActorCarrierComposition.REVISION_KEY, Tag.TAG_LONG)
+                && tag.contains(FrontierV3ActorCarrierComposition.EPOCH_KEY, Tag.TAG_LONG)
+                && declaration.authorityRevision() == tag.getLong(FrontierV3ActorCarrierComposition.REVISION_KEY)
+                && declaration.epoch() == tag.getLong(FrontierV3ActorCarrierComposition.EPOCH_KEY);
+
     }
     CompoundTag save() {
         return FrontierV3ActorAdoption.saveDeclaration(declaration);
