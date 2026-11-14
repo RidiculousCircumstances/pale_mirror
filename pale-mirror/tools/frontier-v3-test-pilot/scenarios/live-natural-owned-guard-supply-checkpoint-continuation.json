@@ -12,6 +12,10 @@
   "setup": [
     {
       "type": "command",
+      "command": "/gamemode spectator"
+    },
+    {
+      "type": "command",
       "command": "/gamemode creative"
     },
     {
@@ -112,7 +116,6 @@
       "expect": {
         "guardMethod": "MELEE",
         "guardPhase": "ON_DUTY",
-        "guardAtPost": true,
         "guardNativeWeaponCurrent": true,
         "nativePresent": true,
         "nativeRecorded": true,
@@ -124,6 +127,43 @@
         "inputEquipmentTransferPending": false
       },
       "timeoutMs": 120000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "homeGuardStation"
+        }
+      },
+      "offset": {
+        "x": -8,
+        "y": 3,
+        "z": 0
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 120000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-22",
+          "expect": {
+            "guardAtPost": true,
+            "guardPhase": "ON_DUTY",
+            "guardNativeWeaponCurrent": true,
+            "nativePresent": true,
+            "nativeRecorded": true,
+            "inputEquipmentId": "item:guard-supply-input",
+            "inputEquipmentNativeBorrowerHandCount": 1,
+            "inputEquipmentNativeStoredCount": 0
+          }
+        }
+      ]
     }
   ],
   "actions": [
