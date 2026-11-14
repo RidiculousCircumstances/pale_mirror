@@ -14,7 +14,7 @@ import java.util.function.Supplier;
 final class FrontierV3BodyStoredRecovery {
     private static final int MAX_BATCH = 256;
     private static final long MIN_REARM_TICKS = 20L;
-    private static final Map<FrontierV3ServerRuntime<?, ?>, Queue> QUEUES = new IdentityHashMap<>();
+    private static final Map<Object, Queue> QUEUES = new IdentityHashMap<>();
     private FrontierV3BodyStoredRecovery() { }
 
     static void forget(FrontierV3ServerRuntime<?, ?> runtime) { QUEUES.remove(runtime); }
@@ -41,7 +41,7 @@ final class FrontierV3BodyStoredRecovery {
     }
 
     /** Independent publications join the same bounded census, never a legacy world-image mirror. */
-    static void offerIndependent(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
+    static void offerIndependent(ServerLevel level, FrontierV3ResidentEnvironment environment,
             Supplier<Optional<FrontierV3StoredBodyDeparture.Access>> source) {
         var access = source.get().orElse(null); if (access == null) return;
         var state = access.body(); var actor = state.owner().subject();
@@ -52,10 +52,10 @@ final class FrontierV3BodyStoredRecovery {
         var recorded = ledger.bodyDeparture(actor); var entity = ActorBodyId.entityId(state.owner().world(), actor);
         if (ledger.hasDepartureConflict(actor) || ledger.returnRead(actor) || ledger.pendingAdoption(actor).isPresent()
                 || (recorded.isPresent() ? !recorded.orElseThrow().current(state) || ledger.savedBodyDeparture(recorded.orElseThrow()) : ledger.hasBodyDeparture(actor))
-                || level.getEntity(entity) != null || FrontierV3AmbientPendingAdmissions.get(runtime, entity) != null) return;
+                || level.getEntity(entity) != null || FrontierV3BodyInsertionJournal.get(level, state.owner().world(), actor) != null) return;
         var stamp = FrontierV3EntityWriteEpochs.globalStamp(level); if (stamp.isEmpty()) return;
         var candidate = new Candidate(new ActorBodyId(actor, binding.authorityEpoch()), state.location(), entity);
-        var queue = QUEUES.computeIfAbsent(runtime, ignored -> new Queue());
+        var queue = QUEUES.computeIfAbsent(environment, ignored -> new Queue());
         if (queue.pending.containsKey(actor) || queue.active != null && queue.active.candidates().containsKey(actor)
                 || new Attempt(candidate, stamp.orElseThrow(), Optional.of(access)).equals(queue.attempted.get(actor))) return;
         if (queue.pending.size() < MAX_BATCH) queue.pending.put(actor, new Probe(candidate, Optional.of(access), source));
@@ -71,7 +71,20 @@ final class FrontierV3BodyStoredRecovery {
 
     /** One bounded asynchronous census per batch; unresolved evidence rearms only when storage changes. */
     static void progress(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
-        var queue = QUEUES.get(runtime);
+        progress(level, runtime, () -> runtime.decodedState().orElse(null), (candidate, proof, column, snapshot) ->
+                FrontierV3ActorBodyController.confirmStoredDeparture(level, runtime, candidate.body(), candidate.location(), proof.census(), column, snapshot));
+    }
+    static void progressIndependent(ServerLevel level, FrontierV3ResidentEnvironment environment) {
+        progress(level, environment, environment::geometry, (candidate, proof, column, snapshot) -> {
+            throw new IllegalStateException("resident stored-body probe lost its persistent-owner access");
+        });
+    }
+    static void forgetIndependent(FrontierV3ResidentEnvironment environment) { QUEUES.remove(environment); }
+    @FunctionalInterface private interface LegacyConfirmation {
+        boolean confirm(Candidate candidate, FrontierV3StoredBodyEvidence.Proof proof, net.minecraft.world.level.ChunkPos column, FrontierV3StoredEntityInspection.StampedSnapshot snapshot);
+    }
+    private static void progress(ServerLevel level, Object owner, Supplier<FrontierWorldState> current, LegacyConfirmation legacy) {
+        var queue = QUEUES.get(owner);
         if (queue == null || queue.lastProgressAt == level.getGameTime()) return;
         queue.lastProgressAt = level.getGameTime();
         if (queue.active != null) {
@@ -94,7 +107,7 @@ final class FrontierV3BodyStoredRecovery {
                     if (snapshot == null || level.areEntitiesLoaded(column.toLong())) continue;
                     boolean confirmed = probe.independent().isPresent()
                             ? FrontierV3StoredBodyDeparture.confirm(level, probe.independent().orElseThrow(), probe.source(), candidate.body(), proof.census(), column, snapshot)
-                            : FrontierV3ActorBodyController.confirmStoredDeparture(level, runtime, candidate.body(), candidate.location(), proof.census(), column, snapshot);
+                            : legacy.confirm(candidate, proof, column, snapshot);
                     if (confirmed)
                         PaleMirrorMod.LOGGER.info("PMV3_BODY_STORED_RECOVERY actor={} epoch={} column={} result=SAVED_DEPARTURE_PROVED",
                                 candidate.body().actorId().value(), candidate.body().physicalEpoch(), column);
@@ -113,7 +126,7 @@ final class FrontierV3BodyStoredRecovery {
         if (epoch.isEmpty()) return;
         var selected = Map.copyOf(queue.pending); queue.pending.clear();
         // Retain only current-lifetime attempts. This is volatile evidence memory, not a new authority.
-        var state = runtime.decodedState().orElse(null);
+        var state = current.get();
         queue.attempted.keySet().removeIf(actor -> {
             var source = queue.independentSources.get(actor);
             return source == null ? state == null || !state.fencedRecovery().current().containsKey(ActorBodyId.recoveryBindingId(actor))

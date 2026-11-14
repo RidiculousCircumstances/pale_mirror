@@ -55,10 +55,10 @@ final class FrontierV3OwnedGuardSearch {
     private long observedRevision;
     private int observedProbe;
     FrontierV3OwnedGuardSearch(Runnable ready) { this.ready = ready; }
-    Result advance(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, GuardRecruitmentState home,
+    Result advance(FrontierV3ResidentEnvironment environment, GuardRecruitmentState home,
             GuardDuty duty, ActorActuationFacts body, boolean arrived, long tick) {
         var previous = duty.mission().orElseGet(() -> new GuardMission(ProtectedTarget.Kind.SETTLEMENT, duty.home(),
-                body.location().supportingSurface(), 0, 0, GuardMission.Stage.PATROL)); var rules = runtime.decodedState().orElseThrow().bootstrap().ruleset().security();
+                body.location().supportingSurface(), 0, 0, GuardMission.Stage.PATROL)); var rules = environment.geometry().bootstrap().ruleset().security();
         var assigned = home.security().response(duty.id());
         var target = assigned.map(value -> value.contact().target()).or(previous::response).orElseThrow();
         var mission = previous.response().equals(Optional.of(target)) ? previous : previous.responding(previous.station(), target);
@@ -83,14 +83,14 @@ final class FrontierV3OwnedGuardSearch {
             if (progress.probe() >= rules.searchProbes()) { clear(); return result(home, contact, Optional.of(mission.post().mission()), true, "RETURN_FROM_COMPLETED_SEARCH"); }
         }
         var roster = home.appointments().values().stream().map(GuardRecruitmentState.Appointment::duty).sorted(Comparator.comparing(GuardDuty::id)).toList();
-        var current = new Input(runtime.decodedState().orElseThrow(), duty, body, roster, assigned.orElseThrow(), sighting, home.security().observationRevision(), probe, Purpose.INVESTIGATION);
-        return prepare(runtime, home, current, tick);
+        var current = new Input(environment.geometry(), duty, body, roster, assigned.orElseThrow(), sighting, home.security().observationRevision(), probe, Purpose.INVESTIGATION);
+        return prepare(environment, home, current, tick);
     }
-    Result advanceResponse(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, GuardRecruitmentState home,
+    Result advanceResponse(FrontierV3ResidentEnvironment environment, GuardRecruitmentState home,
             GuardDuty duty, ActorActuationFacts body, long tick) {
         var response = home.security().response(duty.id());
         var contact = response.map(value -> home.security().contacts().get(value.contact()));
-        var policy = runtime.decodedState().orElseThrow().bootstrap().ruleset().security();
+        var policy = environment.geometry().bootstrap().ruleset().security();
         if (contact.filter(value -> value.current(tick, policy.investigationTicks())
                 && response.orElseThrow().engagement().contains(new SurfaceAnchor(value.position()))).isEmpty()) {
             clear(); return result(home, contact, Optional.empty(), false, "WAITING_ASSIGNED_CONTACT");
@@ -102,15 +102,15 @@ final class FrontierV3OwnedGuardSearch {
             clear(); return result(home, contact, Optional.empty(), false, "COLD_RESPONSE_APPROACH");
         }
         var roster = home.appointments().values().stream().map(GuardRecruitmentState.Appointment::duty).sorted(Comparator.comparing(GuardDuty::id)).toList();
-        return prepare(runtime, home, new Input(runtime.decodedState().orElseThrow(), duty, body, roster, response.orElseThrow(), sighting,
+        return prepare(environment, home, new Input(environment.geometry(), duty, body, roster, response.orElseThrow(), sighting,
                 home.security().observationRevision(), false, Purpose.COLD_RESPONSE), tick);
     }
-    private Result prepare(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, GuardRecruitmentState home, Input current, long tick) {
+    private Result prepare(FrontierV3ResidentEnvironment environment, GuardRecruitmentState home, Input current, long tick) {
         var duty = current.duty(); var contact = Optional.of(current.sighting()); var sighting = current.sighting();
         var mission = duty.mission().orElseGet(() -> new GuardMission(ProtectedTarget.Kind.SETTLEMENT, duty.home(),
                 current.body().location().supportingSurface(), 0, 0, GuardMission.Stage.PATROL));
         var search = mission.response().equals(Optional.of(sighting.target())) ? mission.search().filter(value -> value.sightingRevision() == sighting.revision()) : Optional.<GuardMission.Search>empty();
-        var rules = runtime.decodedState().orElseThrow().bootstrap().ruleset().security();
+        var rules = environment.geometry().bootstrap().ruleset().security();
         boolean probe = current.probe();
         if (task != null && !matches(task.input, current)) clear();
         if (negative != null && matches(negative, current) && tick < retryAfter)
@@ -145,7 +145,7 @@ final class FrontierV3OwnedGuardSearch {
                     next.isPresent() ? "SELECTING_SEARCH_STATION" : "NO_REACHABLE_LAST_SEEN_STATION");
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3PedestrianPlanning.nativeReads(selected.key);
-        runtime.<PedestrianRoutePlanning.Prepared<Optional<GuardSearchSelection.Result>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.COMBAT, () -> {
+        environment.<PedestrianRoutePlanning.Prepared<Optional<GuardSearchSelection.Result>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.COMBAT, () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads,
                     () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(selected::advance)));
             return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();

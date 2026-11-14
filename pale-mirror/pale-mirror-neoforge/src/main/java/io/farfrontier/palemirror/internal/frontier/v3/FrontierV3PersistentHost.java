@@ -51,6 +51,15 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private FrontierV3OwnedExactMenuMove exactMenuMove;
     private final CompletableFuture<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> ownerAddresses = new CompletableFuture<>();
     private volatile Runnable ready = () -> { };
+    private final FrontierV3ReadyTurn nativeReady;
+    private final FrontierV3PhysicalPass nativePass = new FrontierV3PhysicalPass(System::nanoTime);
+    private FrontierV3ResidentEnvironment environment;
+    private boolean nativeRunning;
+    private final List<Runnable> nativeServices;
+    private static FrontierV3PhysicalTransitionBudget nativeBudget() {
+        return new FrontierV3PhysicalTransitionBudget(1_000_000L, System::nanoTime);
+    }
+
     private Phase phase = Phase.HASHING_GENESIS;
     private FrontierV3WorldNamespace namespace;
     private FrontierV3WorldNamespace.Stamp stamp;
@@ -67,6 +76,21 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         var declaredEquipment = List.copyOf(equipment);
         var declaredStock=List.copyOf(stock);
         this.level = Objects.requireNonNull(level); this.genesis = Objects.requireNonNull(genesis);
+        nativeReady = new FrontierV3ReadyTurn(genesis.bootstrap().worldId().value(),
+                task -> level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount(), task)), this::tickNative);
+        ready = nativeReady::signal;
+        nativeServices = List.of(
+            () -> { FrontierV3NativeBodyResidence.restore(level);
+                bodies.advance(level, environment, nativeBudget(), 16); },
+            () -> stockObservation.advance(level, nativeBudget(), 4),
+            () -> stockNative.advance(level, nativeBudget(), 8),
+            () -> exactToss.advance(level, nativeBudget(), 8),
+            () -> exactMenuMove.advance(level, nativeBudget(), 8),
+            () -> exactLoss.advance(level, nativeBudget(), 8),
+            () -> exactPickup.advance(level, nativeBudget(), 8),
+            () -> { FrontierV3ConfirmedNativeEvent.tickIndependent(level); security.tick(level, environment); });
+
+
         var path = Path.of(System.getProperty(CONFIG_PROPERTY, "config/pale-mirror-persistence.conf")).toAbsolutePath().normalize();
         try {
             if (!Files.isRegularFile(path) || Files.size(path) > 65536) throw new IllegalStateException("persistent host requires a bounded PostgreSQL config file: " + path);
@@ -174,7 +198,32 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 + (bodies == null ? "" : " " + bodies.diagnostic(level)) + (security == null ? "" : " " + security.diagnostic());
     }
     ActorSystem<?> actorSystem() { return system; }
-    void onReady(Runnable signal) { ready = Objects.requireNonNull(signal); signal.run(); }
+    void bindEnvironment(java.util.function.Supplier<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState> geometry,
+            java.util.function.Predicate<net.minecraft.world.level.ChunkPos> visible,
+            FrontierV3ScheduledPreparation<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState> calculations) {
+        if (environment != null) throw new IllegalStateException("resident world environment already bound");
+        environment = new FrontierV3ResidentEnvironment(geometry, visible, calculations);
+        nativeReady.signal();
+    }
+    FrontierV3ResidentEnvironment environment() { return environment; }
+    void signalNativeReady() { nativeReady.signal(); }
+    void tickNative() {
+        if (!level.getServer().isSameThread()) throw new IllegalStateException("resident effects outside Minecraft thread");
+        if (phase != Phase.REGISTERED || environment == null || bodies == null || nativeRunning || FrontierV3ServerLifecycle.stopping(level.getServer())) return;
+        nativeRunning = true;
+        try {
+            nativePass.begin(level.getGameTime());
+            long allowance = (long) (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D);
+            io.farfrontier.palemirror.frontier.v3.model.ImmutablePlanningScope.within(() -> {
+                nativePass.run(nativeServices.size(), () -> nativePass.elapsed() < allowance, index -> nativeServices.get(index).run());
+                return null;
+            });
+        } catch (RuntimeException error) {
+            fail(error); FrontierV3ServerLifecycle.beginStopping(level.getServer());
+            io.farfrontier.palemirror.PaleMirrorMod.LOGGER.error("Frontier resident native turn failed", error);
+            level.getServer().halt(false);
+        } finally { nativeRunning = false; }
+    }
     Optional<Throwable> failure() { return Optional.ofNullable(failure); }
     boolean advance() {
         if (!level.getServer().isSameThread()) throw new IllegalStateException("host lifecycle outside Minecraft thread");
@@ -319,6 +368,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         }).onAnyMessage(ignored -> Behaviors.same()).build();
     }
     @Override public void close() {
+        nativeReady.close(); if (environment != null) environment.close();
         phase = Phase.STOPPED; ownerAddresses.completeExceptionally(new IllegalStateException("world host stopped"));
         digest.cancel(false); system.terminate();
         try {

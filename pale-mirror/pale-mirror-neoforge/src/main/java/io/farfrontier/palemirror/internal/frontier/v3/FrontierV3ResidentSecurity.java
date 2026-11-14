@@ -96,9 +96,9 @@ final class FrontierV3ResidentSecurity {
         if (!confirmation.available(command.id())) return Optional.of(false);
         return Optional.of(FrontierV3OperationConfirmation.submitRecovery(level, confirmation, ticket, fact, ready));
     }
-    void tick(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
-        employment.advance(level, runtime);
-        dispatch.advance(level, runtime);
+    void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) {
+        employment.advance(level, environment);
+        dispatch.advance(level, environment);
         var addresses = bindings.combat();
         for (var entry : addresses.entrySet()) if (!guards.containsKey(entry.getKey())) {
             var home = homes.values().stream().filter(candidate -> candidate.view().map(value -> value.state().appointments().containsKey(entry.getKey())).orElse(false)).findFirst().orElse(null);
@@ -108,7 +108,7 @@ final class FrontierV3ResidentSecurity {
         var ordered = List.copyOf(guards.values()); int count = Math.min(8, ordered.size());
         var budget = new FrontierV3PhysicalTransitionBudget(1_000_000L, System::nanoTime);
         for (int index = 0; index < count && budget.tryStart(); index++) {
-            guardCursor = Math.floorMod(guardCursor, ordered.size()); ordered.get(guardCursor).advance(level, runtime); guardCursor++;
+            guardCursor = Math.floorMod(guardCursor, ordered.size()); ordered.get(guardCursor).advance(level, environment); guardCursor++;
         }
     }
     String actorDiagnostic(ServerLevel level, SubjectId actor) {

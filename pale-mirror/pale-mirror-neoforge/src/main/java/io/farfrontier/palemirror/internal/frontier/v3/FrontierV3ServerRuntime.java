@@ -36,6 +36,7 @@ final class FrontierV3ServerRuntime<S, P extends FrontierProjection> {
     private final FrontierEngineConfiguration<S, P> configuration;
     private final FrontierStore store;
     private final FrontierV3ScheduledPreparation<S> preparations;
+    private boolean ownsPreparations = true;
     private final int checkpointIntervalTicks;
     /** Explicit host-owned identity, deliberately carried across every reducer entry. */
     private final DiagnosticRuntimeIdentity diagnosticRuntimeIdentity;
@@ -191,6 +192,14 @@ final class FrontierV3ServerRuntime<S, P extends FrontierProjection> {
     /** Host-owned bounded executor; callers capture immutable inputs before submission. */
     <T> Optional<java.util.concurrent.Future<T>> prepareReadOnly(java.util.function.Supplier<T> calculation) {
         return preparations.prepareValue(calculation);
+    }
+    /** Composition transfers lifecycle ownership, retaining one shared computation service.
+     * Its readiness wakes both independent native owners and the world/Hive borrower. */
+    FrontierV3ScheduledPreparation<S> transferPreparations(Runnable residentReady) {
+        if (!ownsPreparations) throw new IllegalStateException("world computations already transferred");
+        Objects.requireNonNull(residentReady); ownsPreparations = false;
+        preparations.onReady(() -> { residentReady.run(); readiness.run(); });
+        return preparations;
     }
     /** Immutable recommendations only. The owning adapter revalidates before submitting effects. */
     <T> Optional<java.util.concurrent.CompletableFuture<java.util.List<T>>> prepareRealtimeBatch(
@@ -793,7 +802,7 @@ final class FrontierV3ServerRuntime<S, P extends FrontierProjection> {
             }
         } finally {
             responsiveWork.close();
-            preparations.close();
+            if (ownsPreparations) preparations.close();
             if (store instanceof FrontierFileStore files) files.close();
         }
     }
@@ -802,7 +811,7 @@ final class FrontierV3ServerRuntime<S, P extends FrontierProjection> {
         if (status.kind() == FrontierV3RuntimeStatus.Kind.QUARANTINED) return;
         if (engine != null) engine.cancelPendingCalculation();
         responsiveWork.close();
-        preparations.close();
+        if (ownsPreparations) preparations.close();
         status = FrontierV3RuntimeStatus.quarantined(error);
     }
 }

@@ -94,6 +94,32 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FrontierV3ServerRuntimeTest {
+    @Test void transferredCalculationsOutliveWorldBorrowerAndWakeBothOwners(@TempDir Path directory) throws Exception {
+        var runtime = FrontierV3ServerRuntime.start(configuration(), new FrontierFileStore(directory, codecs()), 20);
+        var worldReady = new java.util.concurrent.CountDownLatch(1);
+        var residentReady = new java.util.concurrent.CountDownLatch(1);
+        runtime.onReady(worldReady::countDown);
+        var calculations = runtime.transferPreparations(residentReady::countDown);
+        boolean stopped = false;
+        try {
+            assertThrows(IllegalStateException.class, () -> runtime.transferPreparations(() -> { }));
+            var owner = new io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner(
+                    io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionOwner.Kind.SETTLEMENT, SUBJECT);
+            var result = calculations.prepareOwnerSlices(owner,
+                    io.farfrontier.palemirror.frontier.v3.kernel.ScheduledExecutionUrgency.ORDINARY,
+                    () -> java.util.Optional.of(7)).orElseThrow();
+            assertEquals(7, result.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(residentReady.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(worldReady.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            runtime.shutdown(); stopped = true;
+            // Closing the world borrower must not cancel the native owner's outstanding service.
+            assertEquals(List.of(19), calculations.prepareRealtimeBatch(owner, List.of(() -> 19)).orElseThrow()
+                    .get(5, java.util.concurrent.TimeUnit.SECONDS));
+        } finally {
+            if (!stopped) runtime.shutdown();
+            calculations.close();
+        }
+    }
     @Test void cooperativeReadyPrefixSharesOneWalForceAndRecoversEveryTransition(@TempDir Path directory) {
         var base = denseConfiguration();
         var config = new FrontierEngineConfiguration<>(base.worldId(), base.initialState(), base.initialInstant(),

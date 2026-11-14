@@ -148,40 +148,40 @@ final class FrontierV3ResidentBodies {
                 .filter(value -> value.body().location().condition().status() == ActorLifeStatus.DEAD).count();
         return "bodyOwnersRunning=" + running + " bodyOwnersDead=" + dead + " nativeBodies=" + indexed + " bodyConflicts=" + conflicts;
     }
-    int advance(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
+    int advance(ServerLevel level, FrontierV3ResidentEnvironment environment,
             FrontierV3PhysicalTransitionBudget budget, int maximum) {
-        FrontierV3BodyStoredRecovery.progress(level, runtime);
+        FrontierV3BodyStoredRecovery.progressIndependent(level, environment);
         if(maximum<1 || ordered.isEmpty())return 0;
         for(int i=0;i<maximum;i++) {var actor=resources.pollReadyActor();if(actor==null)break;wake(actor);}
         int count=0,audits=0;var served=new HashSet<SubjectId>();
         // Retain background progress even during sustained fatality work.
         if(budget.tryStart()) {
             var body=ordered.get(cursor);cursor=(cursor+1)%ordered.size();audits++;count++;
-            served.add(body.resident.declaration().id());advanceOne(level,runtime,body);
+            served.add(body.resident.declaration().id());advanceOne(level,environment,body);
         }
         int readyCount=Math.min(Math.min(8,maximum-count),continuationQueued.size());
         for(int i=0;i<readyCount && budget.tryStart();i++) {
             var actor=continuations.poll();if(actor==null)break;continuationQueued.remove(actor);
             var body=byActor.get(actor);if(!body.fatality)continue;
             if(!served.add(actor)){wake(actor);continue;}
-            count++;advanceOne(level,runtime,body);
+            count++;advanceOne(level,environment,body);
         }
         while(count<maximum && audits<ordered.size() && budget.tryStart()) {
             var body=ordered.get(cursor);cursor=(cursor+1)%ordered.size();audits++;
             if(!served.add(body.resident.declaration().id()))continue;
-            count++;advanceOne(level,runtime,body);
+            count++;advanceOne(level,environment,body);
         }
         return count;
     }
-    private void advanceOne(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,?> runtime,Body body) {
+    private void advanceOne(ServerLevel level,FrontierV3ResidentEnvironment environment,Body body) {
         if(body.conflict!=null || body.resident.failed())return;
-        try {advance(level,runtime,body);}
+        try {advance(level,environment,body);}
         catch(RuntimeException conflict) {
             body.conflict=conflict;
             io.farfrontier.palemirror.PaleMirrorMod.LOGGER.error("PMV3_OWNED_BODY_CONFLICT actor={}",body.resident.declaration().id(),conflict);
         }
     }
-    private void advance(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, Body body) {
+    private void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, Body body) {
         var owner = body.confirmation.current().orElse(null);
         if (owner == null || body.confirmation.waiting()) return;
         body.handoff.advance(level);
@@ -230,7 +230,7 @@ final class FrontierV3ResidentBodies {
             }
             observe(level, body, state, nativeBody); return;
         }
-        FrontierV3BodyStoredRecovery.offerIndependent(level, runtime, () -> storedAccess(body));
+        FrontierV3BodyStoredRecovery.offerIndependent(level, environment, () -> storedAccess(body));
         var departure = ledger.bodyDeparture(actor).orElse(null);
         if (departure != null && departure.current(owner) && ledger.savedBodyDeparture(departure)
                 && !FrontierV3ActorBodyController.departureReadPending(level, departure)
@@ -263,10 +263,10 @@ final class FrontierV3ResidentBodies {
                 return;
             }
         }
-        if (body.travel.advance(level, runtime)) return;
+        if (body.travel.advance(level, environment)) return;
         var support = state.location().supportingSurface();
         if (!FrontierV3SceneDemand.observe(level, support.support()).active()
-                || !FrontierV3GrayboxExecutor.staticVisibilityComplete(runtime, new ChunkPos(support.x() >> 4, support.z() >> 4))) return;
+                || !environment.staticVisibilityComplete(new ChunkPos(support.x() >> 4, support.z() >> 4))) return;
         var binding = state.recovery().current().get(ActorBodyId.recoveryBindingId(actor));
         if (binding == null) {
             long epoch = state.recovery().nextEpoch(ActorBodyId.recoveryBindingId(actor));
@@ -281,7 +281,7 @@ final class FrontierV3ResidentBodies {
                 FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY, ActorBodyId.entityId(bootstrap.worldId(), actor),
                 FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0L, id.physicalEpoch());
         var facts = new FrontierV3ActorBirthFacts(state, Optional.empty(),
-                () -> KnownPedestrianRouteKnowledge.forFrontier(runtime.decodedState().orElseThrow())
+                () -> KnownPedestrianRouteKnowledge.forFrontier(environment.geometry())
                     .forProfile(state.location().navigationProfile()).geometry(), nativeBody -> resources.prepareBirth(level, nativeBody, actor));
         var result = FrontierV3ActorBodyController.materialize(level, facts,
                 new FrontierV3ActorBodyController.BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry.AMBIENT_BODY,

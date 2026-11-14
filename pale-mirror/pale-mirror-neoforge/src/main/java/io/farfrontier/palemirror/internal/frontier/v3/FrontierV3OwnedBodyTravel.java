@@ -40,10 +40,10 @@ final class FrontierV3OwnedBodyTravel {
     }
     String diagnostic() { return gate; }
     /** True means a COLD intention owns the next transition; physical birth must wait. */
-    boolean advance(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
+    boolean advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         var state = confirmation.current().orElseThrow(); var authority = resident.authorityView().map(value -> value.state()).orElse(null);
         if (authority == null || confirmation.pending() || confirmation.pinned()) return true;
-        var body = state.body(); var geometry = runtime.decodedState().orElseThrow();
+        var body = state.body(); var geometry = environment.geometry();
         var vacancy = FrontierV3BodyVacancy.read(level, state);
         if (state.travel().isPresent()) {
             var travel = state.travel().orElseThrow();
@@ -100,7 +100,7 @@ final class FrontierV3OwnedBodyTravel {
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3PedestrianPlanning.nativeReads(key);
         var origin = body.location().supportingSurface();
-        runtime.<PedestrianRoutePlanning.Prepared<Optional<Route>>>prepareOwnerSlices(key.owner(), selected.urgency(), () -> {
+        environment.<PedestrianRoutePlanning.Prepared<Optional<Route>>>prepareOwnerSlices(key.owner(), selected.urgency(), () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads, () -> {
                 try { return Optional.of(new Route(selected, selected.knowledge().get().plannedPath(origin, selected.order()))); }
                 catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {

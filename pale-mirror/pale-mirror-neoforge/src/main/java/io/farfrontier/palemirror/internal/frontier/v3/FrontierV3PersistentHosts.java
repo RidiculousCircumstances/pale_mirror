@@ -17,6 +17,9 @@ final class FrontierV3PersistentHosts {
             List<io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockGenesis> resources) { }
     private static final Map<MinecraftServer, PersistentHostBinding> PERSISTENT_HOSTS = new IdentityHashMap<>();
     private static final Map<MinecraftServer, CompletableFuture<FrontierV3PersistentHost>> BODY_READ_HOSTS = new IdentityHashMap<>();
+    static void tickNative(MinecraftServer server) {
+        var host = get(server); if (host != null) host.tickNative();
+    }
     static boolean contains(MinecraftServer server) { return PERSISTENT_HOSTS.containsKey(server); }
     static FrontierV3PersistentHost get(MinecraftServer server) {
         var binding = PERSISTENT_HOSTS.get(server); return binding == null ? null : binding.host();

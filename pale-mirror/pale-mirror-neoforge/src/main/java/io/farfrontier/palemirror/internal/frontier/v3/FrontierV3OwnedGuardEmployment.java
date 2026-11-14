@@ -160,13 +160,13 @@ final class FrontierV3OwnedGuardEmployment {
         this.bootstrap = bootstrap; this.residents = residents; this.bindings = bindings; this.system = system; this.ready = ready;
     }
     String diagnostic() { return gate; }
-    void advance(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
+    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         var homes = bootstrap.settlements(); var budget = new FrontierV3PhysicalTransitionBudget(500_000L, System::nanoTime);
         for (int count = 0; count < Math.min(4, homes.size()) && budget.tryStart(); count++) {
-            cursor = Math.floorMod(cursor, homes.size()); var home = homes.get(cursor++); advance(level, runtime, home);
+            cursor = Math.floorMod(cursor, homes.size()); var home = homes.get(cursor++); advance(level, environment, home);
         }
     }
-    private void advance(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, Settlement home) {
+    private void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, Settlement home) {
         var economy = bindings.economies().get(home.id()); var security = bindings.homes().get(home.id());
         if (economy == null || security == null || economy.state().isEmpty() || security.view().isEmpty()) return;
         if (economy.failed() || security.failed()) throw new IllegalStateException("economic employment owner stopped");
@@ -188,7 +188,7 @@ final class FrontierV3OwnedGuardEmployment {
             // UNKNOWN_GEOMETRY is a wait for a newer geometric read view. A
             // completed query against the old immutable view cannot wake itself.
             if (plan.future != null && !plan.future.isDone()) return;
-            if (plan.preparation.refreshGeometry(runtime.decodedState().orElseThrow())) {
+            if (plan.preparation.refreshGeometry(environment.geometry())) {
                 if (plan.future != null) { plan.future.join(); plan.future = null; }
                 FrontierV3PedestrianPlanning.releaseNative(plan.key); plan.waiting = false;
             }
@@ -206,7 +206,7 @@ final class FrontierV3OwnedGuardEmployment {
                 }
                 plan.waiting = true; FrontierV3PedestrianPlanning.awaitNative(plan.key, step, ready); gate = "WAITING_EQUIPMENT_ROUTE"; return;
             }
-            prepare(runtime, plan); return;
+            prepare(environment, plan); return;
         }
         if (!bootstrap.ruleset().labour().entries().containsKey(ResidentWorkKind.GUARD)) return;
         var people = new ArrayList<Person>();
@@ -232,14 +232,14 @@ final class FrontierV3OwnedGuardEmployment {
         var priorReadiness = stockReadiness.put(home.id(), readiness);
         if (readiness.equals(priorReadiness) && level.getGameTime() < nextReview.getOrDefault(home.id(), 0L)) return;
         var resource=bindings.resources().get(home.id());
-        var input = new Input(runtime.decodedState().orElseThrow(), state, security.view().orElseThrow().state(), List.copyOf(people), List.copyOf(stock),
+        var input = new Input(environment.geometry(), state, security.view().orElseThrow().state(), List.copyOf(people), List.copyOf(stock),
                 resource==null?Optional.empty():Optional.of(resource.owner),level.getGameTime());
-        var task = new Planning(input); plans.put(home.id(), task); prepare(runtime, task);
+        var task = new Planning(input); plans.put(home.id(), task); prepare(environment, task);
         gate = "ECONOMIC_PREPARATION";
     }
-    private void prepare(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, Planning task) {
+    private void prepare(FrontierV3ResidentEnvironment environment, Planning task) {
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3PedestrianPlanning.nativeReads(task.key);
-        runtime.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(task.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
+        environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(task.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads,
                     () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(task.preparation::advance)));
             return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();

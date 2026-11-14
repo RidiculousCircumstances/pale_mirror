@@ -121,7 +121,7 @@ final class FrontierV3OwnedGuardSupply {
     private Input negative;
     private long retryAfter;
     FrontierV3OwnedGuardSupply(Runnable ready) { this.ready = ready; }
-    Result advance(FrontierV3ServerRuntime<FrontierWorldState,FrontierWorldProjection> runtime, Input input, long tick) {
+    Result advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
         if (task != null && !matches(task.input, input)) clear();
         if (negative != null && matches(negative, input) && tick < retryAfter) return new Result(Optional.empty(), "WAITING_STOCK_SOURCE_CHANGE");
         if (task == null) task = new Planning(input);
@@ -140,7 +140,7 @@ final class FrontierV3OwnedGuardSupply {
             return result;
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3PedestrianPlanning.nativeReads(selected.key);
-        runtime.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
+        environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads, () -> {
                 try { return FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(selected::advance)); }
                 catch (KnownPedestrianNavigation.RouteUnavailable waiting) {

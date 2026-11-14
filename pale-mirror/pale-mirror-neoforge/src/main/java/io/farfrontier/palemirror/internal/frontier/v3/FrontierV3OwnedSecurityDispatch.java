@@ -30,7 +30,7 @@ final class FrontierV3OwnedSecurityDispatch {
             FrontierV3SecurityOwners.Bindings bindings, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.residents = residents; this.bindings = bindings; this.system = system; this.ready = ready;
     }
-    void advance(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime) {
+    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         long tick = level.getGameTime();
         var budget = new FrontierV3PhysicalTransitionBudget(1_000_000L, System::nanoTime);
         for (int count = 0; count < 64 && !deadlines.isEmpty() && deadlines.firstKey() <= tick && budget.tryStart(); count++) {
@@ -42,7 +42,7 @@ final class FrontierV3OwnedSecurityDispatch {
             var id = bindings.pollResponseReady(); if (id == null) return;
             var home = bindings.homes().get(id); if (home == null) continue;
             var review = reviews.computeIfAbsent(id, ignored -> new Review(home));
-            try { schedule(id, review.failure == null ? review.advance(runtime, tick) : Long.MAX_VALUE); }
+            try { schedule(id, review.failure == null ? review.advance(environment, tick) : Long.MAX_VALUE); }
             catch (RuntimeException failure) {
                 review.cancelComputation(); review.failure = failure; review.gate = "CONFLICT"; schedule(id, Long.MAX_VALUE);
                 io.farfrontier.palemirror.PaleMirrorMod.LOGGER.error("PMV3_OWNED_SECURITY_DISPATCH_CONFLICT home={}", id, failure);
@@ -84,7 +84,7 @@ final class FrontierV3OwnedSecurityDispatch {
         Throwable failure;
         Review(FrontierV3SecurityOwners.Handle home) { this.home = home; }
         private void wake() { bindings.responseReady(home.owner().subject()); ready.run(); }
-        long advance(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, long tick) {
+        long advance(FrontierV3ResidentEnvironment environment, long tick) {
             if (home.failed() || home.view().isEmpty()) { gate = "WAITING_SECURITY_OWNER"; return tick + bootstrap.ruleset().security().observationInterval(); }
             if (delivery != null) {
                 if (!delivery.isDone()) { gate = "WAITING_RESPONSE_ADMISSION"; return Long.MAX_VALUE; }
@@ -103,7 +103,7 @@ final class FrontierV3OwnedSecurityDispatch {
             }
             var peers = peers(state);
             if (peers == null) { gate = "WAITING_DISPATCH_PEERS"; return tick + bootstrap.ruleset().security().observationInterval(); }
-            var world = runtime.decodedState().orElseThrow();
+            var world = environment.geometry();
             if (geometry != null && !geometry.current(world, home.owner().subject())) { geometry = null; coverage = null; cancelComputation(); cached = null; }
             if (geometry == null) {
                 if (coverageFuture != null) {
@@ -113,7 +113,7 @@ final class FrontierV3OwnedSecurityDispatch {
                 } else {
                     if (coverage == null) coverage = ProtectionObligations.prepare(world, home.owner().subject());
                     var cursor = coverage;
-                    runtime.<ProtectionObligations.Read>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner().subject()),
+                    environment.<ProtectionObligations.Read>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner().subject()),
                             ScheduledExecutionUrgency.COMBAT, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(() ->
                                 cursor.advance(PreparationSliceBudget.bounded(256)) ? Optional.of(cursor.result()) : Optional.empty())))
                             .ifPresent(future -> { coverageFuture = future; future.whenComplete((ignored, failure) -> wake()); });
@@ -153,7 +153,7 @@ final class FrontierV3OwnedSecurityDispatch {
                         bootstrap.ruleset().resourceHarvestColdTravelTicksPerEdge()), tick);
             }
             var cursor = calculation;
-            runtime.<SecurityAllocation>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner().subject()), ScheduledExecutionUrgency.COMBAT,
+            environment.<SecurityAllocation>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner().subject()), ScheduledExecutionUrgency.COMBAT,
                     () -> cursor.advance(PreparationSliceBudget.bounded(128)))
                     .ifPresent(future -> { computation = future; future.whenComplete((ignored, failure) -> wake()); });
             gate = "PREPARING_RESPONSE_ALLOCATION"; return computation == null ? tick + 1 : Long.MAX_VALUE;

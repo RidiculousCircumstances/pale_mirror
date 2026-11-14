@@ -256,7 +256,10 @@ public final class FrontierV3ServerLifecycle {
                 () -> FrontierV3PhysicalExecutors.registry().resume(FrontierV3PhysicalWorld.require(server), readyRuntime),
                 () -> stopQuarantined(server, readyRuntime));
         var persistent = FrontierV3PersistentHosts.get(server);
-        if (persistent != null) persistent.onReady(resume);
+        if (persistent != null && runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE)
+            persistent.bindEnvironment(() -> readyRuntime.decodedState().orElseThrow(),
+                    column -> FrontierV3GrayboxExecutor.staticVisibilityComplete(readyRuntime, column),
+                    readyRuntime.transferPreparations(persistent::signalNativeReady));
         if (runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE && Boolean.getBoolean(PILOT_INITIAL_CANONICAL_HOLD_PROPERTY)) {
             INITIAL_CANONICAL_HOLDS.put(server, Boolean.TRUE);
         }
@@ -406,6 +409,7 @@ public final class FrontierV3ServerLifecycle {
     public static void tick(MinecraftServer server) {
         if (stopping(server)) return;
         if (!FrontierV3PersistentHosts.advance(server)) return;
+        FrontierV3PersistentHosts.tickNative(server);
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(server);
         if (runtime == null) return;
         try (var hostTurn = FrontierV3HostTiming.beginPmTurn(runtime.executionMetrics())) {
@@ -902,7 +906,7 @@ public final class FrontierV3ServerLifecycle {
             java.util.concurrent.Executor deserializer) {
         return FrontierV3DepartureReturnReadFence.observeRead(level, chunk, read, deserializer);
     }
-    private static boolean stopping(MinecraftServer server) {
+    static boolean stopping(MinecraftServer server) {
         return STOPPING.containsKey(server);
     }
     static boolean acceptsNativeOperationSaves(ServerLevel level) {

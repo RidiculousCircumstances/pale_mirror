@@ -57,9 +57,9 @@ final class FrontierV3OwnedGuardPatrol {
     private Input negative;
     private long retryAfter;
     FrontierV3OwnedGuardPatrol(Runnable ready) { this.ready = ready; }
-    Result advance(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, GuardRecruitmentState home,
+    Result advance(FrontierV3ResidentEnvironment environment, GuardRecruitmentState home,
             GuardDuty duty, ActorActuationFacts body, boolean arrived, boolean blocked, List<ServiceAccessBoundary> services, long tick) {
-        var mission = duty.mission().orElse(null); var rules = runtime.decodedState().orElseThrow().bootstrap().ruleset().security();
+        var mission = duty.mission().orElse(null); var rules = environment.geometry().bootstrap().ruleset().security();
         if (mission != null && !blocked && !mission.target().equals(duty.home())) {
             if (!arrived) { clear(); return idle("PATROL_MOVING"); }
             if (mission.watchUntil() == 0) { clear(); return new Result(Optional.of(mission.watching(Math.addExact(tick, rules.watchTicks()))), Optional.empty(), Optional.empty(), "BEGIN_WATCH"); }
@@ -67,7 +67,7 @@ final class FrontierV3OwnedGuardPatrol {
         }
         long ordinal = mission == null ? 0 : Math.incrementExact(mission.visitOrdinal());
         var roster = home.appointments().values().stream().map(GuardRecruitmentState.Appointment::duty).sorted(Comparator.comparing(GuardDuty::id)).toList();
-        var current = new Input(runtime.decodedState().orElseThrow(), duty, body, roster, List.copyOf(services), ordinal);
+        var current = new Input(environment.geometry(), duty, body, roster, List.copyOf(services), ordinal);
         if (task != null && !matches(task.input, current)) clear();
         if (negative != null && matches(negative, current) && tick < retryAfter) return idle("NO_REACHABLE_POST");
         if (task == null) task = new Planning(current);
@@ -91,7 +91,7 @@ final class FrontierV3OwnedGuardPatrol {
             return new Result(next, Optional.of(knowledge), target, next.isPresent() ? "SELECTING_POST" : "NO_REACHABLE_POST");
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3PedestrianPlanning.nativeReads(selected.key);
-        runtime.<PedestrianRoutePlanning.Prepared<Optional<Selected>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
+        environment.<PedestrianRoutePlanning.Prepared<Optional<Selected>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads,
                     () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(selected::advance)));
             return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();

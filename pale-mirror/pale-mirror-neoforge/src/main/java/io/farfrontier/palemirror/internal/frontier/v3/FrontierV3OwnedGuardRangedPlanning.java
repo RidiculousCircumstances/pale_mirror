@@ -107,7 +107,7 @@ final class FrontierV3OwnedGuardRangedPlanning {
     private final Runnable ready;
     private Planning task;
     FrontierV3OwnedGuardRangedPlanning(Runnable ready) { this.ready = ready; }
-    Optional<Result> advance(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, Input input) {
+    Optional<Result> advance(FrontierV3ResidentEnvironment environment, Input input) {
         if (task != null && !matches(task.input, input)) clear();
         if (task == null) task = new Planning(input);
         var selected = task;
@@ -124,7 +124,7 @@ final class FrontierV3OwnedGuardRangedPlanning {
             } else { clear(); return result; }
         }
         var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3PedestrianPlanning.nativeReads(selected.key);
-        runtime.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.COMBAT, () -> {
+        environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.COMBAT, () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads, () -> {
                 try { return FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(selected::advance)); }
                 catch (KnownPedestrianNavigation.RouteUnavailable waiting) {

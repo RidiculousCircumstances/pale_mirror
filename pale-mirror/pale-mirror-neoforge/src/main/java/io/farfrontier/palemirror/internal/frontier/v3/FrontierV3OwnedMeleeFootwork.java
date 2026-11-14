@@ -33,17 +33,17 @@ final class FrontierV3OwnedMeleeFootwork {
     private final Runnable ready;
     private Task task;
     FrontierV3OwnedMeleeFootwork(Runnable ready) { this.ready = ready; }
-    Optional<SurfaceAnchor> select(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, FrontierV3MeleeGuidance.Footwork request,
+    Optional<SurfaceAnchor> select(FrontierV3ResidentEnvironment environment, FrontierV3MeleeGuidance.Footwork request,
             GuardRecruitmentState home, CombatState mechanics) {
         var reserved = home.appointments().values().stream().map(GuardRecruitmentState.Appointment::duty)
                 .filter(duty -> !duty.execution().equals(request.order().execution())).flatMap(duty -> duty.mission().stream())
                 .map(io.farfrontier.palemirror.frontier.v3.model.security.GuardMission::station).distinct().sorted(Comparator.comparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::y).thenComparingInt(SurfaceAnchor::z)).toList();
-        var current = new Input(request, runtime.decodedState().orElseThrow(), home.owner().subject(), MeleeTactics.sector(mechanics, request.order(), request.tick(), runtime.decodedState().orElseThrow().bootstrap().ruleset().melee()), reserved);
+        var current = new Input(request, environment.geometry(), home.owner().subject(), MeleeTactics.sector(mechanics, request.order(), request.tick(), environment.geometry().bootstrap().ruleset().melee()), reserved);
         if (task != null && !matches(task.input, current)) clear();
         if (task == null) task = new Task(current);
         var selected = task;
         if (selected.future != null) return selected.future.isDone() ? selected.future.join().stream().findFirst() : Optional.empty();
-        runtime.<List<SurfaceAnchor>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT, home.owner().subject()),
+        environment.<List<SurfaceAnchor>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.COMBAT, home.owner().subject()),
                 ScheduledExecutionUrgency.COMBAT, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(selected::advance)))
                 .ifPresent(future -> { selected.future = future; future.whenComplete((ignored, failure) -> ready.run()); });
         return Optional.empty();
