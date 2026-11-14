@@ -607,7 +607,7 @@ final class FrontierV3ActorBodyController {
 
     /** Read-only conversion of explicit disk body identity; no scene/activity supplies an epoch or pose. */
     static java.util.Optional<FrontierV3ActorBodyDeparture> storedDeparture(FrontierWorldState state,
-            ActorBodyId body, FrontierV3SceneDeparturePersistence.SavedBody saved) {
+            ActorBodyId body, FrontierV3StoredBodyImage saved) {
         try {
             var actor = state.actorLocations().get(body.actorId());
             if (actor == null) return java.util.Optional.empty();
@@ -622,7 +622,7 @@ final class FrontierV3ActorBodyController {
 
     /** Preserve an already observed physical baseline when independently confirming its exact saved row. */
     static java.util.Optional<FrontierV3ActorBodyDeparture> storedDepartureForConfirmation(FrontierWorldState state,
-            ActorBodyId body, FrontierV3SceneDeparturePersistence.SavedBody saved,
+            ActorBodyId body, FrontierV3StoredBodyImage saved,
             java.util.Optional<FrontierV3ActorBodyDeparture> recorded) {
         var converted = storedDeparture(state, body, saved);
         if (converted.isEmpty() || recorded.isEmpty()) return converted;

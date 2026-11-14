@@ -50,7 +50,7 @@ final class FrontierV3StoredBodyEvidence {
             return complete() && census.stillCurrent(level)
                     && snapshots.entrySet().stream().allMatch(entry -> entry.getValue().stillCurrent(level, entry.getKey()));
         }
-        FrontierV3SceneDeparturePersistence.SavedBody body(UUID id) {
+        FrontierV3StoredBodyImage body(UUID id) {
             ChunkPos column = census.sightings().getOrDefault(id, Set.of()).stream().findFirst().orElse(null);
             if (column == null) return null;
             var snapshot = snapshots.get(column);

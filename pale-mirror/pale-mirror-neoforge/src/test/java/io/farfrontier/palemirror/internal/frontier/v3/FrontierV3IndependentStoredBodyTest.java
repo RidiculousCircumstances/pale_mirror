@@ -47,7 +47,7 @@ class FrontierV3IndependentStoredBodyTest {
         var first = new ActorExecutionId(actor, ActorActivityKind.GUARD, new SubjectId("guard:test"), 1);
         var access = new FrontierV3StoredBodyDeparture.Access(new ActorBodyOwnerState(state, Optional.empty()), Optional.of(first));
         var hand = new FrontierV3ActorBodyDeparture.HandStack("minecraft:iron_sword", 1, Optional.of(new SubjectId("item:test")));
-        var saved = new FrontierV3SceneDeparturePersistence.SavedBody(ActorBodyId.entityId(world, actor), "minecraft:villager", actor.value(),
+        var saved = new FrontierV3StoredBodyImage(ActorBodyId.entityId(world, actor), "minecraft:villager", actor.value(),
                 "RESIDENT", "ACTOR_BODY", "LIVE_BODY", 0, 1, 3, state.location().body(), state.location().condition().health(), Optional.empty(), Optional.of(hand));
         var receipt = FrontierV3StoredBodyDeparture.from(access, id, saved).orElseThrow();
         assertEquals(Optional.of(hand), receipt.mainhand());

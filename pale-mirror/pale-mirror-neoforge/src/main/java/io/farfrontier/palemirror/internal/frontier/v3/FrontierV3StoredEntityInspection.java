@@ -40,19 +40,19 @@ final class FrontierV3StoredEntityInspection {
             throw new IllegalStateException("misplaced stored entity chunk");
         var entities = FrontierV3StoredEntityInventory.serializedEntities(raw)
                 .orElseThrow(() -> new IllegalStateException("invalid stored entity inventory"));
-        var actors = new HashMap<UUID, FrontierV3SceneDeparturePersistence.SavedBody>();
+        var actors = new HashMap<UUID, FrontierV3StoredBodyImage>();
         var present = new java.util.HashSet<UUID>();
         for (var id : targets) {
             var entity = entities.get(id);
             if (entity == null) continue;
             present.add(id);
-            FrontierV3SceneDeparturePersistence.SavedBody.from(entity).ifPresent(body -> actors.put(id, body));
+            FrontierV3StoredBodyImage.from(entity).ifPresent(body -> actors.put(id, body));
         }
         return new Snapshot(Set.copyOf(present), Map.copyOf(actors));
     }
 
     record Snapshot(Set<UUID> present,
-                    Map<UUID, FrontierV3SceneDeparturePersistence.SavedBody> actors) {
+                    Map<UUID, FrontierV3StoredBodyImage> actors) {
         Snapshot {
             present = Set.copyOf(present); actors = Map.copyOf(actors);
         }

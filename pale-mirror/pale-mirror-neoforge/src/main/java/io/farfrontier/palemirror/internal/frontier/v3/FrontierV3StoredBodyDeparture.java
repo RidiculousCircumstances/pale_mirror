@@ -36,7 +36,7 @@ final class FrontierV3StoredBodyDeparture {
         var receipt = ledger.bodyDeparture(declaration.actorId()).orElse(null);
         var raw = body.saveWithoutId(new net.minecraft.nbt.CompoundTag());
         raw.putString("id", net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(body.getType()).toString());
-        var saved = FrontierV3SceneDeparturePersistence.SavedBody.from(raw);
+        var saved = FrontierV3StoredBodyImage.from(raw);
         boolean renewable = state.location().condition().status() == ActorLifeStatus.ALIVE && state.recovery().current().isEmpty()
                 && retired.disposition() == FencedRecoveryDisposition.RESUME_COLD && receipt != null
                 && declaration.epoch() == retired.retiredEpoch() && ledger.fencesBody(declaration)
@@ -51,12 +51,12 @@ final class FrontierV3StoredBodyDeparture {
     }
 
     static Optional<FrontierV3ActorBodyDeparture> from(Access access, ActorBodyId id,
-            FrontierV3SceneDeparturePersistence.SavedBody saved) {
+            FrontierV3StoredBodyImage saved) {
         return from(access.body(), access.execution(), id, saved);
     }
 
     static Optional<FrontierV3ActorBodyDeparture> from(ActorBodyState state, Optional<ActorExecutionId> execution, ActorBodyId id,
-            FrontierV3SceneDeparturePersistence.SavedBody saved) {
+            FrontierV3StoredBodyImage saved) {
         try {
             var actor = state.location(); var phase = state.require(id).phase();
             if (actor.condition().status() != ActorLifeStatus.ALIVE || !actor.kind().name().equals(saved.kind())
@@ -72,7 +72,7 @@ final class FrontierV3StoredBodyDeparture {
     }
 
     static Optional<FrontierV3ActorBodyDeparture> forConfirmation(Access access, ActorBodyId id,
-            FrontierV3SceneDeparturePersistence.SavedBody saved, Optional<FrontierV3ActorBodyDeparture> recorded) {
+            FrontierV3StoredBodyImage saved, Optional<FrontierV3ActorBodyDeparture> recorded) {
         var converted = from(access, id, saved);
         if (converted.isEmpty() || recorded.isEmpty()) return converted;
         return recorded.filter(receipt -> receipt.current(access.owner()) && saved.matches(receipt));

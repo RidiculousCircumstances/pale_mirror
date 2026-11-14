@@ -131,37 +131,15 @@ public final class FrontierV3ServerLifecycle {
     public static String status(MinecraftServer server) {
         Objects.requireNonNull(server, "server");
         if (!ownsPhysicalWorld(server)) return "Frontier v3 is not selected for this server.";
-        FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(server);
-        if (runtime == null) {
-            var hosted = FrontierV3PersistentHosts.get(server);
-            if (hosted != null) return "Frontier v3 persistent startup: " + hosted.phase() + ".";
-            return "Frontier v3 owns Graybox, but no active runtime is available; inspect the server log.";
-        }
-        FrontierV3RuntimeStatus runtimeStatus = runtime.status();
-        if (runtimeStatus.kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) {
-            return "Frontier v3 " + runtimeStatus.kind() + ": "
-                    + runtimeStatus.detail().orElse("runtime is not active") + ".";
-        }
-        return runtime.projection(ProjectionQuery.summary())
-                .map(FrontierV3ServerLifecycle::formatStatus)
-                .orElse("Frontier v3 is ACTIVE, but its immutable status projection is unavailable.")
-                + (FrontierV3PersistentHosts.contains(server) ? " | " + FrontierV3PersistentHosts.get(server).residentStatus() : "");
-    }
-    public static String diagnostic(MinecraftServer server, String view, String id) {
-        return FrontierV3ServerDiagnostic.render(server, RUNTIMES.get(server), view, id);
+        var host = FrontierV3PersistentHosts.get(server);
+        if (host == null) return "Frontier v3 has no persistent world host; inspect the server log.";
+        return "Frontier v3 " + host.phase() + " | world=" + host.worldId().value() + " | " + host.residentStatus();
     }
 
-    static String performanceDiagnostic(MinecraftServer server,
-                                        FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime,
-                                        FrontierScheduleView checkpoint, FrontierWorldState state) {
-        return FrontierV3PerformanceDiagnostic.render(checkpoint, runtime.executionMetrics().snapshot(), state,
-                FAST_FORWARD_QUEUED_TARGETS.containsKey(server) ? FAST_FORWARD_QUEUED_TARGETS.get(server).remainingAt(checkpoint.instant().ticks()) : 0, FAST_FORWARD_TARGETS.get(server), FAST_FORWARD_FAILURES.get(server),
-                FAST_FORWARD_OUTCOMES.get(server), FAST_FORWARD_SLICE_TELEMETRY.get(server), fastForwardRequests(server),
-                FrontierV3PedestrianPlanning.diagnostic(runtime),
-                FrontierV3ActorProbeSchedule.diagnostic(runtime, FrontierV3PhysicalWorld.require(server).getGameTime()),
-                FrontierV3PhysicalStores.diagnostic(FrontierV3PhysicalWorld.require(server)), runtime.persistencePressure().orElse(null),
-                runtime.pendingOrdinaryTicks(), runtime.preparationDiagnostic());
+    public static String diagnostic(MinecraftServer server, String view, String id) {
+        return FrontierV3ServerDiagnostic.render(server, view, id);
     }
+
     static FrontierV3PilotSceneDemandSnapshot pilotSceneDemandSnapshot(ServerLevel level, SubjectId assaultId) {
         Objects.requireNonNull(level, "pilot demand level");
         Objects.requireNonNull(assaultId, "pilot demand assault");
@@ -534,7 +512,6 @@ public final class FrontierV3ServerLifecycle {
     }
     static void releaseRuntime(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         FrontierV3PedestrianPlanning.forget(runtime);
-        FrontierV3SceneDeparturePersistence.forget(runtime);
         FrontierV3GrayboxExecutor.forgetFirstVisibility(runtime);
         FrontierV3GrayboxExecutor.forget(runtime);
         FrontierV3ResourceSiteExecutor.forget(runtime);

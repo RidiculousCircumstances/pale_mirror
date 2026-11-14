@@ -18,19 +18,12 @@ public final class FrontierV3ContainerDrops {
         if (stack.isEmpty() || !(level instanceof ServerLevel server) || !FrontierV3PhysicalWorld.isPhysical(server)) {
             Containers.dropItemStack(level, x, y, z, stack); return;
         }
-        var runtime = FrontierV3ServerLifecycle.runtimeForNativeMutation(server.getServer());
-        if (runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) {
-            Containers.dropItemStack(level, x, y, z, stack); return;
-        }
         var owned=FrontierV3PersistentHosts.exactMenuMove(server);
         if(owned!=null && owned.drop(server,container,stack))return;
-        var state = runtime.decodedState().orElseThrow();
-        var physical = FrontierV3PhysicalContainer.observedFixed(server, state, container).orElse(null);
-        if (physical == null) { Containers.dropItemStack(level, x, y, z, stack); return; }
-        for (int slot = 0; slot < container.getContainerSize(); slot++) if (container.getItem(slot) == stack) {
-            FrontierV3ContainerDropOperation.perform(server, runtime, physical, slot, stack, x, y, z); return;
-        }
-        throw new IllegalStateException("managed native drop has no exact source slot");
+        var provider=FrontierV3ItemHandlerStorage.entity(container);
+        if(FrontierV3OwnedExactAddress.declared(stack) || owned!=null && provider!=null && owned.owns(server,provider.getBlockPos()))
+            throw new IllegalStateException("owned storage drop has no admitted provider-removal context");
+        Containers.dropItemStack(level,x,y,z,stack);
     }
     public static boolean addFreshEntity(Level level, Entity entity) {
         return FrontierV3OwnedExactMenuMove.captureDrop(level,entity) || FrontierV3ContainerDropOperation.addFreshEntity(level, entity);

@@ -45,14 +45,14 @@ class FrontierV3ActorBodyLifetimeTest {
         ledger = FrontierV3AmbientCarrierLedger.load(ledger.save(new CompoundTag(), null), null);
         assertTrue(FrontierV3BodyStoredRecovery.permitsStoredProof(state, ledger, actor));
         var declared = receipt.identity();
-        var saved = new FrontierV3SceneDeparturePersistence.SavedBody(declared.entityId(), "minecraft:villager", actor.value(),
+        var saved = new FrontierV3StoredBodyImage(declared.entityId(), "minecraft:villager", actor.value(),
                 declared.kind().name(), declared.owner().name(), "LIVE_BODY", 0L, declared.epoch(), receipt.residenceGeneration(),
                 receipt.observed().body(), receipt.observed().health(), receipt.offhand(), receipt.mainhand());
         var successor = state.actorExecutions().next(actor, ActorActivityKind.PRESENCE, actor);
         var changed = ActorExecutionComposition.LIFECYCLE.prepareBegin(state, successor, 50).commit(state, FrontierWorldStateUpdate.begin());
         assertEquals(receipt, FrontierV3ActorBodyController.storedDepartureForConfirmation(changed, body, saved, Optional.of(receipt)).orElseThrow(),
                 "independent storage proof confirms the original physical receipt, never restamps it with the successor activity");
-        var wrong = new FrontierV3SceneDeparturePersistence.SavedBody(declared.entityId(), "minecraft:villager", actor.value(),
+        var wrong = new FrontierV3StoredBodyImage(declared.entityId(), "minecraft:villager", actor.value(),
                 declared.kind().name(), declared.owner().name(), "LIVE_BODY", 0L, declared.epoch(), receipt.residenceGeneration(),
                 receipt.observed().body().offset(1, 0, 0), receipt.observed().health(), receipt.offhand(), receipt.mainhand());
         assertTrue(FrontierV3ActorBodyController.storedDepartureForConfirmation(changed, body, wrong, Optional.of(receipt)).isEmpty());
@@ -261,14 +261,14 @@ class FrontierV3ActorBodyLifetimeTest {
     @Test void diskBodyConversionRequiresCompleteExactAdmittedIncarnationWithoutSceneOwnership() {
         var state = running(); var receipt = receipt(state); var declared = receipt.identity();
         var body = ActorBodyAuthority.current(state, declared.actorId());
-        var saved = new FrontierV3SceneDeparturePersistence.SavedBody(declared.entityId(), "minecraft:villager",
+        var saved = new FrontierV3StoredBodyImage(declared.entityId(), "minecraft:villager",
                 declared.actorId().value(), declared.kind().name(), declared.owner().name(), "LIVE_BODY", 0L,
                 declared.epoch(), receipt.residenceGeneration(), receipt.observed().body(), receipt.observed().health(),
                 receipt.offhand(), receipt.mainhand());
         assertEquals(receipt, FrontierV3ActorBodyController.storedDeparture(state, body, saved).orElseThrow());
         assertTrue(state.sceneLeases().isEmpty());
         assertTrue(FrontierV3ActorBodyController.storedDeparture(state, new ActorBodyId(declared.actorId(), body.physicalEpoch() + 1L), saved).isEmpty());
-        var foreign = new FrontierV3SceneDeparturePersistence.SavedBody(declared.entityId(), "minecraft:villager",
+        var foreign = new FrontierV3StoredBodyImage(declared.entityId(), "minecraft:villager",
                 declared.actorId().value(), ActorKind.BIOFORM.name(), declared.owner().name(), "LIVE_BODY", 0L,
                 declared.epoch(), receipt.residenceGeneration(), receipt.observed().body(), receipt.observed().health());
         assertTrue(FrontierV3ActorBodyController.storedDeparture(state, body, foreign).isEmpty());
@@ -355,11 +355,6 @@ class FrontierV3ActorBodyLifetimeTest {
         var chunk = new net.minecraft.world.level.ChunkPos(Math.floorDiv(first.observed().body().x(), 16),
                 Math.floorDiv(first.observed().body().z(), 16));
         var stored = storedBody(first, chunk);
-        var batch = new FrontierV3SceneDeparturePersistence.Batch();
-        var write = new java.util.concurrent.CompletableFuture<Void>();
-        batch.observe(chunk, stored, write);
-        var ticket = batch.complete(true, () -> java.util.concurrent.CompletableFuture.completedFuture(null), ledger).orElseThrow();
-        assertEquals(java.util.List.of(first), ticket.bodies());
         assertTrue(FrontierV3DepartureReturnReadFence.fenceStoredInventory(
                 chunk, stored, ledger));
         assertTrue(ledger.returnRead(actor));
@@ -373,20 +368,18 @@ class FrontierV3ActorBodyLifetimeTest {
                 first.canonicalHealth(), first.executionAtCapture(), first.offhand(), first.mainhand());
         assertTrue(ledger.recordBodyDeparture(second));
         assertNotEquals(first, second, "same person/epoch/pose/hands is not the same unload attempt");
-        assertFalse(FrontierV3SceneDeparturePersistence.SavedBody.from(stored.getList("Entities", net.minecraft.nbt.Tag.TAG_COMPOUND)
+        assertFalse(FrontierV3StoredBodyImage.from(stored.getList("Entities", net.minecraft.nbt.Tag.TAG_COMPOUND)
                 .getCompound(0)).orElseThrow().matches(second));
-        write.complete(null);
-        assertTrue(batch.acknowledgeBodies(ticket, ledger, ignored -> true, () -> { }));
-        assertFalse(ledger.savedBodyDeparture(second), "late first write cannot certify second unload");
+        assertFalse(ledger.confirmSavedBodyDeparture(first), "a late first receipt cannot certify the second unload");
+        assertFalse(ledger.savedBodyDeparture(second));
         var restored = FrontierV3AmbientCarrierLedger.load(ledger.save(new CompoundTag(), null), null);
         assertEquals(second, restored.bodyDeparture(actor).orElseThrow());
         assertFalse(restored.confirmSavedBodyDeparture(first));
         assertFalse(restored.recordBodyDeparture(first));
         assertFalse(restored.hasDepartureConflict(actor), "stale attempt is rejected, not a new physical contradiction");
-        var fresh = new FrontierV3SceneDeparturePersistence.Batch();
-        fresh.observe(chunk, storedBody(second, chunk), java.util.concurrent.CompletableFuture.completedFuture(null));
-        var freshTicket = fresh.complete(true, () -> java.util.concurrent.CompletableFuture.completedFuture(null), restored).orElseThrow();
-        assertTrue(fresh.acknowledgeBodies(freshTicket, restored, ignored -> true, () -> { }));
+        assertTrue(FrontierV3StoredBodyImage.from(storedBody(second, chunk)
+                .getList("Entities", net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0)).orElseThrow().matches(second));
+        assertTrue(restored.confirmSavedBodyDeparture(second));
         assertTrue(restored.savedBodyDeparture(second));
         assertTrue(restored.resumeBodyDeparture(second));
         var afterReturn = FrontierV3AmbientCarrierLedger.load(restored.save(new CompoundTag(), null), null);

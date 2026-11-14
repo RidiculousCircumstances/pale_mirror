@@ -35,7 +35,7 @@ class FrontierV3OwnedDepartureProgressTest {
                 inspected, health, Optional.of(execution), Optional.empty(), Optional.empty());
         var event = new ActorBodyOwnerEvent(body.owner(), new UUID(0, 1), 0, new ActorBodyOwnerEvent.Observed(inspection));
         var recovered = ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(initial.apply(event, bounds)));
-        var saved = new FrontierV3SceneDeparturePersistence.SavedBody(identity.entityId(), "minecraft:villager", actor.value(),
+        var saved = new FrontierV3StoredBodyImage(identity.entityId(), "minecraft:villager", actor.value(),
                 "RESIDENT", "ACTOR_BODY", "LIVE_BODY", 0, 1, 1, unloaded, health, Optional.empty(), Optional.of(sword));
         assertTrue(receipt.current(initial));
         assertFalse(receipt.current(recovered.body()), "the captured baseline and final native body both differ from the committed inspection");
@@ -60,7 +60,7 @@ class FrontierV3OwnedDepartureProgressTest {
         var wrongEpoch = new FrontierV3ActorBodyDeparture(identity.liveBody(identity.owner(), 0, 2).inactiveCarrier(), 1,
                 receipt.observed(), origin, health, Optional.of(execution), Optional.empty(), Optional.of(sword));
         assertFalse(wrongEpoch.current(recovered));
-        var changedHand = new FrontierV3SceneDeparturePersistence.SavedBody(identity.entityId(), "minecraft:villager", actor.value(),
+        var changedHand = new FrontierV3StoredBodyImage(identity.entityId(), "minecraft:villager", actor.value(),
                 "RESIDENT", "ACTOR_BODY", "LIVE_BODY", 0, 1, 1, unloaded, health, Optional.empty(), Optional.empty());
         assertTrue(FrontierV3StoredBodyDeparture.forConfirmation(new FrontierV3StoredBodyDeparture.Access(recovered, Optional.of(execution)),
                 id, changedHand, Optional.of(receipt)).isEmpty(), "the inspection bridge never weakens actual saved-hand evidence");

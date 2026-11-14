@@ -92,10 +92,10 @@ final class FrontierV3ResidentBodies {
                 .filter(value -> FrontierV3StoredBodyDeparture.rejectRetired(level, value, entity)).isPresent();
     }
     /** Reads owner publications and native evidence without polling, waking or reconciling them. */
-    String diagnostic(ServerLevel level, FrontierScheduleView checkpoint, SubjectId actor) {
+    String diagnostic(ServerLevel level, SubjectId actor) {
         var body = byActor.get(actor);
         var published = body == null ? Optional.<ActorBodyOwnerState>empty() : body.confirmation.published();
-        if (published.isEmpty()) return FrontierV3DiagnosticJson.unavailable("actor", actor.value(), checkpoint, "owner_recovering");
+        if (published.isEmpty()) return FrontierV3ServerDiagnostic.base(level, "actor", actor.value(), bootstrap.worldId()) + ",\"status\":\"owner_recovering\"}";
         var owner = published.orElseThrow(); var state = owner.body(); var location = state.location();
         var binding = state.recovery().current().get(ActorBodyId.recoveryBindingId(actor));
         var tombstone = state.recovery().tombstones().get(ActorBodyId.recoveryBindingId(actor));
@@ -103,7 +103,7 @@ final class FrontierV3ResidentBodies {
         var nativeBody = level.getEntity(entityId);
         var authority = body.resident.authorityView();
         var ledger = FrontierV3AmbientCarrierLedger.get(level, bootstrap.worldId());
-        return FrontierV3DiagnosticJson.base("actor", actor.value(), checkpoint)
+        return FrontierV3ServerDiagnostic.base(level, "actor", actor.value(), bootstrap.worldId())
                 + ",\"status\":\"" + (body.conflict != null || body.resident.failed() ? "conflict" : "ok")
                 + "\",\"ownership\":\"PEKKO_PERSISTENT\",\"actorKind\":\"" + location.kind()
                 + "\",\"owner\":\"" + FrontierV3DiagnosticJson.quote(body.resident.declaration().settlementId().value())

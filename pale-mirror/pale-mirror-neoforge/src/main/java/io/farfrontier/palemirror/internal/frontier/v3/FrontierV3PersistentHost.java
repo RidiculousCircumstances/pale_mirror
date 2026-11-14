@@ -167,6 +167,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         system.getWhenTerminated().thenCombine(residentRules, (ignored, rules) -> { if (rules != null) rules.close(); return null; });
     }
     Phase phase() { return phase; }
+    io.farfrontier.palemirror.frontier.v3.api.WorldId worldId() { return genesis.bootstrap().worldId(); }
     Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents() { return residents; }
     FrontierV3ResidentBodies bodies() { return bodies; }
     FrontierV3OwnedResourceObservation stockObservation() { return stockObservation; }

@@ -141,9 +141,9 @@ class FrontierV3SceneStoredRecoveryTest {
                 FixedScalar.whole(20));
     }
 
-    private static FrontierV3SceneDeparturePersistence.SavedBody saved(FrontierV3SceneDeparture receipt) {
+    private static FrontierV3StoredBodyImage saved(FrontierV3SceneDeparture receipt) {
         var identity = receipt.carrier().identity();
-        return new FrontierV3SceneDeparturePersistence.SavedBody(identity.entityId(), "minecraft:villager",
+        return new FrontierV3StoredBodyImage(identity.entityId(), "minecraft:villager",
                 identity.actorId().value(), "RESIDENT", "ACTOR_BODY", "LIVE_BODY", 0, identity.epoch(),
                 receipt.residenceGeneration(),
                 receipt.observed().body(), receipt.observed().health());

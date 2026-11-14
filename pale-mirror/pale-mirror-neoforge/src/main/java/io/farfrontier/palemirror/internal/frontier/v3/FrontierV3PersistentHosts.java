@@ -104,8 +104,7 @@ final class FrontierV3PersistentHosts {
     /** Capture the lifecycle promise on the server thread; the native storage mailbox
      * may await only the owners actually declared in this chunk, without joining it early. */
     static java.util.function.Function<Optional<net.minecraft.nbt.CompoundTag>, java.util.concurrent.CompletableFuture<Void>> bodyReadiness(ServerLevel level) {
-        if (!FrontierV3ServerLifecycle.enabled() || !FrontierV3PhysicalWorld.isPhysical(level)
-                || FrontierV3ServerLifecycle.runtimeFor(level.getServer()) != null && !PERSISTENT_HOSTS.containsKey(level.getServer()))
+        if (!FrontierV3ServerLifecycle.enabled() || !FrontierV3PhysicalWorld.isPhysical(level))
             return ignored -> java.util.concurrent.CompletableFuture.completedFuture(null);
         var host = BODY_READ_HOSTS.computeIfAbsent(level.getServer(), ignored -> new java.util.concurrent.CompletableFuture<>());
         var nativeHistory = FrontierV3AmbientCarrierLedger.get(level, FrontierV3PhysicalWorld.WORLD_ID);
