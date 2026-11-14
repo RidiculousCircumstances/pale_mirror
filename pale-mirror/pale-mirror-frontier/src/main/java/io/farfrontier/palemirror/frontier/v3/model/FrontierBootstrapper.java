@@ -49,73 +49,9 @@ public final class FrontierBootstrapper {
             var id=new SubjectId("settlement:"+(index+1));
             settlements.add(settlement(seed,index,ruleset,admittedTerrain,layouts.map(values->java.util.Objects.requireNonNull(values.get(id),"missing retained settlement layout"))));
         }
-        SubjectId hiveId = new SubjectId("hive:frontier");
-        List<HiveNest> provisionalNests = List.of(
-                new HiveNest(new SubjectId("nest:seed-west"), hiveId, ruleset.genesis().hiveAnchors().get(0)),
-                new HiveNest(new SubjectId("nest:seed-east"), hiveId, ruleset.genesis().hiveAnchors().get(1)));
-        List<HiveOrgan> provisionalOrgans = new ArrayList<>();
-        for (HiveNest nest : provisionalNests) {
-            String suffix = nest.id().value().substring("nest:seed-".length());
-            provisionalOrgans.add(new HiveOrgan(new SubjectId("organ:" + suffix + "-ganglion"), hiveId, nest.id(), HiveOrganKind.GANGLION,
-                    nest.anchor(), java.util.Optional.empty()));
-            provisionalOrgans.add(new HiveOrgan(new SubjectId("organ:" + suffix + "-brood"), hiveId, nest.id(), HiveOrganKind.BROOD,
-                    nest.anchor().offset(8, 0, 0), java.util.Optional.empty()));
-            provisionalOrgans.add(new HiveOrgan(new SubjectId("organ:" + suffix + "-store"), hiveId, nest.id(), HiveOrganKind.STORE,
-                    nest.anchor().offset(-8, 0, 0), java.util.Optional.of(new SubjectId("container:hive-" + suffix + "-store"))));
-            for (int index = 0; index < 3; index++) {
-                provisionalOrgans.add(new HiveOrgan(new SubjectId("organ:" + suffix + "-hibernaculum-" + (index + 1)), hiveId, nest.id(),
-                        // Seed organs expand toward the declared positive-X/positive-Z growth
-                        // catalogue. Cocoon banks occupy the opposite, reserved side of the
-                        // nest so the first (and every later checked) organ footprint has no
-                        // hidden physical overlap.
-                        HiveOrganKind.HIBERNACULUM, nest.anchor().offset(-8 + index * 8, 0, -10), java.util.Optional.empty()));
-            }
-        }
-        List<HiveNest> nests = new ArrayList<>(provisionalNests.size());
-        List<HiveOrgan> organs = new ArrayList<>(provisionalOrgans.size());
-        for (HiveNest provisional : provisionalNests) {
-            List<HiveOrgan> nestOrgans = provisionalOrgans.stream().filter(organ -> organ.nestId().equals(provisional.id())).toList();
-            int deckY = HiveOrganSupportPlan.nestDeckY(admittedTerrain, nestOrgans);
-            nests.add(new HiveNest(provisional.id(), hiveId, provisional.anchor().offset(0, deckY, 0)));
-            nestOrgans.forEach(organ -> organs.add(new HiveOrgan(organ.id(), organ.hiveId(), organ.nestId(), organ.kind(),
-                    organ.anchor().offset(0, deckY, 0), organ.containerId())));
-        }
-        List<Bioform> bioforms = new ArrayList<>();
-        for (int nestIndex = 0; nestIndex < nests.size(); nestIndex++) {
-            HiveNest nest = nests.get(nestIndex);
-            List<BlockPosition> placements = FrontierHiveActorSlots.slots(ruleset.worldLayout().bounds(), admittedTerrain, nest, organs, 24);
-            for (int ordinal = 0; ordinal < 24; ordinal++) {
-                bioforms.add(new Bioform(new SubjectId("bioform:" + (nestIndex == 0 ? "west-" : "east-") + ordinal), hiveId,
-                        nest.id(), chassis(ordinal), mutations(ordinal), assignment(ordinal), placements.get(ordinal)));
-            }
-        }
-        return new FrontierBootstrap(worldId, seed, ruleset.worldLayout().bounds(), settlements, new Hive(hiveId, nests, organs, bioforms), ruleset, admittedTerrain);
-    }
-
-    private static BioformChassis chassis(int ordinal) {
-        if (ordinal == 23) return BioformChassis.OVERSEER;
-        return Math.floorMod(ordinal, 4) == 1 ? BioformChassis.SENTINEL : BioformChassis.RUNT;
-    }
-
-    private static java.util.Set<BioformMutation> mutations(int ordinal) {
-        // The dormant command body is a distinct exact controller, not a recycled bomber
-        // profile with a conflicting payload mutation.
-        if (ordinal == 23) return java.util.Set.of();
-        return switch (Math.floorMod(ordinal, 4)) {
-            case 2 -> java.util.Set.of(BioformMutation.ARMORED);
-            case 3 -> java.util.Set.of(BioformMutation.EXPLOSIVE);
-            default -> java.util.Set.of();
-        };
-    }
-
-    private static BioformAssignment assignment(int ordinal) {
-        if (ordinal == 23) return BioformAssignment.WATCH;
-        return switch (Math.floorMod(ordinal, 4)) {
-            case 0 -> BioformAssignment.HARVEST;
-            case 1 -> BioformAssignment.SCOUT;
-            case 2 -> BioformAssignment.DEFEND;
-            default -> BioformAssignment.ASSAULT;
-        };
+        // Hive execution is deliberately absent from this fork's resident-only slice.
+        return new FrontierBootstrap(worldId, seed, ruleset.worldLayout().bounds(), settlements,
+                Hive.absent(new SubjectId("hive:frontier")), ruleset, admittedTerrain);
     }
 
     /** Production content program shared by native site preflight and actual fresh-world admission. */

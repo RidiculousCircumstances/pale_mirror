@@ -195,9 +195,6 @@ final class FrontierWorldInitialState {
                     : resources.transferToNewAccount(staging, new CustodyAccount(target,
                             new ResourceCustody.Container(depot), Map.of(lot, stock.quantity()), Map.of()));
         }
-        SubjectId biomass = new SubjectId("lot:bootstrap-hive-biomass"); SubjectId eastStore = new SubjectId("container:hive-east-store");
-        resources = resources.issue(new ResourceLot(biomass, bootstrap.hive().id(), "minecraft:rotten_flesh", 64, "bootstrap", List.of()),
-                new CustodyAccount(new SubjectId("custody:container-hive-east-store"), new ResourceCustody.Container(eastStore), Map.of(biomass, 64), Map.of()));
         Map<InfectionCell, FixedRatio> infection = new LinkedHashMap<>();
         bootstrap.hive().seedNests().forEach(nest -> seedInfection(infection, InfectionCell.at(nest.anchor())));
         return new FrontierWorldState(bootstrap, actors, structures, infection, new ExactInventory(containers, items, Map.of(), Map.of(), Map.of(), Map.of(),

@@ -27,10 +27,14 @@ class InitialResidentOwnershipTest {
         stolen.put(RESIDENT, ActorLocation.standingOn(new SurfaceAnchor(person.home()), ActorKind.RESIDENT,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER));
         assertThrows(IllegalArgumentException.class, () -> state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(stolen)));
-        var foreignPopulation = HumanPopulation.bootstrap(GENESIS).add(
-                HumanPopulation.initialProfile(GENESIS, person, GENESIS.settlements().getFirst().residents().size() - 1), GENESIS.ruleset().residentLife());
+        var profile = HumanPopulation.initialProfile(GENESIS, person, GENESIS.settlements().getFirst().residents().size() - 1);
+        // add() is a birth API: construct a valid newborn outside the rejection assertion.
+        var newborn = new ResidentProfile(profile.id(), profile.householdId(), profile.settlementId(), profile.role(), profile.name(), 0,
+                profile.skills(), profile.capabilities(), profile.characteristics(), profile.combatStyle(), profile.combatProfile());
+        var foreignPopulation = HumanPopulation.bootstrap(GENESIS).add(newborn, GENESIS.ruleset().residentLife());
         assertThrows(IllegalArgumentException.class,
-                () -> state.withChanges(FrontierWorldStateUpdate.begin().humanPopulation(foreignPopulation)));
+                () -> state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(stolen).humanPopulation(foreignPopulation)));
+
     }
     @Test void worldRecoveryRetainsResidentDeclarationsWithoutCreatingTheirMutableState() {
         var bootstrap = GENESIS;
@@ -42,11 +46,14 @@ class InitialResidentOwnershipTest {
         assertFalse(recovered.actorLocations().containsKey(RESIDENT));
         assertEquals(GENESIS.independentlyOwnedResidents(), recovered.bootstrap().independentlyOwnedResidents());
     }
-    @Test void worldRetainsHiveAndReservedHomesWithoutOwningResidentLife() {
+    @Test void worldReservesHomesWithoutCreatingHiveOrResidentBodies() {
         var state = FrontierWorldState.initial(GENESIS);
         assertTrue(state.humanPopulation().residents().isEmpty());
         assertTrue(state.actorLocations().values().stream().noneMatch(body -> body.kind() == ActorKind.RESIDENT));
-        assertEquals(GENESIS.bioformCount(), state.hiveColony().bioformLifecycles().size());
+        assertTrue(GENESIS.hive().seedNests().isEmpty());
+        assertTrue(GENESIS.hive().organs().isEmpty());
+        assertTrue(GENESIS.hive().bioforms().isEmpty());
+        assertTrue(state.hiveColony().bioformLifecycles().isEmpty());
         for (var home : GENESIS.settlements()) {
             assertEquals(home.residents().size(), state.bootstrap().independentHomeReservations(home.id()));
             assertTrue(SettlementFacilityCapability.legacyHousingCapacity(state, home.id())
