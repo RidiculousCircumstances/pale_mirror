@@ -45,7 +45,7 @@ final class FrontierV3OwnedExactMenuMove {
     private final Map<BlockPos,Set<SubjectId>> drops=new HashMap<>();
     private final Map<BlockPos,Removal> removals=new HashMap<>();
     private final Map<BlockPos,List<StockDrop>> stockDrops=new HashMap<>();
-    private record Removal(EquipmentContainerMove.Storage storage,BlockState before,BlockState after,
+    private record Removal(EquipmentContainerMove.Source storage,BlockState before,BlockState after,
             FrontierV3OperationReceipt.Declaration declaration,FrontierV3MinecraftOperation.Participant port) { }
     private final FrontierV3SecurityOwners.Bindings bindings;
     private final ActorSystem<?> system;
@@ -89,7 +89,7 @@ final class FrontierV3OwnedExactMenuMove {
         var channel=new Channel(input.owner());channel.input=input;
         channels.put(channel.owner.owner.subject(),channel);bind(channel,player.getUUID(),input.storage());ready(channel.owner.owner.subject());return true;
     }
-    private void bind(Channel channel,UUID player,EquipmentContainerMove.Storage storage) {
+    private void bind(Channel channel,UUID player,EquipmentContainerMove.Source storage) {
         var id=channel.owner.owner.subject();var position=storage.surface().position();var block=new BlockPos(position.x(),position.y(),position.z());
         if(players.containsKey(player) && !players.get(player).equals(id) || storages.containsKey(storage.container().id()) && !storages.get(storage.container().id()).equals(id))
             throw new IllegalStateException("competing exact menu move native continuations");
@@ -269,16 +269,16 @@ final class FrontierV3OwnedExactMenuMove {
         send(level,channel,new EquipmentContainerMove.Closed(observed,new OwnerOperationId(observed.operation().producer(),OwnerOperationId.Kind.EQUIPMENT_MENU_MOVE_CLOSED,observed.operation().sequence())));
     }
     /** Explicit declaration selects the provider. Neither item kind nor nearby blocks adopt storage. */
-    private EquipmentContainerMove.Storage storage(ServerLevel level,BlockPos position) {
+    private EquipmentContainerMove.Source storage(ServerLevel level,BlockPos position) {
         var entity=level.getBlockEntity(position);if(entity==null)return null;
         var id=entity.getPersistentData().getString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY);
         if(id.isBlank())return null;
-        var storage=bindings.equipmentStorages().get(new SubjectId(id));if(storage==null)return null;
+        var storage=bindings.equipmentSources().get(new SubjectId(id));if(storage==null)return null;
         var p=storage.surface().position();
         if(!position.equals(new BlockPos(p.x(),p.y(),p.z())))throw new IllegalArgumentException("adopted storage changed its declared position");
         return storage;
     }
-    private static FrontierV3PhysicalContainer physical(ServerLevel level,EquipmentContainerMove.Storage storage) {
+    private static FrontierV3PhysicalContainer physical(ServerLevel level,EquipmentContainerMove.Source storage) {
         var p=storage.surface().position();
         return FrontierV3FixedContainerProviders.inspect(level,new BlockPos(p.x(),p.y(),p.z()),storage.container())
                 .filter(FrontierV3PhysicalContainer::declared).orElse(null);
@@ -363,7 +363,8 @@ final class FrontierV3OwnedExactMenuMove {
             births.forEach(item->ports.add(FrontierV3OperationEntityParticipant.birth(item)));return List.copyOf(ports);
         }
     }
-    private boolean prepareStockDrops(ServerLevel level,EquipmentContainerMove.Storage storage,FrontierV3PhysicalContainer source) {
+    private boolean prepareStockDrops(ServerLevel level,EquipmentContainerMove.Source storage,FrontierV3PhysicalContainer source) {
+        if(!(storage instanceof EquipmentContainerMove.Storage warehouse))return bindings.containerStocks(storage.container().id()).isEmpty();
         var service=FrontierV3PersistentHosts.stockNative(level);if(service==null)return false;
         var at=source.position();var active=stockDrops.computeIfAbsent(at,ignored->new ArrayList<>());boolean ready=true;
         for(var owner:bindings.containerStocks(storage.container().id())) {
@@ -395,7 +396,7 @@ final class FrontierV3OwnedExactMenuMove {
                         }
                     }
                     if(!current){ready=false;continue;}
-                    var effect=new ResourceStockNativeEffect.ContainerDrop(account,bindings,storage,source.persistence().get().identity().incarnation(),portions);
+                    var effect=new ResourceStockNativeEffect.ContainerDrop(account,bindings,warehouse,source.persistence().get().identity().incarnation(),portions);
                     var channel=service.begin(owner,effect);
                     if(channel==null || !channel.effect.equals(effect)){ready=false;continue;}
                     drop=new StockDrop(channel,source,effect,before,births);active.add(drop);

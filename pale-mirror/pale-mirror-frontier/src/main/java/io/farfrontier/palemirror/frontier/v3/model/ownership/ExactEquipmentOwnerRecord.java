@@ -6,9 +6,11 @@ import java.util.Optional;
 /** Actor-local creation history. Its immutable source is distinct from the
  * current item, and survives snapshot compaction with the current resource state. */
 public sealed interface ExactEquipmentOwnerRecord {
-    record Initialized(WorldRegistration world,ExactEquipmentGenesis source,ExactEquipmentState initial) implements ExactEquipmentOwnerRecord {
+    record Initialized(WorldRegistration world,ExactEquipmentOrigin source,ExactEquipmentState initial) implements ExactEquipmentOwnerRecord {
         public Initialized {
             Objects.requireNonNull(world);Objects.requireNonNull(source);Objects.requireNonNull(initial);
+            if(source instanceof ManufacturedEquipmentOrigin manufactured && !manufactured.authority().world().equals(world))
+                throw new IllegalArgumentException("manufactured source belongs to another world registration");
             if(!initial.owner().world().equals(world.owner().world()) || !initial.owner().equals(source.owner(world.owner().world()))
                     || !initial.equals(ExactEquipmentState.fresh(initial.owner(),source.item(),initial.permittedUses())))
                 throw new IllegalArgumentException("equipment initialization lost its complete fresh item/source or registered world");

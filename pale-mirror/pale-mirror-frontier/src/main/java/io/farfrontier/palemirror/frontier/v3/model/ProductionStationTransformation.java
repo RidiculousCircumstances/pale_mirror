@@ -65,6 +65,7 @@ public final class ProductionStationTransformation {
         var owner = ledger.lots().get(input.lots().keySet().iterator().next()).economicOwnerId();
         var station = ProductionStationEnergy.record(state, subject).productionStation().orElseThrow();
         ExactInventory inventory;
+        ExactItemStack independentResult=null;
         boolean cold = event.stage() == ProductionStationRecipeChanged.Stage.COLD_COMPLETED;
         if (cold) {
             if (!next(state, subject).equals(Optional.of(boundary))) throw new IllegalArgumentException("station COLD recipe lost exclusive current input");
@@ -85,7 +86,9 @@ public final class ProductionStationTransformation {
                 throw new IllegalArgumentException("station individual result lost its vacant output or unique identity");
             inventory=state.inventory().withFungibleResources(transformed.resources());
             if(boundary.exactBefore().isPresent())inventory=inventory.withoutItem(boundary.exactBefore().orElseThrow().id());
-            inventory=inventory.store(result);
+            if(recipe.outcome() instanceof ProductionRecipeOutcome.Individual && machine.outputAuthority() instanceof ProductionOutputAuthority.Independent)
+                independentResult=result;
+            else inventory=inventory.store(result);
         } else {
         var output = new ResourceLot(operation.outputId(), owner, recipe.product().itemKind(), operation.outputQuantity(),
                 "recipe:" + recipe.id().value(), input.lots().keySet().stream().sorted().toList());
@@ -98,6 +101,14 @@ public final class ProductionStationTransformation {
         }
         inventory = ProductionStationProcessing.reserveOutput(inventory, operation, recipe.outcome(), boundary.authorityEpoch());
         var finished = machine.completeRecipe(operation);
+        if(independentResult!=null) {
+            var source=ProductionStationEnergy.record(state,subject);
+            var lease=cold?Optional.<PhysicalCustodyLease>empty():Optional.ofNullable(state.replicaCustody().custodyByScope().get(ReferenceContainerCustody.scopeId(source.id())));
+            var creation=new io.farfrontier.palemirror.frontier.v3.model.ownership.ManufacturedEquipmentOrigin(
+                    (ProductionOutputAuthority.Independent)machine.outputAuthority(),finished.operation().orElseThrow(),event,source,state.inventory().surfaces().get(source.id()),lease);
+            if(!creation.item().equals(independentResult))throw new IllegalArgumentException("station birth request substituted the calculated exact result");
+            finished=finished.retainOutput(creation);
+        }
         if (!(operation.initiator() instanceof ProductionOperation.OrderInitiator)) finished = finished.release(operation.id());
         return state.withChanges(FrontierWorldStateUpdate.begin().inventory(inventory)
                 .productionStations(state.productionStations().with(finished)).merge(completion.completed(state, operation)));

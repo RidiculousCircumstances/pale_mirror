@@ -14,6 +14,7 @@ public final class ProductionStationRecipe {
      * occupies its catalog-declared port, regardless of available packing slots. */
     public static boolean portVacant(FrontierWorldState state, ProductionStationSpec station,
                                      ActorContainerItemOrder.StationPort port) {
+        if(port==ActorContainerItemOrder.StationPort.OUTPUT && state.productionStations().require(station.id()).outputAdmission().isPresent())return false;
         for (int slot : station.slots(port)) if (!state.inventory().slotVacant(new InventoryCustody.ContainerSlot(station.containerId(), slot))) return false;
         return FungibleResourceCustodySupport.accountAtContainer(state, station.containerId(), station.section(port))
                 .map(account -> account.lotQuantities().isEmpty()).orElse(true);

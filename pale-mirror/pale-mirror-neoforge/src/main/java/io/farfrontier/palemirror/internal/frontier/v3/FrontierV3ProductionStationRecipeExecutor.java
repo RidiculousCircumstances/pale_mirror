@@ -13,6 +13,11 @@ final class FrontierV3ProductionStationRecipeExecutor {
     static void tick(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
         var state = runtime.decodedState().orElse(null); if (state == null) return;
         for (var machine : state.productionStations().machines().values().stream().sorted(Comparator.comparing(ProductionStations.Machine::stationId)).toList()) {
+            if(machine.outputAdmission().isPresent()) {
+                var host=FrontierV3PersistentHosts.get(level.getServer());
+                if(host==null)throw new IllegalStateException("independent production output has no registered resource host");
+                host.outputDelivery().advance(level,runtime,host,machine);continue;
+            }
             var record = ProductionStationEnergy.record(state, machine.stationId()); var station = record.productionStation().orElseThrow();
             var physical = FrontierV3PhysicalContainer.loaded(level, state, record.id()).orElse(null); if (physical == null) continue;
             if (machine.pendingRecipe().isEmpty()) {
@@ -26,6 +31,9 @@ final class FrontierV3ProductionStationRecipeExecutor {
             var recipe = state.bootstrap().ruleset().production().require(operation.recipeId());
             var output = boundary.exactAfter().map(FrontierV3ExactItemPresentation::materializedStack).orElseGet(() ->
                     new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(recipe.product().itemKind())), operation.outputQuantity()));
+            if(machine.outputAuthority() instanceof ProductionOutputAuthority.Independent independent && recipe.outcome() instanceof ProductionRecipeOutcome.Individual)
+                FrontierV3OwnedExactAddress.bind(output,new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(
+                        independent.world().owner().world(),io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.EXACT_CUSTODY,operation.outputId()));
             var effect = new FrontierV3StationRecipeEffect(physical.inventory(), station, recipe, boundary.before(), boundary.after(), output,
                     boundary.exactBefore());
             var participants = List.of(physical.persistence().get());

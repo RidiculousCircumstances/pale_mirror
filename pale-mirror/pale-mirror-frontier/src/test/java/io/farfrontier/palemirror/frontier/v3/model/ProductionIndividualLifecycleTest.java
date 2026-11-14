@@ -105,4 +105,44 @@ class ProductionIndividualLifecycleTest {
         assertEquals(tool.withCustody(new InventoryCustody.Player(PLAYER)), interrupted.inventory().items().get(TOOL));
         var codec = new FrontierWorldStateCodec(); assertEquals(interrupted, codec.decode(codec.encode(interrupted)));
     }
+    @Test void independentManufactureRetainsOneBirthAcrossProducerAndResourceRecoveryWithoutLegacyItemCopy() {
+        var f=fixture(false);var bootstrap=f.state().bootstrap();
+        var registration=new io.farfrontier.palemirror.frontier.v3.model.ownership.WorldRegistration(
+                new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(bootstrap.worldId(),
+                    io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.WORLD_REGISTRATION,new SubjectId("world:root")),
+                UUID.randomUUID(),bootstrap.seed(),bootstrap.canonicalSha256());
+        // The shared fixture acquires a lease only. A real HOT birth additionally requires its installed surface.
+        var installed=f.state().withInventory(f.state().inventory().withSurfaceStatus(f.station().containerId(),ContainerSurfaceStatus.PREPARED)
+                .withSurfaceStatus(f.station().containerId(),ContainerSurfaceStatus.ACTIVE));
+        var assigned=installed.withChanges(FrontierWorldStateUpdate.begin().productionStations(installed.productionStations().assignIndependentOutputs(registration)));
+        var state=finishWork(new Fixture(assigned,f.station(),f.recipe()));var codec=new FrontierWorldStateCodec();
+        var boundary=ProductionStationTransformation.next(state,f.station().id()).orElseThrow();
+        state=ProductionStationTransformation.apply(state,f.station().id(),new ProductionStationRecipeChanged(
+                ProductionStationRecipeChanged.Stage.HOT_PREPARED,boundary,List.of()),ProductionOperationCompletionComposition::completed);
+        state=codec.decode(codec.encode(state));
+        var completed=new ProductionStationRecipeChanged(ProductionStationRecipeChanged.Stage.HOT_COMPLETED,boundary,boundary.after(),boundary.exactAfter());
+        state=ProductionStationTransformation.apply(state,f.station().id(),completed,ProductionOperationCompletionComposition::completed);
+        var saved=codec.decode(codec.encode(state));var machine=saved.productionStations().require(f.station().id());
+        var retained=machine.outputAdmission().orElseThrow();var image=boundary.exactAfter().orElseThrow();
+        assertFalse(saved.inventory().items().containsKey(image.id()));assertEquals(2,saved.inventory().fungibleResources().lots().get(MATERIAL).quantity());
+        assertTrue(saved.inventory().slotVacant((InventoryCustody.ContainerSlot)image.custody()));
+        assertFalse(ProductionStationRecipe.portVacant(saved,f.station(),ActorContainerItemOrder.StationPort.OUTPUT),"old inventory vacancy is not permission to overwrite the handed-off slot");
+        assertFalse(retained.acknowledged());assertTrue(machine.operation().isEmpty());
+        var definition=new io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentOwnerRecord.Initialized(registration,retained.request(),retained.request().initial(bootstrap.worldId()));
+        var decoded=ExactEquipmentOwnerCodec.event(ExactEquipmentOwnerCodec.event(definition));assertEquals(definition,decoded);
+        var resource=io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentOwnerRecord.State.empty().apply(decoded);
+        assertEquals(image,ExactEquipmentOwnerCodec.snapshot(ExactEquipmentOwnerCodec.snapshot(resource)).equipment().orElseThrow().item());
+        var ack=new ProductionOutputHandoffChanged(retained.request(),ProductionOutputHandoffChanged.Stage.ACKNOWLEDGED,retained.target(),0);
+        var payloads=FrontierWorldPayloadCodecs.create();assertEquals(ack,payloads.decode(ack.type(),payloads.encode(ack)));
+        var acknowledged=ack.apply(saved,f.station().id());assertSame(acknowledged,ack.apply(acknowledged,f.station().id()));
+        var restored=codec.decode(codec.encode(acknowledged));assertTrue(restored.productionStations().require(f.station().id()).outputAdmission().orElseThrow().acknowledged());
+        assertFalse(ProductionStationRecipe.portVacant(restored,f.station(),ActorContainerItemOrder.StationPort.OUTPUT));
+        assertThrows(IllegalArgumentException.class,()->ProductionStationTransformation.apply(saved,f.station().id(),completed,ProductionOperationCompletionComposition::completed));
+        assertThrows(IllegalArgumentException.class,()->new ProductionOutputHandoffChanged(retained.request(),ProductionOutputHandoffChanged.Stage.DEPARTED,retained.target(),0).apply(restored,f.station().id()));
+        var departed=new ProductionOutputHandoffChanged(retained.request(),ProductionOutputHandoffChanged.Stage.DEPARTED,retained.target(),1).apply(restored,f.station().id());
+        assertTrue(ProductionStationRecipe.portVacant(departed,f.station(),ActorContainerItemOrder.StationPort.OUTPUT));
+        assertEquals(2,departed.inventory().fungibleResources().lots().get(MATERIAL).quantity());
+        assertThrows(IllegalArgumentException.class,()->resource.apply(definition),"redelivery cannot create another resource state");
+    }
+
 }

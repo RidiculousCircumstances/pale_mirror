@@ -6,7 +6,7 @@ import java.util.*;
 
 /** One current owner envelope. Earlier bare change streams require a fresh world. */
 public final class ExactEquipmentOwnerCodec {
-    private static final int FORMAT=1,MAX_BYTES=512*1024;
+    private static final int FORMAT=2,MAX_BYTES=512*1024;
     private ExactEquipmentOwnerCodec() { }
     private interface Writer {void write(DataOutputStream out)throws IOException;}
     private interface Reader<T> {T read(DataInputStream in)throws IOException;}
@@ -29,11 +29,22 @@ public final class ExactEquipmentOwnerCodec {
     }
     private static void declaration(DataOutputStream out,ExactEquipmentOwnerRecord.Initialized value)throws IOException {
         bytes(out,WorldRegistrationCodec.encode(value.world()));bytes(out,ExactEquipmentCodec.snapshot(value.initial()));
-        var source=value.source();ExactEquipmentCodec.menuStorage(out,new EquipmentContainerMove.Storage(source.container(),source.surface(),source.custody()));
+        switch(value.source()) {
+            case ExactEquipmentGenesis source->{out.writeByte(1);ExactEquipmentCodec.menuStorage(out,source.warehouse().orElseThrow());}
+            case ManufacturedEquipmentOrigin source->{out.writeByte(2);ProductionOutputCodec.manufactured(out,source);}
+        }
     }
     private static ExactEquipmentOwnerRecord.Initialized declaration(DataInputStream in)throws IOException {
-        var world=WorldRegistrationCodec.decode(bytes(in));var initial=ExactEquipmentCodec.snapshot(bytes(in));var source=ExactEquipmentCodec.menuStorage(in);
-        return new ExactEquipmentOwnerRecord.Initialized(world,new ExactEquipmentGenesis(initial.lastItem(),source.container(),source.surface(),source.custody()),initial);
+        var world=WorldRegistrationCodec.decode(bytes(in));var initial=ExactEquipmentCodec.snapshot(bytes(in));ExactEquipmentOrigin origin=switch(in.readUnsignedByte()) {
+            case 1->{
+                var source=ExactEquipmentCodec.menuStorage(in);
+                if(!(source instanceof EquipmentContainerMove.Storage))throw new IOException("bootstrap equipment has no declared warehouse source");
+                yield new ExactEquipmentGenesis(initial.lastItem(),source.container(),source.surface(),source.custody());
+            }
+            case 2->ProductionOutputCodec.manufactured(in);
+            default->throw new IOException("unknown exact equipment creation origin");
+        };
+        return new ExactEquipmentOwnerRecord.Initialized(world,origin,initial);
     }
     public static byte[] event(ExactEquipmentOwnerRecord value) {
         return write(out->{

@@ -55,7 +55,11 @@ final class FrontierV3ProductionStationAdoption {
             if (!admissible) continue;
             var record = new ContainerRecord(containerId, home.id(), spec.inventorySize(), ContainerPurpose.PRODUCTION_STATION, Optional.of(spec), Optional.empty(),
                     new FungibleContainerLayout(slots));
-            if (FrontierV3CommandSubmission.submit(runtime, "station-install", spec.id().value(), new ProductionStationInstalled(record, p, lots))
+            var host=FrontierV3PersistentHosts.get(level.getServer());
+            ProductionOutputAuthority outputAuthority=host==null?new ProductionOutputAuthority.KernelInventory():new ProductionOutputAuthority.Independent(
+                    host.worldRegistration(),new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(host.worldRegistration().owner().world(),
+                        io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.PRODUCTION_STATION,spec.id()));
+            if (FrontierV3CommandSubmission.submit(runtime,"station-install",spec.id().value(),new ProductionStationInstalled(record,p,lots,outputAuthority))
                     instanceof CommandResult.Accepted) {
                 finish(level, runtime, runtime.decodedState().orElseThrow(), record); return;
             }

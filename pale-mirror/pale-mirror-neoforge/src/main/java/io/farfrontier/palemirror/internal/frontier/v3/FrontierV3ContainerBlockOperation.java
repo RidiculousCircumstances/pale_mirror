@@ -27,13 +27,15 @@ public final class FrontierV3ContainerBlockOperation {
         if (before.is(replacement.getBlock())) return mutation.get();
         var exactMenu=FrontierV3PersistentHosts.exactMenuMove(level);
         if(exactMenu!=null && exactMenu.blocks(position))return null;
-        if(exactMenu!=null && exactMenu.owns(level,position))return exactMenu.replace(level,chunk,position,replacement,mutation);
         var entity = chunk.getBlockEntities().get(position);
         var inventory = entity instanceof Container container ? container : entity == null ? null : FrontierV3ItemHandlerStorage.inventory(entity);
-        if (inventory == null) return mutation.get();
+        if(inventory==null)return mutation.get();
         var state = runtime.decodedState().orElseThrow();
         var physical = FrontierV3PhysicalContainer.observedFixed(level, state, inventory).orElse(null);
-        if (physical == null || !ReferenceContainerCustody.isReferenceContainer(state, physical.containerId())) return mutation.get();
+        if(physical==null || !ReferenceContainerCustody.isReferenceContainer(state,physical.containerId()))
+            return exactMenu!=null && exactMenu.owns(level,position)?exactMenu.replace(level,chunk,position,replacement,mutation):mutation.get();
+        for(int slot=0;slot<inventory.getContainerSize();slot++)if(FrontierV3OwnedExactAddress.declared(inventory.getItem(slot)))return null;
+
         var id = physical.containerId(); var record = state.inventory().containers().get(id);
         var surface = state.inventory().surfaces().get(id);
         var lease = state.replicaCustody().custodyByScope().get(ReferenceContainerCustody.scopeId(id));

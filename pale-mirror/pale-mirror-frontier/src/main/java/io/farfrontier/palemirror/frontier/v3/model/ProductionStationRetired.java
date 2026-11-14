@@ -12,7 +12,7 @@ public record ProductionStationRetired(SubjectId stationId, long machineRevision
         var machine = state.productionStations().require(stationId);
         var record = ProductionStationEnergy.record(state, stationId);
         if (!subject.equals(stationId) || machine.revision() != machineRevision || machine.operation().isPresent()
-                || machine.pendingFuel().isPresent() || machine.pendingRecipe().isPresent()
+                || machine.pendingFuel().isPresent() || machine.pendingRecipe().isPresent() || machine.outputAdmission().isPresent()
                 || state.inventory().surfaces().get(record.id()).status() != ContainerSurfaceStatus.RETIRED)
             throw new IllegalArgumentException("machine retirement lacks disposed contents, operation and physical instance");
         var machines = new LinkedHashMap<>(state.productionStations().machines()); machines.remove(stationId);

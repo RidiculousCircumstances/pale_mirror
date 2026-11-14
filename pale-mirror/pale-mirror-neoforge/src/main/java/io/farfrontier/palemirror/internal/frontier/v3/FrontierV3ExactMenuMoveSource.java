@@ -13,7 +13,7 @@ import java.util.*;
 final class FrontierV3ExactMenuMoveSource {
     private FrontierV3ExactMenuMoveSource() { }
     record Input(ServerPlayer player,AbstractContainerMenu menu,FrontierV3SecurityOwners.EquipmentHandle owner,
-            EquipmentContainerMove.Storage storage,EquipmentContainerMove.Direction direction,
+            EquipmentContainerMove.Source storage,EquipmentContainerMove.Direction direction,
             EquipmentContainerMove.PlayerSlot playerSlot,EquipmentContainerMove.ContainerSlot containerSlot,
             long playerIncarnation,long storageIncarnation,long menuIncarnation,int button,ItemStack item) { }
     static boolean touches(AbstractContainerMenu menu,int slot) {
@@ -34,20 +34,24 @@ final class FrontierV3ExactMenuMoveSource {
     static Input capture(ServerPlayer player,AbstractContainerMenu menu,int slot,int button,ClickType kind,
             FrontierV3SecurityOwners.Bindings bindings) {
         if(kind!=ClickType.QUICK_MOVE || button<0 || button>1 || player.containerMenu!=menu || !menu.getCarried().isEmpty()
-                || !(menu instanceof ChestMenu chest) || !(chest.getContainer() instanceof BlockEntity block)
                 || slot<0 || slot>=menu.slots.size() || !(menu instanceof FrontierV3MenuIdentity identity))return null;
+        net.minecraft.world.Container inventory;
+        if(menu instanceof ChestMenu chest)inventory=chest.getContainer();
+        else if(menu instanceof io.farfrontier.palemirror.internal.production.ProductionBenchMenu bench)inventory=bench.inventory();
+        else return null;
+        if(!(inventory instanceof BlockEntity block))return null;
         var source=menu.getSlot(slot);var stack=source.getItem();
         if(!FrontierV3OwnedExactAddress.declared(stack) || stack.getCount()!=1 || !source.mayPickup(player))return null;
         var ownerId=FrontierV3OwnedExactAddress.read(stack);var owner=bindings.equipment().get(ownerId.subject());
         if(owner==null || owner.failed() || !owner.owner.equals(ownerId))return null;
         var declared=block.getPersistentData().getString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY);
         if(declared.isBlank())return null;
-        var storage=bindings.equipmentStorages().get(new SubjectId(declared));
-        if(storage==null || !physical(player,storage).filter(value->value.inventory()==chest.getContainer()).isPresent())return null;
+        var storage=FrontierV3ExactContainerSources.resolve(player.serverLevel(),bindings,new SubjectId(declared));
+        if(storage==null || !physical(player,storage).filter(value->value.inventory()==inventory).isPresent())return null;
         int size=storage.container().slotCount();
-        if(menu.slots.size()!=size+36 || chest.getContainer().getContainerSize()!=size)return null;
+        if(menu.slots.size()!=size+36 || inventory.getContainerSize()!=size)return null;
         EquipmentContainerMove.Direction direction;
-        if(slot<size && source.container==chest.getContainer() && source.getContainerSlot()==slot)direction=EquipmentContainerMove.Direction.TAKE;
+        if(slot<size && source.container==inventory && source.getContainerSlot()==slot)direction=EquipmentContainerMove.Direction.TAKE;
         else if(slot>=size && source.container==player.getInventory() && source.getContainerSlot()<36)direction=EquipmentContainerMove.Direction.RETURN;
         else return null;
         // The exact identity cannot already occur elsewhere in this menu or merge into a second copy.
@@ -70,12 +74,12 @@ final class FrontierV3ExactMenuMoveSource {
         }
         return -1;
     }
-    static Optional<FrontierV3PhysicalContainer> physical(ServerPlayer player,EquipmentContainerMove.Storage storage) {
+    static Optional<FrontierV3PhysicalContainer> physical(ServerPlayer player,EquipmentContainerMove.Source storage) {
         var position=storage.surface().position();var at=new BlockPos(position.x(),position.y(),position.z());
         return FrontierV3FixedContainerProviders.inspect(player.serverLevel(),at,storage.container()).filter(FrontierV3PhysicalContainer::declared);
     }
     static boolean eligible(ServerPlayer player,EquipmentContainerMove.Prepared request,FrontierV3SecurityOwners.Bindings bindings) {
-        if(!request.player().equals(player.getUUID()) || !request.storage().equals(bindings.equipmentStorages().get(request.storage().container().id()))
+        if(!request.player().equals(player.getUUID()) || !request.storage().equals(FrontierV3ExactContainerSources.resolve(player.serverLevel(),bindings,request.storage().container().id()))
                 || !player.isAlive() || player.containerMenu.containerId!=request.menuId()
                 || !(player.containerMenu instanceof FrontierV3MenuIdentity menuIdentity) || menuIdentity.frontierV3$menuIncarnation()!=request.menuIncarnation()
                 || !player.containerMenu.stillValid(player) || FrontierV3OperationPlayers.current(player).identity().incarnation()!=request.playerIncarnation())return false;

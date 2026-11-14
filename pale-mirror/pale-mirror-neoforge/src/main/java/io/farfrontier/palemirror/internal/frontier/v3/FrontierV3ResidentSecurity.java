@@ -117,7 +117,7 @@ final class FrontierV3ResidentSecurity {
         var resident = residents.get(actor);
         var seed = resident == null ? Optional.<FrontierV3SecurityOwners.EquipmentHandle>empty() : bindings.equipment().values().stream()
                 .filter(item -> item.seed.item().economicOwnerId().equals(resident.declaration().settlementId())).findFirst();
-        var input = seed.map(item -> ",\"equipmentInputPosition\":" + FrontierV3DiagnosticJson.position(BodyPosition.above(item.seed.container().storage().orElseThrow().endpoint().station()))).orElse("");
+        var input = seed.map(item -> ",\"equipmentInputPosition\":" + FrontierV3DiagnosticJson.position(BodyPosition.above(item.seed.serviceStation()))).orElse("");
         input += seed.flatMap(value -> value.state().map(state -> {
             var position = value.seed.surface().position(); Integer count = null;
             var container = FrontierV3LoadedWorld.ready(level, new net.minecraft.core.BlockPos(position.x(), position.y(), position.z()))

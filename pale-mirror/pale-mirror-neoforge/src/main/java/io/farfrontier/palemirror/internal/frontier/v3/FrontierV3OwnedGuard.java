@@ -256,11 +256,12 @@ final class FrontierV3OwnedGuard {
             var order = duty.order();
             if (!navigate(level, fighter, actuation, order)) { gate = "EQUIPMENT_APPROACH:" + navigationGate; return; }
             if (appointment.equipmentTransfer().isEmpty() && item.transfer().isEmpty() && !item.combatPending()) {
-                var seed = resource.seed; var endpoint = seed.container().storage().orElseThrow().endpoint().withStation(order.legalStations().getFirst());
-                var slot = (InventoryCustody.ContainerSlot) seed.item().custody();
+                var source=resource.warehouse().orElse(null);if(source==null){gate="EQUIPMENT_SOURCE_NOT_CURRENT_WAREHOUSE";return;}
+                var endpoint=source.container().storage().orElseThrow().endpoint().withStation(order.legalStations().getFirst());
+                var slot=(InventoryCustody.ContainerSlot)item.item().custody();
                 var visit = new GuardEquipmentVisit(home.owner(), duty.id(), duty.revision(), duty.phase() == GuardDuty.Phase.EQUIPPING
                         ? PhysicalIntentKind.EQUIPMENT_ISSUE : PhysicalIntentKind.EQUIPMENT_RETURN, resource.owner, item.item(), item.revision(), appointment.reservation(),
-                        actuation.id(), endpoint, slot, seed.custody(), new FixedPosition(FixedScalar.whole(body.location().body().x()),
+                        actuation.id(), endpoint, slot, source.custody(), new FixedPosition(FixedScalar.whole(body.location().body().x()),
                             FixedScalar.whole(body.location().body().y()), FixedScalar.whole(body.location().body().z())), level.getGameTime());
                 command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
                         reply -> new PersistentSettlementSecurity.PrepareEquipment(visit, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
@@ -490,8 +491,8 @@ final class FrontierV3OwnedGuard {
     }
     private void advancePatrol(FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, ActorActuationFacts body,
             GuardDuty duty, boolean arrived, boolean blocked, long tick) {
-        var services = bindings.equipment().values().stream().filter(value -> value.seed.container().ownerId().equals(duty.home()))
-                .map(value -> StorageInteractionStations.boundary(value.seed.surface().position())).distinct().toList();
+        var services=bindings.equipmentStorages().values().stream().filter(value->value.container().ownerId().equals(duty.home()))
+                .map(value->StorageInteractionStations.boundary(value.surface().position())).distinct().toList();
         var result = patrol.advance(runtime, home(), duty, body, arrived, blocked, services, tick);
         result.knowledge().ifPresent(value -> knowledge = value); gate = result.gate();
         result.mission().ifPresent(mission -> {

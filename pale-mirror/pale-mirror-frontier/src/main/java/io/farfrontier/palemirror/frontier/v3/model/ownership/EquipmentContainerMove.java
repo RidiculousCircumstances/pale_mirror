@@ -10,14 +10,26 @@ public final class EquipmentContainerMove {
     public sealed interface Request extends ExactEquipmentChange permits Prepared, DropPrepared {
         long expectedRevision();
         ExactItemStack expectedItem();
-        Storage storage();
+        Source storage();
         long storageIncarnation();
         ExactItemStack successor();
         boolean matches(ExactEquipmentState state);
         default Optional<ExactEquipmentChange.Reserve> expectedReservation(){return Optional.empty();}
     }
     /** Immutable declared storage input; current native presence remains a separate requirement. */
-    public record Storage(ContainerRecord container,ContainerSurface surface,PhysicalCustodyLease custody) {
+    public sealed interface Source permits Storage,StationOutput {
+        ContainerRecord container();ContainerSurface surface();PhysicalCustodyLease custody();
+    }
+    public record StationOutput(ContainerRecord container,ContainerSurface surface,PhysicalCustodyLease custody) implements Source {
+        public StationOutput {
+            Objects.requireNonNull(container);Objects.requireNonNull(surface);Objects.requireNonNull(custody);
+            if(container.productionStation().isEmpty() || !surface.containerId().equals(container.id()) || !surface.fixed() || surface.status()!=ContainerSurfaceStatus.ACTIVE
+                    || !custody.objectId().equals(container.id()) || !custody.scopeId().equals(ReferenceContainerCustody.scopeId(container.id()))
+                    || !custody.providerId().equals(ReferenceContainerCustody.PROVIDER_ID) || custody.status()!=PhysicalCustodyLeaseStatus.ACQUIRED)
+                throw new IllegalArgumentException("station output source lost its explicit production provider and native authority");
+        }
+    }
+    public record Storage(ContainerRecord container,ContainerSurface surface,PhysicalCustodyLease custody) implements Source {
         public Storage {
             Objects.requireNonNull(container);Objects.requireNonNull(surface);Objects.requireNonNull(custody);
             if(!surface.containerId().equals(container.id()) || !surface.fixed() || surface.status()!=ContainerSurfaceStatus.ACTIVE
@@ -33,11 +45,14 @@ public final class EquipmentContainerMove {
         public ContainerSlot {if(menuSlot<0 || menuSlot>=54 || inventorySlot<0 || inventorySlot>=54)throw new IllegalArgumentException("invalid storage menu slot");}
     }
     public record Prepared(CanonicalOwnerId target,OwnerOperationId operation,long expectedRevision,ExactItemStack expectedItem,
-            Direction direction,Storage storage,long storageIncarnation,UUID player,long playerIncarnation,
+            Direction direction,Source storage,long storageIncarnation,UUID player,long playerIncarnation,
             int menuId,long menuIncarnation,PlayerSlot playerSlot,ContainerSlot containerSlot,int button) implements Request {
         public Prepared {
             Objects.requireNonNull(target);Objects.requireNonNull(operation);Objects.requireNonNull(expectedItem);Objects.requireNonNull(direction);
             Objects.requireNonNull(storage);Objects.requireNonNull(player);Objects.requireNonNull(playerSlot);Objects.requireNonNull(containerSlot);
+            if(storage instanceof StationOutput && (direction!=Direction.TAKE
+                    || containerSlot.inventorySlot()!=storage.container().productionStation().orElseThrow().outputSlot()))
+                throw new IllegalArgumentException("station exact menu source must be the declared output port");
             if(target.kind()!=CanonicalOwnerId.Kind.EXACT_CUSTODY || !target.subject().equals(expectedItem.id())
                     || !operation.producer().equals(EquipmentGroundPickup.publisher(target)) || operation.kind()!=OwnerOperationId.Kind.EQUIPMENT_MENU_MOVE_PREPARE
                     || expectedRevision<0 || expectedRevision==Long.MAX_VALUE || operation.sequence()!=expectedRevision+1 || expectedItem.count()!=1
@@ -66,7 +81,7 @@ public final class EquipmentContainerMove {
     /** Slot egress retains the existing claim for its controller's release after a positive applied receipt.
      * A transfer already in flight must settle first; its native attempt is never stolen. */
     public record DropPrepared(CanonicalOwnerId target,OwnerOperationId operation,long expectedRevision,ExactItemStack expectedItem,
-            Storage storage,long storageIncarnation,Optional<ExactEquipmentChange.Reserve> expectedReservation,
+            Source storage,long storageIncarnation,Optional<ExactEquipmentChange.Reserve> expectedReservation,
             UUID carrier,long carrierIncarnation,BlockPosition position) implements Request {
         public DropPrepared {
             Objects.requireNonNull(target);Objects.requireNonNull(operation);Objects.requireNonNull(expectedItem);

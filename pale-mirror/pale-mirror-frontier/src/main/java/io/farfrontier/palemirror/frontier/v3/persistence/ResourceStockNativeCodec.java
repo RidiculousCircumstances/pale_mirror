@@ -104,7 +104,9 @@ final class ResourceStockNativeCodec {
         int tag=in.readUnsignedByte();var source=source(in);
         return switch(tag) {
             case 4 -> {
-                var bindings=bindings(in);var storage=ExactEquipmentCodec.menuStorage(in);int size=in.readInt();
+                var bindings=bindings(in);var provider=ExactEquipmentCodec.menuStorage(in);
+                if(!(provider instanceof EquipmentContainerMove.Storage storage))throw new IOException("quantity drop requires its declared warehouse source");
+                int size=in.readInt();
                 if(size<1 || size>256 || bindings.isEmpty() || !bindings.getFirst().equals(source.binding()))throw new IOException("native storage drop portion/preimage bound");
                 var portions=new ArrayList<ResourceStockNativeEffect.DropPortion>();
                 for(int i=0;i<size;i++)portions.add(new ResourceStockNativeEffect.DropPortion(in.readInt(),in.readInt(),CombatWire.uuid(in),in.readLong(),FrontierWorldStateCodec.readPosition(in)));

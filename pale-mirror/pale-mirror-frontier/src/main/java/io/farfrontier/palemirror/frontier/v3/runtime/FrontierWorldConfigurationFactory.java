@@ -60,7 +60,20 @@ public final class FrontierWorldConfigurationFactory {
     }
     public static FrontierEngineConfiguration<FrontierWorldState, FrontierWorldProjection> create(FrontierBootstrap bootstrap,
             io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState sources) {
-        FrontierWorldState initial = FrontierWorldState.initial(bootstrap,sources);
+        return create(bootstrap,sources,Optional.empty());
+    }
+    public static FrontierEngineConfiguration<FrontierWorldState,FrontierWorldProjection> create(FrontierBootstrap bootstrap,
+            io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState sources,
+            io.farfrontier.palemirror.frontier.v3.model.ownership.WorldRegistration independentOutputs) {
+        if(!independentOutputs.owner().world().equals(bootstrap.worldId()))throw new IllegalArgumentException("output assignment belongs to another world");
+        return create(bootstrap,sources,Optional.of(independentOutputs));
+    }
+    private static FrontierEngineConfiguration<FrontierWorldState,FrontierWorldProjection> create(FrontierBootstrap bootstrap,
+            io.farfrontier.palemirror.frontier.v3.model.forestry.ForestState sources,
+            Optional<io.farfrontier.palemirror.frontier.v3.model.ownership.WorldRegistration> independentOutputs) {
+        FrontierWorldState seeded=FrontierWorldState.initial(bootstrap,sources);
+        FrontierWorldState initial=independentOutputs.map(world->seeded.withChanges(io.farfrontier.palemirror.frontier.v3.model.FrontierWorldStateUpdate.begin()
+                .productionStations(seeded.productionStations().assignIndependentOutputs(world)))).orElse(seeded);
         var registry = FrontierWorldRuntimeDefinition.processRegistry();
         ScheduledActionPlanner<FrontierWorldState> scheduler = new ScheduledActionPlanner<>() {
             @Override public List<ProposedEvent> plan(FrontierWorldState state, ScheduledAction action) {

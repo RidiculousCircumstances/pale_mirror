@@ -58,7 +58,7 @@ final class FrontierV3PersistentHosts {
                 // their immutable genesis assignment excludes competing legacy facts.
                 // The remaining families and hive retain their existing writer.
                 var genesis = hosted.genesis();
-                var configuration = io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldConfigurationFactory.create(genesis.bootstrap(), genesis.forest());
+                var configuration = io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldConfigurationFactory.create(genesis.bootstrap(),genesis.forest(),host.worldRegistration());
                 for (var seed : hosted.equipment()) if (configuration.initialState().inventory().items().containsKey(seed.item().id())
                         || configuration.initialState().inventory().containers().containsKey(seed.container().id()))
                     throw new IllegalStateException("independent equipment input competes with a legacy item or container owner");

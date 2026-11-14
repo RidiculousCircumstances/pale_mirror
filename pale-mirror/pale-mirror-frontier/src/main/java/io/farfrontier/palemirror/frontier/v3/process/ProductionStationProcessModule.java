@@ -10,11 +10,11 @@ final class ProductionStationProcessModule implements FrontierWorldProcessModule
     static final String REVIEW = "frontier.production_station.review";
     static final Set<String> TYPES = Set.of(ProductionStationFuelChanged.TYPE, ProductionStationProgressed.TYPE,
             ProductionStationOperatorChanged.TYPE, ProductionStationRecipeChanged.TYPE, ProductionStationInstalled.TYPE, ProductionStationRetired.TYPE,
-            ProductionStationAutomaticStarted.TYPE);
+            ProductionStationAutomaticStarted.TYPE,ProductionOutputHandoffChanged.TYPE);
     static final DeterministicProcessDescriptor DESCRIPTOR = new DeterministicProcessDescriptor("production-stations",
             TYPES, Set.of(REVIEW), TYPES, Set.of(ProductionStationFuelChanged.TYPE, ProductionStationProgressed.TYPE,
                     ProductionStationOperatorChanged.TYPE, ProductionStationRecipeChanged.TYPE, ProductionStationInstalled.TYPE, ProductionStationRetired.TYPE,
-                    ProductionStationAutomaticStarted.TYPE, "frontier.reference_mutation_closed",
+                    ProductionStationAutomaticStarted.TYPE,ProductionOutputHandoffChanged.TYPE, "frontier.reference_mutation_closed",
                     "kernel.schedule_rescheduled", "kernel.schedule_created", "kernel.schedule_cancelled"), TYPES);
     static ScheduledAction review(SubjectId id, long at) {
         return new ScheduledAction(new ScheduleId("schedule:station-" + UUID.nameUUIDFromBytes(
@@ -155,6 +155,7 @@ final class ProductionStationProcessModule implements FrontierWorldProcessModule
             case ProductionStationOperatorChanged changed -> ProductionStationOperator.apply(state, event.subject(), changed);
             case ProductionStationRecipeChanged changed -> ProductionStationTransformation.apply(state, event.subject(), changed,
                     ProductionOperationCompletionComposition::completed);
+            case ProductionOutputHandoffChanged changed->changed.apply(state,event.subject());
             case ProductionStationInstalled installed -> installed.apply(state, event.subject(), ProductionInstallationComposition::installed);
             case ProductionStationRetired retired -> retired.apply(state, event.subject());
             default -> throw new IllegalArgumentException("machine owner rejects undeclared event");
@@ -188,6 +189,9 @@ final class ProductionStationProcessModule implements FrontierWorldProcessModule
                             ProductionOperationCompletionComposition::completed);
                     if (changed.stage() == ProductionStationRecipeChanged.Stage.HOT_COMPLETED)
                         return confirmed(state, next, command, subject);
+                }
+                case ProductionOutputHandoffChanged changed->{
+                    subject=changed.request().operation().stationId();changed.apply(state,subject);
                 }
                 case ProductionStationInstalled installed -> {
                     subject = installed.container().productionStation().orElseThrow().id();

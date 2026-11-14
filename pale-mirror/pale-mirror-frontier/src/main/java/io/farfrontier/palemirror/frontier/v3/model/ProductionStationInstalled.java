@@ -4,10 +4,14 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import java.util.*;
 
 /** An ordinary placed machine is a new instance with an explicitly supplied facility/capability relation. */
-public record ProductionStationInstalled(ContainerRecord container, BlockPosition position, List<FixedContainerAdoption.PlacedResource> contents) implements FrontierPayload {
+public record ProductionStationInstalled(ContainerRecord container, BlockPosition position, List<FixedContainerAdoption.PlacedResource> contents,
+        ProductionOutputAuthority outputAuthority) implements FrontierPayload {
     public static final String TYPE = "frontier.production_station_installed";
+    public ProductionStationInstalled(ContainerRecord container,BlockPosition position,List<FixedContainerAdoption.PlacedResource> contents) {
+        this(container,position,contents,new ProductionOutputAuthority.KernelInventory());
+    }
     public ProductionStationInstalled {
-        Objects.requireNonNull(container); Objects.requireNonNull(position); contents = List.copyOf(contents);
+        Objects.requireNonNull(container); Objects.requireNonNull(position);Objects.requireNonNull(outputAuthority); contents = List.copyOf(contents);
         if (container.productionStation().isEmpty() || container.purpose() != ContainerPurpose.PRODUCTION_STATION
                 || container.slotCount() != container.productionStation().orElseThrow().inventorySize())
             throw new IllegalArgumentException("machine installation lacks its complete instance declaration");
@@ -42,10 +46,15 @@ public record ProductionStationInstalled(ContainerRecord container, BlockPositio
             if (!ProductionStationRecipe.accepts(state.bootstrap().ruleset().production(), spec, section, value.lot().itemKind()))
                 throw new IllegalArgumentException("installed material is not admitted by its declared compartment");
         }
+        if(outputAuthority instanceof ProductionOutputAuthority.Independent independent
+                && (!independent.world().owner().world().equals(state.bootstrap().worldId()) || !independent.producer().subject().equals(subject)))
+            throw new IllegalArgumentException("installed station output has another registered production owner");
+        var machine=ProductionStations.Machine.installed(subject);
+        if(outputAuthority instanceof ProductionOutputAuthority.Independent independent)machine=machine.assignOutput(independent);
         return state.withChanges(FrontierWorldStateUpdate.begin()
                 .inventory(FixedContainerAdoption.adoptPlaced(state.inventory(), container, position, contents))
                 .fencedRecovery(FixedContainerAdoption.prepare(state.fencedRecovery(), container))
-                .productionStations(state.productionStations().with(ProductionStations.Machine.installed(subject)))
+                .productionStations(state.productionStations().with(machine))
                 .merge(installationPort.apply(state, spec)));
     }
 }

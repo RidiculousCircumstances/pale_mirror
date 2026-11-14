@@ -20,7 +20,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
  * resident, equipment and security owners independently validate admission. */
 final class FrontierV3OwnedGuardEmployment {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body) { }
-    private record Stock(ExactEquipmentGenesis genesis, ExactEquipmentState state, boolean nativePresent) { }
+    private record Stock(EquipmentContainerMove.Storage storage, ExactEquipmentState state, boolean nativePresent) { }
     private record Input(FrontierWorldState sources, SettlementEconomyState economy, GuardRecruitmentState security,
             List<Person> people, List<Stock> stock,Optional<CanonicalOwnerId> stockOwner, long tick) { }
     private record Result(SettlementEconomyEvent.Reviewed decision) { }
@@ -94,7 +94,6 @@ final class FrontierV3OwnedGuardEmployment {
                         if (item.retired() || item.groundLoss().active() || item.containerMove().pending().isPresent()
                                 || !stock.nativePresent() || item.reservation().isPresent() || item.transfer().isPresent() || item.combatPending() || item.death().pending().isPresent()
                                 || input.security().appointments().values().stream().anyMatch(value -> value.duty().weapon().equals(item.item().id()))
-                                || !item.item().custody().equals(stock.genesis().item().custody())
                                 || !GuardEquipment.requirements(method).serviceable(rules.tools(), item.item())) continue;
                         options.add(new Choice(stock, method));
                     }
@@ -104,7 +103,7 @@ final class FrontierV3OwnedGuardEmployment {
             if (choice >= choices.size()) { choices = null; knowledge = null; choice = 0; preference = null; candidate++; return Optional.empty(); }
             if (knowledge == null) knowledge = KnownPedestrianRouteKnowledge.forPublicJourney(geometry, home, List.of()).forProfile(person.body().body().location().navigationProfile());
             var selected = choices.get(choice); var stock = selected.stock(); var item = stock.state();
-            var endpoint = stock.genesis().container().storage().orElseThrow().endpoint();
+            var endpoint = stock.storage().container().storage().orElseThrow().endpoint();
             try { knowledge.plannedBetween(person.body().body().location().supportingSurface(), endpoint.station()); }
             catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) { choice++; geometryRefusals++; }
@@ -217,15 +216,16 @@ final class FrontierV3OwnedGuardEmployment {
         }
         var stock = new ArrayList<Stock>();
         for (var item : bindings.equipment().values()) if (item.seed.item().economicOwnerId().equals(home.id())) {
-            if (item.failed() || item.state().isEmpty()) return; var current = item.state().orElseThrow(); var position = item.seed.surface().position();
+            if(item.failed() || item.state().isEmpty())return;var current=item.state().orElseThrow();
+            if(current.retired())continue;var source=item.warehouse().orElse(null);if(source==null)continue;var position=source.surface().position();
             if(current.retired())continue;
             var block = new net.minecraft.core.BlockPos(position.x(), position.y(), position.z());
             var container = FrontierV3LoadedWorld.ready(level, block) ? level.getBlockEntity(block) : null;
-            var slot = (InventoryCustody.ContainerSlot) item.seed.item().custody();
+            var slot=(InventoryCustody.ContainerSlot)current.item().custody();
             boolean present = container instanceof net.minecraft.world.Container slots && slot.slot() < slots.getContainerSize()
                     && FrontierV3ExactItemPresentation.exactMatch(slots.getItem(slot.slot()), current.item())
-                    && container.getPersistentData().getString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY).equals(item.seed.container().id().value());
-            stock.add(new Stock(item.seed, current, present));
+                    && container.getPersistentData().getString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY).equals(source.container().id().value());
+            stock.add(new Stock(source,current,present));
         }
         stock.sort(Comparator.comparing(value -> value.state().item().id()));
         var readiness = stock.stream().map(value -> value.nativePresent() && value.state().reservation().isEmpty()).toList();

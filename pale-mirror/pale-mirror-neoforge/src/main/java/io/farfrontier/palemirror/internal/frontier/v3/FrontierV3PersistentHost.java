@@ -19,11 +19,15 @@ import org.apache.pekko.pattern.Patterns;
 final class FrontierV3PersistentHost implements AutoCloseable {
     static final String CONFIG_PROPERTY = "pale_mirror.frontier_v3.persistence.config";
     enum Phase { HASHING_GENESIS, NATIVE_ADDRESS, DATABASE_REGISTRATION, NATIVE_PERMISSIONS, NATIVE_CONFIRMATION, RESIDENT_OWNERS, SECURITY_OWNERS, REGISTERED, FAILED, STOPPED }
-    private sealed interface Command permits Start, OpenResidents, OpenSecurity { }
+    private sealed interface Command permits Start,OpenResidents,OpenSecurity,AdmitManufactured,ManufacturedDelivered { }
     private record Start(WorldRegistration declaration, ActorRef<ActorRef<PersistentWorldRegistration.Command>> reply) implements Command { }
     private record OpenResidents(ResidentAuthorityRules rules, ActorRef<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> reply) implements Command { }
     private record OpenSecurity(FrontierV3SecurityOwners.Rules rules, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents,
             ActorRef<FrontierV3SecurityOwners.Bindings> reply) implements Command { }
+    private record AdmitManufactured(ExactEquipmentOwnerRecord.Initialized declaration,CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> reply) implements Command { }
+    private record ManufacturedDelivered(FrontierV3SecurityOwners.CreationReceipt receipt) implements Command { }
+    private record PendingManufacture(ExactEquipmentOwnerRecord.Initialized declaration,Set<CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>> replies) { }
+    private final FrontierV3ProductionOutputDelivery outputDelivery=new FrontierV3ProductionOutputDelivery();
     private final CompletableFuture<FrontierV3SecurityOwners.Rules> securityRules;
     private CompletableFuture<FrontierV3SecurityOwners.Bindings> securityBindings;
     private FrontierV3ResidentSecurity security;
@@ -70,7 +74,10 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 || !config.getString("pekko.persistence.r2dbc.dialect").equals("postgres"))
             throw new IllegalArgumentException("persistent host requires its declared PostgreSQL/R2DBC plugins");
         var setup = ActorSystemSetup.create(BootstrapSetup.create().withClassloader(loader).withConfig(config));
-        var root = Behaviors.<Command>setup(context -> Behaviors.receive(Command.class).onMessage(Start.class, command -> {
+        var root = Behaviors.<Command>setup(context -> {
+            var pendingManufacture=new HashMap<CanonicalOwnerId,PendingManufacture>();
+            var manufactureReplies=context.messageAdapter(FrontierV3SecurityOwners.CreationReceipt.class,ManufacturedDelivered::new);
+            return Behaviors.receive(Command.class).onMessage(Start.class, command -> {
             var child = context.spawn(PersistentWorldRegistration.create(command.declaration()), "world-registration");
             context.watch(child); command.reply().tell(child);
             return Behaviors.receive(Command.class).onMessage(Start.class, repeated -> {
@@ -84,10 +91,26 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 var directory = context.spawn(FrontierV3SecurityOwners.create(command.declaration(), genesis.bootstrap(), open.residents(), declaredEquipment,declaredStock, open.rules(), () -> ready.run(),
                         context.getChild("residents").orElseThrow().unsafeUpcast()), "security");
                 context.watch(directory); directory.tell(new FrontierV3SecurityOwners.Open(open.reply())); return Behaviors.same();
+            }).onMessage(AdmitManufactured.class,admit->{
+                if(!admit.declaration().world().equals(command.declaration()))throw new IllegalArgumentException("equipment creation belongs to another world registration");
+                var owner=admit.declaration().initial().owner();var pending=pendingManufacture.get(owner);
+                if(pending!=null) {
+                    if(!pending.declaration().equals(admit.declaration()))throw new IllegalArgumentException("manufactured output changed while awaiting its owner");
+                    pending.replies().add(admit.reply());return Behaviors.same();
+                }
+                var replies=new HashSet<CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>>();replies.add(admit.reply());
+                pendingManufacture.put(owner,new PendingManufacture(admit.declaration(),replies));
+                context.getChild("security").orElseThrow().<FrontierV3SecurityOwners.Command>unsafeUpcast().tell(
+                        new FrontierV3SecurityOwners.AdmitManufactured(admit.declaration(),manufactureReplies));return Behaviors.same();
+            }).onMessage(ManufacturedDelivered.class,delivered->{
+                var receipt=delivered.receipt();var pending=pendingManufacture.remove(receipt.declaration().initial().owner());
+                if(pending==null || !pending.declaration().equals(receipt.declaration()))throw new IllegalStateException("unsolicited or changed manufactured owner acknowledgement");
+                pending.replies().forEach(reply->reply.complete(receipt));return Behaviors.same();
             }).onSignal(Terminated.class, stopped -> {
                 throw new IllegalStateException("persistent world registration or resident routing owner stopped");
             }).build();
-        }).build());
+        }).build();
+        });
         system = ActorSystem.create(root, "PM-WorldHost", setup);
         // Pure immutable hashing stays off the Minecraft thread. It accesses no level or mutable world state.
         digest = CompletableFuture.supplyAsync(() -> {
@@ -258,6 +281,14 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     void fail(Throwable error) {
         failure = Objects.requireNonNull(error); phase = Phase.FAILED; ownerAddresses.completeExceptionally(error); system.terminate();
     }
+    CompletableFuture<FrontierV3SecurityOwners.CreationReceipt> admitManufactured(ManufacturedEquipmentOrigin source) {
+        var declared=new ExactEquipmentOwnerRecord.Initialized(worldRegistration(),source,source.initial(genesis.bootstrap().worldId()));
+        var reply=new CompletableFuture<FrontierV3SecurityOwners.CreationReceipt>();system.tell(new AdmitManufactured(declared,reply));return reply;
+    }
+    void outputReady(){ready.run();}
+    FrontierV3ProductionOutputDelivery outputDelivery(){return outputDelivery;}
+    FrontierV3SecurityOwners.Bindings equipmentBindings(){return securityBindings!=null && securityBindings.isDone()?securityBindings.join():null;}
+    WorldRegistration worldRegistration(){if(stamp==null || phase!=Phase.REGISTERED)throw new IllegalStateException("world registration is not admitted");return stamp.declaration();}
     UUID incarnation() { if (stamp == null) throw new IllegalStateException("world namespace not ready"); return stamp.declaration().incarnation(); }
     @Override public void close() {
         phase = Phase.STOPPED; ownerAddresses.completeExceptionally(new IllegalStateException("world host stopped"));

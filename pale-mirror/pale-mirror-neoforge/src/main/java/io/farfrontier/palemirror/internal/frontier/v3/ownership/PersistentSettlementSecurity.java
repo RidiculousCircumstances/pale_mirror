@@ -23,7 +23,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** Security's durable recruitment chain; item and resident owners advance independently of an economic round. */
 public final class PersistentSettlementSecurity extends EventSourcedBehavior<PersistentSettlementSecurity.Command, GuardRecruitmentEvent, GuardRecruitmentState> {
-    public sealed interface Command permits Consider, Read, EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
+    public sealed interface Command permits Consider,Read,RegisterEquipment,EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
             TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sightings, SelectMission, RetireDead,
             RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved,
             SelectPatrol, SelectInvestigation, SelectResponses, SelectColdResponse,StockChanged,StockReply,StockUnavailable,ResumeStockRead,
@@ -106,6 +106,8 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     public record PrepareEquipment(GuardEquipmentVisit visit, ActorRef<Receipt> replyTo) implements Command {
         public PrepareEquipment { Objects.requireNonNull(visit); Objects.requireNonNull(replyTo); }
     }
+    public record RegisterEquipment(ExactEquipmentOwnerRecord.Initialized declaration,ActorRef<PersistentExactEquipment.Command> actor,
+            PersistentExactEquipment.Projection current) implements Command { }
     public record EquipmentChanged(PersistentExactEquipment.Projection projection) implements Command {
         public EquipmentChanged { Objects.requireNonNull(projection); }
     }
@@ -167,6 +169,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     private SettlementEconomyState economicRead;
     private ResourceStockState stockRead;
     private final java.util.Map<SubjectId,ResourceStockChange> stockRequests=new java.util.HashMap<>();
+    private final java.util.Map<CanonicalOwnerId,ActorRef<PersistentExactEquipment.Command>> equipmentAddresses;
     private final java.util.Map<CanonicalOwnerId, PersistentExactEquipment.Projection> equipmentReads = new java.util.HashMap<>();
 
     public static Behavior<Command> create(UUID incarnation, GuardRecruitmentState initial, ToolCatalog tools, GuardRecruitmentRules rules,
@@ -180,15 +183,19 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             throw new IllegalArgumentException("security owner requires its exact fresh bootstrap and local peers");
         if(peers.stock().filter(value->!value.owner().world().equals(initial.owner().world()) || !value.owner().subject().equals(initial.owner().subject())).isPresent())
             throw new IllegalArgumentException("guard stock peer belongs to another settlement/world");
+        // Address-only cache belongs to this one actor lifetime/supervision scope.
+        // A database restart must not forget peers registered since its first birth.
+        var equipmentAddresses=new java.util.HashMap<>(peers.equipment());
         return Behaviors.supervise(Behaviors.<Command>setup(context ->
-                new PersistentSettlementSecurity(context, incarnation, initial, tools, rules, peers, settings, publications)))
+                new PersistentSettlementSecurity(context,incarnation,initial,tools,rules,peers,settings,publications,equipmentAddresses)))
                 .onFailure(SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), 0.2));
     }
     private PersistentSettlementSecurity(ActorContext<Command> context, UUID incarnation, GuardRecruitmentState initial, ToolCatalog tools,
-            GuardRecruitmentRules rules, Peers peers, PeerSettings settings, ActorRef<Projection> publications) {
+            GuardRecruitmentRules rules,Peers peers,PeerSettings settings,ActorRef<Projection> publications,
+            java.util.Map<CanonicalOwnerId,ActorRef<PersistentExactEquipment.Command>> equipmentAddresses) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.SECURITY),
                 SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), 0.2));
-        this.context = context; this.initial = initial; this.tools = tools; this.rules = rules; this.peers = peers; this.settings = settings; this.publications = publications;
+        this.context = context; this.initial = initial; this.tools = tools; this.rules = rules; this.peers = peers;this.equipmentAddresses=equipmentAddresses; this.settings = settings; this.publications = publications;
     }
     @Override public GuardRecruitmentState emptyState() { return initial; }
     @Override public CommandHandler<Command, GuardRecruitmentEvent, GuardRecruitmentState> commandHandler() {
@@ -236,7 +243,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     if (!currentStoredDeath(state, command.lifetime(), command.duty(), command.expected())) return Effect().none();
                     throw new IllegalStateException("stored death loan owner unavailable; retained exact release will resume", command.failure());
                 }).onCommand(RetireDead.class, (state, command) -> {
-                    if (!peers.residents().containsKey(command.fact().death().target()) || !peers.equipment().containsKey(command.fact().equipment().target()))
+                    if (!peers.residents().containsKey(command.fact().death().target()) || !equipmentAddresses.containsKey(command.fact().equipment().target()))
                         return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
                     if (!state.appointments().containsKey(command.fact().duty())) return Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state));
                     GuardRecruitmentState.Appointment current;
@@ -291,6 +298,15 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     throw new IllegalStateException("return disposal peer unavailable; preparation retained",command.failure());
                 })
                 .onCommand(PrepareEquipment.class, this::prepareEquipment)
+                .onCommand(RegisterEquipment.class,(state,command)-> {
+                    var declared=command.declaration();var owner=declared.initial().owner();
+                    if(!owner.world().equals(state.owner().world()) || !declared.initial().lastItem().economicOwnerId().equals(state.owner().subject())
+                            || !declared.initial().permittedUses().getOrDefault(state.owner(),java.util.Set.of()).contains(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.GUARD)
+                            || !command.current().state().owner().equals(owner))throw new IllegalArgumentException("dynamic equipment peer belongs to another declared home or permission");
+                    var prior=equipmentAddresses.putIfAbsent(owner,command.actor());
+                    if(prior!=null && !prior.equals(command.actor()))throw new IllegalArgumentException("equipment owner address changed without recovery");
+                    return equipmentChanged(state,command.current());
+                })
                 .onCommand(EquipmentChanged.class, (state, command) -> equipmentChanged(state, command.projection()))
                 .onCommand(ResidentChanged.class, this::residentChanged)
                 .onCommand(EconomyChanged.class, this::economyChanged)
@@ -512,7 +528,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> retireStoredDead(GuardRecruitmentState state, RetireStoredDead command) {
         var appointment = state.appointments().get(command.duty()); var item = command.equipment();
-        if (!peers.residents().containsKey(command.death().target()) || !peers.equipment().containsKey(item.owner()))
+        if (!peers.residents().containsKey(command.death().target()) || !equipmentAddresses.containsKey(item.owner()))
             return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
         if (appointment == null) return Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state));
         if (appointment.storedDeath().isPresent() || appointment.retirement().isPresent() || appointment.storedRecall().isPresent()) return Effect().reply(command.replyTo(), new Receipt(Status.PENDING, state));
@@ -545,7 +561,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     }
     private void requestStoredDeath(SubjectId duty, GuardRecruitmentState.StoredDeath waiting) {
         var responseLifetime = lifetime;
-        Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(peers.equipment().get(waiting.loan().target()),
+        Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(equipmentAddresses.get(waiting.loan().target()),
                 reply -> new PersistentExactEquipment.Change(waiting.loan(), reply), settings.requestTimeout(), context.getSystem().scheduler());
         context.pipeToSelf(Patterns.retry(send, settings.retries(), settings.retryDelay(), context.getSystem()), (receipt, failure) -> failure == null
                 ? new StoredDeathLoanReply(responseLifetime, duty, waiting, receipt) : new StoredDeathUnavailable(responseLifetime, duty, waiting, failure));
@@ -556,7 +572,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             return Effect().reply(command.replyTo(), new Receipt(Status.PENDING, state));
         if (state.lastSettled().filter(settled -> settled.offer().equals(offer)).isPresent())
             return Effect().reply(command.replyTo(), new Receipt(state.lastSettled().orElseThrow().appointed() ? Status.APPOINTED : Status.REFUSED, state));
-        if (!peers.residents().containsKey(offer.residentAuthority()) || !peers.equipment().containsKey(offer.equipmentOwner())
+        if (!peers.residents().containsKey(offer.residentAuthority()) || !equipmentAddresses.containsKey(offer.equipmentOwner())
                 || !offer.stockOwner().equals(offer.method()==io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.CROSSBOW?peers.stock().map(StockPeer::owner):Optional.empty())
                 || !rules.admits(state, tools, offer))
             return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
@@ -571,7 +587,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         if (appointment.lastEquipment().filter(done -> GuardEquipmentVisit.of(done.attempt()).equals(visit)).isPresent())
             return Effect().reply(command.replyTo(), new Receipt(appointment.lastEquipment().orElseThrow().result() == GuardRecruitmentState.EquipmentResult.REFUSED
                     ? Status.REFUSED : Status.EQUIPMENT_CLOSED, state));
-        if (!peers.equipment().containsKey(visit.equipmentOwner()) || !rules.admits(state, visit))
+        if (!equipmentAddresses.containsKey(visit.equipmentOwner()) || !rules.admits(state, visit))
             return Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
         ExactEquipmentChange.Transfer request;
         try { request = visit.prepare(appointment.duty(), Math.incrementExact(state.lastOperationSequence())); }
@@ -590,7 +606,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         if(appointment!=null && appointment.returnDisposal().filter(value->value.request().equals(command.request())).isPresent())
             return Effect().reply(command.replyTo(),new Receipt(Status.PENDING,state));
         var read=equipmentReads.get(command.request().target());
-        if(!peers.equipment().containsKey(command.request().target()) || read==null || !command.request().matches(read.state()))
+        if(!equipmentAddresses.containsKey(command.request().target()) || read==null || !command.request().matches(read.state()))
             return Effect().reply(command.replyTo(),new Receipt(Status.REFUSED,state));
         var event=new GuardRecruitmentEvent.ReturnDisposalOpened(command.duty(),command.dutyRevision(),command.request());
         try{event.apply(state);}catch(IllegalArgumentException stale){return Effect().reply(command.replyTo(),new Receipt(Status.REFUSED,state));}
@@ -603,7 +619,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     }
     private void requestDisposal(SubjectId duty,EquipmentActorDrop.Prepared request) {
         var operationLifetime=lifetime;
-        Callable<CompletionStage<PersistentExactEquipment.Receipt>> send=()->AskPattern.ask(peers.equipment().get(request.target()),
+        Callable<CompletionStage<PersistentExactEquipment.Receipt>> send=()->AskPattern.ask(equipmentAddresses.get(request.target()),
                 reply->new PersistentExactEquipment.Change(request,reply),settings.requestTimeout(),context.getSystem().scheduler());
         context.pipeToSelf(Patterns.retry(send,settings.retries(),settings.retryDelay(),context.getSystem()),(receipt,failure)->failure==null
                 ?new ReturnDisposalReply(operationLifetime,duty,request,receipt):new ReturnDisposalUnavailable(operationLifetime,duty,request,failure));
@@ -638,7 +654,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         throw new IllegalStateException("equipment reply does not prove this exact transfer, refusal or closure");
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> equipmentChanged(GuardRecruitmentState state, PersistentExactEquipment.Projection projection) {
-        if (projection.sequence() != projection.state().revision() || !peers.equipment().containsKey(projection.state().owner()))
+        if (projection.sequence() != projection.state().revision() || !equipmentAddresses.containsKey(projection.state().owner()))
             throw new IllegalArgumentException("invalid equipment projection revision or peer");
         var prior = equipmentReads.get(projection.state().owner());
         if (prior != null && projection.sequence() < prior.sequence()) return Effect().none();
@@ -695,7 +711,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     }
     private void readEquipment(CanonicalOwnerId resource) {
         var operationLifetime = lifetime;
-        Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(peers.equipment().get(resource),
+        Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(equipmentAddresses.get(resource),
                 PersistentExactEquipment.Read::new, settings.requestTimeout(), context.getSystem().scheduler());
         context.pipeToSelf(Patterns.retry(send, settings.retries(), settings.retryDelay(), context.getSystem()), (receipt, failure) -> failure == null
                 ? new EquipmentChanged(new PersistentExactEquipment.Projection(receipt.state().revision(), receipt.state()))
@@ -782,7 +798,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     private void requestRetirement(SubjectId duty, GuardRecruitmentState.ReleaseOrigin origin, GuardRecruitmentState.Retirement waiting) {
         var operationLifetime = lifetime;
         if (waiting.phase() == GuardRecruitmentState.RetirementPhase.RELEASING_LOAN) {
-            Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(peers.equipment().get(waiting.loan().target()),
+            Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(equipmentAddresses.get(waiting.loan().target()),
                     reply -> new PersistentExactEquipment.Change(waiting.loan(), reply), settings.requestTimeout(), context.getSystem().scheduler());
             context.pipeToSelf(Patterns.retry(send, settings.retries(), settings.retryDelay(), context.getSystem()), (receipt, failure) -> failure == null
                     ? new RetirementLoanReply(operationLifetime, duty, origin, waiting, receipt) : new RetirementUnavailable(operationLifetime, duty, origin, waiting, failure));
@@ -802,7 +818,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     }
     private void requestTransfer(ExactEquipmentChange.Transfer request) {
         var operationLifetime = lifetime;
-        Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(peers.equipment().get(request.target()),
+        Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(equipmentAddresses.get(request.target()),
                 reply -> new PersistentExactEquipment.Change(request, reply), settings.requestTimeout(), context.getSystem().scheduler());
         context.pipeToSelf(Patterns.retry(send, settings.retries(), settings.retryDelay(), context.getSystem()), (receipt, failure) ->
                 failure == null ? new TransferReply(operationLifetime, request, receipt) : new TransferUnavailable(operationLifetime, request, failure));
@@ -863,7 +879,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                     failure == null ? new ResidentReply(operationLifetime, attempt, receipt) : new PeerUnavailable(operationLifetime, attempt, failure));
         } else {
             ExactEquipmentChange change = attempt.phase() == GuardRecruitmentState.Phase.RESERVING ? attempt.reserve() : attempt.release();
-            Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(peers.equipment().get(change.target()),
+            Callable<CompletionStage<PersistentExactEquipment.Receipt>> send = () -> AskPattern.ask(equipmentAddresses.get(change.target()),
                     reply -> new PersistentExactEquipment.Change(change, reply), settings.requestTimeout(), context.getSystem().scheduler());
             context.pipeToSelf(Patterns.retry(send, settings.retries(), settings.retryDelay(), context.getSystem()), (receipt, failure) ->
                     failure == null ? new EquipmentReply(operationLifetime, attempt, receipt) : new PeerUnavailable(operationLifetime, attempt, failure));

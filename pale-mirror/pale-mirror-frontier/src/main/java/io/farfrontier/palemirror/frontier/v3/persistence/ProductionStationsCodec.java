@@ -16,6 +16,7 @@ final class ProductionStationsCodec {
             if (machine.combustion().isPresent()) {
                 var burn = machine.combustion().orElseThrow(); writeString(out, burn.itemKind()); out.writeLong(burn.startedAtTick()); out.writeLong(burn.endsAtTick());
             }
+            ProductionOutputCodec.authority(out,machine.outputAuthority());ProductionOutputCodec.admission(out,machine.outputAdmission());
             out.writeLong(machine.revision()); out.writeBoolean(machine.pendingFuel().isPresent());
             if (machine.pendingFuel().isPresent()) ProductionStationFuelCodec.writeBurn(out, machine.pendingFuel().orElseThrow());
             out.writeBoolean(machine.pendingRecipe().isPresent());
@@ -32,6 +33,7 @@ final class ProductionStationsCodec {
         for (int index = 0; index < count; index++) {
             var id = new SubjectId(readString(in));
             var combustion = in.readBoolean() ? Optional.of(new FuelCombustion(readString(in), in.readLong(), in.readLong())) : Optional.<FuelCombustion>empty();
+            var outputAuthority=ProductionOutputCodec.authority(in);var outputAdmission=ProductionOutputCodec.admission(in);
             long revision = in.readLong(); var fuel = in.readBoolean() ? Optional.of(ProductionStationFuelCodec.readBurn(in))
                     : Optional.<ProductionStationFuelBurn>empty();
             var recipe = in.readBoolean() ? Optional.of(ProductionStationRecipeCodec.readBoundary(in))
@@ -40,7 +42,7 @@ final class ProductionStationsCodec {
             if (in.readBoolean()) {
                 operation = Optional.of(ProductionOperationCodec.read(in));
             }
-            if (machines.putIfAbsent(id, new ProductionStations.Machine(id, combustion, operation, revision, fuel, recipe)) != null)
+            if (machines.putIfAbsent(id, new ProductionStations.Machine(id,combustion,operation,revision,fuel,recipe,outputAuthority,outputAdmission)) != null)
                 throw new IllegalArgumentException("duplicate installed machine runtime");
         }
         return new ProductionStations(machines);
