@@ -2,11 +2,26 @@ Implementation: /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror
 
 # Authority and current request
 
-FULL migration goal PAUSED by explicit user action, confirmed by get_goal.
-Do not resume implementation, launch prepared R123, deploy or mark complete.
-Separately authorized request: analyze v3 and plan joint Minecraft+PostgreSQL
-checkpoint recovery. Analysis COMPLETE; [plan](docs/frontier-v3-checkpoint-recovery-transition.md).
-No runtime-code edits, builds/tests/game runs/deployments during this analysis.
+User resumed implementation: "ок берем в работу" after accepting the checkpoint
+transition plan. Prior pause revoked by that instruction. Goal API still reports
+paused and exposes no resume/replace-objective operation; do not mark old full
+goal complete or bypass its lifecycle. Execute the user's current assignment.
+Current slice: plan step1 coordinated stop + whole world/PostgreSQL capture,
+restore-before-start, real joint recovery. Keep existing physical journal until
+this first cut works. Analysis complete; [plan](docs/frontier-v3-checkpoint-recovery-transition.md).
+Approved adviser checkpoint_stop completed: ordinary OwnerStop/Effect.stop +
+DeathWatch, native/file teardown BEFORE owners; no global Read/Freeze framework.
+First cut retains existing physical recovery for durable pending obligations.
+Main implemented 9 owner Stop handlers/directories/root CoordinatedShutdown and
+stop receipt. Pack baseline schema3 includes pg_dump/restore, startup/stop hooks,
+partial-restore launch block. First-cut native R125 joint rollback now PASS (scope below). ALL task JVMs stopped,
+25589 closed, MAIN untouched. R124 initial stop failed: watchWith replaced watch
+without unwatch; fixed across root/two directories, compiled/style PASS9s.
+New R125 source a3026e7d0, DBpm_checkpoint_native_r125/worldcheckpoint-r125-seed139-20261114
+proved joint checkpoint/restore; no journal deletion yet. Next: choose minimal
+step2 common physical execution change, avoid a second framework. Approved
+adviser progress_reviewer_live_snapshot completed: reuse existing RAM state +
+checkpoint. Main implementing that step2; first-cut source WIP below.
 
 Accepted user recovery direction 2026-11-14: KEEP Pekko Typed, Persistence /
 PostgreSQL/R2DBC and local Drools. Replace per-effect crash recovery with rollback
@@ -28,7 +43,7 @@ queues/persistence/GC/RAM, gates and verified clean-ref MAIN fresh-world deploy
 remain. Hive migration/scheduler replacement deferred. Snapshots do not close
 full migration. Canonical AGENTS + engineering-agent-protocol govern.
 Main sole executor; only approved advisory progress-reviewer GPT6.1Sol/high,
-read-only/no checks/runs/edits/delegation/gate. All reviewers completed.
+read-only/no checks/runs/edits/delegation/gate. Prior/checkpoint_stop/live_snapshot advisers completed. Sole executor main.
 Active-work reports <=60sec material / >=each10min substantive with full stage,
 remaining, problems/decisions/next result and supported estimate. Last substantive
 analysis report ~06:08UTC. No recurring reports while paused/idle. Elapsed
@@ -36,21 +51,18 @@ forecast unsupported; plan gives6 increments and recalibration evidence.
 
 # Checkouts and preserved WIP
 
-SOURCE HEADebdf55995 (ordinary persistent pilot without prepared weapons), prior
+SOURCE HEAD4759ee9f4(step2 owned transfer checkpoint),priord4d935f4d(RCON stop fence fix),priora3026e7d0(DeathWatch unwatch),e4a4677d4(coordinated owner stop), prior6652c01d1(native-menu acknowledgement),ebdf55995 (ordinary persistent pilot without prepared weapons),
 73e0b420b(COLD materializer/shared destruction),8674d1d9a(slot delegation),
 47d4319cf(manufactured handoff),ec735c0af(actor definitions/discovery),
 e7275d110(pure material transform),039f98b9e/98e3ac695(return/recovery).
-Git root implementation parent. Own TWO UNCOMMITTED neoforge main files:
-FrontierV3OwnedExactAddress.java and client/FrontierV3PilotInventoryActions.java.
-Require actual menu server acknowledgement before owned quickmove completion;
-b/owned-menu-native-ack-check.log main/pilot/style PASS9s. Not committed/native
-proved. Preserve while paused. Six FOREIGN MARKET files untouched:
+Git root implementation parent. Prior TWO native-menu acknowledgement WIP files
+reviewed and checkpointed on resume, reused main/pilot/style PASS9s
+b/owned-menu-native-ack-check.log; not native proved. Own code WIP starts clean. Six FOREIGN MARKET files untouched:
 GoodsProcurementTransport,GoodsSaleQuotes,ProcurementTravelForecast,
 SettlementSourcingMarket,expedition/ExpeditionCrewAdmission,
 test/model/GoodsProcurementTransportTest. Binary diff SHA MUST remain
 331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec.
-Both .serena dirs preserved. PACK /home/rd/proj/minecraft HEADa2164ea tracked
-clean, unrelated.f0v-baseline/. GOV foreign staged architecture SHA MUST remain
+Both .serena dirs preserved. PACK /home/rd/proj/minecraft HEADad816af(whole-world size/ops docs),prior2cd7629(launch admission),a96b443(joint tool/hooks); tracked clean, unrelated.f0v-baseline/. GOV foreign staged architecture SHA MUST remain
 1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045; many foreign
 unstaged docs/AGENTS. Commit own plan/ledger/archive via alternate index, reset
 ONLY own paths in real index. No autopush/whole-file foreign staging. Scratch
@@ -124,3 +136,111 @@ Gradle no-daemon/maxworkers2. Never print private commandJSON credentials/args.
 [Archived preceding ledger](docs/archive/continuity-20261114T0612-before-checkpoint-plan.md)
 contains superseded source/WIP statuses and detailed retained receipts;
 [handoff archive](docs/archive/continuity-20261114T0354-manufactured-handoff-checkpoint.md).
+
+Current first-cut evidence: owner-stop-compile.log main/pilot PASS11s;
+owner-stop-boundary-check first failed style256columns, wrapped line;
+r2 PASS10s, actual PG integration1case1.535s/zero skipped: Stop immediately after
+Change before reply -> owner terminates -> actual journal replay exact state.
+owner-stop-static-check.log isolation/architecture PASS6s. Pack filesystem9
+cases PASS, bash/py syntax PASS. Real PG17 temp DB export/restore:64->7->64 and
+post-point table removed; database dropped, proof at build/checkpoint-transition-
+analysis-20261114/postgres-export-restore-proof.json. No native checkpoint proof.
+Last substantive report ~07:09UTC; next native joint capture/restore. No games
+live; don't edit/build source once task game launches.
+
+# Latest native checkpoint result / next seam
+
+R125 runtime b/checkpoint-native-r125, servicefar-frontier-v3-checkpoint-probe,
+sourcea3026e7d0/pack2cd7629, Java22 frozen fullpack devlaunch, not clean-ref release.
+Namespace0c134f8c-58a5-4c6b-bb71-7417ad883567. Pointstop-1794640845-fa5c1a53:
+world7906198bytes/SHA9f135293391e0ac50ee7bc0322b60f38d0da81a3ad837ba657110699f3783f5e,
+PG archive df1ed50014fcce2b888079ac436882c2a8dca867528d464955ef5dfc70dd3bcd,
+13 actual journal rows hash8032e154483e1a731fa180a1056de176. Initial bootstrap
+native gold0,99,0 in OVERWORLD (physical dimension0,70,0 was unloaded, not proof).
+Automatic orderly stop created paired checkpoint. Later gold->diamond + save-all
+flush, isolated JVM3621452 SIGKILL -> same point selected -> launch restored gold,
+no diamond, coretick311,same13PGrows/namespace. No newer PG events were observed
+in this idle native story; separate actualPG test64->7->64 plus later-table
+removal proves DB rollback. No resident HOT/combat/pending-effect acceptance.
+b/checkpoint-r125-joint-recovery-proof.json, point-proof.json, after-point-native.json,
+crashed-world-proof.json retain precise scopes. Existing physical journal remains.
+Final old RCON helper queued list after stop: native/owner save completed, then
+vanilla RconClient.executeBlocking vs Server thread.join deadlock (jcmd capture
+build/checkpoint-transition-analysis-20261114/r125-final-stop-threads.txt).
+Exact JVM3627276 terminated after TERM did not unwind; stop hook captured paired
+pointstop-1794641498-ae0c4b73 after process exit/PGidle. RCON fix d4d935f4d sends
+no post-stop fence; targeted transport5cases PASS. Reuse native recovery evidence
+at its frozen scope; corrected helper gets native exercise in next slice, not
+another unchanged checkpoint campaign. Earlier failed RCON say assertion looked
+at wrong output channel; its crash JSON explicitly marked invalid for after-save
+proof. Actual gold condition had succeeded in log. No fake pass conversion.
+Frozen runtime2685files SHAa45987e3654d50d73facb769c5b6935af7c29bf0b0167cd69fd2d2b13b7dd9d8
+matched before/after entire native exercise. ALL task games/clients stopped,
+25589closed. R124failed world/db retained, R125point pair retained; no main deploy.
+
+Step2 source seam: OwnedExactMenuMove includes BOTH Prepared menu and DropPrepared;
+only menu+EquipmentExecutor transfer in first vertical, don't lose shared
+provider destruction. Existing pending/result/Closed already live in owner states
+and channel fields, native UUID/fingerprint in codecs. Fresh separate RAM executor
+would need body fences + stop-result draining; adviser evaluating whether reusing
+existing operation RAM/codecs and saving only necessary unfinished state at
+joint point can avoid that new mechanism. No implementation of either yet.
+Melee outcome also retained in fighter native ATTEMPT NBT; old recoverOutcome
+currently inspects per-file markers. Any new snapshot-only design must make
+native final image and unfinished-result snapshot coherent; existing shutdown
+runs worksite callbacks AFTER native save, inspect actual mutation before relying
+on it. Do not just return true from methods named durable or silently retain all
+per-op crash states as new framework. Preserve live authority/HOT-COLD and economics.
+Last substantive report ~07:34UTC; current full scope B/C/D still incomplete.
+
+
+Step2 WIP after07:58UTC: OWNED_MENU_MOVE / OWNED_EQUIPMENT_TRANSFER explicit protocols
+use same existing OperationLedger RAM with checkpoint rows excluded from old tables.
+JournaledSavedData supports selected RAM rows + stopped recovery-image hook; old
+families keep journal semantics. One stopped .continuations image holds current
+pending/results; unknown partial effect blocks point. Separate checkpoint sequence
+avoids forcing retired-marker history; native output identity remains request+UUID.
+Selected Closed retained until actual domain acceptance then forgotten. Common
+applyCheckpoint performs existing current before/preparation/after guards with no
+markers/force/SAVED. Menus still share DropPrepared: adviser caught accidental
+mechanical replacement of drop applyDeferred -> applyCheckpoint; corrected only
+drop back to old path. No new executor/global drain framework. Plan updated to
+allow retaining exact undelivered result in whole point instead of mandatory
+per-effect delivery drain. Need native in-flight point recovery before readiness.
+Main/pilot/style compile PASS13s (first attempt wrong pack catalog path failed
+before compiling, corrected to config/graybox-disabled-mods.txt). Storage tests33
+PASS13s after counterexample found restored immutable participant set; fixed mutable
+copy. New3 cases: no per-effect journal rows/result replay; mixed old writes and
+unused resume; unknown effect forbids point. Existing30 ledger/storage casesPASS.
+Native actual PG/component issue-return + revoke/actor restart ran via
+runFrontierV3SceneGameTestServer slice persistent-equipment, env config private
+build/checkpoint-transition-analysis-20261114/native-transfer.conf uses retained
+probe DB/new UUIDs, no historical rows cleared. Source/classes/fixtures FROZEN while
+game live. Initial native log checkpoint-transfer-native.log failedphase11: outdatedfixture lacked CLEARING_SERVICE arrival. Added explicit supported arrival/actual body observation (not navigation acceptance); first point guessed inside actual footprint failed, replaced with boundary-derived candidate. R3 checkpoint-transfer-native-r3.log PASS2 in29s, actual fixture callbacks restored actor twice and retired guard. Component does not establish ordinary
+menu/economy adoption or process recovery. MAIN untouched. RAM48GiB available,
+swap6GiB retained. Last substantive report~08:01UTC; full B/C/D still outstanding.
+
+Step2 committed SOURCE4759ee9f4 (14files387insertions76deletions). Corrected developer
+branch test brittle exact-count assertion to test actual building branch registration.
+New menu_result_delivery boolean operator command restricted to pilot.run_id runtime,
+process-local fault injection only, no canonical mutation. Holds actual menu Observed
+while existing RAM receipt retains APPLIED; restart resets debughold. Source/storage33
+checks+compile/style/isolation/architecture PASS15s; building command casePASS8s.
+Index refreshed08:06UTC content-current; vendorpartial7 knownnonJava parse ranges,
+no unusableJava, source edits since confined to diagnostics/control/test.
+Current isolated R126 runtime b/checkpoint-native-r126 freshworldcheckpoint-r126-
+seed139-20261114, dedicatedDBpm_checkpoint_native_r126(schema-onlyfromprobe; no
+historicalrowscleared). Source4759ee9f4, frozen classes2688files SHA473367e673cb5115fae1545a451d97b979b47a3665fbbf1a788ff62d71346ddb.
+Servicefar-frontier-v3-checkpoint-probe, PID3823097, Java22, MemoryMax8G/swap0,
+port25589. Boot ordinary textile-world/no preparedequipment, namespaceae375fca-
+49fa-48e3-baf5-bd0399febe79/319residentowners. Empty whitelist/ops, initialplayers
+excluded. First clean stop justrequested via corrected RCONhelper (no trailinglist);
+wait actualexit/stop hook firstpoint beforeadmission. MAIN untouched. No source/
+classes/fixtures builds/edits while R126 game live. Private frozen client launch
+wrapper a/launch-frozen-pack-client.mjs uses existing preparedLaunch+same pilot and
+fullpack moddevlaunch files; no Gradle build duringgame. R126scene preparedfrom
+R123 ordinaryforge 2iron+stick+coal -> produced sword -> wardrobe depot, with
+menu_result_delivery hold beforewarehouse move. Need run client afterinitialpoint,
+prove actual APPLIED/PENDINGthen stop/point/restart and no secondmovement.
+R126 launch manifest/native credentials not printable. RAM43GiB available/disk17GiB.
+Last full report08:10UTC, next substantive by08:20UTC. Full B/C/D incomplete.
