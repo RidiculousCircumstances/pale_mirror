@@ -33,10 +33,11 @@ No source/build/fixture edits while task game live. All task games/clients STOPP
 no swapoff. Disk14GiBfree. Scratch owning ignored build/ or pale-mirror-work/.
 
 Updates<=60s, substantive report each10min with full-goal stage, evidence/problems/
-decisions/next result and remaining estimate basis. Last full report15:21UTC:
-root removed/compiles,49initial focused passes+2corrected boundary cases; source
-checkpoint next, first native still pending. Supported elapsed estimate unavailable;
-next recalibration after first ordinary world result, no invented percentages.
+decisions/next result and remaining estimate basis. Last full report15:43UTC:
+source cleanup in2commits, compiled/focused checks pass, no fork game/MAIN deploy.
+Next first-slice prerequisite identified statically: ordinary start sends no
+resource/equipment seeds. Elapsed estimate unsupported; next recalibrate after
+initial sources +first ordinary world result, no invented percentages.
 
 # Source/evidence
 
@@ -95,12 +96,25 @@ references. No payload bytes/schema changes. Compile3source sets+style/isolation
 10OperationCheckpoint/Confirmation cases PASS13s, log
 build/tactical-fork/native-codec-isolation-check.log. Reviewed/committed.
 
-Then inspect remaining core global composition/old carrier-ledger scene/ambient
-branches from real callers. RuntimeDefinition/ConfigurationFactory/Recovery still
-exist in pure core and many old test fixtures; native no longer boots them.
-Do not delete all kernel/shared algorithms blindly or claim total core retirement.
-First ordinary fresh-world native result follows connected base cleanup; no game
-run for each helper. Native/world preparation must use current ops map/actual paths.
+Cleanup stage2 closed for mapped native/root paths. Old pure core composition
+and carrier-ledger scene/ambient data remain unreachable from ordinary native
+execution; do not blanket-delete retained algorithms/types. Transition plan says
+remaining infrastructure is removed with its owning slices, no second execution.
+Stage3 next: ordinary world/body/approach/container transfer/wholepoint/restore.
+
+Before game run, traced ordinary resource preconditions. PersistentHosts.start
+passes equipment/stock List.of(); only prepared guard fixture supplies finite
+seeds. Production admitManufactured has no external caller yet. Pure initial-data
+inspection of textiles-terrain-r32/seed139:12homes/319residents/458containers,
+72exact tools(6iron axes/36stonehoes/30stonepicks),24resource lots(bread2240,
+wheat64),all458surfacesUNMATERIALIZED; no starting sword. Thus a no-supply guard
+check would be an invalid preparation, not a reaction defect. No game launched
+for it. Source build/tactical-fork/InspectResidentGenesis.java is read-only data
+inspection, not product/test evidence. Next implement/declare finite initial
+resource ownership+physical source contents, retain authored native receipts and
+no player-content overwrite/refill on reload. No new tests/framework yet.
+Prepared input cannot establish ordinary/economic acceptance. Native preparation
+must use current ops map/actual paths; task runtime/template remains untouched.
 
 # Repositories and tools
 
@@ -108,7 +122,7 @@ Original /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror HEADcdfa2010b
 17WIP preserved; reference manifest/patches build/tactical-fork-20261114/.
 Foreign6MARKET baselinefa5f2b6d7, own11death/drop541181f12 retained.
 PACK /home/rd/proj/minecraft HEADad816af trackedclean,.f0v-baseline/untracked.
-GOV /home/rd/proj/pm-governance HEAD1bbadeddb +OWN ledger/map WIP, foreign
+GOV /home/rd/proj/pm-governance own root-cleanup docs6fe0d072b, foreign
 AGENTS/docs/architecture staged+unstaged. Preserve architecture STAGED DIFF SHA
 1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
 Own GOV commits via reinitialized alternate index build/tactical-fork/governance-
@@ -116,8 +130,8 @@ native-image.index; add only ledger/map, reset only those paths realindex afterw
 Source .serena/ localuntracked NEVER commit. No package/deploy this turn.
 
 Serena manual read/service18767 points NEWroot, current Java symbols work.
-CodebaseMemory refreshed15:22UTC atfdf1deca4, content_current=true, semantics
-moderate ON,7partial nonJava files; a812f1d85 is11files newer. Label stale hints, refresh
+CodebaseMemory refreshed15:42UTC ata812f1d85, content_current=true, semantics
+moderate ON,7partial nonJava files, content_current, refresh_required=false. Label stale hints, refresh
 after coherent batch not peredit. Exact qualified graph names include project/
 module prefix. Semantic matches advisory (can rank irrelevant); direct source
 establishes dependency. ModLens pinnedMC1.21.1/NeoForge21.1.248 ac5901...1075.

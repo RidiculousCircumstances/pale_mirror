@@ -271,3 +271,19 @@ Receipt native-codec-root-consumers.json, verification native-codec-isolation-ch
 cases. Remaining pure core RuntimeDefinition/ConfigurationFactory/
 Recovery +old carrier-ledger scene/ambient branches require member/caller review
 before retirement; whole kernel deletion is not justified by root absence alone.
+
+### First-slice preconditions, static review15:43UTC
+
+Root/native cleanup step2 is closed; no runtime-package reference remains in
+production native adapters. Old unreachable pure composition/data is not a second
+writer and will retire with its remaining owning slices, per accepted plan.
+
+Before a game: ordinary PersistentHosts.start passes empty equipment/stock input;
+only prepared guard fixture supplies them. admitManufactured has no production
+caller. Read-only initial-data inspection (textiles-terrain-r32,seed139) yields
+12homes/319residents/458containers,72exact tools(6ironaxes,36stonehoes,30stonepicks),
+24fungible lots(bread2240,wheat64),all surfacesUNMATERIALIZED; no sword.
+Next first-slice implementation must declare finite resource owners and native
+source contents. Do not interpret absent guard supplies as combat failure or
+substitute an arranged guard for ordinary/economic acceptance. No game has run.
+CodebaseMemory refreshed15:42UTC on a812f1d85, current/moderate/7partial nonJava.
