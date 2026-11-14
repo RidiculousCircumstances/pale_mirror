@@ -1,0 +1,265 @@
+{
+  "schema": 1,
+  "id": "live_natural_civilian_protection_pending_hit",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmcivilprobe"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode spectator"
+    },
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 240 0 true"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "position"
+        }
+      },
+      "settleMs": 1000,
+      "offset": {
+        "x": 0,
+        "y": 3,
+        "z": 0
+      }
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 40000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "ownership": "PEKKO_PERSISTENT",
+            "nativePresent": true,
+            "nativeRecorded": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
+      },
+      "settleMs": 0,
+      "offset": {
+        "x": -16,
+        "y": 3,
+        "z": 2
+      }
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 120000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "status": "ok",
+            "homeGuardCount": 1,
+            "homeArmedGuardCount": 1,
+            "economicOfferPending": false,
+            "inputEquipmentLoanHeld": true,
+            "inputEquipmentStored": false,
+            "inputEquipmentNativeStoredCount": 0,
+            "inputEquipmentNativeBorrowerHandCount": 1,
+            "inputEquipmentId": "item:guard-supply-input",
+            "inputEquipmentTransferPending": false
+          }
+        }
+      ]
+    },
+    {
+      "type": "bind_combat_actor",
+      "sourceActor": "resident:1-1",
+      "templateActor": "resident:1-22",
+      "expect": {
+        "guardMethod": "MELEE",
+        "guardPhase": "ON_DUTY",
+        "guardNativeWeaponCurrent": true,
+        "nativePresent": true,
+        "nativeRecorded": true,
+        "bodyPhase": "RUNNING",
+        "birthOwnerPending": false,
+        "guardHasResponse": false,
+        "inputEquipmentNativeBorrowerHandCount": 1,
+        "inputEquipmentId": "item:guard-supply-input",
+        "inputEquipmentTransferPending": false
+      },
+      "timeoutMs": 120000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-22",
+          "field": "homeGuardStation"
+        }
+      },
+      "offset": {
+        "x": -8,
+        "y": 3,
+        "z": 0
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 120000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-22",
+          "expect": {
+            "guardAtPost": true,
+            "guardPhase": "ON_DUTY",
+            "guardNativeWeaponCurrent": true,
+            "nativePresent": true,
+            "nativeRecorded": true,
+            "inputEquipmentId": "item:guard-supply-input",
+            "inputEquipmentNativeBorrowerHandCount": 1,
+            "inputEquipmentNativeStoredCount": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "command": "/attribute @s minecraft:generic.max_health base set 100"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:instant_health 1 10 true"
+    },
+    {
+      "type": "command",
+      "command": "/clear @s"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-17",
+          "field": "position"
+        }
+      },
+      "settleMs": 0,
+      "offset": {
+        "x": 0,
+        "y": 3,
+        "z": 0
+      }
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 120000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-17",
+          "expect": {
+            "nativePresent": true,
+            "nativeRecorded": true,
+            "nativeHealth": 20,
+            "guardPhase": null
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit_nearest_entity",
+      "entityType": "minecraft:villager",
+      "workerId": "resident:1-17",
+      "nameContains": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-17",
+          "field": "name"
+        }
+      },
+      "standOff": 1.6,
+      "maxDistance": 128,
+      "timeoutMs": 30000
+    },
+    {
+      "type": "command",
+      "command": "/pale_mirror v3 combat_trace start @s 1 180"
+    },
+    {
+      "type": "command",
+      "command": "/pale_mirror v3 combat_result_delivery true"
+    },
+    {
+      "type": "command",
+      "command": "/gamemode survival"
+    }
+  ],
+  "actions": [
+    {
+      "type": "wait_until_player_health",
+      "minimum": 1,
+      "maximum": 99,
+      "timeoutMs": 120000,
+      "causalMilestone": "guard_protects_attacked_civilian_with_real_native_hit"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-22",
+      "expect": {
+        "guardPhase": "ON_DUTY",
+        "guardHasResponse": true,
+        "combatPending": true
+      },
+      "timeoutMs": 15000,
+      "causalMilestone": "real_hit_retained_before_canonical_result_delivery"
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    }
+  ],
+  "assertions": [],
+  "frames": []
+}
