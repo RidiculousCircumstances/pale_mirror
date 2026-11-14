@@ -76,7 +76,16 @@ public final class ProductionStationTransformation {
             boundary.validate(state.inventory(), station, operation, state.bootstrap().ruleset().production(), state.bootstrap().ruleset().tools());
         }
         if (!(recipe.outcome() instanceof ProductionRecipeOutcome.Fungible)) {
-            inventory = ProductionIndividualTransformation.apply(state, station, operation, boundary, cold);
+            ProductionOperationInputs.validate(state.inventory(),station,operation,recipe);
+            var transformed=ProductionIndividualTransformation.apply(state.inventory().fungibleResources(),ProductionStationEnergy.record(state,subject),
+                    operation,boundary,recipe,state.bootstrap().ruleset().tools(),cold);
+            var result=transformed.item();
+            if(!state.inventory().slotVacant((InventoryCustody.ContainerSlot)result.custody())
+                    || recipe.outcome() instanceof ProductionRecipeOutcome.Individual && state.inventory().items().containsKey(result.id()))
+                throw new IllegalArgumentException("station individual result lost its vacant output or unique identity");
+            inventory=state.inventory().withFungibleResources(transformed.resources());
+            if(boundary.exactBefore().isPresent())inventory=inventory.withoutItem(boundary.exactBefore().orElseThrow().id());
+            inventory=inventory.store(result);
         } else {
         var output = new ResourceLot(operation.outputId(), owner, recipe.product().itemKind(), operation.outputQuantity(),
                 "recipe:" + recipe.id().value(), input.lots().keySet().stream().sorted().toList());

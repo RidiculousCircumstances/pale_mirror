@@ -14,6 +14,13 @@ public final class ContainerResourceAccounts {
     public static List<FungiblePhysicalObservation.Stack> observed(ExactInventory inventory,
             ResourceCustody.Container holder, List<FungiblePhysicalObservation.Stack> image) {
         var record = Objects.requireNonNull(inventory.containers().get(holder.containerId()), "compartment container");
+        return observed(record,holder,image);
+    }
+    /** A detached provider declaration supplies compartment geometry, never a whole-world inventory. */
+    public static List<FungiblePhysicalObservation.Stack> observed(ContainerRecord record,
+            ResourceCustody.Container holder,List<FungiblePhysicalObservation.Stack> image) {
+        Objects.requireNonNull(record);Objects.requireNonNull(holder);Objects.requireNonNull(image);
+        if(!record.id().equals(holder.containerId()))throw new IllegalArgumentException("foreign compartment container declaration");
         var slots = record.compartmentLayout().slots(holder.section());
         for (var stack : image) if (!(stack.address() instanceof PhysicalStackAddress.ContainerSlot address)
                 || !address.slot().containerId().equals(holder.containerId()) || (address.slot().slot() < 0 || address.slot().slot() >= record.slotCount()))
