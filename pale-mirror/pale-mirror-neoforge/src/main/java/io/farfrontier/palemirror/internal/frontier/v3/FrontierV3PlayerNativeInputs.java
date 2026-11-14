@@ -37,7 +37,7 @@ public final class FrontierV3PlayerNativeInputs {
     public static boolean destroy(ServerPlayer player, ServerLevel level, BlockPos position, Supplier<Boolean> action) {
         var replacement = level.getFluidState(position).createLegacyBlock();
         return execute(player, level, InteractionHand.MAIN_HAND,
-                List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(position,replacement)), action, false);
+                List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(position,replacement)), action, false, () -> { }, true);
     }
     private static void place(BlockPlaceContext context, BlockState placement, Runnable action, Runnable rejected) {
         if (!(context.getPlayer() instanceof ServerPlayer player) || !(context.getLevel() instanceof ServerLevel level)
@@ -98,13 +98,23 @@ public final class FrontierV3PlayerNativeInputs {
     }
     private static <T> T execute(ServerPlayer player,ServerLevel level,InteractionHand hand,
             List<FrontierV3ManagedBlockWrites.PlannedWrite> writes,Supplier<T> action,T waiting,Runnable rejected) {
+        return execute(player,level,hand,writes,action,waiting,rejected,false);
+    }
+    private static <T> T execute(ServerPlayer player,ServerLevel level,InteractionHand hand,
+            List<FrontierV3ManagedBlockWrites.PlannedWrite> writes,Supplier<T> action,T waiting,Runnable rejected,boolean destruction) {
         if (!FrontierV3PhysicalWorld.isPhysical(level)) return action.get();
         var runtime=FrontierV3ServerLifecycle.runtimeFor(level.getServer());
         if (runtime==null || runtime.status().kind()!=FrontierV3RuntimeStatus.Kind.ACTIVE) return action.get();
+        var previous=PENDING.get(player);
+        // Creative/held breaking can repeat before persistence replies. Keep the
+        // same live original action; replacing it here repeatedly cancels its own
+        // preparations. Coalescing never extends expiry or changes native fences.
+        if(destruction && previous!=null && previous.destruction && previous.level==level && previous.runtime==runtime
+                && previous.hand==hand && previous.writes.equals(writes) && previous.valid())return waiting;
         cancel(player);
         if (!FrontierV3ManagedBlockWrites.defersPlayerInput(level,runtime,writes)) return action.get();
         if (PENDING.size()+CANCELLED.size()>=MAX_PENDING) { rejected.run();return waiting; }
-        var input=new Pending<>(player,level,hand,writes,action,waiting,rejected,runtime);
+        var input=new Pending<>(player,level,hand,writes,action,waiting,rejected,runtime,destruction);
         PENDING.put(player,input);
         return waiting; // Ordinary persistence turn owns preparation; never force the WAL from the packet thread.
     }
@@ -113,10 +123,10 @@ public final class FrontierV3PlayerNativeInputs {
         final List<FrontierV3ManagedBlockWrites.PlannedWrite> writes;
         final Map<BlockPos,BlockState> predecessors=new HashMap<>(); final ItemStack item,itemReference;
         final Supplier<T> action; final T waiting; final Runnable rejected; final FrontierV3ServerRuntime<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState,?> runtime;
-        final long expires; final net.minecraft.world.level.GameType gameMode; boolean finished;
+        final long expires; final net.minecraft.world.level.GameType gameMode; final boolean destruction; boolean finished;
         Pending(ServerPlayer player,ServerLevel level,InteractionHand hand,List<FrontierV3ManagedBlockWrites.PlannedWrite> writes,
-                Supplier<T> action,T waiting,Runnable rejected,FrontierV3ServerRuntime<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState,?> runtime) {
-            this.player=player;this.level=level;this.hand=hand;this.writes=List.copyOf(writes);this.action=action;this.waiting=waiting;this.rejected=rejected;this.runtime=runtime;
+                Supplier<T> action,T waiting,Runnable rejected,FrontierV3ServerRuntime<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState,?> runtime,boolean destruction) {
+            this.player=player;this.level=level;this.hand=hand;this.writes=List.copyOf(writes);this.action=action;this.waiting=waiting;this.rejected=rejected;this.runtime=runtime;this.destruction=destruction;
             itemReference=player.getItemInHand(hand);item=itemReference.copy();expires=level.getGameTime()+200; gameMode=player.gameMode.getGameModeForPlayer();
             for (var write:writes) predecessors.put(write.position(),level.getBlockState(write.position()));
         }
