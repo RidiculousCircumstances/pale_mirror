@@ -15,7 +15,7 @@ final class FrontierComponentValidation {
     static void validateResidentOwnership(FrontierBootstrap bootstrap,
             java.util.Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ActorLocation> locations,
             HumanPopulation people, ActorExecutionState executions) {
-        if (bootstrap.independentResidentLife() && !people.residents().isEmpty())
+        if (!people.residents().isEmpty())
             throw new IllegalArgumentException("legacy population producer cannot create residents owned by the independent life family");
         var independent = bootstrap.independentlyOwnedResidents();
         if (!independent.isEmpty() && (!java.util.Collections.disjoint(independent, locations.keySet())

@@ -44,7 +44,8 @@ final class FrontierStateSchema {
     // Exact witnessed sub-cell departure poses survive native unload and COLD continuation.
     // Native ranged observations retain actual firing range, independently of rounded cell anchors.
     // Genesis assigns independent resident owners before any legacy mutable state is created.
-    static final int VERSION = 365;
+    // Resident ownership is intrinsic; the old per-person runtime selector is removed.
+    static final int VERSION = 366;
     private static final int MAGIC = 0x4656334D;
     private FrontierStateSchema() { }
     static void write(DataOutputStream output) throws IOException {

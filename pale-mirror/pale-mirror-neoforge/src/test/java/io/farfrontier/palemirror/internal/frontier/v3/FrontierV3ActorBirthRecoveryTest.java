@@ -48,8 +48,7 @@ class FrontierV3ActorBirthRecoveryTest {
     }
     @Test void independentResidentIsPublishedOutsideTheLegacyRegistryAndCannotBeRetired() {
         var published = permit("resident:1-1"); var unborn = permit("resident:unpublished");
-        var recovered = FrontierWorldState.initial(STATE.bootstrap().withIndependentResidents(
-                java.util.Set.of(published.identity().actorId())));
+        var recovered = FrontierWorldState.initial(STATE.bootstrap());
         assertFalse(recovered.actorLocations().containsKey(published.identity().actorId()));
         var ledger = FrontierV3AmbientCarrierLedger.emptyForTest();
         assertTrue(ledger.registerFirstAdmission(published)); assertTrue(ledger.registerFirstAdmission(unborn));

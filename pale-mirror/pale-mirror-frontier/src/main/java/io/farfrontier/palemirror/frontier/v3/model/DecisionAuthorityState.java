@@ -36,7 +36,7 @@ public final class DecisionAuthorityState {
                 .collect(java.util.stream.Collectors.toSet());
         bootstrap.settlements().stream().sorted(java.util.Comparator.comparing(Settlement::id)).forEach(settlement -> {
             var permissions = SettlementWorkPolicy.initial(settlement, bootstrap.ruleset().labour(), extractionHomes.contains(settlement.id()));
-            for (var resident : settlement.residents()) if (bootstrap.independentlyOwnedResidents().contains(resident.id()))
+            for (var resident : settlement.residents())
                 permissions = permissions.withoutResident(resident.id());
             initial.put(settlement.id(), new DecisionAuthority(settlement.id(), DecisionAuthorityKind.SETTLEMENT,
                         new DecisionPolicyDescriptor("frontier:settlement", 1), 0L, java.util.List.of(), java.util.List.of(),

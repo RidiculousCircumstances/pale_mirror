@@ -125,12 +125,8 @@ public record HumanPopulation(Map<SubjectId, Household> households, Map<SubjectI
             int householdOrdinal = 0;
             for (int ordinal = 0; ordinal < settlement.residents().size(); ordinal++) {
                 if (ordinal % 4 == 0) householdOrdinal++;
-                Resident resident = settlement.residents().get(ordinal);
                 SubjectId householdId = new SubjectId("household:" + settlement.id().value().substring("settlement:".length()) + "-" + householdOrdinal);
                 households.putIfAbsent(householdId, new Household(householdId, settlement.id()));
-                if (bootstrap.independentlyOwnedResidents().contains(resident.id())) continue;
-                ResidentProfile profile = initialProfile(bootstrap, resident, ordinal);
-                residents.put(resident.id(), profile);
             }
         }
         // Household identities and town policies keep their existing owners;
@@ -146,7 +142,7 @@ public record HumanPopulation(Map<SubjectId, Household> households, Map<SubjectI
                 schedules, Map.of(), Map.of());
     }
 
-    /** Same immutable person declaration for either canonical owner; no legacy population is constructed. */
+    /** Immutable person declaration for the persistent resident owner. */
     public static ResidentProfile initialProfile(FrontierBootstrap bootstrap, Resident resident, int ordinal) {
         if (ordinal < 0) throw new IllegalArgumentException("negative resident genesis ordinal");
         var household = new SubjectId("household:" + resident.settlementId().value().substring("settlement:".length()) + "-" + (ordinal / 4 + 1));

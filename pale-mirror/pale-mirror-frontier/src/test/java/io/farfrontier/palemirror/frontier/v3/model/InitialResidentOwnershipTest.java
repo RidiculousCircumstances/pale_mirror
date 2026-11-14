@@ -7,15 +7,14 @@ import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-/** A fresh genesis assignment cannot leave a competing legacy resident or recover one from a snapshot. */
+/** Genesis and world recovery cannot manufacture a competing resident owner. */
 class InitialResidentOwnershipTest {
     private static final FrontierBootstrap GENESIS = FrontierBootstrapper.create(new WorldId("test:initial-ownership"), 91L);
     private static final SubjectId RESIDENT = GENESIS.settlements().getFirst().residents().getLast().id();
 
-    @Test void aTransferredIdentityRetainsItsHomeButCannotAcquireLegacyBodyOrWorkAuthority() {
-        var bootstrap = GENESIS.withIndependentResidents(Set.of(RESIDENT));
+    @Test void residentIdentityCannotAcquireWorldBodyOrWorkAuthority() {
+        var bootstrap = GENESIS;
         var state = FrontierWorldState.initial(bootstrap);
-        assertEquals(GENESIS.settlements(), bootstrap.settlements(), "ownership cannot alter residents' identities, layout or reserved homes");
         assertFalse(state.actorLocations().containsKey(RESIDENT));
         assertNull(state.humanPopulation().resident(RESIDENT));
         assertFalse(state.actorExecutions().actors().containsKey(RESIDENT));
@@ -28,24 +27,23 @@ class InitialResidentOwnershipTest {
         stolen.put(RESIDENT, ActorLocation.standingOn(new SurfaceAnchor(person.home()), ActorKind.RESIDENT,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER));
         assertThrows(IllegalArgumentException.class, () -> state.withChanges(FrontierWorldStateUpdate.begin().actorLocations(stolen)));
-        assertThrows(IllegalArgumentException.class, () -> state.withChanges(FrontierWorldStateUpdate.begin().humanPopulation(HumanPopulation.bootstrap(GENESIS))));
+        var foreignPopulation = HumanPopulation.bootstrap(GENESIS).add(
+                HumanPopulation.initialProfile(GENESIS, person, GENESIS.settlements().getFirst().residents().size() - 1), GENESIS.ruleset().residentLife());
+        assertThrows(IllegalArgumentException.class,
+                () -> state.withChanges(FrontierWorldStateUpdate.begin().humanPopulation(foreignPopulation)));
     }
-    @Test void recoveryRequiresTheExactOwnerAssignmentRatherThanRecreatingLegacyPeople() {
-        var bootstrap = GENESIS.withIndependentResidents(Set.of(RESIDENT));
+    @Test void worldRecoveryRetainsResidentDeclarationsWithoutCreatingTheirMutableState() {
+        var bootstrap = GENESIS;
         var state = FrontierWorldState.initial(bootstrap);
         var codec = new FrontierWorldStateCodec(bootstrap); var bytes = codec.encode(state);
         var recovered = new FrontierWorldStateCodec().decode(bytes);
         assertEquals(state, recovered);
         assertNull(recovered.humanPopulation().resident(RESIDENT));
         assertFalse(recovered.actorLocations().containsKey(RESIDENT));
-        assertThrows(IllegalArgumentException.class, () -> new FrontierWorldStateCodec(GENESIS).decode(bytes));
-        assertThrows(IllegalArgumentException.class, () -> codec.encode(FrontierWorldState.initial(GENESIS)));
-        assertThrows(IllegalArgumentException.class, () -> GENESIS.withIndependentResidents(Set.of(new SubjectId("resident:foreign"))));
+        assertEquals(GENESIS.independentlyOwnedResidents(), recovered.bootstrap().independentlyOwnedResidents());
     }
-    @Test void assigningAllResidentsDoesNotRemoveTheHiveOrHandTheirHomesToTheLegacyAllocator() {
-        var people = GENESIS.settlements().stream().flatMap(home -> home.residents().stream()).map(Resident::id)
-                .collect(java.util.stream.Collectors.toSet());
-        var state = FrontierWorldState.initial(GENESIS.withIndependentResidents(people));
+    @Test void worldRetainsHiveAndReservedHomesWithoutOwningResidentLife() {
+        var state = FrontierWorldState.initial(GENESIS);
         assertTrue(state.humanPopulation().residents().isEmpty());
         assertTrue(state.actorLocations().values().stream().noneMatch(body -> body.kind() == ActorKind.RESIDENT));
         assertEquals(GENESIS.bioformCount(), state.hiveColony().bioformLifecycles().size());

@@ -73,8 +73,6 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
                 TerrainSurfacePlanCodec.write(output, state.bootstrap().terrain());
                 SettlementLayoutManifestCodec.write(output,state.bootstrap());
                 InitialFieldLayoutManifestCodec.write(output, state.bootstrap().initialFieldLayouts());
-                writeCount(output, state.bootstrap().independentlyOwnedResidents().size());
-                for (var resident : state.bootstrap().independentlyOwnedResidents().stream().sorted().toList()) writeString(output, resident.value());
                 writeActors(output, state.actorLocations());
                 writeStructures(output, state.structureConditions());
                 writeStructureDamage(output, state.structureDamage());
@@ -129,11 +127,7 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
             FrontierRuleset ruleset = readRuleset(input); TerrainSurfacePlan terrain = TerrainSurfacePlanCodec.read(input,ruleset.genesis().sitePreparation());
             var layouts=SettlementLayoutManifestCodec.read(input);
             Map<SubjectId, ResourceFieldLayout> initialFieldLayouts = InitialFieldLayoutManifestCodec.read(input);
-            var independentResidents = new HashSet<SubjectId>();
-            int independentCount = readCount(input);
-            for (int index = 0; index < independentCount; index++)
-                if (!independentResidents.add(new SubjectId(readString(input)))) throw new IllegalArgumentException("duplicate independent resident owner");
-            FrontierBootstrap bootstrap = bootstrapFor(worldId, seed, ruleset, terrain, initialFieldLayouts, layouts, Set.copyOf(independentResidents));
+            FrontierBootstrap bootstrap = bootstrapFor(worldId, seed, ruleset, terrain, initialFieldLayouts, layouts);
             Map<SubjectId, ActorLocation> actors = readActors(input); Map<SubjectId, StructureCondition> structures = readStructures(input);
             Map<SubjectId, StructureDamage> structureDamage = readStructureDamage(input);
             Map<BlockPosition, PhysicalDelta> physicalDeltas = readPhysicalDeltas(input);
@@ -180,14 +174,12 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
         } catch (IOException error) { throw new IllegalArgumentException("truncated Frontier v3 state", error); }
     }
     private FrontierBootstrap bootstrapFor(WorldId worldId, long seed, FrontierRuleset ruleset, TerrainSurfacePlan terrain,
-                                            Map<SubjectId, ResourceFieldLayout> initialFieldLayouts, Map<SubjectId,SettlementLayoutPlanner.Result> layouts,
-                                            Set<SubjectId> independentResidents) {
+                                            Map<SubjectId, ResourceFieldLayout> initialFieldLayouts, Map<SubjectId,SettlementLayoutPlanner.Result> layouts) {
         if (pinnedBootstrap == null) {
-            return FrontierBootstrapCache.resolve(worldId, seed, ruleset, terrain, initialFieldLayouts, layouts).withIndependentResidents(independentResidents);
+            return FrontierBootstrapCache.resolve(worldId, seed, ruleset, terrain, initialFieldLayouts, layouts);
         }
         if (!pinnedBootstrap.worldId().equals(worldId) || pinnedBootstrap.seed() != seed || !pinnedBootstrap.ruleset().equals(ruleset)
-                || !pinnedBootstrap.terrain().equals(terrain) || !pinnedBootstrap.initialFieldLayouts().equals(initialFieldLayouts)
-                || !pinnedBootstrap.independentlyOwnedResidents().equals(independentResidents)) {
+                || !pinnedBootstrap.terrain().equals(terrain) || !pinnedBootstrap.initialFieldLayouts().equals(initialFieldLayouts)) {
             throw new IllegalArgumentException("Frontier v3 state belongs to a different pinned bootstrap");
         }
         if (layouts.size() != pinnedBootstrap.settlements().size())
@@ -203,7 +195,6 @@ public final class FrontierWorldStateCodec implements StateCodec<FrontierWorldSt
         if (pinnedBootstrap != null && (!pinnedBootstrap.worldId().equals(bootstrap.worldId()) || pinnedBootstrap.seed() != bootstrap.seed()
                 || !pinnedBootstrap.ruleset().equals(bootstrap.ruleset()) || !pinnedBootstrap.terrain().equals(bootstrap.terrain())
                 || !pinnedBootstrap.initialFieldLayouts().equals(bootstrap.initialFieldLayouts())
-                || !pinnedBootstrap.independentlyOwnedResidents().equals(bootstrap.independentlyOwnedResidents())
                 || !pinnedBootstrap.settlements().equals(bootstrap.settlements()))) {
             throw new IllegalArgumentException("cannot encode Frontier v3 state for a different pinned bootstrap");
         }

@@ -36,9 +36,6 @@ final class FrontierV3PersistentHosts {
             List<io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentGenesis> equipment,
             List<io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockGenesis> resources) {
         FrontierV3CheckpointStop.begin(server);
-        var people = genesis.bootstrap().settlements().stream().flatMap(home -> home.residents().stream())
-                .map(io.farfrontier.palemirror.frontier.v3.model.Resident::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
-        genesis = new FrontierV3WorldGenesis.Prepared(genesis.bootstrap().withIndependentResidents(people), genesis.forest());
         var host = new FrontierV3PersistentHost(FrontierV3PhysicalWorld.require(server), genesis, equipment,resources);
         if (PERSISTENT_HOSTS.putIfAbsent(server, new PersistentHostBinding(host, genesis, List.copyOf(equipment),List.copyOf(resources))) != null) {
             host.close(); throw new IllegalStateException("ordinary persistent host started twice");

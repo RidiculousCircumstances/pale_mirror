@@ -224,7 +224,6 @@ public FrontierWorldState(FrontierBootstrap bootstrap, Map<SubjectId, ActorLocat
     private static final int MAX_SCENE_LEASES = 1_024, MAX_AMBIENT_LEASES = 4_096, MAX_STRUCTURE_DAMAGE_CELLS = 65_536;
     private static final ThreadLocal<Integer> DEFERRED_FULL_VALIDATION_DEPTH = ThreadLocal.withInitial(() -> 0);
     private static final ImmutableInvariantCheck<Void> PHYSICAL_CONFIRMATIONS = new ImmutableInvariantCheck<>();
-    private static final ImmutableInvariantCheck<Void> BOOTSTRAP_RESIDENTS = new ImmutableInvariantCheck<>();
     public FrontierWorldState(FrontierBootstrap bootstrap, Map<SubjectId, ActorLocation> actorLocations,
                               Map<SubjectId, StructureCondition> structureConditions, Map<InfectionCell, FixedRatio> infection,
                               ExactInventory inventory, Map<SubjectId, ProductionJob> productionJobs,
@@ -444,14 +443,6 @@ public FrontierWorldState(FrontierBootstrap bootstrap, Map<SubjectId, ActorLocat
         OwnedChecks.COCOON_CUSTODY.validate(() -> HiveLifecycleStateSupport.validateCocoonCustody(bootstrap, hiveColony, actorLocations, ambientLeases, physicalDeltas,
                     actorExecutions), bootstrap, hiveColony, actorLocations, ambientLeases, physicalDeltas, actorExecutions);
         OwnedChecks.SETTLEMENT_POLICIES.validate(() -> FrontierWorldStateSupport.validateSettlementPolicies(bootstrap, humanPopulation), bootstrap, humanPopulation);
-        BOOTSTRAP_RESIDENTS.validate(() -> {
-          for (Settlement settlement : bootstrap.settlements()) for (Resident bootstrapResident : settlement.residents()) {
-            if (bootstrap.independentlyOwnedResidents().contains(bootstrapResident.id())) continue;
-            ResidentProfile profile = humanPopulation.resident(bootstrapResident.id());
-            // Bootstrap defines an exact person's immutable identity, not their permanent home.
-            // A completed v3 migration deliberately changes the profile's household/settlement.
-            if (profile == null) throw new IllegalArgumentException("bootstrap resident must remain in the canonical population register"); }
-        }, bootstrap, humanPopulation.residents());
         for (Company company : companies.companies().values()) {
             FrontierWorldStateSupport.settlement(bootstrap, company.settlementId());
             ResidentProfile founder = humanPopulation.resident(company.founderId());
