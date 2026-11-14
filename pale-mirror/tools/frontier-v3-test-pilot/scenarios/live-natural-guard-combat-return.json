@@ -124,7 +124,8 @@
         "guardHasResponse": false,
         "inputEquipmentNativeBorrowerHandCount": 1,
         "inputEquipmentId": "item:guard-supply-input",
-        "inputEquipmentTransferPending": false
+        "inputEquipmentTransferPending": false,
+        "homeUnpostedGuardCount": 0
       },
       "timeoutMs": 120000
     },
