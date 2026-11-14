@@ -17,8 +17,11 @@ final class FrontierV3OwnedActivityNavigation {
     private final Runnable ready;
     private FrontierV3ResidentEnvironment environment;
     private FrontierV3OwnedBodyTravel.Goal preparedGoal;
+    private FrontierV3OwnedBodyTravel.Goal preparingGoal;
+    private FrontierWorldState knowledgeGeometry;
     private KnownPedestrianRouteKnowledge knowledge;
     private CompletableFuture<KnownPedestrianRouteKnowledge> preparing;
+    private boolean overtakenReported;
     FrontierV3OwnedActivityNavigation(FrontierV3ResidentOwners.ResidentHandle resident, FrontierV3OwnedBodyTravel.Source source, Runnable ready) {
         this.resident = resident; this.source = source; this.ready = ready;
     }
@@ -38,20 +41,37 @@ final class FrontierV3OwnedActivityNavigation {
         var execution = facts.execution().orElseThrow();
         var actuation = FrontierV3ActorActuation.capture(read().orElseThrow(), actor, execution, this::read);
         var current = goal().orElse(null);
-        if (current == null) { FrontierV3GoalNavigation.stop(actor, actuation); return; }
-        if (preparedGoal == null || !preparedGoal.order().equals(current.order()) || !preparedGoal.grant().equals(current.grant())
-                || !KnownPedestrianRouteKnowledge.sameGeometryInputs(preparedGoal.geometry(), current.geometry())) {
-            if (preparing != null) preparing.cancel(false); preparing = null; preparedGoal = current; knowledge = null;
+        if (current == null) { clear(); FrontierV3GoalNavigation.stop(actor, actuation); return; }
+        if (preparedGoal == null || !preparedGoal.order().equals(current.order()) || !preparedGoal.grant().equals(current.grant())) {
+            clear(); preparedGoal = current;
         }
-        if (knowledge == null) {
-            if (preparing == null) environment.<KnownPedestrianRouteKnowledge>prepareOwnerSlices(
-                    new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, current.grant().controller().subject()), current.urgency(),
-                    () -> Optional.of(current.knowledge().get())).ifPresent(value -> { preparing = value; value.whenComplete((ignored, error) -> ready.run()); });
-            if (preparing == null || !preparing.isDone()) return;
-            knowledge = preparing.join(); preparing = null;
+        boolean overtaken = false; long preparedRevision = -1;
+        // A changed observation outside this journey cannot discard completed work.
+        // Adopt first; at most one newer snapshot is prepared while native collision
+        // checks and the exact activity/body permission continue guarding motion.
+        if (preparing != null && preparing.isDone()) {
+            overtaken = !KnownPedestrianRouteKnowledge.sameGeometryInputs(preparingGoal.geometry(), current.geometry());
+            preparedRevision = preparingGoal.geometry().navigationGeometry().revision();
+            knowledge = preparing.join(); knowledgeGeometry = preparingGoal.geometry(); preparing = null; preparingGoal = null;
         }
-        if (!FrontierV3LocalGoalCorrection.pursueActivity(level, actor, actuation))
-            FrontierV3GoalNavigation.pursue(level, actor, FrontierV3GoalNavigation.Goal.routed(current.order(), List.of(), current.geometry().bootstrap().bounds()), actuation);
+        if (preparing == null && (knowledgeGeometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(knowledgeGeometry, current.geometry())))
+            environment.<KnownPedestrianRouteKnowledge>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, current.grant().controller().subject()), current.urgency(),
+                    () -> Optional.of(current.knowledge().get())).ifPresent(value -> { preparing = value; preparingGoal = current; value.whenComplete((ignored, error) -> ready.run()); });
+        if (knowledge == null) return;
+        if (!FrontierV3LocalGoalCorrection.pursueActivity(level, actor, actuation)) {
+            boolean report = overtaken && !overtakenReported;
+            boolean localArrival = report && FrontierV3MinecraftGoalNavigation.observation(actor).targets().stream().anyMatch(station -> FrontierV3SemanticMovement.arrived(level, actor, station));
+            var result = FrontierV3GoalNavigation.pursue(level, actor, FrontierV3GoalNavigation.Goal.routed(current.order(), List.of(), current.geometry().bootstrap().bounds()), actuation);
+            if (report) {
+                overtakenReported = true;
+                io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_ACTIVITY_KNOWLEDGE_ADOPTED actor={} preparedGeometry={} currentGeometry={} localArrived={} navigation={}:{}",
+                        facts.actorId(), preparedRevision, current.geometry().navigationGeometry().revision(), localArrival, result.status(), result.reason());
+            }
+        }
+    }
+    private void clear() {
+        if (preparing != null) preparing.cancel(false);
+        preparing = null; preparingGoal = null; preparedGoal = null; knowledge = null; knowledgeGeometry = null; overtakenReported = false;
     }
     private final class Navigation implements FrontierV3ActuationNavigation {
         public boolean permitsMovement(MovementOrder order) { return false; }
