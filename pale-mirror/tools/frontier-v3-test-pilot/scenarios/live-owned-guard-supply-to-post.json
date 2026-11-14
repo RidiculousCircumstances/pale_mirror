@@ -59,11 +59,18 @@
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "x": -1560,
-        "y": 64,
-        "z": -1348
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
       },
-      "settleMs": 0
+      "settleMs": 0,
+      "offset": {
+        "x": -16,
+        "y": 3,
+        "z": 2
+      }
     },
     {
       "type": "assert_fixture",
@@ -79,7 +86,10 @@
             "economicOfferPending": false,
             "inputEquipmentLoanHeld": true,
             "inputEquipmentStored": false,
-            "inputEquipmentNativeStoredCount": 0
+            "inputEquipmentNativeStoredCount": 0,
+            "inputEquipmentNativeBorrowerHandCount": 1,
+            "inputEquipmentId": "item:guard-supply-input",
+            "inputEquipmentTransferPending": false
           }
         }
       ]
@@ -97,7 +107,10 @@
         "nativeRecorded": true,
         "bodyPhase": "RUNNING",
         "birthOwnerPending": false,
-        "guardHasResponse": false
+        "guardHasResponse": false,
+        "inputEquipmentNativeBorrowerHandCount": 1,
+        "inputEquipmentId": "item:guard-supply-input",
+        "inputEquipmentTransferPending": false
       },
       "timeoutMs": 120000
     }
