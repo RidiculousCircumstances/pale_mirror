@@ -377,6 +377,13 @@ must never mutate, repair, advance or reclassify canonical state.
 
 ## Frontier v3 terrain and movement discipline
 
+Standing user instruction (2026-11-14): the ordinary development and integration
+basis is a fresh geographic world with natural terrain and settlements. Continue
+resident/economy/navigation work there. Flat graybox worlds remain useful for
+focused algorithm/provider fixtures; they do not establish adoption in the
+ordinary geographic world. New deployments still create a fresh world.
+
+
 - Every target-directed HOT pedestrian move enters the shared goal navigator,
   including ambient, assembly, medical, production and tactical callers.
   Callers cannot drive a parallel direct actuator or stop a native path behind

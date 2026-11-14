@@ -1,0 +1,219 @@
+{
+  "schema": 1,
+  "result": "PASS_NATURAL_GUARD_CHAIN_AND_AUTOMATIC_JOINT_POINT_CONTINUATION",
+  "source": {
+    "ordinaryBootstrap": "6d52d30140aa96d53231db73fb86109ab4c2de0d",
+    "current": "312c9325569119747d029b25579c8e0cd5ae3066",
+    "laterChanges": "scenario-only; actual compiled class/resources and manifest bytes unchanged across restore"
+  },
+  "basis": {
+    "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/runtime",
+    "world": "fork-natural-seed140-20261114",
+    "database": "pm_fork_natural_20261114",
+    "ruleset": "frontier-v3-natural-resources-r41",
+    "generator": "minecraft:noise",
+    "mods": [
+      "Terralith_1.21.1_v2.6.2_Neoforge.jar",
+      "tectonic-3.0.26-neoforge-21.1.jar"
+    ],
+    "seed": 140,
+    "settlements": [
+      {
+        "name": "Northwatch",
+        "residents": 37,
+        "buildings": 19
+      },
+      {
+        "name": "Stonefield",
+        "residents": 22,
+        "buildings": 16
+      }
+    ],
+    "preparedChunks": 1363,
+    "initialFabricCells": 84004,
+    "settlementConnectionEdges": 566,
+    "surveySha256": "fa14c9cae953343d6b21a163a17b7432dc8ffde556a052b1c1ac24e95b686557",
+    "manifestSha256": "46c7591eb175c0c9890a9892c3543fc39cd63ef56d81e5b20d56299263c561c8",
+    "ordinaryPlayerAdmission": true,
+    "endpoint": "127.0.0.1:25589",
+    "service": "far-frontier-v3-checkpoint-probe.service"
+  },
+  "input": "existing finite natural initial stocks plus one finite sword in existing warehouse; no worker/order/post injection",
+  "firstPost": {
+    "worldTick": 10932,
+    "id": "resident:1-16",
+    "name": "Alex Rowan",
+    "position": {
+      "x": 3570,
+      "y": 72,
+      "z": 2299
+    },
+    "bodyEpoch": 2,
+    "entityUuid": "f786e0b1-0619-31ad-aafa-5993d44220f0",
+    "bodyPhase": "RUNNING",
+    "nativePresent": true,
+    "nativeRecorded": true,
+    "homeGuardCount": 1,
+    "homeArmedGuardCount": 1,
+    "inputEquipmentId": "item:guard-supply-input",
+    "inputEquipmentLastOutcome": "APPLIED",
+    "inputEquipmentNativeBorrowerHandCount": 1,
+    "inputEquipmentNativeStoredCount": 0,
+    "guardPhase": "ON_DUTY",
+    "guardAtPost": true,
+    "guardNativeWeaponCurrent": true,
+    "homeGuardStation": {
+      "x": 3570,
+      "y": 72,
+      "z": 2299
+    }
+  },
+  "restoredPost": {
+    "worldTick": 14858,
+    "id": "resident:1-16",
+    "name": "Alex Rowan",
+    "position": {
+      "x": 3515,
+      "y": 67,
+      "z": 2395
+    },
+    "bodyEpoch": 3,
+    "entityUuid": "f786e0b1-0619-31ad-aafa-5993d44220f0",
+    "bodyPhase": "RUNNING",
+    "nativePresent": true,
+    "nativeRecorded": true,
+    "homeGuardCount": 1,
+    "homeArmedGuardCount": 1,
+    "inputEquipmentId": "item:guard-supply-input",
+    "inputEquipmentLastOutcome": "APPLIED",
+    "inputEquipmentNativeBorrowerHandCount": 1,
+    "inputEquipmentNativeStoredCount": 0,
+    "guardPhase": "ON_DUTY",
+    "guardAtPost": true,
+    "guardNativeWeaponCurrent": true,
+    "homeGuardStation": {
+      "x": 3515,
+      "y": 67,
+      "z": 2395
+    }
+  },
+  "guardPoint": {
+    "point": {
+      "schema": 3,
+      "images": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/images",
+      "name": "stop-1794677826-922972ce",
+      "postgres": {
+        "database": "pm_fork_natural_20261114",
+        "user": "probe",
+        "container": "pm-persistent-owner-combined-20261112"
+      }
+    },
+    "manifestSha256": "42e1be599a948031fd42fab6db31214cc36ca83b73da3d7464eab89ad12bcf69"
+  },
+  "running": {
+    "status": {
+      "schema": 2,
+      "kind": "status",
+      "id": "",
+      "world": "frontier:graybox",
+      "worldTick": 19947,
+      "status": "REGISTERED",
+      "ownership": "PEKKO_PERSISTENT",
+      "residents": 59,
+      "detail": "independentResidentOwners=59 recovered=59 failed=0 initialSources=76 initialized=38 conflicted=0 bodyOwnersRunning=0 bodyOwnersDead=0 nativeBodies=0 bodyConflicts=0 economicEmployment=PUBLISHING_ECONOMIC_CHOICE economicOwners=2 securityOwners=2 recoveredSecurityOwners=2 failedSecurityOwners=0 guardControllers=1 securityDeliveryUnavailable=0"
+    },
+    "seed": "Seed: [140]\n",
+    "mobs": "Gamerule doMobSpawning is currently set to: false\n",
+    "endpoint": "127.0.0.1:25589",
+    "ordinaryPlayerAdmission": true,
+    "service": "far-frontier-v3-checkpoint-probe.service"
+  },
+  "checks": [
+    "5 existing NaturalGenesis sterility/native-history/foreign preparation/manifest recovery cases PASS; pilot/test compilation and style/source isolation PASS",
+    "both new scenarios validated by actual compiled native parser",
+    "actual NoiseBasedChunkGenerator, native terrain survey/preflight and world placement succeeded",
+    "ordinary economic appointment, physical warehouse pickup and actual armed post observed on non-flat terrain",
+    "whole native world+dedicated PG checkpoint captured/restored; same actor/entity/item, one hand and empty source, no refill",
+    "corrected recovery scenario completed all11setup+1action automatically, no manual intervention",
+    "native F2 eye and overview frames inspected: authored buildings on geographic terrain, no flat concrete plane",
+    "loaded nonresident/nonplayer entity query empty; physical dimension doMobSpawning=false and saved generate-structures=false",
+    "59 resident/2security owners recovered, source/body conflicts and owner failures zero"
+  ],
+  "limits": [
+    "First live scenario failed because creative observer fell onto initial resident birth point; temporarily switching to spectator suppressed HOT demand. Documented ordinary observer corrections; first chain not claimed automatic.",
+    "Fixed preparation uses existing ordinary spectator->creative command sequence, which retains flight; no new pilot action or actor authority. It also observes the actual selected post. Recovery scenario proves this corrected preparation automatically.",
+    "No combat, complete production/economic-chain migration, broad HOT/COLD stress/load, packaged release or HUMAN_CANDIDATE claim.",
+    "Only Northwatch rendered frames inspected; Stonefield has native preflight/application/connectivity evidence.",
+    "Old primary runtime not modified. This explicit geographic development runtime is now the selected working basis; other future deployments still create fresh natural worlds."
+  ],
+  "evidence": {
+    "frozen-candidate.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/frozen-candidate.json",
+      "sha256": "e55c5451bdf2961f016d0e8a7e77aa72f3bf4d21d712e2f836e8b69817278b1e"
+    },
+    "frozen-byte-verification.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/frozen-byte-verification.json",
+      "sha256": "1cc6898febcbd91e576c7b044ec45ca5b008215e0e0bf2fdd759c9bc6a65e180"
+    },
+    "initial-status.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/initial-status.json",
+      "sha256": "71405c9c41b1de335994e101638381a26c724bf69dff926799c93aebd6e109bc"
+    },
+    "initial-point.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/initial-point.json",
+      "sha256": "1a31c5c14d762613b3e763f24f0a8d129f8b8c1412f37b5ebfd70aeb34234559"
+    },
+    "natural-guard-at-post-proof.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/natural-guard-at-post-proof.json",
+      "sha256": "f54e56f9500373a0e854bf10dc008d0060f6887126487b5c8f3fb4b92d0aec41"
+    },
+    "guard-point.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/guard-point.json",
+      "sha256": "f2bc58b1db6ce4f701ffff55917b742afb716f4004b23966c930a20e1e80e346"
+    },
+    "before-point-actor.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/before-point-actor.json",
+      "sha256": "1b0290eec84f609be6f912ee096fbe7c7c1f433a7852eeaf88b1384d171da93d"
+    },
+    "recovered-post-actor.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/recovered-post-actor.json",
+      "sha256": "3bd91d7997a635bc581456a4de7310a1fdd0c5bc3c1b802b5412dca5535d57ea"
+    },
+    "recovered-status.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/recovered-status.json",
+      "sha256": "0b05472503b1059bc1ba04dba8c2e2f44dda98f2bd3b96fa47611ffb0bd639d7"
+    },
+    "client-supply-launch.log": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/client-supply-launch.log",
+      "sha256": "b690c4b1d31346607e98cd8db7495887c53c7b9d3c51a4eddce13a227b2bd170"
+    },
+    "client-recovered-launch.log": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/client-recovered-launch.log",
+      "sha256": "9325d3b62b4dbe1ab01569e31936a679cba001f600be29d1cc6aa128d1973a55"
+    },
+    "observer-spectator-correction.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/observer-spectator-correction.json",
+      "sha256": "74d1d356b96ce3ef651041c255d31091d0888e6de865665e6bae7f96fc199067"
+    },
+    "ordinary-observer-flight-basis.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/ordinary-observer-flight-basis.json",
+      "sha256": "96fe308e96329402eefad80e07202778751a66f05ae2e111a96d1a6c1bc7a74e"
+    },
+    "northwatch-native-eye.png": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/northwatch-native-eye.png",
+      "sha256": "950e6bc4f466290f5d50e100388f8a3ad54fbd0d2e5ea98e8c732256717aae3b"
+    },
+    "northwatch-natural-overview.png": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/northwatch-natural-overview.png",
+      "sha256": "534da72758774e0c1e55b154fca309eec8b0baa695593e03e52ae1201ac61671"
+    },
+    "loaded-nonresident-entity-audit.txt": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/loaded-nonresident-entity-audit.txt",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "running-geographic-basis.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-resident-native-20261114/running-geographic-basis.json",
+      "sha256": "06a6e92d9c21a47e79baeec89a56d62c3ca5f1123380953358f26351f8c56656"
+    }
+  }
+}
