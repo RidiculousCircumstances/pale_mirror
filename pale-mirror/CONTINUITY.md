@@ -1,188 +1,134 @@
-Implementation: /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror
-Current checkout will be preserved reference; fork NOT created.
+Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
+Active source: feat/checkpoint-resident-fork-20261114, HEAD26ef2e541.
 
-# Assignment
+# Assignment and accepted method
 
-User accepted tactical fork with one new resident architecture. Latest steering:
-USER CLEARED OLD GOAL and explicitly requests: finish recording, CREATE corrected
-goal and CONTINUE AUTONOMOUSLY without acceptance; user away. Finish this doc
-checkpoint, create_goal (no budget requested), then start fork implementation.
-Do not mark old goal complete or ask for another approval. Corrected scope is in
-[accepted plan](docs/frontier-v3-checkpoint-recovery-transition.md#уточнение-действующей-цели).
-[Execution protocol](docs/engineering-agent-protocol.md#accepted-tactical-fork-for-checkpoint-migration-2026-11-14)
-now governs the method. Main implements alone; only approved GPT-6.1-Sol/high
-read-only progress reviewer, no edits/runs/delegation; none active.
+Corrected GOAL ACTIVE (no token budget). User cleared old goal and explicitly
+permits correction/continuation without acceptance while away. Main implements;
+only approved GPT-6.1-Sol/high read-only reviewer. No reviewer active now.
+Accepted tactical fork recorded in GOV25944c573, execution protocol and
+[checkpoint transition plan](docs/frontier-v3-checkpoint-recovery-transition.md).
+Preserve reference/history/WIP; develop ONLY fork. One new resident architecture,
+REMOVE old resident writers/recovery and old/new dispatch. Unported capabilities
+are unavailable, never fallback. Keep Typed/Persistence/PG/R2DBC continuous events,
+Drools, existing CPU scheduler, live identity/epoch/contact/resource/once checks.
+Hive remains old behind explicit boundary; do not migrate it or replace scheduler.
 
-After corrected goal creation preserve current branch/WIP/evidence, create a source worktree
-under /home/rd/proj/pale-mirror-work/, carry useful new base and algorithms,
-REMOVE old resident execution/recovery and old/new dispatch from the fork.
-Unported features are temporarily unavailable, never fallback to legacy.
-Reference branch is retained, not maintained as a second evolving product.
-Hive stays behind its explicit deferred boundary. Actual fork root and tool
-bindings must be recorded after creation; no second ledger or native harness.
+Crash recovery: whole Minecraft world + matching dedicated PG + pending results,
+same frozen artifact/config; lose subsequent progress. Initial point before
+players, first points on orderly stop; online points later. No per-effect
+physical force/SAVED/replay obligations. New code ALWAYS NEW WORLD; no compatibility.
+MAIN untouched. No autopush. One main-thread native executor, no new framework/pool.
 
-KEEP Typed/Persistence/R2DBC/PostgreSQL continuous actor events, Drools, economic
-causes, live body/epoch/authority/contact/resource checks, HOT/COLD, bounded
-continuations and CPU fairness. Replace separate physical per-effect crash
-journaling with rollback of WHOLE Minecraft world AND dedicated PG to same point.
-Initially orderly stops, initial point before players; online points later.
-Lose progress after last complete point. Changed code ALWAYS FRESH world;
-restore SAME frozen artifact/config. No compatibility/migrations. Hive and
-scheduler replacement deferred. No autopush.
+Full scope remains: first ordinary server/body/movement/container transfer/point/
+restore; full economic security, weapons/ammunition, patrol/melee/ranged/return,
+interrupt/death/resources/HOT-COLD; then all non-hive jobs, supply, transport,
+fields, meals, care, leisure/kernel; joint recovery/failure/HOT-COLD/combat,
+20towns×5 CPU/queues/ready-age/PG/GC/RAM, gates, clean-ref MAIN fresh-world deploy.
+Component evidence is not full acceptance. Static connected review first; meaningful
+edge tests only. No source/classes/fixture edits/builds while ANY task game live.
+All task games/clients STOPPED,25589closed. Ordinary updates<=60s; full report each
+10min with stage/remaining/problems/decisions/next server result/estimate basis.
+Last full report11:05UTC: separating host/environment; no native fork proof.
+Elapsed-time full estimate unsupported; next milestone needs the two concrete
+composition/body-protocol cuts below, transfer caller and one integrated story.
 
-Full original migration remains B security/resources; C non-hive production,
-supply, transport, agriculture, meals, care, leisure/kernel; D joint HOT/COLD,
-combat/failures and20towns×5 CPU/queue/ready-age/persistence/GC/RAM, gates,
-clean-ref MAIN fresh-world deploy. Checkpoint slice successes do not finish it.
-Reference progress: owned melee recovery PASS; ranged code moved but native
-UNPROVEN; death/drop WIP locally checked. This remains reusable evidence/code,
-not a mandate to continue the mixed runtime. New execution order is fork base
--> remove legacy resident infrastructure -> first complete ordinary server
-body/movement/item/checkpoint slice -> security -> remaining C/D. MAIN untouched.
+# Fork progress
 
-Static connected analysis first; meaningful edge checks, no quotas/reassurance
-campaigns. NEVER edit/build source,classes or fixture while task game live.
-ALL task games/clients stopped now,25589closed. Updates<=60s material; substantive
-10min with full stage, remaining, decisions/problems/next result and estimate.
-Last full implementation report10:03UTC; current task records fork decision.
-Full-goal calendar estimate unsupported. Next milestone after corrected goal creation is
-preserving the exact base and creating/pruning the fork; no native launch now.
+Baseline541181f12: fa5f2b6d7 preserves supplied MARKET6files;541181f12 own
+unproved-native death/drop11files. Provenance explicit, source bytes unchanged.
+Original mixed checkout /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror
+HEADcdfa2010b retains all17WIP files and both.serena directories, no parallel work.
+Freeze manifest+patches: original build/tactical-fork-20261114/reference-manifest.json.
+Own patchSHAfe7c441749bad79fec6cd2f9ded584198392b1c76752916cf965fe31699b228a;
+foreignSHA331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec.
 
-# Repos and preserved WIP
+8e95e1943 removes configurable legacy resident assignment: all declarations owned
+by persistent residents; no world-population/body bootstrap or initial legacy
+life schedules. Schema366 removes serialized selector, no migrations. Main and
+NeoForge compilePASS27s; test sources compile + existing3ownership/codec/injection
+casesPASS35s; style/isolationPASS2s. Old fixtures referencing retired selector
+adapted, no test-only legacy production API.
 
-SOURCE HEAD cdfa2010b (owned melee/ranged checkpoint path); prior e41ec705f
-(address/raw technical ID),3904b778a(rack/custody),4759ee9f4(owned transfers),
-d4d935f4d(RCON stop),a3026e7d0(DeathWatch),e4a4677d4(owner shutdown),6652c01d1(menu ack).
-Own source WIP11files: independent body fatality + exact/stock corpse drops
-checkpointed; owner context snapshot-only; closed parent retained until stock
-ACK then forgotten. Own binarydiff SHAfe7c441749bad79fec6cd2f9ded584198392b1c76752916cf965fe31699b228a. Dead postimage can precede canonical death, checked against
-current epoch/lifetime/retained death. Storage/confirmation/ledger29PASS21s;
-final5point cases +main/pilot/style/isolationPASS10s, including closed parent/context
-across another point. Reviewer found no blocker/ACK deadlock. NO native proof of
-this WIP yet. Preserve it as reference input to fork; no source changes this task.
-Six FOREIGN MARKET files untouched: GoodsProcurementTransport,
-GoodsSaleQuotes,ProcurementTravelForecast,SettlementSourcingMarket,
-expedition/ExpeditionCrewAdmission,test/GoodsProcurementTransportTest. Combined
-binarydiffSHA331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec.
-Preserve both .serena dirs. Pack /home/rd/proj/minecraft HEADad816af, trackedclean,
-unrelated.f0v-baseline/. GOV /home/rd/proj/pm-governance contains checkpoint633612edf and current fork
-method documentation, plus foreign AGENTS/docs and architecture staged+unstaged.
-Foreign staged architectureSHA1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
-Use alternate index for own gov commit, reset ONLY own paths afterward. Preserve
-all histories. Scratch ignored owning build/ or /home/rd/proj/pale-mirror-work/.
+26ef2e541 gives resident host its bounded native turn and ReadyTurn. Bodies,
+stock/exact native interactions and security removed from world physical registry;
+PG/computation readiness wakes resident host directly. Eleven resident/owned
+families receive ResidentEnvironment with no canonical command port. Full immutable
+FrontierWorldState remains internal geometry carrier pending world adapter cut.
+Stored-body queue key separates resident environment from world runtime. Computation
+service lifecycle TRANSFERRED to resident host, world/Hive borrows SAME instance;
+no extra worker pool. Both readiness destinations retained. Main/pilot/test source
+compile +style/isolationPASS14s. One meaningful async edge test proves dual readiness,
+rejects duplicate lifecycle transfer, and service remains usable after world borrower
+shutdown; focused test+style/isolationPASS9s. No native fork launch/acceptance yet.
+Native timing attribution after moving stages needs retaining in final perf view.
 
-b=Implementation/build/persistent-owner-migration-20261112
- a=Implementation/build/checkpoint-transition-analysis-20261114
+# Next connected implementation
 
-# Implementation and evidence
+Reviewer progress_reviewer_fork_cut read actual sources and confirmed smallest cut:
+DO NOT rewrite all FrontierWorldState; retain explicit Hive/world composition, remove
+resident/production old registrations+codecs+initial schedules+physical executors.
+Resident native turn now extracted. Still MUST remove legacy birth/departure crash
+protocol and establish new activity transfer caller; don't merely wrap full old runtime.
 
-Step1: nine owner stops via Typed Effect.stop, root/directory DeathWatch and
-CoordinatedShutdown; native/file callbacks before owner termination; explicit
-completed barrier/ActorSystem termination required for checkpoint-stop receipt.
-Pack baseline schema3 whole-world+pg_dump custom archive; replace dedicatedDB
-with pg_restore, partial restore-pending launch fence, start/stop hooks, initial
-admission. R124 watchWith replacement corrected3places. R125 fullpack native
-joint rollback gold->diamond/save-all/SIGKILL->gold PASS; idle PG journal did not
-advance in that story, separate actual PG17 64->7->64/table removal proves DB
-replacement. RCON trailing list shutdown deadlock corrected; later stops clean.
-No online capture/retention controller and no full-B/release claim.
+Actual seams in NeoForge internal/frontier/v3:
+- PersistentHosts.advance still builds FULL FrontierWorldConfigurationFactory and
+  calls ServerLifecycle.startConfigured. ServerLifecycle still owns full old world
+  tick; native host now ticks separately before it and owns its callbacks.
+- ResidentBodies consumes ResidentEnvironment, but birth still calls ActorBodyController
+  materialize(facts,BirthRequest), BodyInsertionJournal and AmbientCarrierLedger;
+  BodyInsertionJournal separately forces carrier+operation prefix, departure uses
+  durable BODY_DEPARTURE. Remove resident per-effect path; Hive old path isolated.
+- BodyStoredRecovery independent queue/source split now has no ServerRuntime argument;
+  shared disk census and real native custody retained. No legacy fallback for probes.
+- ResidentBodyActivities PRESENCE has no goal, GUARD only movement. First ordinary
+  container approach requires a real new owner activity/transfer caller; player menu
+  roundtrip alone insufficient.
 
-Step2: same OperationLedger RAM, selected owned-menu/equipment rows excluded from
-physical journal; applyCheckpoint preserves native before/prep/after checks with
-no individual force/native markers/SAVED. One stopped .continuations image retains
-pending and exact undelivered results; PREPARED resumes once, APPLIED only delivers,
-unknown partial effect forbids point. Keep until actual domainClosed then forget.
-Legacy families temporarily retain old path. No second executor/cache/outbox.
-Storage33casesPASS13s; PG/native issue-return/restart/revoke/handoff2PASS29s.
-R126 found WindowRack unsupported: reuse ContainerMenuTarget leaf/SlotItemHandler
-mapping and original reference-custody admission. R127 held rack point exposed
-technical storage address cast to SubjectId; e41 fixes rawString hashing.
-R128 actual produced-sword held pickup, pending1 point/restore, owner accepts before
-login, native rack roundtrip player/rack/cursor1/0/0 PASS. Frozen2689classes hash
-unchanged. [Exact receipt](docs/verification/frontier-v3-checkpoint-owned-transfer-20261114.json).
-Component evidence excludes ordinary full economic guard/HOT-COLD/performance.
+Pure FrontierWorldProcessCatalog is ~1000lines: MODULES159, scheduled planners216,
+descriptors440, initialSchedule540, emissions798. FrontierWorldProcessCodecs owns
+matching codecs; DeterministicProcessRegistry validates exact codec/reducer/emission
+closure. DiagnosticProducerContract also has exact codec inventory. Remove resident
+families together and adjust their actual emissions; DON'T weaken validators or
+filter unknown events silently. Shared actor-body/movement/execution, ambient,
+scenes, custody, strategy contain Hive, not safe whole-module name deletion.
+Hive strike writes actorLocations directly. Preserve geometry/immutable content.
 
-Step3 cdfa2010b: OWNED_MELEE_ATTACK / OWNED_RANGED_SHOT, same checkpoint executor;
-small immutable impact code+time in ledger format8, no per-hit physical writes.
-Melee equipmentState result delivery independent of live access/bodies. Preserve
-original impact/time on retry; close checks exact request/ticket/result; forget
-only actual domainClosed. Ranged same path, native validation still required.
-Waiting preparation stays runnable through existing round-robin guard tick;
-no extra timer/pool. Existing process-local pilot-only result hold command now
-supports menu+combat, reset at stop. Storage18casesPASS13s incl missing result
-blocks point, immutable outcome/time restore, no repeat/cleanup. Main/pilot +
-4checkpoint/1building tests +style/isolationPASS17s. Reviewer no melee blocker.
+# Repos, tools and evidence
 
-R130 actual native melee PASS: namespace16df77ec-1bd1-47b9-8833-367b402e7339,
-worldcheckpoint-r130-seed139-20261114, dedicatedDBpm_checkpoint_native_r130.
-Actual guard Nora resident1-16 obtains finite sword, ordinary player assault,
-DAMAGE_APPLIED atworldTick14312/attempt1; playerhealth100->93.02859. Hold outcome:
-combatPendingtrue/weaponDamage0. Joint pointstop-1794649632-11610cca pending1,
-restore SAME frozen source/config: BEFORE CLIENT, no nativefighter/player,
-combatPendingfalse/lastHIT/attempt1/weaponDamage1. Final normalstop pending0.
-[Exact receipt](docs/verification/frontier-v3-checkpoint-owned-melee-20261114.json).
-8709compiled+resourcefiles SHA862e8f43b4da7eb3dd8fc2759ad6f52b4196ead9c82da7df221c486738277afb
-matched after entire test, then source committed unchanged. Contains foreign
-MARKET WIP; diagnostic devlaunch, not clean-ref release/MAIN deployment.
-Operator/whitelist removed. ALLtaskgames stopped. Do not repeat passed melee/menu
-stories for reassurance. Ranged/body/resource migration and fullB still open.
+PACK /home/rd/proj/minecraft HEADad816af trackedclean; unrelated.f0v-baseline/.
+GOV /home/rd/proj/pm-governance has foreign AGENTS/docs/architecture WIP; architecture
+STAGED+unstagedSHA1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
+Use alternate index for OWN GOV paths, reset only those afterward. Scratch owning
+ignored build/ or /home/rd/proj/pale-mirror-work/. Newsource.serena untracked LOCAL,
+do not commit its project settings/cache. No old symbol-cache copying.
 
-R129/R130 PRECOMBAT failures are excluded: JVM custom-D before @VmArgs overridden
-to profileworld; fixed insertion after @VmArgs. R130 observer exactly at bodybirth
-blocked it; offset3/0/3 fixed. Then old fixture expectedLeon1-1 but actual guardNora16;
-fixture also teleportedLeon onto same service column, blocking Nora. r5 explicitly
-assertedLeon native then ordinary TP moved only that helper3blocks, releasing Nora;
-no combat outcome injected. Old fill trial did not resolve player occupancy;
-no native block-obstruction claim. Use actual admitted role (existing bind_combat_actor)
-and economic fixture mode in future; avoid chasing stale fixed-person assumptions.
-Current retained basis includes finite arranged inputs, not pristine genesis.
-Detailed failures/receipts in a/native-r130-*-r1..r5 and archived ledger below.
-
-# First action after corrected goal creation
-
-Use the accepted fork sequence, not further per-protocol conversion in-place.
-Pin/preserve cdfa2010b +own11fileWIP +foreign6fileWIP separately before any pruning;
-reference native receipts used foreign MARKET WIP, so HEAD alone is incomplete.
-Create source branch/worktree within allowed work root, preserve PACK/GOV authority,
-update this ledger and Serena/CodebaseMemory bindings. Remove old resident runtime
-and unported consumers together. Reuse Typed/PG/Drools/scheduler, checkpoint tools,
-working RAM native execution, useful algorithms/content and substantive tests.
-Old protocol tests stay in reference history, not compatibility obligations.
-First fork acceptance: ordinary new-world startup, resident body, approach and
-real item transfer, orderly whole point, same-artifact restore and continuation.
-Prepared prerequisites do not establish later economic security acceptance.
-
-Prior body seam analysis is reference only: BirthFacts lacks recovery mode;
-BodyInsertionJournal waits Ambient+Operation durability and rejects recovered
-PREPARED; do not rebuild this mixed protocol in fork. Existing corpse-retirement
-hook holds body until resources settle; Entity.save supports dead not removed,
-LivingEntity.tickDeath retries removal at >=20. All game code unchanged in this
-documentation task. Known old unrelated full gates RED GoodsTradeTest1015 /
-ProcessCatalog1019; SceneDeparturePersistenceTest12 pocket witness missing.
-Do not claim fullsuitegreen or new-fork validation from reference receipts.
-
-# Tools/runtime
-
-Serena manual read; symbol tools active. CodebaseMemory refreshed09:18 current
-combat WIP,7partial nonJava files, current source fingerprint then; head nowcdfa
-means graphhints verify source. Semantic search of class names ranked irrelevant
-legacy constructors; exact symbols/references are more useful for this seam.
-ModLens immutable MC1.21.1/NeoForge21.1.248 snapshot
+Existing Serena service +Codex context registration rebound NEW root. Exact root
+trusted; Java local example installed then service restarted. Symbol navigation
+works; initial cross-module reference query timed out85s (not claimed verified).
+CodebaseMemory current refresh11:06:56UTC at26ef2e541:70,312nodes/740,666edges,
+moderate semantic edges enabled,7partial nonJava files. Use graph as advisory;
+source changes mark stale. ModLens immutable MC1.21.1/NeoForge21.1.248 snapshot
 ac5901effb63c8add2e7c49e51ec16803ded5b4fa4ce09c982f62b9aa90c1075;
-not live/currentsource. Optional MineColonies rack absent; actual1.1.1411 jar javap
-in a/minecolonies-ContainerRack.javap.txt. Skills repository-context/release/serverops/
-engine-source already read/applied; reuse unchanged.
-PG containerpm-persistent-owner-combined-20261112,512MiB/1CPU/127.0.0.1:55438,
-userprobe,ID1ffd21c026e9ca3daecc74eb4bcc31fc5f2462d51816d1317ddc8d8bd15e4693.
-Historical probe/R124–130 DBs and points retained, never wiped. FreshDB schema-only
-clone. JDK21 /home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2(system17).
-Java22 /home/rd/.local/share/far-frontier/java/temurin-22.0.2+9 JRE (no jcmd).
-Gradle no-daemon/maxworkers2/catalog /home/rd/proj/minecraft/config/graybox-disabled-mods.txt.
-LastRAM43GiBavailable,swap5.9GiBretained,disk15GiBfree; no swapoff/full raw dumps.
-Do not print persistence.conf or native-command.json full private args.
-Client same existingpilot/pack20FPS, a/launch-frozen-pack-client.mjs, privateXvfb;
-BOTH installed clientdirectory and packprofile required. Programargs already
-username/endpoint; validate, append none. a/start-r130.sh creates transient unit;
-failed unit needs reset-failed. Frozen source games never overlap source edits/builds.
+optional rack absent, actual pinned MineColonies javap retained in reference build.
+Skills repository-context/release/serverops/engine-source already read/applied.
 
-[Preceding detailed state](docs/archive/continuity-20261114T0951-owned-melee-checkpoint.md).
+Reference native R128 owned item point/restore and rack roundtrip PASS; R130 actual
+melee held HIT/point restore PASS, before client login despite absent nativefighter.
+Receipts docs/verification/frontier-v3-checkpoint-owned-transfer-20261114.json and
+frontier-v3-checkpoint-owned-melee-20261114.json. Not fork/native ranged/death/drop/
+full economic guard/HOT-COLD/load/release evidence. R130 namespace16df77ec-1bd1-47b9-
+8833-367b402e7339, DBpm_checkpoint_native_r130, pointstop-1794649632-11610cca.
+Exact source identities/setup lessons in archive below. Avoid rerunning passed
+reference stories for reassurance; old full gates had unrelated trade/catalog reds.
+
+PG containerpm-persistent-owner-combined-20261112, postgres17-alpine,512MiB/1CPU,
+127.0.0.1:55438,userprobe. Retain historical DBs/points; fresh dedicated DB for new
+runtime. No credentials/raw persistence.conf/native-command args dumps. JDK21
+/home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2; system17. Gradle no-daemon,
+maxworkers2, property frontierV3GrayboxDisabledModsCatalog=/home/rd/proj/minecraft/config/graybox-disabled-mods.txt.
+New checks under active source build/tactical-fork/. LastRAM~45GiBavailable,
+swap6GiBretained,disk~14GiBfree; monitor, no swapoff. MAIN/unrelated JVMs untouched.
+Existing native pilot/pack client20FPS only when native uncertainty warrants it.
+
+[Prior detailed evidence and setup](docs/archive/continuity-20261114T1108-fork-native-turn.md).
