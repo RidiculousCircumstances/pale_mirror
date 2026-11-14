@@ -23,14 +23,15 @@ source/classes/runtime/world/PG. No source/classes/fixture edits/compile while t
 games live. Private reviewed checkpoint before long experiments, no autopush.
 Reports material<=60sec/FULL>=10min with full-goal stage+remaining, actual evidence,
 problems/decisions/next server result, remaining estimate with basis/uncertainty.
-LastFULL03:53UTC,next04:03. Elapsed forecasting unsupported: remaining concrete work,
+LastFULL04:33UTC,next04:43. Elapsed forecasting unsupported: remaining concrete work,
 not invented human-day/agent throughput estimates.
 
 # Checkouts and resources
 
-SOURCE HEAD47d4319cf private WIP checkpoint (44files690insertions110deletions),
+SOURCE HEAD8674d1d9a private WIP checkpoint (40files489insertions59deletions),
+prior47d4319cf manufactured output handoff (44files690insertions110deletions),
 priorec735c0af (actor-local equipment definitions),e7275d110 (pure station material
-transform),039f98b9e/98e3ac695 (owned return/recovery). Own WIP CLEAN. Six FOREIGN
+transform),039f98b9e/98e3ac695 (owned return/recovery). Own tracked task WIP CLEAN after checkpoint. Six FOREIGN
 MARKET files GoodsProcurementTransport/GoodsSaleQuotes/ProcurementTravelForecast/
 SettlementSourcingMarket/expedition/ExpeditionCrewAdmission/GoodsProcurementTransportTest.
 Combined binary diff SHA MUST remain
@@ -96,37 +97,56 @@ Verification (no game since schema363):
   assertions rewritten. No full-suite/native/manufactured-output acceptance claim.
 All Gradle handles complete; source checkpoint explicitly records unfinished limits.
 
-# Next concrete work (no more fixture-edge expansion)
+# Current provider-slot cut and next work
 
-Close independent exact contents in shared providers BEFORE native full manufacture/
-warehouse/economic guard test. Existing ContainerSurfaceExecutor helpers exclude only
-legacy exact items and retained forge postimage: an independently owned sword
-returned to ordinary legacy warehouse is currently classified foreign/fungible.
-Need general read-only independent slot view from exact-owner current publications,
-not another canonical inventory or trust in native tags. Existing EquipmentHandle
-publication maintains per-actor incoming edges; reuse same boundary for per-container
-incoming edges (current custody + in-flight source/target). Avoid O(world items)
-rescans per chest. Native inventory gives actual level via
-FrontierV3ItemHandlerStorage.entity(inventory); this may supply host context to
-existing helpers without a global world-ID registry. Validate exact owner/current
-image, defer unknown/in-flight reads before legacy observation can report conflict.
-Inspect ContainerEffectFence.pending and FungibleResourceObservationExecutor.observe
-for this wait, plus planned/matches/observed/foreign paths and actual menu/destroy
-callers; source hint is not implementation proof.
+8674d1d9a adds IndependentContainerSlot(receiver+economic scope+
+immutable Manufacture/Move cause), owned ONLY as capacity by the existing provider.
+No current item/count/custody copy and no O(world-items) incoming index. Old packing,
+reservations, compartment capacity and physical destination selection exclude it.
+Old canonical+observed fingerprints mask the delegated cell as empty; old reads
+ignore it and full native projection writes only other cells. Actual item state/
+native effect fencing remains receiving exact owner's responsibility, not old hash.
+Manufacture atomically delegates with consumption+birth; producer departure releases.
+Sources explicitly declare CapacityAuthority(KERNEL_PROVIDER|INDEPENDENT_RESOURCE_OWNERS)
+at admission; missing provider is never a classifier. Definition stores declaration()
+without provider's current allocations. Schema364/exact envelope3/equipment16/resource7;
+immutable genesis encoders2. Fresh world mandatory, no old-state decoding.
 
-Then finish COLD owned-slot materialization (currently old full projection safely
-defers; no owned projector implemented) and joint destruction/retirement/drop for a
-provider shared by legacy quantities and independent exact item. Current temporary
-fence is NOT support or acceptable final behavior. Do not simply route shared
-provider removal through independent-only OWNED_CONTAINER_REMOVAL: legacy surface/
-lease/quantity retirement must also receive its real durable consequence.
-After these connected boundaries, native fresh-world ordinary player forge from
-finite RAW input -> durable birth -> bench pickup -> warehouse -> economic guard,
-and frozen saved recovery. No finished sword setup or fake warehouse origin.
-NPC economic fabrication/order/raw supply/haul remain B/C, not waived by player slice.
-Ordinary initial forge has no iron/stick/coal (b/ordinary-forge-inputs.tsv); finite
-RAW setup allowed. New resident permissions currently PRESENCE/GUARD, no legacy
-workers after independent adoption. Recipe actual2iron+1stick/ATTENDED160/combustion.
+Menu child Prepared persists FIRST, then provider allocation before native mutation.
+Terminal APPLIED take / UNUSED return releases Move grant BEFORE child Closed, so
+crash recovery still has the precise pending operation. Manufactured output grant
+remains producer responsibility. Guard issue/return uses same native helper and
+retains observed transfer until capacity release. New explicit Source.storage port
+supplies declared authority even after actor activity revoked. No extra outbox or
+scheduler. Shared destroy and COLD independent projector still unfinished.
+
+b/independent-container-slot-check-r1.log: compile failed on my ProductionOperation.Id
+wrapping SubjectId; fixed codec nesting. r2 PASS52s: frontier ProductionIndividualLifecycleTest
+6 cases11.848s; main/pilot/test Java compilation PASS. Existing new birth test extended
+for allocation collision, forged receiver release, old hash masking, snapshot/release.
+r3 PASS29s: initial allocation counterexample + old EquipmentContainerMoveRecovery/
+StorageEgressRecovery + style/architecture/isolation. Reviewer GPT6.1Sol/high completed,
+proved stale-epoch release bug after native provider unload/reacquire. Fixed by typed
+Delegated(current epoch) vs Released(MenuRelease|TransferRelease terminal proof):
+allocation still requires current ACTIVE/ACQUIRED, release requires exact matching
+provider allocation + committed unused-return/applied-departure, even COLD. Native
+closure validates native receipt BEFORE relay release; child stays pending through it.
+r4 main/pilot/style PASS, new test fixture failed because equipment requires a declared
+controller (fixed fixture, invariant retained). r5 PASS25s: actual Prepared->snapshot,
+provider epoch1->2, durable UNUSED, release+child Closed; COLD release, stale release
+against successor and ambiguous outcome reject. No native run on schema364. Last
+small closure ordering change reviewed statically after compile; next native build
+will compile current HEAD. All Gradle handles completed. No active subagents.
+
+Next: resolve concrete r3/reviewer findings, inspect actual source-owned continued
+release wakes and provider-content access, then COLD owned-slot materialization and
+joint shared-provider destruction/retirement/drop. Existing temporary block-removal
+fence is NOT final support; do not route shared removal into independent-only protocol.
+Then fresh ordinary player forge finite RAW->birth->bench pickup->warehouse->economic
+guard + same frozen recovery. NPC fabrication/order/raw supply/haul remain full B/C.
+Initial forge lacks iron/stick/coal (b/ordinary-forge-inputs.tsv); finite RAW setup
+allowed, no finished sword fixture. Recipe2iron+1stick/ATTENDED160/combustion.
+New resident permissions PRESENCE/GUARD, not old workers; do not claim NPC adoption.
 
 # Retained evidence/tools (reuse, do not reopen schemas)
 
@@ -143,7 +163,7 @@ ProcessCatalog1019; old SceneDeparturePersistenceTest12 lacks pocket witness. No
 assertion rewrite/full-green claim. Native global quiescence unrelated pending23.
 
 Serena manual read, precise source queries actively used; empty refs not absence.
-CBM last refresh03:00:34 at ec735c0af; now STALE hints, Java sources verified directly.
+CBM refreshed04:38:31UTC at8674d1d9a/content_current=true; semantic enabled,7partial build/shell and0unusableJava. Java sources verified directly.
 Refresh coherent batch when graph facts needed; semantic enabled,7partial build/shell,
 0unusable Java. ModLens actual1.21.1/NeoForge21.1.248 pinned
 ac5901effb63c8add2e7c49e51ec16803ded5b4fa4ce09c982f62b9aa90c1075.
