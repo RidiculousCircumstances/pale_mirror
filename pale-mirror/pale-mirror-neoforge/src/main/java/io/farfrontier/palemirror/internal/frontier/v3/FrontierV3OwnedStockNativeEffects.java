@@ -16,7 +16,7 @@ import net.minecraft.world.item.ItemStack;
 final class FrontierV3OwnedStockNativeEffects {
     static FrontierV3OperationReceipt.Protocol protocol(ResourceStockNativeEffect effect) {
         return switch(effect) {
-            case ResourceStockNativeEffect.ContainerDrop ignored -> FrontierV3OperationReceipt.Protocol.CONTAINER_DROP;
+            case ResourceStockNativeEffect.ContainerDrop ignored -> FrontierV3OperationReceipt.Protocol.OWNED_CONTAINER_DROP;
             case ResourceStockNativeEffect.CorpseDrop ignored -> FrontierV3OperationReceipt.Protocol.ENTITY_RESOURCE_DROP;
             case ResourceStockNativeEffect.GroundExit exit -> switch(exit.exit()) {
                 case PLAYER_PICKUP -> FrontierV3OperationReceipt.Protocol.PLAYER_GROUND_PICKUP;

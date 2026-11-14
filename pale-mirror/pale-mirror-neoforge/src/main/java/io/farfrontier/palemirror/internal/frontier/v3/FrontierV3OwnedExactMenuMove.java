@@ -115,7 +115,7 @@ final class FrontierV3OwnedExactMenuMove {
         if(!level.getServer().isSameThread())throw new IllegalStateException("exact menu move outside Minecraft thread");
         if(tick!=level.getGameTime()){tick=level.getGameTime();for(var id:waiting)ready(id);waiting.clear();}
         var journal=FrontierV3OperationLedger.get(level);
-        for(var operation:journal.probe(FrontierV3OperationReceipt.Protocol.CONTAINER_REMOVAL,4)) {
+        for(var operation:journal.probe(FrontierV3OperationReceipt.Protocol.OWNED_CONTAINER_REMOVAL,4)) {
             if(!operation.declaration().operation().startsWith("owned-storage-removal:"))continue;
             if(operation.cancelled() || FrontierV3MinecraftOperation.recoverOutcome(level,operation.ticket())
                     && journal.require(operation.ticket()).applied().equals(operation.declaration().participants())) {
@@ -301,7 +301,7 @@ final class FrontierV3OwnedExactMenuMove {
                 intent.putLong("provider",source.persistence().get().identity().incarnation());
                 intent.put("before",net.minecraft.nbt.NbtUtils.writeBlockState(before));intent.put("after",net.minecraft.nbt.NbtUtils.writeBlockState(write.replacement()));
                 String hash=FrontierV3OperationFingerprint.of(intent);
-                var declaration=new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.CONTAINER_REMOVAL,
+                var declaration=new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.OWNED_CONTAINER_REMOVAL,
                         storage.container().id(),"owned-storage-removal:"+hash,hash,Set.of(port.identity()));
                 removal=new Removal(storage,before,write.replacement(),declaration,port);removals.put(write.position(),removal);
             }
@@ -564,7 +564,7 @@ final class FrontierV3OwnedExactMenuMove {
             case EquipmentContainerMove.Prepared menu -> new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.PLAYER_CONTAINER_CLICK,request.target().subject(),
                     "owned-exact-menu-move:"+request.operation().sequence(),hash,Set.of(source,
                         new FrontierV3OperationReceipt.Participant(FrontierV3OperationReceipt.Medium.PLAYER,menu.player().toString(),menu.playerIncarnation())));
-            case EquipmentContainerMove.DropPrepared drop -> new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.CONTAINER_DROP,request.target().subject(),
+            case EquipmentContainerMove.DropPrepared drop -> new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.OWNED_CONTAINER_DROP,request.target().subject(),
                     "owned-exact-container-drop:"+request.operation().sequence(),hash,Set.of(source,
                         new FrontierV3OperationReceipt.Participant(FrontierV3OperationReceipt.Medium.ENTITIES,drop.carrier().toString(),drop.carrierIncarnation())));
         };
