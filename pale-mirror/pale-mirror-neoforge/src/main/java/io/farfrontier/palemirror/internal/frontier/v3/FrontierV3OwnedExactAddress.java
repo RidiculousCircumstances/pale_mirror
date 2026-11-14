@@ -8,13 +8,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
 /** The exact owner survives native pickup; the current custody still comes only from that owner. */
-final class FrontierV3OwnedExactAddress {
+public final class FrontierV3OwnedExactAddress {
     static final String KEY="pm_v3_exact_owner";
     private FrontierV3OwnedExactAddress() { }
     static ItemStack materializedStack(CanonicalOwnerId owner, io.farfrontier.palemirror.frontier.v3.model.ExactItemStack item) {
         var stack=FrontierV3ExactItemPresentation.materializedStack(item);bind(stack,owner);return stack;
     }
-    static boolean declared(ItemStack stack) {
+    public static boolean declared(ItemStack stack) {
         var data=stack.get(DataComponents.CUSTOM_DATA);return data!=null && data.copyTag().contains(KEY);
     }
     static CanonicalOwnerId read(ItemStack stack) {
