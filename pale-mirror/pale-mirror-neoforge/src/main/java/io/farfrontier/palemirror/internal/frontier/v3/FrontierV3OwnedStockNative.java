@@ -297,7 +297,7 @@ final class FrontierV3OwnedStockNative {
             if(!(entity instanceof net.minecraft.world.entity.Mob corpse) || corpse.isAlive())return false;
             var source=FrontierV3OperationEntityParticipant.current(corpse,death.body().physicalEpoch());
             if(!fatality.declaration().participants().equals(Set.of(source.identity()))
-                    || !FrontierV3NativeOperationMarkers.contains(corpse.getPersistentData(),fatality.nativeReceipt(source.identity())))return false;
+                    || !fatality.applied().equals(fatality.declaration().participants()))return false;
             var carrier=UUID.nameUUIDFromBytes((address.world().value()+"/stock-death/"+fatality.ticket()+"/"+account.id().value()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             var detached=new ItemEntity(level,corpse.getX(),corpse.getY()+.25,corpse.getZ(),FrontierV3ActorResourceSlots.get(corpse,slot).copy());detached.setUUID(carrier);
             long incarnation=FrontierV3OperationEntityParticipant.birth(detached).identity().incarnation();

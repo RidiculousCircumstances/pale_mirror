@@ -27,10 +27,16 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
     private final Map<UUID,CheckpointResult> checkpointResults;
     private final Set<UUID> checkpointTickets = new HashSet<>();
     static boolean checkpointed(FrontierV3OperationReceipt.Declaration declaration) {
-        return declaration.protocol() == FrontierV3OperationReceipt.Protocol.OWNED_MENU_MOVE
-                || declaration.protocol() == FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_TRANSFER
-                || declaration.protocol() == FrontierV3OperationReceipt.Protocol.OWNED_MELEE_ATTACK
-                || declaration.protocol() == FrontierV3OperationReceipt.Protocol.OWNED_RANGED_SHOT;
+        return checkpointed(declaration.protocol());
+    }
+    static boolean checkpointed(FrontierV3OperationReceipt.Protocol protocol) {
+        return protocol == FrontierV3OperationReceipt.Protocol.OWNED_MENU_MOVE
+                || protocol == FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_TRANSFER
+                || protocol == FrontierV3OperationReceipt.Protocol.OWNED_MELEE_ATTACK
+                || protocol == FrontierV3OperationReceipt.Protocol.OWNED_RANGED_SHOT
+                || protocol == FrontierV3OperationReceipt.Protocol.OWNED_BODY_FATALITY
+                || protocol == FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_DEATH
+                || protocol == FrontierV3OperationReceipt.Protocol.OWNED_STOCK_CORPSE_DROP;
     }
     private void changed(UUID ticket) {
         if (!checkpointTickets.contains(ticket)) { changedOperations.add(ticket); setDirty(); }
@@ -123,7 +129,8 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
             if (pendingOwnerContextBytes > MAX_OWNER_CONTEXT_BYTES)
                 throw new IllegalArgumentException("physical owner context backlog exceeds its byte bound");
         }
-        ownerCommands = table("ownerCommands", commands, UUID::toString, FrontierV3OperationLedger::commandTag);
+        ownerCommands = checkpointRows("ownerCommands", commands, UUID::toString, FrontierV3OperationLedger::commandTag,
+                (key,value)->!checkpointTickets.contains(key));
         cancellationParents = table("cancellationParents", cancellations, UUID::toString, FrontierV3OperationLedger::cancellationTag);
         unusedOnStop = checkpointRows("unusedOnStop", unused, UUID::toString, FrontierV3OperationLedger::unusedTag, (key,value) -> !checkpointTickets.contains(key));
         cancellations.values().forEach(parent -> cancellationChildren.merge(parent, 1, Math::addExact));

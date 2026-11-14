@@ -50,6 +50,18 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
     @Override public void beforeNativeDeath(Mob corpse, List<CanonicalOwnerId> owners) {
         if(owners.stream().anyMatch(owner->owner.kind()==CanonicalOwnerId.Kind.EXACT_CUSTODY))corpse.setDropChance(EquipmentSlot.MAINHAND, 0);
     }
+    /** Keep the parent's bounded receipt until stock owners consume their terminal acknowledgements.
+     * The stopped point can retain this wait; no historical retired-ticket index is needed. */
+    @Override public boolean released(FrontierV3OperationReceipt fatality,FrontierV3BodyResourceSnapshot snapshot) {
+        var addresses=bindings.get();if(addresses==null)return false;
+        for(var address:snapshot.resourceOwners())if(address.kind()==CanonicalOwnerId.Kind.RESOURCE_CUSTODY) {
+            var resource=addresses.resources().get(address.subject());var read=resource==null?null:resource.read().orElse(null);
+            if(read==null || !resource.owner.equals(address))return false;
+            if(read.nativeIntentions().stream().anyMatch(request->request.effect() instanceof ResourceStockNativeEffect.CorpseDrop drop
+                    && drop.fatalityTicket().equals(fatality.ticket())))return false;
+        }
+        return true;
+    }
     @Override public boolean settled(ServerLevel level, ActorBodyDied death, FrontierV3OperationReceipt fatality, FrontierV3BodyResourceSnapshot snapshot) {
         var owners = snapshot.resourceOwners();
         if (owners.isEmpty()) return snapshot.slots(level).values().stream().allMatch(net.minecraft.world.item.ItemStack::isEmpty);

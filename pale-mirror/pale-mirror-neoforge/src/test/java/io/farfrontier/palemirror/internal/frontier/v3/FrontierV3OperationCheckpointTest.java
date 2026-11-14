@@ -94,4 +94,47 @@ class FrontierV3OperationCheckpointTest {
         recovered.beforeShutdown();recovered.finish();recovered.writeStoppedCheckpoint(path,null);
         assertTrue(reopen(path).find(operation.ticket()).isEmpty(),"accepted results must be discarded with their operation");
     }
+    @Test void pendingFatalityKeepsItsOwnerConsequenceAndContextInTheSamePoint() throws Exception {
+        var path=directory.resolve("fatality.dat");var ledger=fresh(path);
+        var id=new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(new SubjectId("resident:checkpoint"),7);
+        var pose=new io.farfrontier.palemirror.frontier.v3.model.BodyPosition(1,64,1);
+        var death=new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyDied(id,pose,FixedScalar.whole(20),Optional.of(pose),Optional.empty(),"test:death");
+        var participant=new FrontierV3OperationReceipt.Participant(FrontierV3OperationReceipt.Medium.ENTITIES,
+                io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(WORLD,id.actorId()).toString(),7);
+        var operation=ledger.prepare(new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.OWNED_BODY_FATALITY,
+                id.actorId(),"death-7",FrontierV3OperationConfirmation.fingerprint(death),Set.of(participant)));
+        byte[] context={3,17,42};var command=new FrontierV3OperationLedger.OwnerCommand(new CommandId("test:fatality"),death,
+                FrontierV3OperationLedger.OwnerCommand.Closure.EXPLICIT_OWNER,context);
+        ledger.retainOwnerIntent(operation.ticket(),command);
+        assertTrue(ledger.beginCheckpointAttempt(operation.ticket()));ledger.applied(operation.nativeReceipt(participant));ledger.finishAttempt(operation.ticket());
+        var accepted=new java.util.concurrent.atomic.AtomicBoolean();var pins=new HashSet<CommandId>();
+        var owner=new FrontierV3OperationConfirmation.ReceiptBoundary() {
+            public void pin(CommandId value){pins.add(value);}
+            public void release(CommandId value){pins.remove(value);}
+            public boolean accepted(CommandId value){return accepted.get() && value.equals(command.id());}
+            public CommandResult submit(CommandId value,SubjectId subject,FrontierPayload payload){
+                return new CommandResult.Pending(value,new Revision(0),CommandResult.Pending.Reason.DURABILITY);
+            }
+        };
+        Runnable unavailablePhysicalDisk=()->{throw new AssertionError("a native result must not require an individual physical write");};
+        assertEquals(FrontierV3OperationConfirmation.Outcome.AWAITING_CANONICAL_COMMIT,
+                FrontierV3OperationConfirmation.submitOutcome(ledger,unavailablePhysicalDisk,owner,operation.ticket(),death));
+        assertFalse(ledger.isDirty());ledger.persistAsync().join();
+        assertEquals(Set.of("$meta"),ledger.openJournal(path).image().keySet(),"the consequence and aftermath belong in the stopped point");
+        ledger.beforeShutdown();ledger.finish();ledger.writeStoppedCheckpoint(path,null);
+        var recovered=reopen(path);var retained=recovered.ownerCommand(operation.ticket()).orElseThrow();
+        assertEquals(death,retained.consequence());assertArrayEquals(context,retained.context());
+        assertFalse(recovered.beginCheckpointAttempt(operation.ticket()),"native death cannot repeat after a lost owner reply");
+        accepted.set(true);
+        assertTrue(FrontierV3OperationConfirmation.submitRecovery(recovered,unavailablePhysicalDisk,owner,operation.ticket(),death));
+        assertTrue(FrontierV3OperationConfirmation.completeOwner(recovered,unavailablePhysicalDisk,owner,operation.ticket()));
+        assertTrue(pins.isEmpty());assertFalse(recovered.isDirty(),"owner acceptance must not write a physical closure");
+        // The resource owner's terminal acknowledgement can arrive after parent closure or another joint restart.
+        recovered.beforeShutdown();recovered.finish();recovered.writeStoppedCheckpoint(path,null);
+        var awaitingChild=reopen(path);
+        assertTrue(awaitingChild.require(operation.ticket()).ownerClosed());
+        assertArrayEquals(context,awaitingChild.ownerCommand(operation.ticket()).orElseThrow().context());
+        awaitingChild.forgetCheckpoint(operation.ticket());
+        assertFalse(awaitingChild.isDirty(),"consumed aftermath needs no independent physical cleanup write");
+    }
 }
