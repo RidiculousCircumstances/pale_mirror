@@ -31,37 +31,7 @@ final class FrontierV3OperationConfirmation {
         if (!FrontierV3MinecraftOperation.recoverOutcome(level, ticket)) return false;
         return submitRecovery(ledger, canonical, ticket, consequence);
     }
-    static boolean submit(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime, UUID ticket, FrontierPayload consequence) {
-        return submit(level, runtime, ticket, consequence, java.util.Optional.empty());
-    }
-    /** Owner declares that a true canonical rejection is an invariant violation;
-     * missing native evidence and queued durability remain ordinary waits. */
-    static boolean submitRequired(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime, UUID ticket, FrontierPayload consequence) {
-        var ledger = FrontierV3OperationLedger.get(level);
-        if (!FrontierV3MinecraftOperation.recoverOutcome(level, ticket)) return false;
-        return submitOutcome(ledger,
-                canonical(level, runtime, java.util.Optional.empty(), true), ticket, consequence) == Outcome.CONFIRMED;
-    }
-    static boolean submit(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime, UUID ticket,
-            FrontierPayload consequence, Runnable afterCommit) {
-        boolean accepted = submit(level, runtime, ticket, consequence);
-        if (accepted) afterCommit.run();
-        else FrontierV3OperationLedger.get(level).ownerCommand(ticket)
-                .ifPresent(command -> runtime.afterCommandReceipt(command.id(), afterCommit));
-        return accepted;
-    }
-    static boolean submit(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime, UUID ticket, FrontierPayload consequence,
-            java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction> binding) {
-        var ledger = FrontierV3OperationLedger.get(level);
-        if (!FrontierV3MinecraftOperation.recoverOutcome(level, ticket)) return false;
-        return submitOutcome(ledger, canonical(level, runtime, binding), ticket, consequence) == Outcome.CONFIRMED;
-    }
-    /** Waiting is not a rejected consequence or permission to replay the native effect. */
-    static Outcome submitOutcome(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime, UUID ticket, FrontierPayload consequence) {
-        var ledger = FrontierV3OperationLedger.get(level);
-        if (!FrontierV3MinecraftOperation.recoverOutcome(level, ticket)) return Outcome.AWAITING_NATIVE_EVIDENCE;
-        return submitOutcome(ledger, canonical(level, runtime, java.util.Optional.empty()), ticket, consequence);
-    }
+
     static boolean submit(FrontierV3OperationLedger ledger, ReceiptBoundary canonical, UUID ticket, FrontierPayload consequence) {
         return submitOutcome(ledger, canonical, ticket, consequence) == Outcome.CONFIRMED;
     }
@@ -94,12 +64,7 @@ final class FrontierV3OperationConfirmation {
             close(ledger, canonical, ticket, command);
         return Outcome.CONFIRMED;
     }
-    /** Canonical acceptance does not discharge an owner's retained aftermath.
-     * The caller supplies that completion; the coordinator checks the exact command. */
-    static boolean completeOwner(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime, UUID ticket) {
-        var ledger = FrontierV3OperationLedger.get(level);
-        return completeOwner(ledger, canonical(level, runtime, java.util.Optional.empty()), ticket);
-    }
+
     static boolean completeOwner(FrontierV3OperationLedger ledger, ReceiptBoundary canonical, UUID ticket) {
         var command = ledger.ownerCommand(ticket).orElseThrow();
         if (command.closure() != FrontierV3OperationLedger.OwnerCommand.Closure.EXPLICIT_OWNER)
@@ -108,14 +73,7 @@ final class FrontierV3OperationConfirmation {
         if (!canonical.accepted(command.id())) { canonical.release(command.id()); return false; }
         close(ledger, canonical, ticket, command); return true;
     }
-    /** The owner validates its recovery consequence. The coordinator first proves that
-     * the pinned prior command was not accepted; it never replays the native effect. */
-    static boolean submitRecovery(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime, UUID ticket,
-            FrontierPayload consequence, java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction> binding) {
-        var ledger = FrontierV3OperationLedger.get(level);
-        if (!FrontierV3MinecraftOperation.recoverOutcome(level, ticket)) return false;
-        return submitRecovery(ledger, canonical(level, runtime, binding), ticket, consequence);
-    }
+
     static boolean submitRecovery(FrontierV3OperationLedger ledger, ReceiptBoundary canonical,
             UUID ticket, FrontierPayload consequence) {
         if (!ledger.nativeOutcomeAvailable(ticket)) return false;
@@ -141,18 +99,7 @@ final class FrontierV3OperationConfirmation {
         }
         return submitOutcome(ledger, canonical, ticket, consequence) == Outcome.CONFIRMED;
     }
-    /** Continue an already bound exact consequence without a live mutation port.
-     * True also means waiting for its native evidence/durability; callers must not compete. */
-    static boolean resumeBound(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime,
-            FrontierV3OperationReceipt.Protocol protocol, SubjectId owner, String operationKey) {
-        var ledger = FrontierV3OperationLedger.get(level);
-        var operation = ledger.find(protocol, owner, operationKey).orElse(null);
-        if (operation == null || operation.ownerClosed()) return false;
-        var command = ledger.ownerCommand(operation.ticket()).orElse(null);
-        if (command == null) return false;
-        submitRecovery(level, runtime, operation.ticket(), command.consequence(), java.util.Optional.empty());
-        return true;
-    }
+
     /** A transferred owner resumes its already-bound native consequence even
      * after the accepted transition has retired the old physical generation. */
     static boolean resumeBound(ServerLevel level, ReceiptBoundary canonical,
@@ -166,18 +113,6 @@ final class FrontierV3OperationConfirmation {
         return true;
     }
 
-    /** Must run before the first startup command/advance can expire canonical receipts. */
-    static void recover(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime) {
-        var ledger = FrontierV3OperationLedger.get(level);
-        var independent = runtime.decodedState().filter(io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState.class::isInstance)
-                .map(io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState.class::cast)
-                .map(state -> state.bootstrap().independentlyOwnedResidents()).orElse(java.util.Set.of());
-        recover(ledger, canonical(level, runtime, java.util.Optional.empty()),
-                operation -> !independent.contains(operation.declaration().owner())
-                    && !(operation.declaration().protocol() == FrontierV3OperationReceipt.Protocol.NATIVE_OBSERVATION
-                        && FrontierV3PersistentHosts.security(level) != null
-                        && FrontierV3PersistentHosts.security(level).ownsHome(operation.declaration().owner())));
-    }
     static void recover(FrontierV3OperationLedger ledger, ReceiptBoundary canonical) {
         recover(ledger, canonical, ignored -> true);
     }
@@ -202,28 +137,7 @@ final class FrontierV3OperationConfirmation {
         // Closed transition. The producer then forgets the native continuation.
         canonical.release(command.id());
     }
-    private static Canonical canonical(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime,
-            java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction> binding) {
-        return canonical(level, runtime, binding, false);
-    }
-    private static Canonical canonical(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime,
-            java.util.Optional<io.farfrontier.palemirror.frontier.v3.kernel.ScheduledAction> binding, boolean requireAcceptance) {
-        return new Canonical() {
-            public void pin(CommandId id) { runtime.pinCommandReceipt(id); }
-            public void release(CommandId id) { runtime.releaseCommandReceipt(id); }
-            public java.util.Optional<CommandReceipt> receipt(CommandId id) { return runtime.commandReceipt(id); }
-            public void afterCommit(CommandResult result, Runnable continuation) {
-                runtime.afterCommand(result, FrontierV3ServerRuntime.CommandCompletion.PROTOCOL, continuation);
-            }
-            public CommandResult submit(CommandId id, SubjectId owner, FrontierPayload consequence) {
-                var result = FrontierV3CommandSubmission.submitOperation(runtime, id, owner.value(), consequence, binding);
-                FrontierV3DiagnosticTrace.record(level.getServer(), id.value(), "owner-confirmation", owner, result);
-                if (requireAcceptance && result instanceof CommandResult.Rejected rejected)
-                    throw new IllegalStateException("required native consequence rejected: " + id + ": " + rejected.rejection());
-                return result;
-            }
-        };
-    }
+
     static String fingerprint(FrontierPayload payload) {
         try {
             var digest = java.security.MessageDigest.getInstance("SHA-256");

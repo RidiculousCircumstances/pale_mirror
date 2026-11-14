@@ -1,7 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3.mixin;
 
 import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3GroundItemMerge;
-import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3GroundItemPosition;
 import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3GroundPlayerPickup;
 import io.farfrontier.palemirror.internal.frontier.v3.FrontierV3GroundItemDestruction;
 import net.minecraft.world.entity.player.Inventory;
@@ -31,8 +30,6 @@ abstract class FrontierV3GroundItemMergeMixin {
     private boolean frontierV3$playerPickup(Inventory inventory, ItemStack stack) {
         return FrontierV3GroundPlayerPickup.add((ItemEntity) (Object) this, inventory, stack);
     }
-    @Inject(method = "tick", at = @At("RETURN"))
-    private void frontierV3$position(CallbackInfo callback) { FrontierV3GroundItemPosition.observed((ItemEntity) (Object) this); }
     @Inject(method = "merge(Lnet/minecraft/world/entity/item/ItemEntity;Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/entity/item/ItemEntity;Lnet/minecraft/world/item/ItemStack;)V",
             at = @At("HEAD"), cancellable = true)
     private static void frontierV3$before(ItemEntity destination, ItemStack destinationStack, ItemEntity source, ItemStack sourceStack, CallbackInfo callback) {

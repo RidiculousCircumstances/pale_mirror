@@ -87,7 +87,7 @@ public final class FrontierV3GrayboxGenesisFeature extends Feature<NoneFeatureCo
                     || !host.equals(context.chunkGenerator().getBaseColumn(p.x(),p.z(),level,
                             level.getLevel().getChunkSource().randomState()).getBlock(p.y()))))
                 throw new IllegalStateException("initial structure overlaps undeclared host at " + position);
-            var expected = FrontierV3GrayboxExecutor.material(cell.material());
+            var expected = FrontierV3GrayboxPalette.block(cell.material());
             if (!level.setBlock(position, expected, 2) && !chunk.getBlockState(position).equals(expected))
                 throw new IllegalStateException("initial structure placement failed at " + position);
             FrontierV3AuthoredBlockData.apply(level, position, cell.material());

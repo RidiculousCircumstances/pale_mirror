@@ -71,23 +71,6 @@ class FrontierV3DepotClickWitnessTest {
     private static final UUID PLAYER = UUID.fromString("00000000-0000-0000-0000-000000000141");
     private static final UUID INTERACTION = UUID.fromString("00000000-0000-0000-0000-000000000142");
 
-    @Test void activeQuarryChestUsesTheSamePlayerEditBoundaryAsADepot() {
-        var state = io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState.initial(
-                io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrapper.create(
-                        new io.farfrontier.palemirror.frontier.v3.api.WorldId("frontier:quarry-click-owner"),
-                        20260918065L, io.farfrontier.palemirror.frontier.v3.model.FrontierRulesets.installed(
-                                "frontier-v3-quarry-graybox-r4")));
-        var site = state.extractionSites().deposits().values().iterator().next().site();
-        var inventory = state.inventory().withSurfaceStatus(io.farfrontier.palemirror.frontier.v3.model.QuarryStorageFixture.container(state, site),
-                io.farfrontier.palemirror.frontier.v3.model.ContainerSurfaceStatus.PREPARED)
-                .withSurfaceStatus(io.farfrontier.palemirror.frontier.v3.model.QuarryStorageFixture.container(state, site), io.farfrontier.palemirror.frontier.v3.model.ContainerSurfaceStatus.ACTIVE);
-        state = state.withChanges(io.farfrontier.palemirror.frontier.v3.model.FrontierWorldStateUpdate.begin().inventory(inventory));
-        var at = inventory.surfaces().get(io.farfrontier.palemirror.frontier.v3.model.QuarryStorageFixture.container(state, site)).position();
-        var position = new net.minecraft.core.BlockPos(at.x(), at.y(), at.z());
-        assertEquals(io.farfrontier.palemirror.frontier.v3.model.QuarryStorageFixture.container(state, site), FrontierV3ContainerClickExecutor.ownedContainer(state, position).id());
-        assertEquals(null, FrontierV3ContainerClickExecutor.ownedContainer(state, position.above(10)));
-    }
-
     @Test void admittedLayoutRoundTripsWithoutInventingAnOutcome() {
         var prepared = new FrontierV3DepotClickWitness(DEPOT, Map.of(ContainerSectionId.STOCK, ACCOUNT), OWNER, 7, PLAYER, INTERACTION,
                 List.of(stack(0, 64), stack(1, 8)), Optional.empty());

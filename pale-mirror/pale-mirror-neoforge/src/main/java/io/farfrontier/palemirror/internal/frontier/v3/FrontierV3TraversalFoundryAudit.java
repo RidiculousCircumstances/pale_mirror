@@ -315,12 +315,12 @@ final class FrontierV3TraversalFoundryAudit {
 
     private static ObservedSupport observedSupport(GrayboxCell expected, net.minecraft.world.level.block.state.BlockState actual) {
         if (actual.isAir()) return ObservedSupport.AIR;
-        return expected != null && actual.equals(FrontierV3GrayboxExecutor.material(expected.material()))
+        return expected != null && actual.equals(FrontierV3GrayboxPalette.block(expected.material()))
                 ? ObservedSupport.EXPECTED : ObservedSupport.OTHER;
     }
 
     private static String expectedMaterial(GrayboxCell expected) {
-        return BuiltInRegistries.BLOCK.getKey(FrontierV3GrayboxExecutor.material(expected.material()).getBlock()).toString();
+        return BuiltInRegistries.BLOCK.getKey(FrontierV3GrayboxPalette.block(expected.material()).getBlock()).toString();
     }
 
     enum ObservedPortHeadroom { CLEAR, BLOCKED, UNVERIFIED }

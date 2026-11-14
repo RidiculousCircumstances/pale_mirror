@@ -22,9 +22,7 @@ class PhysicalDeltaSemanticIdentityArchitectureTest {
                 root.resolve("pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/StructuralRepairProcess.java"),
                 root.resolve("pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/StructuralRepairStateSupport.java"),
                 root.resolve("pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/process/FrontierWorldPhysicalObservationProcess.java"),
-                root.resolve("pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3GrayboxExecutor.java"),
-                root.resolve("pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3HiveMobilizationExecutor.java"),
-                root.resolve("pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PhysicalObservationExecutor.java"));
+                root.resolve("pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3PhysicalObservationLedger.java"));
         for (Path boundary : boundaries) {
             String source = read(boundary);
             assertFalse(source.contains("startsWith(\"structure:"), () -> "identifier prefix dispatch in " + boundary);

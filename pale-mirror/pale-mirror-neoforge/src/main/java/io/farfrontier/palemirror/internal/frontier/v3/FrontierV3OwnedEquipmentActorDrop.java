@@ -79,7 +79,7 @@ final class FrontierV3OwnedEquipmentActorDrop {
         if(!permitted.test(request) || level.getEntity(request.carrier())!=null)return false;
         var entity=level.getEntity(ActorBodyId.entityId(request.target().world(),request.actuation().body().actorId()));
         if(!(entity instanceof Mob actor) || !actor.isAlive() || !FrontierV3ExactItemPresentation.exactMatch(actor.getMainHandItem(),request.expectedItem())
-                || !request.position().equals(new BodyPosition(actor.getBlockX(),actor.getBlockY(),actor.getBlockZ()))
+                || !request.position().equals(FrontierV3BodyObservation.position(actor))
                 || FrontierV3OperationEntityParticipant.current(actor,request.actuation().body().physicalEpoch()).identity().incarnation()!=request.sourceIncarnation())return false;
         return resource.state().flatMap(state->state.actorDrop().pending()).filter(pending->pending.request().equals(request)
                 && pending.observed().isEmpty()).isPresent();

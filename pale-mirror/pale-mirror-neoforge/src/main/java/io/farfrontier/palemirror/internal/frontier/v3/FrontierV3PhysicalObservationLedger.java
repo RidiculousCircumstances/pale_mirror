@@ -91,7 +91,7 @@ final class FrontierV3PhysicalObservationLedger extends FrontierV3CheckpointData
             var material = io.farfrontier.palemirror.frontier.v3.model.StructureMaterial.require(claim.material());
             var part = io.farfrontier.palemirror.frontier.v3.model.GrayboxSemanticPart.valueOf(claim.semanticPart());
             io.farfrontier.palemirror.frontier.v3.model.PhysicalDeltaSemanticTargetKind.fromWireTag(claim.targetTag());
-            if (baseline.equals(FrontierV3GrayboxExecutor.material(material))) return Optional.of(new Semantic(claim.owner(), claim.targetTag(), part.name()));
+            if (baseline.equals(FrontierV3GrayboxPalette.block(material))) return Optional.of(new Semantic(claim.owner(), claim.targetTag(), part.name()));
         } catch (IllegalArgumentException ignored) {
             // The ledger is provenance only; malformed or drifted claims never become semantic fact.
         }

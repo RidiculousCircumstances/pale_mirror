@@ -73,7 +73,7 @@ final class FrontierV3NativeBodyResidence {
                 FrontierV3SceneDemand.RADIUS_BLOCKS);
         if (!needsNativeUnload(terrainPresent, status, entityTicking, observed)) return false;
         var hidden = HIDDEN_COLUMNS.computeIfAbsent(level, ignored -> new java.util.HashSet<>());
-        if (hidden.size() >= FrontierV3AmbientPendingAdmissions.MAX_ENTRIES && !hidden.contains(column.toLong()))
+        if (hidden.size() >= 4096 && !hidden.contains(column.toLong()))
             throw new IllegalStateException("native residency override capacity exceeded");
         hidden.add(column.toLong());
         var manager = ((io.farfrontier.palemirror.internal.frontier.v3.mixin.FrontierV3ServerEntityManagerAccessor) level)

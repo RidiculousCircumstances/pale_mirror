@@ -111,7 +111,7 @@ final class FrontierV3PassageNavigation {
             try { FrontierV3PassageBlocks.set(level, actor, base, open); }
             finally { OWN_WRITES.removeAll(after.keySet()); }
             return matches(level, after);
-        }, () -> change(level, actor, base, before, open, permitted, applied));
+        });
         boolean complete = effect.preparation().get().ready() && effect.mutation().get() == FrontierV3NativeEffect.Outcome.APPLIED;
         if (complete) applied.run();
         return complete;

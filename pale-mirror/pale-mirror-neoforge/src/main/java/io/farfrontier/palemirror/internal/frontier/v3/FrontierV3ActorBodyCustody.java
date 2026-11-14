@@ -12,47 +12,6 @@ import net.minecraft.server.level.ServerLevel;
 final class FrontierV3ActorBodyCustody {
     private FrontierV3ActorBodyCustody() { }
 
-    /** Scope owners may abandon a request, but never undo admission history themselves. */
-    static boolean cancelUnstartedInsertion(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-            FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
-        var ticket = FrontierV3BodyInsertionPermit.get(level, state.bootstrap().worldId(), actor);
-        if (ticket == null || !unstartedAbsenceProven(level, runtime, state, actor)) return false;
-        var ledger = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
-        FrontierV3BodyInsertionPermit.reject(level, ledger, ticket);
-        // reject owns the complete durable rollback, including its final actor row.
-        return true;
-    }
-
-    /** An unattempted insertion may be cancelled; an empty lookup cannot establish that fact. */
-    static boolean releaseUnstartedAbsence(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-                                          io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
-        var state = runtime.decodedState().orElseThrow();
-        if (!unstartedAbsenceProven(level, runtime, state, actor)) return false;
-        var body = ActorBodyAuthority.current(state, actor);
-        var ledger = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
-        var unstarted = FrontierV3BodyInsertionPermit.get(level, state.bootstrap().worldId(), actor);
-        if (unstarted != null) FrontierV3BodyInsertionPermit.reject(level, ledger, unstarted);
-        ledger.setDirty();
-        return FrontierV3CommandSubmission.submit(runtime, "actor-body-unstarted-release", actor.value(), new ActorBodyReleased(body))
-                instanceof io.farfrontier.palemirror.frontier.v3.api.CommandResult.Accepted;
-    }
-
-    /** Shared positive admission-history proof; no caller may derive absence from a UUID lookup. */
-    static boolean unstartedAbsenceProven(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-            FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
-        if (io.farfrontier.palemirror.frontier.v3.model.ActorInventoryInteractionFences.pending(state, actor)) return false;
-        var body = ActorBodyAuthority.current(state, actor);
-        if (ActorBodyAuthority.require(state, body).phase() != FencedRecoveryPhase.PREPARED) return false;
-        var id = ActorBodyId.entityId(state.bootstrap().worldId(), actor);
-        if (level.getEntity(id) != null || FrontierV3AmbientPendingAdmissions.get(runtime, id) != null) return false;
-        var ledger = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
-        var unstarted = FrontierV3BodyInsertionPermit.get(level, state.bootstrap().worldId(), actor);
-        if (unstarted != null) return unstarted.binding().declaration().epoch() == body.physicalEpoch()
-                && unstarted.current(ledger) && !ledger.hasDepartureConflict(actor);
-        return unstartedEvidence(body, state.actorLocations().get(actor).kind(), id, ledger.firstAdmission(actor),
-                ledger.inactiveCarrier(actor), ledger.pendingAdoption(actor).isPresent()
-                        || ledger.hasDepartureConflict(actor));
-    }
     static boolean unstartedEvidence(ActorBodyId body, ActorKind kind, java.util.UUID id,
                                     java.util.Optional<FrontierV3ActorFirstAdmission> first,
                                     java.util.Optional<FrontierV3AmbientCarrierLedger.Carrier> inactive, boolean pending) {

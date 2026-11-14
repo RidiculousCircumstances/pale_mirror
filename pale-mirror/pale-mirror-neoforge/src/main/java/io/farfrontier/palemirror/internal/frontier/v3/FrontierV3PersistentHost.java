@@ -53,6 +53,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private volatile Runnable ready = () -> { };
     private final FrontierV3ReadyTurn nativeReady;
     private final FrontierV3PhysicalPass nativePass = new FrontierV3PhysicalPass(System::nanoTime);
+    private final FrontierV3PerformanceMetrics metrics = new FrontierV3PerformanceMetrics();
     private FrontierV3ResidentEnvironment environment;
     private FrontierV3ResidentWorldContent content;
     private boolean nativeRunning;
@@ -168,6 +169,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     }
     Phase phase() { return phase; }
     io.farfrontier.palemirror.frontier.v3.api.WorldId worldId() { return genesis.bootstrap().worldId(); }
+    io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap bootstrap() { return genesis.bootstrap(); }
+    FrontierV3PerformanceMetrics metrics() { return metrics; }
     Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents() { return residents; }
     FrontierV3ResidentBodies bodies() { return bodies; }
     FrontierV3OwnedResourceObservation stockObservation() { return stockObservation; }
@@ -205,16 +208,15 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         if (environment != null || phase != Phase.REGISTERED) throw new IllegalStateException("resident world activation has no registered host");
         FrontierV3GeneratedTerrainBaseline.require(level, genesis.bootstrap());
         content = new FrontierV3ResidentWorldContent(genesis);
-        var calculations = new FrontierV3ScheduledPreparation<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState>((state, action) -> {
-            throw new IllegalStateException("resident host has no legacy world scheduled planner");
-        }, genesis.bootstrap().worldId().value());
+        var calculations = new FrontierV3ResidentCalculations(genesis.bootstrap().worldId().value());
+        calculations.onReady(nativeReady::signal);
         bindEnvironment(content::geometry, column -> content.presentationReady(level, column), calculations);
         FrontierV3ResidentNavigation.start(environment, nativeReady::signal);
     }
     boolean presentationReady(net.minecraft.world.level.ChunkPos column) { return content != null && content.presentationReady(level, column); }
     void bindEnvironment(java.util.function.Supplier<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState> geometry,
             java.util.function.Predicate<net.minecraft.world.level.ChunkPos> visible,
-            FrontierV3ScheduledPreparation<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState> calculations) {
+            FrontierV3ResidentCalculations calculations) {
         if (environment != null) throw new IllegalStateException("resident world environment already bound");
         environment = new FrontierV3ResidentEnvironment(geometry, visible, calculations);
         nativeReady.signal();
@@ -229,7 +231,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         if (!level.getServer().isSameThread()) throw new IllegalStateException("resident effects outside Minecraft thread");
         if (phase != Phase.REGISTERED || environment == null || bodies == null || nativeRunning || FrontierV3ServerLifecycle.stopping(level.getServer())) return;
         nativeRunning = true;
-        try {
+        try (var turn = FrontierV3HostTiming.beginReadyTurn(metrics)) {
             FrontierV3ResidentNavigation.beginTurn(environment, level.getGameTime());
             content.observe(level, residents.values(), environment);
             FrontierV3ResidentNavigation.resume(environment);

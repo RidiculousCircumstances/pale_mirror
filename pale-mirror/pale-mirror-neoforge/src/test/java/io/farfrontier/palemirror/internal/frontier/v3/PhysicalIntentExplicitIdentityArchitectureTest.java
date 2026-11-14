@@ -52,10 +52,7 @@ class PhysicalIntentExplicitIdentityArchitectureTest {
         assertTrue(payloadCodec.contains("PhysicalIntentRoleSchema.fromWire") && snapshotCodec.contains("PhysicalIntentRoleSchema.fromWire"),
                 "WAL and snapshot recovery must retain the exact closed role schema");
 
-        String sceneExecutor = read(root.resolve("pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SceneExecutor.java"));
-        assertTrue(sceneExecutor.contains("SceneLease lease, PhysicalIntentLifecycleOwner lifecycleOwner")
-                        && sceneExecutor.contains("executeStrike(level, runtime, state, lease, lifecycleOwner)"),
-                "scene dispatch must receive family-supplied owners rather than derive authority from its intent kind or scene state");
+
     }
 
     @Test
@@ -71,11 +68,7 @@ class PhysicalIntentExplicitIdentityArchitectureTest {
             String source = read(file);
             String name = file.getFileName().toString();
             if (name.equals("PhysicalIntent.java") || name.equals("PhysicalIntentRoleBinding.java")) continue;
-            if (name.equals("FrontierV3DiagnosticJson.java")) {
-                assertTrue(source.contains("Presentation-only deterministic compatibility projection"),
-                        "the sole derived role projection must remain explicitly presentation-only");
-                continue;
-            }
+
             assertFalse(source.contains("subjectIds("), () -> "production role extraction must use named bindings in " + file);
         }
     }

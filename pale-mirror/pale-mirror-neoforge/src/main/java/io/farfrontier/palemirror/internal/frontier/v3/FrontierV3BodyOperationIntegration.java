@@ -100,38 +100,7 @@ final class FrontierV3BodyOperationIntegration {
     static void recover(ServerLevel level, FrontierWorldState state, FrontierV3AmbientCarrierLedger carriers) {
         for (var link : carriers.bodyOperations()) recover(level, state, carriers, link.actor());
     }
-    static boolean confirm(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-            FrontierWorldState state, Mob body, SubjectId actor, FrontierPayload consequence) {
-        var carriers = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
-        var link = carriers.bodyOperation(actor).orElse(null);
-        if (link == null) return false; // Returning saved bodies have their own residence observation, not another birth.
-        if (!link.world().equals(state.bootstrap().worldId())) throw new IllegalArgumentException("foreign body confirmation world");
-        if (link.rejected() || body.getPersistentData().getLong(FrontierV3NativeObjectIdentity.LIFETIME) != link.participant().incarnation()) return true;
-        var operations = FrontierV3OperationLedger.get(level);
-        if (operations.require(link.operation().ticket()).ownerClosed()) {
-            completeAdmission(carriers, link, operations.require(link.operation().ticket()));
-            operations.forgetCheckpoint(link.operation().ticket()); return false;
-        }
-        confirmConsequence(level, runtime, carriers, link, consequence);
-        return true;
-    }
-    /** A native body can unload before its insertion acknowledgement. Confirm the
-     * already saved insertion, then let the ordinary departure protocol close it.
-     * This never inserts a body or treats UUID absence as evidence of admission. */
-    static void confirmSavedDeparture(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-            FrontierWorldState state, FrontierV3ActorBodyDeparture departure) {
-        var carriers = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
-        var link = carriers.bodyOperation(departure.identity().actorId()).orElse(null);
-        if (link == null || !link.world().equals(state.bootstrap().worldId())) return;
-        var operation = FrontierV3OperationLedger.get(level).find(link.operation().ticket()).orElse(null);
-        if (operation == null || !savedAdmissionMatches(link, departure, operation)) return;
-        var actor = link.actor(); var location = state.actorLocations().get(actor);
-        var consequence = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyPresent(
-                ActorBodyAuthority.current(state, actor), location.body(), location.condition().health(),
-                departure.observed().body(), departure.observed().health(), location.departurePose(),departure.departurePose());
-        confirmConsequence(level, runtime, carriers, link, consequence);
-        FrontierV3ActorProbeSchedule.wake(runtime, runtime.decodedState().orElseThrow(), actor, level.getGameTime());
-    }
+
     static boolean savedAdmissionMatches(FrontierV3BodyAdmissionOperation link,
             FrontierV3ActorBodyDeparture departure, FrontierV3OperationReceipt operation) {
         return !link.rejected() && !operation.cancelled() && !operation.ownerClosed()
@@ -141,26 +110,5 @@ final class FrontierV3BodyOperationIntegration {
                 && operation.declaration().equals(link.operation().declaration())
                 && operation.applied().contains(link.participant());
     }
-    private static void confirmConsequence(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-            FrontierV3AmbientCarrierLedger carriers, FrontierV3BodyAdmissionOperation link, FrontierPayload consequence) {
-        var operations = FrontierV3OperationLedger.get(level);
-        if (FrontierV3OperationConfirmation.submitRecovery(level, runtime, link.operation().ticket(), consequence, java.util.Optional.empty())) {
-            closeAdmissionOwner(level, runtime, carriers, link);
-        } else operations.ownerCommand(link.operation().ticket()).ifPresent(command ->
-                runtime.afterCommandReceipt(command.id(), () -> closeAdmissionOwner(level, runtime, carriers, link)));
-    }
-    private static void closeAdmissionOwner(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-            FrontierV3AmbientCarrierLedger carriers,
-            FrontierV3BodyAdmissionOperation link) {
-        // ActorBodyPresent may become durable between turns. Once RUNNING, ordinary
-        // inspection no longer calls confirm, so exact owner cleanup must follow that receipt.
-        if (carriers.bodyOperation(link.actor()).filter(link::equals).isEmpty()) return;
-        var operations = FrontierV3OperationLedger.get(level);
-        completeAdmission(carriers, link, operations.require(link.operation().ticket()));
-        operations.forgetCheckpoint(link.operation().ticket());
-        runtime.decodedState().ifPresent(current -> {
-            if (current.actorLocations().containsKey(link.actor()))
-                FrontierV3ActorProbeSchedule.wake(runtime, current, link.actor(), level.getGameTime());
-        });
-    }
+
 }

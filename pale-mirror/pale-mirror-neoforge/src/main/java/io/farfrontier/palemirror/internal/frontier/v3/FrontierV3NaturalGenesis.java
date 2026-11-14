@@ -164,7 +164,7 @@ final class FrontierV3NaturalGenesis {
         // Validate the complete intent before the first mutation; partial restart accepts only exact pre/postimages.
         for(var p:ordered(cells.keySet())) {
             var cell=cells.get(p);var pos=position(p);level.getChunk(p.x()>>4,p.z()>>4);
-            var current=level.getBlockState(pos);var expected=FrontierV3GrayboxExecutor.material(cell.material());
+            var current=level.getBlockState(pos);var expected=FrontierV3GrayboxPalette.block(cell.material());
             requirePreimage(pos,current,expected,manifest.before().get(p));
             byChunk.computeIfAbsent(new Region(p.x()>>4,p.z()>>4),ignored->new LinkedHashMap<>()).put(pos,cell);
         }
@@ -188,7 +188,7 @@ final class FrontierV3NaturalGenesis {
         }
     }
     static void applyFabricCell(ServerLevel level,GrayboxCell cell) {
-        var pos=position(cell.position());var expected=FrontierV3GrayboxExecutor.material(cell.material());
+        var pos=position(cell.position());var expected=FrontierV3GrayboxPalette.block(cell.material());
         if(!level.getBlockState(pos).equals(expected))
             level.setBlock(pos,expected,Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         if(!level.getBlockState(pos).equals(expected))throw new IllegalStateException("natural fabric write failed at "+pos);
@@ -198,7 +198,7 @@ final class FrontierV3NaturalGenesis {
     static void requireFabricPostimages(ServerLevel level,Collection<GrayboxCell> cells) {
         for(var cell:cells) {
             var pos=position(cell.position());
-            if(!level.getBlockState(pos).equals(FrontierV3GrayboxExecutor.material(cell.material()))
+            if(!level.getBlockState(pos).equals(FrontierV3GrayboxPalette.block(cell.material()))
                     || !FrontierV3GrayboxPalette.matches(level,pos,cell.material()))
                 throw new IllegalStateException("natural fabric postimage changed at "+pos);
         }

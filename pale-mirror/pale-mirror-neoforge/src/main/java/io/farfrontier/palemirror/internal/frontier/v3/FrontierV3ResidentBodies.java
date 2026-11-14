@@ -106,10 +106,10 @@ final class FrontierV3ResidentBodies {
         return FrontierV3ServerDiagnostic.base(level, "actor", actor.value(), bootstrap.worldId())
                 + ",\"status\":\"" + (body.conflict != null || body.resident.failed() ? "conflict" : "ok")
                 + "\",\"ownership\":\"PEKKO_PERSISTENT\",\"actorKind\":\"" + location.kind()
-                + "\",\"owner\":\"" + FrontierV3DiagnosticJson.quote(body.resident.declaration().settlementId().value())
-                + "\",\"name\":\"" + FrontierV3DiagnosticJson.quote(ResidentNames.create(bootstrap.seed(), actor))
+                + "\",\"owner\":\"" + FrontierV3ServerDiagnostic.quote(body.resident.declaration().settlementId().value())
+                + "\",\"name\":\"" + FrontierV3ServerDiagnostic.quote(ResidentNames.create(bootstrap.seed(), actor))
                 + "\",\"life\":\"" + location.condition().status() + "\",\"healthRaw\":" + location.condition().health().raw()
-                + ",\"position\":" + FrontierV3DiagnosticJson.position(location.body())
+                + ",\"position\":" + FrontierV3ServerDiagnostic.position(location.body())
                 + ",\"bodySequence\":" + owner.sequence() + ",\"bodyEpoch\":"
                 + (binding != null ? binding.authorityEpoch() : tombstone != null ? tombstone.retiredEpoch() : 0)
                 + ",\"bodyPhase\":\"" + (binding != null ? binding.phase().name() : tombstone != null ? "RETIRED" : "UNMATERIALIZED")
@@ -119,10 +119,10 @@ final class FrontierV3ResidentBodies {
                 + ",\"physicalAdmission\":{\"entityUuid\":\"" + entityId + "\",\"status\":\""
                 + (nativeBody == null ? "NOT_INDEXED" : "INDEXED") + "\",\"pending\":"
                 + (binding != null && binding.phase() == FencedRecoveryPhase.PREPARED)
-                + ",\"placement\":" + FrontierV3DiagnosticJson.position(location.body())
+                + ",\"placement\":" + FrontierV3ServerDiagnostic.position(location.body())
                 + ",\"observedExact\":" + (nativeBody == null ? "null" : "{\"x\":" + nativeBody.getX()
                     + ",\"y\":" + nativeBody.getY() + ",\"z\":" + nativeBody.getZ() + "}") + "}"
-                + ",\"bodyColdGate\":\"" + FrontierV3DiagnosticJson.quote(body.travel.diagnostic()) + "\""
+                + ",\"bodyColdGate\":\"" + FrontierV3ServerDiagnostic.quote(body.travel.diagnostic()) + "\""
                 + ",\"bodyColdTravel\":" + owner.travel().isPresent()
                 + ",\"bodyColdArrivalTick\":" + owner.travel().map(value -> value.journey().arrivalTick()).orElse(-1L)
                 + ",\"bodyFatalityPending\":" + FrontierV3BodyFatalityOperation.holdsActor(level, actor)
@@ -283,7 +283,7 @@ final class FrontierV3ResidentBodies {
                 () -> KnownPedestrianRouteKnowledge.forFrontier(environment.geometry())
                     .forProfile(state.location().navigationProfile()).geometry(), nativeBody -> resources.prepareBirth(level, nativeBody, actor));
         var result = FrontierV3ActorBodyController.materialize(level, facts,
-                new FrontierV3ActorBodyController.BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry.AMBIENT_BODY,
+                new FrontierV3ActorBodyController.BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry.RESIDENT_BODY,
                     FrontierV3ActorOwnerBinding.body(declaration), List.of(support),
                     new FrontierV3NavigationScope.Restricted(LocalNavigationEnvelope.along(List.of(support), List.of(support))),
                     FrontierV3StandingPosition::aboveExactFloor,
@@ -367,7 +367,7 @@ final class FrontierV3ResidentBodies {
                 FrontierV3BodyObservation.capture(nativeBody).supportedBody(), execution,
                 source == null ? "environment" : "entity:" + source.getUUID());
         var owners = resources.capture(level, nativeBody, consequence);
-        var snapshot = FrontierV3BodyResourceSnapshot.capture(level, nativeBody, new net.minecraft.nbt.CompoundTag(), List.of(), owners);
+        var snapshot = FrontierV3BodyResourceSnapshot.capture(level, nativeBody, new net.minecraft.nbt.CompoundTag(), owners);
         FrontierV3BodyFatalityOperation.commitOwned(level, bootstrap.worldId(), nativeBody, consequence, snapshot,
                 () -> { resources.beforeNativeDeath(nativeBody, owners); nativeDeath.run(); }, died);
         body.fatality=true;FrontierV3GoalNavigation.retireIncarnation(nativeBody, id);wake(id.actorId()); return true;
@@ -400,8 +400,7 @@ final class FrontierV3ResidentBodies {
                     FrontierV3OperationDiagnostics.Backpressure.OWNER_AFTERMATH, "independent held-resource settlement");
             return true;
         }
-        if (!snapshot.effects().isEmpty())
-            throw new IllegalStateException("independent fatality requires its addressed resource owners");
+
         if(FrontierV3OperationConfirmation.completeOwner(journal, body.confirmation, operation.ticket())) {
             if(resources.released(operation,snapshot)) {journal.forgetCheckpoint(operation.ticket());body.fatality=false;}
         }

@@ -42,57 +42,7 @@ public final class FrontierV3GroundPlayerPickup {
         }
         return inventory.add(stack);
     }
-    static boolean add(ServerLevel level, ItemEntity entity, Inventory inventory, ItemStack stack,
-            FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
-        var journal = FrontierV3ResourceHandoffLedger.get(level);
-        // A newly spawned managed drop can still precede its canonical account.
-        // Absence of that account is not permission to bypass its causal witness.
-        if (journal.blocks(entity.getUUID())) return false;
-        var state = runtime.decodedState().orElseThrow(); var resources = state.inventory().fungibleResources();
-        var account = resources.accounts().values().stream().filter(value -> value.custody() instanceof ResourceCustody.Ground ground
-                && ground.entityId().equals(entity.getUUID())).findFirst().orElse(null);
-        if (account == null) return inventory.add(stack);
-        if (journal.blocksAccount(account.id())) return false;
-        var bindings = resources.bindings().values().stream().filter(value -> value.accountId().equals(account.id())).toList();
-        if (bindings.size() != 1 || stack != entity.getItem() || stack.getComponentsPatch().size() != 0
-                || stack.getCount() != bindings.getFirst().quantity()
-                || !BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(bindings.getFirst().itemKind()))
-            throw new IllegalStateException("ground player pickup lost its exact current native source: " + account.id());
-        int before = stack.getCount(); int capacity = capacity(inventory, stack);
-        int amount = inventory.player.hasInfiniteMaterials() ? before : Math.min(before, capacity);
-        if (amount == 0) return inventory.add(stack);
-        if (!(inventory.player instanceof net.minecraft.server.level.ServerPlayer player)) return false;
-        var source = amount == before
-                ? FrontierV3OperationEntityColumns.current(level, entity.chunkPosition()).orElse(null)
-                : FrontierV3OperationEntityParticipant.nativeObject(entity);
-        if (source == null) return false; // Native column read is pending; no witnessed mutation yet.
-        var ports = List.of(source, FrontierV3OperationPlayers.current(player));
-        var receipt = GroundResourcePlayerWithdrawal.prepare(state, account.id(), inventory.player.getUUID(), UUID.randomUUID(), amount);
-        journal.prepareLoss(receipt); journal.setDirty(); // Before either the player inventory or source stack changes.
-        var declaration = new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.PLAYER_GROUND_PICKUP,
-                receipt.economicOwner(), receipt.witnessId().toString(), FrontierV3OperationConfirmation.fingerprint(receipt),
-                ports.stream().map(FrontierV3MinecraftOperation.Participant::identity).collect(java.util.stream.Collectors.toSet()));
-        var added = new boolean[1];
-        var result = FrontierV3MinecraftOperation.apply(level, declaration, ports,
-                () -> !entity.isRemoved() && entity.getItem() == stack && stack.getCount() == before, FrontierV3NativeEffect.observed(() -> {
-                    added[0] = inventory.add(stack);
-                    if (stack.getCount() != before - amount) return false;
-                    if (stack.isEmpty()) FrontierV3GroundItemDestruction.discardConsumed(entity);
-                    return true;
-                }), () -> stack.getCount() == before - amount && (amount != before || entity.isRemoved()));
-        if (result.pending()
-                || result.status() == FrontierV3MinecraftOperation.Status.NOT_APPLIED) {
-            journal.retireLoss(receipt); journal.setDirty(); return false;
-        }
-        if (result.complete()) reconcile(level, runtime, receipt);
-        return added[0];
-    }
-    /** Recovery consumes causal operation proof, never a matching source/player count. */
-    static boolean reconcile(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-            GroundResourcePlayerWithdrawal receipt) {
-        return FrontierV3GroundLossOperation.reconcile(level, runtime, receipt,
-                FrontierV3OperationReceipt.Protocol.PLAYER_GROUND_PICKUP);
-    }
+
     /** Ordinary Vanilla add(-1): main slots, matching offhand, never an empty offhand or armour slot. */
     static int capacity(Inventory inventory, ItemStack source) {
         int result = 0;

@@ -10,11 +10,7 @@ import java.util.function.BooleanSupplier;
  * unload, entity removal, marker backfill, UUID-absence inference or body scan. */
 final class FrontierV3BodyDepartureOperation {
     private FrontierV3BodyDepartureOperation() { }
-    static boolean confirm(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-            FrontierV3ActorBodyDeparture receipt, ActorBodyUnloaded consequence, BooleanSupplier currentSavedEvidence) {
-        var operation = record(level, runtime.decodedState().orElseThrow().bootstrap().worldId(), receipt, currentSavedEvidence);
-        return operation != null && FrontierV3OperationConfirmation.submitRecovery(level, runtime, operation.ticket(), consequence, java.util.Optional.empty());
-    }
+
     static boolean confirm(ServerLevel level, io.farfrontier.palemirror.frontier.v3.api.WorldId world,
             FrontierV3OperationConfirmation.ReceiptBoundary boundary, FrontierV3ActorBodyDeparture receipt,
             ActorBodyUnloaded consequence, BooleanSupplier currentSavedEvidence, Runnable ready) {

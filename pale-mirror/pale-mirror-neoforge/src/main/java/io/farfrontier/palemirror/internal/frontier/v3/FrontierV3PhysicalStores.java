@@ -40,7 +40,7 @@ final class FrontierV3PhysicalStores {
     static String diagnostic(ServerLevel level) {
         var entries = STORES.get(level);
         if (entries == null) return "[]";
-        return entries.entrySet().stream().map(entry -> "{\"world\":\"" + FrontierV3DiagnosticJson.quote(entry.getKey().world.value())
+        return entries.entrySet().stream().map(entry -> "{\"world\":\"" + FrontierV3ServerDiagnostic.quote(entry.getKey().world.value())
                 + "\",\"kind\":\"" + entry.getKey().kind.name() + "\",\"checkpoint\":" + entry.getValue().diagnostic.get() + "}")
                 .collect(java.util.stream.Collectors.joining(",", "[", "]"));
     }

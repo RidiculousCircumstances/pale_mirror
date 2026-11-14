@@ -38,15 +38,7 @@ final class FrontierV3ActorCarrierComposition {
     /** Closed XACT-001 inventory; every exact body executor must be represented here. */
     enum InventoryEntry {
         ACTOR_BODY(FrontierV3ActorBodyController.class, Role.PRODUCER),
-        AMBIENT_BODY(FrontierV3AmbientActorExecutor.class, Role.ADOPTER),
-        SCENE_BODY(FrontierV3SceneExecutor.class, Role.ADOPTER),
-        RESOURCE_HARVEST(FrontierV3ResourceSiteHarvestSceneExecutor.class, Role.ADOPTER),
-        PRODUCTION_WORK(FrontierV3ProductionWorkSceneExecutor.class, Role.ADOPTER),
-        SETTLEMENT_SERVICE(FrontierV3SettlementServiceWorkSceneExecutor.class, Role.ADOPTER),
-        SETTLEMENT_ASSAULT(FrontierV3SettlementAssaultSceneExecutor.class, Role.ADOPTER),
-        ENGINEERING_WORK(FrontierV3EngineeringWorkSceneExecutor.class, Role.ADOPTER),
-        MEDICAL_TREATMENT(FrontierV3MedicalTreatmentSceneExecutor.class, Role.ADOPTER),
-        ROUTE_PATROL(FrontierV3RoutePatrolSceneExecutor.class, Role.ADOPTER);
+        RESIDENT_BODY(FrontierV3ResidentBodies.class, Role.ADOPTER);
         private final Class<?> boundaryType;
         private final Role role;
         InventoryEntry(Class<?> boundaryType, Role role) { this.boundaryType = boundaryType; this.role = role; }

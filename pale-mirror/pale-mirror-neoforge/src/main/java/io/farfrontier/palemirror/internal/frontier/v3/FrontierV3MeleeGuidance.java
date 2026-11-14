@@ -19,23 +19,7 @@ final class FrontierV3MeleeGuidance {
                     || !parent.ownerId().equals(permission.execution().activityOwnerId()))throw new IllegalArgumentException("melee guidance has another retained owner");
         }
     }
-    static void observe(ServerLevel level,FrontierWorldState state,FrontierV3ServerRuntime<FrontierWorldState,?> runtime,
-            Mob fighter,LivingEntity target,MeleeStrike strike,boolean tracking,long tick){
-        if(!strike.attack().guidesApproach())return;
-        var execution=strike.attacker().execution();var parent=MeleeApproach.parent(state,execution);
-        if(parent.isEmpty()){trace(level,fighter,target,strike,"NO_PARENT");return;}
-        var permission=CombatComposition.CAPABILITIES.current(state,execution,tick);
-        if(permission.isEmpty() || !permission.orElseThrow().target().equals(strike.target())){trace(level,fighter,target,strike,"PERMISSION");return;}
-        var actuation=FrontierV3ActorActuation.capture(state,fighter,execution,runtime::decodedState);
-        var access=new Access(state.bootstrap().ruleset().melee(),state.bootstrap().bounds(),parent.orElseThrow(),actuation,permission.orElseThrow(),request->{
-            var knowledge=CombatComposition.CAPABILITIES.require(execution).maneuverKnowledge(state,execution);
-            var supported=PedestrianInteractionStations.within(knowledge.geometry(),request.origin(),4,Set.of()).stream().filter(knowledge::clearStation).toList();
-            return MeleeFootwork.candidates(state.combat(),request.order(),request.strike().attack(),request.origin(),request.target(),supported,request.tick(),state.bootstrap().ruleset().melee())
-                    .stream().filter(point->MeleePositions.available(state,request.order(),point,request.tick())).findFirst();
-        },()->runtime.decodedState().map(current->strike.equals(current.combat().pending().get(strike.owner()))).orElse(false),
-                ()->FrontierV3ActorProbeSchedule.wake(runtime,state,execution.actorId(),level.getGameTime()));
-        observe(level,access,fighter,target,strike,tracking,tick);
-    }
+
     static void observe(ServerLevel level,Access access,Mob fighter,LivingEntity target,MeleeStrike strike,boolean tracking,long tick){
         if(!strike.attack().guidesApproach())return;
         var deadline=FrontierV3CombatPresentation.guidanceDeadline(level,fighter,strike,access.rules());

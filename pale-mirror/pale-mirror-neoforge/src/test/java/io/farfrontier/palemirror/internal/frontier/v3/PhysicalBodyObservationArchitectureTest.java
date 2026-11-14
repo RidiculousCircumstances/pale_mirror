@@ -21,23 +21,9 @@ class PhysicalBodyObservationArchitectureTest {
         Path source = root.resolve("pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3");
         assertTrue(Files.readString(source.resolve("FrontierV3ActorBodyController.java"))
                 .contains("FrontierV3ControlledMobMotion.restoreOrdinaryPhysics(body)"));
-        for (String name : Set.of("FrontierV3AmbientActorExecutor.java", "FrontierV3AmbientHotAdmission.java",
-                "FrontierV3ProductionWorkSceneExecutor.java", "FrontierV3ResourceSiteHarvestSceneExecutor.java"))
+        for (String name : Set.of("FrontierV3ResidentBodies.java", "FrontierV3OwnedGuard.java", "FrontierV3GoalNavigation.java"))
             assertFalse(Files.readString(source.resolve(name)).contains("restoreOrdinaryPhysics("),
                     () -> "activity owns physical incarnation's gravity registration: " + name);
-    }
-
-    @Test
-    void genericScopeReleaseCannotInspectCropOrRecipeJobs() throws Exception {
-        Path root = Path.of("").toAbsolutePath();
-        while (root != null && !Files.isDirectory(root.resolve("pale-mirror-neoforge"))) root = root.getParent();
-        assertNotNull(root);
-        String source = Files.readString(root.resolve("pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3SceneReleaseExecutor.java"));
-        for (String forbidden : Set.of("ProductionJob", "ResourceSiteHarvestJob", "ProductionProcess",
-                "ResourceSiteHarvestProcess", "BakeryHotHandRelease", "ResourceSiteHarvestHandRelease",
-                "BakeryHandProjection", "productionJobs()", "resourceSiteHarvest(", "productionWork(")) {
-            assertFalse(source.contains(forbidden), () -> "family resource responsibility escaped its registered Strategy: " + forbidden);
-        }
     }
 
     @Test

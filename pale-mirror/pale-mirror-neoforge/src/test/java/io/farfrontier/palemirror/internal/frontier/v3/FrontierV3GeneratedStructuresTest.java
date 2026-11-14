@@ -34,15 +34,5 @@ class FrontierV3GeneratedStructuresTest {
         assertThrows(IllegalStateException.class, () -> ledger.retire(POSITION, initial.owner(), initial.targetTag(), initial.material(), initial.semanticPart()));
         assertThrows(IllegalStateException.class, () -> ledger.applied(POSITION, "structure:other", initial.targetTag(), initial.material(), initial.semanticPart()));
     }
-    @Test void readOnlyIngressSharesTheWriterCursorAndLeavesChangedCellsToTheirOwner() {
-        var second = new GrayboxCell(CELL.position().offset(1, 0, 0), CELL.semanticTarget(), CELL.material(), CELL.semanticPart());
-        var work = new FirstVisibilityWork(List.of(CELL, second));
-        work.observeCurrent(CELL::equals, new FrontierV3FirstVisibilityBudget(4, 1, 1, () -> 0));
-        assertEquals(1, work.remaining());
-        assertFalse(work.blocked());
-        assertTrue(work.preparePending(4, window -> window.equals(List.of(second))));
-        assertEquals(second, work.next());
-        work.observe(FrontierV3GrayboxExecutor.ProjectionResult.CURRENT);
-        assertTrue(work.complete());
-    }
+
 }

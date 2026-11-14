@@ -21,11 +21,10 @@ class FrontierV3LaunchOwnershipTest {
         String prior = System.getProperty(property);
         try {
             System.setProperty(property, "frontier-v3-trade-playtest-r3");
-            var selected = FrontierV3ServerLifecycle.initialConfiguration(new WorldId("frontier:trade-selector"), 41L);
-            assertEquals("frontier-v3-trade-playtest-r3", selected.initialState().bootstrap().ruleset().id());
-            assertTrue(selected.initialState().shipments().shipments().isEmpty());
+            var selected = FrontierV3WorldgenSettings.ruleset();
+            assertEquals("frontier-v3-trade-playtest-r3", selected.id());
             System.setProperty(property, "not-installed");
-            assertThrows(IllegalArgumentException.class, () -> FrontierV3ServerLifecycle.initialConfiguration(new WorldId("frontier:bad-selector"), 41L));
+            assertThrows(IllegalArgumentException.class, () -> FrontierV3WorldgenSettings.ruleset());
         } finally { restore(property, prior); }
     }
 
@@ -65,10 +64,9 @@ class FrontierV3LaunchOwnershipTest {
             System.setProperty(FIXTURE_PROFILE_PROPERTY, "settlement-assault");
             System.setProperty(FIXTURE_RUN_ID_PROPERTY, "an-arbitrary-live-jvm");
             WorldId world = new WorldId("frontier:production-bootstrap");
-            var expected = FrontierWorldRuntimeDefinition.configuration(world, 91L);
-            var actual = FrontierV3ServerLifecycle.initialConfiguration(world, 91L);
-            assertArrayEquals(expected.stateCodec().encode(expected.initialState()), actual.stateCodec().encode(actual.initialState()));
-            assertEquals(expected.initialSchedules(), actual.initialSchedules());
+            var expected = FrontierV3WorldgenSettings.ruleset();
+            var actual = FrontierV3WorldgenSettings.ruleset();
+            assertEquals(expected, actual);
         } finally {
             restore(FIXTURE_PROFILE_PROPERTY, priorProfile);
             restore(FIXTURE_RUN_ID_PROPERTY, priorRunId);

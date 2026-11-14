@@ -55,9 +55,7 @@ final class FrontierV3ActorHandObservation {
         }
         Disposition disposition() { return disposition; }
         Optional<FungiblePhysicalObservation.Stack> stack() { return stack; }
-        private Review fromWorld(SubjectId currentSite, SubjectId currentJob, long currentEpoch) {
-            return new Review(disposition, stack, address, currentSite, currentJob, currentEpoch, true);
-        }
+
         boolean matches(FrontierV3ResourceFieldWitness.HandEffect effect) {
             return worldRead && address != null && address.actorId().equals(effect.actorId())
                     && address.entityId().equals(effect.entityId()) && siteId.equals(effect.siteId())
@@ -72,51 +70,6 @@ final class FrontierV3ActorHandObservation {
             return worldRead && (count == 0 ? disposition == Disposition.EMPTY
                     : disposition == Disposition.CROP_OUTPUT && stack.orElseThrow().quantity() == count);
         }
-    }
-
-    static Review observe(ServerLevel level, FrontierWorldState state, SceneLease lease, ResourceSiteHarvestJob job) {
-        Objects.requireNonNull(level, "actor-hand server level");
-        Objects.requireNonNull(state, "actor-hand canonical state");
-        Objects.requireNonNull(lease, "actor-hand scene lease");
-        Objects.requireNonNull(job, "actor-hand harvest job");
-        if (!ownsCurrentHarvest(state, lease, job)) {
-            return Review.of(Disposition.FOREIGN_OWNER);
-        }
-        var member = lease.members().getFirst();
-        Entity entity = level.getEntity(member.entityId());
-        if (entity == null) return Review.of(Disposition.UNAVAILABLE);
-        if (!(entity instanceof Mob worker) || !worker.isAlive()
-                || !FrontierV3SceneExecutor.owned(entity, state, lease, member)) {
-            return Review.of(Disposition.FOREIGN_OWNER);
-        }
-        return read(state, lease, job, worker);
-    }
-
-    /** Read-only retained custody at the pre-loot boundary. Native health is
-     * already zero there; neither health nor HOT actuation permission decides
-     * whether the exact body still contains this owner's resources. */
-    static Review observeRetained(ServerLevel level, FrontierWorldState state, SceneLease lease, ResourceSiteHarvestJob job,
-            Mob body, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId identity) {
-        if (identity.execution().activityKind() != io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.FIELD_HARVEST
-                || !identity.execution().activityOwnerId().equals(job.id()) || !identity.body().actorId().equals(job.workerId())
-                || !identity.body().equals(io.farfrontier.palemirror.frontier.v3.model.ActorBodyAuthority.current(state, job.workerId()))
-                || body.level() != level || body.isRemoved() || level.getEntity(body.getUUID()) != body
-                || lease.status() == SceneLeaseStatus.CLOSED || !ownsRetainedHarvest(state, lease, job)
-                || !FrontierV3SceneExecutor.ownsDeclaration(body, state, lease, lease.members().getFirst()))
-            return Review.of(Disposition.FOREIGN_OWNER);
-        state.actorExecutions().requireRetained(identity.execution());
-        return read(state, lease, job, body);
-    }
-
-    private static Review read(FrontierWorldState state, SceneLease lease, ResourceSiteHarvestJob job, Mob worker) {
-        // MAINHAND is already used by exact tools, weapons and service materials. Farmer
-        // cargo owns OFFHAND exclusively; reading the main hand would mistake that exact
-        // equipment for a conflicting fungible stack or overwrite it on a later effect.
-        ItemStack held = worker.getOffhandItem();
-        return classify(job.workerId(), worker.getUUID(), ResourceSiteHarvestCargo.itemKind(state, job), held.isEmpty() ? "" : Objects.toString(BuiltInRegistries.ITEM.getKey(held.getItem()), ""),
-                held.isEmpty() ? 0 : held.getCount(), held.isEmpty() || ItemStack.isSameItemSameComponents(held,
-                        FrontierV3FungibleItemStacks.stack(ResourceSiteHarvestCargo.itemKind(state, job), held.getCount()))).fromWorld(job.siteId(), job.id(),
-                        ResourceSiteHarvestCargo.handEpoch(state, job, lease));
     }
 
     static Review classify(SubjectId actorId, UUID entityId, String expectedKind, String itemKind, int count) {

@@ -541,7 +541,7 @@ final class FrontierV3OwnedGuard {
         var destination=FrontierV3OperationEntityParticipant.birth(drop);
         var request=new EquipmentActorDrop.Prepared(item.owner(),new OwnerOperationId(home.owner(),OwnerOperationId.Kind.EQUIPMENT_ACTOR_DROP_PREPARE,sequence),
                 item.revision(),item.item(),appointment.reservation(),actuation.id(),source.identity().incarnation(),carrier,destination.identity().incarnation(),
-                new BodyPosition(fighter.getBlockX(),fighter.getBlockY(),fighter.getBlockZ()));
+                FrontierV3BodyObservation.position(fighter));
         return request.matches(item)?request:null;
     }
     private boolean returnDisposalPermitted(ServerLevel level,EquipmentActorDrop.Prepared request) {
@@ -841,7 +841,7 @@ final class FrontierV3OwnedGuard {
             var weapon = FrontierV3WeaponProfiles.read(fighter.getMainHandItem(), CombatSkillId.SWORD);
             if (Math.sqrt(living.getBoundingBox().distanceToSqr(fighter.getEyePosition())) <= weapon.reach()
                     && FrontierV3MeleeReach.clearContact(fighter, living)) {
-                fighter.getNavigation().stop(); return; // Physical contact holds; a quantized parent cannot pull it away.
+                FrontierV3GoalNavigation.stop(fighter, actuation); return; // Keep contact under the same captured movement authority.
             }
         }
         var order = goal(); if (order != null) navigate(level, fighter, actuation, order);

@@ -65,7 +65,7 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
     @Override public boolean settled(ServerLevel level, ActorBodyDied death, FrontierV3OperationReceipt fatality, FrontierV3BodyResourceSnapshot snapshot) {
         var owners = snapshot.resourceOwners();
         if (owners.isEmpty()) return snapshot.slots(level).values().stream().allMatch(net.minecraft.world.item.ItemStack::isEmpty);
-        if(!snapshot.attached().isEmpty() || !snapshot.effects().isEmpty())return false;
+        if(!snapshot.attached().isEmpty())return false;
         var slots = snapshot.slots(level); var hand = new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN);
         var addresses = bindings.get(); if (addresses == null) return false;
         var accounted=new HashSet<ActorItemSlot>();var exact=new ArrayList<CanonicalOwnerId>();

@@ -70,7 +70,7 @@ final class FrontierV3OwnedEquipmentDeath {
         var publisher = new CanonicalOwnerId(resource.owner.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, death.body().actorId());
         send(level, new EquipmentDeath.Prepared(resource.owner, new OwnerOperationId(publisher, OwnerOperationId.Kind.EQUIPMENT_DEATH_PREPARE, fatality.sequence()),
                 state.revision(), state.item(), state.reservation().orElseThrow().operation(), death, fatality.ticket(), source.identity().incarnation(), carrier,
-                destination.identity().incarnation(), new BodyPosition(corpse.getBlockX(), corpse.getBlockY(), corpse.getBlockZ())));
+                destination.identity().incarnation(), FrontierV3BodyObservation.position(corpse)));
         return false;
     }
     private boolean apply(ServerLevel level, EquipmentDeath.Prepared request) {

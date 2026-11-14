@@ -28,24 +28,12 @@ final class FrontierV3ConfirmedNativeEvent {
                 operation.ticket(),owner.value(),fact.type(),level.getGameTime());
         return operation.ticket();
     }
-    static void tick(ServerLevel level, FrontierV3ServerRuntime<?,?> runtime) {
-        var ledger=FrontierV3OperationLedger.get(level);
-        for(var operation:ledger.probe(FrontierV3OperationReceipt.Protocol.NATIVE_OBSERVATION,16)) {
-            var command=ledger.ownerCommand(operation.ticket()).orElseThrow();
-            submit(level,runtime,operation.ticket(),command.consequence());
-        }
-    }
     static void tickIndependent(ServerLevel level) {
         var security = FrontierV3PersistentHosts.security(level); if (security == null) return;
         var ledger = FrontierV3OperationLedger.get(level);
         for (var operation : ledger.probe(FrontierV3OperationReceipt.Protocol.NATIVE_OBSERVATION, 16)) {
             var command = ledger.ownerCommand(operation.ticket()).orElseThrow(); security.confirm(level, operation.ticket(), command.consequence());
         }
-    }
-    private static boolean submit(ServerLevel level, FrontierV3ServerRuntime<?,?> runtime, UUID ticket, FrontierPayload fact) {
-        var security = FrontierV3PersistentHosts.security(level);
-        var independent = security == null ? Optional.<Boolean>empty() : security.confirm(level, ticket, fact);
-        return independent.orElseGet(() -> FrontierV3OperationConfirmation.submitRequired(level, runtime, ticket, fact));
     }
     private FrontierV3ConfirmedNativeEvent(){}
 }

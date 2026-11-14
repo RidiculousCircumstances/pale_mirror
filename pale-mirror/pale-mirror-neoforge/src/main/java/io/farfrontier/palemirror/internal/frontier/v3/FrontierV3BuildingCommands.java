@@ -87,7 +87,6 @@ public final class FrontierV3BuildingCommands {
                                                                                                         () ->
                                                                                                                 point(
                                                                                                                         c)))))))
-                .then(FrontierV3SettlementLayoutCommands.branch())
                 .then(equipmentBranch())
                 .then(Commands.literal("preview").then(Commands.argument("draft", StringArgumentType.word())
                         .executes(c -> run(c, () -> preview(c)))))
@@ -166,16 +165,15 @@ public final class FrontierV3BuildingCommands {
     }
 
     private static String export(CommandContext<CommandSourceStack> c) throws Exception {
-        var runtime = FrontierV3ServerLifecycle.runtimeFor(c.getSource().getServer());
-        if (runtime == null) throw new IllegalArgumentException("no active v3 world");
-        var state = runtime.decodedState().orElseThrow();
+        var host = FrontierV3PersistentHosts.get(c.getSource().getServer());
+        if (host == null) throw new IllegalArgumentException("no active v3 world");
         var id =
                 new SubjectId(
                         net.minecraft.commands.arguments.ResourceLocationArgument.getId(
                                         c, "structure")
                                 .toString());
         var structure =
-                state.bootstrap().settlements().stream()
+                host.bootstrap().settlements().stream()
                         .flatMap(s -> s.structures().stream())
                         .filter(s -> s.id().equals(id))
                         .findFirst()

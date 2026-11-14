@@ -29,51 +29,5 @@ public final class FrontierV3SecurityExecutor {
         if(independent!=null)independent.observedDamage(level,victim,attacker,damage);
     }
 
-    static void tick(ServerLevel level,FrontierV3ServerRuntime<FrontierWorldState,FrontierWorldProjection> runtime) {
-        var state=runtime.decodedState().orElseThrow();
-        // Cooperative passes can resume on any tick. A modulo-only gate can miss
-        // every opportunity at a stable nonzero phase; sample once the interval is due.
-        long nativeTick=level.getGameTime();
-        if(nativeTick<NEXT_OBSERVATION_TICK.getOrDefault(level,0L))return;
-        NEXT_OBSERVATION_TICK.put(level,Math.addExact(nativeTick,state.bootstrap().ruleset().security().observationInterval()));
-        state=runtime.decodedState().orElseThrow();int visited=0;
-        var duties=state.strategicPlans().guards().values().stream().sorted(Comparator.comparing(GuardDuty::id)).toList();
-        if(duties.isEmpty()) { OBSERVATION_CURSOR.remove(level); NEXT_OBSERVATION_TICK.remove(level); return; }
-        int cursor=Math.floorMod(OBSERVATION_CURSOR.getOrDefault(level,0),duties.size());
-        for(int inspected=0;inspected<duties.size() && visited<MAX_GUARDS_PER_PASS;inspected++) {
-            var duty=duties.get(cursor);cursor=(cursor+1)%duties.size();OBSERVATION_CURSOR.put(level,cursor);
-            if(duty.phase()!=GuardDuty.Phase.ON_DUTY || !GuardEquipment.held(state,duty)
-                    || !state.actorExecutions().actors().get(duty.execution().actorId()).current().equals(Optional.of(duty.execution()))
-                    || !ActorBodyAuthority.retainsPhysicalCustody(state,duty.execution().actorId()))continue;
-            var bodyId=ActorBodyAuthority.current(state,duty.execution().actorId());
-            if(!FrontierV3ActorBodyController.readyForExecution(level,state,List.of(bodyId)))continue;
-            var entity=level.getEntity(ActorBodyId.entityId(state.bootstrap().worldId(),duty.execution().actorId()));
-            if(!(entity instanceof Mob guard))continue;
-            visited++;var actuation=FrontierV3ActorActuation.capture(state,guard,duty.execution(),runtime::decodedState).id();
-            for(var retainedContact:state.security().contactsIn(duty.home())) {
-                if(FrontierV3SecurityPerception.terminal(level,guard,retainedContact,state.bootstrap().ruleset().security())) {
-                    FrontierV3CommandSubmission.submit(runtime,"security-contact-ended",duty.id().value(),
-                            new SecurityEvent.ContactEnded(actuation,duty.home(),retainedContact.target(),retainedContact.revision()));
-                    state=runtime.decodedState().orElseThrow();
-                }
-            }
-            var visible=FrontierV3SecurityPerception.visible(level,guard,duty.home(),state.security(),state.bootstrap().ruleset().security());
-            long tick=runtime.executionView().orElseThrow().instant().ticks();
-            for(var target:visible) {
-                var key=FrontierV3SecurityPerception.target(level,target);
-                var previous=state.security().contact(duty.home(),key);var pos=target.blockPosition().below();
-                if(previous==null && state.security().contactsIn(duty.home()).size()>=SecurityState.MAX_CONTACTS_PER_HOME)continue;
-                var contact=new SecurityState.Contact(duty.home(),key,new BlockPosition(pos.getX(),pos.getY(),pos.getZ()),tick,
-                        Math.incrementExact(state.security().observationRevision()));
-                if(FrontierV3SecurityPerception.refresh(state.security(),duty.home(),duty.execution().actorId(),key,contact.position(),tick,state.bootstrap().ruleset().security())) {
-                    FrontierV3CommandSubmission.submit(runtime,"security-contact",duty.id().value(),new SecurityEvent.Seen(actuation,contact,position(guard)));
-                    state=runtime.decodedState().orElseThrow();
-                }
-            }
-        }
-    }
-    private static BlockPosition position(Entity entity) {
-        var p=entity.blockPosition().below();return new BlockPosition(p.getX(),p.getY(),p.getZ());
-    }
     private FrontierV3SecurityExecutor(){}
 }

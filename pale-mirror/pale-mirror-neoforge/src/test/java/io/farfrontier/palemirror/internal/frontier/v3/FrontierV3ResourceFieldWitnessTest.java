@@ -55,44 +55,7 @@ class FrontierV3ResourceFieldWitnessTest {
         // The strict image constructor or cancellation must reject an attempted boundary.
         assertThrows(RuntimeException.class, () -> FrontierV3ResourceFieldWitness.read(attempted).cancelUnusedWork(unused));
     }
-    @Test void externalSoilChangeDuringProjectionLagIsObservedWithoutReplayingOlderBiology() {
-        var physical = new ResourceFieldPhysicalSurface.Condition(ResourceFieldCycle.Soil.GRASS, ResourceFieldCycle.Crop.ABSENT, 0);
-        var canonical = new ResourceFieldPhysicalSurface.Condition(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.GROWING, 5);
-        assertTrue(FrontierV3ResourceFieldForeignChangeExecutor.needsIndependentObservation(canonical, physical, DIRT));
-        assertFalse(FrontierV3ResourceFieldForeignChangeExecutor.needsIndependentObservation(canonical, physical, physical));
-        var intermediate = new ResourceFieldPhysicalSurface.Condition(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.GROWING, 3);
-        assertFalse(FrontierV3ResourceFieldForeignChangeExecutor.needsIndependentObservation(canonical, PLANTED, intermediate));
-        assertTrue(FrontierV3ResourceFieldForeignChangeExecutor.needsIndependentObservation(canonical, PLANTED, BARE));
-    }
-    @Test void extensionPreservesOldObservedCellsAndRejectsChangedNewGround() {
-        var before = ResourceFieldCycle.seeded(SITE, layout(), 1).advanceGrowthStage();
-        var witness = FrontierV3ResourceFieldWitness.claimed(SITE, 1, ResourceFieldPhysicalSurface.fromCycle(before));
-        var support = SurfaceAnchor.at(12, 63, 10);
-        var id = new ResourceFieldLayout.CellId(3);
-        var ground = Map.of(id, ResourceFieldCycle.Soil.GRASS);
-        var nextLayout = before.layout().extend(List.of(new ResourceFieldLayout.Cell(id,
-                support.support().offset(0, 1, 0), support, support)), 4, ground);
-        var next = before.extended(nextLayout, ground);
-        var index = FrontierV3ResourceFieldWorldChangeExecutor.cellOwners(Map.of(SITE, before));
-        assertTrue(index.matches(Map.of(SITE, before.advanceGrowthStage())), "biology does not rebuild the geometry index");
-        assertFalse(index.matches(Map.of(SITE, next)), "new land must enter both block-write hooks");
-        var updatedIndex = FrontierV3ResourceFieldWorldChangeExecutor.cellOwners(Map.of(SITE, next));
-        assertTrue(updatedIndex.columns().values().stream().flatMap(List::stream)
-                .anyMatch(owner -> owner.siteId().equals(SITE) && owner.cell().id().equals(id)));
-        var other = new SubjectId("site:additional");
-        assertFalse(updatedIndex.matches(Map.of(SITE, next, other, ResourceFieldCycle.seeded(other, layout(), 1))),
-                "a new field invalidates the same index even when old layouts stay unchanged");
-        var actual = new ResourceFieldPhysicalSurface.Condition(ResourceFieldCycle.Soil.GRASS, ResourceFieldCycle.Crop.ABSENT, 0);
-        var extended = witness.extend(next, Map.of(id, actual));
-        assertTrue(extended.matchesCycle(next));
-        assertEquals(witness.cell(FIRST), extended.cell(FIRST));
-        assertEquals(extended, FrontierV3ResourceFieldWitness.read(extended.write()));
-        assertThrows(IllegalArgumentException.class, () -> witness.extend(next, Map.of(id, DIRT)));
-        assertThrows(IllegalArgumentException.class, () -> witness.extend(next, Map.of()));
-        var work=witness.begin(ResourceFieldCellTransition.between(SITE,1,1,FIRST,witness.cell(FIRST).committed(),RIPE),"fixture:pending-work");
-        assertFalse(work.extensionReady(next),"physical-first work must settle under its original layout");
-        assertThrows(IllegalArgumentException.class,()->work.extendDeclaration(next));
-    }
+
     @Test void growthBeyondCanonicalTargetRecoversEvenWhenItsPhysicalProjectionWasLagging() {
         var projected = ResourceFieldCycle.seeded(SITE, layout(), 1).advanceGrowth(FIRST);
         var witness = FrontierV3ResourceFieldWitness.claimed(SITE, 1, ResourceFieldPhysicalSurface.fromCycle(projected));
@@ -158,20 +121,7 @@ class FrontierV3ResourceFieldWitnessTest {
                 SITE, 1, layout().revision(), FIRST, RIPE, PLANTED, change,
                 io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCellObserved.Source.WORLD, "world:backwards"));
     }
-    @Test void externalHarvestAndReplantHasExactRecoverableWorldWitness() {
-        var after = new ResourceFieldPhysicalSurface.Condition(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.GROWING, 0);
-        var change = FrontierV3ResourceFieldWorldChangeExecutor.classify(RIPE, after);
-        assertEquals(io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCellObserved.Change.CROP_REPLANTED, change);
-        var observed = new io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCellObserved(SITE, 1,
-                layout().revision(), FIRST, RIPE, after, change,
-                io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCellObserved.Source.WORLD, "world:replant-test");
-        var witness = new FrontierV3ResourceFieldWorldChangeWitness(observed);
-        assertEquals(witness, FrontierV3ResourceFieldWorldChangeWitness.read(witness.write()));
-        assertEquals(io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCellObserved.Change.CROP_GROWN,
-                FrontierV3ResourceFieldWorldChangeExecutor.classify(after, RIPE),
-                "growth is a separate observation, never an external harvest");
-        assertEquals(null, FrontierV3ResourceFieldWorldChangeExecutor.classify(after, after));
-    }
+
     private static final SubjectId SITE = new SubjectId("site:field-witness-test");
     private static final ResourceFieldLayout.CellId FIRST = new ResourceFieldLayout.CellId(1);
     private static final ResourceFieldLayout.CellId SECOND = new ResourceFieldLayout.CellId(2);
@@ -204,78 +154,6 @@ class FrontierV3ResourceFieldWitnessTest {
         assertEquals(BARE, witness.acknowledgePlayerBreak(changed, accepted, physical).cell(FIRST).committed());
         assertEquals(ResourceFieldPhysicalSurface.Condition.of(cycle.cell(FIRST)), witness.cell(FIRST).committed(),
                 "accepting a player result cannot mutate the predecessor witness in place");
-    }
-
-    @Test void worldCellLossRequiresExactDurablePostconditionBeforeClaimMoves() {
-        ResourceFieldCycle cycle = ResourceFieldCycle.seeded(SITE, layout(), 1);
-        var before = ResourceFieldPhysicalSurface.Condition.of(cycle.cell(FIRST));
-        var after = BARE;
-        var observed = new io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCellObserved(SITE, 1,
-                layout().revision(), FIRST, before, after,
-                io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCellObserved.Change.CROP_REMOVED,
-                io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCellObserved.Source.WORLD,
-                "world:crop-loss-test");
-        var change = new FrontierV3ResourceFieldWorldChangeWitness(observed);
-        assertEquals(change, FrontierV3ResourceFieldWorldChangeWitness.read(change.write()));
-        assertEquals(observed.change(), FrontierV3ResourceFieldWorldChangeExecutor.classify(before, after));
-        assertEquals(io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCellObserved.Change.CROP_GROWN,
-                FrontierV3ResourceFieldWorldChangeExecutor.classify(before, RIPE));
-        assertEquals(io.farfrontier.palemirror.frontier.v3.model.ResourceFieldCellObserved.Change.SOIL_BECAME_DIRT,
-                FrontierV3ResourceFieldWorldChangeExecutor.classify(before, DIRT));
-        var witness = FrontierV3ResourceFieldWitness.claimed(SITE, 1, ResourceFieldPhysicalSurface.fromCycle(cycle));
-        var physical = new FrontierV3ResourceFieldObservation.Owned(after);
-        assertThrows(IllegalArgumentException.class, () -> witness.acknowledgeWorldChange(change, cycle, physical));
-        assertEquals(after, witness.acknowledgeWorldChange(change, cycle.cropRemoved(FIRST), physical)
-                .cell(FIRST).committed());
-        assertEquals(before, witness.cell(FIRST).committed());
-    }
-
-    @Test void foreignIncidentRetainsExactNbtAndClearanceNeedsAnOwnedPhysicalResult() {
-        ResourceFieldCycle cycle = ResourceFieldCycle.seeded(SITE, layout(), 1);
-        var held = new ResourceFieldForeignChangeHeld(SITE, 1, layout().revision(), FIRST,
-                cycle.cell(FIRST), "world:foreign-stone");
-        var physical = new FrontierV3ResourceFieldForeignChangeWitness.Blocks(
-                block("minecraft:farmland"), block("minecraft:stone"));
-        var change = new FrontierV3ResourceFieldForeignChangeWitness(held, PLANTED, java.util.Optional.of(physical));
-        assertEquals(change, FrontierV3ResourceFieldForeignChangeWitness.read(change.write()));
-        var blocked = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.FARMLAND,
-                ResourceFieldCycle.Crop.OBSTRUCTED, 0, false, false);
-        var accepted = cycle.observedForeignTransition(FIRST, blocked);
-        var claim = FrontierV3ResourceFieldWitness.claimed(SITE, 1, ResourceFieldPhysicalSurface.fromCycle(cycle));
-        var reading = new FrontierV3ResourceFieldObservation.Foreign(
-                new FrontierV3ResourceFieldWitness.ForeignIncident(physical.soil(), physical.crop(), "observation:different-cause"));
-        assertThrows(IllegalArgumentException.class, () -> claim.acknowledgeForeignChange(change, cycle, physical, reading));
-        assertThrows(IllegalArgumentException.class, () -> claim.acknowledgeForeignChange(change, accepted,
-                new FrontierV3ResourceFieldForeignChangeWitness.Blocks(block("minecraft:farmland"), block("minecraft:diamond_block")), reading));
-        var blockedClaim = claim.acknowledgeForeignChange(change, accepted, physical, reading);
-        assertTrue(blockedClaim.cell(FIRST).settledFor(accepted.cell(FIRST)),
-                "an accepted excluded cell is not an unfinished physical update");
-        assertFalse(blockedClaim.cell(FIRST).settledFor(cycle.cell(FIRST)),
-                "foreign evidence cannot settle an owned crop state");
-        assertFalse(claim.cell(FIRST).settledFor(accepted.cell(FIRST)),
-                "an exclusion still requires its acknowledged foreign witness");
-        assertEquals(FrontierV3HotHandoff.Status.READY, FrontierV3ResourceFieldHandoff.inspectCells(
-                accepted, blockedClaim, List.of(layout().requireCell(FIRST)), ignored -> reading).status(),
-                "an exactly observed canonical obstruction excludes one cell, not the whole field's handoff");
-        assertEquals(FrontierV3HotHandoff.Status.CONFLICT, FrontierV3ResourceFieldHandoff.inspectCells(
-                accepted, blockedClaim, List.of(layout().requireCell(FIRST)), ignored ->
-                        new FrontierV3ResourceFieldObservation.Foreign(new FrontierV3ResourceFieldWitness.ForeignIncident(
-                                physical.soil(), block("minecraft:diamond_block"), "world:new-drift"))).status());
-        assertEquals(physical.crop(), blockedClaim.cell(FIRST).foreign().orElseThrow().observedCrop());
-        assertEquals(PLANTED, blockedClaim.cell(FIRST).committed(),
-                "a foreign block cannot become an owned projection predecessor");
-
-        var clearHold = new ResourceFieldForeignChangeHeld(SITE, 1, layout().revision(), FIRST,
-                blocked, "world:clear-stone");
-        var clearBlocks = new FrontierV3ResourceFieldForeignChangeWitness.Blocks(
-                block("minecraft:farmland"), block("minecraft:air"));
-        var clearance = new FrontierV3ResourceFieldForeignChangeWitness(clearHold, PLANTED, java.util.Optional.of(clearBlocks));
-        var cleared = accepted.observedForeignTransition(FIRST, new ResourceFieldCycle.CellState(
-                ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.ABSENT, 0, false, false));
-        var clearedClaim = blockedClaim.acknowledgeForeignChange(clearance, cleared, clearBlocks,
-                new FrontierV3ResourceFieldObservation.Owned(BARE));
-        assertTrue(clearedClaim.cell(FIRST).foreign().isEmpty());
-        assertEquals(BARE, clearedClaim.cell(FIRST).committed());
     }
 
     @Test void coldEpochRebasePreservesOldPhysicalCellsButCannotErasePendingHotWork() {

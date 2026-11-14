@@ -92,97 +92,11 @@ final class FrontierV3ForestryWorksiteOwner implements FrontierV3WorksiteProject
                     .anyMatch(step -> witness.effectOperation().equals(Optional.of(step.effect().operationId()))
                             && step.effect().target().equals(cell.position()) && actual.equals(witness.externalSuccessor().orElse(step.effect().definition().after())));
     }
-    @Override public boolean beforeProjection(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, FrontierWorldState state, WorksiteBlock declared) {
-        var tree = ForestryWorksiteBlocks.tree(state, declared); var lease = state.replicaCustody().custodyByScope().get(ForestrySourceCustody.scope(tree.reference()));
-        if (lease != null && lease.live()) return lease.status() == PhysicalCustodyLeaseStatus.PREPARING
-                || lease.status() == PhysicalCustodyLeaseStatus.ACQUIRED && nativeBlock(level, declared).equals(declared.block());
-        prepare(runtime, state, tree); return false;
-    }
-    static boolean prepare(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, FrontierWorldState state, ForestTree tree) {
-        var address = ForestrySourceCustody.address(tree.reference()); var lease = state.replicaCustody().custodyByScope().get(address.scope());
-        var replica = state.replicaCustody().replicas().get(address.object());
-        return submit(runtime, new ForestrySourceBoundary(tree.reference(), ForestrySourceBoundary.Operation.PREPARE,
-                lease == null ? 0 : lease.authorityEpoch(), replica == null ? 0 : replica.replicaRevision(), ForestrySourceCustody.fingerprint(tree)));
-    }
-    static boolean submit(FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, ForestrySourceBoundary boundary) {
-        return FrontierV3CommandSubmission.submit(runtime, "forest-source-" + boundary.operation().name().toLowerCase(Locale.ROOT),
-                ForestrySourceCustody.object(boundary.tree()).value(), boundary) instanceof CommandResult.Accepted;
-    }
-    private static BlockExtraction.Block nativeBlock(ServerLevel level, WorksiteBlock cell) {
-        return FrontierV3MinecraftBlockExtraction.describe(level.getBlockState(FrontierV3WorksiteProjection.position(cell)));
-    }
+
     private static List<WorksiteBlock> cells(ForestTree tree) {
         var cells = new ArrayList<WorksiteBlock>();
         for (int log = 0; log < tree.declaration().logs().size(); log++) if (tree.present(log) || tree.extracted(log)) cells.add(ForestryWorksiteBlocks.cell(tree, log));
         return cells;
     }
-    @Override public void beforeTurn(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
-        FrontierV3ForestryBlockWrites.reconcile(level, runtime); afterProjection(level, runtime);
-        var state = runtime.decodedState().orElseThrow(); var ledger = FrontierV3GrayboxLedger.get(level);
-        for (var tree : custody(state).live()) {
-            var lease = state.replicaCustody().custodyByScope().get(ForestrySourceCustody.scope(tree.reference()));
-            if (lease == null || !lease.live()) continue;
-            boolean hot = !cells(tree).isEmpty() && tree.declaration().footprint().stream().anyMatch(region -> level.shouldTickBlocksAt(new BlockPos(region.x()*16, tree.declaration().origin().y(), region.z()*16)));
-            if (hot) continue;
-            captureLoaded(level, state, tree, ledger);
-            // Rendering demand is wider than native ticking. An in-progress view
-            // projection must finish before its owner may withdraw that preparation.
-            if (lease.status() == PhysicalCustodyLeaseStatus.PREPARING && tree.declaration().footprint().stream()
-                    .anyMatch(region -> FrontierV3WorksiteProjection.requested(level, region.x(), region.z()))) continue;
-            if (state.forest().work().values().stream().anyMatch(job -> job.pending().isPresent()
-                    && job.target().filter(target -> target.tree().equals(tree.reference())).isPresent())) continue;
-            boolean proof = cells(tree).stream().allMatch(cell -> {
-                var witness = ledger.worksite(FrontierV3WorksiteProjection.position(cell));
-                return lease.status() == PhysicalCustodyLeaseStatus.ACQUIRED
-                        ? witness != null && witness.settledCurrent(cell, cell.block())
-                        : FrontierV3WorksiteBlockWitness.permitsProjectionWithdrawal(witness, cell);
-            });
-            if (!proof) continue;
-            submit(runtime, new ForestrySourceBoundary(tree.reference(), lease.status() == PhysicalCustodyLeaseStatus.ACQUIRED
-                    ? ForestrySourceBoundary.Operation.RELEASE : ForestrySourceBoundary.Operation.WITHDRAW_PROJECTION,
-                    lease.authorityEpoch(), lease.expectedReplicaRevision(), ForestrySourceCustody.fingerprint(tree)));
-            return;
-        }
-    }
-    @Override public void afterProjection(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
-        var state = runtime.decodedState().orElseThrow(); var ledger = FrontierV3GrayboxLedger.get(level);
 
-        for (var tree : custody(state).preparing()) {
-            var lease = state.replicaCustody().custodyByScope().get(ForestrySourceCustody.scope(tree.reference()));
-            if (lease == null || lease.status() != PhysicalCustodyLeaseStatus.PREPARING) continue;
-            boolean complete = cells(tree).stream().allMatch(cell -> {
-                var position = FrontierV3WorksiteProjection.position(cell); if (!FrontierV3LoadedWorld.ready(level, position)) return false;
-                var witness = FrontierV3WorksiteEvidence.at(level, ledger, state, position);
-                return FrontierV3WorksiteEvidence.retainCurrent(ledger, cell, nativeBlock(level, cell), witness);
-            });
-            if (complete) { submit(runtime, new ForestrySourceBoundary(tree.reference(), ForestrySourceBoundary.Operation.CONFIRM,
-                    lease.authorityEpoch(), lease.expectedReplicaRevision(), ForestrySourceCustody.fingerprint(tree))); return; }
-        }
-    }
-    private static void captureLoaded(ServerLevel level, FrontierWorldState state, ForestTree tree, FrontierV3GrayboxLedger ledger) {
-        for (var cell : cells(tree)) {
-            var position = FrontierV3WorksiteProjection.position(cell); if (!FrontierV3LoadedWorld.ready(level, position)) continue;
-            var witness = FrontierV3WorksiteEvidence.at(level, ledger, state, position);
-            if (witness != null) witness.departure(cell, nativeBlock(level, cell)).ifPresent(ledger::worksite);
-        }
-    }
-    @Override public void departure(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime, LevelChunk chunk) {
-        var state = runtime.decodedState().orElse(null); if (state == null) return;
-        var ledger = FrontierV3GrayboxLedger.get(level);
-        for (var tree : state.forest().touching(new ForestRegion(chunk.getPos().x, chunk.getPos().z)))
-            for (var cell : cells(tree)) {
-                var position = FrontierV3WorksiteProjection.position(cell);
-                if ((position.getX() >> 4) != chunk.getPos().x || (position.getZ() >> 4) != chunk.getPos().z) continue;
-                var witness = FrontierV3WorksiteEvidence.at(level, ledger, state, position);
-                if (witness != null) witness.departure(cell, FrontierV3MinecraftBlockExtraction.describe(chunk.getBlockState(position))).ifPresent(ledger::worksite);
-            }
-        ledger.setDirty();
-    }
-    @Override public void shutdown(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
-        FrontierV3ForestryExecutor.shutdown(level, runtime);
-        beforeTurn(level, runtime);
-        var state = runtime.decodedState().orElseThrow(); var ledger = FrontierV3GrayboxLedger.get(level);
-        for (var part : state.forest().regions().values()) for (var tree : part.values()) captureLoaded(level, state, tree, ledger);
-        ledger.setDirty();
-    }
 }

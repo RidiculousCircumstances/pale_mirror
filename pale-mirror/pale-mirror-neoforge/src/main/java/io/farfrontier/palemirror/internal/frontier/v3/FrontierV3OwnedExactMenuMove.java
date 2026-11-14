@@ -160,10 +160,11 @@ final class FrontierV3OwnedExactMenuMove {
             remove(channel);return;
         }
         if(!pending.request().equals(channel.request))throw new IllegalStateException("foreign exact menu move continuation");
+        if(channel.request.storage().capacityAuthority()!=EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS)
+            throw new IllegalArgumentException("unsupported exact menu capacity owner");
         if(pending.observed().filter(value->value.outcome()!=ExactEquipmentChange.Outcome.AMBIGUOUS).isPresent()) {
             close(level,channel,pending.observed().orElseThrow());return;
         }
-        if(!channel.abandoned && !delegateDestination(level,channel))return;
         var journal=FrontierV3OperationLedger.get(level);var operation=journal.find(channel.declaration).orElse(null);
         if(operation==null) {
             if(!journal.canPrepare(channel.declaration)){waiting.add(channel.owner.owner.subject());return;}
@@ -221,7 +222,6 @@ final class FrontierV3OwnedExactMenuMove {
     private boolean eligible(ServerLevel level,Channel channel) {
         var request=(EquipmentContainerMove.Prepared)channel.request;var player=level.getServer().getPlayerList().getPlayer(request.player());
         return !channel.abandoned && player!=null && player.level()==level && FrontierV3ExactMenuMoveSource.eligible(player,request,bindings)
-                && destinationDelegated(level,request)
                 && channel.owner.state().flatMap(state->state.containerMove().pending()).filter(pending->pending.request().equals(request) && pending.observed().isEmpty()).isPresent();
     }
     private void apply(ServerLevel level,Channel channel) {
@@ -286,33 +286,10 @@ final class FrontierV3OwnedExactMenuMove {
                     || operation.cancelled()!=(observed.outcome()==ExactEquipmentChange.Outcome.UNUSED))throw new IllegalStateException("foreign exact menu move native receipt");
             if(!operation.cancelled() && !FrontierV3MinecraftOperation.recoverOutcome(level,operation.ticket()))return;
         }
-        if(!releaseDepartedSlot(level,channel,observed))return;
         journal.closeOwner(operation.ticket());
         send(level,channel,new EquipmentContainerMove.Closed(observed,new OwnerOperationId(observed.operation().producer(),OwnerOperationId.Kind.EQUIPMENT_MENU_MOVE_CLOSED,observed.operation().sequence())));
     }
     /** Child intent is durable before allocation; it remains pending until unused/departed capacity is released. */
-    private boolean delegateDestination(ServerLevel level,Channel channel) {
-        if(!(channel.request instanceof EquipmentContainerMove.Prepared request) || request.direction()!=EquipmentContainerMove.Direction.RETURN)return true;
-        var allocation=FrontierV3IndependentContainerSlots.delegate(level,request.storage(),IndependentContainerSlot.returned(request));
-        if(allocation==FrontierV3IndependentContainerSlots.Allocation.REFUSED){channel.abandoned=true;return true;}
-        if(allocation==FrontierV3IndependentContainerSlots.Allocation.READY)return true;
-        waiting.add(channel.owner.owner.subject());return false;
-    }
-    private static boolean destinationDelegated(ServerLevel level,EquipmentContainerMove.Prepared request) {
-        return request.direction()!=EquipmentContainerMove.Direction.RETURN || FrontierV3IndependentContainerSlots.holds(level,request.storage(),
-                (InventoryCustody.ContainerSlot)request.successor().custody(),request.target());
-    }
-    private boolean releaseDepartedSlot(ServerLevel level,Channel channel,EquipmentContainerMove.Observed observed) {
-        boolean release=observed.request() instanceof EquipmentContainerMove.Prepared request
-                ? request.direction()==EquipmentContainerMove.Direction.RETURN
-                    ? observed.outcome()==ExactEquipmentChange.Outcome.UNUSED:observed.outcome()==ExactEquipmentChange.Outcome.APPLIED
-                : observed.outcome()==ExactEquipmentChange.Outcome.APPLIED;
-        if(!release)return true;
-        int slot=observed.request() instanceof EquipmentContainerMove.Prepared request?request.containerSlot().inventorySlot()
-                :((InventoryCustody.ContainerSlot)observed.request().expectedItem().custody()).slot();
-        if(FrontierV3IndependentContainerSlots.release(level,observed.request().storage(),slot,channel.owner.owner,new IndependentContainerSlotChanged.MenuRelease(observed)))return true;
-        waiting.add(channel.owner.owner.subject());return false;
-    }
     /** Explicit declaration selects the provider. Neither item kind nor nearby blocks adopt storage. */
     private EquipmentContainerMove.Source storage(ServerLevel level,BlockPos position) {
         var entity=level.getBlockEntity(position);if(entity==null)return null;

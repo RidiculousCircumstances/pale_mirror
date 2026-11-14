@@ -85,7 +85,7 @@ final class FrontierV3BodyInsertionPermit {
         var key = new Key(Objects.requireNonNull(world), actor);
         var tickets = PENDING.computeIfAbsent(level, ignored -> new LinkedHashMap<>());
         if (tickets.containsKey(key)) throw new IllegalStateException("duplicate unstarted body ticket");
-        if (tickets.size() >= FrontierV3AmbientPendingAdmissions.MAX_ENTRIES || !ledger.canRetainBodyOperation(actor)) return null;
+        if (tickets.size() >= 4096 || !ledger.canRetainBodyOperation(actor)) return null;
         Undo undo = switch (admission) {
             case FIRST -> {
                 if (!ledger.beginFirstAdmission(binding)) yield null;

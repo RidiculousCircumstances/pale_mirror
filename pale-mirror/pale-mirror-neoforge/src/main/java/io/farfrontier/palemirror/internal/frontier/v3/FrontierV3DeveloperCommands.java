@@ -11,7 +11,6 @@ import java.util.function.Supplier;
 public final class FrontierV3DeveloperCommands {
     public enum Key {
         COMBAT_TRACE,
-        STORAGE,
         BUILDING_AUTHORING,
         TERRAIN_SEARCH,
         COMBAT_RESULT_DELIVERY, MENU_RESULT_DELIVERY
@@ -29,7 +28,6 @@ public final class FrontierV3DeveloperCommands {
         return validate(
                 List.of(
                         new Registration(Key.COMBAT_TRACE, FrontierV3CombatTraceCommands::branch),
-                        new Registration(Key.STORAGE, FrontierV3StorageCommands::branch),
                         new Registration(
                                 Key.BUILDING_AUTHORING, FrontierV3BuildingCommands::branch),
                         new Registration(Key.TERRAIN_SEARCH, FrontierV3TerrainSearchCommands::branch),

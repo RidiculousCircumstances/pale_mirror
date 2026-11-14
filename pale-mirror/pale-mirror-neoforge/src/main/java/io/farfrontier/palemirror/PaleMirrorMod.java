@@ -24,8 +24,6 @@ public final class PaleMirrorMod {
         io.farfrontier.palemirror.internal.world.GeologyRegistration.register(modBus);
         io.farfrontier.palemirror.internal.forestry.ForestRegistration.register(modBus);
         io.farfrontier.palemirror.internal.production.PaleMirrorProductionStations.register(modBus);
-        io.farfrontier.palemirror.internal.production.ProductionBenchInteraction.install(
-                new io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ProductionBenchAccess());
         AdapterRegistry.registerConfigs(container);
         LOGGER.info("Pale Mirror bootstrapped; PM-owned vanilla anchors are available.");
     }

@@ -21,7 +21,7 @@ final class FrontierV3ResourceFieldProjectionSelection {
         int index = Math.floorMod(start, layout.size()), probes = 0;
         var selected = new ArrayList<ResourceFieldLayout.CellId>();
         int limit = Math.min(MAX_CELL_PROBES_PER_TURN, layout.size());
-        while (probes < limit && selected.size() < FrontierV3ResourceSiteExecutor.projectionBatchLimit()) {
+        while (probes < limit && selected.size() < FrontierV3ManagedBlockWrites.MAX_PLANNED_WRITES) {
             var id = layout.get(index).id();
             var retained = witness.cell(id);
             var canonical = cycle.cell(id);

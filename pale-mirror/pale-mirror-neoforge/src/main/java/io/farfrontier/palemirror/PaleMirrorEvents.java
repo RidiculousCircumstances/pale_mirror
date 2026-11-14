@@ -97,7 +97,6 @@ public final class PaleMirrorEvents {
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         io.farfrontier.palemirror.internal.frontier.v3.FrontierV3HostTiming.endHostTick(event.getServer());
-        io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.clearPlayerBreakDispositions(event.getServer());
         AmbientSpawnThrottle.clear();
         PaleMirrorPlayerPresentation.clear(event.getServer());
         io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.stop(event.getServer());
@@ -130,7 +129,6 @@ public final class PaleMirrorEvents {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onExplosionDetonate(ExplosionEvent.Detonate event) {
         if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level) {
-            io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.observeExplosion(level, event.getExplosion(), event.getAffectedBlocks(), event.getAffectedEntities());
             if (SourceGrayboxRuntime.availableForSelectedLaunch()) {
                 SourceGrayboxRuntime.forServer(level.getServer()).captureExternalExplosion(level, event.getAffectedBlocks());
             }
@@ -149,21 +147,8 @@ public final class PaleMirrorEvents {
     }
 
     /** Exact Frontier fields grow only when their persisted canonical stage advances. */
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onFrontierCropGrow(CropGrowEvent.Pre event) {
-        if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level
-                && io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.blocksNativeCropGrowth(level, event.getPos())) {
-            event.setResult(CropGrowEvent.Pre.Result.DO_NOT_GROW);
-        }
-    }
 
     /** Defends the exact owned field if another listener overrides the native-growth pre-fence. */
-    @SubscribeEvent(priority = EventPriority.LOWEST)
-    public static void onFrontierCropGrew(CropGrowEvent.Post event) {
-        if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level) {
-            io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.restoreNativeCropGrowthPostcondition(level, event.getPos());
-        }
-    }
 
     /** Source adapters may reject unmanaged native forms at the server boundary. */
     @SubscribeEvent
@@ -181,15 +166,7 @@ public final class PaleMirrorEvents {
             event.setCanceled(true);
             return;
         }
-        if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level
-                && event.getEntity() instanceof ServerPlayer player) {
-            // ServerLevel.addDuringTeleport invokes the shared source-firewall composition
-            // before adding a destination player to its entity manager.  Retain the exact
-            // destination as an exposure fence here, before any ordinary scene may observe it.
-            // This is intentionally not a demand, ticket, or block mutation.
-            io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.observePlayerIngress(
-                    level, new net.minecraft.world.level.ChunkPos(player.blockPosition()));
-        }
+
         if (SourceGrayboxRuntime.availableForSelectedLaunch()
                 && event.getLevel() instanceof net.minecraft.server.level.ServerLevel level
                 && SourceGrayboxRuntime.recognizesManagedEntity(event.getEntity())) {
@@ -290,29 +267,11 @@ public final class PaleMirrorEvents {
     }
 
     /** A declared graybox interaction slot contributes its exact source fact before Minecraft removes the cube. */
-    @SubscribeEvent(priority = EventPriority.HIGHEST)
-    public static void onFrontierPlayerBreakAdmission(PlayerInteractEvent.LeftClickBlock event) {
-        if (event.isCanceled() || !(event.getEntity() instanceof ServerPlayer player)
-                || !(player.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
-        // This server-side left-click callback is emitted by vanilla's block-action handler
-        // before it mutates the physical cell. It is the durable admission point for the
-        // normal client action; the later BreakEvent may only execute this disposition.
-        if (io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.acceptedPlayerBreak(level, event.getPos(), player)) return;
-        io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.PlayerBreakDisposition disposition =
-                io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.observePlayerBreakPacket(level, event.getPos(), player);
-        PaleMirrorMod.LOGGER.info("PMV3_PLAYER_BREAK boundary=server-left-click disposition={}", disposition);
-        if (disposition == io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.PlayerBreakDisposition.REJECTED) {
-            event.setCanceled(true);
-            player.connection.send(new net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket(level, event.getPos()));
-            PaleMirrorPlayerPresentation.actionRejected(player, "frontier-v3:unrecorded-physical-change");
-        }
-    }
 
     /** A declared graybox interaction slot contributes its exact source fact before Minecraft removes the cube. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onFrontierBlockBreak(BlockEvent.BreakEvent event) {
         if (!event.isCanceled() && event.getPlayer() instanceof ServerPlayer player && player.level() instanceof net.minecraft.server.level.ServerLevel level) {
-            if (io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.acceptedPlayerBreak(level, event.getPos(), player)) return;
             if (SourceGrayboxRuntime.availableForSelectedLaunch()) {
                 SourceGrayboxRuntime source = SourceGrayboxRuntime.forServer(player.getServer());
                 if (source.activated()) source.observeBlockBreakWithReceipt(level, event.getPos(), "player:" + player.getUUID())
@@ -370,14 +329,7 @@ public final class PaleMirrorEvents {
 
     @SubscribeEvent
     public static void onExcludedRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
-                && event.getEntity() instanceof ServerPlayer player
-                && io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.presentTownHall(
-                        player.serverLevel(), player, event.getPos())) {
-            event.setCanceled(true);
-            event.setCancellationResult(InteractionResult.SUCCESS);
-            return;
-        }
+
         if (denyReservedTransfer(event.getEntity(), event.getItemStack())
                 || denyExcludedItem(event.getEntity(), event.getItemStack(), "use on block")) {
             event.setCanceled(true);
@@ -411,14 +363,7 @@ public final class PaleMirrorEvents {
 
     @SubscribeEvent
     public static void onExcludedEntityInteract(PlayerInteractEvent.EntityInteract event) {
-        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
-                && event.getEntity() instanceof ServerPlayer player && !player.level().isClientSide()
-                && player.level() instanceof net.minecraft.server.level.ServerLevel level) {
-            if (io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.presentResident(level, player, event.getTarget())
-                    || io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.presentObjectBoard(level, player, event.getTarget())) {
-                event.setCanceled(true); event.setCancellationResult(InteractionResult.SUCCESS); return;
-            }
-        }
+
         if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
                 && event.getEntity() instanceof ServerPlayer player && !player.level().isClientSide()
                 && SourceGrayboxRuntime.availableForSelectedLaunch()
@@ -442,14 +387,7 @@ public final class PaleMirrorEvents {
 
     @SubscribeEvent
     public static void onExcludedEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
-        if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
-                && event.getEntity() instanceof ServerPlayer player && !player.level().isClientSide()
-                && player.level() instanceof net.minecraft.server.level.ServerLevel level) {
-            if (io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.presentResident(level, player, event.getTarget())
-                    || io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.presentObjectBoard(level, player, event.getTarget())) {
-                event.setCanceled(true); event.setCancellationResult(InteractionResult.SUCCESS); return;
-            }
-        }
+
         if (event.getHand() == net.minecraft.world.InteractionHand.MAIN_HAND
                 && event.getEntity() instanceof ServerPlayer player && !player.level().isClientSide()
                 && SourceGrayboxRuntime.availableForSelectedLaunch()
@@ -481,12 +419,7 @@ public final class PaleMirrorEvents {
 
     @SubscribeEvent
     public static void onExcludedItemPickup(ItemEntityPickupEvent.Pre event) {
-        if (event.getPlayer() instanceof ServerPlayer player && player.level() instanceof net.minecraft.server.level.ServerLevel level) {
-            var custody = io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.observeExactItemPickup(level, player, event.getItemEntity());
-            if (custody == io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.ExactCustodyObservation.REJECTED) {
-                event.setCanPickup(TriState.FALSE); return;
-            }
-        }
+
         if (event.getPlayer() instanceof ServerPlayer player && denyExcludedItem(player, event.getItemEntity().getItem(), "pickup")) {
             event.setCanPickup(TriState.FALSE);
         }
@@ -527,14 +460,7 @@ public final class PaleMirrorEvents {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onBlockBreak(BlockEvent.BreakEvent event) {
         if (!event.isCanceled() && event.getLevel() instanceof net.minecraft.server.level.ServerLevel level) {
-            if (event.getPlayer() instanceof ServerPlayer player) {
-                if (io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.consumeAcceptedPlayerBreak(level, event.getPos(), player)) return;
-                if (io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.rejectBlockBreak(level, event.getPos(), player)) {
-                    event.setCanceled(true);
-                    PaleMirrorPlayerPresentation.actionRejected(player, "frontier-v3:unrecorded-physical-change");
-                    return;
-                }
-            }
+
             if (!PaleMirrorRuntime.availableForSelectedLaunch()) return;
             PaleMirrorRuntime runtime = PaleMirrorRuntime.forServer(level.getServer());
             runtime.railTopologyChanged(level, event.getPos());
@@ -550,20 +476,12 @@ public final class PaleMirrorEvents {
         }
     }
 
-    @SubscribeEvent
-    public static void onChunkUnloaded(ChunkEvent.Unload event) {
-        if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level
-                && event.getChunk() instanceof net.minecraft.world.level.chunk.LevelChunk chunk) {
-            io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.observeNaturalChunkUnload(level, chunk);
-        }
-    }
 
     @SubscribeEvent
     public static void onChunkLoaded(ChunkEvent.Load event) {
         if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level) {
             if (PaleMirrorRuntime.availableForSelectedLaunch())
                 PaleMirrorRuntime.forServer(level.getServer()).railChunkLoaded(level, event.getChunk().getPos());
-            io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.observeNaturalChunkLoad(level, event.getChunk().getPos());
             if (SourceGrayboxRuntime.availableForSelectedLaunch() && SourceGrayboxRuntime.isGrayboxLevel(level)) {
                 SourceGrayboxRuntime.forServer(level.getServer()).observeChunkLoaded(level);
             }

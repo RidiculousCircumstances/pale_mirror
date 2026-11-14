@@ -117,7 +117,7 @@ final class FrontierV3ResidentSecurity {
         var resident = residents.get(actor);
         var seed = resident == null ? Optional.<FrontierV3SecurityOwners.EquipmentHandle>empty() : bindings.equipment().values().stream()
                 .filter(item -> item.seed.item().economicOwnerId().equals(resident.declaration().settlementId())).findFirst();
-        var input = seed.map(item -> ",\"equipmentInputPosition\":" + FrontierV3DiagnosticJson.position(BodyPosition.above(item.seed.serviceStation()))).orElse("");
+        var input = seed.map(item -> ",\"equipmentInputPosition\":" + FrontierV3ServerDiagnostic.position(BodyPosition.above(item.seed.serviceStation()))).orElse("");
         input += seed.flatMap(value -> value.state().map(state -> {
             var position = value.seed.surface().position(); Integer count = null;
             var container = FrontierV3LoadedWorld.ready(level, new net.minecraft.core.BlockPos(position.x(), position.y(), position.z()))
@@ -208,38 +208,38 @@ final class FrontierV3ResidentSecurity {
                 row.addProperty("combatRole", encounter == null ? "NONE" : encounter.plans().values().stream()
                         .map(value -> value.participants().get(role.id())).filter(Objects::nonNull).map(value -> value.role().name()).findFirst().orElse("NONE"));
                 row.add("attackStation", role.mission().filter(value -> value.stage() == GuardMission.Stage.INTERCEPT)
-                        .map(value -> com.google.gson.JsonParser.parseString(FrontierV3DiagnosticJson.position(value.station().standingBody())))
+                        .map(value -> com.google.gson.JsonParser.parseString(FrontierV3ServerDiagnostic.position(value.station().standingBody())))
                         .orElse(com.google.gson.JsonNull.INSTANCE));
                 var resource = bindings.equipment().get(role.weapon());
                 row.addProperty("weaponDamage", resource == null ? -1 : resource.state().map(value -> value.lastItem().condition().damage()).orElse(-1));
                 row.addProperty("responseKind", Optional.ofNullable(assigned.get(role.id())).map(value -> value.engagement().kind().name()).orElse("NONE"));
-                row.add("post", role.mission().map(value -> com.google.gson.JsonParser.parseString(FrontierV3DiagnosticJson.position(value.post().station().standingBody())))
+                row.add("post", role.mission().map(value -> com.google.gson.JsonParser.parseString(FrontierV3ServerDiagnostic.position(value.post().station().standingBody())))
                         .orElse(com.google.gson.JsonNull.INSTANCE));
                 var carrier = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), role.execution().actorId()));
                 row.addProperty("nativePresent", carrier != null);
                 row.addProperty("bodyEpoch", carrier == null ? -1 : FrontierV3ActorCarrierComposition.declaredBy(carrier).map(value -> value.epoch()).orElse(-1L));
                 row.addProperty("atPost", carrier instanceof Mob mob && role.mission().filter(value -> value.response().isEmpty()
                         && FrontierV3SemanticMovement.arrived(level, mob, value.post().station())).isPresent());
-                if (carrier != null) row.add("position", com.google.gson.JsonParser.parseString(FrontierV3DiagnosticJson.position(BodyPosition.above(new SurfaceAnchor(position(carrier))))));
+                if (carrier != null) row.add("position", com.google.gson.JsonParser.parseString(FrontierV3ServerDiagnostic.position(BodyPosition.above(new SurfaceAnchor(position(carrier))))));
                 visibleRoster.add(row);
             }
             input += ",\"homeGuardRosterTruncated\":" + (roster.size() > 16) + ",\"homeGuardRoster\":" + visibleRoster;
-            if (armed == 1 && observed != null) input += ",\"homeGuardPosition\":" + FrontierV3DiagnosticJson.position(BodyPosition.above(new SurfaceAnchor(position(observed))))
+            if (armed == 1 && observed != null) input += ",\"homeGuardPosition\":" + FrontierV3ServerDiagnostic.position(BodyPosition.above(new SurfaceAnchor(position(observed))))
                     + ",\"homeGuardUuid\":\"" + observed.getUUID() + "\"";
             if (roster.size() == 1) {
                 var member = roster.getFirst(); var release = member.retirement(); var exit = release.flatMap(value -> value.exit());
                 var guardName = residents.get(member.duty().execution().actorId()).authorityView().flatMap(value -> value.state().profile()).map(value -> value.name()).orElse("");
-                input += ",\"homeGuardActor\":\"" + FrontierV3DiagnosticJson.quote(member.duty().execution().actorId().value()) + "\""
-                        + ",\"homeGuardName\":\"" + FrontierV3DiagnosticJson.quote(guardName) + "\""
+                input += ",\"homeGuardActor\":\"" + FrontierV3ServerDiagnostic.quote(member.duty().execution().actorId().value()) + "\""
+                        + ",\"homeGuardName\":\"" + FrontierV3ServerDiagnostic.quote(guardName) + "\""
                         + ",\"homeGuardGeneration\":" + member.duty().execution().generation()
                         + ",\"homeGuardMission\":\"" + member.duty().mission().map(value -> value.stage().name()).orElse("NONE") + "\""
                         + ",\"homeGuardVisitOrdinal\":" + member.duty().mission().map(value -> value.visitOrdinal()).orElse(-1L)
-                        + ",\"homeGuardProtectedTargetId\":\"" + member.duty().mission().map(value -> FrontierV3DiagnosticJson.quote(value.target().value())).orElse("NONE") + "\""
+                        + ",\"homeGuardProtectedTargetId\":\"" + member.duty().mission().map(value -> FrontierV3ServerDiagnostic.quote(value.target().value())).orElse("NONE") + "\""
                         + ",\"homeGuardProtectedTargetKind\":\"" + member.duty().mission().map(value -> value.targetKind().name()).orElse("NONE") + "\""
                         + ",\"homeGuardWatchUntil\":" + member.duty().mission().map(value -> value.watchUntil()).orElse(0L)
                         + ",\"homeGuardNativeAtPost\":" + (observed instanceof Mob mob && member.duty().mission().filter(value -> value.response().isEmpty()
                             && FrontierV3SemanticMovement.arrived(level, mob, value.post().station())).isPresent())
-                        + ",\"homeGuardStation\":" + member.duty().mission().map(value -> FrontierV3DiagnosticJson.position(value.station().standingBody())).orElse("null")
+                        + ",\"homeGuardStation\":" + member.duty().mission().map(value -> FrontierV3ServerDiagnostic.position(value.station().standingBody())).orElse("null")
                         + ",\"homeGuardReleasePhase\":\"" + release.map(value -> value.phase().name()).orElse("NONE")
                         + "\",\"homeGuardExitGoalRetained\":" + exit.isPresent()
                         + ",\"homeGuardExitReplanned\":" + exit.filter(value -> value.order().goalRevision() > release.orElseThrow().activity().operation().sequence()).isPresent()
@@ -247,11 +247,11 @@ final class FrontierV3ResidentSecurity {
                             .allMatch(surface -> surface.y() > member.duty().source().station().y())).isPresent()
                         + ",\"homeGuardExitGoalRevision\":" + exit.map(value -> value.order().goalRevision()).orElse(-1L)
                         + ",\"homeGuardExitFeetTargets\":[" + exit.stream().flatMap(value -> value.order().legalStations().stream())
-                            .map(surface -> FrontierV3DiagnosticJson.position(surface.standingBody())).collect(java.util.stream.Collectors.joining(",")) + "]";
+                            .map(surface -> FrontierV3ServerDiagnostic.position(surface.standingBody())).collect(java.util.stream.Collectors.joining(",")) + "]";
             }
         }
         if (resident != null) {
-            input += ",\"homeDispatchGate\":\"" + FrontierV3DiagnosticJson.quote(dispatch.diagnostic(resident.declaration().settlementId())) + "\"";
+            input += ",\"homeDispatchGate\":\"" + FrontierV3ServerDiagnostic.quote(dispatch.diagnostic(resident.declaration().settlementId())) + "\"";
             var home = homes.get(resident.declaration().settlementId());
             long supplied = home == null ? 0 : home.view().stream().flatMap(value -> value.state().appointments().values().stream())
                     .filter(value -> value.duty().method() == io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod.CROSSBOW && value.duty().phase() == GuardDuty.Phase.ON_DUTY)
@@ -269,10 +269,10 @@ final class FrontierV3ResidentSecurity {
         var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
         if (entity instanceof Mob observedBody) {
             var navigation = FrontierV3MinecraftGoalNavigation.observation(observedBody);
-            input += ",\"guardNavigationStatus\":\"" + FrontierV3DiagnosticJson.quote(navigation.status())
-                    + "\",\"guardNavigationReason\":\"" + FrontierV3DiagnosticJson.quote(navigation.reason())
+            input += ",\"guardNavigationStatus\":\"" + FrontierV3ServerDiagnostic.quote(navigation.status())
+                    + "\",\"guardNavigationReason\":\"" + FrontierV3ServerDiagnostic.quote(navigation.reason())
                     + "\",\"guardNavigationBlockers\":[" + navigation.blockers().stream().map(value -> "\""
-                        + FrontierV3DiagnosticJson.quote(value.actorId().value()) + "\"").collect(java.util.stream.Collectors.joining(",")) + "]";
+                        + FrontierV3ServerDiagnostic.quote(value.actorId().value()) + "\"").collect(java.util.stream.Collectors.joining(",")) + "]";
         }
         input += ",\"guardNativeWeaponCurrent\":" + (entity instanceof Mob mob && item!=null && item.state().filter(state->!state.retired()
                 && state.item().custody().equals(new InventoryCustody.Actor(actor))
@@ -281,7 +281,7 @@ final class FrontierV3ResidentSecurity {
                 && FrontierV3SemanticMovement.arrived(level, mob, mission.post().station())).isPresent();
         return input + nativeRangedDiagnostic(fight, entity) + (guard == null ? "" : guard.patrolDiagnostic(duty)) + ",\"guardMethod\":\"" + duty.method() + "\",\"guardAtPost\":" + atPost
                 + ",\"guardPhase\":\"" + duty.phase() + "\",\"guardMission\":\"" + duty.mission().map(mission -> mission.stage().name()).orElse("NONE")
-                + "\",\"guardGate\":\"" + FrontierV3DiagnosticJson.quote(guard == null ? "RECOVERING" : guard.diagnostic())
+                + "\",\"guardGate\":\"" + FrontierV3ServerDiagnostic.quote(guard == null ? "RECOVERING" : guard.diagnostic())
                 + "\",\"guardHasResponse\":" + duty.mission().flatMap(GuardMission::response).isPresent()
                 + ",\"guardSearchPausing\":" + duty.mission().flatMap(GuardMission::search).filter(value -> value.pauseUntil() > level.getGameTime()).isPresent()
                 + ",\"guardSearchProbe\":" + duty.mission().flatMap(GuardMission::search).map(GuardMission.Search::probe).orElse(-1)
@@ -364,7 +364,7 @@ final class FrontierV3ResidentSecurity {
                 +",\"inputEquipmentTossPending\":"+state.playerToss().pending().isPresent()+",\"inputEquipmentTossClosed\":"+state.playerToss().lastClosed().isPresent()
                 +",\"inputEquipmentNativeCarrierCount\":"+(nativeCarrier==null?0:nativeCarrier.getItem().getCount())
                 +",\"inputEquipmentCarrierGrounded\":"+(nativeCarrier!=null && nativeCarrier.onGround())
-                +",\"inputEquipmentCarrierPosition\":"+(nativeCarrier==null?"null":FrontierV3DiagnosticJson.position(new BlockPosition(
+                +",\"inputEquipmentCarrierPosition\":"+(nativeCarrier==null?"null":FrontierV3ServerDiagnostic.position(new BlockPosition(
                     nativeCarrier.blockPosition().getX(),nativeCarrier.blockPosition().getY(),nativeCarrier.blockPosition().getZ())));
     }
     private record StockRead(String phase,int owned,int nativeCount,boolean supplyPending,boolean effectPending) { }

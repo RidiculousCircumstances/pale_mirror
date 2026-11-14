@@ -26,30 +26,7 @@ public final class FrontierV3ContainerDrops {
         Containers.dropItemStack(level,x,y,z,stack);
     }
     public static boolean addFreshEntity(Level level, Entity entity) {
-        return FrontierV3OwnedExactMenuMove.captureDrop(level,entity) || FrontierV3ContainerDropOperation.addFreshEntity(level, entity);
+        return FrontierV3OwnedExactMenuMove.captureDrop(level,entity) || level.addFreshEntity(entity);
     }
-    static boolean reconcileOne(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
-        for (var transaction : FrontierV3ResourceHandoffLedger.get(level).containerDrops())
-            if (FrontierV3ContainerDropOperation.reconcile(level, runtime, transaction)) return true;
-        for (var entry : FrontierV3ResourceHandoffLedger.get(level).pending().entrySet())
-            if (reconcile(level, runtime, entry.getKey(), entry.getValue())) return true;
-        return false;
-    }
-    static boolean reconcile(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-            UUID id, FungibleResourceHandoffObserved receipt) {
-        if (FrontierV3ResourceHandoffLedger.get(level).handoffOperation(id).isPresent())
-            return FrontierV3NativeHandoffOperation.reconcile(level, runtime, id, receipt);
-        var state = runtime.decodedState().orElseThrow(); var resources = state.inventory().fungibleResources();
-        var arrived = resources.accounts().get(receipt.destinationAccount().id());
-        if (arrived != null && arrived.equals(receipt.withoutForfeitedClaims().destinationAccount())) {
-            var journal = FrontierV3ResourceHandoffLedger.get(level); journal.retire(id, receipt); journal.setDirty(); return true;
-        }
-        if (!(level.getEntity(id) instanceof ItemEntity drop) || drop.isRemoved()) return false;
-        var binding = receipt.destinationBindings().getFirst();
-        if (!drop.getItem().getComponentsPatch().isEmpty() || drop.getItem().getCount() != binding.quantity()
-                || !BuiltInRegistries.ITEM.getKey(drop.getItem().getItem()).toString().equals(binding.itemKind())) return false;
-        if (!receipt.forfeitedClaimIds().isEmpty() && !FungibleClaimForfeitureStateSupport.supports(state, receipt)) return false;
-        if (!(FrontierV3CommandSubmission.submit(runtime, "container-causal-drop", id.toString(), receipt) instanceof CommandResult.Accepted)) return false;
-        var journal = FrontierV3ResourceHandoffLedger.get(level); journal.retire(id, receipt); journal.setDirty(); return true;
-    }
+
 }

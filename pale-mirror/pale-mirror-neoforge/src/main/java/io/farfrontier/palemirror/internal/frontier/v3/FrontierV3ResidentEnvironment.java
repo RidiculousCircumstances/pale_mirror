@@ -7,15 +7,15 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.*;
 import net.minecraft.world.level.ChunkPos;
 
-/** Read-only world/Hive boundary for resident decisions. It has no canonical command port.
+/** Read-only world boundary for resident decisions. It has no canonical command port.
  * The aggregate remains the world adapter's immutable geometry carrier during the fork cut;
  * resident positions, activities and resources are read from their persistent owners. */
 final class FrontierV3ResidentEnvironment implements AutoCloseable {
     private final Supplier<FrontierWorldState> geometry;
     private final Predicate<ChunkPos> visible;
-    private final FrontierV3ScheduledPreparation<FrontierWorldState> calculations;
+    private final FrontierV3ResidentCalculations calculations;
     FrontierV3ResidentEnvironment(Supplier<FrontierWorldState> geometry, Predicate<ChunkPos> visible,
-            FrontierV3ScheduledPreparation<FrontierWorldState> calculations) {
+            FrontierV3ResidentCalculations calculations) {
         this.geometry = Objects.requireNonNull(geometry); this.visible = Objects.requireNonNull(visible);
         this.calculations = Objects.requireNonNull(calculations);
     }

@@ -756,24 +756,6 @@ public final class FrontierV3LocalNavigationGameTests {
         });
     }
 
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/treasure/big_air_full")
-    public static void retainedProductionEdgeRequiresItsNamedPhysicalSupport(GameTestHelper helper) {
-        BlockPos origin = helper.absolutePos(new BlockPos(4, 0, 4));
-        helper.getLevel().setBlock(origin, Blocks.STONE.defaultBlockState(), 3);
-        Zombie worker = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(4.5D, 1.0D, 4.5D));
-        SurfaceAnchor target = SurfaceAnchor.at(origin.getX() - 1, origin.getY() + 1, origin.getZ());
-
-        helper.assertFalse(FrontierV3ProductionWorkSceneExecutor.clearNextBody(helper.getLevel(), worker, target),
-                "an air cell below a retained target body is an owned blocked edge, not a valid upward movement target");
-        BlockPos support = new BlockPos(target.x(), target.y(), target.z());
-        helper.getLevel().setBlock(support, Blocks.STONE.defaultBlockState(), 3);
-        helper.getLevel().setBlock(support.above(), Blocks.AIR.defaultBlockState(), 3);
-        helper.getLevel().setBlock(support.above(2), Blocks.AIR.defaultBlockState(), 3);
-        helper.assertTrue(FrontierV3ProductionWorkSceneExecutor.clearNextBody(helper.getLevel(), worker, target),
-                "the same exact target becomes eligible only when its named support is physically current");
-        helper.succeed();
-    }
-
     /**
      * The shared arrival provider reads named collision supports, not a hard-coded body Y or a
      * near-enough point.  Thin legitimate supports remain admissible; water and a foreign body
@@ -885,30 +867,6 @@ public final class FrontierV3LocalNavigationGameTests {
                             + worker.position() + " trace=" + FrontierV3ControlledMobMotion.trace(worker));
             FrontierV3GoalNavigation.stop(worker); worker.discard(); helper.succeed();
         });
-    }
-
-    /** A settled accepted hand-off retires only historical fall evidence from the exact body. */
-    @GameTest(batch = "pm-frontier-v3-scene-local-navigation", templateNamespace = "minecraft", template = "bastion/treasure/big_air_full")
-    public static void acceptedProductionHandoffClearsOnlyGroundedHistoricalFallDistance(GameTestHelper helper) {
-        BlockPos support = helper.absolutePos(new BlockPos(4, 0, 4));
-        helper.getLevel().setBlock(support, Blocks.STONE.defaultBlockState(), 3);
-        helper.getLevel().setBlock(support.above(), Blocks.AIR.defaultBlockState(), 3);
-        helper.getLevel().setBlock(support.above(2), Blocks.AIR.defaultBlockState(), 3);
-        Zombie worker = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new Vec3(4.5D, 1.0D, 4.5D));
-        BodyPosition observed = new BodyPosition(support.getX(), support.getY() + 1, support.getZ());
-
-        worker.fallDistance = 64.0F;
-        helper.assertTrue(FrontierV3ProductionWorkSceneExecutor.clearHistoricalFallDistanceAtAcceptedHandoff(helper.getLevel(), worker, observed),
-                "an exact grounded production hand-off must retire its old vanilla fall counter");
-        helper.assertTrue(worker.fallDistance == 0.0F,
-                "clearing an accepted hand-off must preserve the same body and only retire historical fall evidence");
-        worker.setPos(worker.getX(), worker.getY() + .90D, worker.getZ());
-        worker.fallDistance = 6.0F;
-        helper.assertFalse(FrontierV3ProductionWorkSceneExecutor.clearHistoricalFallDistanceAtAcceptedHandoff(helper.getLevel(), worker, observed),
-                "an in-flight body must retain ordinary fall evidence instead of borrowing the old grounded hand-off");
-        helper.assertTrue(worker.fallDistance == 6.0F,
-                "an unsupported body must keep its own physical fall counter");
-        helper.succeed();
     }
 
     /** A retained scene body on its named support must not manufacture fall velocity between hand-off turns. */

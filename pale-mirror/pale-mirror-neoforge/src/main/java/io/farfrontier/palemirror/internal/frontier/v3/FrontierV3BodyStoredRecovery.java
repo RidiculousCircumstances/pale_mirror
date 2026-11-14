@@ -17,29 +17,6 @@ final class FrontierV3BodyStoredRecovery {
     private static final Map<Object, Queue> QUEUES = new IdentityHashMap<>();
     private FrontierV3BodyStoredRecovery() { }
 
-    static void forget(FrontierV3ServerRuntime<?, ?> runtime) { QUEUES.remove(runtime); }
-
-    /** Existing bounded actor probes supply candidates; no additional full-world actor scan. */
-    static void offer(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
-                      FrontierWorldState state, SubjectId actor) {
-        var binding = state.fencedRecovery().current().get(ActorBodyId.recoveryBindingId(actor));
-        if (binding == null || binding.phase() != FencedRecoveryPhase.RUNNING
-                && binding.phase() != FencedRecoveryPhase.AMBIGUOUS) return;
-        var location = state.actorLocations().get(actor);
-        var ledger = FrontierV3AmbientCarrierLedger.get(level, state.bootstrap().worldId());
-        var entity = ActorBodyId.entityId(state.bootstrap().worldId(), actor);
-        if (location == null || location.condition().status() != ActorLifeStatus.ALIVE
-                || !permitsStoredProof(state, ledger, actor)
-                || level.getEntity(entity) != null || FrontierV3AmbientPendingAdmissions.get(runtime, entity) != null) return;
-        var epoch = FrontierV3EntityWriteEpochs.globalStamp(level);
-        if (epoch.isEmpty()) return;
-        var candidate = new Candidate(new ActorBodyId(actor, binding.authorityEpoch()), location, entity);
-        var queue = QUEUES.computeIfAbsent(runtime, ignored -> new Queue());
-        if (queue.pending.containsKey(actor) || queue.active != null && queue.active.candidates().containsKey(actor)
-                || new Attempt(candidate, epoch.orElseThrow()).equals(queue.attempted.get(actor))) return;
-        if (queue.pending.size() < MAX_BATCH) queue.pending.put(actor, new Probe(candidate, Optional.empty(), null));
-    }
-
     /** Independent publications join the same bounded census, never a legacy world-image mirror. */
     static void offerIndependent(ServerLevel level, FrontierV3ResidentEnvironment environment,
             Supplier<Optional<FrontierV3StoredBodyDeparture.Access>> source) {
@@ -69,11 +46,6 @@ final class FrontierV3BodyStoredRecovery {
                 : !ledger.hasBodyDeparture(actor);
     }
 
-    /** One bounded asynchronous census per batch; unresolved evidence rearms only when storage changes. */
-    static void progress(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime) {
-        progress(level, runtime, () -> runtime.decodedState().orElse(null), (candidate, proof, column, snapshot) ->
-                FrontierV3ActorBodyController.confirmStoredDeparture(level, runtime, candidate.body(), candidate.location(), proof.census(), column, snapshot));
-    }
     static void progressIndependent(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         progress(level, environment, environment::geometry, (candidate, proof, column, snapshot) -> {
             throw new IllegalStateException("resident stored-body probe lost its persistent-owner access");
@@ -140,16 +112,6 @@ final class FrontierV3BodyStoredRecovery {
         var ids = selected.values().stream().map(Probe::candidate).map(Candidate::entity).collect(java.util.stream.Collectors.toSet());
         queue.lastStartedAt = level.getGameTime();
         queue.active = new Batch(selected, FrontierV3StoredBodyEvidence.inspect(level, ids));
-    }
-
-    /** Query one existing queue entry; diagnostics never offer work or allocate a queue. */
-    static String diagnostic(FrontierV3ServerRuntime<?, ?> runtime, SubjectId actor) {
-        var queue = QUEUES.get(runtime);
-        if (queue == null) return "NOT_OFFERED";
-        if (queue.pending.containsKey(actor)) return "QUEUED";
-        if (queue.active != null && queue.active.candidates().containsKey(actor))
-            return queue.active.future().isDone() ? "RESULT_READY" : "READING";
-        return queue.attempted.containsKey(actor) ? "ATTEMPTED" : "NOT_OFFERED";
     }
 
     private static void unresolved(Candidate candidate, String reason) {

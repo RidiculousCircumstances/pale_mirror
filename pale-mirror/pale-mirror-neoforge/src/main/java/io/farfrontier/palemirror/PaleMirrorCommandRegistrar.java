@@ -1,7 +1,6 @@
 package io.farfrontier.palemirror;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.farfrontier.palemirror.domain.StoryAudienceId;
@@ -52,46 +51,6 @@ final class PaleMirrorCommandRegistrar {
         }
         v3.then(inspect);
         io.farfrontier.palemirror.internal.frontier.v3.FrontierV3DeveloperCommands.branches().forEach(v3::then);
-        v3.then(Commands.literal("advance").requires(source -> source.hasPermission(4))
-                .then(Commands.argument("ticks", IntegerArgumentType.integer(1, FrontierV3ServerLifecycle.MAX_FAST_FORWARD_TICKS)).executes(context -> {
-                    int ticks = IntegerArgumentType.getInteger(context, "ticks");
-                    if (!FrontierV3ServerLifecycle.requestFastForward(context.getSource().getServer(), ticks)) {
-                        context.getSource().sendFailure(Component.literal("Frontier v3 fast-forward "
-                                + FrontierV3ServerLifecycle.latestFastForwardReceipt(context.getSource().getServer())
-                                + "; inspect performance for the bounded receipt history."));
-                        return 0;
-                    }
-                    context.getSource().sendSuccess(() -> Component.literal("Queued Frontier v3 fast-forward "
-                            + FrontierV3ServerLifecycle.latestFastForwardReceipt(context.getSource().getServer())
-                            + "; inspect performance for its terminal result."), true);
-                    return ticks;
-                })));
-        v3.then(Commands.literal("advance_to").requires(source -> source.hasPermission(4))
-                .then(Commands.argument("instant", LongArgumentType.longArg(1L)).executes(context -> {
-                    long instant = LongArgumentType.getLong(context, "instant");
-                    if (!FrontierV3ServerLifecycle.requestFastForwardTo(context.getSource().getServer(), instant)) {
-                        context.getSource().sendFailure(Component.literal("Frontier v3 fast-forward "
-                                + FrontierV3ServerLifecycle.latestFastForwardReceipt(context.getSource().getServer())
-                                + "; inspect performance for the bounded receipt history."));
-                        return 0;
-                    }
-                    context.getSource().sendSuccess(() -> Component.literal("Queued Frontier v3 fast-forward "
-                            + FrontierV3ServerLifecycle.latestFastForwardReceipt(context.getSource().getServer())
-                            + "; inspect performance for its terminal result."), true);
-                    return 1;
-                })));
-        v3.then(Commands.literal("release_advance_hold").requires(source -> source.hasPermission(4)).executes(context -> {
-            if (!FrontierV3ServerLifecycle.releaseFastForwardHold(context.getSource().getServer())) {
-                context.getSource().sendFailure(Component.literal("Frontier v3 has no held canonical control boundary to release."));
-                return 0;
-            }
-            context.getSource().sendSuccess(() -> Component.literal("Released Frontier v3 held canonical control boundary "
-                    + FrontierV3ServerLifecycle.latestFastForwardReceipt(context.getSource().getServer())
-                    + "; inspect performance for the bounded receipt history."), true);
-            return 1;
-        }));
-        // Attach the finished mutable v3 branch only after every child is present. Brigadier
-        // copies a child branch when it is attached, so attaching it earlier would omit advance.
         root.then(v3);
         root.then(Commands.literal("performance").requires(source -> source.hasPermission(2)).executes(context -> {
             context.getSource().sendSuccess(() -> Component.literal(PaleMirrorRuntime

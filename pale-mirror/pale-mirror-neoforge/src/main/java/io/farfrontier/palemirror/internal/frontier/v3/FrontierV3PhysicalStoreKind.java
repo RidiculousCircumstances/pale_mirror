@@ -11,7 +11,6 @@ enum FrontierV3PhysicalStoreKind {
     BOARDS(4, "pale_mirror_frontier_v3_object_boards", List.of(new Table(1,"claims"))),
     HOPPERS(5, "pale_mirror_frontier_v3_hopper_carriers", List.of(new Table(1,"carriers"))),
     OBSERVATIONS(6, "pale_mirror_frontier_v3_physical_observations", List.of(new Table(1,"pending"))),
-    MANAGED_EFFECTS(7, "pale_mirror_frontier_v3_managed_explosions", List.of(new Table(1,"pending"))),
     ACTORS(9, "pale_mirror_frontier_v3_ambient_carriers", List.of()),
     RESOURCE_HANDOFFS(11, "pale_mirror_frontier_v3_resource_handoffs", List.of(new Table(1,"pending"), new Table(2,"actorPickups"), new Table(3,"groundLosses"),
             new Table(4,"containerRemovals"), new Table(6,"lossOperations"), new Table(7,"handoffOperations"), new Table(8,"containerDrops"), new Table(9,"entityDrops"))),

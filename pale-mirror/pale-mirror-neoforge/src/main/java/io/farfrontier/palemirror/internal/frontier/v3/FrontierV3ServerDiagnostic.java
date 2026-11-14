@@ -8,33 +8,52 @@ import java.util.Objects;
 
 /** Read-only owner publications. There is no synthetic world revision or global owner checkpoint. */
 final class FrontierV3ServerDiagnostic {
+    static final String PREFIX = "PMV3_DIAG ";
+    static final int MAX_BYTES = 8192;
+    private static final com.google.gson.Gson JSON = new com.google.gson.Gson();
     private FrontierV3ServerDiagnostic() { }
 
     static String render(MinecraftServer server, String view, String id) {
         Objects.requireNonNull(server); Objects.requireNonNull(view); Objects.requireNonNull(id);
         var host = FrontierV3PersistentHosts.get(server);
         if (!FrontierV3ServerLifecycle.ownsPhysicalWorld(server) || host == null)
-            return FrontierV3DiagnosticJson.unavailableRuntime(view, id);
+            return FrontierV3ServerDiagnostic.unavailableRuntime(view, id);
         var level = FrontierV3PhysicalWorld.require(server);
         String head = base(level, view, id, host.worldId());
         String result;
         if (!FrontierV3DiagnosticView.accepts(view, id)) result = head + ",\"status\":\"invalid_view\"}";
         else if (view.equals("summary") || view.equals("status")) {
             result = head + ",\"status\":\"" + host.phase() + "\",\"ownership\":\"PEKKO_PERSISTENT\",\"residents\":"
-                    + host.residents().size() + ",\"detail\":\"" + FrontierV3DiagnosticJson.quote(host.residentStatus()) + "\"}";
-        } else if (view.equals("actor") && host.bodies() != null) {
+                    + host.residents().size() + ",\"detail\":\"" + FrontierV3ServerDiagnostic.quote(host.residentStatus()) + "\"}";
+        } else if (view.equals("performance")) {
+            result = head + ",\"status\":\"ok\",\"scope\":\"native_host\",\"metrics\":" + JSON.toJson(host.metrics().snapshot()) + "}";
+        } else if (view.equals("player_inventory")) result = FrontierV3NativePlayerInventoryDiagnostic.render(server, id);
+        else if (view.equals("actor") && host.bodies() != null) {
             try {
                 var actor = new SubjectId(id);
                 result = host.bodies().owns(actor) ? host.bodies().diagnostic(level, actor) : head + ",\"status\":\"unknown_actor\"}";
             } catch (IllegalArgumentException invalid) { result = head + ",\"status\":\"invalid_id\"}"; }
         } else result = head + ",\"status\":\"view_not_ported\"}";
-        if (result.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > FrontierV3DiagnosticJson.MAX_BYTES)
+        if (result.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > FrontierV3ServerDiagnostic.MAX_BYTES)
             result = head + ",\"status\":\"response_too_large\"}";
-        return FrontierV3DiagnosticJson.PREFIX + result;
+        return FrontierV3ServerDiagnostic.PREFIX + result;
     }
     static String base(ServerLevel level, String kind, String id, WorldId world) {
-        return "{\"schema\":1,\"kind\":\"" + FrontierV3DiagnosticJson.quote(kind) + "\",\"id\":\""
-                + FrontierV3DiagnosticJson.quote(id) + "\",\"world\":\"" + FrontierV3DiagnosticJson.quote(world.value())
+        return "{\"schema\":2,\"kind\":\"" + FrontierV3ServerDiagnostic.quote(kind) + "\",\"id\":\""
+                + FrontierV3ServerDiagnostic.quote(id) + "\",\"world\":\"" + FrontierV3ServerDiagnostic.quote(world.value())
                 + "\",\"worldTick\":" + level.getGameTime();
+    }
+    static String unavailableRuntime(String kind, String id) {
+        return PREFIX + "{\"schema\":2,\"kind\":\"" + quote(kind) + "\",\"id\":\"" + quote(id) + "\",\"status\":\"runtime_unavailable\"}";
+    }
+    static String quote(String value) {
+        String encoded = JSON.toJson(Objects.requireNonNull(value));
+        return encoded.substring(1, encoded.length() - 1);
+    }
+    static String position(io.farfrontier.palemirror.frontier.v3.model.BlockPosition p) {
+        return "{\"x\":" + p.x() + ",\"y\":" + p.y() + ",\"z\":" + p.z() + "}";
+    }
+    static String position(io.farfrontier.palemirror.frontier.v3.model.BodyPosition p) {
+        return "{\"x\":" + p.x() + ",\"y\":" + p.y() + ",\"z\":" + p.z() + "}";
     }
 }

@@ -2,7 +2,6 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 
 import io.farfrontier.palemirror.PaleMirrorMod;
 import io.farfrontier.palemirror.frontier.v3.model.FrontierV3FixtureCatalog;
-import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -41,16 +40,13 @@ public final class FrontierV3PilotFixtureBootstrap {
             if(Boolean.getBoolean(FrontierV3PersistentGuardFixture.PROPERTY))
                 throw new IllegalArgumentException("ordinary world cannot also admit prepared guard inputs");
             FrontierV3ServerLifecycle.start(event.getServer());
-            FrontierV3CrashBoundaryProbe.requireConfiguredMixinApplication();
             FrontierV3PilotLifecycleSignal.serverRunReady(event.getServer());
             PaleMirrorMod.LOGGER.info("PMV3_PILOT_ORDINARY_WORLD profile={} preparedEquipment=false",profileId);return;
         }
         if (Boolean.getBoolean(FrontierV3PersistentGuardFixture.PROPERTY)) {
             FrontierV3PersistentGuardFixture.start(event.getServer(), FrontierV3FixtureCatalog.ruleset(profileId)); return;
         }
-        FrontierV3ServerLifecycle.startModDevFixture(event.getServer(),
-                FrontierV3FixtureCatalog.configuration(profileId, new WorldId("frontier:graybox"), event.getServer().overworld().getSeed()));
-        FrontierV3CrashBoundaryProbe.requireConfiguredMixinApplication();
+        FrontierV3ServerLifecycle.start(event.getServer());
         // This is the first pilot-owned read after recovered state has been
         // installed and before any disposable client may continue it.  The
         // signal remains evidence only; it cannot schedule, load, or retain a

@@ -21,32 +21,10 @@ record FrontierV3PhysicalContainer(SubjectId containerId, Container inventory, C
         Objects.requireNonNull(persistence);
     }
 
-    static Optional<FrontierV3PhysicalContainer> loaded(ServerLevel level, FrontierWorldState state, SubjectId id) {
-        return inspect(level, state, id).filter(FrontierV3PhysicalContainer::declared);
-    }
+
 
     /** Inspection preserves foreign declaration evidence; only loaded() grants an owned target. */
-    static Optional<FrontierV3PhysicalContainer> inspect(ServerLevel level, FrontierWorldState state, SubjectId id) {
-        var record = state.inventory().containers().get(id); var surface = state.inventory().surfaces().get(id);
-        if (record == null || surface == null) throw new IllegalArgumentException("undeclared physical container");
-        return switch (surface.location()) {
-            case ContainerLocation.Fixed fixed -> {
-                var p = fixed.position(); var pos = new net.minecraft.core.BlockPos(p.x(), p.y(), p.z());
-                yield FrontierV3FixedContainerProviders.inspect(level, pos, record);
-            }
-            case ContainerLocation.Mobile mobile -> {
-                var actor = state.actorLocations().get(mobile.actorId());
-                if (actor == null || actor.kind() != ActorKind.PACK_ANIMAL)
-                    throw new IllegalArgumentException("mobile container lacks its typed body producer");
-                var entity = level.getEntity(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(
-                        state.bootstrap().worldId(), mobile.actorId()));
-                if (!(entity instanceof Donkey donkey) || !FrontierV3ActorBodyController.recognizes(state, donkey)
-                        || !FrontierV3AmbientActorExecutor.owned(donkey, mobile.actorId(), actor.kind()) || !donkey.hasChest())
-                    yield Optional.empty();
-                yield Optional.of(attached(id, record.slotCount(), donkey));
-            }
-        };
-    }
+
 
     /** Birth projection owns a private, not-yet-indexed body; lookup cannot supply it. */
     static FrontierV3PhysicalContainer attached(SubjectId id, int slotCount, Donkey donkey) {
@@ -68,25 +46,7 @@ record FrontierV3PhysicalContainer(SubjectId containerId, Container inventory, C
     }
 
     /** Vanilla reports its actual destroyed inventory; validate the producer's declared provider. */
-    static Optional<FrontierV3PhysicalContainer> observedFixed(ServerLevel level, FrontierWorldState state, Container inventory) {
-        var entity = FrontierV3ItemHandlerStorage.entity(inventory);
-        if (entity == null) return Optional.empty();
-        String declared = entity.getPersistentData().getString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY);
-        if (declared.isBlank()) return Optional.empty();
-        SubjectId id = new SubjectId(declared);
-        var record = state.inventory().containers().get(id);
-        if (record == null) throw new IllegalStateException("physical fixed inventory has an unknown declaration");
-        var surface = state.inventory().surfaces().get(id);
-        var position = entity.getBlockPos();
-        if (surface == null || !(surface.location() instanceof ContainerLocation.Fixed fixed)
-                || !fixed.position().equals(new BlockPosition(position.getX(), position.getY(), position.getZ())))
-            throw new IllegalStateException("physical fixed inventory contradicts its retained location");
-        var physical = FrontierV3FixedContainerProviders.observed(entity, record)
-                .filter(FrontierV3PhysicalContainer::declared)
-                .orElseThrow(() -> new IllegalStateException("physical inventory contradicts its registered provider"));
-        if (!FrontierV3ItemHandlerStorage.same(physical.inventory(), inventory)) throw new IllegalStateException("physical inventory is not its declared provider");
-        return Optional.of(physical);
-    }
+
 
     boolean declared() {
         return containerId.value().equals(declaration.getString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY));

@@ -40,6 +40,7 @@ public final class ProductionBenchBlock extends BaseEntityBlock {
     }
     @Override protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                                          Player player, BlockHitResult hit) {
+        if (!ProductionBenchInteraction.available()) return InteractionResult.PASS;
         if (level.isClientSide) return InteractionResult.SUCCESS;
         if (level.getBlockEntity(pos) instanceof ProductionBenchBlockEntity bench) player.openMenu(bench);
         return InteractionResult.CONSUME;

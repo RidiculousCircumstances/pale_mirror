@@ -26,22 +26,6 @@ public final class FrontierV3ExactItemConsumptionGameTests {
     private FrontierV3ExactItemConsumptionGameTests() { }
 
     @GameTest(batch = "pm-frontier-v3-exact-consumption", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
-    public static void consumesOnlyTheExactTaggedStackAndLeavesARecoverableEmptySlot(GameTestHelper helper) {
-        ServerLevel level = helper.getLevel(); BlockPos chestPosition = helper.absolutePos(new BlockPos(30, 8, 0));
-        level.setBlock(chestPosition.below(), Blocks.STONE.defaultBlockState(), 3); level.setBlock(chestPosition, Blocks.CHEST.defaultBlockState(), 3);
-        ChestBlockEntity chest = (ChestBlockEntity) level.getBlockEntity(chestPosition);
-        SubjectId container = new SubjectId("container:exact-consumption-game-test"), itemId = new SubjectId("item:exact-consumption-game-test");
-        ExactItemStack item = new ExactItemStack(itemId, new SubjectId("organ:west-store"), "minecraft:rotten_flesh", 64, new InventoryCustody.ContainerSlot(container, 0));
-        FrontierV3ExactItemConsumptionExecutor.Target target = new FrontierV3ExactItemConsumptionExecutor.Target(item, container, 0, chestPosition, 64);
-        chest.setItem(0, FrontierV3ExactItemPresentation.materializedStack(item));
-        helper.assertTrue(FrontierV3ExactItemConsumptionExecutor.consume(chest, target), "the identity-tagged canonical stack is physically consumed");
-        helper.assertTrue(FrontierV3ExactItemConsumptionExecutor.consumed(chest, target), "an empty exact slot is an inspectable restart postcondition");
-        chest.setItem(0, FrontierV3ExactItemPresentation.materializedStack(item)); chest.getItem(0).shrink(1);
-        helper.assertTrue(!FrontierV3ExactItemConsumptionExecutor.consume(chest, target), "an altered stack is conflict evidence and is never consumed");
-        helper.succeed();
-    }
-
-    @GameTest(batch = "pm-frontier-v3-exact-consumption", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)
     public static void birthFoodCommitsOneCanonicalRationWithoutAPlayerMaterializationPermit(GameTestHelper helper) {
         FrontierWorldState state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:birth-consumption-game-test"), 91L));
         var settlement = state.bootstrap().settlements().getFirst(); SubjectId depot = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), settlement.id());

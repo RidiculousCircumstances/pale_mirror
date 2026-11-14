@@ -47,7 +47,6 @@ public final class FrontierV3ItemHandlerStorageGameTests {
         helper.assertTrue(handler.getStackInSlot(0).getCount()==13 && FrontierV3ItemHandlerStorage.owner(handler)==entity,"native and domain adapter share the same stock and owner");
         var player=helper.makeMockServerPlayerInLevel();
         var menu=((net.minecraft.world.MenuProvider)entity).createMenu(1,player.getInventory(),player);
-        helper.assertTrue(FrontierV3ContainerMenuTarget.supported(menu),"native rack menu enters the common click protocol");
         var slot=(SlotItemHandler)menu.getSlot(0);var leaf=FrontierV3ItemHandlerStorage.leaf(slot.getItemHandler(),slot.getSlotIndex());
         helper.assertTrue(FrontierV3ItemHandlerStorage.owner(leaf.handler())==entity && leaf.index()==0,"menu exposes the producer-declared leaf inventory");
         helper.succeed();

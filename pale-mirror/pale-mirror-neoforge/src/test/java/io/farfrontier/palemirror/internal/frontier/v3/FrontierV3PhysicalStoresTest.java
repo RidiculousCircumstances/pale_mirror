@@ -86,12 +86,6 @@ class FrontierV3PhysicalStoresTest {
                 return FrontierV3PhysicalObservationLedger.load(root,null); },
                 tag -> FrontierV3PhysicalObservationLedger.load(tag,null), value -> { var ledger=(FrontierV3PhysicalObservationLedger)value;
                     ledger.resolve(ledger.nextReady(2).orElseThrow()); }),
-            new Case("managed", () -> { var root=empty(5,"pending");
-                root.getList("pending",10).add(new FrontierV3ManagedExplosionLedger.Pending("intent:explosion-test",1,
-                    List.of(new FrontierV3ManagedExplosionLedger.BlockCandidate(1,block(),Optional.empty(),Optional.empty())),
-                    List.of(),List.of(),List.of(),List.of(),1,0,0,0).save()); return FrontierV3ManagedExplosionLedger.load(root,null); },
-                tag -> FrontierV3ManagedExplosionLedger.load(tag,null), value -> { var ledger=(FrontierV3ManagedExplosionLedger)value;
-                    ledger.resolveBlock(ledger.nextBlock(new PhysicalIntentId("intent:explosion-test"),2).orElseThrow(),true); }),
             new Case("infection", () -> { var ledger=FrontierV3InfectionOverlayLedger.load(empty(6,"claims"),null);
                 var positions=new ArrayList<BlockPos>(); for(int x=0;x<4;x++) for(int z=0;z<4;z++) positions.add(new BlockPos(x,64,z));
                 ledger.prepare(new InfectionCell(0,0),positions,InfectionOverlayStage.values()[0]); return ledger; },

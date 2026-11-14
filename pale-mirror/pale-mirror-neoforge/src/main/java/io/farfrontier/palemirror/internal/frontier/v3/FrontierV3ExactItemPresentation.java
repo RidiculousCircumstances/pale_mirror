@@ -19,10 +19,6 @@ final class FrontierV3ExactItemPresentation {
     static final String WORLD_CARRIER_ID_KEY = "pale_mirror_frontier_v3_world_carrier";
     private FrontierV3ExactItemPresentation() { }
 
-    record StoreTarget(net.minecraft.core.BlockPos position, SubjectId containerId) { }
-    static net.minecraft.world.level.block.entity.ChestBlockEntity activeChest(net.minecraft.server.level.ServerLevel level, StoreTarget target) {
-        return FrontierV3ContainerSurfaceExecutor.activeChest(level, target.position(), target.containerId());
-    }
 
     static ItemStack materializedStack(ExactItemStack item) {
         Item minecraftItem = BuiltInRegistries.ITEM.get(ResourceLocation.parse(item.itemKind()));

@@ -104,6 +104,7 @@ final class FrontierV3OwnedEquipmentExecutor {
         var physical = access.nativeAccess().orElse(null);
         if (physical == null || !physical.surface().fixed()) return Step.WAITING_FACTS;
         var provider=source.storage(request).orElse(null);if(provider==null)return Step.WAITING_FACTS;
+        if(provider.capacityAuthority()!=EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS)return Step.CONFLICT;
         if(!provider.container().equals(physical.container().declaration()) || !provider.surface().equals(physical.surface())
                 || !provider.custody().equals(physical.custody()))return Step.CONFLICT;
         var position = physical.surface().position();
@@ -119,16 +120,8 @@ final class FrontierV3OwnedEquipmentExecutor {
         var storageWrites=FrontierV3PersistentHosts.exactMenuMove(level);
         boolean disrupted=storageWrites!=null && storageWrites.disrupting(request.slot().containerId());
         if (!disrupted && physical.permitted(request, resident) && !physical.ready(request, resident)) return Step.WAITING_FACTS;
-        boolean returning=request.intent().kind()==PhysicalIntentKind.EQUIPMENT_RETURN;
-        var allocation=returning && !disrupted && physical.admits(request,resident)
-                ?FrontierV3IndependentContainerSlots.delegate(level,provider,new IndependentContainerSlot(request.slot(),request.expectedItem().economicOwnerId(),
-                    request.target(),new IndependentContainerSlot.Move(request.operation())))
-                :FrontierV3IndependentContainerSlots.Allocation.READY;
-        if(allocation==FrontierV3IndependentContainerSlots.Allocation.WAITING)return Step.WAITING_CANONICAL;
-        boolean capacity=allocation==FrontierV3IndependentContainerSlots.Allocation.READY
-                && FrontierV3IndependentContainerSlots.holds(level,provider,request.slot(),owner);
         var transfer = FrontierV3EquipmentTransferOperation.prepare(level, request, storage, resident);
-        var result = transfer.apply(level, () -> capacity && !disrupted && source.current().filter(current -> current.equipment().transfer()
+        var result = transfer.apply(level, () -> !disrupted && source.current().filter(current -> current.equipment().transfer()
                 .filter(value -> value.request().equals(request) && !value.resolved()).isPresent())
                 .flatMap(Access::nativeAccess).filter(current -> current.admits(request, resident)).isPresent());
         if (result.pending()) {
@@ -151,12 +144,6 @@ final class FrontierV3OwnedEquipmentExecutor {
                     || !operation.declaration().fingerprint().equals(observed.nativeFingerprint())
                     || (observed.outcome() == ExactEquipmentChange.Outcome.UNUSED) != operation.cancelled()) return Step.CONFLICT;
             if (!FrontierV3MinecraftOperation.recoverOutcome(level, operation.ticket())) return Step.WAITING_NATIVE;
-        }
-        boolean release=observed.transfer().intent().kind()==PhysicalIntentKind.EQUIPMENT_RETURN
-                ?observed.outcome()==ExactEquipmentChange.Outcome.UNUSED:observed.outcome()==ExactEquipmentChange.Outcome.APPLIED;
-        if(release) {
-            var provider=source.storage(observed.transfer()).orElse(null);if(provider==null)return Step.WAITING_FACTS;
-            if(!FrontierV3IndependentContainerSlots.release(level,provider,observed.transfer().slot().slot(),owner,new IndependentContainerSlotChanged.TransferRelease(observed)))return Step.WAITING_CANONICAL;
         }
         if(operation!=null)journal.closeOwner(operation.ticket());
         var closed = new ExactEquipmentChange.Closed(observed, new OwnerOperationId(observed.operation().producer(),

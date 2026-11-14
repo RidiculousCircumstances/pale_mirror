@@ -70,7 +70,7 @@ final class FrontierV3SceneDemand {
         Objects.requireNonNull(demandAnchor, "scene demand anchor");
         return candidates.stream().filter(candidate -> {
             BlockPosition anchor = Objects.requireNonNull(demandAnchor.apply(candidate), "candidate demand anchor");
-            return FrontierV3ServerLifecycle.newSceneAdmissionReady(level, anchor) && observe(level, anchor).active();
+            return FrontierV3ServerLifecycle.chunkPresentationReady(level, new net.minecraft.world.level.ChunkPos(anchor.x() >> 4, anchor.z() >> 4)) && observe(level, anchor).active();
         }).toList();
     }
 
@@ -82,15 +82,6 @@ final class FrontierV3SceneDemand {
         Objects.requireNonNull(demandAnchor, "scene demand anchor");
         if (level.players().stream().noneMatch(player -> !player.isSpectator())) return List.of();
         return demandedCandidates(level, candidates.get(), demandAnchor);
-    }
-
-    /** Demand filters eligibility before the shared admission cursor spends its bounded turn. */
-    static <Candidate> java.util.Optional<Candidate> nextDemandedCandidate(
-            ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime,
-            io.farfrontier.palemirror.frontier.v3.model.SceneCauseKind kind, java.util.function.Supplier<List<Candidate>> candidates,
-            Function<Candidate, BlockPosition> demandAnchor,
-            Function<Candidate, io.farfrontier.palemirror.frontier.v3.api.SubjectId> identity) {
-        return FrontierV3SceneTurnScheduler.candidate(runtime, kind, demandedCandidates(level, candidates, demandAnchor), identity);
     }
 
     /** Immutable bounded input to HOT admission and drain policy; it grants no ownership. */
