@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 13, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 14, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
@@ -73,6 +73,7 @@ public final class ExactEquipmentCodec {
             case EquipmentPlayerToss.Prepared ignored -> 18; case EquipmentPlayerToss.Observed ignored -> 19; case EquipmentPlayerToss.Closed ignored -> 20;
             case EquipmentGroundLoss.Prepared ignored -> 21; case EquipmentGroundLoss.Observed ignored -> 22; case EquipmentGroundLoss.Closed ignored -> 23;
             case EquipmentContainerMove.DropPrepared ignored -> 27;
+            case EquipmentActorDrop.Prepared ignored -> 28; case EquipmentActorDrop.Observed ignored -> 29; case EquipmentActorDrop.Closed ignored -> 30;
             case EquipmentContainerMove.Prepared ignored -> 24; case EquipmentContainerMove.Observed ignored -> 25; case EquipmentContainerMove.Closed ignored -> 26;
         });
         ResidentAuthorityCodec.owner(out, change.target()); ResidentAuthorityCodec.operation(out, change.operation());
@@ -154,6 +155,16 @@ public final class ExactEquipmentCodec {
                 CombatWire.uuid(out,observed.nativeTicket());out.writeUTF(observed.nativeFingerprint());
             }
             case EquipmentGroundLoss.Closed closed -> change(out,closed.observed());
+            case EquipmentActorDrop.Prepared request -> {
+                out.writeLong(request.expectedRevision()); ExactItemStateCodec.write(out,request.expectedItem()); ResidentAuthorityCodec.operation(out,request.reservation());
+                CombatWire.actuation(out,request.actuation());out.writeLong(request.sourceIncarnation());CombatWire.uuid(out,request.carrier());
+                out.writeLong(request.carrierIncarnation());FrontierWorldPayloadCodecs.writeBody(out,request.position());
+            }
+            case EquipmentActorDrop.Observed observed -> {
+                change(out,observed.request());out.writeByte(switch(observed.outcome()){case APPLIED->1;case UNUSED->2;case AMBIGUOUS->3;});
+                CombatWire.uuid(out,observed.nativeTicket());out.writeUTF(observed.nativeFingerprint());
+            }
+            case EquipmentActorDrop.Closed closed -> change(out,closed.observed());
             case EquipmentContainerMove.Prepared request -> {
                 out.writeLong(request.expectedRevision());ExactItemStateCodec.write(out,request.expectedItem());
                 out.writeByte(switch(request.direction()){case TAKE -> 1;case RETURN -> 2;});menuStorage(out,request.storage());
@@ -306,6 +317,18 @@ public final class ExactEquipmentCodec {
                     throw new IOException("exact loss lost its observation");
                 yield new EquipmentGroundLoss.Closed(observed,operation);
             }
+            case 28 -> new EquipmentActorDrop.Prepared(target,operation,in.readLong(),ExactItemStateCodec.read(in),ResidentAuthorityCodec.operation(in),
+                    CombatWire.actuation(in),in.readLong(),CombatWire.uuid(in),in.readLong(),FrontierWorldPayloadCodecs.readBody(in));
+            case 29 -> {
+                if(!(change(in,depth+1) instanceof EquipmentActorDrop.Prepared request) || !target.equals(request.target()))throw new IOException("foreign actor drop preparation");
+                var outcome=switch(in.readUnsignedByte()){case 1->ExactEquipmentChange.Outcome.APPLIED;case 2->ExactEquipmentChange.Outcome.UNUSED;case 3->ExactEquipmentChange.Outcome.AMBIGUOUS;
+                    default->throw new IOException("unknown actor drop outcome");};
+                yield new EquipmentActorDrop.Observed(request,operation,outcome,CombatWire.uuid(in),in.readUTF());
+            }
+            case 30 -> {
+                if(!(change(in,depth+1) instanceof EquipmentActorDrop.Observed observed) || !target.equals(observed.target()))throw new IOException("foreign actor drop receipt");
+                yield new EquipmentActorDrop.Closed(observed,operation);
+            }
             case 24 -> new EquipmentContainerMove.Prepared(target,operation,in.readLong(),ExactItemStateCodec.read(in),
                     switch(in.readUnsignedByte()){case 1 -> EquipmentContainerMove.Direction.TAKE;case 2 -> EquipmentContainerMove.Direction.RETURN;
                         default -> throw new IOException("unknown exact menu move direction");},menuStorage(in),in.readLong(),CombatWire.uuid(in),in.readLong(),
@@ -398,6 +421,12 @@ public final class ExactEquipmentCodec {
                 if(move.observed().isPresent())change(out,move.observed().orElseThrow());
             }
             out.writeBoolean(state.containerMove().lastClosed().isPresent());if(state.containerMove().lastClosed().isPresent())change(out,state.containerMove().lastClosed().orElseThrow());
+            out.writeBoolean(state.actorDrop().pending().isPresent());
+            if(state.actorDrop().pending().isPresent()) {
+                var drop=state.actorDrop().pending().orElseThrow();change(out,drop.request());out.writeBoolean(drop.observed().isPresent());
+                if(drop.observed().isPresent())change(out,drop.observed().orElseThrow());
+            }
+            out.writeBoolean(state.actorDrop().lastClosed().isPresent());if(state.actorDrop().lastClosed().isPresent())change(out,state.actorDrop().lastClosed().orElseThrow());
 
         });
     }
@@ -541,9 +570,23 @@ public final class ExactEquipmentCodec {
             if(in.readBoolean()) {
                 if(!(change(in) instanceof EquipmentContainerMove.Closed value))throw new IOException("untyped exact menu move closure");moved=Optional.of(value);
             }
+            Optional<EquipmentActorDrop.Pending> actorDrop=Optional.empty();
+            if(in.readBoolean()) {
+                if(!(change(in) instanceof EquipmentActorDrop.Prepared request))throw new IOException("untyped actor drop preparation");
+                Optional<EquipmentActorDrop.Observed> observed=Optional.empty();
+                if(in.readBoolean()) {
+                    if(!(change(in) instanceof EquipmentActorDrop.Observed value))throw new IOException("untyped actor drop observation");observed=Optional.of(value);
+                }
+                actorDrop=Optional.of(new EquipmentActorDrop.Pending(request,observed));
+            }
+            Optional<EquipmentActorDrop.Closed> actorDropped=Optional.empty();
+            if(in.readBoolean()) {
+                if(!(change(in) instanceof EquipmentActorDrop.Closed value))throw new IOException("untyped actor drop closure");actorDropped=Optional.of(value);
+            }
             return new ExactEquipmentState(owner, item, revision, permissions, sequences, claim, receipt, pending, settled,
                     new MeleeEquipmentUse.State(use, used), new EquipmentDeath.State(dying, died), new RangedEquipmentUse.State(ranged, shot),
-                    new EquipmentGroundPickup.State(pickup,picked),new EquipmentPlayerToss.State(toss,tossed),new EquipmentGroundLoss.State(loss,lost),new EquipmentContainerMove.State(moving,moved));
+                    new EquipmentGroundPickup.State(pickup,picked),new EquipmentPlayerToss.State(toss,tossed),new EquipmentGroundLoss.State(loss,lost),
+                    new EquipmentContainerMove.State(moving,moved),new EquipmentActorDrop.State(actorDrop,actorDropped));
         });
     }
     static void resource(DataOutputStream out, ResourceStockChange value) throws IOException {

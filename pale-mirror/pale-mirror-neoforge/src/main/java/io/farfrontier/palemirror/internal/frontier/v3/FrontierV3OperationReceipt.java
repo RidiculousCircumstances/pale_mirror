@@ -22,6 +22,7 @@ record FrontierV3OperationReceipt(Declaration declaration, UUID ticket, long seq
         PLAYER_GROUND_PICKUP("player-ground-pickup-v1"), PLAYER_GROUND_DROP("player-ground-drop-v1"), PLAYER_CONTAINER_CLICK("player-container-click-v1"),
         GROUND_DESTRUCTION("ground-destruction-v1"), GROUND_MERGE("ground-merge-v1"), CONTAINER_DROP("container-drop-v1"),
         CONTAINER_REMOVAL("container-removal-v1"),
+        OWNED_ACTOR_EQUIPMENT_DROP("owned-actor-equipment-drop-v1"),
         OWNED_CONTAINER_DROP("owned-container-drop-v1"), OWNED_CONTAINER_REMOVAL("owned-container-removal-v1"),
         ENTITY_RESOURCE_DROP("entity-resource-drop-v1"), NATIVE_INVENTORY_TRANSFER("native-inventory-transfer-v1"),
         NATIVE_OBSERVATION("native-observation-v1"), MELEE_ATTACK("melee-attack-v1"), RANGED_SHOT("ranged-shot-v1"), GUARD_AMMUNITION("guard-ammunition-v1"), BODY_ADMISSION("body-admission-v1"), BODY_FATALITY("body-fatality-v1"),

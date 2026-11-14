@@ -27,7 +27,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
             TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sightings, SelectMission, RetireDead,
             RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved,
             SelectPatrol, SelectInvestigation, SelectResponses, SelectColdResponse,StockChanged,StockReply,StockUnavailable,ResumeStockRead,
-            SelectSupply,PrepareSupply,CancelSupply,BeginStockRelease,ReviewRecall { }
+            SelectSupply,PrepareSupply,CancelSupply,BeginStockRelease,ReviewRecall,PrepareReturnDisposal,ReturnDisposalReply,ReturnDisposalUnavailable { }
     public record SelectSupply(GuardRecruitmentEvent.SupplySelected selected,io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts body,ActorRef<Receipt> reply) implements Command {
         public SelectSupply {Objects.requireNonNull(selected);Objects.requireNonNull(body);Objects.requireNonNull(reply);}
     }
@@ -98,6 +98,11 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     public record Consider(GuardRecruitmentOffer offer, ActorRef<Receipt> replyTo) implements Command {
         public Consider { Objects.requireNonNull(offer); Objects.requireNonNull(replyTo); }
     }
+    public record PrepareReturnDisposal(SubjectId duty,long dutyRevision,EquipmentActorDrop.Prepared request,ActorRef<Receipt> replyTo) implements Command {
+        public PrepareReturnDisposal {Objects.requireNonNull(duty);Objects.requireNonNull(request);Objects.requireNonNull(replyTo);}
+    }
+    private record ReturnDisposalReply(UUID lifetime,SubjectId duty,EquipmentActorDrop.Prepared expected,PersistentExactEquipment.Receipt receipt) implements Command { }
+    private record ReturnDisposalUnavailable(UUID lifetime,SubjectId duty,EquipmentActorDrop.Prepared expected,Throwable failure) implements Command { }
     public record PrepareEquipment(GuardEquipmentVisit visit, ActorRef<Receipt> replyTo) implements Command {
         public PrepareEquipment { Objects.requireNonNull(visit); Objects.requireNonNull(replyTo); }
     }
@@ -279,6 +284,12 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 .onCommand(SelectMission.class, (state, command) -> rules.admitsIntercept(new GuardInterceptPermission(state, command.selected(),
                         command.sighting(), command.expectedResponse(), command.policy(), command.atTick()))
                             ? observe(state, command.selected(), command.replyTo()) : Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state)))
+                .onCommand(PrepareReturnDisposal.class,this::prepareReturnDisposal)
+                .onCommand(ReturnDisposalReply.class,this::returnDisposalReply)
+                .onCommand(ReturnDisposalUnavailable.class,(state,command)-> {
+                    if(!currentDisposal(state,command.lifetime(),command.duty(),command.expected()))return Effect().none();
+                    throw new IllegalStateException("return disposal peer unavailable; preparation retained",command.failure());
+                })
                 .onCommand(PrepareEquipment.class, this::prepareEquipment)
                 .onCommand(EquipmentChanged.class, (state, command) -> equipmentChanged(state, command.projection()))
                 .onCommand(ResidentChanged.class, this::residentChanged)
@@ -345,6 +356,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                             resumeStock(state,duty);
                             readEquipment(appointment.equipmentOwner());
                             appointment.storedRecall().ifPresent(waiting -> requestRetirement(duty, GuardRecruitmentState.ReleaseOrigin.UNISSUED_STOCK, waiting.release()));
+                            appointment.returnDisposal().ifPresent(disposal->requestDisposal(duty,disposal.request()));
                             appointment.equipmentTransfer().ifPresent(attempt -> requestTransfer(attempt.request()));
                             appointment.retirement().ifPresent(waiting -> requestRetirement(duty, GuardRecruitmentState.ReleaseOrigin.RETURNED_ITEM, waiting));
                             appointment.storedDeath().ifPresent(waiting -> requestStoredDeath(duty, waiting));
@@ -573,6 +585,45 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         var appointment = state.appointments().get(duty);
         return lifetime.equals(responseLifetime) && appointment != null && appointment.equipmentTransfer().filter(attempt -> attempt.request().equals(request)).isPresent();
     }
+    private Effect<GuardRecruitmentEvent,GuardRecruitmentState> prepareReturnDisposal(GuardRecruitmentState state,PrepareReturnDisposal command) {
+        var appointment=state.appointments().get(command.duty());
+        if(appointment!=null && appointment.returnDisposal().filter(value->value.request().equals(command.request())).isPresent())
+            return Effect().reply(command.replyTo(),new Receipt(Status.PENDING,state));
+        var read=equipmentReads.get(command.request().target());
+        if(!peers.equipment().containsKey(command.request().target()) || read==null || !command.request().matches(read.state()))
+            return Effect().reply(command.replyTo(),new Receipt(Status.REFUSED,state));
+        var event=new GuardRecruitmentEvent.ReturnDisposalOpened(command.duty(),command.dutyRevision(),command.request());
+        try{event.apply(state);}catch(IllegalArgumentException stale){return Effect().reply(command.replyTo(),new Receipt(Status.REFUSED,state));}
+        return Effect().persist(event).thenRun(next->{publish(next);requestDisposal(command.duty(),command.request());})
+                .thenReply(command.replyTo(),next->new Receipt(Status.PENDING,next));
+    }
+    private boolean currentDisposal(GuardRecruitmentState state,UUID responseLifetime,SubjectId duty,EquipmentActorDrop.Prepared expected) {
+        var appointment=state.appointments().get(duty);
+        return lifetime.equals(responseLifetime) && appointment!=null && appointment.returnDisposal().filter(value->value.request().equals(expected)).isPresent();
+    }
+    private void requestDisposal(SubjectId duty,EquipmentActorDrop.Prepared request) {
+        var operationLifetime=lifetime;
+        Callable<CompletionStage<PersistentExactEquipment.Receipt>> send=()->AskPattern.ask(peers.equipment().get(request.target()),
+                reply->new PersistentExactEquipment.Change(request,reply),settings.requestTimeout(),context.getSystem().scheduler());
+        context.pipeToSelf(Patterns.retry(send,settings.retries(),settings.retryDelay(),context.getSystem()),(receipt,failure)->failure==null
+                ?new ReturnDisposalReply(operationLifetime,duty,request,receipt):new ReturnDisposalUnavailable(operationLifetime,duty,request,failure));
+    }
+    private Effect<GuardRecruitmentEvent,GuardRecruitmentState> returnDisposalReply(GuardRecruitmentState state,ReturnDisposalReply command) {
+        if(!currentDisposal(state,command.lifetime(),command.duty(),command.expected()))return Effect().none();
+        var receipt=command.receipt();var request=command.expected();
+        if(!receipt.state().owner().equals(request.target()))throw new IllegalStateException("foreign return disposal owner reply");
+        var closed=receipt.state().actorDrop().lastClosed().filter(value->value.observed().request().equals(request));
+        if(closed.isPresent())return settleDisposal(command.duty(),request,closed);
+        if(receipt.status()==PersistentExactEquipment.Status.COMPLETED && receipt.state().actorDrop().pending().filter(value->value.request().equals(request)).isPresent())return Effect().none();
+        if(receipt.status()==PersistentExactEquipment.Status.REJECTED && receipt.state().acceptedSequences().getOrDefault(state.owner(),0L)<request.operation().sequence())
+            return settleDisposal(command.duty(),request,Optional.empty());
+        throw new IllegalStateException("return disposal reply proves neither exact preparation nor refusal");
+    }
+    private Effect<GuardRecruitmentEvent,GuardRecruitmentState> settleDisposal(SubjectId duty,EquipmentActorDrop.Prepared request,Optional<EquipmentActorDrop.Closed> closed) {
+        return Effect().persist(new GuardRecruitmentEvent.ReturnDisposalFinished(duty,request,closed)).thenRun(next->{
+            publish(next);next.appointments().get(duty).storedRecall().ifPresent(waiting->requestRetirement(duty,GuardRecruitmentState.ReleaseOrigin.UNISSUED_STOCK,waiting.release()));
+        });
+    }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> transferReply(GuardRecruitmentState state, TransferReply command) {
         if (!currentTransfer(state, command.lifetime(), command.expected())) return Effect().none();
         var receipt = command.receipt(); var request = command.expected();
@@ -593,6 +644,11 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         if (prior != null && projection.sequence() < prior.sequence()) return Effect().none();
         if (prior != null && projection.sequence() == prior.sequence() && !projection.equals(prior)) throw new IllegalStateException("conflicting equipment publications");
         equipmentReads.put(projection.state().owner(), projection);
+        var disposed=projection.state().actorDrop().lastClosed().orElse(null);
+        if(disposed!=null) {
+            var request=disposed.observed().request();var duty=request.actuation().execution().activityOwnerId();
+            if(currentDisposal(state,lifetime,duty,request))return settleDisposal(duty,request,Optional.of(disposed));
+        }
         var closed = projection.state().lastSettled().orElse(null);
         if (closed == null || !closed.target().equals(projection.state().owner())
                 || !currentTransfer(state, lifetime, closed.observed().transfer())) return recall(state);

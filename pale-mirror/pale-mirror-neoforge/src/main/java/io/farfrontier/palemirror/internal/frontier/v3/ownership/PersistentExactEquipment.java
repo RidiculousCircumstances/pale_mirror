@@ -9,6 +9,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentGroundPick
 import io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentPlayerToss;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentGroundLoss;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentContainerMove;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop;
 import io.farfrontier.palemirror.frontier.v3.persistence.ExactEquipmentCodec;
 import java.time.Duration;
 import java.util.Objects;
@@ -40,7 +41,7 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
     public static Behavior<Command> create(UUID incarnation, ExactEquipmentState initial, ExactEquipmentRules rules, ActorRef<Projection> publications) {
         Objects.requireNonNull(incarnation); Objects.requireNonNull(initial); Objects.requireNonNull(rules); Objects.requireNonNull(publications);
         if (initial.revision() != 0 || initial.reservation().isPresent() || initial.lastAccepted().isPresent() || initial.transfer().isPresent() || initial.lastSettled().isPresent()
-                || !initial.containerMove().equals(EquipmentContainerMove.State.empty()) || !initial.groundLoss().equals(EquipmentGroundLoss.State.empty())
+                || !initial.actorDrop().equals(EquipmentActorDrop.State.empty()) || !initial.containerMove().equals(EquipmentContainerMove.State.empty()) || !initial.groundLoss().equals(EquipmentGroundLoss.State.empty())
                 || !initial.playerToss().equals(EquipmentPlayerToss.State.empty()) || !initial.groundPickup().equals(EquipmentGroundPickup.State.empty())
                 || !initial.death().equals(EquipmentDeath.State.empty()) || !initial.meleeUse().equals(MeleeEquipmentUse.State.empty())
                 || !initial.rangedUse().equals(RangedEquipmentUse.State.empty()) || initial.acceptedSequences().values().stream().anyMatch(sequence -> sequence != 0))
@@ -67,11 +68,12 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
                 || request instanceof EquipmentGroundPickup.Prepared || request instanceof EquipmentGroundPickup.Observed || request instanceof EquipmentGroundPickup.Closed
                 || request instanceof EquipmentPlayerToss.Prepared || request instanceof EquipmentPlayerToss.Observed || request instanceof EquipmentPlayerToss.Closed
                 || request instanceof EquipmentGroundLoss.Prepared || request instanceof EquipmentGroundLoss.Observed || request instanceof EquipmentGroundLoss.Closed
+                || request instanceof EquipmentActorDrop.Observed || request instanceof EquipmentActorDrop.Closed
                 || request instanceof EquipmentContainerMove.Request || request instanceof EquipmentContainerMove.Observed || request instanceof EquipmentContainerMove.Closed;
         boolean delegated = request instanceof MeleeEquipmentUse.Prepared || request instanceof RangedEquipmentUse.Prepared;
         if (!request.target().equals(state.owner()) || !physical && !delegated && !state.acceptedSequences().containsKey(request.operation().producer()))
             return Effect().reply(command.replyTo(), new Receipt(Status.REJECTED, state));
-        if (state.containerMove().accepted(request) || state.groundLoss().accepted(request) || state.playerToss().accepted(request)
+        if (state.actorDrop().accepted(request) || state.containerMove().accepted(request) || state.groundLoss().accepted(request) || state.playerToss().accepted(request)
                 || state.groundPickup().accepted(request) || state.death().accepted(request) || state.meleeUse().accepted(request) || state.rangedUse().accepted(request)
                 || state.lastAccepted().equals(Optional.of(request)) || request instanceof ExactEquipmentChange.Reserve reserve && state.reservation().equals(Optional.of(reserve))
                 || request instanceof ExactEquipmentChange.Closed closed && state.lastSettled().equals(Optional.of(closed))

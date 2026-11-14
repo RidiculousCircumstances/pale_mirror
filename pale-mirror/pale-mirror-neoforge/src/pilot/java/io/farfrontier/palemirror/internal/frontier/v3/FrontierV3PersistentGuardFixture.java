@@ -15,6 +15,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -169,7 +170,8 @@ public final class FrontierV3PersistentGuardFixture {
         if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_input")) {
             if (input.stock.size() > 1 || Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_guard_cold_reinforcement")) prepareGroupTarget(server, input);
             if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.economic_recall_input")
-                    || Boolean.getBoolean("pale_mirror.frontier_v3.pilot.unissued_guard_recall_input")) economicRecall(server, input);
+                    || Boolean.getBoolean("pale_mirror.frontier_v3.pilot.unissued_guard_recall_input")
+                    || Boolean.getBoolean("pale_mirror.frontier_v3.pilot.return_storage_loss_input")) economicRecall(server, input);
             return;
         }
         var initialStation = Boolean.getBoolean("pale_mirror.frontier_v3.pilot.stored_guard_death") ? new SurfaceAnchor(station.support().offset(0, 0, -6)) : station;
@@ -279,6 +281,12 @@ public final class FrontierV3PersistentGuardFixture {
         if (home == null || home.view().isEmpty() || economic == null || economic.state().isEmpty() || resource == null || resource.state().isEmpty()) return;
         var state = home.view().orElseThrow().state(); var policy = economic.state().orElseThrow(); var item = resource.state().orElseThrow();
         if (input.recallAppointment == null) {
+            if(Boolean.getBoolean("pale_mirror.frontier_v3.pilot.return_storage_loss_input")) {
+                var at=input.equipment.surface().position();var position=new BlockPos(at.x(),at.y(),at.z());
+                // Ordinary player destruction is the prerequisite. The fixture only
+                // submits the same economic demand input used by the recall scenario.
+                if(!FrontierV3LoadedWorld.ready(level,position) || !level.getBlockState(position).isAir())return;
+            }
             if (state.appointments().size() != 1 || policy.pending().isPresent()) return;
             var appointment = state.appointments().values().iterator().next(); var duty = appointment.duty();
             var body = level.getEntity(ActorBodyId.entityId(input.bootstrap.worldId(), duty.execution().actorId()));
@@ -339,7 +347,18 @@ public final class FrontierV3PersistentGuardFixture {
             PaleMirrorMod.LOGGER.info("PMV3_ECONOMIC_RECALL_OBSERVED actor={} execution={} kind={} state={} exactNativeStoredStockObserved={}", execution.actorId(), execution, input.recallKind, trace, input.nativeStoredStockObserved);
         }
         boolean oldRole = appointment != null && appointment.duty().execution().equals(execution);
-        if (!oldRole && !oldLoan && !oldGrant && authority.pending().isEmpty() && input.nativeStoredStockObserved) {
+        boolean droppedReturn=Boolean.getBoolean("pale_mirror.frontier_v3.pilot.return_storage_loss_input")
+                && item.actorDrop().lastClosed().filter(value->value.observed().outcome()==ExactEquipmentChange.Outcome.APPLIED
+                    && value.observed().request().actuation().execution().equals(execution)).isPresent()
+                && item.item().custody() instanceof InventoryCustody.WorldCarrier ground
+                && level.getEntity(ground.carrierId()) instanceof ItemEntity dropped
+                && FrontierV3ExactItemPresentation.exactMatch(dropped.getItem(),item.item());
+        if (!oldRole && !oldLoan && !oldGrant && authority.pending().isEmpty() && (input.nativeStoredStockObserved || droppedReturn)) {
+            if(droppedReturn) {
+                input.recallTerminal=true;
+                PaleMirrorMod.LOGGER.info("PMV3_ECONOMIC_RETURN_DISPOSAL_TERMINAL actor={} execution={} reservation={} actualGroundStock=true oldRoleAbsent=true oldLoanAbsent=true oldGrantAbsent=true noPendingHandoff=true",
+                        execution.actorId(),execution,original.reservation());return;
+            }
             if (input.recallKind == RecallKind.UNISSUED) {
                 if (owner.bodyView().isEmpty() || FrontierV3BodyVacancy.read(level, owner.bodyView().orElseThrow().state()).isEmpty()) return;
                 PaleMirrorMod.LOGGER.info("PMV3_ECONOMIC_UNISSUED_RECALL_TERMINAL actor={} execution={} reservation={} authorityGeneration={}"

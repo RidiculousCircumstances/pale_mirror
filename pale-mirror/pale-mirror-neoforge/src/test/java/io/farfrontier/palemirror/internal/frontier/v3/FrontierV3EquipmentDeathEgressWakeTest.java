@@ -24,7 +24,7 @@ class FrontierV3EquipmentDeathEgressWakeTest {
         var outside=new ExactEquipmentState(owner,item.withCustody(new InventoryCustody.WorldCarrier(UUID.randomUUID())),1,
                 held.permittedUses(),held.acceptedSequences(),Optional.empty(),Optional.empty(),Optional.empty(),Optional.empty(),
                 MeleeEquipmentUse.State.empty(),EquipmentDeath.State.empty(),RangedEquipmentUse.State.empty(),EquipmentGroundPickup.State.empty(),
-                EquipmentPlayerToss.State.empty(),EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty());
+                EquipmentPlayerToss.State.empty(),EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty(), io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop.State.empty());
         var reply=new PersistentExactEquipment.Projection(1,outside);handle.published(reply);
         assertTrue(bindings.actorEquipment(actor).isEmpty());assertEquals(actor,bindings.pollNativeBodyReady());
         assertEquals(outside,handle.state().orElseThrow());assertTrue(handle.state().orElseThrow().bodyCustodyReleased(actor));

@@ -29,6 +29,7 @@ final class FrontierV3OwnedGuard {
     private final ActorSystem<?> system;
     private final Runnable ready;
     private final Map<SubjectId, FrontierV3OwnedEquipmentExecutor> transfers = new LinkedHashMap<>();
+    private final Map<SubjectId,FrontierV3OwnedEquipmentActorDrop> returnDisposals=new LinkedHashMap<>();
     private final Map<SubjectId, FrontierV3OwnedMeleeExecutor> strikes = new LinkedHashMap<>();
     private final Map<CanonicalOwnerId, FrontierV3OwnedResourceExecutor> stockTransfers = new LinkedHashMap<>();
     private FrontierV3OwnedRangedExecutor ranged;
@@ -122,6 +123,13 @@ final class FrontierV3OwnedGuard {
         // Outstanding effects continue even after appointment or body revocation.
         installRangedExecutor(level);
         rangedStep = ranged.advance(level);
+        var returning=appointment();
+        if(returning!=null)returning.returnDisposal().ifPresent(disposal->{
+            var resource=equipment(disposal.request().target().subject());
+            if(resource!=null)returnDisposals.computeIfAbsent(resource.owner.subject(),ignored->new FrontierV3OwnedEquipmentActorDrop(resource,system,ready,
+                    request->returnDisposalPermitted(level,request)));
+        });
+        for(var executor:returnDisposals.values())executor.advance(level);
         for (var executor : transfers.values()) executor.advance(level);
         for (var executor : strikes.values()) executor.advance(level);
         for (var executor : stockTransfers.values()) {
@@ -151,6 +159,7 @@ final class FrontierV3OwnedGuard {
         var body = facts(duty.execution().actorId()); var authority = person == null ? null : person.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
         if (item == null || resource.failed() || body == null || authority == null) { gate = "WAITING_PEER_FACTS"; return; }
         if(item.retired()){gate="WEAPON_RETIRED";return;}
+        if(appointment.returnDisposal().isPresent()){gate="RETURN_DISPOSAL_IN_PROGRESS";return;}
         footwork.retain(item.meleeUse().pending().map(value -> value.request().strike()));
         installExecutors(level, runtime, resource);
         boolean clearing = appointment.retirement().filter(value -> value.phase() == GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE).isPresent();
@@ -224,8 +233,17 @@ final class FrontierV3OwnedGuard {
             return;
         }
         if (duty.phase() == GuardDuty.Phase.RETURNING && appointment.equipmentTransfer().isEmpty() && item.transfer().isEmpty() && !item.combatPending()) {
-            var destination=returnDestination(level,duty,item.item());
-            if(destination==null){gate="WAITING_DECLARED_RETURN_STORAGE";return;}
+            var selection=returnDestination(level,duty,item.item());
+            if(selection.destination().isEmpty()) {
+                if(selection.unknown()){gate="WAITING_DECLARED_RETURN_STORAGE_OBSERVATION";return;}
+                if(appointment.stock().filter(stock->!stock.closed()).isPresent()){gate="WAITING_STOCK_RELEASE_BEFORE_DISPOSAL";return;}
+                var request=prepareReturnDisposal(level,fighter,actuation,appointment,item);
+                if(request==null){gate="RETURN_DISPOSAL_NOT_CURRENT";return;}
+                command=AskPattern.<PersistentSettlementSecurity.Command,PersistentSettlementSecurity.Receipt>ask(home.actor(),
+                        reply->new PersistentSettlementSecurity.PrepareReturnDisposal(duty.id(),duty.revision(),request,reply),Duration.ofSeconds(3),system.scheduler()).toCompletableFuture();
+                wake(command);gate="RETAINING_RETURN_DISPOSAL";return;
+            }
+            var destination=selection.destination().orElseThrow();
             var storage=destination.storage();var endpoint=storage.container().storage().orElseThrow().endpoint();
             var visit=new GuardEquipmentVisit(home.owner(),duty.id(),duty.revision(),PhysicalIntentKind.EQUIPMENT_RETURN,resource.owner,item.item(),item.revision(),
                     appointment.reservation(),actuation.id(),endpoint,new InventoryCustody.ContainerSlot(storage.container().id(),destination.slot()),storage.custody(),
@@ -485,14 +503,17 @@ final class FrontierV3OwnedGuard {
         });
     }
     private record ReturnDestination(EquipmentContainerMove.Storage storage,int slot) { }
-    private ReturnDestination returnDestination(ServerLevel level,GuardDuty duty,ExactItemStack item) {
+    private record ReturnStorage(Optional<ReturnDestination> destination,boolean unknown) { }
+    private ReturnStorage returnDestination(ServerLevel level,GuardDuty duty,ExactItemStack item) {
+        boolean unknown=false;
         var service=FrontierV3PersistentHosts.exactMenuMove(level);
         for(var storage:bindings.equipmentStorages().values().stream().filter(value->value.container().ownerId().equals(duty.home()))
                 .sorted(Comparator.comparing((EquipmentContainerMove.Storage value)->!value.container().id().equals(duty.source().containerId()))
                     .thenComparing(value->value.container().id())).toList()) {
-            if(!ResourceStorageSelection.permits(storage.container(),item.economicOwnerId(),item.itemKind(),Set.of(ResourceStorageRole.WAREHOUSE))
-                    || service!=null && service.disrupting(storage.container().id()))continue;
-            var at=storage.surface().position();var physical=FrontierV3FixedContainerProviders.inspect(level,new net.minecraft.core.BlockPos(at.x(),at.y(),at.z()),storage.container())
+            if(!ResourceStorageSelection.permits(storage.container(),item.economicOwnerId(),item.itemKind(),Set.of(ResourceStorageRole.WAREHOUSE)))continue;
+            var at=storage.surface().position();var position=new net.minecraft.core.BlockPos(at.x(),at.y(),at.z());
+            if(!FrontierV3LoadedWorld.ready(level,position) || service!=null && service.disrupting(storage.container().id())){unknown=true;continue;}
+            var physical=FrontierV3FixedContainerProviders.inspect(level,new net.minecraft.core.BlockPos(at.x(),at.y(),at.z()),storage.container())
                     .filter(FrontierV3PhysicalContainer::declared).orElse(null);if(physical==null)continue;
             for(int slot=0;slot<physical.inventory().getContainerSize();slot++) {
                 if(!physical.inventory().getItem(slot).isEmpty())continue;
@@ -502,10 +523,34 @@ final class FrontierV3OwnedGuard {
                         .anyMatch(state->state.currentItem().filter(current->current.custody().equals(address)).isPresent()
                             || state.transfer().filter(pending->pending.request().slot().equals(address)).isPresent()
                             || state.containerMove().pending().map(EquipmentContainerMove.Pending::request).filter(request->request.successor().custody().equals(address)).isPresent());
-                if(!occupied)return new ReturnDestination(storage,slot);
+                if(!occupied)return new ReturnStorage(Optional.of(new ReturnDestination(storage,slot)),false);
             }
         }
-        return null;
+        return new ReturnStorage(Optional.empty(),unknown);
+    }
+    private EquipmentActorDrop.Prepared prepareReturnDisposal(ServerLevel level,Mob fighter,FrontierV3ActorActuation actuation,
+            GuardRecruitmentState.Appointment appointment,ExactEquipmentState item) {
+        if(home().lastOperationSequence()>Long.MAX_VALUE-3 || !item.item().custody().equals(new InventoryCustody.Actor(appointment.duty().execution().actorId()))
+                || !FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(),item.item()))return null;
+        var source=FrontierV3OperationEntityParticipant.current(fighter,actuation.id().body().physicalEpoch());
+        long sequence=home().lastOperationSequence()+1;
+        var carrier=UUID.nameUUIDFromBytes((home.owner().world().value()+"/return-disposal/"+home.owner().subject().value()+"/"+sequence).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        if(level.getEntity(carrier)!=null)return null;
+        var drop=new net.minecraft.world.entity.item.ItemEntity(level,fighter.getX(),fighter.getY()+.25,fighter.getZ(),fighter.getMainHandItem().copy());drop.setUUID(carrier);
+        var destination=FrontierV3OperationEntityParticipant.birth(drop);
+        var request=new EquipmentActorDrop.Prepared(item.owner(),new OwnerOperationId(home.owner(),OwnerOperationId.Kind.EQUIPMENT_ACTOR_DROP_PREPARE,sequence),
+                item.revision(),item.item(),appointment.reservation(),actuation.id(),source.identity().incarnation(),carrier,destination.identity().incarnation(),
+                new BodyPosition(fighter.getBlockX(),fighter.getBlockY(),fighter.getBlockZ()));
+        return request.matches(item)?request:null;
+    }
+    private boolean returnDisposalPermitted(ServerLevel level,EquipmentActorDrop.Prepared request) {
+        var appointment=home().appointments().get(request.actuation().execution().activityOwnerId());
+        if(appointment==null || appointment.returnDisposal().filter(value->value.request().equals(request)).isEmpty())return false;
+        var current=facts(request.actuation().body().actorId());if(current==null)return false;
+        var entity=level.getEntity(ActorBodyId.entityId(request.target().world(),request.actuation().body().actorId()));
+        if(!(entity instanceof Mob actor) || !FrontierV3ActorActuation.current(current,request.actuation(),actor))return false;
+        var storage=returnDestination(level,appointment.duty(),request.expectedItem());
+        return !storage.unknown() && storage.destination().isEmpty();
     }
     private void installExecutors(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, FrontierV3SecurityOwners.EquipmentHandle resource) {
         transfers.computeIfAbsent(resource.owner.subject(), ignored -> new FrontierV3OwnedEquipmentExecutor(resource.owner, resource.actor, system, new FrontierV3OwnedEquipmentExecutor.Source() {

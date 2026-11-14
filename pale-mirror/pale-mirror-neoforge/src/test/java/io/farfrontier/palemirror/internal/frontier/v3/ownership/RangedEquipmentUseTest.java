@@ -41,7 +41,7 @@ class RangedEquipmentUseTest {
         return new ExactEquipmentState(EQUIPMENT, STORED.withCustody(new InventoryCustody.Actor(PERSON)), 1,
                 Map.of(SECURITY, Set.of(ActorActivityKind.GUARD)), Map.of(SECURITY, 1L), Optional.of(LOAN), Optional.empty(),
                 Optional.empty(), Optional.empty(), MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty(), RangedEquipmentUse.State.empty(), EquipmentGroundPickup.State.empty(), EquipmentPlayerToss.State.empty(),
-                EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty());
+                EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty(), io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop.State.empty());
     }
     private static ResourceStockState stock() {
         var resources = new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, HOME, "minecraft:arrow", 5, "earned", List.of())), Map.of(),

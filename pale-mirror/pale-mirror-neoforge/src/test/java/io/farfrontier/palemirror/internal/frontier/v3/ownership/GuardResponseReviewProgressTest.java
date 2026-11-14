@@ -37,7 +37,7 @@ class GuardResponseReviewProgressTest {
                     Map.of(owner, Set.of(ActorActivityKind.GUARD)), Map.of(owner, loan.operation().sequence()), Optional.of(loan), Optional.of(loan),
                     Optional.empty(), Optional.empty(), MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty(), RangedEquipmentUse.State.empty(),
                     EquipmentGroundPickup.State.empty(), EquipmentPlayerToss.State.empty(),
-                    EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty()));
+                    EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty(), io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop.State.empty()));
             var duty = new GuardDuty(guard, home, acquire.successor(), item, source, GuardDuty.Phase.ON_DUTY, 1, CombatMethod.MELEE);
             appointments.put(guard, new GuardRecruitmentState.Appointment(duty, resource, loan.operation(), (duty).source()));
             var binding = new FencedRecoveryBinding(ActorBodyId.recoveryBindingId(person), FencedRecoveryAsset.BODY, person, 0, 1,

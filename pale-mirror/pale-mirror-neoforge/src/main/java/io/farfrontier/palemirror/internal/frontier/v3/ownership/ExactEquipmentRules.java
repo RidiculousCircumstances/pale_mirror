@@ -66,7 +66,8 @@ public final class ExactEquipmentRules implements AutoCloseable {
                         DSL.on(reserve).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
                 .addRule(PatternDSL.rule("release only the current exact claim").build(
                         PatternDSL.pattern(basis), PatternDSL.pattern(claim), DSL.not(PatternDSL.pattern(pending)), DSL.not(PatternDSL.pattern(usePending)),
-                        PatternDSL.pattern(fullState).expr("equipment returned or positively ejected from storage", state -> state.lastItem().custody() instanceof InventoryCustody.ContainerSlot || state.storedSourceLost()),
+                        PatternDSL.pattern(fullState).expr("equipment returned or positively ejected from storage",
+                                state -> state.lastItem().custody() instanceof InventoryCustody.ContainerSlot || state.storedSourceLost() || state.actorReturnDropped()),
                         PatternDSL.pattern(release).expr("same request", basis, (request, admitted) -> request.equals(admitted.change()))
                                 .expr("exact retained reservation", claim, (request, retained) -> request.reservation().equals(retained.reservation().operation())),
                         DSL.on(release).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
@@ -203,10 +204,25 @@ public final class ExactEquipmentRules implements AutoCloseable {
                 PatternDSL.pattern(fullState),PatternDSL.pattern(menuMoveClosed).expr("same resolved menu move",fullState,(request,state)->
                     state.containerMove().pending().flatMap(EquipmentContainerMove.Pending::observed).filter(request.observed()::equals).isPresent()),
                 DSL.on(menuMoveClosed).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        var actorDrop=DSL.declarationOf(EquipmentActorDrop.Prepared.class,"actor-drop");
+        var actorDropObserved=DSL.declarationOf(EquipmentActorDrop.Observed.class,"actor-drop-observed");
+        var actorDropClosed=DSL.declarationOf(EquipmentActorDrop.Closed.class,"actor-drop-closed");
+        model.addRule(PatternDSL.rule("return disposal retains the exact current borrower and hand").build(
+                PatternDSL.pattern(fullState),PatternDSL.pattern(actorDrop).expr("exact borrower hand",fullState,(request,state)->request.matches(state)),
+                DSL.on(actorDrop).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("return disposal observes only its retained native operation").build(
+                PatternDSL.pattern(fullState),PatternDSL.pattern(actorDropObserved).expr("same drop receipt",fullState,(request,state)->
+                    state.actorDrop().pending().filter(pendingDrop->pendingDrop.accepts(request)).isPresent()),
+                DSL.on(actorDropObserved).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
+        model.addRule(PatternDSL.rule("return disposal closes only its resolved native receipt").build(
+                PatternDSL.pattern(fullState),PatternDSL.pattern(actorDropClosed).expr("same closed drop",fullState,(request,state)->
+                    state.actorDrop().pending().flatMap(EquipmentActorDrop.Pending::observed).filter(request.observed()::equals).isPresent()),
+                DSL.on(actorDropClosed).execute((drools,request)->drools.logicalInsert(new Admitted(request)))));
         var config = KieServices.Factory.get().newKieBaseConfiguration(null, ExactEquipmentRules.class.getClassLoader());
         pool = KieBaseBuilder.createKieBaseFromModel(model, config).newKieSessionsPool(workers);
     }
     public boolean admits(ExactEquipmentState state, ExactEquipmentChange request) {
+        if(state.actorDrop().pending().isPresent() && !(request instanceof EquipmentActorDrop.Observed) && !(request instanceof EquipmentActorDrop.Closed))return false;
         if(state.containerMove().pending().isPresent() && !(request instanceof EquipmentContainerMove.Observed) && !(request instanceof EquipmentContainerMove.Closed))return false;
         if(state.retired() && !(request instanceof EquipmentGroundLoss.Observed) && !(request instanceof EquipmentGroundLoss.Closed)
                 && !(request instanceof EquipmentGroundPickup.Observed) && !(request instanceof EquipmentGroundPickup.Closed))return false;

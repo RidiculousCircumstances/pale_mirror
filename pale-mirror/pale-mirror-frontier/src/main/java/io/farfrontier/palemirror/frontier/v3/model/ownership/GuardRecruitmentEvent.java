@@ -134,6 +134,15 @@ public sealed interface GuardRecruitmentEvent {
         public Appointed { Objects.requireNonNull(offer); Objects.requireNonNull(execution); }
         public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.appointed(offer, execution); }
     }
+    record ReturnDisposalOpened(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty,long dutyRevision,EquipmentActorDrop.Prepared request) implements GuardRecruitmentEvent {
+        public ReturnDisposalOpened {Objects.requireNonNull(duty);Objects.requireNonNull(request);}
+        @Override public GuardRecruitmentState apply(GuardRecruitmentState state){return state.returnDisposalOpened(duty,dutyRevision,request);}
+    }
+    record ReturnDisposalFinished(io.farfrontier.palemirror.frontier.v3.api.SubjectId duty,EquipmentActorDrop.Prepared request,
+            java.util.Optional<EquipmentActorDrop.Closed> closed) implements GuardRecruitmentEvent {
+        public ReturnDisposalFinished {Objects.requireNonNull(duty);Objects.requireNonNull(request);Objects.requireNonNull(closed);}
+        @Override public GuardRecruitmentState apply(GuardRecruitmentState state){return state.returnDisposalFinished(duty,request,closed);}
+    }
     record EquipmentOpened(long dutyRevision, ExactEquipmentChange.Transfer request) implements GuardRecruitmentEvent {
         public EquipmentOpened { Objects.requireNonNull(request); }
         public GuardRecruitmentState apply(GuardRecruitmentState state) { return state.equipmentOpened(dutyRevision, request); }

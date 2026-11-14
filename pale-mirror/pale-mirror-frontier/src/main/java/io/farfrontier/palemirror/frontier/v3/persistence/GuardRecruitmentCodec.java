@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Closed business events; no callback, ActorRef, route search or duplicate peer state is serialized. */
 public final class GuardRecruitmentCodec {
-    private static final int FORMAT = 9, MAX_BYTES = 64 * 1024 * 1024;
+    private static final int FORMAT = 10, MAX_BYTES = 64 * 1024 * 1024;
     private GuardRecruitmentCodec() { }
     public static byte[] event(GuardRecruitmentEvent event) {
         return write(out -> {
@@ -82,12 +82,25 @@ public final class GuardRecruitmentCodec {
                 out.writeByte(31);CombatWire.id(out,settled.duty());stockChange(out,settled.closed());
             } else if(event instanceof GuardRecruitmentEvent.SupplyCancelled cancelled) {
                 out.writeByte(32);CombatWire.id(out,cancelled.duty());out.writeLong(cancelled.dutyRevision());RangedWire.supply(out,cancelled.expected());
+            } else if(event instanceof GuardRecruitmentEvent.ReturnDisposalOpened opened) {
+                out.writeByte(33);CombatWire.id(out,opened.duty());out.writeLong(opened.dutyRevision());ExactEquipmentCodec.change(out,opened.request());
+            } else if(event instanceof GuardRecruitmentEvent.ReturnDisposalFinished finished) {
+                out.writeByte(34);CombatWire.id(out,finished.duty());ExactEquipmentCodec.change(out,finished.request());out.writeBoolean(finished.closed().isPresent());
+                if(finished.closed().isPresent())ExactEquipmentCodec.change(out,finished.closed().orElseThrow());
             } else throw new IllegalArgumentException("unsupported guard recruitment event");
         });
     }
     public static GuardRecruitmentEvent event(byte[] bytes) {
         return read(bytes, in -> {
             format(in); int tag = in.readUnsignedByte();
+            if(tag==33)return new GuardRecruitmentEvent.ReturnDisposalOpened(CombatWire.id(in),in.readLong(),actorDrop(in));
+            if(tag==34) {
+                var duty=CombatWire.id(in);var request=actorDrop(in);Optional<EquipmentActorDrop.Closed> closed=Optional.empty();
+                if(in.readBoolean()) {
+                    if(!(ExactEquipmentCodec.change(in) instanceof EquipmentActorDrop.Closed value))throw new IOException("untyped return disposal closure");closed=Optional.of(value);
+                }
+                return new GuardRecruitmentEvent.ReturnDisposalFinished(duty,request,closed);
+            }
             if(tag==25)return new GuardRecruitmentEvent.StockAccessObserved(CombatWire.id(in),stockChange(in,ResourceStockChange.Borrow.class),in.readBoolean());
             if(tag==26)return new GuardRecruitmentEvent.StockReleaseOpened(CombatWire.id(in),stockChange(in,ResourceStockChange.Release.class),in.readBoolean()?Optional.of(ResidentAuthorityCodec.death(in)):Optional.empty());
             if(tag==27)return new GuardRecruitmentEvent.StockReleaseObserved(CombatWire.id(in),stockChange(in,ResourceStockChange.Release.class));
@@ -208,6 +221,9 @@ public final class GuardRecruitmentCodec {
                 out.writeBoolean(appointment.storedDeath().isPresent()); if (appointment.storedDeath().isPresent()) storedDeath(out, appointment.storedDeath().orElseThrow());
                 out.writeBoolean(appointment.storedRecall().isPresent()); if (appointment.storedRecall().isPresent()) retirement(out, appointment.storedRecall().orElseThrow().release());
                 out.writeBoolean(appointment.stock().isPresent());if(appointment.stock().isPresent())stock(out,appointment.stock().orElseThrow());
+                out.writeBoolean(appointment.returnDisposal().isPresent());if(appointment.returnDisposal().isPresent()) {
+                    var disposal=appointment.returnDisposal().orElseThrow();ExactEquipmentCodec.change(out,disposal.request());retirement(out,disposal.release());
+                }
             }
             out.writeBoolean(state.pending().isPresent());
             if (state.pending().isPresent()) {
@@ -244,7 +260,8 @@ public final class GuardRecruitmentCodec {
                 var death = in.readBoolean() ? Optional.of(storedDeath(in)) : Optional.<GuardRecruitmentState.StoredDeath>empty();
                 var recall = in.readBoolean() ? Optional.of(new GuardRecruitmentState.StoredRecall(retirement(in))) : Optional.<GuardRecruitmentState.StoredRecall>empty();
                 var stock=in.readBoolean()?Optional.of(stock(in)):Optional.<GuardStockService>empty();
-                var appointment = new GuardRecruitmentState.Appointment(duty, equipment, reservation,equipmentSource, waiting, completed, retirement, death, recall,stock);
+                var disposal=in.readBoolean()?Optional.of(new GuardRecruitmentState.ReturnDisposal(actorDrop(in),retirement(in))):Optional.<GuardRecruitmentState.ReturnDisposal>empty();
+                var appointment = new GuardRecruitmentState.Appointment(duty, equipment, reservation,equipmentSource, waiting, completed, retirement, death, recall,stock,disposal);
                 if (appointments.putIfAbsent(duty.id(), appointment) != null) throw new IOException("duplicate guard appointment");
             }
             Optional<GuardRecruitmentState.Pending> pending = Optional.empty();
@@ -335,6 +352,9 @@ public final class GuardRecruitmentCodec {
             case 5 -> GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE;
             default -> throw new IOException("unknown guard retirement phase");
         };
+    }
+    private static EquipmentActorDrop.Prepared actorDrop(DataInputStream in) throws IOException {
+        if(!(ExactEquipmentCodec.change(in) instanceof EquipmentActorDrop.Prepared request))throw new IOException("untyped return disposal preparation");return request;
     }
     private static void format(DataInputStream in) throws IOException {
         if (in.readUnsignedByte() != FORMAT) throw new IOException("unsupported guard recruitment format; create a fresh world");

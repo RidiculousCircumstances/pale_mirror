@@ -341,7 +341,15 @@ final class FrontierV3ResidentSecurity {
             case InventoryCustody.Actor ignored -> "ACTOR";
             case InventoryCustody.Cargo ignored -> "CARGO";
         };
+        var actorDrop=state.actorDrop().pending().map(value->value.request()).or(()->state.actorDrop().lastClosed().map(value->value.observed().request())).orElse(null);
+        var borrower=item.custody() instanceof InventoryCustody.Actor held?held.actorId():actorDrop==null?null:actorDrop.actuation().body().actorId();
+        var body=borrower==null?null:level.getEntity(ActorBodyId.entityId(state.owner().world(),borrower));
+        Integer nativeHand=body instanceof Mob mob?FrontierV3ExactItemPresentation.exactMatch(mob.getMainHandItem(),item)?mob.getMainHandItem().getCount():0:null;
         return ",\"inputEquipmentId\":\""+item.id().value()+"\",\"inputEquipmentCustody\":\""+custody+"\""
+                +",\"inputEquipmentActorDropPending\":"+state.actorDrop().pending().isPresent()
+                +",\"inputEquipmentActorDropClosed\":"+state.actorDrop().lastClosed().isPresent()
+                +",\"inputEquipmentActorDropOutcome\":\""+state.actorDrop().lastClosed().map(value->value.observed().outcome().name()).orElse("NONE")+"\""
+                +",\"inputEquipmentNativeBorrowerHandCount\":"+nativeHand
                 +",\"inputEquipmentContainerSlot\":"+(item.custody() instanceof InventoryCustody.ContainerSlot slot?slot.slot():-1)
                 +",\"inputEquipmentNativePlayerCount\":"+playerCount+",\"inputEquipmentMenuMovePending\":"+state.containerMove().pending().isPresent()
                 +",\"inputEquipmentMenuMoveClosed\":"+state.containerMove().lastClosed().isPresent()
