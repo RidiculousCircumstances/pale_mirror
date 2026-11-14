@@ -59,3 +59,22 @@ test('disconnect is not evidence of completed query or durable save', async t =>
   assert.equal(await queryServer({ ...options, command: 'stop', allowStopDisconnect: true }), '');
   assert.throws(() => queryServer({ ...options, allowStopDisconnect: true }), /Invalid/);
 });
+
+test('stop handoff never queues a fence behind the terminated server task loop', async t => {
+  const commands = [];
+  let peerClosed;
+  const closed = new Promise(resolve => { peerClosed = resolve; });
+  const options = await endpoint(t, (socket, frame) => {
+    if (frame.type === 3) {
+      socket.once('close', peerClosed);
+      socket.write(encodeRconFrame(71001, 2, ''));
+    } else {
+      commands.push(frame.payload);
+      if (frame.id === 71002) socket.write(encodeRconFrame(71002, 0, 'Stopping the server'));
+      else socket.end(); // A real server can wait forever for this post-stop command.
+    }
+  });
+  assert.equal(await queryServer({ ...options, command: 'stop', allowStopDisconnect: true }), 'Stopping the server');
+  await closed;
+  assert.deepEqual(commands, ['stop']);
+});

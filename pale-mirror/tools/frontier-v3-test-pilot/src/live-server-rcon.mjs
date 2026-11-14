@@ -53,6 +53,12 @@ export function queryServer({ port, password, command, timeoutMs = 20000, allowS
             socket.write(encodeRconFrame(71002, 2, command));
           } else if (sent && frame.id === 71002) {
             if (frame.type !== 0) throw new Error('Unexpected server response kind');
+            if (allowStopDisconnect) {
+              // The server may leave its task loop as soon as stop is accepted.
+              // A subsequent list can deadlock RconClient.executeBlocking against
+              // the server thread joining that client during shutdown.
+              reply += frame.payload; finish(); return;
+            }
             if (!received) socket.write(encodeRconFrame(71003, 2, 'list'));
             received = true; reply += frame.payload;
             if (Buffer.byteLength(reply) > 1048576) throw new Error('Server response exceeds the transport bound');
