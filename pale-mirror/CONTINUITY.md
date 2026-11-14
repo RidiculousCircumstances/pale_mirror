@@ -121,10 +121,38 @@ StorageBlockKind/FixedProviders supports CHEST/BARREL/RACK, NO HOPPER;
 GroundInventoryPickup explicitly refuses owned exact ingress. Native automation
 requires actual provider support; no guessed managed hopper or fabricated actor grant.
 
-Advisory progress_reviewer_storage ACTIVE, fresh Sol/high/full prompt: smallest sound
-next connected removal cut; existing item/common receipts vs first migrating mutable
-provider authority, real before-write native hooks/participants. Read-only/no gate.
-progress_reviewer_hand completed: no substantive findings, R106 discriminator valid.
+Advisory progress_reviewer_storage COMPLETED Sol/high, source evidence accepted:
+new generic mutable Storage authority is NOT proved necessary for adopted exact/native
+exit; immutable declarations and native presence are separate. If mutable surface/
+lease/recovery facts are moved, they still require their own single owner later.
+Use established early integration, not an invented input/retirement framework:
+- ManagedBlockWrites.OWNERS currently RESOURCE_SITE/EXTRACTIVE_SITE/FOREST_TREE/
+STRUCTURE, no STORAGE. PlayerActionMixin wraps whole player destroyBlock through
+PlayerNativeInputs; Pending retains exact item reference+copy/body/world/gameMode/
+block predecessors/range/expiry, resumes original action only after prepareEffect,
+and finish cancels unattempted input. FieldBlockWriteMixin wraps whole Level.destroyBlock
+before loot. BlockMutationBridge.prepareDestruction dispatches observe(false).
+- Actual dependency1.21.1/NeoForge21.1.248 ordering verified by reviewer/ModLens:
+Level.destroyBlock drops resources before setBlock; player break has events/tool wear
+before removal; LevelChunk changes palette before onRemove. First wait inside onRemove
+or returningnull at low chunk mutation is too late to guarantee no side effects.
+- RetiredBlockEntityReceipts.beforeRemoval ALREADY moves exact existing TERRAIN markers
+into chunk bag; saved absence of THAT incarnation acknowledges them. MinecraftOperation
+stamps markers AFTER effect, so a combined drop+remove with BE TERRAIN port is invalid:
+removal hook passed before that future stamp. Preserve slot drop TERRAIN+birth and
+provider removal CHUNK_BLOCKS boundaries, or prove an equivalent receipt boundary.
+- Parent read confirms OperationLedger.canPrepare only capacity8192ops/16384participants,
+not a conflicting-participant lock. Existing separate per-item drop operations may
+share the same BE port; no new coordinator is justified merely by that overlap.
+Next implementable source path: early adopted storage admission -> durable exact-owner
+egress preparation/common native declarations BEFORE original irreversible callback ->
+original actual slot drop with source marker while BE exists -> separate provider
+removal/receipt closure. Original action refusal/cancellation must close only positively
+unattempted preparations, without ejecting contents early. Need finish source mapping
+of existing ResourceStock/mixed contents and active Reserve/Transfer/grant interruption
+before finalizing fields; do not globally block predecessors and deadlock draining.
+No storage-drop code or native destruction test yet. Reviewer hand completed earlier;
+no further agents live/required, no review-until-clean loop.
 
 Other B: destruction/automation/other menus/player loss/use, claimed-resource loss,
 cursor pre-effect crash. Vanilla Inventory omits cursor; OperationPlayers omits its
