@@ -1,220 +1,150 @@
 Implementation: /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror
 
-# Active goal / execution
+# Active full goal / authority
 
-FULL unbudgeted migration ACTIVE: independent Pekko Typed owners; Persistence
-EventSourcedBehavior/PostgreSQL/R2DBC sole canonical adopted facts; local Drools;
-preserve algorithms/economic decisions, CpuServiceScheduler urgency/CPU fairness/
-history/anti-starvation and one native executor with durable intent/exact fences.
-A ordinary startup/native/process recovery proved. B security/resources IN PROGRESS.
-C reachable non-hive production/supply/transport/agriculture/meals/care/leisure/kernel,
-D joint HOT/COLD/combat/failures,20towns×5 CPU/queues/ready-age/persistence/GC/RAM,
-fixes/full applicable gates and clean-ref MAIN deployment in FRESH world remain.
-Hive and scheduler replacement deferred. Do not shrink goal or claim full B/adoption
-from a private component fixture. Preserve original full scope in goal tool.
+FULL unbudgeted migration ACTIVE. Independent Pekko Typed owners, Persistence
+EventSourcedBehavior/PostgreSQL/R2DBC sole adopted canonical facts, local Drools.
+Preserve algorithms/economic decisions, CpuServiceScheduler urgency/actual CPU/
+fairness/history/anti-starvation, bounded slices/asleep waits, one native executor
+with durable intent/exact current fences. A ordinary startup/native/process recovery
+proved. B security/resources IN PROGRESS, not full. C reachable non-hive production/
+supply/transport/agriculture/meals/care/leisure/kernel; D combined HOT/COLD/combat/
+failures,20towns×5 CPU/queues/ready-age/persistence/GC/RAM, fixes/full applicable
+gates and clean-ref MAIN deployment in FRESH world remain. Hive/scheduler replacement
+deferred. Do not shrink goal or infer full adoption from private fixtures.
 
-Canonical AGENTS/docs/engineering-agent-protocol.md govern. Main alone implements;
+Canonical AGENTS + docs/engineering-agent-protocol.md govern. Main alone implements;
 only approved advisory progress-reviewer GPT-6.1-Sol/high, fresh context/full canonical
-.codex/agents/progress-reviewer.toml instructions when no profile selector. No agent
-writes/checks/runs/delegation/approval gate; no implementation workers.
-Static connected lifecycle first; tests for concrete uncertainty, no quotas or
-reassurance reruns. Changed code/profile deployment FRESH world; recovery SAME
-frozen source/runtime/world/PG, no compatibility/save migrations. NO source/classes/
-fixture edits or compile while task games live. Private scoped checkpoint before
-long experiments. No autopush; preserve histories/foreign WIP/services.
-Reports material<=60sec/FULL>=10min. Last FULL00:01UTC Nov14,next00:11. Include
-full-goal stage, progress/problems/decisions/nextresult/remaining estimate. Current
-container cut needs source map before elapsed forecast; full forecast unsupported.
-Native runs generally~1.5–3min; that is test runtime, not time to fix unknown bugs.
+.codex/agents/progress-reviewer.toml prompt when no profile selector. No agent edits/
+checks/runs/delegation/approval gate. Storage/claims reviewers completed; none active.
+Static connected lifecycle first; checks by actual uncertainty, no quotas/reassurance
+reruns. Changed code/profile deployment FRESH world. Recovery SAME frozen source/
+classes/world/PG; no compatibility/migrations. NO source/classes/fixture edits or
+compile while task games live. Scoped private checkpoint before long experiments;
+no autopush. Reports material<=60sec/FULL>=10min. Last FULL00:59UTC,next01:09;
+next report include full-goal stage, progress/problems/decisions/next result/estimate.
+Full elapsed forecast unsupported; native run1–3min is test runtime, not fix estimate.
 
-# Worktrees and resources
+# Checkouts / resources
 
-SOURCE HEADaa0904c45 (owned storage egress private checkpoint), prior33d70fa98 (exact creative pickup), prior12ab75b25/4411039ca owned-hand COLD,
-8c8a07abe genesis owner declaration. No own source WIP; six FOREIGN MARKET changes:
-GoodsProcurementTransport,GoodsSaleQuotes,ProcurementTravelForecast,
-SettlementSourcingMarket,expedition/ExpeditionCrewAdmission,GoodsProcurementTransportTest.
-Combined binary diff SHA331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec.
-Keep both .serena dirs. PACK /home/rd/proj/minecraft HEADa2164ea tracked clean,
-unrelated.f0v-baseline/. GOVf80ed7f4b retained reviewed source seams. Foreign staged
-architecture patch SHA MUST remain1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
-Other foreign unstaged docs remain; use alternate index/HEAD-based own annex blobs
-for shared docs, not whole-file staging.
+SOURCE HEADab73e48bf (duplicate destroy input coalescing), priorc7b1dd6ba oracle,
+256e4afaa protocol isolation,ca6d44af9 supported observer,aa0904c45 storage egress,
+33d70fa98 creative pickup,4411039ca owned hand COLD. Own source WIP clean; six FOREIGN
+MARKET changes preserved (GoodsProcurementTransport/GoodsSaleQuotes/
+ProcurementTravelForecast/SettlementSourcingMarket/expedition/ExpeditionCrewAdmission/
+GoodsProcurementTransportTest). Combined binary diff SHA MUST remain
+331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec. Keep both .serena dirs.
+PACK /home/rd/proj/minecraft HEADa2164ea tracked clean/unrelated.f0v-baseline/.
+GOV foreign staged architecture patch SHA MUST remain
+1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045; many foreign
+unstaged docs remain. Alternate index/HEAD blobs for shared docs; only own ledger/
+archive staged. Preserve independent histories, no whole-file foreign staging.
 
-b=Implementation/build/persistent-owner-migration-20261112. R110 ordinary storage-egress native check RUNNING, not yet proved:
-serverPID2073584/session15248, client91822, watcher71056 (normal saved stop on
-scene result). Fresh worldowned-storage-egress-r110-seed139-20261114, run71ea54d8-
-02c6-4b67-a7d7-08dab8245d65, sourceb1b5d723937648745879ba215f5c569217b749b743d2bde93a8debcea28230d7,
-runtime2647filesf0bd5db6a9593d6d4ba79c8e4868a29441c2bc9a173fb6457db611ac1f696359.
-NO source/classes/fixture edits or compile until task games stop. Task PG pm-persistent-owner-combined-20261112 running512MiB/1CPU,
-port55438/label pale-mirror.task=persistent-owner-combined-20261112,
+b=Implementation/build/persistent-owner-migration-20261112. ALL task games/clients/
+watchers STOPPED, normal exits verified. PG pm-persistent-owner-combined-20261112
+running512MiB/1CPU port55438, labelpale-mirror.task=persistent-owner-combined-20261112,
 ID1ffd21c026e9ca3daecc74eb4bcc31fc5f2462d51816d1317ddc8d8bd15e4693.
-MAIN25565 /home/rd/far-frontier-server far-frontier-v3-live.service UNTOUCHED;
-preserve JVM3409523/JDT/unrelated services. RAM~40GiB available stopped,swap6.9/8GiB
-retained,disk~19GiB free/rawproofcap64GiB. Gradle no-daemon/maxworkers2.
+MAIN25565 /home/rd/far-frontier-server/far-frontier-v3-live.service UNTOUCHED;
+preserve JVM3409523/JDT/unrelated services. RAM47GiB available,swap6.1/8GiB retained,
+disk18GiB free/rawproofcap64GiB. Gradle no-daemon/maxworkers2. Scratch owning ignored
+build/ or /home/rd/proj/pale-mirror-work/, no new top-level pm-* directories.
 
-# Completed resource increments / evidence limits
+# Resource progress / evidence
 
-Exact ground loss retains typed intention across positive unattempted UNUSED
-moving-column bindings; APPLIED retires, ambiguity never replays. R92/R93 PASS
-4UNUSED+1APPLIED/22events + saved recovery, native/player saved image no resurrection:
-b/r92-r93-exact-ground-loss-verification.json. Codec10 historical evidence predecoded.
-R86/R87 selected/menu/cursor retoss + normal recovery proof retained in b.
+Earlier retained proofs (do not repeat unchanged): R92/93 exact ground loss4UNUSED+
+1APPLIED/22events+saved no resurrection; R98/99 native chest menu TAKE/RETURN/saved
+recovery/new menu incarnation; R106/107 economic issue -> epoch1RETIRED -> actual
+COLD -> epoch2RUNNING/full owned hand -> saved recovery. R108/109 ordinary pickup
++retoss+full creative discard RETIRED, native absence through same saved restart.
+b/r92-r93-exact-ground-loss-verification.json,
+r98-r99-exact-container-move-verification.json,
+r106-r107-owned-hand-cold-verification.json,
+r108-r109-exact-pickup-disposition-verification.json. Earlier codecs historical
+predecoded; do not reopen their worlds on changed code.
 
-Container move: EquipmentContainerMove Prepared/Observed/Closed, explicit TAKE/RETURN,
-Storage(record/surface/lease), native player/block/menu incarnations/both slot mappings;
-original ChestMenu callback in bounded registered executor, exact invocation alone
-bypasses old writer. Immutable declared storage index; pending provider replacement
-held; unsupported external/indirect SWAP/bulk sources guarded. Unknown marks refuse
-before unmanaged fallback, malformed declarations held locally. Explicit complete
-native owner at genesis materialization (never inferred from item ID).
-R98/R99 PASS actual out/back+same-frozen saved recovery/new menu incarnation,
-6->12events/native chest1/player0: b/r98-r99-exact-container-move-verification.json.
+Current container cut:
+- EquipmentContainerMove.Request shares existing exclusive pending/Observed/Closed
+for menu Prepared and typed DropPrepared(storage/lease/slot/native lifetime/birth/
+captured loan). Codec13 rejects12. Loan stays until SAME controller releases after
+positive closed egress. Exact storedSourceLost is receipt-bound, not missing block.
+Drools/security reuse stored recall even when economic demand still wants a guard.
+- ResourceStockNativeEffect.ContainerDrop retains WHOLE account/current slots/exact
+vanilla-planned fragments under one footprint; existing handoff arithmetic/native
+admission/outcome/closure/ack. Codec5 rejects4. Missing physical layout waits, never
+falls through as unmanaged stock. Immutable container->stock index avoids town scan.
+- Existing ManagedBlockWrites STORAGE + PlayerNativeInputs defer ORIGINAL destroy
+before loot/tool wear; source-specific exact/stock transfer refusal while BE exists.
+No generic Storage authority/framework or fake activity grants. Slot TERRAIN+birth
+receipts precede provider CHUNK_BLOCKS removal. Existing retired BE receipts bridge
+source deletion. Receipt capacity preflight; cancellation only positively unattempted.
+- Distinct OWNED_CONTAINER_DROP/REMOVAL protocols: old CONTAINER_REMOVAL restoration
+requires legacy OwnerCommand and cannot consume new-owner entries (R112 quarantine
+found/fixed). No old writer for adopted slot exit. Native provider facts still have
+separate authority from immutable input declarations; not full mutable storage migration.
+- Return uses current compatible/free DECLARED storage via existing PrepareEquipment
+and retained endpoint; native access and service exit use chosen provider. If NONE,
+WAITING_DECLARED_RETURN_STORAGE remains UNRESOLVED, needs proper successor disposition.
 
-Hand/body cut: strict complete owner in live/saved HandStack and all body/scene/pocket
-readers; new private-body projection uses resource owner, never repairs live hand.
-Historical valid ground UUID grants no custody; unknown metadata rejected.
-R106/R107 PASS actual economic guardresident1-16 issue -> epoch1RETIRED2435 ->
-COLD2495 -> epoch2PREPARED2549/RUNNING2649/full native weapon -> saved restart
-still epoch2/fullweapon3145. b/r106-r107-owned-hand-cold-verification.json.
-Saved departure alone is insufficient for new incarnation (R104 correctly reloaded
-same epoch1); require fenced BodyVacancy/actual COLD travel. Earlier observer spawn/
-service blockage fixed with explicit offsets, no weakened movement checks.
+Focused StorageEgressRecoveryTest2 + existing menu/economic-recall/stock rules3 PASS;
+new test covers compiled Drools/codec/snapshot, claimed exact cancellation/ambiguity/
+controller release, mixed-slot conservation/overlap/foreign receipt. Separate final
+new-test compiled stock-rule check PASS10s. Wiring/style/architecture/isolation PASS.
+No broad-suite/release claim. New checked-in live-owned-storage-egress + recovery
+scenes. Existing fixture storage_egress_input adds64 finite arrows beside same sword;
+no job/grants/outcomes. wood-production-world r30/economicinput/count1/rangedfalse.
 
-Current33d70fa98: GroundPickup.Prepared declares INVENTORY/CREATIVE_DISCARD before
-original Inventory.add. Recheck actual mode/capacity/no duplicate item identity;
-callback witnesses proper player image or creative absence+removed source. Recovery
-still uses causal receipts, never counts. Positive discard retires currentItem
-immediately; own Closed allowed through retirement guards. UNUSED/ambiguity cannot
-retire/redirect/reacquire. Codec12 rejects11. Event/snapshot/compiled-Drools negative/
-recovery and existing pickup/toss/loss/menu checks PASS17s; wiring/static PASS10s.
-Existing pilot explicitly marks nativeInput prerequisites: plain player gamemode,
-give@self/mainhand replacement, no other targets/metadata/canonical commands. Same
-command executor. Node/native parser parity/negative checks PASS; no new harness.
-Read-only inputEquipment pickup/toss/retired/carrier position+grounded diagnostics.
+R116/R117 PASS ordinary native break + SAME-FROZEN saved process restart:
+worldowned-storage-egress-r116-seed139-20261114,
+namespacee81eda82-80a8-4b1a-a6d4-ee488229b125,
+sourcec7b1dd6ba bytesab47549d803d763a20713f0b389829ff3d71444606e5e5bd5b3cb0357ec83709,
+runtime2647filesa3f533b1bf17e5496043b289e22d1cd99743d0791ca10b230d527f80e9dbf450.
+AIR + exactground1 + arrows64ground/64actual, all native-owner operations closed.
+Before52/after56PG rows: all existing rows byte-identical;4new records one ordinary
+GroundHandoff, no repeated source egress. Actual codec decode retained. Source
+preparations: exact6(5UNUSED/1APPLIED), stock8(7UNUSED/1APPLIED), all closures/acks.
+b/r116-r117-storage-egress-verification.json and r11{6,7}-storage-events.tsv/
+r117-storage-events-decoded.tsv. R110 failed setup(Yabove floor); R114 real effect
+worked but scene wrong0vsnull removed-provider diagnostic. Corrected scene keeps AIR
+and actual ground checks; failed runs never relabelled PASS. No abrupt-crash proof.
 
-R108/R109 PASS: one actual sword chest TAKE -> drop -> INVENTORY pickup -> retoss ->
-full creative2304plaincobble -> CREATIVE_DISCARD -> RETIRED; no player/ground/source
-sword through SAME frozen normal saved restart. Journal15events, distinct carriers,
-one APPLIED/Closed per pickup. Prepare->Closed158.855/155.080ms,n=1each (no percentile
-claim). Raw retained journal copies equal/all15events before producer stop; export
-r108 occurred during early R109 startup, not a captured pre-process byte baseline.
-Worldexact-creative-pickup-r108-seed139-20261114,
-namespacef1fd2064-89ff-4980-a614-2661f5694f2e,
-source78cb180efb1f73f000e962bf733618f1010de628925c0091764022de7d56f54c,
-runtime2642filesa876d6c2678137f4446586fd373dc89c17dae507b58f072a79054a77d47719c7.
-b/r108-r109-exact-pickup-disposition-verification.json joins actualcodec/native/PG/
-frozen receipts, both scenesstatusok/exits0. No abrupt-crash/fullB/scale/release/MAIN
-claim. Do not repeat these unchanged native probes.
+ab73e48bf fixes repeated creative break packets cancelling their own preparations:
+coalesce only SAME valid retained destruction(runtime/world/hand/writes/item reference+
+image/gameMode/reach/predecessors/expiry). Changed inputs still cancel; no expiry
+extension. Only transient input path changed, no schema/retained outcome semantics.
+Compile/pilot/static PASS8s; reused unchanged model tests.
+R118 PASS actual ordinary break: ONE exact + ONE quantity preparation, ONE applied
+each, zero unused preparations (prior5+7), normal saved exit0. No latency distribution
+claim. Worldowned-storage-egress-r118-seed139-20261114,
+namespace0546c7fc-06bb-47d6-942c-ef9df1798da7,
+source6b0fbcfecd8914b6fb438be8c8b2e188ff29320b936f1558ecf2ecf414bfe3a0,
+runtime2647filesa3a3adced5f15085fcf1df879029eae13abd5c10d5ee933679f9d80c2affac61.
+b/r118-storage-input-coalescing-verification.json + raw/decoded events. No same-artifact
+restart claim for ab73e48bf; R116/117 recovery keeps its actual dependency scope.
 
-# Next container exit / unresolved
+# Next unresolved / tools
 
-Source map completed; implementation checkpoint aa0904c45, native proof NOT YET RUN:
-- EquipmentContainerMove.Request reuses existing exclusive state/Observed/Closed for
-  menu Prepared and typed DropPrepared(source slot/storage/lease/native lifetime/birth/
-  captured reservation). Codec13 rejects12. Reserve stays until original controller
-  releases it after positive closed egress; storedSourceLost is exact receipt-bound,
-  not inferred block absence. Compiled guard recall admits source loss independently
-  of unchanged staffing demand; same stored retirement chain releases activity.
-- ResourceStockNativeEffect.ContainerDrop retains WHOLE source account+all bound slots/
-  exact vanilla-planned fragments, one footprint; uses existing quantity handoff
-  arithmetic/native admission/recovery/closure/ack. Codec5 rejects4. Empty HOT layout
-  waits for real observation; not unmanaged fallback.
-- ManagedBlockWrites STORAGE adapter + existing PlayerNativeInputs defer ORIGINAL
-  player destroy before loot/tool wear. Existing exact menu service retains storage
-  preparation/drop continuations; slot TERRAIN+birth markers precede separate provider
-  CHUNK_BLOCKS receipt. Native receipt capacity preflight, no early ejection, cancellation
-  seals only unattempted preparations. Source-specific interruption reaches existing
-  exact/resource transfer unused permission while BE still exists. Recovery no replay.
-- Issued return chooses current declared compatible/free storage through existing
-  PrepareEquipment/retained endpoint; native access and exit use chosen provider.
-  NO AVAILABLE return storage remains explicit WAITING_DECLARED_RETURN_STORAGE;
-  fallback disposition is unresolved, not full B/complete lifecycle claim.
-- Immutable container->stock routing index avoids all-settlement scans for an input.
-- Source compile/static PASS; focused StorageEgressRecoveryTest(2) + existing menu/
-  economic recall/native-stock rules(3) PASS14s; added compiled ResourceStockRules
-  assertion in new mixed-account test PASS10s. Test helper corrected: terminal stock
-  acknowledgement intentionally not idempotent after forgotten closed reply.
-- New checked-in live-owned-storage-egress + recovery scenes parsed; existing pilot
-  guard fixture storage_egress_input only adds64 finite arrows beside same exactsword,
-  no staffing/grants/outcomes. Need fresh r110 seed139 wood-production-world, economic
-  input true/count1/rangedfalse, storage_egress_input=true; ordinary break then owner/
-  actual ground exact1/arrows64 and SAME-FROZEN saved restart. No abrupt-crash proof.
-  Logs b/storage-egress-{check,final-focused,wiring-check}.log; no MAIN update.
+Next connected B work: no-available-return-storage disposition, native removal for
+other inputs/menus/player loss/use/automation, provider/source loss with issued
+resources, cursor pre-effect crash. Do not repeat completed ground/menu/pickup loops.
+Storage providers CHEST/BARREL/RACK, NO HOPPER. Actual adopted stock has no legacy
+ClaimAllocation producer; Borrow is access, not quantity claim. Do not block deletion
+on all borrowed resident items; already-issued weapons are not destroyed contents.
+Vanilla does not save cursor; OperationPlayers omits inventory receipt bag with
+nonempty cursor. No guessed restore/forced UIclose/weaker save acknowledgement.
+Broad gates preexisting RED GoodsTradeTest1015/ProcessCatalog1019; selected
+SceneDeparturePersistenceTest12 stale synthetic NBT lacks mandatory pocket witness,
+rejected before hand parse. Old tests unchanged/no weakened evidence/full green claim.
 
-Retained source seams:
-ContainerBlockOperation.replace and ContainerDrops.drop call PhysicalContainer.
-observedFixed using OLD WorldState. Actual declared adopted seed absent its old
-records THROWS unknown fixed inventory; not a proved unmanaged bypass. Resolver
-returns empty only for absent/untagged native provider. Dispatch must use explicit
-provider/owner declaration, not item-ID inference or swallowed provenance errors.
-Fixed port is OperationBlockEntityParticipant.current (entity persistentData+
-setChanged/current naturally loaded identity). Need verify common source deletion
-save/ack semantics when provider removed; cannot assume generic chunk port.
-ContainerRemovalExecutor publishes ContainerSurfaceTransition/custody/recovery via
-old writer. New EquipmentContainerMove.Storage is immutable input/native presence
-separate. Determine actual mutable provider authority and complete drop/removal/
-settlement before adding another owner or deciding existing owners suffice.
-StorageBlockKind/FixedProviders supports CHEST/BARREL/RACK, NO HOPPER;
-GroundInventoryPickup explicitly refuses owned exact ingress. Native automation
-requires actual provider support; no guessed managed hopper or fabricated actor grant.
+Serena manual read/current LSP; empty refs not absence. CBM incremental refreshed
+01:08UTC atab73e48bf/content_currenttrue, semantic edges enabled,7partial build/shell
+parses/no unusable Java. Index not authority/per-edit gate. ModLens actual pinned
+1.21.1/NeoForge21.1.248 snapshotac5901effb63c8add2e7c49e51ec16803ded5b4fa4ce09c982f62b9aa90c1075.
+JDK21 /home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2/bin/java (systemJava17).
+b/run-private-menu-client.sh run+absolute scene retains existing private Xvfb/pack/
+pilot/frozen Gradle, task client20FPS. Watcher normally stops on result, never use
+for deliberate crash. CommandJSON0600 NEVER print credentials. Rules/datapack must
+match: wood-production-world r30 + r9 flat datapack; old world r15 lacked agriculture.
+SQL event_journal actual families exact-equipment-NS/fungible-stock-NS; COPY hex and
+decode matching codec only. Diagnostic decoder b/owner-time-inspection/InspectStorageEgress.java.
 
-Advisory progress_reviewer_storage COMPLETED Sol/high, source evidence accepted:
-new generic mutable Storage authority is NOT proved necessary for adopted exact/native
-exit; immutable declarations and native presence are separate. If mutable surface/
-lease/recovery facts are moved, they still require their own single owner later.
-Use established early integration, not an invented input/retirement framework:
-- ManagedBlockWrites.OWNERS currently RESOURCE_SITE/EXTRACTIVE_SITE/FOREST_TREE/
-STRUCTURE, no STORAGE. PlayerActionMixin wraps whole player destroyBlock through
-PlayerNativeInputs; Pending retains exact item reference+copy/body/world/gameMode/
-block predecessors/range/expiry, resumes original action only after prepareEffect,
-and finish cancels unattempted input. FieldBlockWriteMixin wraps whole Level.destroyBlock
-before loot. BlockMutationBridge.prepareDestruction dispatches observe(false).
-- Actual dependency1.21.1/NeoForge21.1.248 ordering verified by reviewer/ModLens:
-Level.destroyBlock drops resources before setBlock; player break has events/tool wear
-before removal; LevelChunk changes palette before onRemove. First wait inside onRemove
-or returningnull at low chunk mutation is too late to guarantee no side effects.
-- RetiredBlockEntityReceipts.beforeRemoval ALREADY moves exact existing TERRAIN markers
-into chunk bag; saved absence of THAT incarnation acknowledges them. MinecraftOperation
-stamps markers AFTER effect, so a combined drop+remove with BE TERRAIN port is invalid:
-removal hook passed before that future stamp. Preserve slot drop TERRAIN+birth and
-provider removal CHUNK_BLOCKS boundaries, or prove an equivalent receipt boundary.
-- Parent read confirms OperationLedger.canPrepare only capacity8192ops/16384participants,
-not a conflicting-participant lock. Existing separate per-item drop operations may
-share the same BE port; no new coordinator is justified merely by that overlap.
-Next implementable source path: early adopted storage admission -> durable exact-owner
-egress preparation/common native declarations BEFORE original irreversible callback ->
-original actual slot drop with source marker while BE exists -> separate provider
-removal/receipt closure. Original action refusal/cancellation must close only positively
-unattempted preparations, without ejecting contents early. Need finish source mapping
-of existing ResourceStock/mixed contents and active Reserve/Transfer/grant interruption
-before finalizing fields; do not globally block predecessors and deadlock draining.
-Storage-drop implementation checkpoint above; native destruction test not yet run.
-Reviewer storage_claims completed Sol/high (no writes/runs); source loss and late
-RETURN findings informed this increment. Reviewer hand completed earlier;
-no further agents live/required, no review-until-clean loop.
-
-Other B: destruction/automation/other menus/player loss/use, claimed-resource loss,
-cursor pre-effect crash. Vanilla Inventory omits cursor; OperationPlayers omits its
-inventory receipt bag while cursor nonempty. No guessed restore, forced UIclose or
-weaker ack. Broad gates preexisting RED GoodsTradeTest1015/ProcessCatalog1019. Selected
-SceneDeparturePersistenceTest12failures: stale synthetic NBT omits mandatory native
-pocket witness, rejected BEFORE hand parse; old tests unchanged. No full-suite green.
-
-# Tools / operation anchors
-
-Serena manual retained/current LSP used; empty refs not absence. CBM refreshed
-23:58UTC at33d70fa98/content_currenttrue, semantic edges enabled,7partial build/shell
-parses/no unusable Java. Use graph hints/qualified traces then source; semantic
-neighbors sometimes irrelevant. No per-edit refresh gate. Pinned ModLens dependency
-snapshotac5901effb63c8add2e7c49e51ec16803ded5b4fa4ce09c982f62b9aa90c1075.
-JDK21 diagnostic /home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2/bin/java;
-systemJava17. b/run-private-menu-client.sh run+absolute scene captures existing private
-Xvfb/pack/native pilot/frozen-gradle args; task client20FPS. Watcher normal-stops on
-result, never use for intentional crash. CommandJSON mode600 NEVER print credentials.
-Fresh launch must use compatible rules/datapack: wood-production-world r30 agriculture
-matches r9 datapack and noGUARD; world r15 lacks agriculture (R94 setup failed).
-Older worlds cannot be reopened on codec12/changed code. Read-only PG COPY event hex;
-decode only matching source format. Scratch owning ignored build/ or
-/home/rd/proj/pale-mirror-work/, no new top-level pm-* directories.
-
-[Retained detail](docs/archive/continuity-20261114T0001-before-container-exit.md).
+[Previous detailed ledger](docs/archive/continuity-20261114T0109-before-return-disposition.md).
