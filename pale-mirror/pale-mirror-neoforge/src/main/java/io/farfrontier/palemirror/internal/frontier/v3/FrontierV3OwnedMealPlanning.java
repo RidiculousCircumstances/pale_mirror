@@ -91,7 +91,7 @@ final class FrontierV3OwnedMealPlanning {
                             cursor.basis.body(), sourcePassages(cursor.basis)), food.portionFor(input.nutrition().nutritionWanted(life), 64)), tick);
             if (found.selected().isEmpty()) return Optional.empty();
             cursor.selected = found.selected().orElseThrow();
-            cursor.key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, controller.subject()), new CommandId("executor:meal-dining/" + claim.value()));
+            cursor.key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, controller.subject()), new CommandId("executor:meal-dining/" + claim.value().replace(':', '/')));
         }
         if (cursor.waiting && !FrontierV3ResidentNavigation.nativeReady(cursor.key)) return Optional.empty(); cursor.waiting = false;
         if (cursor.future != null) {
