@@ -117,15 +117,36 @@ legacy ExactInventory; ordinary later ProductionProcess produces exact outputs v
 ProductionCompleted -> reduceCompleted -> ProductionJobStateSupport.complete. Thus
 current successful fixture is NOT ordinary-resource adoption. Need trace normal
 inventory/provider/production provenance and exclusive owner split/producer admission
-before choosing connected implementation. Do not manufacture guard stock, silently
+before choosing connected implementation. Advisory reviewer_adoption completed: no initial
+guard sword exists; next original vertical is ordinary sword order -> real materials/
+worker/station work -> durable output admission -> storage/delivery -> existing
+economic guard appointment/issue. Recipe GrayboxGuardContent uses2iron_ingot+1stick,
+FABRICATION/ATTENDED/combustion. IMPORTANT: multicomponent output is NOT the simple
+ProductionCompleted path: ProductionStationTransformation.apply:78 ->
+ProductionIndividualTransformation.apply consumes actual input lots and stores exact
+result in legacy ExactInventory. ProductionStations/operation receipt/output claims
+and actual output-slot custody must move coherently. Current ExactEquipmentGenesis
+requires storage() and GUARD-only permissions; station output is PRODUCTION_STATION
+without storage(), so merely spawn-from-result is insufficient. Directory initial
+peers/bindings fixed; OwnedGuardEmployment chooses only seed custody; dynamic result
+admission/storage source must reach directory+security+economic selection.
+GuardEquipmentDemand.read depends on legacy SettlementWorkPolicy.permissions;
+HumanPopulation.bootstrap:131 excludes independent residents. New ResidentOwners
+initialAuthority currently permits activity owner PRESENCE and security GUARD only.
+Need map/adapt real staffing demand/controller/body capability, material/fuel input,
+station/production result/delivery and owner creation together; no speculative generic
+framework or guessed genesis split. Ordinary material availability remains UNCONFIRMED.
+No implementation for this production vertical yet. Do not manufacture guard stock, silently
 copy it, clear a shared container or infer authority from IDs. No new code for this
 seam yet; inspect current source before treating hypothesis as solved. Other retained
 B gaps: other reachable native inputs/menus/source loss/cursor pre-effect crash;
 CHEST/BARREL/RACK, NO HOPPER. Do not invent unreachable automation breadth.
 
-Tools: Serena manual read; current Java LSP used precise prepareKnowledge. CBM last
-incremental01:08UTC atab73e48bf; graph STALE/navigation hints only for new cut,
-semantic edges enabled,7partial shell/build parses/no unusable Java. Refresh only
+Tools: Serena manual read; current Java LSP used precise prepareKnowledge,
+GuardEquipmentDemand.read, ProductionJobStateSupport.complete. CBM incremental
+refreshed02:03:47UTC at039f98b9e/content_currenttrue, semantic edges enabled,
+7partial shell/build parses/no unusable Java. Current qualified production completion
+trace confirms legacy ExactInventory.store; source station path above takes priority. Refresh only
 when updated graph facts help, not a gate. ModLens actual1.21.1/NeoForge21.1.248 pinned
 ac5901effb63c8add2e7c49e51ec16803ded5b4fa4ce09c982f62b9aa90c1075.
 JDK21 /home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2/bin/java (system17).
