@@ -40,6 +40,7 @@ final class FrontierV3OwnedMeleeExecutor {
         }
     }
     interface Source {
+        Optional<ExactEquipmentState> equipmentState();
         Optional<Access> current();
         void published(PersistentExactEquipment.Receipt receipt);
         /** Existing navigation/presentation owner supplies guidance; never performs damage here. */
@@ -76,31 +77,27 @@ final class FrontierV3OwnedMeleeExecutor {
             } catch (CompletionException unavailable) { failure = unavailable.getCause(); return Step.WAITING_CANONICAL; }
             finally { reply = null; }
         }
-        var access = source.current().orElse(null);
-        if (access == null) return Step.WAITING_FACTS;
-        if (!access.equipment().owner().equals(owner)) throw new IllegalArgumentException("foreign melee resource publication");
-        var pending = access.equipment().meleeUse().pending().orElse(null);
-        if (pending == null) return Step.IDLE;
-        if (pending.resolved()) return close(level, pending.observed().orElseThrow());
-        var request = pending.request(); var strike = request.strike(); var journal = FrontierV3OperationLedger.get(level);
-        var retained = journal.find(FrontierV3OperationReceipt.Protocol.MELEE_ATTACK, strike.owner(), key(request)).orElse(null);
-        if (retained != null && !valid(request, retained)) return Step.CONFLICT;
-        var actor = level.getEntity(ActorBodyId.entityId(owner.world(), strike.attacker().body().actorId()));
-        var opponent = level.getEntity(strike.target().entity());
-        if (retained != null && retained.cancelled()) return report(level, request, retained, Optional.of(MeleeOutcome.CANCELLED));
-        if (retained != null && retained.applied().equals(retained.declaration().participants())) {
-            // A departed/killed target does not invalidate an already witnessed
-            // outcome on this exact native source. Current permission is irrelevant
-            // to observing history; neither a replacement nor absence supplies it.
-            var impact = FrontierV3MinecraftOperation.recoverOutcome(level, retained.ticket())
-                    && actor instanceof Mob fighter
-                    && FrontierV3OperationEntityParticipant.nativeObject(fighter).identity().incarnation() == request.attackerIncarnation()
-                    ? FrontierV3CombatExecutor.observedOutcome((Mob) actor, strike) : Optional.<MeleeOutcome>empty();
-            return report(level, request, retained, impact);
-        }
+        var state=source.equipmentState().orElse(null);
+        if(state==null)return Step.WAITING_FACTS;
+        if(!state.owner().equals(owner))throw new IllegalArgumentException("foreign melee resource publication");
+        var journal=FrontierV3OperationLedger.get(level);
+        state.meleeUse().lastClosed().ifPresent(closed->journal.forgetCheckpoint(closed.observed().nativeTicket()));
+        var pending=state.meleeUse().pending().orElse(null);
+        if(pending==null)return Step.IDLE;
+        if(pending.resolved())return close(level,pending.observed().orElseThrow());
+        var request=pending.request();var strike=request.strike();
+        var retained=journal.find(FrontierV3OperationReceipt.Protocol.OWNED_MELEE_ATTACK,strike.owner(),key(request)).orElse(null);
+        if(retained!=null && !valid(request,retained))return Step.CONFLICT;
+        if(retained!=null && retained.cancelled())return report(level,request,retained,Optional.of(MeleeOutcome.CANCELLED));
+        // Result delivery depends on the resource's retained intent, not on either native body still existing.
+        if(retained!=null && retained.applied().equals(retained.declaration().participants()))
+            return report(level,request,retained,Optional.empty());
+        var actor=level.getEntity(ActorBodyId.entityId(owner.world(),strike.attacker().body().actorId()));
+        var opponent=level.getEntity(strike.target().entity());
         if (!(actor instanceof Mob fighter) || !(opponent instanceof LivingEntity target)) {
             return withdraw(level, request, retained);
         }
+        if(source.current().isEmpty())return Step.WAITING_FACTS;
         List<FrontierV3MinecraftOperation.Participant> ports;
         FrontierV3OperationReceipt.Declaration declaration;
         if (retained != null) {
@@ -126,7 +123,7 @@ final class FrontierV3OwnedMeleeExecutor {
             }
         }
         FrontierV3CombatTrace.strike(level, fighter, target, strike, "CANONICAL_READY", "PERSISTENT_OWNERS");
-        var result = FrontierV3MinecraftOperation.applyDeferred(level, declaration, ports,
+        var result = FrontierV3MinecraftOperation.applyCheckpoint(level, declaration, ports,
                 () -> source.current().filter(current -> current.admits(request, fighter, target)).isPresent(),
                 FrontierV3CombatExecutor.nativeEffect(level, fighter, target, strike, () -> {
                     var current = source.current().orElseThrow();
@@ -137,7 +134,7 @@ final class FrontierV3OwnedMeleeExecutor {
                 () -> FrontierV3CombatExecutor.observedOutcome(fighter, strike).isPresent());
         FrontierV3CombatTrace.strike(level, fighter, target, strike, "OPERATION", result.status().name());
         if (result.pending()) {
-            journal.find(declaration).ifPresent(operation -> journal.notifyWhenDurable(operation.ticket(), ready)); return Step.WAITING_NATIVE;
+            return Step.WAITING_NATIVE;
         }
         var operation = journal.require(result.ticket());
         if (!valid(request, operation)) return Step.CONFLICT;
@@ -149,22 +146,35 @@ final class FrontierV3OwnedMeleeExecutor {
         return report(level, request, operation, Optional.empty());
     }
     private Step withdraw(ServerLevel level, MeleeEquipmentUse.Prepared request, FrontierV3OperationReceipt retained) {
-        // The exact original participants survive disappearance/replacement. The
-        // common executor durably fences unused authority; an actual/ambiguous
-        // attempt still requires its native receipts and is never replayed.
-        var cancelled = FrontierV3MinecraftOperation.cancelUnattemptedDeferred(level,
-                retained == null ? declaration(request) : retained.declaration());
-        if (cancelled.isPresent()) return report(level, request, cancelled.orElseThrow(), Optional.of(MeleeOutcome.CANCELLED));
-        return retained == null ? Step.WAITING_NATIVE : report(level, request, retained, Optional.empty());
+        var journal=FrontierV3OperationLedger.get(level);var declaration=retained==null?declaration(request):retained.declaration();
+        if(!journal.canPrepare(declaration))return Step.WAITING_NATIVE;
+        var operation=journal.prepare(declaration);
+        return report(level,request,operation,journal.sealUnattemptedCancellation(operation.ticket())?Optional.of(MeleeOutcome.CANCELLED):Optional.empty());
     }
-    private Step report(ServerLevel level, MeleeEquipmentUse.Prepared request, FrontierV3OperationReceipt operation, Optional<MeleeOutcome> outcome) {
+    private static int code(MeleeOutcome outcome) {
+        return switch(outcome){case HIT->1;case MISS->2;case CANCELLED->3;};
+    }
+    private static MeleeOutcome impact(int code) {
+        return switch(code){case 1->MeleeOutcome.HIT;case 2->MeleeOutcome.MISS;case 3->MeleeOutcome.CANCELLED;
+            default->throw new IllegalArgumentException("unknown retained melee impact");};
+    }
+    private Step report(ServerLevel level,MeleeEquipmentUse.Prepared request,FrontierV3OperationReceipt operation,Optional<MeleeOutcome> nativeOutcome) {
+        var journal=FrontierV3OperationLedger.get(level);var saved=journal.checkpointResult(operation.ticket()).orElse(null);
+        var outcome=saved==null?nativeOutcome:Optional.of(impact(saved.code()));
+        if(saved!=null && nativeOutcome.isPresent() && !nativeOutcome.equals(outcome))throw new IllegalStateException("melee impact changed under the same attempt");
+        if(saved==null && outcome.isPresent()) {
+            saved=new FrontierV3OperationLedger.CheckpointResult(code(outcome.orElseThrow()),level.getGameTime());
+            journal.retainCheckpointResult(operation.ticket(),saved);
+        }
+        long atTick=saved==null?level.getGameTime():saved.atTick();
         var publisher = new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, request.strike().attacker().body().actorId());
         var status = outcome.isEmpty() ? ExactEquipmentChange.Outcome.AMBIGUOUS
                 : outcome.orElseThrow() == MeleeOutcome.CANCELLED ? ExactEquipmentChange.Outcome.UNUSED : ExactEquipmentChange.Outcome.APPLIED;
         var observation = new MeleeEquipmentUse.Observed(request,
                 new OwnerOperationId(publisher, OwnerOperationId.Kind.MELEE_EQUIPMENT_OUTCOME, operation.sequence()), status, outcome,
-                outcome.map(request::conditionAfter), source.current().orElseThrow().tick(), operation.ticket(), operation.declaration().fingerprint());
-        if (source.current().flatMap(value -> value.equipment().meleeUse().pending()).flatMap(MeleeEquipmentUse.Pending::observed)
+                outcome.map(request::conditionAfter), atTick, operation.ticket(), operation.declaration().fingerprint());
+        if(FrontierV3OwnedResultControl.combatHeld(level.getServer()))return Step.WAITING_CANONICAL;
+        if (source.equipmentState().flatMap(value -> value.meleeUse().pending()).flatMap(MeleeEquipmentUse.Pending::observed)
                 .filter(previous -> previous.outcome() == observation.outcome() && previous.impact().equals(observation.impact())
                     && previous.nativeTicket().equals(observation.nativeTicket()) && previous.nativeFingerprint().equals(observation.nativeFingerprint()))
                 .isPresent()) return Step.CONFLICT;
@@ -172,30 +182,22 @@ final class FrontierV3OwnedMeleeExecutor {
     }
     private Step close(ServerLevel level, MeleeEquipmentUse.Observed observed) {
         var journal = FrontierV3OperationLedger.get(level); var operation = journal.find(observed.nativeTicket()).orElse(null);
-        if (operation == null) {
-            if (!journal.retired(observed.nativeTicket(), observed.operation().sequence())) {
-                if (journal.isDirty() || !journal.durableReady()) {
-                    journal.persistAsync(level).whenComplete((ignored, error) -> ready.run()); return Step.WAITING_NATIVE;
-                }
-                return Step.CONFLICT;
-            }
-        } else {
-            if (!valid(observed.request(), operation) || operation.sequence() != observed.operation().sequence()
-                    || !operation.declaration().fingerprint().equals(observed.nativeFingerprint())
-                    || (observed.outcome() == ExactEquipmentChange.Outcome.UNUSED) != operation.cancelled()) return Step.CONFLICT;
-            if (!FrontierV3MinecraftOperation.recoverOutcome(level, operation.ticket())) return Step.WAITING_NATIVE;
-            journal.closeOwner(operation.ticket());
-            if (journal.require(operation.ticket()).retirable()) journal.retire(operation.ticket());
-        }
+        if(operation==null || !valid(observed.request(),operation) || operation.sequence()!=observed.operation().sequence()
+                || !operation.declaration().fingerprint().equals(observed.nativeFingerprint())
+                || (observed.outcome()==ExactEquipmentChange.Outcome.UNUSED)!=operation.cancelled())return Step.CONFLICT;
+        var expected=new FrontierV3OperationLedger.CheckpointResult(code(observed.impact().orElseThrow()),observed.atTick());
+        if(!journal.checkpointResult(operation.ticket()).equals(Optional.of(expected)))return Step.CONFLICT;
+        if(!FrontierV3MinecraftOperation.recoverOutcome(level,operation.ticket()))return Step.WAITING_NATIVE;
+        journal.closeOwner(operation.ticket());
         send(level, new MeleeEquipmentUse.Closed(observed, new OwnerOperationId(observed.operation().producer(),
                 OwnerOperationId.Kind.MELEE_EQUIPMENT_CLOSED, observed.operation().sequence())));
         return Step.WAITING_CANONICAL;
     }
     private void send(ServerLevel level, ExactEquipmentChange change) {
-        reply = FrontierV3OperationLedger.get(level).persistAsync(level).thenCompose(ignored -> Patterns.retry(
+        reply = Patterns.retry(
                 () -> AskPattern.<PersistentExactEquipment.Command, PersistentExactEquipment.Receipt>ask(equipment,
                         response -> new PersistentExactEquipment.Change(change, response), timeout, system.scheduler()),
-                2, Duration.ofMillis(50), system)).toCompletableFuture();
+                2, Duration.ofMillis(50), system).toCompletableFuture();
         reply.whenComplete((ignored, error) -> ready.run());
     }
     /** Complete immutable native identity captured before the canonical intention.
@@ -207,7 +209,7 @@ final class FrontierV3OwnedMeleeExecutor {
                 ActorBodyId.entityId(request.target().world(), strike.attacker().body().actorId()).toString(), request.attackerIncarnation()));
         participants.add(targetIdentity(strike.target(), strike.targetIncarnation()));
         strike.additional().forEach(victim -> participants.add(targetIdentity(victim.target(), victim.incarnation())));
-        return new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.MELEE_ATTACK,
+        return new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.OWNED_MELEE_ATTACK,
                 strike.owner(), key(request), fingerprint(request), participants);
     }
     private static FrontierV3OperationReceipt.Participant targetIdentity(CombatTarget target, long incarnation) {

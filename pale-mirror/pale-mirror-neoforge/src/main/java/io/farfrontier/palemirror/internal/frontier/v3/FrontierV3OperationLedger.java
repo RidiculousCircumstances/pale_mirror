@@ -20,10 +20,17 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
         }
     }
     private final Map<UUID, FrontierV3OperationReceipt> operations;
+    /** Small producer-defined outcome, retained until its domain accepts Closed. No live body is required for delivery. */
+    record CheckpointResult(int code,long atTick) {
+        CheckpointResult { if(code<0 || atTick<0)throw new IllegalArgumentException("invalid checkpoint result"); }
+    }
+    private final Map<UUID,CheckpointResult> checkpointResults;
     private final Set<UUID> checkpointTickets = new HashSet<>();
     static boolean checkpointed(FrontierV3OperationReceipt.Declaration declaration) {
         return declaration.protocol() == FrontierV3OperationReceipt.Protocol.OWNED_MENU_MOVE
-                || declaration.protocol() == FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_TRANSFER;
+                || declaration.protocol() == FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_TRANSFER
+                || declaration.protocol() == FrontierV3OperationReceipt.Protocol.OWNED_MELEE_ATTACK
+                || declaration.protocol() == FrontierV3OperationReceipt.Protocol.OWNED_RANGED_SHOT;
     }
     private void changed(UUID ticket) {
         if (!checkpointTickets.contains(ticket)) { changedOperations.add(ticket); setDirty(); }
@@ -93,12 +100,15 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
     private final Map<UUID, Set<FrontierV3OperationReceipt.Participant>> currentNative = new HashMap<>();
     private final Map<UUID, Long> observedSince = new HashMap<>(); // diagnostics only, reset explicitly on process recovery
     private FrontierV3OperationLedger(Map<UUID, FrontierV3OperationReceipt> initial,
-            Map<Long, Long> ranges, Map<UUID, OwnerCommand> commands, Map<UUID, UUID> cancellations, Map<UUID, Long> unused, long nextSequence, long nextCheckpointSequence) {
+            Map<Long, Long> ranges, Map<UUID, OwnerCommand> commands, Map<UUID, UUID> cancellations, Map<UUID, Long> unused,
+            Map<UUID,CheckpointResult> results,long nextSequence, long nextCheckpointSequence) {
         super(FrontierV3PhysicalStoreKind.OPERATIONS);
         if (initial.size() > MAX_PENDING) throw new IllegalArgumentException("physical operation backlog exceeds its bound");
         initial.forEach((ticket,value) -> { if (checkpointed(value.declaration())) checkpointTickets.add(ticket); });
         operations = checkpointRows("operations", initial, UUID::toString,
                 (key, value) -> FrontierV3OperationReceiptCodec.write(value), (key,value) -> !checkpointed(value.declaration()));
+        checkpointResults=new HashMap<>(results);
+        results.forEach((ticket,result)->validateCheckpointResult(ticket));
         retired = table("retired", ranges, Object::toString, FrontierV3OperationLedger::rangeTag);
         retiredIndex = new FrontierV3RetiredOperationRanges(retired,
                 initial.values().stream().filter(value -> !checkpointed(value.declaration())).map(FrontierV3OperationReceipt::sequence).toList(), nextSequence);
@@ -150,7 +160,7 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
         });
         if (pendingParticipants > MAX_NATIVE_RECEIPTS) throw new IllegalArgumentException("physical participant backlog exceeds admission bound");
     }
-    static FrontierV3OperationLedger inMemory() { return new FrontierV3OperationLedger(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), 1, 1); }
+    static FrontierV3OperationLedger inMemory() { return new FrontierV3OperationLedger(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), 1, 1); }
     static FrontierV3OperationLedger get(ServerLevel level) {
         return FrontierV3JournaledSavedData.get(level, FrontierV3PhysicalStoreKind.OPERATIONS,
                 FrontierV3OperationLedger::inMemory, FrontierV3OperationLedger::load);
@@ -230,6 +240,17 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
         if (!checkpointed(value.declaration()) || !value.ownerClosed()) throw new IllegalStateException("unfinished checkpoint continuation");
         remove(value);
     }
+    private void validateCheckpointResult(UUID ticket) {
+        var operation=require(ticket);
+        if(!checkpointed(operation.declaration()) || !operation.cancelled() && !operation.applied().equals(operation.declaration().participants()))
+            throw new IllegalArgumentException("result has no completed checkpoint operation");
+    }
+    void retainCheckpointResult(UUID ticket,CheckpointResult result) {
+        validateCheckpointResult(ticket);Objects.requireNonNull(result);
+        var prior=checkpointResults.putIfAbsent(ticket,result);
+        if(prior!=null && !prior.equals(result))throw new IllegalStateException("native outcome changed before its owner accepted it");
+    }
+    Optional<CheckpointResult> checkpointResult(UUID ticket) { require(ticket);return Optional.ofNullable(checkpointResults.get(ticket)); }
     private final Map<UUID, java.util.concurrent.CompletableFuture<Long>> readySignals = new HashMap<>();
     /** Notification only; the producer revalidates the exact retained operation on the host. */
     void notifyWhenDurable(UUID ticket, Runnable ready) {
@@ -413,6 +434,7 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
         changedOperations.remove(ticket); writeReceipts.remove(ticket);
         attempting.remove(ticket);
         currentNative.remove(ticket);
+        checkpointResults.remove(ticket);
         observedSince.remove(ticket);
         pendingParticipants -= value.declaration().participants().size();
         readySignals.remove(ticket);
@@ -452,6 +474,10 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
                 && !value.applied().equals(value.declaration().participants()) && !unattempted.contains(value.ticket())
                 && !cancellationParents.containsKey(value.ticket()))
             throw new IllegalStateException("unknown native outcome prevents a joint checkpoint: " + value.ticket());
+        for(var value:operations.values())if((value.declaration().protocol()==FrontierV3OperationReceipt.Protocol.OWNED_MELEE_ATTACK
+                || value.declaration().protocol()==FrontierV3OperationReceipt.Protocol.OWNED_RANGED_SHOT)
+                && (value.cancelled() || value.applied().equals(value.declaration().participants())) && !checkpointResults.containsKey(value.ticket()))
+            throw new IllegalStateException("combat operation has no retained result at checkpoint: "+value.ticket());
         quiescing = true;
         for (var ticket : unattempted) {
             var value = require(ticket);
@@ -472,7 +498,10 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
     @Override CompoundTag checkpointRecovery(java.nio.file.Path path, CompoundTag journal, HolderLookup.Provider registries) throws java.io.IOException {
         return FrontierV3OperationCheckpoint.read(path).orElse(journal);
     }
-    @Override protected CompoundTag metadata() { var tag = new CompoundTag(); tag.putInt("format", 7); tag.putLong("nextSequence", nextSequence); tag.putLong("nextCheckpointSequence", nextCheckpointSequence); return tag; }
+    @Override protected CompoundTag metadata() {
+        var tag = new CompoundTag(); tag.putInt("format", 8); tag.putLong("nextSequence", nextSequence); tag.putLong("nextCheckpointSequence", nextCheckpointSequence);
+        tag.put("checkpointResults",new ListTag());return tag;
+    }
     @Override public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
         tag.merge(metadata()); var rows = new ListTag();
         operations.values().stream().sorted(Comparator.comparing(value -> value.ticket().toString()))
@@ -488,10 +517,13 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
         tag.put("cancellationParents", cancellations);
         var unused = new ListTag(); unusedOnStop.entrySet().stream().sorted(Map.Entry.comparingByKey())
                 .map(entry -> unusedTag(entry.getKey(), entry.getValue())).forEach(unused::add);
-        tag.put("unusedOnStop", unused); return tag;
+        tag.put("unusedOnStop", unused);
+        var results=new ListTag();checkpointResults.entrySet().stream().sorted(Map.Entry.comparingByKey())
+                .map(entry->checkpointResultTag(entry.getKey(),entry.getValue())).forEach(results::add);
+        tag.put("checkpointResults",results);return tag;
     }
     static FrontierV3OperationLedger load(CompoundTag tag, HolderLookup.Provider registries) {
-        if (!tag.contains("format", Tag.TAG_INT) || tag.getInt("format") != 7 || !tag.contains("operations", Tag.TAG_LIST))
+        if (!tag.contains("format", Tag.TAG_INT) || tag.getInt("format") != 8 || !tag.contains("operations", Tag.TAG_LIST))
             throw new IllegalArgumentException("unsupported physical operation journal format");
         var rows = tag.getList("operations", Tag.TAG_COMPOUND);
         if (!rows.equals(tag.get("operations")) || rows.size() > MAX_PENDING) throw new IllegalArgumentException("invalid operation journal rows");
@@ -540,7 +572,18 @@ final class FrontierV3OperationLedger extends FrontierV3JournaledSavedData {
             if (!unusedTag(ticket, sequence).equals(row) || unused.putIfAbsent(ticket, sequence) != null)
                 throw new IllegalArgumentException("invalid or duplicate clean-stop unused operation");
         }
-        return new FrontierV3OperationLedger(values, ranges, commands, cancellations, unused, tag.getLong("nextSequence"), tag.getLong("nextCheckpointSequence"));
+        var results=new HashMap<UUID,CheckpointResult>();var resultTags=tag.getList("checkpointResults",Tag.TAG_COMPOUND);
+        if(!tag.contains("checkpointResults",Tag.TAG_LIST) || !resultTags.equals(tag.get("checkpointResults")) || resultTags.size()>values.size())
+            throw new IllegalArgumentException("invalid checkpoint result list");
+        for(int i=0;i<resultTags.size();i++) {
+            var row=resultTags.getCompound(i);var ticket=row.getUUID("ticket");var result=new CheckpointResult(row.getInt("code"),row.getLong("atTick"));
+            if(!checkpointResultTag(ticket,result).equals(row) || results.putIfAbsent(ticket,result)!=null)
+                throw new IllegalArgumentException("invalid or duplicate checkpoint result");
+        }
+        return new FrontierV3OperationLedger(values, ranges, commands, cancellations, unused, results,tag.getLong("nextSequence"), tag.getLong("nextCheckpointSequence"));
+    }
+    private static CompoundTag checkpointResultTag(UUID ticket,CheckpointResult result) {
+        var tag=new CompoundTag();tag.putUUID("ticket",ticket);tag.putInt("code",result.code());tag.putLong("atTick",result.atTick());return tag;
     }
     private static CompoundTag unusedTag(UUID ticket, long sequence) {
         var tag = new CompoundTag(); tag.putUUID("ticket", ticket); tag.putLong("sequence", sequence); return tag;

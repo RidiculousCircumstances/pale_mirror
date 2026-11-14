@@ -71,4 +71,27 @@ class FrontierV3OperationCheckpointTest {
         assertThrows(IllegalStateException.class,ledger::beforeShutdown);
         assertThrows(IllegalStateException.class,()->ledger.writeStoppedCheckpoint(path,null));
     }
+    @Test void completedStrikeRetainsItsExactImpactAndTimeUntilOwnerAcceptance() throws Exception {
+        var path=directory.resolve("strike.dat");var ledger=fresh(path);
+        var declaration=new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.OWNED_MELEE_ATTACK,
+                new SubjectId("owner:guard"),"strike-1","captured-strike",Set.of(BODY));
+        var operation=ledger.prepare(declaration);
+        var outcome=new FrontierV3OperationLedger.CheckpointResult(1,417);
+        assertThrows(IllegalArgumentException.class,()->ledger.retainCheckpointResult(operation.ticket(),outcome));
+        assertTrue(ledger.beginCheckpointAttempt(operation.ticket()));
+        ledger.applied(operation.nativeReceipt(BODY));ledger.finishAttempt(operation.ticket());
+        assertThrows(IllegalStateException.class,ledger::beforeShutdown,"an applied strike alone does not distinguish hit from miss");
+        ledger.retainCheckpointResult(operation.ticket(),outcome);
+        assertFalse(ledger.isDirty(),"the hit result must not force a per-strike physical write");
+        ledger.beforeShutdown();ledger.finish();ledger.writeStoppedCheckpoint(path,null);
+        var recovered=reopen(path);
+        assertEquals(Optional.of(outcome),recovered.checkpointResult(operation.ticket()));
+        assertFalse(recovered.beginCheckpointAttempt(operation.ticket()),"lost reply cannot permit another hit");
+        recovered.retainCheckpointResult(operation.ticket(),outcome);
+        assertThrows(IllegalStateException.class,()->recovered.retainCheckpointResult(operation.ticket(),
+                new FrontierV3OperationLedger.CheckpointResult(2,418)),"a retry must retain both the original impact and its time");
+        recovered.closeOwner(operation.ticket());recovered.forgetCheckpoint(operation.ticket());
+        recovered.beforeShutdown();recovered.finish();recovered.writeStoppedCheckpoint(path,null);
+        assertTrue(reopen(path).find(operation.ticket()).isEmpty(),"accepted results must be discarded with their operation");
+    }
 }

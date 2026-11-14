@@ -14,7 +14,7 @@ public final class FrontierV3DeveloperCommands {
         STORAGE,
         BUILDING_AUTHORING,
         TERRAIN_SEARCH,
-        MENU_RESULT_DELIVERY
+        COMBAT_RESULT_DELIVERY, MENU_RESULT_DELIVERY
     }
 
     public record Registration(
@@ -33,7 +33,8 @@ public final class FrontierV3DeveloperCommands {
                         new Registration(
                                 Key.BUILDING_AUTHORING, FrontierV3BuildingCommands::branch),
                         new Registration(Key.TERRAIN_SEARCH, FrontierV3TerrainSearchCommands::branch),
-                        new Registration(Key.MENU_RESULT_DELIVERY, FrontierV3OwnedMenuResultControl::branch)));
+                        new Registration(Key.MENU_RESULT_DELIVERY, FrontierV3OwnedResultControl::branch),
+                        new Registration(Key.COMBAT_RESULT_DELIVERY, FrontierV3OwnedResultControl::combatBranch)));
     }
 
     public static List<LiteralArgumentBuilder<CommandSourceStack>> validate(

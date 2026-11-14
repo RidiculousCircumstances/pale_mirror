@@ -571,6 +571,7 @@ final class FrontierV3OwnedGuard {
             public void published(PersistentExactEquipment.Receipt receipt) { resource.published(new PersistentExactEquipment.Projection(receipt.state().revision(), receipt.state())); }
         }, ready, Duration.ofSeconds(3)));
         strikes.computeIfAbsent(resource.owner.subject(), ignored -> new FrontierV3OwnedMeleeExecutor(resource.owner, resource.actor, system, new FrontierV3OwnedMeleeExecutor.Source() {
+            public Optional<ExactEquipmentState> equipmentState(){return resource.state();}
             public Optional<FrontierV3OwnedMeleeExecutor.Access> current() {
                 return resource.state().flatMap(state -> {
                     var pending = state.meleeUse().pending().map(MeleeEquipmentUse.Pending::request).orElse(null);

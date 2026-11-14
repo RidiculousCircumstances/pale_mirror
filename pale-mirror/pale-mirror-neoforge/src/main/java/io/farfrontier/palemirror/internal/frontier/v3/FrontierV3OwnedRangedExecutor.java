@@ -88,6 +88,8 @@ final class FrontierV3OwnedRangedExecutor {
         }
         var access = source.current().orElse(null); if (access == null) return Step.WAITING_FACTS;
         if (!access.combat().owner().equals(owner)) throw new IllegalArgumentException("foreign ranged combat publication");
+        var journal=FrontierV3OperationLedger.get(level);
+        access.combat().ranged().lastClosed().ifPresent(closed->journal.forgetCheckpoint(closed.observed().ammunition().nativeTicket()));
         var pending = access.combat().ranged().pending().orElse(null);
         if (pending == null) return Step.IDLE;
         if (pending.observed().isPresent() && pending.observed().orElseThrow().ammunition().outcome() != ResourceStockChange.Outcome.AMBIGUOUS) {
@@ -95,15 +97,13 @@ final class FrontierV3OwnedRangedExecutor {
             return closeNative(level, pending.observed().orElseThrow());
         }
         if (pending.phase() == OwnedRangedCombat.Phase.AMMUNITION || pending.phase() == OwnedRangedCombat.Phase.WEAPON) return Step.WAITING_PEERS;
-        var request = pending.request(); var shot = request.shot(); var declaration = declaration(request); var journal = FrontierV3OperationLedger.get(level);
+        var request = pending.request(); var shot = request.shot(); var declaration = declaration(request);
         var retained = journal.find(declaration).orElse(null);
         if (retained != null && !retained.declaration().equals(declaration)) return Step.CONFLICT;
         if (retained != null && retained.cancelled()) return report(level, request, retained, ResourceStockChange.Outcome.UNUSED);
-        if (retained != null && (retained.applied().equals(declaration.participants()) || journal.unresolvedAttempt(retained.ticket()))
-                && FrontierV3MinecraftOperation.recoverOutcome(level, retained.ticket()))
-            // A saved native marker can outlive the async journal's applied tail.
-            // Recover only exact positive participant receipts, never a new attempt.
-            // A later target death or revoked duty cannot undo that history.
+        if (retained != null && retained.applied().equals(declaration.participants()))
+            // The joint point retained the emission and its outcome together.
+            // A later target death or revoked duty cannot permit another launch.
             return report(level, request, journal.require(retained.ticket()), ResourceStockChange.Outcome.APPLIED);
         var entity = level.getEntity(ActorBodyId.entityId(owner.world(), shot.attacker().body().actorId()));
         var opponent = level.getEntity(shot.target().entity());
@@ -120,14 +120,14 @@ final class FrontierV3OwnedRangedExecutor {
         var ports = List.of(FrontierV3OperationEntityParticipant.current(fighter, carrier.epoch()));
         if (!ports.stream().map(FrontierV3MinecraftOperation.Participant::identity).collect(java.util.stream.Collectors.toSet()).equals(declaration.participants()))
             return withdraw(level, request, retained);
-        var result = FrontierV3MinecraftOperation.applyDeferred(level, declaration, ports,
+        var result = FrontierV3MinecraftOperation.applyCheckpoint(level, declaration, ports,
                 () -> source.current().filter(current -> current.admits(request, fighter, target)).isPresent(),
                 new FrontierV3NativeEffect(() -> FrontierV3RangedCombatExecutor.prepare(level, fighter, target, shot, access.rules()),
                     () -> FrontierV3RangedCombatExecutor.emit(level, fighter, target, shot, access.rules(), FrontierV3RangedCombatExecutor.slot(shot.binding().address()))),
                 () -> FrontierV3RangedCombatExecutor.emitted(fighter, shot)
                     && FrontierV3RangedCombatExecutor.ammunitionCount(fighter, shot, shot.binding().quantity() - 1)
                     && FrontierV3ExactItemPresentation.exactMatch(fighter.getMainHandItem(), request.expectedItem().withCondition(request.conditionAfter(ResourceStockChange.Outcome.APPLIED))));
-        if (result.pending()) { journal.find(declaration).ifPresent(value -> journal.notifyWhenDurable(value.ticket(), ready)); return Step.WAITING_NATIVE; }
+        if (result.pending()) return Step.WAITING_NATIVE;
         var operation = journal.require(result.ticket());
         if (!operation.declaration().equals(declaration)) return Step.CONFLICT;
         if (result.complete()) return report(level, request, operation, ResourceStockChange.Outcome.APPLIED);
@@ -135,14 +135,15 @@ final class FrontierV3OwnedRangedExecutor {
         return report(level, request, operation, ResourceStockChange.Outcome.AMBIGUOUS);
     }
     private Step withdraw(ServerLevel level, RangedEquipmentUse.Prepared request, FrontierV3OperationReceipt retained) {
-        var cancelled = FrontierV3MinecraftOperation.cancelUnattemptedDeferred(level, retained == null ? declaration(request) : retained.declaration());
-        if (cancelled.isPresent()) {
+        var journal=FrontierV3OperationLedger.get(level);var declaration=retained==null?declaration(request):retained.declaration();
+        if(!journal.canPrepare(declaration))return Step.WAITING_NATIVE;
+        var operation=journal.prepare(declaration);
+        if(journal.sealUnattemptedCancellation(operation.ticket())) {
             var entity = level.getEntity(ActorBodyId.entityId(owner.world(), request.shot().attacker().body().actorId()));
             if (entity instanceof Mob fighter) clearOwnPreparation(fighter, request);
-            return report(level, request, cancelled.orElseThrow(), ResourceStockChange.Outcome.UNUSED);
+            return report(level, request, journal.require(operation.ticket()), ResourceStockChange.Outcome.UNUSED);
         }
-        if (retained == null) return Step.WAITING_NATIVE;
-        return report(level, request, retained, ResourceStockChange.Outcome.AMBIGUOUS);
+        return report(level, request, operation, ResourceStockChange.Outcome.AMBIGUOUS);
     }
     private static void clearOwnPreparation(Mob fighter, RangedEquipmentUse.Prepared request) {
         if (FrontierV3OperationEntityParticipant.nativeObject(fighter).identity().incarnation() == request.attackerIncarnation()
@@ -150,6 +151,13 @@ final class FrontierV3OwnedRangedExecutor {
             FrontierV3RangedCombatExecutor.clearUnlaunchedCharge(fighter, request.shot().weapon());
     }
     private Step report(ServerLevel level, RangedEquipmentUse.Prepared request, FrontierV3OperationReceipt operation, ResourceStockChange.Outcome outcome) {
+        var journal=FrontierV3OperationLedger.get(level);var retained=journal.checkpointResult(operation.ticket()).orElse(null);
+        if(outcome!=ResourceStockChange.Outcome.AMBIGUOUS) {
+            int code=outcome==ResourceStockChange.Outcome.APPLIED?1:2;
+            if(retained==null) {
+                retained=new FrontierV3OperationLedger.CheckpointResult(code,level.getGameTime());journal.retainCheckpointResult(operation.ticket(),retained);
+            } else if(retained.code()!=code)throw new IllegalStateException("ranged outcome changed under the same launch");
+        }
         var current = source.current().flatMap(value -> value.combat().ranged().pending()).flatMap(OwnedRangedCombat.Pending::observed);
         if (current.filter(value -> value.ammunition().outcome() == outcome && value.ammunition().nativeTicket().equals(operation.ticket())
                 && value.ammunition().nativeFingerprint().equals(operation.declaration().fingerprint())).isPresent())
@@ -157,31 +165,29 @@ final class FrontierV3OwnedRangedExecutor {
         var publisher = new CanonicalOwnerId(owner.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, request.shot().attacker().body().actorId());
         var ammunition = new ResourceStockChange.Observed(request.ammunition(), new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_OUTCOME, operation.sequence()),
                 outcome, outcome == ResourceStockChange.Outcome.APPLIED ? request.ammunition().remaining() : List.of(), List.of(), operation.ticket(), operation.declaration().fingerprint());
-        var observed = new RangedEquipmentUse.Observed(request, new OwnerOperationId(publisher, OwnerOperationId.Kind.RANGED_EQUIPMENT_OUTCOME, operation.sequence()), ammunition, level.getGameTime());
+        var observed = new RangedEquipmentUse.Observed(request, new OwnerOperationId(publisher, OwnerOperationId.Kind.RANGED_EQUIPMENT_OUTCOME, operation.sequence()),
+                ammunition, retained==null?level.getGameTime():retained.atTick());
+        if(FrontierV3OwnedResultControl.combatHeld(level.getServer()))return Step.WAITING_CANONICAL;
         send(level, observed, false); return outcome == ResourceStockChange.Outcome.AMBIGUOUS ? Step.AMBIGUOUS : Step.WAITING_CANONICAL;
     }
     private Step closeNative(ServerLevel level, RangedEquipmentUse.Observed observed) {
         var journal = FrontierV3OperationLedger.get(level); var operation = journal.find(observed.ammunition().nativeTicket()).orElse(null);
-        if (operation == null) {
-            if (!journal.retired(observed.ammunition().nativeTicket(), observed.operation().sequence())) {
-                if (journal.isDirty() || !journal.durableReady()) { journal.persistAsync(level).whenComplete((ignored, failure) -> ready.run()); return Step.WAITING_NATIVE; }
-                return Step.CONFLICT;
-            }
-        } else {
-            if (!operation.declaration().equals(declaration(observed.request())) || operation.sequence() != observed.operation().sequence()
+        if (operation == null) return Step.CONFLICT;
+        if (!operation.declaration().equals(declaration(observed.request())) || operation.sequence() != observed.operation().sequence()
                     || !operation.declaration().fingerprint().equals(observed.ammunition().nativeFingerprint())
                     || (observed.ammunition().outcome() == ResourceStockChange.Outcome.UNUSED) != operation.cancelled()) return Step.CONFLICT;
-            if (!FrontierV3MinecraftOperation.recoverOutcome(level, operation.ticket())) return Step.WAITING_NATIVE;
-            journal.closeOwner(operation.ticket()); if (journal.require(operation.ticket()).retirable()) journal.retire(operation.ticket());
-        }
+        var expected=new FrontierV3OperationLedger.CheckpointResult(observed.ammunition().outcome()==ResourceStockChange.Outcome.APPLIED?1:2,observed.atTick());
+        if(!journal.checkpointResult(operation.ticket()).equals(Optional.of(expected)))return Step.CONFLICT;
+        if (!FrontierV3MinecraftOperation.recoverOutcome(level, operation.ticket())) return Step.WAITING_NATIVE;
+        journal.closeOwner(operation.ticket());
         send(level, observed, true); return Step.WAITING_CANONICAL;
     }
     private void send(ServerLevel level, RangedEquipmentUse.Observed observed, boolean nativeClosure) {
         sent = Objects.requireNonNull(observed); sentNativeClosure = nativeClosure;
-        reply = FrontierV3OperationLedger.get(level).persistAsync(level).thenCompose(ignored -> Patterns.retry(
+        reply = Patterns.retry(
                 () -> AskPattern.<PersistentCombat.Command, PersistentCombat.Receipt>ask(combat,
                     response -> nativeClosure ? new PersistentCombat.RangedNativeClosed(observed, response) : new PersistentCombat.RangedOutcome(observed, response),
-                    Duration.ofSeconds(3), system.scheduler()), 2, Duration.ofMillis(50), system)).toCompletableFuture();
+                    Duration.ofSeconds(3), system.scheduler()), 2, Duration.ofMillis(50), system).toCompletableFuture();
         reply.whenComplete((ignored, error) -> ready.run());
     }
     static FrontierV3OperationReceipt.Declaration declaration(RangedEquipmentUse.Prepared request) {
@@ -190,7 +196,7 @@ final class FrontierV3OwnedRangedExecutor {
         catch (java.security.NoSuchAlgorithmException unavailable) { throw new IllegalStateException("SHA-256 unavailable", unavailable); }
         var participant = new FrontierV3OperationReceipt.Participant(FrontierV3OperationReceipt.Medium.ENTITIES,
                 ActorBodyId.entityId(request.target().world(), request.shot().attacker().body().actorId()).toString(), request.attackerIncarnation());
-        return new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.RANGED_SHOT, request.shot().owner(),
+        return new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.OWNED_RANGED_SHOT, request.shot().owner(),
                 "owned-shot-" + request.shot().attemptOrdinal(), fingerprint, Set.of(participant));
     }
 }

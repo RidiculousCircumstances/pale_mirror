@@ -264,7 +264,7 @@ final class FrontierV3OwnedExactMenuMove {
     private void send(ServerLevel level,Channel channel,ExactEquipmentChange change) {
         channel.sent=Objects.requireNonNull(change);
         if(change instanceof EquipmentContainerMove.Observed observed && observed.request() instanceof EquipmentContainerMove.Prepared
-                && FrontierV3OwnedMenuResultControl.held(level.getServer())) {
+                && FrontierV3OwnedResultControl.held(level.getServer())) {
             if(!channel.outcomeHeld)io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_MENU_RESULT_HELD owner={} ticket={} outcome={}",
                     channel.owner.owner.subject(),observed.nativeTicket(),observed.outcome());
             channel.outcomeHeld=true;waiting.add(channel.owner.owner.subject());return;

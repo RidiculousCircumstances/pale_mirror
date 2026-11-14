@@ -20,6 +20,7 @@ record FrontierV3OperationReceipt(Declaration declaration, UUID ticket, long seq
         SHIPMENT_TRANSFER("shipment-transfer-v1"), FIELD_PROJECTION("field-projection-v1"),
         FIELD_HAND_PROJECTION("field-hand-projection-v1"), FIELD_EQUIPMENT("field-equipment-v1"), EQUIPMENT_TRANSFER("equipment-transfer-v1"),
         OWNED_MENU_MOVE("owned-menu-move-v1"), OWNED_EQUIPMENT_TRANSFER("owned-equipment-transfer-v1"),
+        OWNED_MELEE_ATTACK("owned-melee-attack-v1"), OWNED_RANGED_SHOT("owned-ranged-shot-v1"),
         PLAYER_GROUND_PICKUP("player-ground-pickup-v1"), PLAYER_GROUND_DROP("player-ground-drop-v1"), PLAYER_CONTAINER_CLICK("player-container-click-v1"),
         GROUND_DESTRUCTION("ground-destruction-v1"), GROUND_MERGE("ground-merge-v1"), CONTAINER_DROP("container-drop-v1"),
         CONTAINER_REMOVAL("container-removal-v1"),
