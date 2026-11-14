@@ -8,7 +8,7 @@ import java.util.*;
 /** Admission of an advisory last-seen approach, never an arrival or permission for COLD damage. */
 public record GuardColdResponsePermission(GuardRecruitmentState home, GuardRecruitmentEvent.MissionChanged selected,
         ActorBodyOwnerState physical, ActorColdTravel.Vacancy vacancy, ResidentAuthorityState authority,
-        ExactEquipmentState equipment, long observationRevision, SecurityState.Contact sighting, SecurityRules policy) {
+        ExactEquipmentState equipment, long observationRevision, SecurityState.Contact sighting, SecurityRules policy, long approachTravelTicks) {
     boolean permits() {
         var appointment = home.appointments().get(selected.duty());
         if (appointment == null || home.revision() == Long.MAX_VALUE || appointment.duty().revision() == Long.MAX_VALUE
@@ -28,11 +28,12 @@ public record GuardColdResponsePermission(GuardRecruitmentState home, GuardRecru
                 || equipment.reservation().filter(loan -> loan.operation().equals(appointment.reservation())
                     && loan.activity().successor().equals(duty.execution())).isEmpty()) return false;
         var response = home.security().response(duty.id());
-        if (response.isEmpty() || !selected.response().equals(response)) return false;
+        if (response.isEmpty() || approachTravelTicks < 0) return false;
         var assigned = response.orElseThrow(); var current = home.security().contacts().get(assigned.contact());
         if (!assigned.contact().home().equals(duty.home()) || !sighting.equals(current)
-                || !current.current(selected.tick(), policy.investigationTicks())
+                || !assigned.retains(current, selected.tick(), policy.investigationTicks())
                 || !assigned.engagement().contains(new SurfaceAnchor(current.position()))) return false;
+        if (!selected.response().equals(Optional.of(assigned.approaching(current, selected.tick(), approachTravelTicks, policy.investigationTicks())))) return false;
         var next = selected.mission();
         var old = duty.mission().orElseGet(() -> new GuardMission(ProtectedTarget.Kind.SETTLEMENT, duty.home(),
                 body.location().supportingSurface(), 0, 0, GuardMission.Stage.PATROL));

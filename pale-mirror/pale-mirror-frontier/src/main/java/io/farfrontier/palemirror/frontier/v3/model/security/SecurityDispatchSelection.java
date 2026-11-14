@@ -32,7 +32,8 @@ public final class SecurityDispatchSelection {
                 || observations.stream().anyMatch(value -> !value.home().equals(home))
                 || observations.stream().map(SecurityState.Contact::target).distinct().count() != observations.size())
             throw new IllegalArgumentException("foreign or duplicate dispatch inputs");
-        contacts = observations.stream().filter(value -> value.current(tick, rules.investigationTicks()))
+        contacts = observations.stream().filter(value -> value.current(tick, rules.investigationTicks())
+                        || previous.values().stream().anyMatch(response -> response.retains(value, tick, rules.investigationTicks())))
                 .sorted(Comparator.comparing((SecurityState.Contact value) -> !value.current(tick, rules.contactLifetime()))
                         .thenComparing(value -> value.target().kind().wireTag()).thenComparing(value -> value.target().entity())
                         .thenComparing(value -> value.target().dimension())).toList();
@@ -120,7 +121,7 @@ public final class SecurityDispatchSelection {
     private boolean eligible(SecurityDispatch.Candidate defender, SecurityState.Contact sight) {
         if (result.containsKey(defender.duty())) return false;
         var old = previous.get(defender.duty());
-        return sight.current(tick, rules.contactLifetime()) || old != null
+        return sight.current(tick, rules.contactLifetime()) || old != null && old.retains(sight, tick, rules.investigationTicks())
                 && old.contact().equals(new SecurityState.ContactKey(home, sight.target())) && old.engagement().kind() == CombatEnvelope.Kind.REINFORCEMENT
                 && (defender.missionTarget().equals(Optional.of(sight.target())) || defender.awaitingMission().equals(Optional.of(old)));
     }
@@ -131,6 +132,7 @@ public final class SecurityDispatchSelection {
     private void nextContact() { contact++; guard = 0; nearest = null; retained = null; }
     private SecurityState.Response response(SubjectId duty, CombatEnvelope envelope) {
         var key = new SecurityState.ContactKey(home, envelope.target()); var old = previous.get(duty);
-        return old != null && old.contact().equals(key) && old.engagement().equals(envelope) ? old : new SecurityState.Response(duty, key, tick, envelope);
+        if (old == null || !old.contact().equals(key)) return new SecurityState.Response(duty, key, tick, envelope);
+        return old.engagement().equals(envelope) ? old : new SecurityState.Response(duty, key, tick, envelope, old.investigation());
     }
 }

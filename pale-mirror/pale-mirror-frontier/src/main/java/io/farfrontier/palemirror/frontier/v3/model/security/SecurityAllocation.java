@@ -141,6 +141,10 @@ public final class SecurityAllocation {
                     || sight.current(tick, rules.investigationTicks()) != sight.current(evaluatedAt, rules.investigationTicks())) return false;
         for (var harm : knowledge.awareness().harms().values())
             if (harm.current(tick, rules.harmMemoryTicks()) != harm.current(evaluatedAt, rules.harmMemoryTicks())) return false;
+        for (var response : knowledge.responses().values()) {
+            var contact = knowledge.contacts().get(response.contact());
+            if (response.retains(contact, tick, rules.investigationTicks()) != response.retains(contact, evaluatedAt, rules.investigationTicks())) return false;
+        }
         return true;
     }
     public boolean matches(FrontierWorldState state, long tick) {
@@ -151,17 +155,19 @@ public final class SecurityAllocation {
         if (!timeValid(tick)) throw new IllegalArgumentException("security allocation crossed its evaluation window");
         var result = new LinkedHashMap<SubjectId, SecurityState.Response>();
         selected.forEach((id, response) -> result.put(id, Objects.equals(inputs.knowledge().responses().get(id), response)
-                ? response : new SecurityState.Response(id, response.contact(), tick, response.engagement())));
+                ? response : new SecurityState.Response(id, response.contact(), tick, response.engagement(), response.investigation())));
         return Map.copyOf(result);
     }
     public boolean expiredAt(long tick) {
         var rules = inputs.rules(); var knowledge = inputs.knowledge();
         return knowledge.awareness().needsPruning(inputs.home(), tick, rules.investigationTicks(), rules.harmMemoryTicks())
-                || knowledge.contactsIn(inputs.home()).stream().anyMatch(c -> !c.current(tick, rules.investigationTicks()));
+                || knowledge.contactsIn(inputs.home()).stream().anyMatch(c -> !c.current(tick, rules.investigationTicks())
+                    && knowledge.responses().values().stream().noneMatch(response -> response.retains(c, tick, rules.investigationTicks())));
     }
     public boolean activeAt(long tick) {
         return !inputs.knowledge().awareness().harmsIn(inputs.home()).isEmpty()
-                || inputs.knowledge().contactsIn(inputs.home()).stream().anyMatch(c -> c.current(tick, inputs.rules().investigationTicks()));
+                || inputs.knowledge().contactsIn(inputs.home()).stream().anyMatch(c -> c.current(tick, inputs.rules().investigationTicks())
+                    || inputs.knowledge().responses().values().stream().anyMatch(response -> response.retains(c, tick, inputs.rules().investigationTicks())));
     }
     @Override public boolean equals(Object other) {
         return other instanceof SecurityAllocation value && evaluatedAt == value.evaluatedAt && inputs.equals(value.inputs);

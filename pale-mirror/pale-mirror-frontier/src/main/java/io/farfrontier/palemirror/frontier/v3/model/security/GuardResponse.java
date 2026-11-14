@@ -20,7 +20,7 @@ public final class GuardResponse {
         if(retained.isEmpty() || assigned.isEmpty() || !assigned.orElseThrow().contact().home().equals(duty.home())
                 || !assigned.orElseThrow().contact().target().equals(retained.orElseThrow()))return false;
         var sighting=state.security().contacts().get(assigned.orElseThrow().contact());
-        return sighting!=null && sighting.current(tick,state.bootstrap().ruleset().security().investigationTicks())
+        return assigned.orElseThrow().retains(sighting,tick,state.bootstrap().ruleset().security().investigationTicks())
                 && permitted(state,assigned.orElseThrow(),sighting);
     }
     private static boolean permitted(FrontierWorldState state,SecurityState.Response response,SecurityState.Contact contact) {

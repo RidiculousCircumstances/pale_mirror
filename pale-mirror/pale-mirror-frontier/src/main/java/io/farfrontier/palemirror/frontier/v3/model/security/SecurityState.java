@@ -11,10 +11,47 @@ public record SecurityState(Map<Relation, Offence> hostility, Map<ContactKey, Co
     public record ContactKey(SubjectId home, CombatTarget target) {
         public ContactKey { Objects.requireNonNull(home); Objects.requireNonNull(target); }
     }
-    public record Response(SubjectId duty, ContactKey contact, long assignedAt, CombatEnvelope engagement) {
-        public Response { Objects.requireNonNull(duty); Objects.requireNonNull(contact); Objects.requireNonNull(engagement);
+    /** A last-seen journey is not live target knowledge. Its clocks survive redispatch and recovery. */
+    public record Investigation(long sightingRevision, long approachUntil, long searchUntil) {
+        public Investigation {
+            if (sightingRevision < 1 || approachUntil < 1 || searchUntil < 0)
+                throw new IllegalArgumentException("invalid last-seen investigation clock");
+        }
+        public boolean current(Contact sighting, long tick) {
+            return sighting.revision() == sightingRevision && tick >= sighting.atTick()
+                    && tick <= (searchUntil == 0 ? approachUntil : searchUntil);
+        }
+    }
+    public record Response(SubjectId duty, ContactKey contact, long assignedAt, CombatEnvelope engagement,
+                           Optional<Investigation> investigation) {
+        /** A new dispatch has a finite preparation window until a route has actually been selected. */
+        public Response(SubjectId duty, ContactKey contact, long assignedAt, CombatEnvelope engagement) {
+            this(duty, contact, assignedAt, engagement, Optional.empty());
+        }
+        public Response { Objects.requireNonNull(duty); Objects.requireNonNull(contact); Objects.requireNonNull(engagement); Objects.requireNonNull(investigation);
             if (!contact.target().equals(engagement.target())) throw new IllegalArgumentException("response engagement names another target");
             if (assignedAt < 0) throw new IllegalArgumentException("invalid response assignment date"); }
+        public boolean retains(Contact sighting, long tick, long preparationTicks) {
+            return sighting != null && contact.equals(new ContactKey(sighting.home(), sighting.target()))
+                    && engagement.contains(new SurfaceAnchor(sighting.position()))
+                    && (sighting.current(tick, preparationTicks) || investigation.filter(value -> value.current(sighting, tick)).isPresent());
+        }
+        public Response approaching(Contact sighting, long tick, long travelTicks, long executionAllowance) {
+            if (travelTicks < 0 || executionAllowance < 1 || tick < sighting.atTick()
+                    || !contact.equals(new ContactKey(sighting.home(), sighting.target())))
+                throw new IllegalArgumentException("approach needs its exact dated route observation");
+            if (investigation.filter(value -> value.sightingRevision() == sighting.revision()).isPresent()) return this;
+            return new Response(duty, contact, assignedAt, engagement, Optional.of(new Investigation(sighting.revision(),
+                    Math.addExact(tick, Math.addExact(travelTicks, executionAllowance)), 0)));
+        }
+        public Response searching(Contact sighting, long tick, long searchTicks) {
+            var current = investigation.filter(value -> value.current(sighting, tick)).orElseThrow(
+                    () -> new IllegalArgumentException("search lost its retained approach"));
+            if (searchTicks < 1) throw new IllegalArgumentException("search needs a finite policy window");
+            if (current.searchUntil() != 0) return this;
+            return new Response(duty, contact, assignedAt, engagement, Optional.of(new Investigation(current.sightingRevision(),
+                    current.approachUntil(), Math.addExact(tick, searchTicks))));
+        }
     }
     public Contact contact(SubjectId home, CombatTarget target) { return contacts.get(new ContactKey(home,target)); }
     private static final ImmutableInputView<Map<SubjectId,List<Contact>>> CONTACT_INDEX=new ImmutableInputView<>();
@@ -45,7 +82,8 @@ public record SecurityState(Map<Relation, Offence> hostility, Map<ContactKey, Co
         var next = new LinkedHashMap<>(responses); next.entrySet().removeIf(e -> e.getValue().contact().home().equals(home));
         next.putAll(assigned);
         var kept = new LinkedHashMap<>(contacts);
-        kept.entrySet().removeIf(e -> e.getKey().home().equals(home) && !e.getValue().current(tick,investigationTicks));
+        kept.entrySet().removeIf(e -> e.getKey().home().equals(home) && !e.getValue().current(tick,investigationTicks)
+                && assigned.values().stream().noneMatch(response -> response.retains(e.getValue(), tick, investigationTicks)));
         return new SecurityState(hostility,kept,next,observationRevision,awareness.pruned(home,tick,investigationTicks,harmMemoryTicks));
     }
     public record Relation(SubjectId home, UUID player) { public Relation { Objects.requireNonNull(home); Objects.requireNonNull(player); } }

@@ -49,27 +49,27 @@ class GuardColdResponseProgressTest {
                 new FencedRecoveryState(Map.of(), Map.of(binding, retired), 1));
         var physical = new ActorBodyOwnerState(body, Optional.empty());
         var vacancy = new ActorColdTravel.Vacancy(physicalOwner, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1);
-        var event = new GuardRecruitmentEvent.MissionChanged(guard, duty.revision(), post.responding(SurfaceAnchor.at(119, 70, 0), target), Optional.of(response), 101);
+        var event = new GuardRecruitmentEvent.MissionChanged(guard, duty.revision(), post.responding(SurfaceAnchor.at(119, 70, 0), target), Optional.of(response.approaching(contact, 101, 1200, 400)), 101);
         var policy = SecurityRules.initial();
         try (var rules = new GuardRecruitmentRules(1)) {
-            assertTrue(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, vacancy, authority, item, 1, contact, policy)));
+            assertTrue(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, vacancy, authority, item, 1, contact, policy, 1200)));
             var active = new ActorBodyOwnerState(body.prepare(new ActorBodyId(actor, 2)), Optional.empty());
-            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, active, vacancy, authority, item, 1, contact, policy)), "a returning body defeats a saved absence token");
+            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, active, vacancy, authority, item, 1, contact, policy, 1200)), "a returning body defeats a saved absence token");
             var wrongEpoch = new ActorColdTravel.Vacancy(physicalOwner, ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 2, 1, 1);
-            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, wrongEpoch, authority, item, 1, contact, policy)));
+            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, wrongEpoch, authority, item, 1, contact, policy, 1200)));
             var returned = new ExactEquipmentState(item.owner(), stored, item.revision() + 1, item.permittedUses(), item.acceptedSequences(),
                     item.reservation(), item.lastAccepted(), item.transfer(), item.lastSettled(), item.meleeUse(), item.death(), item.rangedUse(), item.groundPickup(), item.playerToss(), item.groundLoss(),item.containerMove(),
                     io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop.State.empty());
-            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, vacancy, authority, returned, 1, contact, policy)));
+            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, vacancy, authority, returned, 1, contact, policy, 1200)));
             var release = new ResidentAuthorityChange.Release(resident, new OwnerOperationId(owner, OwnerOperationId.Kind.ACTIVITY_RELEASE, 3), 1, acquire.successor());
-            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, vacancy, authority.opened(release), item, 1, contact, policy)));
+            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, vacancy, authority.opened(release), item, 1, contact, policy, 1200)));
             var newKnowledge = security.observed(new SecurityState.Contact(home, target, contact.position().offset(5, 0, 0), 101, 2));
             var refreshed = new GuardRecruitmentState(owner, state.policy(), state.revision() + 1, 1, 3, state.appointments(), Optional.empty(), Optional.empty(), newKnowledge, Optional.empty());
-            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(refreshed, event, physical, vacancy, authority, item, 1, contact, policy)));
+            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(refreshed, event, physical, vacancy, authority, item, 1, contact, policy, 1200)));
             var expired = new GuardRecruitmentEvent.MissionChanged(guard, duty.revision(), event.mission(), Optional.of(response), 161);
-            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, expired, physical, vacancy, authority, item, 1, contact, policy)));
-            var lastSeen = new GuardRecruitmentEvent.MissionChanged(guard, duty.revision(), event.mission().searching(event.mission().station(), 0, 0, contact.revision()), Optional.of(response), 161);
-            assertTrue(rules.admitsColdResponse(new GuardColdResponsePermission(state, lastSeen, physical, vacancy, authority, item, 1, contact, policy)), "aging during route preparation starts finite search, not an endless retry");
+            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, expired, physical, vacancy, authority, item, 1, contact, policy, 1200)));
+            var lastSeen = new GuardRecruitmentEvent.MissionChanged(guard, duty.revision(), event.mission().searching(event.mission().station(), 0, 0, contact.revision()), Optional.of(response.approaching(contact, 161, 1200, 400)), 161);
+            assertTrue(rules.admitsColdResponse(new GuardColdResponsePermission(state, lastSeen, physical, vacancy, authority, item, 1, contact, policy, 1200)), "aging during route preparation starts finite search, not an endless retry");
             var delayed = new SecurityDispatch.Candidate(guard, post.station(), Optional.empty(), Optional.empty(), Optional.of(response));
             var reinforcement = new SecurityDispatch.Reinforcement(post.station(), Set.of(target));
             var retained = SecurityDispatch.select(policy, home, 161, List.of(contact), List.of(delayed), reinforcement, Map.of(guard, response));
@@ -79,21 +79,21 @@ class GuardColdResponseProgressTest {
             assertTrue(SecurityDispatch.select(policy, home, 161, List.of(contact), List.of(delayed), reinforcement, Map.of()).isEmpty(), "a revoked grant cannot be recreated from a prepared candidate");
             assertTrue(SecurityDispatch.select(policy, home, 501, List.of(contact), List.of(delayed), reinforcement, retained).isEmpty(), "waiting never renews the original investigation deadline");
             var facts = new ActorActuationFacts(world, actor, body.location(), Optional.empty(), Optional.of(duty.execution()), true);
-            assertTrue(rules.admitsInvestigation(new GuardInvestigationPermission(state, lastSeen, facts, false, 1, Optional.of(contact), policy, false)), "a delayed first station enters the ordinary bounded investigation");
+            assertTrue(rules.admitsInvestigation(new GuardInvestigationPermission(state, lastSeen, facts, false, 1, Optional.of(contact), policy, false, 1200)), "a delayed first station enters the ordinary bounded investigation");
             var resumed = GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.snapshot(lastSeen.apply(state)));
             assertEquals(100, resumed.security().response(guard).orElseThrow().assignedAt());
             assertEquals(post.post(), resumed.appointments().get(guard).duty().mission().orElseThrow().post());
             assertEquals(0, resumed.appointments().get(guard).duty().mission().orElseThrow().search().orElseThrow().pauseUntil(), "waiting and recovery do not fabricate a pause arrival");
             var forgotten = new GuardRecruitmentEvent.MissionChanged(guard, duty.revision(), lastSeen.mission(), Optional.of(response), 501);
-            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, forgotten, physical, vacancy, authority, item, 1, contact, policy)));
-            var tooFar = new GuardRecruitmentEvent.MissionChanged(guard, duty.revision(), post.responding(SurfaceAnchor.at(110, 70, 0), target), Optional.of(response), 101);
-            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, tooFar, physical, vacancy, authority, item, 1, contact, policy)));
+            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, forgotten, physical, vacancy, authority, item, 1, contact, policy, 1200)));
+            var tooFar = new GuardRecruitmentEvent.MissionChanged(guard, duty.revision(), post.responding(SurfaceAnchor.at(110, 70, 0), target), Optional.of(response.approaching(contact, 101, 1200, 400)), 101);
+            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, tooFar, physical, vacancy, authority, item, 1, contact, policy, 1200)));
             var recovered = GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.snapshot(GuardRecruitmentCodec.event(GuardRecruitmentCodec.event(event)).apply(state)));
             assertEquals(event.mission(), recovered.appointments().get(guard).duty().mission().orElseThrow());
             assertEquals(post.post(), recovered.appointments().get(guard).duty().mission().orElseThrow().post());
-            assertEquals(Map.of(guard, response), recovered.security().responses());
+            assertEquals(event.response(), recovered.security().response(guard));
             assertEquals(post.station(), physical.body().location().supportingSurface(), "selecting a mission cannot move its body or award arrival");
-            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(recovered, event, physical, vacancy, authority, item, 1, contact, policy)), "duplicate cannot reset the mission after recovery");
+            assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(recovered, event, physical, vacancy, authority, item, 1, contact, policy, 1200)), "duplicate cannot reset the mission after recovery");
         }
     }
 }

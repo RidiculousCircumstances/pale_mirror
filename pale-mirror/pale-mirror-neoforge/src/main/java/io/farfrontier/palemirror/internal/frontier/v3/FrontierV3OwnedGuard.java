@@ -207,10 +207,10 @@ final class FrontierV3OwnedGuard {
                     result.knowledge().ifPresent(value -> knowledge = value); gate = result.gate();
                     var vacancy = FrontierV3BodyVacancy.read(level, physical).orElseThrow();
                     result.mission().ifPresent(mission -> {
-                        var event = new GuardRecruitmentEvent.MissionChanged(duty.id(), duty.revision(), mission, home().security().response(duty.id()), level.getGameTime());
+                        var event = new GuardRecruitmentEvent.MissionChanged(duty.id(), duty.revision(), mission, result.response(), level.getGameTime());
                         command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
                                 reply -> new PersistentSettlementSecurity.SelectColdResponse(event, physical, vacancy, authority, item, result.observationRevision(),
-                                        result.sighting().orElseThrow(), bootstrap.ruleset().security(), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                                        result.sighting().orElseThrow(), bootstrap.ruleset().security(), result.approachTravelTicks(), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
                         wake(command);
                     });
                 } else gate = "WAITING_BODY";
@@ -481,11 +481,11 @@ final class FrontierV3OwnedGuard {
         var result = investigation.advance(environment, home(), duty, body, arrived, tick);
         result.knowledge().ifPresent(value -> knowledge = value); gate = result.gate();
         result.mission().ifPresent(mission -> {
-            var response = mission.response().isPresent() ? home().security().response(duty.id()) : Optional.<SecurityState.Response>empty();
+            var response = mission.response().isPresent() ? result.response() : Optional.<SecurityState.Response>empty();
             var selected = new GuardRecruitmentEvent.MissionChanged(duty.id(), duty.revision(), mission, response, tick);
             command = AskPattern.<PersistentSettlementSecurity.Command, PersistentSettlementSecurity.Receipt>ask(home.actor(),
                     reply -> new PersistentSettlementSecurity.SelectInvestigation(selected, body, arrived, result.observationRevision(), result.sighting(),
-                            bootstrap.ruleset().security(), result.exhausted(), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                            bootstrap.ruleset().security(), result.exhausted(), result.approachTravelTicks(), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             wake(command);
         });
     }

@@ -631,7 +631,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         if (event.observationRevision() != security.observationRevision()) throw new IllegalArgumentException("response review lost its exact local knowledge");
         for (var entry : event.responses().entrySet()) {
             var appointment = appointments.get(entry.getKey()); var response = entry.getValue(); var contact = security.contacts().get(response.contact());
-            if (contact == null || !contact.current(event.tick(), event.investigationTicks()) || response.assignedAt() > event.tick()
+            if (!response.retains(contact, event.tick(), event.investigationTicks()) || response.assignedAt() > event.tick()
                     || !response.engagement().contains(new SurfaceAnchor(contact.position())) || appointment == null || !response.duty().equals(entry.getKey()) || !response.contact().home().equals(owner.subject())
                     || appointment.duty().phase() != GuardDuty.Phase.ON_DUTY || appointment.equipmentTransfer().isPresent()
                     || appointment.retirement().isPresent() || appointment.returnDisposal().isPresent() || appointment.storedRecall().isPresent() || appointment.storedDeath().isPresent())

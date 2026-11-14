@@ -12,9 +12,15 @@ final class SecurityStateCodec {
     static SecurityState.Contact contact(DataInputStream in)throws IOException{return new SecurityState.Contact(id(in),target(in),FrontierWorldStateCodec.readPosition(in),in.readLong(),in.readLong());}
     static void response(DataOutputStream out,SecurityState.Response response)throws IOException {
         id(out,response.duty());id(out,response.contact().home());target(out,response.contact().target());out.writeLong(response.assignedAt());engagement(out,response.engagement());
+        out.writeBoolean(response.investigation().isPresent());
+        if(response.investigation().isPresent()) {
+            var window=response.investigation().orElseThrow();out.writeLong(window.sightingRevision());out.writeLong(window.approachUntil());out.writeLong(window.searchUntil());
+        }
     }
     static SecurityState.Response response(DataInputStream in)throws IOException {
-        return new SecurityState.Response(id(in),new SecurityState.ContactKey(id(in),target(in)),in.readLong(),engagement(in));
+        var duty=id(in);var contact=new SecurityState.ContactKey(id(in),target(in));long at=in.readLong();var envelope=engagement(in);
+        var window=in.readBoolean()?Optional.of(new SecurityState.Investigation(in.readLong(),in.readLong(),in.readLong())):Optional.<SecurityState.Investigation>empty();
+        return new SecurityState.Response(duty,contact,at,envelope,window);
     }
     static void responses(DataOutputStream out,Map<SubjectId,SecurityState.Response> responses)throws IOException {
         out.writeInt(responses.size());for(var value:responses.values().stream().sorted(Comparator.comparing(SecurityState.Response::duty)).toList())response(out,value);

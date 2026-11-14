@@ -95,7 +95,8 @@ final class FrontierV3OwnedGuardRangedPlanning {
             if (mission.response().equals(Optional.of(order.target())) && mission.station().equals(station)
                     && reaction.assignment().filter(value -> value.engagement().equals(reaction.envelope().orElseThrow())).isPresent())
                 return Optional.of(result(Optional.empty(), Optional.empty(), "RANGED_APPROACHING_STATION", FrontierV3OwnedGuardPlanning.Purpose.COMBAT));
-            var response = new SecurityState.Response(duty.id(), new SecurityState.ContactKey(duty.home(), order.target()), c.tick(), reaction.envelope().orElseThrow());
+            var response = new SecurityState.Response(duty.id(), new SecurityState.ContactKey(duty.home(), order.target()), c.tick(), reaction.envelope().orElseThrow(),
+                    reaction.assignment().filter(value -> value.contact().target().equals(order.target())).flatMap(SecurityState.Response::investigation));
             var changed = new GuardRecruitmentEvent.MissionChanged(duty.id(), duty.revision(), mission.responding(station, order.target()), Optional.of(response), c.tick());
             return Optional.of(result(Optional.of(changed), Optional.empty(), "RANGED_SELECTING_STATION", FrontierV3OwnedGuardPlanning.Purpose.COMBAT));
         }

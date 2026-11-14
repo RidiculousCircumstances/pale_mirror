@@ -9,6 +9,7 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentState
 import io.farfrontier.palemirror.frontier.v3.model.combat.CombatTarget;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
 import io.farfrontier.palemirror.frontier.v3.model.security.SecurityEvent;
+import io.farfrontier.palemirror.frontier.v3.model.security.SecurityState;
 import io.farfrontier.palemirror.frontier.v3.model.security.GuardMission;
 import java.util.*;
 import java.util.function.LongSupplier;
@@ -266,6 +267,9 @@ final class FrontierV3ResidentSecurity {
         if(stockNative!=null && resident!=null)input+=stockNative.diagnostic(level,resident.declaration().settlementId());
         if (appointment == null) return input + ",\"guardPhase\":null";
         var duty = appointment.duty(); var guard = guards.get(duty.id()); var fight = bindings.combat().get(duty.id());
+        var investigation = homes.get(duty.home()).view().flatMap(value -> value.state().security().response(duty.id())).flatMap(SecurityState.Response::investigation);
+        input += ",\"guardApproachUntil\":" + investigation.map(SecurityState.Investigation::approachUntil).orElse(0L)
+                + ",\"guardSearchUntil\":" + investigation.map(SecurityState.Investigation::searchUntil).orElse(0L);
         input += stockDiagnostic(level, actor, appointment);
         var item = bindings.equipment().get(duty.weapon());
         var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));

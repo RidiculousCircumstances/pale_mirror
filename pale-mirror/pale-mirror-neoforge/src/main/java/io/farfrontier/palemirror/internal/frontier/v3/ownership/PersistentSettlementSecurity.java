@@ -80,10 +80,10 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     public record SelectInvestigation(GuardRecruitmentEvent.MissionChanged selected,
             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts body, boolean arrived, long observationRevision,
             Optional<io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Contact> sighting,
-            io.farfrontier.palemirror.frontier.v3.model.security.SecurityRules policy, boolean exhausted, ActorRef<Receipt> replyTo) implements Command { }
+            io.farfrontier.palemirror.frontier.v3.model.security.SecurityRules policy, boolean exhausted, long approachTravelTicks, ActorRef<Receipt> replyTo) implements Command { }
     public record SelectColdResponse(GuardRecruitmentEvent.MissionChanged selected, ActorBodyOwnerState body, ActorColdTravel.Vacancy vacancy,
             ResidentAuthorityState authority, ExactEquipmentState equipment, long observationRevision,
-            io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Contact sighting, io.farfrontier.palemirror.frontier.v3.model.security.SecurityRules policy, ActorRef<Receipt> replyTo) implements Command { }
+            io.farfrontier.palemirror.frontier.v3.model.security.SecurityState.Contact sighting, io.farfrontier.palemirror.frontier.v3.model.security.SecurityRules policy, long approachTravelTicks, ActorRef<Receipt> replyTo) implements Command { }
     public record SelectResponses(io.farfrontier.palemirror.frontier.v3.model.security.SecurityAllocation allocation,
             Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts> observed,
             Map<SubjectId, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts> current,
@@ -268,13 +268,13 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 })
                 .onCommand(SelectInvestigation.class, (state, command) -> {
                     var permission = new GuardInvestigationPermission(state, command.selected(), command.body(), command.arrived(),
-                            command.observationRevision(), command.sighting(), command.policy(), command.exhausted());
+                            command.observationRevision(), command.sighting(), command.policy(), command.exhausted(), command.approachTravelTicks());
                     return rules.admitsInvestigation(permission) ? observe(state, command.selected(), command.replyTo())
                             : Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
                 })
                 .onCommand(SelectColdResponse.class, (state, command) -> {
                     var permission = new GuardColdResponsePermission(state, command.selected(), command.body(), command.vacancy(), command.authority(),
-                            command.equipment(), command.observationRevision(), command.sighting(), command.policy());
+                            command.equipment(), command.observationRevision(), command.sighting(), command.policy(), command.approachTravelTicks());
                     return rules.admitsColdResponse(permission) ? observe(state, command.selected(), command.replyTo())
                             : Effect().reply(command.replyTo(), new Receipt(Status.REFUSED, state));
                 })

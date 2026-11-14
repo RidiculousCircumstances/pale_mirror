@@ -9,7 +9,7 @@ import java.util.*;
 /** Last-seen approach/probe policy shared by both security adapters. Only its private cursor is mutable. */
 public final class GuardSearchSelection {
     public record Statistics(int sampled, int entrances, int withinEnvelope, int idleExcluded, int candidates, int noPath) { }
-    public record Result(Optional<SurfaceAnchor> station, Statistics statistics) { }
+    public record Result(Optional<SurfaceAnchor> station, Statistics statistics, int routeEdges) { }
     private final FrontierWorldState geometry;
     private final KnownPedestrianRouteKnowledge knowledge;
     private final SurfaceAnchor origin, contact;
@@ -60,8 +60,8 @@ public final class GuardSearchSelection {
         insertion.computeIfAbsent(station, ignored -> insertion.size()); queue.add(station); available++;
         if (queue == doors) entranceCount++;
     }
-    private Result result(Optional<SurfaceAnchor> station) {
-        return new Result(station, new Statistics(sampled, entranceCount, withinEnvelope, idleExcluded, available, noPath));
+    private Result result(Optional<SurfaceAnchor> station, int routeEdges) {
+        return new Result(station, new Statistics(sampled, entranceCount, withinEnvelope, idleExcluded, available, noPath), routeEdges);
     }
     public Set<TerrainColumn> columns() { return Set.copyOf(columns); }
     public Optional<Result> advance(PreparationSliceBudget budget) {
@@ -97,13 +97,13 @@ public final class GuardSearchSelection {
         while (budget.tryAcquire()) {
             if (candidate == null) {
                 var next = !doors.isEmpty() ? doors.poll() : stations.poll();
-                if (next == null) { completed = result(Optional.empty()); return Optional.of(completed); }
+                if (next == null) { completed = result(Optional.empty(), 0); return Optional.of(completed); }
                 if (!considered.add(next)) continue;
                 candidate = next;
             }
             try {
-                knowledge.plannedBetween(origin, candidate);
-                completed = result(Optional.of(candidate)); return Optional.of(completed);
+                var route = knowledge.plannedBetween(origin, candidate);
+                completed = result(Optional.of(candidate), route.size() - 1); return Optional.of(completed);
             } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                 if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) throw unavailable;
                 noPath++; candidate = null;

@@ -105,7 +105,8 @@ final class FrontierV3OwnedGuardPlanning {
             }
             if (selected.isEmpty()) return new Result(this, knowledge, Optional.empty(), Optional.empty(), "WAITING_ATTACK_STATION").observed(observation);
             var response = assignment.filter(value -> value.contact().target().equals(contact.target()) && value.engagement().equals(envelope.orElseThrow()))
-                    .orElseGet(() -> new SecurityState.Response(duty.id(), new SecurityState.ContactKey(duty.home(), contact.target()), tick, envelope.orElseThrow()));
+                    .orElseGet(() -> new SecurityState.Response(duty.id(), new SecurityState.ContactKey(duty.home(), contact.target()), tick, envelope.orElseThrow(),
+                            assignment.filter(value -> value.contact().target().equals(contact.target())).flatMap(SecurityState.Response::investigation)));
             if (mission.stage() != GuardMission.Stage.INTERCEPT || !mission.response().equals(Optional.of(contact.target()))
                     || !mission.station().equals(selected.orElseThrow())
                     || retained.filter(envelope.orElseThrow()::equals).isEmpty())
