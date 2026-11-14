@@ -37,6 +37,14 @@ public final class FrontierV3PilotFixtureBootstrap {
         if (!"disposable_lite".equals(profile.allowedRunner())) {
             throw new IllegalStateException("Frontier v3 pilot profile is not allowed for the disposable runner: " + profileId);
         }
+        if(Boolean.getBoolean("pale_mirror.frontier_v3.pilot.ordinary_persistent_world")) {
+            if(Boolean.getBoolean(FrontierV3PersistentGuardFixture.PROPERTY))
+                throw new IllegalArgumentException("ordinary world cannot also admit prepared guard inputs");
+            FrontierV3ServerLifecycle.start(event.getServer());
+            FrontierV3CrashBoundaryProbe.requireConfiguredMixinApplication();
+            FrontierV3PilotLifecycleSignal.serverRunReady(event.getServer());
+            PaleMirrorMod.LOGGER.info("PMV3_PILOT_ORDINARY_WORLD profile={} preparedEquipment=false",profileId);return;
+        }
         if (Boolean.getBoolean(FrontierV3PersistentGuardFixture.PROPERTY)) {
             FrontierV3PersistentGuardFixture.start(event.getServer(), FrontierV3FixtureCatalog.ruleset(profileId)); return;
         }
