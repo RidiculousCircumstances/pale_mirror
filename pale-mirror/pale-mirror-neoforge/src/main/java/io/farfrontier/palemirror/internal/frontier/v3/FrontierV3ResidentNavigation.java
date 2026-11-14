@@ -1,0 +1,82 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.model.BlockPosition;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** Existing cooperative route planner hosted directly by the resident world.
+ * Retains native waits only; no legacy schedules, canonical revision or recovery barrier. */
+final class FrontierV3ResidentNavigation {
+    private static FrontierV3ResidentEnvironment owner;
+    private static CooperativePedestrianPlanner planner;
+    private static ThreadPoolExecutor workers;
+    private static AutoCloseable binding;
+    private static Runnable ready;
+    private static PedestrianPlanningAllowance allowance;
+    private static long tick = Long.MIN_VALUE, remainingNanos;
+    private static final AtomicBoolean calculationReady = new AtomicBoolean();
+    private static final PedestrianPreparationWaitIndex waits = new PedestrianPreparationWaitIndex();
+    private static final Map<PedestrianPreparationWaitIndex.Key, Runnable> wakes = new HashMap<>();
+    private FrontierV3ResidentNavigation() { }
+    static synchronized void start(FrontierV3ResidentEnvironment environment, Runnable signal) {
+        if (owner != null) throw new IllegalStateException("resident navigation already has an owner");
+        var config = io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.NAVIGATION_WORKERS;
+        int parallelism = config.get();
+        workers = new ThreadPoolExecutor(parallelism, parallelism, 0L, TimeUnit.MILLISECONDS, new ArrayBlockingQueue<>(8),
+                Thread.ofPlatform().daemon(true).name("pm-v3-navigation-", 0).factory(), new ThreadPoolExecutor.AbortPolicy());
+        planner = new CooperativePedestrianPlanner(FrontierV3DelayTrace.executor(workers, "NAVIGATION_SLICE", environment.geometry().bootstrap().worldId().value()));
+        binding = PedestrianRoutePlanning.bind(planner); owner = environment; ready = Objects.requireNonNull(signal);
+        planner.onReady(() -> { calculationReady.set(true); signal.run(); });
+    }
+    static synchronized void beginTurn(FrontierV3ResidentEnvironment environment, long nativeTick) {
+        require(environment);
+        if (tick == nativeTick) return;
+        if (allowance != null) allowance.close();
+        tick = nativeTick;
+        int slices = io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.NAVIGATION_SLICES_PER_TURN.get();
+        allowance = new PedestrianPlanningAllowance(HierarchicalPedestrianSearch.MIN_SLICE_WORK * slices);
+        remainingNanos = (long) (io.farfrontier.palemirror.internal.world.PaleMirrorServerConfig.RUNTIME_BUDGET_MILLIS.get() * 1_000_000D);
+        calculationReady.set(true);
+    }
+    static synchronized void resume(FrontierV3ResidentEnvironment environment) {
+        require(environment);
+        if (allowance == null || remainingNanos <= 0 || !calculationReady.compareAndSet(true, false)) return;
+        long started = System.nanoTime();
+        try {
+            planner.retainDemandKeys(waits.retainedKeys());
+            planner.advance(allowance, () -> System.nanoTime() - started < remainingNanos);
+            waits.changed(planner.drainChanges(), planner::readFact);
+            for (var entry : List.copyOf(wakes.entrySet())) if (waits.ready(entry.getKey())) entry.getValue().run();
+        } finally { remainingNanos = Math.max(0L, remainingNanos - (System.nanoTime() - started)); }
+    }
+    static synchronized PedestrianCalculationMemory nativeReads(PedestrianPreparationWaitIndex.Key key) { return waits.reads(key); }
+    static synchronized boolean nativeReady(PedestrianPreparationWaitIndex.Key key) { return waits.ready(key); }
+    static synchronized void awaitNative(PedestrianPreparationWaitIndex.Key key, PedestrianRoutePlanning.Prepared<?> step, Runnable wake) {
+        wakes.put(key, Objects.requireNonNull(wake)); waits.retain(key, step);
+        waits.changed(step.acquire(waits.reads(key)), PedestrianRoutePlanning::readFact);
+        if (waits.ready(key)) wake.run();
+        calculationReady.set(true); ready.run();
+    }
+    static synchronized void releaseNative(PedestrianPreparationWaitIndex.Key key) {
+        wakes.remove(key); var requests = waits.remove(key);
+        if (owner == null) return;
+        var retained = waits.retainedKeys();
+        for (var request : requests) if (!retained.contains(PedestrianDemandKey.of(request))) planner.discardUnobserved(request);
+    }
+    static synchronized Set<BlockPosition> knowledgeDemands(FrontierV3ResidentEnvironment environment) { require(environment); return planner.knowledgeDemands(); }
+    static synchronized void geometryObserved(FrontierV3ResidentEnvironment environment, Set<BlockPosition> positions) {
+        require(environment); planner.geometryObserved(positions); calculationReady.set(true); ready.run();
+    }
+    private static void require(FrontierV3ResidentEnvironment environment) {
+        if (owner != environment) throw new IllegalStateException("foreign resident navigation owner");
+    }
+    static synchronized void forget(FrontierV3ResidentEnvironment environment) {
+        if (owner != environment) return;
+        if (allowance != null) allowance.close();
+        waits.clear(); wakes.clear(); workers.shutdownNow();
+        try { binding.close(); } catch (Exception error) { throw new IllegalStateException("resident route binding did not close", error); }
+        finally { owner = null; planner = null; workers = null; binding = null; allowance = null; ready = null; tick = Long.MIN_VALUE; }
+    }
+}

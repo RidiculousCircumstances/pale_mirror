@@ -81,14 +81,14 @@ final class FrontierV3OwnedBodyTravel {
                 command("cold-route", state.sequence()));
         retained = selected;
         if (waiting) {
-            if (!FrontierV3PedestrianPlanning.nativeReady(key)) return true;
+            if (!FrontierV3ResidentNavigation.nativeReady(key)) return true;
             waiting = false;
         }
         if (preparation != null) {
             if (!preparation.isDone()) return true;
             var step = preparation.join(); preparation = null;
             if (step.observation().result().isEmpty()) {
-                waiting = true; FrontierV3PedestrianPlanning.awaitNative(key, step, ready); gate = "WAITING_KNOWN_ROUTE"; return true;
+                waiting = true; FrontierV3ResidentNavigation.awaitNative(key, step, ready); gate = "WAITING_KNOWN_ROUTE"; return true;
             }
             var route = step.observation().result().orElseThrow();
             if (route.path().isEmpty()) {
@@ -98,7 +98,7 @@ final class FrontierV3OwnedBodyTravel {
             confirmation.change(command("cold-departure", state.sequence()), new ActorBodyOwnerEvent.TravelStarted(new ActorColdTravel(selected.grant(), journey, vacancy.orElseThrow())));
             clear(); gate = "RETAINING_COLD_TRAJECTORY"; return true;
         }
-        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3PedestrianPlanning.nativeReads(key);
+        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(key);
         var origin = body.location().supportingSurface();
         environment.<PedestrianRoutePlanning.Prepared<Optional<Route>>>prepareOwnerSlices(key.owner(), selected.urgency(), () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads, () -> {
@@ -116,7 +116,7 @@ final class FrontierV3OwnedBodyTravel {
     }
     private void clear() {
         if (preparation != null) preparation.cancel(false);
-        if (key != null) FrontierV3PedestrianPlanning.releaseNative(key);
+        if (key != null) FrontierV3ResidentNavigation.releaseNative(key);
         preparation = null; retained = null; key = null; waiting = false;
     }
 }

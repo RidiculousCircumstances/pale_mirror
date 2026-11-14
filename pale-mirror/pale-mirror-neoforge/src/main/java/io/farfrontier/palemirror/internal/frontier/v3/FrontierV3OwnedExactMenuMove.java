@@ -79,7 +79,6 @@ final class FrontierV3OwnedExactMenuMove {
         if(menu==player.inventoryMenu || !FrontierV3ExactMenuMoveSource.affects(player,menu,slot,button,kind))return false;
         FrontierV3ExactMenuMoveSource.Input input;
         try {
-            FrontierV3ExactMenuMoveSource.admitInitialInteraction(player,menu);
             input=FrontierV3ExactMenuMoveSource.capture(player,menu,slot,button,kind,bindings);
         }
         catch(IllegalArgumentException malformed) {
@@ -334,18 +333,19 @@ final class FrontierV3OwnedExactMenuMove {
         return FrontierV3FixedContainerProviders.inspect(level,new BlockPos(p.x(),p.y(),p.z()),storage.container())
                 .filter(FrontierV3PhysicalContainer::declared).orElse(null);
     }
-    boolean owns(ServerLevel level,BlockPos position) {
-        if(storage(level,position)!=null)return true;
-        var entity=level.getBlockEntity(position);if(entity==null)return false;
-        var id=entity.getPersistentData().getString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY);if(id.isBlank())return false;
-        var runtime=FrontierV3ServerLifecycle.runtimeFor(level.getServer());var state=runtime==null?null:runtime.decodedState().orElse(null);
-        var provider=state==null?null:state.inventory().containers().get(new SubjectId(id));if(provider==null)return false;
-        var surface=state.inventory().surfaces().get(provider.id());var p=surface.position();
-        return surface.fixed() && position.equals(new BlockPos(p.x(),p.y(),p.z())) && switch(provider.purpose()) {
-            case RESOURCE_STORAGE,PRODUCTION_STATION->true;
-            default->false;
-        };
+    private java.util.Iterator<EquipmentContainerMove.Source> sourceHeaders = java.util.Collections.emptyIterator();
+    void admitSourceHeaders(ServerLevel level, FrontierV3PhysicalTransitionBudget budget, int maximum) {
+        if (!sourceHeaders.hasNext()) sourceHeaders = bindings.equipmentSources().values().iterator();
+        for (int i = 0; i < maximum && sourceHeaders.hasNext() && budget.tryStart(); i++) {
+            var source = sourceHeaders.next();
+            if (source.capacityAuthority() != EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS) continue;
+            var p = source.surface().position();
+            if (level.getChunkSource().getChunkNow(p.x() >> 4, p.z() >> 4) == null) continue;
+            FrontierV3FixedContainerProviders.inspect(level, new BlockPos(p.x(), p.y(), p.z()), source.container())
+                    .filter(container -> !container.declared()).ifPresent(FrontierV3PhysicalContainer::stampPreparedProjection);
+        }
     }
+    boolean owns(ServerLevel level,BlockPos position) { return storage(level, position) != null; }
     boolean defers(ServerLevel level,List<FrontierV3ManagedBlockWrites.PlannedWrite> writes) {
         return writes.stream().anyMatch(write->!level.getBlockState(write.position()).is(write.replacement().getBlock()) && owns(level,write.position()));
     }
@@ -359,13 +359,6 @@ final class FrontierV3OwnedExactMenuMove {
             var removal=removals.get(write.position());
             if(removal==null) {
                 FrontierV3ContainerRemovalContext.Source parent;
-                if(storage.capacityAuthority()==EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER) {
-                    var runtime=FrontierV3ServerLifecycle.runtimeFor(level.getServer());
-                    if(runtime==null){ready=false;continue;}
-                    var prepared=FrontierV3ContainerBlockOperation.prepare(level,runtime,source,before,write.replacement());
-                    if(prepared==null){ready=false;continue;}
-                    parent=FrontierV3ContainerRemovalContext.source(storage.container().id(),storage.capacityAuthority(),prepared.witness().operation(),prepared.port());
-                }else {
                     var port=FrontierV3OperationChunks.current(level,write.position());var intent=new net.minecraft.nbt.CompoundTag();
                     intent.putString("container",storage.container().id().value());intent.putLong("lease",storage.custody().authorityEpoch());
                     intent.putLong("provider",source.persistence().get().identity().incarnation());
@@ -375,7 +368,6 @@ final class FrontierV3OwnedExactMenuMove {
                             storage.container().id(),"owned-storage-removal:"+hash,hash,Set.of(port.identity()));
                     var journal=FrontierV3OperationLedger.get(level);if(!journal.canPrepare(declaration)){ready=false;continue;}
                     parent=FrontierV3ContainerRemovalContext.source(storage.container().id(),storage.capacityAuthority(),journal.prepare(declaration),port);
-                }
                 removal=new Removal(storage,before,write.replacement(),parent);removals.put(write.position(),removal);
             }
             var parentJournal=FrontierV3OperationLedger.get(level);var parentOperation=parentJournal.require(removal.destruction().parent().ticket());
@@ -388,7 +380,7 @@ final class FrontierV3OwnedExactMenuMove {
             for(int slot=0;slot<source.inventory().getContainerSize();slot++) {
                 var stack=source.inventory().getItem(slot);if(stack.isEmpty())continue;
                 if(!FrontierV3OwnedExactAddress.declared(stack)) {
-                    if(storage.capacityAuthority()!=EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER && FrontierV3ExactItemPresentation.itemId(stack).isPresent())slotsReady=false;
+                    if(FrontierV3ExactItemPresentation.itemId(stack).isPresent())slotsReady=false;
                     continue;
                 }
                 var address=FrontierV3OwnedExactAddress.read(stack);var owner=bindings.equipment().get(address.subject());
@@ -415,10 +407,6 @@ final class FrontierV3OwnedExactMenuMove {
                 var operation=FrontierV3OperationLedger.get(level).find(channel.declaration).orElse(null);
                 if(operation==null || operation.cancelled() || !FrontierV3OperationLedger.get(level).durableOperation(operation.ticket()))slotsReady=false;
             }
-            if(storage.capacityAuthority()==EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER) {
-                var runtime=FrontierV3ServerLifecycle.runtimeFor(level.getServer());var provider=runtime.decodedState().orElseThrow().inventory().containers().get(storage.container().id());
-                for(var slot:provider.independentSlots().keySet())if(source.inventory().getItem(slot).isEmpty())slotsReady=false;
-            }
             if(!slotsReady || !receiptCapacity(level,source,write.position()))ready=false;
         }
         return ready;
@@ -440,7 +428,6 @@ final class FrontierV3OwnedExactMenuMove {
         }
     }
     private boolean prepareStockDrops(ServerLevel level,EquipmentContainerMove.Source storage,FrontierV3PhysicalContainer source) {
-        if(storage.capacityAuthority()==EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER)return bindings.containerStocks(storage.container().id()).isEmpty();
         if(!(storage instanceof EquipmentContainerMove.Storage warehouse))return bindings.containerStocks(storage.container().id()).isEmpty();
         var service=FrontierV3PersistentHosts.stockNative(level);if(service==null)return false;
         var at=source.position();var active=stockDrops.computeIfAbsent(at,ignored->new ArrayList<>());boolean ready=true;
@@ -540,12 +527,6 @@ final class FrontierV3OwnedExactMenuMove {
     private boolean receiptCapacity(ServerLevel level,FrontierV3PhysicalContainer source,BlockPos at) {
         var additions=new IdentityHashMap<net.minecraft.nbt.CompoundTag,Integer>();
         var removal=removals.get(at);if(removal!=null)additions.merge(removal.destruction().port().persistent(),1,Integer::sum);
-        if(removal!=null && removal.storage().capacityAuthority()==EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER) {
-            var state=FrontierV3ServerLifecycle.runtimeFor(level.getServer()).decodedState().orElseThrow();var id=removal.storage().container().id();
-            int legacy=state.inventory().containerCapacity(id,Set.of()).boundFungibleSlots();
-            for(int slot=0;slot<source.inventory().getContainerSize();slot++)if(state.inventory().itemAt(id,slot).isPresent())legacy++;
-            additions.merge(removal.destruction().port().persistent(),legacy,Integer::sum);
-        }
         for(var id:drops.getOrDefault(at,Set.of())) {
             var channel=channels.get(id);if(channel==null || channel.dropInput==null)return false;
             additions.merge(removal.destruction().port().persistent(),1,Integer::sum);
@@ -593,7 +574,6 @@ final class FrontierV3OwnedExactMenuMove {
         var entity=FrontierV3ItemHandlerStorage.entity(inventory);if(entity==null)return false;
         var at=entity.getBlockPos();var removal=removals.get(at);if(removal==null)return false;
         if(!FrontierV3OwnedExactAddress.declared(stack)) {
-            if(removal.storage().capacityAuthority()==EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER)return false;
             if(dropStock(level,inventory,stack,at))return true;
             if(FrontierV3ExactItemPresentation.itemId(stack).isPresent())throw new IllegalStateException("unowned exact metadata in adopted storage");
             Containers.dropItemStack(level,at.getX(),at.getY(),at.getZ(),stack);return true;
@@ -643,11 +623,7 @@ final class FrontierV3OwnedExactMenuMove {
             if(removal!=null) {
                 var journal=FrontierV3OperationLedger.get(level);var parent=journal.find(removal.destruction().parent().ticket()).orElse(null);
                 if(parent!=null && journal.unattempted(parent.ticket())) {
-                    var cancelled=FrontierV3MinecraftOperation.cancelUnattemptedDeferred(level,parent.declaration());
-                    if(cancelled.isPresent() && removal.storage().capacityAuthority()==EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER) {
-                        var witness=FrontierV3ResourceHandoffLedger.get(level).removal(removal.storage().container().id()).orElseThrow();
-                        FrontierV3ContainerRemovalExecutor.cancel(level,witness);
-                    }
+                    FrontierV3MinecraftOperation.cancelUnattemptedDeferred(level,parent.declaration());
                 }
             }
             for(var id:List.copyOf(drops.getOrDefault(write.position(),Set.of()))) {

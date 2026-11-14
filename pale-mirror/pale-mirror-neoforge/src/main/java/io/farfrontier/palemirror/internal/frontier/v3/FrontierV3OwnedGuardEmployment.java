@@ -190,21 +190,21 @@ final class FrontierV3OwnedGuardEmployment {
             if (plan.future != null && !plan.future.isDone()) return;
             if (plan.preparation.refreshGeometry(environment.geometry())) {
                 if (plan.future != null) { plan.future.join(); plan.future = null; }
-                FrontierV3PedestrianPlanning.releaseNative(plan.key); plan.waiting = false;
+                FrontierV3ResidentNavigation.releaseNative(plan.key); plan.waiting = false;
             }
             if (plan.waiting) {
-                if (!FrontierV3PedestrianPlanning.nativeReady(plan.key)) return;
+                if (!FrontierV3ResidentNavigation.nativeReady(plan.key)) return;
                 plan.waiting = false;
             }
             if (plan.future != null) {
                 if (!plan.future.isDone()) return;
                 var step = plan.future.join(); plan.future = null;
                 if (step.observation().result().isPresent()) {
-                    var result = step.observation().result().orElseThrow(); plans.remove(home.id()); FrontierV3PedestrianPlanning.releaseNative(plan.key);
+                    var result = step.observation().result().orElseThrow(); plans.remove(home.id()); FrontierV3ResidentNavigation.releaseNative(plan.key);
                     if (result.decision().expectedRevision() != state.revision()) return;
                     send(home.id(), economy, result.decision()); gate = "PUBLISHING_ECONOMIC_CHOICE"; return;
                 }
-                plan.waiting = true; FrontierV3PedestrianPlanning.awaitNative(plan.key, step, ready); gate = "WAITING_EQUIPMENT_ROUTE"; return;
+                plan.waiting = true; FrontierV3ResidentNavigation.awaitNative(plan.key, step, ready); gate = "WAITING_EQUIPMENT_ROUTE"; return;
             }
             prepare(environment, plan); return;
         }
@@ -238,7 +238,7 @@ final class FrontierV3OwnedGuardEmployment {
         gate = "ECONOMIC_PREPARATION";
     }
     private void prepare(FrontierV3ResidentEnvironment environment, Planning task) {
-        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3PedestrianPlanning.nativeReads(task.key);
+        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(task.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(task.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads,
                     () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(task.preparation::advance)));

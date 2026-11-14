@@ -105,9 +105,7 @@ public final class FrontierV3ServerLifecycle {
             net.minecraft.world.inventory.AbstractContainerMenu menu, int slot, int button,
             net.minecraft.world.inventory.ClickType kind) {
         FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = runtimeForNativeMutation(player.getServer());
-        if (runtime == null) return v3LaunchOwnsPhysicalWorld()
-                && FrontierV3ContainerMenuTarget.supported(menu)
-                ? DepotClickDisposition.REJECTED : DepotClickDisposition.NOT_OWNED;
+        if (runtime == null) return DepotClickDisposition.NOT_OWNED;
         if (runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE)
             return FrontierV3ContainerClickExecutor.ownsContainer(player, menu, runtime)
                     ? DepotClickDisposition.REJECTED : DepotClickDisposition.NOT_OWNED;
@@ -490,17 +488,15 @@ public final class FrontierV3ServerLifecycle {
     /** Before packet collection: hold presentation, not canonical time or chunk loading. */
     public static boolean chunkPresentationReady(ServerLevel level, net.minecraft.world.level.ChunkPos chunk) {
         if (!ownsPhysicalWorld(level.getServer()) || !FrontierV3PhysicalWorld.isPhysical(level)) return true;
-        var runtime = RUNTIMES.get(level.getServer());
-        if (runtime == null || runtime.status().kind() != FrontierV3RuntimeStatus.Kind.ACTIVE) return false;
-        FrontierV3GrayboxExecutor.observePlayerIngress(runtime, chunk);
-        return FrontierV3GeneratedIngress.presentationReady(level, runtime, chunk);
+        var host = FrontierV3PersistentHosts.get(level.getServer());
+        return host != null && host.phase() == FrontierV3PersistentHost.Phase.REGISTERED && host.presentationReady(chunk);
     }
     public static void stop(MinecraftServer server) {
         try {
             var host = FrontierV3PersistentHosts.get(server);
             FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(server);
             boolean checkpoint = host != null && host.phase() == FrontierV3PersistentHost.Phase.REGISTERED
-                    && runtime != null && runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE;
+                    && (runtime == null || runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE);
             var namespace = checkpoint ? host.incarnation() : null;
             try {
                 // Finishing native/file stores can deliver final owner commands.
@@ -851,8 +847,12 @@ public final class FrontierV3ServerLifecycle {
     }
     public static boolean permitsBodyRemoval(Entity entity, Entity.RemovalReason reason) {
         if (!reason.shouldDestroy() || !(entity.level() instanceof ServerLevel level) || !FrontierV3PhysicalWorld.isPhysical(level)) return true;
-        var runtime = RUNTIMES.get(level.getServer());
-        return runtime == null || runtime.decodedState().map(state -> !FrontierV3BodyFatalityOperation.holdsBody(level, state, entity)).orElse(true);
+        var declaration = FrontierV3ActorCarrierComposition.declaredBy(entity).orElse(null);
+        if (declaration == null || !declaration.entityId().equals(entity.getUUID())) return true;
+        var key = FrontierV3PhysicalWorld.WORLD_ID.value() + "/epoch:" + declaration.epoch() + "/residence:"
+                + entity.getPersistentData().getLong(FrontierV3ActorBodyController.RESIDENCE_KEY);
+        return FrontierV3OperationLedger.get(level).find(FrontierV3OperationReceipt.Protocol.OWNED_BODY_FATALITY, declaration.actorId(), key)
+                .filter(operation -> !operation.ownerClosed()).isEmpty();
     }
     /** Observe final geometry without asking Minecraft to reload an unloading chunk. */
     public static void observeNaturalChunkUnload(ServerLevel level, net.minecraft.world.level.chunk.LevelChunk chunk) {

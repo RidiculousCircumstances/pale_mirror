@@ -19,6 +19,8 @@ public final class FrontierV3BlockMutationBridge {
     public static boolean observe(ServerLevel level, BlockPos position, BlockState replacement, boolean committed) {
         if (committed) FrontierV3PassageNavigation.observeExternalWrite(level, position);
         if (!FrontierV3PhysicalWorld.isPhysical(level)) return true;
+        var host = FrontierV3PersistentHosts.get(level.getServer());
+        if (host != null) host.blockChanged(position);
         var runtime = FrontierV3ServerLifecycle.runtimeForNativeMutation(level.getServer());
         return runtime == null || FrontierV3ManagedBlockWrites.observe(level, runtime, position, replacement, committed);
     }

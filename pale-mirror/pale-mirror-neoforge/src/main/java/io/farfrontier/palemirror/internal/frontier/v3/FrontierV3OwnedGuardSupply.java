@@ -126,20 +126,20 @@ final class FrontierV3OwnedGuardSupply {
         if (negative != null && matches(negative, input) && tick < retryAfter) return new Result(Optional.empty(), "WAITING_STOCK_SOURCE_CHANGE");
         if (task == null) task = new Planning(input);
         var selected = task;
-        if (selected.waiting && !FrontierV3PedestrianPlanning.nativeReady(selected.key)) return new Result(Optional.empty(), "WAITING_STOCK_ROUTE");
+        if (selected.waiting && !FrontierV3ResidentNavigation.nativeReady(selected.key)) return new Result(Optional.empty(), "WAITING_STOCK_ROUTE");
         selected.waiting = false;
         if (selected.future != null) {
             if (!selected.future.isDone()) return new Result(Optional.empty(), "PREPARING_STOCK_SOURCE");
             var step = selected.future.join(); selected.future = null;
             if (step.observation().result().isEmpty()) {
-                selected.waiting = true; FrontierV3PedestrianPlanning.awaitNative(selected.key, step, ready);
+                selected.waiting = true; FrontierV3ResidentNavigation.awaitNative(selected.key, step, ready);
                 return new Result(Optional.empty(), "WAITING_STOCK_ROUTE");
             }
             var result = step.observation().result().orElseThrow(); clear();
             if (result.selected().isEmpty()) { negative = input; retryAfter = Math.addExact(tick, 40); }
             return result;
         }
-        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3PedestrianPlanning.nativeReads(selected.key);
+        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(selected.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads, () -> {
                 try { return FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(selected::advance)); }
@@ -159,6 +159,6 @@ final class FrontierV3OwnedGuardSupply {
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(a.geometry(), b.geometry());
     }
     void clear() {
-        if (task != null) { if (task.future != null) task.future.cancel(false); FrontierV3PedestrianPlanning.releaseNative(task.key); task = null; }
+        if (task != null) { if (task.future != null) task.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(task.key); task = null; }
     }
 }

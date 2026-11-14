@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
+import io.farfrontier.palemirror.internal.frontier.v3.mixin.FrontierV3CompoundContainerAccessor;
+
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import net.minecraft.core.BlockPos;
@@ -69,20 +71,33 @@ final class FrontierV3ExactMenuMoveSource {
     private static List<Member> members(ServerPlayer player,AbstractContainerMenu menu) {
         if(menu instanceof ChestMenu chest && chest.getContainer() instanceof BlockEntity)return List.of(new Member(chest.getContainer(),0));
         if(menu instanceof io.farfrontier.palemirror.internal.production.ProductionBenchMenu bench)return List.of(new Member(bench.inventory(),0));
-        var runtime=FrontierV3ServerLifecycle.runtimeFor(player.serverLevel().getServer());var state=runtime==null?null:runtime.decodedState().orElse(null);
-        if(state==null)return List.of();
-        // The existing resolver validates every composed member and ordered SlotItemHandler leaf.
-        // A neighbouring rack is never selected by proximity or an inventory-wide slot number.
-        return FrontierV3ContainerMenuTarget.resolveAll(player,menu,state).stream()
-                .map(target->new Member(target.physical().inventory(),target.firstCargoMenuSlot())).toList();
-    }
-    static void admitInitialInteraction(ServerPlayer player,AbstractContainerMenu menu) {
-        var level=player.serverLevel();var runtime=FrontierV3ServerLifecycle.runtimeFor(level.getServer());
-        var state=runtime==null?null:runtime.decodedState().orElse(null);if(state==null)return;
-        for(var target:FrontierV3ContainerMenuTarget.resolveAll(player,menu,state)) {
-            FrontierV3ReferenceContainerCustodyExecutor.admitInitialInteraction(level,runtime,target.record().id());
-            FrontierV3FungibleResourceObservationExecutor.bindInitialInteraction(level,runtime,target.record().id());
+        if (menu instanceof ChestMenu chest && chest.getContainer() instanceof net.minecraft.world.CompoundContainer) {
+            var leaves = new java.util.ArrayList<net.minecraft.world.Container>(); flatten(chest.getContainer(), leaves);
+            var members = new java.util.ArrayList<Member>(); int offset = 0;
+            for (var leaf : leaves) { members.add(new Member(leaf, offset)); offset = Math.addExact(offset, leaf.getContainerSize()); }
+            return List.copyOf(members);
         }
+        var members = new java.util.LinkedHashMap<BlockEntity, Member>();
+        var counts = new java.util.HashMap<BlockEntity, Integer>();
+        for (int i = 0; i < menu.slots.size(); i++) {
+            if (!(menu.getSlot(i) instanceof net.neoforged.neoforge.items.SlotItemHandler slot)) continue;
+            var leaf = FrontierV3ItemHandlerStorage.leaf(slot.getItemHandler(), slot.getSlotIndex());
+            var owner = FrontierV3ItemHandlerStorage.owner(leaf.handler()); if (owner == null) return List.of();
+            var member = members.get(owner);
+            if (member == null) { member = new Member(FrontierV3ItemHandlerStorage.inventory(owner), i); members.put(owner, member); }
+            if (member.localSlot(i) != leaf.index()) throw new IllegalArgumentException("native menu slot disagrees with ordered member");
+            counts.merge(owner, 1, Integer::sum);
+        }
+        if (members.entrySet().stream().anyMatch(entry -> counts.get(entry.getKey()) != entry.getValue().inventory().getContainerSize()))
+            throw new IllegalArgumentException("native menu contains an incomplete provider");
+        return List.copyOf(members.values());
+    }
+    private static void flatten(net.minecraft.world.Container container, List<net.minecraft.world.Container> leaves) {
+        if (leaves.size() >= 54) throw new IllegalArgumentException("unbounded menu composition");
+        if (container instanceof net.minecraft.world.CompoundContainer && container instanceof FrontierV3CompoundContainerAccessor access) {
+            flatten(access.frontierV3$first(), leaves); flatten(access.frontierV3$second(), leaves);
+        } else if (container instanceof net.minecraft.world.CompoundContainer) throw new IllegalArgumentException("compound menu has no member access");
+        else leaves.add(container);
     }
     private static int destination(AbstractContainerMenu menu,ItemStack stack,int size,EquipmentContainerMove.Direction direction) {
         int start=direction==EquipmentContainerMove.Direction.TAKE?menu.slots.size()-1:0;

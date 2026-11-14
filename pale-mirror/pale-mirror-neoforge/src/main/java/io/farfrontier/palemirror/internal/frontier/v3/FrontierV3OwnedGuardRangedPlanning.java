@@ -111,7 +111,7 @@ final class FrontierV3OwnedGuardRangedPlanning {
         if (task != null && !matches(task.input, input)) clear();
         if (task == null) task = new Planning(input);
         var selected = task;
-        if (selected.waiting && !FrontierV3PedestrianPlanning.nativeReady(selected.key)) return Optional.empty();
+        if (selected.waiting && !FrontierV3ResidentNavigation.nativeReady(selected.key)) return Optional.empty();
         selected.waiting = false;
         if (selected.future != null) {
             if (!selected.future.isDone()) return Optional.empty();
@@ -119,11 +119,11 @@ final class FrontierV3OwnedGuardRangedPlanning {
             var result = step.observation().result();
             if (result.isEmpty() || result.orElseThrow().gate().equals("RANGED_WAITING_ROUTE")) {
                 if (!step.observation().requests().isEmpty()) {
-                    selected.waiting = true; FrontierV3PedestrianPlanning.awaitNative(selected.key, step, ready); return Optional.empty();
+                    selected.waiting = true; FrontierV3ResidentNavigation.awaitNative(selected.key, step, ready); return Optional.empty();
                 }
             } else { clear(); return result; }
         }
-        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3PedestrianPlanning.nativeReads(selected.key);
+        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(selected.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.COMBAT, () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads, () -> {
                 try { return FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(selected::advance)); }
@@ -146,6 +146,6 @@ final class FrontierV3OwnedGuardRangedPlanning {
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(x.geometrySource(), y.geometrySource());
     }
     void clear() {
-        if (task != null) { if (task.future != null) task.future.cancel(false); FrontierV3PedestrianPlanning.releaseNative(task.key); task = null; }
+        if (task != null) { if (task.future != null) task.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(task.key); task = null; }
     }
 }

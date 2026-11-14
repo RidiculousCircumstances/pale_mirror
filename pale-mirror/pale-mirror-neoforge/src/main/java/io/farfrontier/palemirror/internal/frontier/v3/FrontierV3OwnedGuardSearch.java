@@ -117,13 +117,13 @@ final class FrontierV3OwnedGuardSearch {
             return result(home, contact, Optional.empty(), false, "NO_REACHABLE_LAST_SEEN_STATION");
         if (task == null) task = new Planning(current);
         var selected = task;
-        if (selected.waiting && !FrontierV3PedestrianPlanning.nativeReady(selected.key)) return result(home, contact, Optional.empty(), false, "WAITING_SEARCH_ROUTE");
+        if (selected.waiting && !FrontierV3ResidentNavigation.nativeReady(selected.key)) return result(home, contact, Optional.empty(), false, "WAITING_SEARCH_ROUTE");
         selected.waiting = false;
         if (selected.future != null) {
             if (!selected.future.isDone()) return result(home, contact, Optional.empty(), false, "PREPARING_SEARCH");
             var step = selected.future.join(); selected.future = null;
             if (step.observation().result().isEmpty()) {
-                selected.waiting = true; FrontierV3PedestrianPlanning.awaitNative(selected.key, step, ready);
+                selected.waiting = true; FrontierV3ResidentNavigation.awaitNative(selected.key, step, ready);
                 return result(home, contact, Optional.empty(), false, "WAITING_SEARCH_ROUTE");
             }
             observation = step.observation().result().orElseThrow(); observedRevision = sighting.revision();
@@ -144,7 +144,7 @@ final class FrontierV3OwnedGuardSearch {
             return new Result(next, Optional.of(knowledge), contact, home.security().observationRevision(), station.isEmpty(),
                     next.isPresent() ? "SELECTING_SEARCH_STATION" : "NO_REACHABLE_LAST_SEEN_STATION");
         }
-        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3PedestrianPlanning.nativeReads(selected.key);
+        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(selected.key);
         environment.<PedestrianRoutePlanning.Prepared<Optional<GuardSearchSelection.Result>>>prepareOwnerSlices(selected.key.owner(), ScheduledExecutionUrgency.COMBAT, () -> {
             var step = PedestrianRoutePlanning.prepare(view, reads,
                     () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(selected::advance)));
@@ -178,7 +178,7 @@ final class FrontierV3OwnedGuardSearch {
     void clear() {
         if (task != null) {
             if (task.future != null) task.future.cancel(false);
-            FrontierV3PedestrianPlanning.releaseNative(task.key);
+            FrontierV3ResidentNavigation.releaseNative(task.key);
         }
         task = null; negative = null; retryAfter = 0;
     }

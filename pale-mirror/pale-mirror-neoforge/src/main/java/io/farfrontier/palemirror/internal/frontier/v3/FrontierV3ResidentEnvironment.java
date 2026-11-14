@@ -27,5 +27,5 @@ final class FrontierV3ResidentEnvironment implements AutoCloseable {
     <T> Optional<CompletableFuture<List<T>>> prepareRealtimeBatch(ScheduledExecutionOwner owner, List<? extends Supplier<T>> inputs) {
         return calculations.prepareRealtimeBatch(owner, inputs);
     }
-    @Override public void close() { FrontierV3BodyStoredRecovery.forgetIndependent(this); calculations.close(); }
+    @Override public void close() { FrontierV3BodyStoredRecovery.forgetIndependent(this); calculations.close(); FrontierV3ResidentNavigation.forget(this); }
 }

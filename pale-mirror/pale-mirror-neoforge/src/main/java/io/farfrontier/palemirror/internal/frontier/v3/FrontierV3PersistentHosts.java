@@ -55,21 +55,8 @@ final class FrontierV3PersistentHosts {
             if (host.phase() == FrontierV3PersistentHost.Phase.FAILED)
                 throw new IllegalStateException("persistent world startup failed", host.failure().orElse(null));
             if (registered && host.claimRegisteredHost()) {
-                // Resident body/activity owners have their separate addresses;
-                // their immutable genesis assignment excludes competing legacy facts.
-                // The remaining families and hive retain their existing writer.
-                var genesis = hosted.genesis();
-                var configuration = io.farfrontier.palemirror.frontier.v3.runtime.FrontierWorldConfigurationFactory.create(genesis.bootstrap(),genesis.forest(),host.worldRegistration());
-                for (var seed : hosted.equipment()) if (configuration.initialState().inventory().items().containsKey(seed.item().id())
-                        || configuration.initialState().inventory().containers().containsKey(seed.container().id()))
-                    throw new IllegalStateException("independent equipment input competes with a legacy item or container owner");
-                var legacyStock=configuration.initialState().inventory().fungibleResources();
-                for(var seed:hosted.resources())if(!Collections.disjoint(legacyStock.lots().keySet(),seed.resources().lots().keySet())
-                        || !Collections.disjoint(legacyStock.accounts().keySet(),seed.resources().accounts().keySet())
-                        || seed.sources().stream().anyMatch(source->configuration.initialState().inventory().containers().containsKey(source.container().id())))
-                    throw new IllegalStateException("independent resource input competes with a legacy stock/container owner");
-                FrontierV3ServerLifecycle.startConfigured(server, configuration);
-                PaleMirrorMod.LOGGER.info("PMV3_PERSISTENT_WORLD_REGISTERED namespace={} world={} residentOwners={}", host.incarnation(), genesis.bootstrap().worldId(), host.residents().size());
+                host.activateNativeWorld();
+                PaleMirrorMod.LOGGER.info("PMV3_PERSISTENT_WORLD_REGISTERED namespace={} world={} residentOwners={}", host.incarnation(), hosted.genesis().bootstrap().worldId(), host.residents().size());
             }
             return registered;
         } catch (RuntimeException error) {

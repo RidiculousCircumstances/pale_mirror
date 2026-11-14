@@ -12,7 +12,8 @@ import java.util.function.Supplier;
 final class FrontierV3EntityPersistenceObservers {
     private FrontierV3EntityPersistenceObservers() { }
     private static boolean active(ServerLevel level, FrontierV3ServerRuntime<?, ?> runtime) {
-        return FrontierV3PhysicalWorld.isPhysical(level) && runtime != null && runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE;
+        var host = FrontierV3PersistentHosts.get(level.getServer());
+        return FrontierV3PhysicalWorld.isPhysical(level) && host != null && host.phase() == FrontierV3PersistentHost.Phase.REGISTERED;
     }
     static CompletableFuture<?> writePrerequisite(ServerLevel level) {
         if (!FrontierV3PhysicalWorld.isPhysical(level)) return CompletableFuture.completedFuture(null);
@@ -24,15 +25,12 @@ final class FrontierV3EntityPersistenceObservers {
     static void write(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
             ChunkPos chunk, CompoundTag data, CompletableFuture<Void> written) {
         if (!active(level, runtime)) return;
-        FrontierV3ActorAdoptionPersistence.observeWrite(level, runtime, chunk, data, written);
-        FrontierV3SceneDeparturePersistence.observeWrite(level, runtime, chunk, data, written);
         FrontierV3OperationEntitySaves.observe(level, chunk, data, written);
     }
     static void complete(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,
             boolean complete, Supplier<CompletableFuture<Void>> synchronize) {
         if (!active(level, runtime)) return;
-        var state = runtime.decodedState().orElse(null); if (state == null) return;
-        var world = state.bootstrap().worldId();
+        var world = FrontierV3PhysicalWorld.WORLD_ID;
         // Raw observations are published once per native pass. Neither this
         // asynchronous submission nor the native callback grants COLD custody.
         // Exact saved-departure publication still fences release/reconstruction.
@@ -40,8 +38,6 @@ final class FrontierV3EntityPersistenceObservers {
         catch (RuntimeException failure) {
             io.farfrontier.palemirror.PaleMirrorMod.LOGGER.error("Scene raw departure publication failed; custody remains unresolved", failure);
         }
-        FrontierV3ActorAdoptionPersistence.completeSavePass(level, runtime, complete, synchronize);
-        FrontierV3SceneDeparturePersistence.completeSavePass(level, runtime, complete, synchronize);
         FrontierV3OperationEntitySaves.complete(level, complete, synchronize);
     }
     static void departed(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, ?> runtime,

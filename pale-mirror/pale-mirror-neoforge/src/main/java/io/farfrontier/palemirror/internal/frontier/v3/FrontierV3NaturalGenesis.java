@@ -84,7 +84,7 @@ final class FrontierV3NaturalGenesis {
                 var connection=NaturalSettlementConnectivity.require(initial);
                 PaleMirrorMod.LOGGER.info("PMV3_NATURAL_GENESIS connected origin={} destination={} pedestrianEdges={}",
                         connection.origin(),connection.destination(),connection.edges());
-                var cells=FrontierGrayboxPlan.compileStableStructuralBaseline(initial).cells();
+                var cells=FrontierGrayboxPlan.compileInitialSettlementFabric(bootstrap).cells();
                 if(cells.size()>MAX_CELLS)throw new IllegalStateException("natural initial fabric budget exceeded");
                 var before=new LinkedHashMap<BlockPosition,BlockExtraction.Block>();
                 for(var p:ordered(cells.keySet())) {
@@ -158,7 +158,7 @@ final class FrontierV3NaturalGenesis {
         }
     }
     private static void apply(ServerLevel level,Manifest manifest) {
-        var bootstrap=manifest.bootstrap();var cells=FrontierGrayboxPlan.compileStableStructuralBaseline(FrontierWorldState.initial(bootstrap)).cells();
+        var bootstrap=manifest.bootstrap();var cells=FrontierGrayboxPlan.compileInitialSettlementFabric(bootstrap).cells();
         if(!cells.keySet().equals(manifest.before().keySet()))throw new IllegalStateException("natural genesis preimage coverage changed");
         var byChunk=new TreeMap<Region,Map<BlockPos,GrayboxCell>>(Comparator.comparingInt(Region::x).thenComparingInt(Region::z));
         // Validate the complete intent before the first mutation; partial restart accepts only exact pre/postimages.
