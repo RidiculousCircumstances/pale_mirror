@@ -12,6 +12,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(10)
 class FrontierV3PekkoRuntimeTest {
+    @Test void aWaitingMealRunsBeforeTheSameOwnersYieldingPatrolFinishes() throws Exception {
+        var entered = new CountDownLatch(1); var mealRan = new AtomicBoolean(); var active = new AtomicInteger();
+        var patrol = new CompletableFuture<Integer>(); var meal = new CompletableFuture<Integer>();
+        var home = owner("meal-and-patrol");
+        try (var runtime = new FrontierV3PekkoRuntime(1)) {
+            runtime.queuedAdvice(home, ScheduledExecutionUrgency.ORDINARY, patrol, () -> {
+                assertEquals(1, active.incrementAndGet());
+                try { entered.countDown(); if (mealRan.get()) patrol.complete(1); }
+                finally { active.decrementAndGet(); }
+            }).orElseThrow();
+            assertTrue(entered.await(3, TimeUnit.SECONDS));
+            runtime.queuedAdvice(home, ScheduledExecutionUrgency.ORDINARY, meal, () -> {
+                assertEquals(1, active.incrementAndGet());
+                try { mealRan.set(true); meal.complete(2); }
+                finally { active.decrementAndGet(); }
+            }).orElseThrow();
+            assertEquals(2, meal.get(3, TimeUnit.SECONDS));
+            assertEquals(1, patrol.get(3, TimeUnit.SECONDS));
+        }
+    }
     @Test void interruptingAStaleCriticalTaskKeepsTheSharedDispatcherWorkerUsable() throws Exception {
         var entered = new CountDownLatch(1);
         var firstWorker = new AtomicReference<Thread>();

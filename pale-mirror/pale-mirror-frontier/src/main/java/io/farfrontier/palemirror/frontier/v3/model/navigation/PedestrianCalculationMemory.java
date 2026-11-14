@@ -39,7 +39,9 @@ public final class PedestrianCalculationMemory {
         public long coordinates() { return 1L + 2L * path.runs().size(); }
     }
     public record Query(io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor start,
-                        io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor target, PedestrianRouteExtent extent) { }
+                        io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor target, PedestrianRouteExtent extent) {
+        public static Query of(PedestrianRouteRequest request) { return new Query(request.start(), request.target(), request.extent()); }
+    }
     public static final class Read {
         private final PedestrianDemandKey key;
         private final Query query;
@@ -66,7 +68,7 @@ public final class PedestrianCalculationMemory {
         /** Current query geometry must preserve the actual completed read fence.
          * This checks evidence only and never starts a replacement search. */
         public boolean matches(PedestrianRouteRequest request) {
-            return key.equals(PedestrianDemandKey.of(request)) && fence.matches(request.geometry());
+            return query.equals(Query.of(request)) && key.equals(PedestrianDemandKey.of(request)) && fence.matches(request.geometry());
         }
     }
     static boolean capturable(PedestrianRouteResult result) { return result.status() != PedestrianRouteResult.Status.PLANNING && !result.awaitable(); }

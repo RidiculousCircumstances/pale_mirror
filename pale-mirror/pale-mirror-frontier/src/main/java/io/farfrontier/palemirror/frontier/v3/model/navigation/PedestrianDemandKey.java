@@ -26,6 +26,6 @@ public final class PedestrianDemandKey {
     @Override public int hashCode() { return hash; }
     @Override public boolean equals(Object other) {
         return this == other || other instanceof PedestrianDemandKey key && hash == key.hash
-                && scope.equals(key.scope) && start.equals(key.start) && target.equals(key.target) && extent.equals(key.extent);
+                && start.equals(key.start) && target.equals(key.target) && extent.equals(key.extent) && scope.equals(key.scope);
     }
 }

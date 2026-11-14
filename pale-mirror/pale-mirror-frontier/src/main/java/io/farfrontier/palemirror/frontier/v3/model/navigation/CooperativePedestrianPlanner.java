@@ -387,6 +387,11 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
         var retained = java.util.List.copyOf(completed.entrySet().stream()
                 .map(entry -> Map.entry(entry.getKey(), entry.getValue())).toList());
         var estimatedFacts = estimates.snapshot();
+        // Point/extent selection is cheap and exact. Do not compare every retained
+        // route's potentially large geometry scope for an unrelated query.
+        var readsByQuery = retained.stream().flatMap(entry -> entry.getValue().read().stream())
+                .collect(java.util.stream.Collectors.groupingBy(PedestrianCalculationMemory.Read::query,
+                        java.util.stream.Collectors.toUnmodifiableList()));
         completedView = new PedestrianRoutePlanner() {
             @Override public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target) {
                 return query(geometry, start, target, PedestrianRouteExtent.COMPLETE);
@@ -397,7 +402,7 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
             }
             @Override public java.util.Optional<PedestrianCalculationMemory.Read> readFact(PedestrianRouteRequest request) {
                 var estimated = PedestrianEstimateAtlas.find(estimatedFacts, request); if (estimated.isPresent()) return estimated;
-                var read = retained.stream().map(entry -> entry.getValue().read()).flatMap(java.util.Optional::stream)
+                var read = readsByQuery.getOrDefault(PedestrianCalculationMemory.Query.of(request), java.util.List.of()).stream()
                         .filter(value -> value.matches(request)).findFirst();
                 if (read.isPresent()) return read;
                 return PedestrianRoutePlanner.super.readFact(request);

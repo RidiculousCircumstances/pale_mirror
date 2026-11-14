@@ -36,7 +36,7 @@ final class FrontierV3ResidentCalculations implements AutoCloseable {
         var trace=FrontierV3DelayTrace.task("OWNER_PREPARATION",traceWorld,owner);trace.mark("QUEUED");
         trace.mark("URGENCY",urgency.name(),0);
         result.whenComplete((done,failure)->{trace.mark(failure==null?"READY":"FAILED");trace.notifyReady(ready);});
-        return workers.advice(owner,ScheduledAdviceService.RESPONSIVE,urgency,result,()->trace.run(()->{
+        return workers.queuedAdvice(owner,urgency,result,()->trace.run(()->{
             trace.mark("RUNNING");
             try{slice.get().ifPresent(result::complete);trace.mark("SLICE_END");}
             catch(RuntimeException | Error failure){result.completeExceptionally(failure);}
