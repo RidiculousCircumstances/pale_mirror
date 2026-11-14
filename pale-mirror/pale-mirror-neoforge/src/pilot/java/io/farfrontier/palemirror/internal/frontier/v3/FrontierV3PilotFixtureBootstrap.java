@@ -18,6 +18,9 @@ public final class FrontierV3PilotFixtureBootstrap {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void configureWorldgen(ServerAboutToStartEvent event) {
         if (!FrontierV3ServerLifecycle.v3LaunchOwnsPhysicalWorld()) return;
+        if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.ordinary_persistent_world")) {
+            ordinaryRuleset(); return;
+        }
         String profileId = System.getProperty(PROFILE_PROPERTY, FrontierV3FixtureCatalog.DEFAULT_PROFILE);
         String rulesetId = FrontierV3FixtureCatalog.ruleset(profileId).id();
         String property = "pale_mirror.frontier_v3.ruleset";
@@ -31,18 +34,20 @@ public final class FrontierV3PilotFixtureBootstrap {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onServerStarted(ServerStartedEvent event) {
         if (!FrontierV3ServerLifecycle.v3LaunchOwnsPhysicalWorld()) return;
+        if (Boolean.getBoolean("pale_mirror.frontier_v3.pilot.ordinary_persistent_world")) {
+            if (Boolean.getBoolean(FrontierV3PersistentGuardFixture.PROPERTY))
+                throw new IllegalArgumentException("ordinary world cannot also admit prepared guard inputs");
+            var rules = ordinaryRuleset();
+            boolean supply = Boolean.getBoolean(FrontierV3GuardSupplyFixture.PROPERTY);
+            if (supply) FrontierV3GuardSupplyFixture.start(event.getServer(), rules);
+            else FrontierV3ServerLifecycle.start(event.getServer());
+            FrontierV3PilotLifecycleSignal.serverRunReady(event.getServer());
+            PaleMirrorMod.LOGGER.info("PMV3_PILOT_ORDINARY_WORLD ruleset={} supplyInput={}", rules.id(), supply); return;
+        }
         String profileId = System.getProperty(PROFILE_PROPERTY, FrontierV3FixtureCatalog.DEFAULT_PROFILE);
         FrontierV3FixtureCatalog.Profile profile = FrontierV3FixtureCatalog.profile(profileId);
         if (!"disposable_lite".equals(profile.allowedRunner())) {
             throw new IllegalStateException("Frontier v3 pilot profile is not allowed for the disposable runner: " + profileId);
-        }
-        if(Boolean.getBoolean("pale_mirror.frontier_v3.pilot.ordinary_persistent_world")) {
-            if(Boolean.getBoolean(FrontierV3PersistentGuardFixture.PROPERTY))
-                throw new IllegalArgumentException("ordinary world cannot also admit prepared guard inputs");
-            if (Boolean.getBoolean(FrontierV3GuardSupplyFixture.PROPERTY)) FrontierV3GuardSupplyFixture.start(event.getServer(), FrontierV3FixtureCatalog.ruleset(profileId));
-            else FrontierV3ServerLifecycle.start(event.getServer());
-            FrontierV3PilotLifecycleSignal.serverRunReady(event.getServer());
-            PaleMirrorMod.LOGGER.info("PMV3_PILOT_ORDINARY_WORLD profile={} preparedEquipment=false",profileId);return;
         }
         if (Boolean.getBoolean(FrontierV3PersistentGuardFixture.PROPERTY)) {
             FrontierV3PersistentGuardFixture.start(event.getServer(), FrontierV3FixtureCatalog.ruleset(profileId)); return;
@@ -56,4 +61,9 @@ public final class FrontierV3PilotFixtureBootstrap {
         PaleMirrorMod.LOGGER.info("PMV3_PILOT_FIXTURE profile={} source={} assertion={}", profile.id(), profile.sourceProfile(), profile.requiredAssertion());
     }
 
+    private static io.farfrontier.palemirror.frontier.v3.model.FrontierRuleset ordinaryRuleset() {
+        if (System.getProperty(PROFILE_PROPERTY) != null || System.getProperty("pale_mirror.frontier_v3.ruleset") == null)
+            throw new IllegalArgumentException("ordinary world requires one explicit installed ruleset and no fixture profile");
+        return FrontierV3WorldgenSettings.ruleset();
+    }
 }
