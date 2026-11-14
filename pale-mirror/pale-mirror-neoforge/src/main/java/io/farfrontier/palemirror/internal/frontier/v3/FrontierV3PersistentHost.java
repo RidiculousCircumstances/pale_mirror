@@ -304,7 +304,10 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private static Behavior<Command> stopChildren(ActorContext<Command> context, Stop stop) {
         var remaining = new HashSet<ActorRef<?>>();
         context.getChildren().forEach(remaining::add);
-        for (var child : remaining) context.watchWith(child, new ChildStopped(child));
+        for (var child : remaining) {
+            context.unwatch(child);
+            context.watchWith(child, new ChildStopped(child));
+        }
         context.getChild("world-registration").ifPresent(child -> child.<PersistentWorldRegistration.Command>unsafeUpcast().tell(OwnerStop.INSTANCE));
         context.getChild("residents").ifPresent(child -> child.<FrontierV3ResidentOwners.Command>unsafeUpcast().tell(new FrontierV3ResidentOwners.Stop()));
         context.getChild("security").ifPresent(child -> child.<FrontierV3SecurityOwners.Command>unsafeUpcast().tell(new FrontierV3SecurityOwners.Stop()));

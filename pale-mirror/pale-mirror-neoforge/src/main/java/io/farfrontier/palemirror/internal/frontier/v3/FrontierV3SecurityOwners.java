@@ -451,6 +451,7 @@ final class FrontierV3SecurityOwners {
             getContext().getChildren().forEach(remaining::add);
             if (remaining.isEmpty()) return Behaviors.stopped();
             for (var child : remaining) {
+                getContext().unwatch(child);
                 getContext().watchWith(child, new ChildStopped(child));
                 child.<OwnerStop>unsafeUpcast().tell(OwnerStop.INSTANCE);
             }
