@@ -21,14 +21,14 @@ named uncertainty, no numerical quotas/reassurance reruns. Changed code/profile
 FRESH world, no compatibility/save migrations. Recovery same frozen source/classes/
 runtime/world/PG. No source/classes/fixture edits or compile while task games live.
 Checkpoint before long experiments, no autopush. Reports material<=60sec/FULL>=10min:
-lastFULL02:00UTC,next02:10. Full elapsed estimate unsupported; describe remaining
+lastFULL02:59UTC,next03:09. Full elapsed estimate unsupported; describe remaining
 concrete work, nearest uncertainty/result, units/basis if estimating runtime.
 
 # Checkouts / resources
 
-SOURCE HEAD039f98b9e (checked-in saved return-drop recovery scene), prior98e3ac695
+SOURCE HEADec735c0af (actor-local equipment creation/recovery), priore7275d110 (pure station transformation,15 existing cases/static PASS59s),039f98b9e (saved return-drop scene),98e3ac695
 (owned no-storage return),7769a9b85(dead borrower after external egress),ab73e48bf
-(duplicate destroy coalescing). Own source WIP CLEAN; six FOREIGN MARKET files
+(duplicate destroy coalescing). Own source WIP CLEAN. ec735c0af initialization envelope + paged R2DBC discovery wired into directory/host/pilot. Focused15 cases (incl real PG journal integration1, new recovery2, existing guard10/publication2), zero skipped; compile main/pilot/tests + style/architecture/isolation PASS17s, b/equipment-owner-discovery-check.log. No current-source native proof yet. Six FOREIGN MARKET files
 GoodsProcurementTransport/GoodsSaleQuotes/ProcurementTravelForecast/
 SettlementSourcingMarket/expedition/ExpeditionCrewAdmission/GoodsProcurementTransportTest.
 Combined binary diff SHA MUST remain331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec.
@@ -39,8 +39,7 @@ GOV foreign staged architecture SHA MUST remain
 unstaged docs. Commit own ledger/archive through alternate index/HEAD blobs only.
 Preserve separate histories/WIP, no whole-file foreign staging or repository migration.
 
-b=Implementation/build/persistent-owner-migration-20261112. ALL task games/clients/
-watchers STOPPED, normal exits/all dimensions saved;25589 closed. PG
+b=Implementation/build/persistent-owner-migration-20261112. R119/R120 task games stopped normally. R121 starting fresh native regression of changed initialization/discovery; server PID2602894/session64076; b/economic-guard-r121-server.pid and command/source JSON; source195bc0dba182dcf66469f314974a100658ccf6cf8b215cd6679851fcefa0bb3a/runtime2658files6bb87505e1dc9672e3cc6b2aad1fd60774d1e24223c5e923df65454f3169ad96, b/r121-runtime-fingerprint.json. No source/classes/fixture edits or compile while live. Port25589/task prepared-guard-server; MAIN untouched. PG
 pm-persistent-owner-combined-20261112 running512MiB/1CPU port55438, label
 pale-mirror.task=persistent-owner-combined-20261112,
 ID1ffd21c026e9ca3daecc74eb4bcc31fc5f2462d51816d1317ddc8d8bd15e4693.
@@ -135,16 +134,15 @@ HumanPopulation.bootstrap:131 excludes independent residents. New ResidentOwners
 initialAuthority currently permits activity owner PRESENCE and security GUARD only.
 Need map/adapt real staffing demand/controller/body capability, material/fuel input,
 station/production result/delivery and owner creation together; no speculative generic
-framework or guessed genesis split. Ordinary material availability remains UNCONFIRMED.
-No implementation for this production vertical yet. Do not manufacture guard stock, silently
-copy it, clear a shared container or infer authority from IDs. No new code for this
-seam yet; inspect current source before treating hypothesis as solved. Other retained
+framework or guessed genesis split. Pure ordinary configuration inspection (b/ordinary-forge-inputs.tsv) confirms wheat64/bread128, no iron/stick/coal at the forge; legacy people/permissions disappear under independent residents. First manufacture test may explicitly prepare finite RAW input/fuel at real station, never finished swords; natural source migration remains C.
+Prep refactor committed e7275d110: shared ProductionOperationInputs.validateMaterials and pure ProductionIndividualTransformation consume real pinned lots and return calculated result; existing station caller reuses them and retains publication/maintenance/vacancy checks. Current initialization/discovery implementation is prerequisite for actor-local product definitions, not production admission. No production actor/worker/output admission or ordinary sword chain yet. Do not manufacture guard stock, silently
+copy it, clear a shared container or infer authority from IDs. ec735c0af: ExactEquipmentOwnerRecord Initialized+Changed stores WorldRegistration/full source/fresh initial alongside current state in snapshots. Journal sequence=domain revision+1; projections keep domain revision. PersistentExactEquipment create/recover validates opaque address against decoded owner before publication; Recovered precedes Projection on one ref. Directory reads bounded pages via native R2dbcReadJournal currentPersistenceIds, waits definitions before opening security, deduplicates seed/query addresses and indexes items by home. Host passes actual registration; pilot updated. Focused tests added for snapshot-alone claim/definition, invalid worlds/addresses, and real PG paged recovery without a bootstrap list. Focused15 cases including real R2DBC PostgreSQL paged discovery and no-genesis replay PASS17s. Native R121 fresh/R122 same-frozen saved recovery being prepared/running, not yet proved. Produced-origin beyond storage genesis and dynamic producer admission still pending. Other retained
 B gaps: other reachable native inputs/menus/source loss/cursor pre-effect crash;
 CHEST/BARREL/RACK, NO HOPPER. Do not invent unreachable automation breadth.
 
 Tools: Serena manual read; current Java LSP used precise prepareKnowledge,
 GuardEquipmentDemand.read, ProductionJobStateSupport.complete. CBM incremental
-refreshed02:03:47UTC at039f98b9e/content_currenttrue, semantic edges enabled,
+refreshed03:00:34UTC atec735c0af/content_currenttrue, semantic edges enabled,
 7partial shell/build parses/no unusable Java. Current qualified production completion
 trace confirms legacy ExactInventory.store; source station path above takes priority. Refresh only
 when updated graph facts help, not a gate. ModLens actual1.21.1/NeoForge21.1.248 pinned
