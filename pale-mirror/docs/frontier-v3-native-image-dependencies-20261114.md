@@ -1,7 +1,7 @@
 # Native full-image cut: dependency map, 2026-11-14
 
 Status: USER resumed implementation12:49UTC. Native metadata/API family completed in
-SOURCE c200ce4d9; old world-runtime family remains. No new fork native proof/deploy.
+SOURCE c200ce4d9; world-root cut committed fdf1deca4. No fork native proof/deploy.
 Source: `/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror`.
 Main implements; no reviewer active. Initial inventory below is retained provenance,
 not an up-to-date list of unresolved symbols. All listed deleted native API links
@@ -177,3 +177,97 @@ Not every containing class can be deleted: shared physics/native algorithms stay
 Evidence: source build/tactical-fork/native-root-bridge-consumers.txt and
 legacy-entry-api-consumers.txt; approved read-only reviewer confirmed source
 chains. No native acceptance implied by this dependency assessment.
+
+### Root member execution list13:56UTC
+
+Source artifact `build/tactical-fork/ordinary-root-member-cut.json` records exact
+retained/retired root member names and177 direct/static-import consumer entries
+across main/pilot/test. Next change rewrites the root to independent hosts only,
+then processes recorded old consumers, not compiler-discovered repair. Keep actual
+entity IO/read/return, typed source join/death/leave, once and native menu/drop.
+Retire old setup/time/frame/registry/runtime lookup, field/scene/UI adapters and
+commands until their owned slice. No empty runtime directory or null lookup stub.
+
+Shared departure leaf: old per-runtime SceneDeparturePersistence observer has no
+observeWrite/completeSavePass/confirmRecordedDepartures caller. Its SavedBody NBT
+decoder is extracted verbatim (normalized comparison checked) as StoredBodyImage,
+all main/test constructors rebound. Retire its unused Batch/Ticket and tests of
+that disconnected observer; retain image pose/hand/identity and current independent
+departure tests. Real OrderedStorageSubmission/DepartureReturnReadFence and
+StoredBodyDeparture read/census ownership remain. EntitySaveBatch becomes orphaned
+and joins the next dead leaf cut; this is not deletion of Minecraft storage IO.
+
+Focused checks exposed pre-existing stale fixtures: decoder fixtures omitted the
+mandatory exact pocket layout; corrected with actual8-slot indexed schema.
+ActorBodyLifetimeTest has13 cases constructing residents from legacy empty world
+population after8e95 moved all residents to owners. These are not production
+regressions from the byte-identical extraction; handle with old world fixture
+retirement, do not rebuild a legacy world population just to green those tests.
+
+## World-root closure15:13UTC (WIP, verification running)
+
+ServerRuntime and its root/directory/recovery/registry/time-control paths removed,
+140recorded historical writer classes retired; preserved already-ported typed
+AutomationTransfers capability fence, ServerDiagnostic/ActorSourceAdmission/
+ServerPhysicalInteractions. Explicit unavailable functions do not enter old engine.
+JDK-parsed declarations:165runtime-bound overloads in31shared classes and33old
+body-world overloads removed. RESIDENT_BODY adopter points to ResidentBodies;
+ACTOR_BODY producer stays. BodyResourceSnapshot format4 removes old aftermath
+list.23unused private helpers retired after caller scan; actual native geometry,
+body observation/contact/IO/census and exact/stock protocols retained.
+
+Old diagnostics36classes only consumed each other+old fixtures; external neutral
+quote/prefix moved to new ServerDiagnostic, native player inventory ported. New
+schema2 reports world/worldTick and direct owners, never a synthetic revision.
+Old world field/scene/service/furniture/clinical/transport/combat adapters stay
+absent until their owned slice. Existing retained algorithms and domain types
+are not admission/execution fallback. New guard/native protocols remain active.
+
+Removed final orphan file WAL/committer and former global kernel calculation
+delegate. ResidentCalculations retains existing PekkoRuntime owner slices/realtime
+batching, urgency/fair scheduler; no new scheduler/framework, no stub planner.
+Worker completion now signals native ready turn. Stop closes same workers.
+
+Retired obsolete tests at declaration level:184members,42fixture classes left
+without cases, plus earlier37global-runtime fixtures. Useful actual Rack/native
+slots, exact reconstruction/identity/epoch, physical IO, cancellation and geometry
+regressions stay; architecture checks follow existing retained boundaries. Do not
+recreate removed world population or per-effect WAL just for an old test.
+
+Current static receipts: deleted-native-class-consumers.json0files;
+remaining-old-member-calls.json0calls; Mixin resource lists resolved against
+actual classes; git diff --check clean. Main/pilot/test+style/isolation compilation
+started15:13UTC, result pending. No game launch/deployment or full-goal proof.
+Source remaining-old-member-calls, shared-old-runtime-overload-cut,
+legacy-body-member-cut, retired-shared-old-helpers, retired-old-test-members,
+retired-unused-private-helpers inventories under ignored build/tactical-fork.
+
+Next: compiler closure result -> meaningful retained owner/native boundary cases
+-> review checkpoint -> first ordinary new world/body/movement/item/wholepoint.
+Still inspect remaining carrier-ledger old scene/ambient record branches and pure
+core old execution modules: removal of the root does not prove all core types
+retired or the original full migration complete.
+
+### Verified root checkpoint15:21UTC
+
+fdf1deca4:482files,+400/-64345. Main/pilot/test compile+style/isolation PASS.
+Initial pilot helper closure3failures retired; shared ASM helper +its private
+byte-reader restored for retained navigation checks. Focused51cases49PASS/2FAIL;
+existing owned guard bypassed common navigator.stop, equipment drop floored feet.
+Fixed exact captured GoalNavigation.stop and shared BodyObservation.position
+(drop/death), affected3architecture boundary casesPASS9s. Combined51cases pass,
+not complete suite/native acceptance. Logs ordinary-root-{focused-final,
+native-boundaries}.log. Recorded all-changed-member-consumers.json0references.
+CodebaseMemory refreshed15:22UTC, fdf1deca4, content_current, semantics moderate,
+7partial nonJava files. No game/client/deploy.
+
+Next concrete dependency found in pure core: Native operations use only payload
+codecs via RuntimeDefinition, but Java class initialization also constructs its
+old PROCESS_REGISTRY.a812f1d85 separates native codec assembly into existing
+OperationConfirmation and directs15constant references to FrontierExecutionSubjects.
+No native main runtime-package import remains; codec schemas/bytes unchanged.
+Receipt native-codec-root-consumers.json, verification native-codec-isolation-check
+.log PASS13s: main/pilot/test compile+style/isolation and10checkpoint/confirmation
+cases. Remaining pure core RuntimeDefinition/ConfigurationFactory/
+Recovery +old carrier-ledger scene/ambient branches require member/caller review
+before retirement; whole kernel deletion is not justified by root absence alone.
