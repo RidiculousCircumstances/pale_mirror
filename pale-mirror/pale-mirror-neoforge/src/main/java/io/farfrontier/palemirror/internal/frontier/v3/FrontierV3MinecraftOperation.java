@@ -98,6 +98,8 @@ final class FrontierV3MinecraftOperation {
     static boolean recoverOutcome(ServerLevel level, UUID ticket) {
         if (!level.getServer().isSameThread()) throw new IllegalStateException("native recovery outside server thread");
         var ledger = FrontierV3OperationLedger.get(level); var operation = ledger.require(ticket);
+        if (FrontierV3OperationLedger.checkpointed(operation.declaration()))
+            return operation.cancelled() || operation.applied().equals(operation.declaration().participants());
         var missing = ledger.unverifiedNative(ticket);
         if (missing.isEmpty()) return true;
         var ports = FrontierV3OperationParticipantLookup.current(level, missing);
@@ -160,6 +162,53 @@ final class FrontierV3MinecraftOperation {
     static Result applyDeferred(ServerLevel level, FrontierV3OperationReceipt.Declaration declaration,
             List<Participant> participants, BooleanSupplier before, FrontierV3NativeEffect effect, BooleanSupplier after) {
         return applyDeferred(level, new Request(declaration, participants, before, effect, after));
+    }
+    /** Already-admitted intent, executed once in this process. A joint checkpoint retains
+     * the outcome until its domain accepts it; no independent native-file proof is needed. */
+    static Result applyCheckpoint(ServerLevel level, FrontierV3OperationReceipt.Declaration declaration,
+            List<Participant> participants, BooleanSupplier before, FrontierV3NativeEffect effect, BooleanSupplier after) {
+        if (!level.getServer().isSameThread()) throw new IllegalStateException("native operation outside server thread");
+        if (!FrontierV3OperationLedger.checkpointed(declaration)) throw new IllegalArgumentException("not a checkpoint operation");
+        var request = new Request(declaration,participants,before,effect,after);
+        var ledger = FrontierV3OperationLedger.get(level);
+        if (!ledger.canPrepare(declaration)) return FrontierV3OperationDiagnostics.waiting(level,declaration,
+                FrontierV3OperationDiagnostics.Backpressure.JOURNAL_CAPACITY);
+        var operation = ledger.find(declaration).orElse(null);
+        if (operation != null && !operation.declaration().equals(declaration))
+            return FrontierV3OperationDiagnostics.result(level,operation,Status.AMBIGUOUS,DECLARATION_CHANGED);
+        operation = ledger.prepare(declaration);
+        if (operation.cancelled()) return FrontierV3OperationDiagnostics.result(level,operation,Status.NOT_APPLIED);
+        if (operation.applied().equals(declaration.participants()))
+            return FrontierV3OperationDiagnostics.result(level,operation,Status.OBSERVED);
+        if (!ledger.unattempted(operation.ticket()))
+            return FrontierV3OperationDiagnostics.result(level,operation,Status.AMBIGUOUS,NO_LIVE_ATTEMPT_PERMISSION);
+        if (!request.before().getAsBoolean()) {
+            ledger.sealUnattemptedCancellation(operation.ticket());
+            return FrontierV3OperationDiagnostics.result(level,ledger.require(operation.ticket()),Status.NOT_APPLIED,PRECONDITION_CHANGED);
+        }
+        var admission = Objects.requireNonNull(effect.preparation().get());
+        if (!admission.ready()) return FrontierV3OperationDiagnostics.waiting(level,declaration,
+                FrontierV3OperationDiagnostics.Backpressure.EFFECT_PREPARATION,admission.waitingFor().orElseThrow());
+        if (!request.before().getAsBoolean()) {
+            ledger.sealUnattemptedCancellation(operation.ticket());
+            return FrontierV3OperationDiagnostics.result(level,ledger.require(operation.ticket()),Status.NOT_APPLIED,PRECONDITION_CHANGED);
+        }
+        if (!ledger.beginCheckpointAttempt(operation.ticket()))
+            return FrontierV3OperationDiagnostics.result(level,operation,Status.AMBIGUOUS,NO_LIVE_ATTEMPT_PERMISSION);
+        try {
+            var outcome = Objects.requireNonNull(effect.mutation().get());
+            if (outcome != FrontierV3NativeEffect.Outcome.APPLIED) {
+                boolean refused = outcome == FrontierV3NativeEffect.Outcome.REFUSED_WITHOUT_EFFECT && ledger.rejectCurrentAttempt(operation.ticket());
+                return FrontierV3OperationDiagnostics.result(level,ledger.require(operation.ticket()),refused ? Status.NOT_APPLIED : Status.AMBIGUOUS,
+                        refused ? REFUSED_BEFORE_EFFECT : EFFECT_OUTCOME_UNKNOWN);
+            }
+            if (!request.after().getAsBoolean())
+                return FrontierV3OperationDiagnostics.result(level,operation,Status.AMBIGUOUS,POSTCONDITION_MISMATCH);
+            for (var participant : participants) {
+                participant.dirty().run(); ledger.applied(operation.nativeReceipt(participant.identity()));
+            }
+            return FrontierV3OperationDiagnostics.result(level,ledger.require(operation.ticket()),Status.APPLIED);
+        } finally { ledger.finishAttempt(operation.ticket()); }
     }
     private static List<Result> applyBatch(ServerLevel level, List<Request> requests, boolean deferred) {
         if (!level.getServer().isSameThread()) throw new IllegalStateException("native operation outside server thread");

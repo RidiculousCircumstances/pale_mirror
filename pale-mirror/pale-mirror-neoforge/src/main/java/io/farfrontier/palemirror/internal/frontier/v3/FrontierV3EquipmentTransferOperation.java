@@ -15,7 +15,10 @@ final class FrontierV3EquipmentTransferOperation {
     record Transfer(FrontierV3OperationReceipt.Declaration declaration,
             List<FrontierV3MinecraftOperation.Participant> participants, FrontierV3EquipmentItemTransfer stacks) {
         FrontierV3MinecraftOperation.Result apply(ServerLevel level, BooleanSupplier admitted) {
-            return FrontierV3MinecraftOperation.applyDeferred(level, declaration, participants,
+            return FrontierV3OperationLedger.checkpointed(declaration)
+                    ? FrontierV3MinecraftOperation.applyCheckpoint(level, declaration, participants,
+                        () -> admitted.getAsBoolean() && stacks.before(), FrontierV3NativeEffect.observed(stacks::apply), stacks::after)
+                    : FrontierV3MinecraftOperation.applyDeferred(level, declaration, participants,
                     () -> admitted.getAsBoolean() && stacks.before(), FrontierV3NativeEffect.observed(stacks::apply), stacks::after);
         }
     }
@@ -23,11 +26,11 @@ final class FrontierV3EquipmentTransferOperation {
 
     static Transfer prepare(ServerLevel level, WorldId world, PhysicalIntent intent, ExactItemStack item,
             InventoryCustody.ContainerSlot slot, FrontierV3PhysicalContainer storage, Villager resident, long bodyEpoch, long storageEpoch) {
-        return prepare(level, world, intent, item, slot, storage, resident, bodyEpoch, storageEpoch, intent.causeSubjectId(), intent.id().value());
+        return prepare(level, world, intent, item, slot, storage, resident, bodyEpoch, storageEpoch, intent.causeSubjectId(), intent.id().value(), FrontierV3OperationReceipt.Protocol.EQUIPMENT_TRANSFER);
     }
     static Transfer prepare(ServerLevel level, ExactEquipmentChange.Transfer request, FrontierV3PhysicalContainer storage, Villager resident) {
         return prepare(level, request.target().world(), request.intent(), request.expectedItem(), request.slot(), storage, resident,
-                request.actuation().body().physicalEpoch(), request.containerEpoch(), request.target().subject(), key(request));
+                request.actuation().body().physicalEpoch(), request.containerEpoch(), request.target().subject(), key(request), FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_TRANSFER);
     }
     static String key(ExactEquipmentChange.Transfer request) {
         var operation = request.operation(); var producer = operation.producer();
@@ -35,7 +38,7 @@ final class FrontierV3EquipmentTransferOperation {
     }
     private static Transfer prepare(ServerLevel level, WorldId world, PhysicalIntent intent, ExactItemStack item,
             InventoryCustody.ContainerSlot slot, FrontierV3PhysicalContainer storage, Villager resident, long bodyEpoch, long storageEpoch,
-            SubjectId owner, String operationKey) {
+            SubjectId owner, String operationKey, FrontierV3OperationReceipt.Protocol protocol) {
         var body = FrontierV3ActorCarrierComposition.declaredBy(resident).orElseThrow();
         var actor = EquipmentServiceBoundary.capability(intent).actorId(intent);
         if (intent.kind() != PhysicalIntentKind.EQUIPMENT_ISSUE && intent.kind() != PhysicalIntentKind.EQUIPMENT_RETURN
@@ -52,7 +55,7 @@ final class FrontierV3EquipmentTransferOperation {
             throw new IllegalArgumentException("equipment operation lacks its exact native item, body and storage participants");
         var direction = intent.kind() == PhysicalIntentKind.EQUIPMENT_ISSUE ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE;
         var participants = List.of(storage.persistence().get(), FrontierV3OperationEntityParticipant.current(resident, bodyEpoch));
-        var declaration = new FrontierV3OperationReceipt.Declaration(FrontierV3OperationReceipt.Protocol.EQUIPMENT_TRANSFER,
+        var declaration = new FrontierV3OperationReceipt.Declaration(protocol,
                 owner, operationKey, fingerprint(level, intent, item, slot, bodyEpoch, storageEpoch),
                 participants.stream().map(FrontierV3MinecraftOperation.Participant::identity).collect(java.util.stream.Collectors.toSet()));
         return new Transfer(declaration, participants, new FrontierV3EquipmentItemTransfer(storage.inventory(), resident, item, slot, direction));

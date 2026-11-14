@@ -506,6 +506,7 @@ public final class FrontierV3ServerLifecycle {
             } finally { FrontierV3PersistentHosts.stop(server); }
             if (checkpoint) FrontierV3CheckpointStop.completed(server, host.database(), namespace);
         } finally {
+            FrontierV3OwnedMenuResultControl.forget(server);
             FrontierV3NativeFieldOwnership.forget(server);
             FrontierV3NativeActorOwnership.forget(server);
             io.farfrontier.palemirror.internal.calendar.MinecraftCalendarPresentation.detach(server);

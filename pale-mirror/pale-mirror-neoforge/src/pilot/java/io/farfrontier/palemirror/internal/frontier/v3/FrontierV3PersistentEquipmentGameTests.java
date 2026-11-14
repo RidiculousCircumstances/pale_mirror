@@ -7,6 +7,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.combat.CombatMethod;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import java.nio.file.Path;
@@ -148,7 +149,10 @@ public final class FrontierV3PersistentEquipmentGameTests {
         void advance() {
             if (finished) return;
             try {
-                if (System.nanoTime() - started > Duration.ofSeconds(45).toNanos()) throw new AssertionError("persistent equipment native stall at phase " + phase);
+                if (System.nanoTime() - started > Duration.ofSeconds(45).toNanos()) throw new AssertionError("persistent equipment native stall at phase " + phase
+                        + " itemTransfer=" + Optional.ofNullable(itemState.get()).flatMap(ExactEquipmentState::transfer).isPresent()
+                        + " retirement=" + Optional.ofNullable(guardState.get()).map(state->state.appointments().get(duty)).flatMap(GuardRecruitmentState.Appointment::retirement).map(GuardRecruitmentState.Retirement::phase)
+                        + " authorityPending=" + Optional.ofNullable(activityState.get()).flatMap(ResidentAuthorityState::pending));
                 if (operation != null && !operation.isDone()) return;
                 if (operation != null) { operation.join(); operation = null; }
                 switch (phase) {
@@ -207,8 +211,48 @@ public final class FrontierV3PersistentEquipmentGameTests {
                     case 11 -> {
                         executor.advance(helper.getLevel()); if (itemState.get().transfer().isPresent() || itemState.get().lastSettled().filter(done -> done.observed().transfer().equals(returning)).isEmpty()) return;
                         if (guardState.get().appointments().get(duty).equipmentTransfer().isPresent()) return;
-                        var pending = activityState.get().pending();
-                        if (pending.isEmpty() || !pending.orElseThrow().activityReady() || pending.orElseThrow().physicalReady()) return;
+                        var retirement=guardState.get().appointments().get(duty).retirement().orElse(null);
+                        if(retirement==null || retirement.phase()!=GuardRecruitmentState.RetirementPhase.CLEARING_SERVICE)return;
+                        var boundary=StorageInteractionStations.boundary(new BlockPosition(chestPosition.getX(),chestPosition.getY(),chestPosition.getZ()));
+                        var relative=java.util.stream.IntStream.range(0,6).mapToObj(x->new BlockPos(x,30,6)).filter(position->{
+                            var absolute=helper.absolutePos(position);
+                            return boundary.cleared(SurfaceAnchor.at(absolute.getX(),absolute.getY(),absolute.getZ()).standingBody());
+                        }).findFirst().orElseThrow(()->new AssertionError("fixture lacks a supported position outside its actual service boundary"));
+                        var destination=helper.absolutePos(relative);helper.setBlock(relative,Blocks.STONE);
+                        var station=SurfaceAnchor.at(destination.getX(),destination.getY(),destination.getZ());
+                        var order=new MovementOrder(duty,person,1,retirement.activity().operation().sequence(),List.of(station),
+                                TraversalCapability.PEDESTRIAN,MovementOrder.ArrivalPolicy.ANY_DECLARED_STATION);
+                        var exit=new GuardRecruitmentState.ServiceExit(boundary,order);
+                        operation=AskPattern.<PersistentSettlementSecurity.Command,PersistentSettlementSecurity.Receipt>ask(refs.security(),
+                                response->new PersistentSettlementSecurity.PlanServiceExit(new GuardRecruitmentEvent.ServiceExitPlanned(duty,retirement,exit),response),
+                                Duration.ofSeconds(5),system.scheduler()).toCompletableFuture();phase=22;
+                    }
+                    case 22 -> {
+                        var retirement=guardState.get().appointments().get(duty).retirement().orElseThrow();
+                        if(retirement.exit().isEmpty())return;
+                        var station=retirement.exit().orElseThrow().order().legalStations().getFirst();
+                        // This adapter fixture supplies supported arrival, not a navigation-success claim.
+                        resident.setPos(station.x()+0.5,station.y()+1,station.z()+0.5);
+                        var body=bodyState.get();var observation=FrontierV3BodyObservation.capture(resident);
+                        var inspected=new ActorBodyInspected(new ActorBodyId(person,1),ActorBodyInspected.Source.INDEXED_LIVING,
+                                body.body().location().body(),body.body().location().condition().health(),observation.supportedBody().orElseThrow(),
+                                new FixedScalar(Math.round(resident.getHealth()*FixedScalar.SCALE)),Optional.of(activityState.get().current().orElseThrow().execution()),
+                                Optional.empty(),Optional.empty());
+                        operation=bodyChange(new ActorBodyOwnerEvent(physicalOwner,UUID.randomUUID(),body.sequence(),new ActorBodyOwnerEvent.Observed(inspected)));phase=23;
+                    }
+                    case 23 -> {
+                        var retirement=guardState.get().appointments().get(duty).retirement().orElseThrow();
+                        var station=retirement.exit().orElseThrow().order().legalStations().getFirst();
+                        if(!bodyState.get().body().location().supportingSurface().equals(station))return;
+                        var facts=current().orElseThrow().nativeAccess().orElseThrow().actor();
+                        var actuation=new ActorActuationId(new ActorBodyId(person,1),activityState.get().current().orElseThrow().execution());
+                        operation=AskPattern.<PersistentSettlementSecurity.Command,PersistentSettlementSecurity.Receipt>ask(refs.security(),
+                                response->new PersistentSettlementSecurity.ServiceExitObserved(new GuardRecruitmentEvent.ServiceExitCleared(duty,retirement,actuation.execution(),station),
+                                        actuation,facts,response),Duration.ofSeconds(5),system.scheduler()).toCompletableFuture();phase=24;
+                    }
+                    case 24 -> {
+                        var pending=activityState.get().pending();
+                        if(pending.isEmpty() || !pending.orElseThrow().activityReady() || pending.orElseThrow().physicalReady())return;
                         helper.assertTrue(itemState.get().reservation().isEmpty(), "loan must release before the activity handoff");
                         helper.assertValueEqual(itemState.get().item(), initialItem, "the complete return restores source custody, count and condition");
                         helper.assertTrue(resident.getMainHandItem().isEmpty() && FrontierV3ExactItemPresentation.exactMatch(chest.getItem(0), initialItem), "actual native source and hand must agree with canonical return");
@@ -229,7 +273,7 @@ public final class FrontierV3PersistentEquipmentGameTests {
                         resident.setPos(station.x() + 2.5, station.y() + 1, station.z() + 0.5);
                         helper.assertValueEqual(executor.advance(helper.getLevel()), FrontierV3OwnedEquipmentExecutor.Step.WAITING_FACTS,
                                 "an unfinished physical approach must retain the transfer instead of cancelling and retrying it");
-                        helper.assertTrue(FrontierV3OperationLedger.get(helper.getLevel()).find(FrontierV3OperationReceipt.Protocol.EQUIPMENT_TRANSFER,
+                        helper.assertTrue(FrontierV3OperationLedger.get(helper.getLevel()).find(FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_TRANSFER,
                                 itemOwner.subject(), FrontierV3EquipmentTransferOperation.key(revoked)).isEmpty(), "waiting must not allocate a native attempt");
                         helper.assertTrue(itemState.get().transfer().orElseThrow().observed().isEmpty(), "waiting cannot publish a fabricated outcome");
                         resident.setPos(station.x() + 0.5, station.y() + 1, station.z() + 0.5);

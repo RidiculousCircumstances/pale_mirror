@@ -91,10 +91,11 @@ final class FrontierV3OwnedEquipmentExecutor {
         var state = access.equipment();
         if (!state.owner().equals(owner)) throw new IllegalArgumentException("equipment executor received a foreign read model");
         var pending = state.transfer().orElse(null);
+        state.lastSettled().ifPresent(closed -> journalForget(level,closed.observed().nativeTicket()));
         if (pending == null) return Step.IDLE;
         if (pending.resolved()) return close(level, pending.observed().orElseThrow());
         var request = pending.request(); var journal = FrontierV3OperationLedger.get(level);
-        var retained = journal.find(FrontierV3OperationReceipt.Protocol.EQUIPMENT_TRANSFER, owner.subject(), FrontierV3EquipmentTransferOperation.key(request)).orElse(null);
+        var retained = journal.find(FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_TRANSFER, owner.subject(), FrontierV3EquipmentTransferOperation.key(request)).orElse(null);
         if (retained != null && valid(level, request, retained)
                 && (retained.cancelled() || retained.applied().equals(retained.declaration().participants()) && FrontierV3MinecraftOperation.recoverOutcome(level, retained.ticket()))) {
             send(level, observed(request, retained, retained.cancelled() ? ExactEquipmentChange.Outcome.UNUSED : ExactEquipmentChange.Outcome.APPLIED));
@@ -131,7 +132,6 @@ final class FrontierV3OwnedEquipmentExecutor {
                 .filter(value -> value.request().equals(request) && !value.resolved()).isPresent())
                 .flatMap(Access::nativeAccess).filter(current -> current.admits(request, resident)).isPresent());
         if (result.pending()) {
-            journal.find(transfer.declaration()).ifPresent(operation -> journal.notifyWhenDurable(operation.ticket(), ready));
             return Step.WAITING_NATIVE;
         }
         var operation = journal.require(result.ticket());
@@ -145,14 +145,8 @@ final class FrontierV3OwnedEquipmentExecutor {
     }
     private Step close(ServerLevel level, ExactEquipmentChange.Observed observed) {
         var journal = FrontierV3OperationLedger.get(level); var operation = journal.find(observed.nativeTicket()).orElse(null);
-        if (operation == null) {
-            if (!journal.retired(observed.nativeTicket(), observed.operation().sequence())) {
-                if (journal.isDirty() || !journal.durableReady()) {
-                    journal.persistAsync(level).whenComplete((ignored, error) -> ready.run()); return Step.WAITING_NATIVE;
-                }
-                return Step.CONFLICT;
-            }
-        } else {
+        if (operation == null) return Step.CONFLICT;
+        else {
             if (!valid(level, observed.transfer(), operation) || operation.sequence() != observed.operation().sequence()
                     || !operation.declaration().fingerprint().equals(observed.nativeFingerprint())
                     || (observed.outcome() == ExactEquipmentChange.Outcome.UNUSED) != operation.cancelled()) return Step.CONFLICT;
@@ -164,14 +158,17 @@ final class FrontierV3OwnedEquipmentExecutor {
             var provider=source.storage(observed.transfer()).orElse(null);if(provider==null)return Step.WAITING_FACTS;
             if(!FrontierV3IndependentContainerSlots.release(level,provider,observed.transfer().slot().slot(),owner,new IndependentContainerSlotChanged.TransferRelease(observed)))return Step.WAITING_CANONICAL;
         }
-        if(operation!=null){journal.closeOwner(operation.ticket());if(journal.require(operation.ticket()).retirable())journal.retire(operation.ticket());}
+        if(operation!=null)journal.closeOwner(operation.ticket());
         var closed = new ExactEquipmentChange.Closed(observed, new OwnerOperationId(observed.operation().producer(),
                 OwnerOperationId.Kind.EQUIPMENT_NATIVE_CLOSED, observed.operation().sequence()));
-        reply = journal.persistAsync(level).thenCompose(ignored -> request(closed)).toCompletableFuture();
+        reply = request(closed).toCompletableFuture();
         reply.whenComplete((ignored, error) -> ready.run()); return Step.WAITING_CANONICAL;
     }
+    private static void journalForget(ServerLevel level, UUID ticket) {
+        FrontierV3OperationLedger.get(level).forgetCheckpoint(ticket);
+    }
     private boolean valid(ServerLevel level, ExactEquipmentChange.Transfer request, FrontierV3OperationReceipt operation) {
-        return operation.declaration().protocol() == FrontierV3OperationReceipt.Protocol.EQUIPMENT_TRANSFER && operation.declaration().owner().equals(owner.subject())
+        return operation.declaration().protocol() == FrontierV3OperationReceipt.Protocol.OWNED_EQUIPMENT_TRANSFER && operation.declaration().owner().equals(owner.subject())
                 && operation.declaration().operation().equals(FrontierV3EquipmentTransferOperation.key(request))
                 && operation.declaration().fingerprint().equals(FrontierV3EquipmentTransferOperation.fingerprint(level, request));
     }
@@ -181,9 +178,7 @@ final class FrontierV3OwnedEquipmentExecutor {
                 outcome, operation.ticket(), operation.declaration().fingerprint());
     }
     private void send(ServerLevel level, ExactEquipmentChange change) {
-        // The positive native outcome/cancellation must survive before the
-        // canonical item can publish it or prepare a successor operation.
-        reply = FrontierV3OperationLedger.get(level).persistAsync(level).thenCompose(ignored -> request(change)).toCompletableFuture();
+        reply = request(change).toCompletableFuture();
         reply.whenComplete((ignored, error) -> ready.run());
     }
     private CompletionStage<PersistentExactEquipment.Receipt> request(ExactEquipmentChange change) {

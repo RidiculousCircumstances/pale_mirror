@@ -113,9 +113,26 @@ abstract class FrontierV3JournaledSavedData extends SavedData implements Frontie
         int index = kind.table(name).wireTag();
         if (index < 0 || tables.stream().anyMatch(table -> table.index() == index))
             throw new IllegalArgumentException("undeclared or duplicate physical table: " + name);
-        var table = new Table<K, V>(index, initial, key, codec);
+        var table = new Table<K, V>(index, initial, key, codec, (identity, value) -> true);
         tables.add(table); return table;
     }
+
+    /** Transitional families can retain live rows without writing those rows to the old journal. */
+    protected final <K,V> Map<K,V> checkpointRows(String name, Map<K,V> initial, Function<K,String> key,
+            BiFunction<K,V,CompoundTag> encode, BiPredicate<K,V> journalled) {
+        int index = kind.table(name).wireTag();
+        if (tables.stream().anyMatch(table -> table.index() == index)) throw new IllegalArgumentException("duplicate physical table");
+        var table = new Table<K,V>(index, initial, key, new Fragments<>() {
+            public Map<String,CompoundTag> split(K identity,V value) { return Map.of("",encode.apply(identity,value)); }
+            public CompoundTag merge(Map<String,CompoundTag> parts) {
+                if (!parts.keySet().equals(Set.of(""))) throw new IllegalStateException("invalid scalar physical record");
+                return parts.get("");
+            }
+        }, journalled);
+        tables.add(table); return table;
+    }
+    /** A stopped joint checkpoint may supply current continuation state, never a per-effect recovery tail. */
+    CompoundTag checkpointRecovery(Path path, CompoundTag journal, HolderLookup.Provider registries) throws IOException { return journal; }
 
     static <T extends FrontierV3JournaledSavedData> T get(ServerLevel level, FrontierV3PhysicalStoreKind kind,
             Supplier<T> fresh, BiFunction<CompoundTag, HolderLookup.Provider, T> decode) {
@@ -124,7 +141,7 @@ abstract class FrontierV3JournaledSavedData extends SavedData implements Frontie
             try {
                 T composition = fresh.get();
                 var store = composition.openJournal(path);
-                T ledger = recover(composition, store, FrontierV3PhysicalWorld.WORLD_ID.value(), level.dimension().location().toString(), decode, level.registryAccess());
+                T ledger = recover(composition, store, path, FrontierV3PhysicalWorld.WORLD_ID.value(), level.dimension().location().toString(), decode, level.registryAccess());
                 if (ledger.storeKind() != kind) throw new IOException("physical adapter/store kind mismatch");
                 ledger.attach(level, path, store);
                 return ledger;
@@ -314,13 +331,13 @@ abstract class FrontierV3JournaledSavedData extends SavedData implements Frontie
             Supplier<T> fresh, BiFunction<CompoundTag, HolderLookup.Provider, T> decode, HolderLookup.Provider registries) {
         try {
             T composition = fresh.get(); var store = composition.openJournal(path);
-            T value = recover(composition, store, world, dimension, decode, registries);
+            T value = recover(composition, store, path, world, dimension, decode, registries);
             if (value.pagedRecovery()) value.attachJournal(path, new io.farfrontier.palemirror.frontier.v3.api.WorldId(world),
                     net.minecraft.resources.ResourceLocation.parse(dimension), store);
             return value;
         } catch (IOException failure) { throw new UncheckedIOException("physical recovery failed: " + path, failure); }
     }
-    private static <T extends FrontierV3JournaledSavedData> T recover(T composition, FrontierV3PhysicalJournal store,
+    private static <T extends FrontierV3JournaledSavedData> T recover(T composition, FrontierV3PhysicalJournal store, Path path,
             String world, String dimension, BiFunction<CompoundTag,HolderLookup.Provider,T> decode,
             HolderLookup.Provider registries) throws IOException {
         byte[] header = store.read("$meta");
@@ -336,7 +353,7 @@ abstract class FrontierV3JournaledSavedData extends SavedData implements Frontie
                 throw new IOException("paged physical store identity/schema mismatch");
             return composition;
         }
-        var rows = store.image(); T value = decode.apply(composition.hydrate(rows, world, dimension), registries);
+        var rows = store.image(); T value = decode.apply(composition.checkpointRecovery(path, composition.hydrate(rows, world, dimension), registries), registries);
         if (value.storeKind() != composition.storeKind()) throw new IOException("recovered physical adapter kind mismatch");
         value.validateRecoveredRows(rows); return value;
     }
@@ -355,12 +372,13 @@ abstract class FrontierV3JournaledSavedData extends SavedData implements Frontie
         private final Set<K> dirty = new LinkedHashSet<>();
         private final FrontierV3RecordDurability<K> writeReceipts = new FrontierV3RecordDurability<>();
         private final Function<K, String> key;
+        private final BiPredicate<K,V> journalled;
         private final Fragments<K,V> codec;
         private final Map<K,Map<String,CompoundTag>> committed = new HashMap<>();
         private final Map<K,Map<String,CompoundTag>> prepared = new HashMap<>();
-        Table(int index, Map<K, V> initial, Function<K, String> key, Fragments<K,V> codec) {
-            this.index = index; values = new LinkedHashMap<>(initial); this.key = key; this.codec = codec;
-            dirty.addAll(initial.keySet());
+        Table(int index, Map<K, V> initial, Function<K, String> key, Fragments<K,V> codec, BiPredicate<K,V> journalled) {
+            this.index = index; values = new LinkedHashMap<>(initial); this.key = key; this.codec = codec; this.journalled = journalled;
+            initial.forEach((identity,value) -> { if (journalled.test(identity,value)) dirty.add(identity); });
         }
         public int index() { return index; }
         public CompoundTag merge(Map<String,CompoundTag> parts) { return codec.merge(parts); }
@@ -370,12 +388,12 @@ abstract class FrontierV3JournaledSavedData extends SavedData implements Frontie
         @Override public V put(K key, V value) {
             Objects.requireNonNull(key); Objects.requireNonNull(value);
             V prior = values.put(key, value);
-            if (!Objects.equals(prior, value)) { dirty.add(key); setDirty(); }
+            if (!Objects.equals(prior, value) && (journalled.test(key,value) || prior != null && journalled.test(key,prior))) { dirty.add(key); setDirty(); }
             return prior;
         }
         @Override public V remove(Object key) {
             V prior = values.remove(key);
-            if (prior != null) { @SuppressWarnings("unchecked") K exact = (K) key; dirty.add(exact); setDirty(); }
+            if (prior != null) { @SuppressWarnings("unchecked") K exact = (K) key; if (journalled.test(exact,prior)) { dirty.add(exact); setDirty(); } }
             return prior;
         }
         @Override public void clear() { dirty.addAll(values.keySet()); if (!values.isEmpty()) setDirty(); values.clear(); }
@@ -391,9 +409,9 @@ abstract class FrontierV3JournaledSavedData extends SavedData implements Frontie
         public void accept() {
             dirty.forEach(writeReceipts::forget);
             if (prepared.isEmpty() && !declared) {
-                for (var identity : values.keySet()) committed.put(identity, codec.split(identity, values.get(identity)));
+                for (var identity : values.keySet()) if (journalled.test(identity,values.get(identity))) committed.put(identity, codec.split(identity, values.get(identity)));
             } else if (prepared.isEmpty() && declared && committed.isEmpty()) {
-                for (var identity : values.keySet()) committed.put(identity, codec.split(identity, values.get(identity)));
+                for (var identity : values.keySet()) if (journalled.test(identity,values.get(identity))) committed.put(identity, codec.split(identity, values.get(identity)));
             }
             prepared.forEach((identity, parts) -> { if (parts.isEmpty()) { committed.remove(identity); codec.retire(identity); } else committed.put(identity, parts); });
             prepared.clear(); dirty.clear();
@@ -401,7 +419,7 @@ abstract class FrontierV3JournaledSavedData extends SavedData implements Frontie
         public void collect(Map<String, byte[]> updates) throws IOException {
             for (K identity : dirty) {
                 String encodedKey = key.apply(identity);
-                Map<String,CompoundTag> next = values.containsKey(identity) ? codec.split(identity, values.get(identity)) : Map.of();
+                Map<String,CompoundTag> next = values.containsKey(identity) && journalled.test(identity,values.get(identity)) ? codec.split(identity, values.get(identity)) : Map.of();
                 var prior = committed.getOrDefault(identity, Map.of());
                 prepared.put(identity, next);
                 for (String part : prior.keySet())
