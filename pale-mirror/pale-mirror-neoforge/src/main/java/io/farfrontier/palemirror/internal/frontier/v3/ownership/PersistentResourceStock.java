@@ -13,7 +13,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** One local stock authority. Durable client effects sleep independently; there is no legacy ledger publication. */
 public final class PersistentResourceStock extends EventSourcedBehavior<PersistentResourceStock.Command,ResourceStockChange,ResourceStockState> {
-    public sealed interface Command permits Change,Read,ObserveLayout,AdmitNative,CancelBeforeNative { }
+    public sealed interface Command permits OwnerStop, Change,Read,ObserveLayout,AdmitNative,CancelBeforeNative { }
     public record Change(ResourceStockChange request,ActorRef<Receipt> reply) implements Command { public Change{Objects.requireNonNull(request);Objects.requireNonNull(reply);} }
     public record Read(ActorRef<Receipt> reply) implements Command { public Read{Objects.requireNonNull(reply);} }
     public record ObserveLayout(ResourceStockLayout layout,ActorRef<Receipt> reply) implements Command { public ObserveLayout{Objects.requireNonNull(layout);Objects.requireNonNull(reply);} }
@@ -68,7 +68,8 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
     }
     @Override public ResourceStockState emptyState(){return initial;}
     @Override public CommandHandler<Command,ResourceStockChange,ResourceStockState> commandHandler() {
-        return newCommandHandlerBuilder().forAnyState().onCommand(Read.class,(state,command)->Effect().reply(command.reply(),new Receipt(Status.CURRENT,state)))
+        return newCommandHandlerBuilder().forAnyState()
+                .onCommand(OwnerStop.class, (state, command) -> Effect().stop()).onCommand(Read.class,(state,command)->Effect().reply(command.reply(),new Receipt(Status.CURRENT,state)))
                 .onCommand(Change.class,(state,command)->command.request() instanceof ResourceStockNativeChange.Prepared || command.request() instanceof ResourceStockNativeChange.UnusedBeforeNative
                     ?Effect().reply(command.reply(),new Receipt(Status.REFUSED,state)):change(state,command))
                 .onCommand(AdmitNative.class,this::admitNative).onCommand(CancelBeforeNative.class,(state,command)-> {

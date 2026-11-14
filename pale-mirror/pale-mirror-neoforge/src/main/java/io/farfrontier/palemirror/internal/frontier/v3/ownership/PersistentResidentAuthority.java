@@ -22,7 +22,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** Independent durable resident activity authority. The old world engine is not a persistence participant. */
 public final class PersistentResidentAuthority extends EventSourcedBehavior<PersistentResidentAuthority.Command,
         ResidentAuthorityEvent, ResidentAuthorityState> {
-    public sealed interface Command permits Change, Checkpoint, Read, ContinueHandoff, GetDeathInput, DeliveredDeath, DeathInputStopped { }
+    public sealed interface Command permits OwnerStop, Change, Checkpoint, Read, ContinueHandoff, GetDeathInput, DeliveredDeath, DeathInputStopped { }
     public record GetDeathInput(ActorRef<DeathInput> replyTo) implements Command {
         public GetDeathInput { Objects.requireNonNull(replyTo); }
     }
@@ -81,6 +81,7 @@ public final class PersistentResidentAuthority extends EventSourcedBehavior<Pers
     @Override public ResidentAuthorityState emptyState() { return initial; }
     @Override public CommandHandler<Command, ResidentAuthorityEvent, ResidentAuthorityState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState()
+                .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Change.class, this::change)
                 .onCommand(Checkpoint.class, this::checkpoint)
                 .onCommand(GetDeathInput.class, (state, command) -> Effect().none().thenRun(ignored ->

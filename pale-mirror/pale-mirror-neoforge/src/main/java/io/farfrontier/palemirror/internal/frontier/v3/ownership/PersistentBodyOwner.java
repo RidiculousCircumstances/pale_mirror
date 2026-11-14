@@ -22,7 +22,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** Owns physical facts, not family progress. Its ingress must follow the native executor's verified observation/witness boundary. */
 public final class PersistentBodyOwner extends EventSourcedBehavior<PersistentBodyOwner.Command, ActorBodyOwnerEvent, ActorBodyOwnerState> {
-    public sealed interface Command permits Change, Read, ReadyToDeliver, DeathInput, DeathInputStopped, DeliveryStopped { }
+    public sealed interface Command permits OwnerStop, Change, Read, ReadyToDeliver, DeathInput, DeathInputStopped, DeliveryStopped { }
     public record Change(ActorBodyOwnerEvent request, ActorRef<Receipt> replyTo) implements Command {
         public Change { Objects.requireNonNull(request); Objects.requireNonNull(replyTo); }
     }
@@ -77,6 +77,7 @@ public final class PersistentBodyOwner extends EventSourcedBehavior<PersistentBo
     @Override public ActorBodyOwnerState emptyState() { return initial; }
     @Override public CommandHandler<Command, ActorBodyOwnerEvent, ActorBodyOwnerState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState()
+                .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Change.class, this::change)
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state)))
                 .onCommand(ReadyToDeliver.class, (state, command) -> Effect().none().thenRun(ignored -> {

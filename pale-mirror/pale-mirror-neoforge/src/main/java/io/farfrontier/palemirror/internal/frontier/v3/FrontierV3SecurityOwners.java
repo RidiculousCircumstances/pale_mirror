@@ -14,8 +14,11 @@ final class FrontierV3SecurityOwners {
         static Rules create() { return new Rules(new GuardRecruitmentRules(2), new ExactEquipmentRules(2), new OwnedCombatRules(2), new EncounterRules(2),new ResourceStockRules(2)); }
         @Override public void close() { recruitment.close(); equipment.close(); combat.close(); encounter.close();resources.close(); }
     }
-    sealed interface Command permits Open, Continue, Published, EquipmentPublished, CombatPublished, EconomyPublished, ResidentPublished, EncounterPublished, ResourcePublished,Stopped,EquipmentStopped,EquipmentPage,AdmitManufactured { }
+    sealed interface Command permits Open, Stop, ChildStopped, Continue, Published, EquipmentPublished, CombatPublished, EconomyPublished,
+            ResidentPublished, EncounterPublished, ResourcePublished,Stopped,EquipmentStopped,EquipmentPage,AdmitManufactured { }
     record Open(ActorRef<Bindings> reply) implements Command { }
+    record Stop() implements Command { }
+    private record ChildStopped(ActorRef<?> child) implements Command { }
     record AdmitManufactured(ExactEquipmentOwnerRecord.Initialized declaration,ActorRef<CreationReceipt> reply) implements Command { }
     record CreationReceipt(ExactEquipmentOwnerRecord.Initialized declaration,PersistentExactEquipment.Projection current) {
         CreationReceipt {
@@ -333,7 +336,7 @@ final class FrontierV3SecurityOwners {
             if(old!=null && !old.equals(value))throw new IllegalArgumentException("competing immutable exact storage declarations");
         }
         @Override public Receive<Command> createReceive() {
-            return newReceiveBuilder().onMessage(Open.class, message -> {
+            return newReceiveBuilder().onMessage(Stop.class, ignored -> stopOwners()).onMessage(Open.class, message -> {
                 if (reply != null) throw new IllegalStateException("security directory opened twice");
                 reply = message.reply(); getContext().getSelf().tell(new Continue()); return this;
             }).onMessage(Continue.class, ignored -> {
@@ -442,6 +445,19 @@ final class FrontierV3SecurityOwners {
         private Map<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>> equipmentPeers(SubjectId home) {
             var result = new LinkedHashMap<CanonicalOwnerId, ActorRef<PersistentExactEquipment.Command>>();
             homeItems.getOrDefault(home,Map.of()).forEach((owner,item)->result.put(owner,item.actor));return Map.copyOf(result);
+        }
+        private Behavior<Command> stopOwners() {
+            var remaining = new HashSet<ActorRef<?>>();
+            getContext().getChildren().forEach(remaining::add);
+            if (remaining.isEmpty()) return Behaviors.stopped();
+            for (var child : remaining) {
+                getContext().watchWith(child, new ChildStopped(child));
+                child.<OwnerStop>unsafeUpcast().tell(OwnerStop.INSTANCE);
+            }
+            return Behaviors.receive(Command.class).onMessage(ChildStopped.class, stopped -> {
+                remaining.remove(stopped.child());
+                return remaining.isEmpty() ? Behaviors.stopped() : Behaviors.same();
+            }).onAnyMessage(ignored -> Behaviors.same()).build();
         }
         private void wakeDeadBodies(Set<SubjectId> actors) {
             for(var actor:actors) {

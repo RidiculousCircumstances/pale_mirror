@@ -1,0 +1,16 @@
+package io.farfrontier.palemirror.internal.frontier.v3.ownership;
+
+/** Ordinary ES command: stop only after current persistence and preceding commands.
+ * Not a distributed snapshot barrier; retained peer obligations recover normally.
+ */
+public enum OwnerStop implements PersistentBodyOwner.Command,
+        PersistentCombat.Command,
+        PersistentEncounter.Command,
+        PersistentExactEquipment.Command,
+        PersistentResidentAuthority.Command,
+        PersistentResourceStock.Command,
+        PersistentSettlementEconomy.Command,
+        PersistentSettlementSecurity.Command,
+        PersistentWorldRegistration.Command {
+    INSTANCE
+}

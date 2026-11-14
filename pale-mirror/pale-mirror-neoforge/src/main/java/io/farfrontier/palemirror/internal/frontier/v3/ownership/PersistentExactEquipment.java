@@ -15,7 +15,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** Resource-side canonical claim authority. An acknowledgement never means a sword was physically picked up. */
 public final class PersistentExactEquipment extends EventSourcedBehavior<PersistentExactEquipment.Command, ExactEquipmentOwnerRecord, ExactEquipmentOwnerRecord.State> {
-    public sealed interface Command permits Change, Read,Initialize { }
+    public sealed interface Command permits OwnerStop, Change, Read,Initialize { }
     private record Initialize(ExactEquipmentOwnerRecord.Initialized declaration) implements Command { }
     public record Change(ExactEquipmentChange request, ActorRef<Receipt> replyTo) implements Command {
         public Change { Objects.requireNonNull(request); Objects.requireNonNull(replyTo); }
@@ -78,6 +78,7 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
     @Override public ExactEquipmentOwnerRecord.State emptyState(){return ExactEquipmentOwnerRecord.State.empty();}
     @Override public CommandHandler<Command,ExactEquipmentOwnerRecord,ExactEquipmentOwnerRecord.State> commandHandler() {
         return newCommandHandlerBuilder().forAnyState()
+                .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Initialize.class,(state,command)-> {
                     if(!initial.equals(Optional.of(command.declaration())) || state.declaration().isPresent())
                         throw new IllegalStateException("equipment initialization is foreign or repeated");

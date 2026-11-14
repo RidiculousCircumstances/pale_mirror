@@ -23,7 +23,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** Security's durable recruitment chain; item and resident owners advance independently of an economic round. */
 public final class PersistentSettlementSecurity extends EventSourcedBehavior<PersistentSettlementSecurity.Command, GuardRecruitmentEvent, GuardRecruitmentState> {
-    public sealed interface Command permits Consider,Read,RegisterEquipment,EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
+    public sealed interface Command permits OwnerStop, Consider,Read,RegisterEquipment,EquipmentReply, ResidentReply, PeerUnavailable, PrepareEquipment, EquipmentChanged,
             TransferReply, TransferUnavailable, ResumeEquipment, ResidentChanged, RetirementLoanReply, RetirementAuthorityReply, RetirementUnavailable, ObserveNative, Sightings, SelectMission, RetireDead,
             RetireStoredDead, StoredDeathLoanReply, StoredDeathUnavailable, EconomyChanged, AuthorityPublished, RecallReadUnavailable, PlanServiceExit, ServiceExitObserved, ServiceExitColdObserved,
             SelectPatrol, SelectInvestigation, SelectResponses, SelectColdResponse,StockChanged,StockReply,StockUnavailable,ResumeStockRead,
@@ -199,7 +199,8 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
     }
     @Override public GuardRecruitmentState emptyState() { return initial; }
     @Override public CommandHandler<Command, GuardRecruitmentEvent, GuardRecruitmentState> commandHandler() {
-        return newCommandHandlerBuilder().forAnyState().onCommand(Consider.class, this::consider)
+        return newCommandHandlerBuilder().forAnyState()
+                .onCommand(OwnerStop.class, (state, command) -> Effect().stop()).onCommand(Consider.class, this::consider)
                 .onCommand(StockChanged.class,(state,command)-> {
                     acceptStock(command.state());
                     if(!command.clients().isEmpty())context.getSelf().tell(new ResumeStockRead(lifetime,command.state(),java.util.List.copyOf(command.clients()),0));

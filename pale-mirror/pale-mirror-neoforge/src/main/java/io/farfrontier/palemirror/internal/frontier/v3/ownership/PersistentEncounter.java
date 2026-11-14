@@ -14,7 +14,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** Independent cooperative combat owner. Observations are volatile, roles/waves/commitments recover durably. */
 public final class PersistentEncounter extends EventSourcedBehavior<PersistentEncounter.Command, OwnedEncounterEvent, OwnedEncounterState> {
-    public sealed interface Command permits Observe, HomeChanged, CombatChanged, Reserve, Read { }
+    public sealed interface Command permits OwnerStop, Observe, HomeChanged, CombatChanged, Reserve, Read { }
     public record Observe(EncounterParticipant participant, GuardRecruitmentState home) implements Command { public Observe { Objects.requireNonNull(participant); Objects.requireNonNull(home); } }
     public record HomeChanged(GuardRecruitmentState state) implements Command { public HomeChanged { Objects.requireNonNull(state); } }
     public record CombatChanged(OwnedCombatState state) implements Command { public CombatChanged { Objects.requireNonNull(state); } }
@@ -49,6 +49,7 @@ public final class PersistentEncounter extends EventSourcedBehavior<PersistentEn
     @Override public OwnedEncounterState emptyState() { return initial; }
     @Override public CommandHandler<Command, OwnedEncounterEvent, OwnedEncounterState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState()
+                .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), projection(state)))
                 .onCommand(HomeChanged.class, (state, command) -> {
                     var next = command.state();

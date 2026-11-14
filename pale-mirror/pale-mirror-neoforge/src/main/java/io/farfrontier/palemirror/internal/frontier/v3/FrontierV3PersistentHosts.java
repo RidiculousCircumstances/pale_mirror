@@ -35,6 +35,7 @@ final class FrontierV3PersistentHosts {
     static void start(MinecraftServer server, FrontierV3WorldGenesis.Prepared genesis,
             List<io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentGenesis> equipment,
             List<io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockGenesis> resources) {
+        FrontierV3CheckpointStop.begin(server);
         var people = genesis.bootstrap().settlements().stream().flatMap(home -> home.residents().stream())
                 .map(io.farfrontier.palemirror.frontier.v3.model.Resident::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
         genesis = new FrontierV3WorldGenesis.Prepared(genesis.bootstrap().withIndependentResidents(people), genesis.forest());

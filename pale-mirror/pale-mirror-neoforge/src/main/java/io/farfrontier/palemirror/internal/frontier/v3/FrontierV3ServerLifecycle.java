@@ -493,10 +493,18 @@ public final class FrontierV3ServerLifecycle {
     }
     public static void stop(MinecraftServer server) {
         try {
-            FrontierV3PersistentHosts.stop(server);
+            var host = FrontierV3PersistentHosts.get(server);
             FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime = RUNTIMES.get(server);
-            if (runtime != null) releaseRuntime(server, runtime);
-            else FrontierV3PhysicalStores.finish(server);
+            boolean checkpoint = host != null && host.phase() == FrontierV3PersistentHost.Phase.REGISTERED
+                    && runtime != null && runtime.status().kind() == FrontierV3RuntimeStatus.Kind.ACTIVE;
+            var namespace = checkpoint ? host.incarnation() : null;
+            try {
+                // Finishing native/file stores can deliver final owner commands.
+                // Persistent owners must remain alive until those callbacks finish.
+                if (runtime != null) releaseRuntime(server, runtime);
+                else FrontierV3PhysicalStores.finish(server);
+            } finally { FrontierV3PersistentHosts.stop(server); }
+            if (checkpoint) FrontierV3CheckpointStop.completed(server, host.database(), namespace);
         } finally {
             FrontierV3NativeFieldOwnership.forget(server);
             FrontierV3NativeActorOwnership.forget(server);

@@ -12,8 +12,10 @@ import org.apache.pekko.actor.typed.javadsl.*;
 
 /** Local Pekko child addresses and read-only publications. PostgreSQL owners alone mutate the facts. */
 final class FrontierV3ResidentOwners {
-    sealed interface Command permits Open, Continue, AuthorityPublished, BodyPublished, OwnerStopped, SubscribeController, ReplayController { }
+    sealed interface Command permits Open, Stop, ChildStopped, Continue, AuthorityPublished, BodyPublished, OwnerStopped, SubscribeController, ReplayController { }
     record Open(ActorRef<Map<SubjectId, ResidentHandle>> reply) implements Command { }
+    record Stop() implements Command { }
+    private record ChildStopped(ActorRef<?> child) implements Command { }
     record SubscribeController(CanonicalOwnerId controller, ActorRef<PersistentResidentAuthority.Projection> notifications) implements Command {
         SubscribeController { Objects.requireNonNull(controller); Objects.requireNonNull(notifications); }
     }
@@ -101,7 +103,7 @@ final class FrontierV3ResidentOwners {
             bodies = context.messageAdapter(PersistentBodyOwner.Projection.class, BodyPublished::new);
         }
         @Override public Receive<Command> createReceive() {
-            return newReceiveBuilder().onMessage(Open.class, message -> {
+            return newReceiveBuilder().onMessage(Stop.class, ignored -> stopOwners()).onMessage(Open.class, message -> {
                 if (reply != null) throw new IllegalStateException("resident owner directory opened twice");
                 reply = message.reply(); getContext().getSelf().tell(new Continue()); return this;
             }).onMessage(Continue.class, ignored -> {
@@ -137,6 +139,21 @@ final class FrontierV3ResidentOwners {
                 handle.recovered.completeExceptionally(new IllegalStateException("resident owner stopped during recovery"));
                 ready.run(); return this;
             }).build();
+        }
+        private Behavior<Command> stopOwners() {
+            var remaining = new HashSet<ActorRef<?>>();
+            getContext().getChildren().forEach(remaining::add);
+            if (remaining.isEmpty()) return Behaviors.stopped();
+            for (var child : remaining) {
+                getContext().watchWith(child, new ChildStopped(child));
+                child.<OwnerStop>unsafeUpcast().tell(OwnerStop.INSTANCE);
+            }
+            // Stop forwarding/replaying publications. Durable peer obligations
+            // recover from their owners, not an attempted global mailbox drain.
+            return Behaviors.receive(Command.class).onMessage(ChildStopped.class, stopped -> {
+                remaining.remove(stopped.child());
+                return remaining.isEmpty() ? Behaviors.stopped() : Behaviors.same();
+            }).onAnyMessage(ignored -> Behaviors.same()).build();
         }
         private ResidentHandle require(CanonicalOwnerId owner) {
             var handle = handles.get(owner.subject());

@@ -12,7 +12,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** One sealed native-world registration. Recovering the same value cannot issue a second registration event. */
 public final class PersistentWorldRegistration extends EventSourcedBehavior<PersistentWorldRegistration.Command, WorldRegistration, Optional<WorldRegistration>> {
-    public sealed interface Command permits Register, Read { }
+    public sealed interface Command permits OwnerStop, Register, Read { }
     public record Register(WorldRegistration declaration, ActorRef<Receipt> reply) implements Command {
         public Register { Objects.requireNonNull(declaration); Objects.requireNonNull(reply); }
     }
@@ -31,6 +31,7 @@ public final class PersistentWorldRegistration extends EventSourcedBehavior<Pers
     @Override public Optional<WorldRegistration> emptyState() { return Optional.empty(); }
     @Override public CommandHandler<Command, WorldRegistration, Optional<WorldRegistration>> commandHandler() {
         return newCommandHandlerBuilder().forAnyState()
+                .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), new Receipt(state.isPresent() ? Status.REGISTERED : Status.EMPTY, state)))
                 .onCommand(Register.class, (state, command) -> {
                     if (!command.declaration().equals(expected) || state.filter(value -> !value.equals(expected)).isPresent())

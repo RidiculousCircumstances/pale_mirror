@@ -19,7 +19,9 @@ import org.apache.pekko.pattern.Patterns;
 final class FrontierV3PersistentHost implements AutoCloseable {
     static final String CONFIG_PROPERTY = "pale_mirror.frontier_v3.persistence.config";
     enum Phase { HASHING_GENESIS, NATIVE_ADDRESS, DATABASE_REGISTRATION, NATIVE_PERMISSIONS, NATIVE_CONFIRMATION, RESIDENT_OWNERS, SECURITY_OWNERS, REGISTERED, FAILED, STOPPED }
-    private sealed interface Command permits Start,OpenResidents,OpenSecurity,AdmitManufactured,ManufacturedDelivered { }
+    private sealed interface Command permits Start,Stop,ChildStopped,OpenResidents,OpenSecurity,AdmitManufactured,ManufacturedDelivered { }
+    private record Stop(CompletableFuture<Void> completed) implements Command { }
+    private record ChildStopped(ActorRef<?> child) implements Command { }
     private record Start(WorldRegistration declaration, ActorRef<ActorRef<PersistentWorldRegistration.Command>> reply) implements Command { }
     private record OpenResidents(ResidentAuthorityRules rules, ActorRef<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> reply) implements Command { }
     private record OpenSecurity(FrontierV3SecurityOwners.Rules rules, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents,
@@ -34,6 +36,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private final ServerLevel level;
     private final FrontierV3WorldGenesis.Prepared genesis;
     private final ActorSystem<Command> system;
+    private final String database;
+    private final CompletableFuture<Void> ownersStopped = new CompletableFuture<>();
     private final CompletableFuture<String> digest;
     private final CompletableFuture<ResidentAuthorityRules> residentRules;
     private CompletableFuture<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> residentBindings;
@@ -73,14 +77,15 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                 || !config.getString("pekko.persistence.snapshot-store.plugin").equals("pekko.persistence.r2dbc.snapshot")
                 || !config.getString("pekko.persistence.r2dbc.dialect").equals("postgres"))
             throw new IllegalArgumentException("persistent host requires its declared PostgreSQL/R2DBC plugins");
+        database = config.getString("pekko.persistence.r2dbc.connection-factory.database");
         var setup = ActorSystemSetup.create(BootstrapSetup.create().withClassloader(loader).withConfig(config));
         var root = Behaviors.<Command>setup(context -> {
             var pendingManufacture=new HashMap<CanonicalOwnerId,PendingManufacture>();
             var manufactureReplies=context.messageAdapter(FrontierV3SecurityOwners.CreationReceipt.class,ManufacturedDelivered::new);
-            return Behaviors.receive(Command.class).onMessage(Start.class, command -> {
+            return Behaviors.receive(Command.class).onMessage(Stop.class, stop -> stopChildren(context, stop)).onMessage(Start.class, command -> {
             var child = context.spawn(PersistentWorldRegistration.create(command.declaration()), "world-registration");
             context.watch(child); command.reply().tell(child);
-            return Behaviors.receive(Command.class).onMessage(Start.class, repeated -> {
+            return Behaviors.receive(Command.class).onMessage(Stop.class, stop -> stopChildren(context, stop)).onMessage(Start.class, repeated -> {
                 throw new IllegalStateException("persistent host registration started twice");
             }).onMessage(OpenResidents.class, open -> {
                 if (context.getChild("residents").isPresent()) throw new IllegalStateException("resident owners opened twice");
@@ -112,6 +117,11 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         }).build();
         });
         system = ActorSystem.create(root, "PM-WorldHost", setup);
+        org.apache.pekko.actor.CoordinatedShutdown.get(system).addTask(
+                org.apache.pekko.actor.CoordinatedShutdown.PhaseBeforeServiceUnbind(), "persistent-owners", () -> {
+                    system.tell(new Stop(ownersStopped));
+                    return ownersStopped.thenApply(ignored -> org.apache.pekko.Done.getInstance());
+                });
         // Pure immutable hashing stays off the Minecraft thread. It accesses no level or mutable world state.
         digest = CompletableFuture.supplyAsync(() -> {
             if (declaredEquipment.isEmpty() && declaredStock.isEmpty()) return genesis.bootstrap().canonicalSha256();
@@ -290,8 +300,32 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     FrontierV3SecurityOwners.Bindings equipmentBindings(){return securityBindings!=null && securityBindings.isDone()?securityBindings.join():null;}
     WorldRegistration worldRegistration(){if(stamp==null || phase!=Phase.REGISTERED)throw new IllegalStateException("world registration is not admitted");return stamp.declaration();}
     UUID incarnation() { if (stamp == null) throw new IllegalStateException("world namespace not ready"); return stamp.declaration().incarnation(); }
+    String database() { return database; }
+    private static Behavior<Command> stopChildren(ActorContext<Command> context, Stop stop) {
+        var remaining = new HashSet<ActorRef<?>>();
+        context.getChildren().forEach(remaining::add);
+        for (var child : remaining) context.watchWith(child, new ChildStopped(child));
+        context.getChild("world-registration").ifPresent(child -> child.<PersistentWorldRegistration.Command>unsafeUpcast().tell(OwnerStop.INSTANCE));
+        context.getChild("residents").ifPresent(child -> child.<FrontierV3ResidentOwners.Command>unsafeUpcast().tell(new FrontierV3ResidentOwners.Stop()));
+        context.getChild("security").ifPresent(child -> child.<FrontierV3SecurityOwners.Command>unsafeUpcast().tell(new FrontierV3SecurityOwners.Stop()));
+        if (remaining.isEmpty()) stop.completed().complete(null);
+        return Behaviors.receive(Command.class).onMessage(ChildStopped.class, stopped -> {
+            remaining.remove(stopped.child());
+            if (remaining.isEmpty()) stop.completed().complete(null);
+            return Behaviors.same();
+        }).onAnyMessage(ignored -> Behaviors.same()).build();
+    }
     @Override public void close() {
         phase = Phase.STOPPED; ownerAddresses.completeExceptionally(new IllegalStateException("world host stopped"));
         digest.cancel(false); system.terminate();
+        try {
+            system.getWhenTerminated().toCompletableFuture().get(30, TimeUnit.SECONDS);
+            if (!ownersStopped.isDone()) throw new IllegalStateException("actor system stopped without its owner persistence boundary");
+            ownersStopped.join();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt(); throw new IllegalStateException("persistent owner stop interrupted", interrupted);
+        } catch (ExecutionException | TimeoutException failed) {
+            throw new IllegalStateException("persistent owners did not finish stopping", failed);
+        }
     }
 }

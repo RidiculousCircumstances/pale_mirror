@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @EnabledIfEnvironmentVariable(named="PM_OWNER_JOURNAL_TEST_CONFIG", matches=".+")
 @Timeout(60)
 class ResourceStockJournalIntegrationTest {
-    @Test void actualPluginReplaysTheRecordedEventAfterTheWholeActorSystemStops() throws Exception {
+    @Test void stopQueuedImmediatelyAfterChangeRetainsTheActualPluginEventAcrossProcessHostRecovery() throws Exception {
         var path=Path.of(System.getenv("PM_OWNER_JOURNAL_TEST_CONFIG"));
         assertTrue(path.isAbsolute() && Files.isRegularFile(path) && Files.size(path)<=65536);
         var loader=getClass().getClassLoader();
@@ -46,8 +46,13 @@ class ResourceStockJournalIntegrationTest {
             var first=start(config,incarnation,genesis,world,rules);
             ResourceStockState saved;
             try {
-                var receipt=AskPattern.<PersistentResourceStock.Command,PersistentResourceStock.Receipt>ask(first,
-                        reply->new PersistentResourceStock.Change(borrow,reply),Duration.ofSeconds(10),first.scheduler()).toCompletableFuture().get(15,TimeUnit.SECONDS);
+                var pending=AskPattern.<PersistentResourceStock.Command,PersistentResourceStock.Receipt>ask(first,
+                        reply->new PersistentResourceStock.Change(borrow,reply),Duration.ofSeconds(10),first.scheduler()).toCompletableFuture();
+                // Do not wait for persistence before asking the owner to stop.
+                // A forced context.stop/system termination could lose this queued write.
+                first.tell(OwnerStop.INSTANCE);
+                first.getWhenTerminated().toCompletableFuture().get(15,TimeUnit.SECONDS);
+                var receipt=pending.get(15,TimeUnit.SECONDS);
                 assertEquals(PersistentResourceStock.Status.CURRENT,receipt.status());saved=receipt.state();
                 assertEquals(1,saved.revision()); assertEquals(borrow,saved.access().get(borrow.client()));
             } finally { stop(first); }

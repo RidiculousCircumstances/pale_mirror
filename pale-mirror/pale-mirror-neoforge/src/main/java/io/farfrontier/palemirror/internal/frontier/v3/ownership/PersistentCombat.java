@@ -14,7 +14,7 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** Mechanical intent -> exact item preparation -> native closure. Waits retain the same request and occupy no worker. */
 public final class PersistentCombat extends EventSourcedBehavior<PersistentCombat.Command, OwnedCombatEvent, OwnedCombatState> {
-    public sealed interface Command permits Prepare, Read, EquipmentChanged, EquipmentReply, Unavailable, CoordinationReply, CoordinationUnavailable,
+    public sealed interface Command permits OwnerStop, Prepare, Read, EquipmentChanged, EquipmentReply, Unavailable, CoordinationReply, CoordinationUnavailable,
             PrepareRanged, RangedOutcome, RangedNativeClosed, RangedStockReply, RangedWeaponReply, RangedClosedReply, RangedUnavailable { }
     public record Prepare(MeleeEquipmentUse.Prepared request, long expectedRevision, OwnedCombatRules.Permission permission, ActorRef<Receipt> replyTo) implements Command {
         public Prepare { Objects.requireNonNull(request); Objects.requireNonNull(permission); Objects.requireNonNull(replyTo); }
@@ -79,7 +79,8 @@ public final class PersistentCombat extends EventSourcedBehavior<PersistentComba
     }
     @Override public OwnedCombatState emptyState() { return initial; }
     @Override public CommandHandler<Command, OwnedCombatEvent, OwnedCombatState> commandHandler() {
-        return newCommandHandlerBuilder().forAnyState().onCommand(Read.class, (state, command) -> Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state)))
+        return newCommandHandlerBuilder().forAnyState()
+                .onCommand(OwnerStop.class, (state, command) -> Effect().stop()).onCommand(Read.class, (state, command) -> Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state)))
                 .onCommand(PrepareRanged.class, this::prepareRanged).onCommand(RangedOutcome.class, this::rangedOutcome)
                 .onCommand(RangedNativeClosed.class, this::rangedNativeClosed)
                 .onCommand(RangedStockReply.class, this::rangedStock).onCommand(RangedWeaponReply.class, this::rangedWeapon)
