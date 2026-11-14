@@ -58,8 +58,13 @@ final class FrontierV3SemanticMovement {
     /** Goal selection keeps pedestrians soft; shared traffic still forbids entering their bodies. */
     static boolean targetGeometryIsNavigable(ServerLevel level, Mob worker, SurfaceAnchor surface) {
         BlockPos support = block(surface);
+        AABB body = worker.getBoundingBox().move(point(level, surface).subtract(worker.position()));
+        var border = level.getWorldBorder();
+        boolean clear = level.noBlockCollision(worker, body) && (!border.isInsideCloseToBorder(worker, body)
+                || !net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(border.getCollisionShape(),
+                    net.minecraft.world.phys.shapes.Shapes.create(body), net.minecraft.world.phys.shapes.BooleanOp.AND));
         return SemanticTraversalArrival.target(new SemanticTraversalArrival.Observation(surface,
-                medium(level, support.above()), hasSupport(level, support), clearGeometry(level, worker, surface)),
+                medium(level, support.above()), hasSupport(level, support), clear),
                 pedestrian(surface)) == SemanticTraversalArrival.Disposition.IN_PROGRESS;
     }
 

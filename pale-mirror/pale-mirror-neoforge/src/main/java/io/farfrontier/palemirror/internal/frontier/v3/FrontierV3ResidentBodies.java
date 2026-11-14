@@ -116,6 +116,7 @@ final class FrontierV3ResidentBodies {
                 + "\",\"entityUuid\":\"" + entityId + "\",\"nativePresent\":" + (nativeBody != null)
                 + ",\"nativeRecorded\":" + (nativeBody != null && FrontierV3ActorBodyRecognition.recorded(level, state, nativeBody))
                 + ",\"nativeHealth\":" + (nativeBody instanceof Mob mob ? Float.toString(mob.getHealth()) : "null")
+                + (nativeBody instanceof Mob mob ? FrontierV3NavigationDiagnosticJson.fragment(FrontierV3MinecraftGoalNavigation.observation(mob)) : "")
                 + ",\"physicalAdmission\":{\"entityUuid\":\"" + entityId + "\",\"status\":\""
                 + (nativeBody == null ? "NOT_INDEXED" : "INDEXED") + "\",\"pending\":"
                 + (binding != null && binding.phase() == FencedRecoveryPhase.PREPARED)

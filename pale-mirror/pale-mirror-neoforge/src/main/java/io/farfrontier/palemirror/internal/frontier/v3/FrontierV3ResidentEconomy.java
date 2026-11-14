@@ -169,6 +169,15 @@ final class FrontierV3ResidentEconomy {
                             .map(entry -> entry.getValue().meal().orElseThrow().dining()).collect(java.util.stream.Collectors.toSet());
                     offer = plans.computeIfAbsent(actor, ignored -> new FrontierV3OwnedMealPlanning(ready)).advance(environment,
                             new FrontierV3OwnedMealPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, nutrition, occupied), level.getGameTime());
+                    if (offer.isPresent() && level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor)) instanceof Villager resident) {
+                        var selected = offer.orElseThrow(); var planner = plans.get(actor);
+                        boolean sourceLoaded = loadedContact(level, selected.supply().station()), diningLoaded = loadedContact(level, selected.dining());
+                        boolean sourceClear = sourceLoaded && FrontierV3SemanticMovement.targetGeometryIsNavigable(level, resident, selected.supply().station());
+                        boolean diningClear = diningLoaded && FrontierV3SemanticMovement.targetGeometryIsNavigable(level, resident, selected.dining());
+                        if (sourceLoaded && !sourceClear) planner.rejectSource(selected.supply().station());
+                        if (diningLoaded && !diningClear) planner.rejectDining(selected.dining());
+                        if (!sourceClear || !diningClear) offer = Optional.empty();
+                    }
                 }
             }
             var step = Optional.<ActorItemTransferStep>empty(); boolean unavailable = false;
@@ -195,5 +204,9 @@ final class FrontierV3ResidentEconomy {
                     Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             reviews.put(actor, reviewing); reviewing.whenComplete((ignored, error) -> ready.run());
         }
+    }
+    private static boolean loadedContact(ServerLevel level, SurfaceAnchor station) {
+        var support = new net.minecraft.core.BlockPos(station.x(), station.y(), station.z());
+        return FrontierV3LoadedWorld.ready(level, support) && FrontierV3LoadedWorld.ready(level, support.above(2));
     }
 }

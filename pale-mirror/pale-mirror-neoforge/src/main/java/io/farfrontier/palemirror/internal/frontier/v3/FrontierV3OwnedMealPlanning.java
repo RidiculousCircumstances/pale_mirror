@@ -19,6 +19,7 @@ final class FrontierV3OwnedMealPlanning {
     private record Result(Optional<SettlementMealReview.Offer> offer) { }
     private static final class Planning {
     private final Input basis;
+    private final Set<SurfaceAnchor> excludedDining;
     private FrontierV3OwnedSupplyPlanning.Selection selected;
     private PedestrianPreparationWaitIndex.Key key;
     private KnownPedestrianRouteKnowledge knowledge;
@@ -27,7 +28,7 @@ final class FrontierV3OwnedMealPlanning {
     private int area, station;
     private CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> future;
     private boolean waiting;
-        Planning(Input basis) { this.basis = basis; }
+        Planning(Input basis, Set<SurfaceAnchor> excludedDining) { this.basis = basis; this.excludedDining = Set.copyOf(excludedDining); }
     private Optional<Result> plan(SubjectId claim, ActorExecutionId execution, long sequence, long tick) {
         if (areas == null) areas = ResidentDiningPlaces.in(basis.geometry(), basis.controller().subject());
         var budget = PreparationSliceBudget.bounded(8);
@@ -40,7 +41,8 @@ final class FrontierV3OwnedMealPlanning {
                 if (stations == null) stations = ResidentDiningPlaces.authoredStations(basis.geometry(), basis.controller().subject(), destination);
                 while (station < stations.size() && budget.tryAcquire()) {
                     var point = stations.get(station);
-                    if (basis.occupied().contains(point) || !StorageInteractionStations.boundary(basis.sources().get(selected.order().containerEndpoint().containerId()).surface().position()).cleared(point.standingBody())
+                    if (basis.occupied().contains(point) || excludedDining.contains(point)
+                            || !StorageInteractionStations.boundary(basis.sources().get(selected.order().containerEndpoint().containerId()).surface().position()).cleared(point.standingBody())
                             || !ResidentDiningPlaces.stationEligible(basis.geometry(), basis.controller().subject(), destination, point, knowledge)) { station++; continue; }
                     try { knowledge.plannedBetween(selected.order().station(), point); }
                     catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) { station++; continue; } throw unavailable; }
@@ -72,11 +74,20 @@ final class FrontierV3OwnedMealPlanning {
     private Planning task;
     private Input negative;
     private long retryAfter;
+    // Rejections range only over this resident's finite declared source/dining contacts.
+    // A new geometry/profile discards the evidence; workers receive immutable copies.
+    private final Set<SurfaceAnchor> rejectedSources = new HashSet<>(), rejectedDining = new HashSet<>();
+    private Input rejectionBasis;
     FrontierV3OwnedMealPlanning(Runnable ready) { this.ready = ready; supply = new FrontierV3OwnedSupplyPlanning(ready); }
     Optional<SettlementMealReview.Offer> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
+        if (rejectionBasis != null && (!KnownPedestrianRouteKnowledge.sameGeometryInputs(rejectionBasis.geometry(), input.geometry())
+                || !rejectionBasis.body().location().navigationProfile().equals(input.body().location().navigationProfile()))) {
+            rejectedSources.clear(); rejectedDining.clear(); clear(); negative = null;
+        }
+        rejectionBasis = input;
         if (task != null && !matches(task.basis, input)) clear();
         if (negative != null && matches(negative, input) && tick < retryAfter) return Optional.empty();
-        if (task == null) task = new Planning(input);
+        if (task == null) task = new Planning(input, rejectedDining);
         var cursor = task;
         var authority = input.authority(); var controller = input.controller(); var actor = authority.owner().subject();
         var life = input.geometry().bootstrap().ruleset().residentLife();
@@ -88,7 +99,7 @@ final class FrontierV3OwnedMealPlanning {
             var found = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(cursor.basis.geometry(), controller.subject(), execution,
                     FrontierWireTags.tag(ResidentMeal.Phase.TAKE), 1, new SubjectId("custody:household-food-" + actor.value().replace(':', '-')), FoodCatalog.BREAD,
                     cursor.basis.body(), cursor.basis.stock(), cursor.basis.sources(), () -> PedestrianLocalDeparture.forOwnedResident(cursor.basis.geometry(), cursor.basis.authority().profile().orElseThrow(),
-                            cursor.basis.body(), sourcePassages(cursor.basis)), food.portionFor(input.nutrition().nutritionWanted(life), 64)), tick);
+                            cursor.basis.body(), sourcePassages(cursor.basis)), food.portionFor(input.nutrition().nutritionWanted(life), 64), rejectedSources), tick);
             if (found.selected().isEmpty()) return Optional.empty();
             cursor.selected = found.selected().orElseThrow();
             cursor.key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, controller.subject()), new CommandId("executor:meal-dining/" + claim.value().replace(':', '/')));
@@ -121,4 +132,6 @@ final class FrontierV3OwnedMealPlanning {
         supply.clear(); var previous = task; task = null;
         if (previous != null) { if (previous.future != null) previous.future.cancel(false); if (previous.key != null) FrontierV3ResidentNavigation.releaseNative(previous.key); }
     }
+    void rejectSource(SurfaceAnchor station) { rejectedSources.add(station); clear(); negative = null; }
+    void rejectDining(SurfaceAnchor station) { rejectedDining.add(station); clear(); negative = null; }
 }
