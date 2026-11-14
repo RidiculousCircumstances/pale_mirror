@@ -1,0 +1,36 @@
+{
+  "status": "PASS",
+  "scope": "ordinary produced exact item: native effect awaiting owner, stopped joint world/PG recovery, result closure before login, actual rack roundtrip; not full guard/HOT-COLD/performance/release acceptance",
+  "sourceCommit": "e41ec705f",
+  "runtimeSha256": "8121d4f3eade31252d25ffad040b5d44497ec3c2ed9a6803ae4674427b002a6b",
+  "point": "stop-1794646303-243884b4",
+  "namespace": "66a71e69-d2f3-4e3b-bbd3-73a91bce7f1a",
+  "item": "lot:station-output-ed825de2-a542-355f-b47c-627baaa79240",
+  "before": {
+    "custody": "CONTAINER",
+    "pending": true
+  },
+  "restoredBeforeClient": {
+    "custody": "PLAYER",
+    "pending": false,
+    "outcome": "APPLIED"
+  },
+  "nativeStored": {
+    "player": 0,
+    "rack": 1
+  },
+  "nativeReturned": {
+    "player": 1,
+    "rack": 0,
+    "cursor": 0
+  },
+  "receipts": [
+    "native-r128-held-pickup-client.json",
+    "r128-before-point-actor.json",
+    "r128-inflight-point.json",
+    "r128-restored-actor-before-client.json",
+    "native-r128-recovered-rack-client.json"
+  ],
+  "sourceState": "Preserved unrelated MARKET WIP; frozen compiled runtime diagnostic, not a clean-ref release.",
+  "frozenRuntimeUnchanged": true
+}
