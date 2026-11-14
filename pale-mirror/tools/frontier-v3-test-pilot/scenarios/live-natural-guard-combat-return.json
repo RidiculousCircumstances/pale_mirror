@@ -23,6 +23,10 @@
       "command": "/effect give @s minecraft:night_vision 240 0 true"
     },
     {
+      "type": "command",
+      "command": "/gamerule naturalRegeneration false"
+    },
+    {
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
