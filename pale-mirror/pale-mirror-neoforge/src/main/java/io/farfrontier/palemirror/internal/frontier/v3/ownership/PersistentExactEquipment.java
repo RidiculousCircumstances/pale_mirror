@@ -1,20 +1,10 @@
 package io.farfrontier.palemirror.internal.frontier.v3.ownership;
 
-import io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentChange;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentState;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.MeleeEquipmentUse;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.RangedEquipmentUse;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentDeath;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentGroundPickup;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentPlayerToss;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentGroundLoss;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentContainerMove;
-import io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop;
-import io.farfrontier.palemirror.frontier.v3.persistence.ExactEquipmentCodec;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.ExactEquipmentOwnerCodec;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import org.apache.pekko.actor.typed.ActorRef;
 import org.apache.pekko.actor.typed.Behavior;
 import org.apache.pekko.actor.typed.SupervisorStrategy;
@@ -24,42 +14,83 @@ import org.apache.pekko.persistence.typed.*;
 import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** Resource-side canonical claim authority. An acknowledgement never means a sword was physically picked up. */
-public final class PersistentExactEquipment extends EventSourcedBehavior<PersistentExactEquipment.Command, ExactEquipmentChange, ExactEquipmentState> {
-    public sealed interface Command permits Change, Read { }
+public final class PersistentExactEquipment extends EventSourcedBehavior<PersistentExactEquipment.Command, ExactEquipmentOwnerRecord, ExactEquipmentOwnerRecord.State> {
+    public sealed interface Command permits Change, Read,Initialize { }
+    private record Initialize(ExactEquipmentOwnerRecord.Initialized declaration) implements Command { }
     public record Change(ExactEquipmentChange request, ActorRef<Receipt> replyTo) implements Command {
         public Change { Objects.requireNonNull(request); Objects.requireNonNull(replyTo); }
     }
     public record Read(ActorRef<Receipt> replyTo) implements Command { public Read { Objects.requireNonNull(replyTo); } }
     public enum Status { CURRENT, COMPLETED, NO_CURRENT_CLAIM, REJECTED }
     public record Receipt(Status status, ExactEquipmentState state) { }
-    public record Projection(long sequence, ExactEquipmentState state) { }
+    public sealed interface Publication permits Projection,Recovered { }
+    public record Projection(long sequence, ExactEquipmentState state) implements Publication { }
+    /** A storage address is opaque. Decoded domain identity must validate against it before publication. */
+    public record StorageAddress(WorldRegistration world,String persistenceId) {
+        public StorageAddress {
+            Objects.requireNonNull(world);Objects.requireNonNull(persistenceId);
+            if(!org.apache.pekko.persistence.typed.PersistenceId.extractEntityType(persistenceId)
+                    .equals(OwnerPersistenceIds.entityType(world.incarnation(),OwnerPersistenceIds.Record.EQUIPMENT)))
+                throw new IllegalArgumentException("equipment storage address belongs to another declared record family or namespace");
+        }
+    }
+    public record Recovered(StorageAddress address,ExactEquipmentOwnerRecord.Initialized declaration,Projection current) implements Publication {
+        public Recovered {
+            Objects.requireNonNull(address);Objects.requireNonNull(declaration);Objects.requireNonNull(current);
+            if(!address.equals(PersistentExactEquipment.address(declaration.world(),declaration.initial().owner())) || !declaration.initial().owner().equals(current.state().owner())
+                    || current.sequence()!=current.state().revision())throw new IllegalArgumentException("equipment recovery publication lost its declaration or current revision");
+        }
+    }
     private final ActorContext<Command> context;
-    private final ExactEquipmentState initial;
+    private final StorageAddress address;
+    private final Optional<ExactEquipmentOwnerRecord.Initialized> initial;
     private final ExactEquipmentRules rules;
-    private final ActorRef<Projection> publications;
+    private final ActorRef<Publication> publications;
 
-    public static Behavior<Command> create(UUID incarnation, ExactEquipmentState initial, ExactEquipmentRules rules, ActorRef<Projection> publications) {
-        Objects.requireNonNull(incarnation); Objects.requireNonNull(initial); Objects.requireNonNull(rules); Objects.requireNonNull(publications);
-        if (initial.revision() != 0 || initial.reservation().isPresent() || initial.lastAccepted().isPresent() || initial.transfer().isPresent() || initial.lastSettled().isPresent()
-                || !initial.actorDrop().equals(EquipmentActorDrop.State.empty()) || !initial.containerMove().equals(EquipmentContainerMove.State.empty()) || !initial.groundLoss().equals(EquipmentGroundLoss.State.empty())
-                || !initial.playerToss().equals(EquipmentPlayerToss.State.empty()) || !initial.groundPickup().equals(EquipmentGroundPickup.State.empty())
-                || !initial.death().equals(EquipmentDeath.State.empty()) || !initial.meleeUse().equals(MeleeEquipmentUse.State.empty())
-                || !initial.rangedUse().equals(RangedEquipmentUse.State.empty()) || initial.acceptedSequences().values().stream().anyMatch(sequence -> sequence != 0))
-            throw new IllegalArgumentException("equipment owner requires its exact fresh bootstrap");
-        return Behaviors.setup(context -> new PersistentExactEquipment(context, incarnation, initial, rules, publications));
+    public static StorageAddress address(WorldRegistration world,CanonicalOwnerId owner) {
+        if(!world.owner().world().equals(owner.world()))throw new IllegalArgumentException("equipment storage address belongs to another world");
+        return new StorageAddress(world,OwnerPersistenceIds.id(world.incarnation(),owner,OwnerPersistenceIds.Record.EQUIPMENT).id());
     }
-    private PersistentExactEquipment(ActorContext<Command> context, UUID incarnation, ExactEquipmentState initial,
-            ExactEquipmentRules rules, ActorRef<Projection> publications) {
-        super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.EQUIPMENT),
-                SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), 0.2));
-        this.context = context; this.initial = initial; this.rules = rules; this.publications = publications;
+    /** Paged library discovery yields only storage locators. Each child decodes and validates its own identity. */
+    public static java.util.concurrent.CompletionStage<java.util.List<StorageAddress>> storedPage(
+            org.apache.pekko.actor.typed.ActorSystem<?> system,WorldRegistration world,Optional<String> after,int limit) {
+        if(limit<1 || limit>64)throw new IllegalArgumentException("equipment discovery page bound");
+        var journal=org.apache.pekko.persistence.query.PersistenceQuery.get(system.classicSystem()).getReadJournalFor(
+                org.apache.pekko.persistence.r2dbc.query.javadsl.R2dbcReadJournal.class,
+                org.apache.pekko.persistence.r2dbc.query.javadsl.R2dbcReadJournal.Identifier());
+        return journal.currentPersistenceIds(OwnerPersistenceIds.entityType(world.incarnation(),OwnerPersistenceIds.Record.EQUIPMENT),after,limit)
+                .map(id->new StorageAddress(world,id)).runWith(org.apache.pekko.stream.javadsl.Sink.seq(),system);
     }
-    @Override public ExactEquipmentState emptyState() { return initial; }
-    @Override public CommandHandler<Command, ExactEquipmentChange, ExactEquipmentState> commandHandler() {
-        return newCommandHandlerBuilder().forAnyState().onCommand(Change.class, this::change)
-                .onCommand(Read.class, (state, command) -> Effect().reply(command.replyTo(), new Receipt(Status.CURRENT, state))).build();
+    public static Behavior<Command> create(ExactEquipmentOwnerRecord.Initialized initial,ExactEquipmentRules rules,ActorRef<Publication> publications) {
+        Objects.requireNonNull(initial);Objects.requireNonNull(rules);Objects.requireNonNull(publications);
+        return Behaviors.setup(context->new PersistentExactEquipment(context,address(initial.world(),initial.initial().owner()),Optional.of(initial),rules,publications));
     }
-    private Effect<ExactEquipmentChange, ExactEquipmentState> change(ExactEquipmentState state, Change command) {
+    public static Behavior<Command> recover(StorageAddress address,ExactEquipmentRules rules,ActorRef<Publication> publications) {
+        Objects.requireNonNull(address);Objects.requireNonNull(rules);Objects.requireNonNull(publications);
+        return Behaviors.setup(context->new PersistentExactEquipment(context,address,Optional.empty(),rules,publications));
+    }
+    private PersistentExactEquipment(ActorContext<Command> context,StorageAddress address,Optional<ExactEquipmentOwnerRecord.Initialized> initial,
+            ExactEquipmentRules rules,ActorRef<Publication> publications) {
+        super(org.apache.pekko.persistence.typed.PersistenceId.ofUniqueId(address.persistenceId()),
+                SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200),Duration.ofSeconds(5),0.2));
+        this.context=context;this.address=address;this.initial=initial;this.rules=rules;this.publications=publications;
+    }
+    @Override public ExactEquipmentOwnerRecord.State emptyState(){return ExactEquipmentOwnerRecord.State.empty();}
+    @Override public CommandHandler<Command,ExactEquipmentOwnerRecord,ExactEquipmentOwnerRecord.State> commandHandler() {
+        return newCommandHandlerBuilder().forAnyState()
+                .onCommand(Initialize.class,(state,command)-> {
+                    if(!initial.equals(Optional.of(command.declaration())) || state.declaration().isPresent())
+                        throw new IllegalStateException("equipment initialization is foreign or repeated");
+                    verify(command.declaration());
+                    return Effect().persist(command.declaration()).thenRun(this::recovered).thenUnstashAll();
+                })
+                .onCommand(Change.class,this::change)
+                .onCommand(Read.class,(state,command)->state.equipment().isEmpty()?Effect().stash():Effect().reply(command.replyTo(),new Receipt(Status.CURRENT,state.equipment().orElseThrow())))
+                .build();
+    }
+    private Effect<ExactEquipmentOwnerRecord,ExactEquipmentOwnerRecord.State> change(ExactEquipmentOwnerRecord.State envelope,Change command) {
+        if(envelope.equipment().isEmpty())return Effect().stash();
+        var state=envelope.equipment().orElseThrow();
         var request = command.request();
         boolean physical = request instanceof ExactEquipmentChange.Observed || request instanceof ExactEquipmentChange.Closed
                 || request instanceof MeleeEquipmentUse.Observed || request instanceof MeleeEquipmentUse.Closed
@@ -86,38 +117,54 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
             // or pretend a new canonical transition was persisted.
             return Effect().reply(command.replyTo(), new Receipt(Status.NO_CURRENT_CLAIM, state));
         if (!rules.admits(state, request)) return Effect().reply(command.replyTo(), new Receipt(Status.REJECTED, state));
-        return Effect().persist(request).thenRun(this::publish).thenReply(command.replyTo(), next -> new Receipt(Status.COMPLETED, next));
+        return Effect().persist(new ExactEquipmentOwnerRecord.Changed(request)).thenRun(this::publish)
+                .thenReply(command.replyTo(),next->new Receipt(Status.COMPLETED,next.equipment().orElseThrow()));
     }
-    private void publish(ExactEquipmentState state) {
-        if (lastSequenceNumber(context) != state.revision()) throw new IllegalStateException("equipment journal diverged from its canonical revision");
-        publications.tell(new Projection(state.revision(), state));
+    private void verify(ExactEquipmentOwnerRecord.Initialized declaration) {
+        if(!declaration.world().equals(address.world()) || !address(declaration.world(),declaration.initial().owner()).equals(address)
+                || initial.filter(expected->!expected.equals(declaration)).isPresent())
+            throw new IllegalStateException("equipment identity/source contradicts its registered world or opaque storage address");
     }
-    @Override public EventHandler<ExactEquipmentState, ExactEquipmentChange> eventHandler() {
-        return newEventHandlerBuilder().forAnyState().onAnyEvent(ExactEquipmentState::apply);
+    private Projection projection(ExactEquipmentOwnerRecord.State envelope) {
+        verify(envelope.declaration().orElseThrow());
+        if(lastSequenceNumber(context)!=envelope.journalSequence())throw new IllegalStateException("equipment journal diverged from initialization plus domain revision");
+        var state=envelope.equipment().orElseThrow();return new Projection(state.revision(),state);
     }
-    @Override public SignalHandler<ExactEquipmentState> signalHandler() {
-        return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publish).build();
+    private void publish(ExactEquipmentOwnerRecord.State state){publications.tell(projection(state));}
+    private void recovered(ExactEquipmentOwnerRecord.State state) {
+        if(state.declaration().isEmpty()) {
+            var declared=initial.orElseThrow(()->new IllegalStateException("discovered equipment journal has no definition or snapshot"));
+            context.getSelf().tell(new Initialize(declared));return;
+        }
+        publications.tell(new Recovered(address,state.declaration().orElseThrow(),projection(state)));
     }
-    @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
-    @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(64, 2); }
-    @Override public EventAdapter<ExactEquipmentChange, byte[]> eventAdapter() {
+    @Override public EventHandler<ExactEquipmentOwnerRecord.State,ExactEquipmentOwnerRecord> eventHandler() {
+        return newEventHandlerBuilder().forAnyState().onAnyEvent((state,event)->{
+            if(event instanceof ExactEquipmentOwnerRecord.Initialized initialized)verify(initialized);
+            return state.apply(event);
+        });
+    }
+    @Override public SignalHandler<ExactEquipmentOwnerRecord.State> signalHandler() {
+        return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(),this::recovered).build();
+    }
+    @Override public Optional<Integer> stashCapacity(){return Optional.of(128);}
+    @Override public RetentionCriteria retentionCriteria(){return RetentionCriteria.snapshotEvery(64,2);}
+    @Override public EventAdapter<ExactEquipmentOwnerRecord,byte[]> eventAdapter() {
         return new EventAdapter<>() {
-            @Override public byte[] toJournal(ExactEquipmentChange event) { return ExactEquipmentCodec.event(event); }
-            @Override public String manifest(ExactEquipmentChange event) { return ""; }
-            @Override public EventSeq<ExactEquipmentChange> fromJournal(byte[] bytes, String manifest) {
-                if (!manifest.isEmpty()) throw new IllegalArgumentException("unsupported equipment event manifest");
-                return EventSeq.single(ExactEquipmentCodec.event(bytes));
+            @Override public byte[] toJournal(ExactEquipmentOwnerRecord event){return ExactEquipmentOwnerCodec.event(event);}
+            @Override public String manifest(ExactEquipmentOwnerRecord event){return "";}
+            @Override public EventSeq<ExactEquipmentOwnerRecord> fromJournal(byte[] bytes,String manifest) {
+                if(!manifest.isEmpty())throw new IllegalArgumentException("unsupported equipment owner manifest");
+                return EventSeq.single(ExactEquipmentOwnerCodec.event(bytes));
             }
         };
     }
-    @Override public SnapshotAdapter<ExactEquipmentState> snapshotAdapter() {
+    @Override public SnapshotAdapter<ExactEquipmentOwnerRecord.State> snapshotAdapter() {
         return new SnapshotAdapter<>() {
-            @Override public Object toJournal(ExactEquipmentState state) { return ExactEquipmentCodec.snapshot(state); }
-            @Override public ExactEquipmentState fromJournal(Object bytes) {
-                if (!(bytes instanceof byte[] data)) throw new IllegalArgumentException("unsupported equipment snapshot representation");
-                var state = ExactEquipmentCodec.snapshot(data);
-                if (!state.owner().equals(initial.owner())) throw new IllegalArgumentException("equipment snapshot belongs to another owner");
-                return state;
+            @Override public Object toJournal(ExactEquipmentOwnerRecord.State state){return ExactEquipmentOwnerCodec.snapshot(state);}
+            @Override public ExactEquipmentOwnerRecord.State fromJournal(Object bytes) {
+                if(!(bytes instanceof byte[] data))throw new IllegalArgumentException("unsupported equipment owner snapshot representation");
+                var state=ExactEquipmentOwnerCodec.snapshot(data);state.declaration().ifPresent(PersistentExactEquipment.this::verify);return state;
             }
         };
     }

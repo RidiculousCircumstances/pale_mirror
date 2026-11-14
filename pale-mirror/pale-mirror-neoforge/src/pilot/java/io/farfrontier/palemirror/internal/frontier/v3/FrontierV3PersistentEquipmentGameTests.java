@@ -113,7 +113,8 @@ public final class FrontierV3PersistentEquipmentGameTests {
                     return Behaviors.same();
                 }));
                 var bodySink = context.spawnAnonymous(Behaviors.<PersistentBodyOwner.Projection>receiveMessage(value -> { bodyState.set(value.state()); return Behaviors.same(); }));
-                var itemSink = context.spawnAnonymous(Behaviors.<PersistentExactEquipment.Projection>receiveMessage(value -> {
+                var itemSink = context.spawnAnonymous(Behaviors.<PersistentExactEquipment.Publication>receiveMessage(publication -> {
+                    var value=publication instanceof PersistentExactEquipment.Recovered recovered?recovered.current():(PersistentExactEquipment.Projection)publication;
                     merge(value.state()); var security = securityRef.get();
                     if (security != null) security.tell(new PersistentSettlementSecurity.EquipmentChanged(value));
                     return Behaviors.same();
@@ -123,8 +124,11 @@ public final class FrontierV3PersistentEquipmentGameTests {
                         ResidentAuthorityState.vacant(authorityOwner, Map.of(securityOwner, Set.of(ActorActivityKind.GUARD))), authorityRules, authoritySink), "authority");
                 var body = context.spawn(PersistentBodyOwner.create(incarnation, new ActorBodyOwnerState(new ActorBodyState(physicalOwner, initialLocation, FencedRecoveryState.empty()), Optional.empty()),
                         new WorldBounds(source.station().x() - 8, source.station().z() - 8, 24, 24), authority, bodySink), "body");
-                var item = context.spawn(PersistentExactEquipment.create(incarnation, ExactEquipmentState.fresh(itemOwner, initialItem,
-                        Map.of(securityOwner, Set.of(ActorActivityKind.GUARD))), equipmentRules, itemSink), "equipment");
+                var item = context.spawn(PersistentExactEquipment.create(new ExactEquipmentOwnerRecord.Initialized(
+                        new WorldRegistration(id(CanonicalOwnerId.Kind.WORLD_REGISTRATION,new SubjectId("world:root")),incarnation,0,"0".repeat(64)),
+                        new ExactEquipmentGenesis(initialItem,container,new ContainerSurface(containerId,
+                            new BlockPosition(chestPosition.getX(),chestPosition.getY(),chestPosition.getZ()),ContainerSurfaceStatus.ACTIVE),custody),
+                        ExactEquipmentState.fresh(itemOwner,initialItem,Map.of(securityOwner,Set.of(ActorActivityKind.GUARD)))),equipmentRules,itemSink), "equipment");
                 ActorRef<PersistentExactEquipment.Command> input = holdFirstOutcome ? context.spawn(Behaviors.<PersistentExactEquipment.Command>receiveMessage(command -> {
                     if (command instanceof PersistentExactEquipment.Change change && change.request() instanceof ExactEquipmentChange.Observed) held.set(true);
                     else item.tell(command);

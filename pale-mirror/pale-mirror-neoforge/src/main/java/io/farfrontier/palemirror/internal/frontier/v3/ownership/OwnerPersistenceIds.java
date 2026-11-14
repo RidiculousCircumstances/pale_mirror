@@ -26,6 +26,9 @@ final class OwnerPersistenceIds {
         Record(String namespace, CanonicalOwnerId.Kind ownerKind) { this.namespace = namespace; this.ownerKind = ownerKind; }
     }
     private OwnerPersistenceIds() { }
+    static String entityType(UUID incarnation,Record record) {
+        Objects.requireNonNull(incarnation);Objects.requireNonNull(record);return record.namespace+"-"+incarnation;
+    }
     static PersistenceId id(UUID incarnation, CanonicalOwnerId owner, Record record) {
         Objects.requireNonNull(incarnation); Objects.requireNonNull(owner); Objects.requireNonNull(record);
         if (owner.kind() != record.ownerKind) throw new IllegalArgumentException("storage record does not belong to this canonical owner kind");
@@ -33,7 +36,7 @@ final class OwnerPersistenceIds {
             var digest = MessageDigest.getInstance("SHA-256");
             digest.update(owner.world().value().getBytes(StandardCharsets.UTF_8)); digest.update((byte) 0);
             digest.update(owner.subject().value().getBytes(StandardCharsets.UTF_8));
-            return PersistenceId.of(record.namespace + "-" + incarnation, java.util.HexFormat.of().formatHex(digest.digest()));
+            return PersistenceId.of(entityType(incarnation,record), java.util.HexFormat.of().formatHex(digest.digest()));
         } catch (NoSuchAlgorithmException failure) { throw new IllegalStateException("Java SHA-256 is unavailable", failure); }
     }
 }
