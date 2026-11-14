@@ -1,0 +1,157 @@
+{
+  "schema": 1,
+  "claim": "fork economic guard supply, real post, and joint checkpoint continuation; no combat",
+  "result": "PASS_NATIVE_CHAIN_WITH_EXPLICIT_OBSERVER_PREPARATION_CORRECTIONS",
+  "source": {
+    "product": "93223410cabe4dfe2d57dcefd91937e0a83ac114",
+    "nativeRun": "43bbadd4eea5566a123e62c11adca1fbd73db0d3",
+    "current": "002a19c12e7978ac19658871f2f0ef81a6a6b8f5",
+    "laterChanges": "scenario-only; no product class/resource rebuild during native acceptance"
+  },
+  "runtime": {
+    "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/guard-supply-native-20261114/runtime",
+    "world": "fork-guard-supply-seed139-20261114",
+    "database": "pm_fork_guard_supply_20261114",
+    "manifestSha256": "5679b1e58da2a90fd8f5762a7678d3a8daa61612d67cd7b628549a544c1b0a2c"
+  },
+  "input": "finite initial world stock plus one explicit sword in existing container:1-depot; no resident/order/post injection",
+  "initialNativeStatus": {
+    "residents": 319,
+    "recovered": 319,
+    "failed": 0,
+    "securityOwners": 12
+  },
+  "beforeRestore": {
+    "id": "resident:1-16",
+    "name": "Nora Bell",
+    "worldTick": 4783,
+    "bodyEpoch": 1,
+    "entityUuid": "f786e0b1-0619-31ad-aafa-5993d44220f0",
+    "bodyPhase": "RUNNING",
+    "nativePresent": true,
+    "nativeRecorded": true,
+    "inputEquipmentId": "item:guard-supply-input",
+    "inputEquipmentCustody": "ACTOR",
+    "inputEquipmentLastOutcome": "APPLIED",
+    "inputEquipmentTransferPending": false,
+    "inputEquipmentNativeStoredCount": 0,
+    "inputEquipmentNativeBorrowerHandCount": 1,
+    "homeGuardCount": 1,
+    "homeArmedGuardCount": 1,
+    "economicOfferSequence": 1,
+    "guardPhase": "ON_DUTY",
+    "guardMethod": "MELEE",
+    "guardAtPost": true,
+    "guardNativeWeaponCurrent": true,
+    "guardGate": "PATROL_MOVING:stock=IDLE:ranged=IDLE"
+  },
+  "afterRestore": {
+    "id": "resident:1-16",
+    "name": "Nora Bell",
+    "worldTick": 8529,
+    "bodyEpoch": 2,
+    "entityUuid": "f786e0b1-0619-31ad-aafa-5993d44220f0",
+    "bodyPhase": "RUNNING",
+    "nativePresent": true,
+    "nativeRecorded": true,
+    "inputEquipmentId": "item:guard-supply-input",
+    "inputEquipmentCustody": "ACTOR",
+    "inputEquipmentLastOutcome": "APPLIED",
+    "inputEquipmentTransferPending": false,
+    "inputEquipmentNativeStoredCount": 0,
+    "inputEquipmentNativeBorrowerHandCount": 1,
+    "homeGuardCount": 1,
+    "homeArmedGuardCount": 1,
+    "economicOfferSequence": 1,
+    "guardPhase": "ON_DUTY",
+    "guardMethod": "MELEE",
+    "guardAtPost": true,
+    "guardNativeWeaponCurrent": true,
+    "guardGate": "WATCHING:stock=IDLE:ranged=IDLE"
+  },
+  "checkpoint": {
+    "point": {
+      "schema": 3,
+      "images": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/guard-supply-native-20261114/images",
+      "name": "stop-1794675480-83ea017d",
+      "postgres": {
+        "database": "pm_fork_guard_supply_20261114",
+        "user": "probe",
+        "container": "pm-persistent-owner-combined-20261112"
+      }
+    },
+    "manifestSha256": "e98d96b4838d7006fe0c13cc8164248dd6c04d6a9f4e704971c1073bebb0fd42"
+  },
+  "restoredStatus": {
+    "schema": 2,
+    "kind": "status",
+    "id": "",
+    "world": "frontier:graybox",
+    "worldTick": 8530,
+    "status": "REGISTERED",
+    "ownership": "PEKKO_PERSISTENT",
+    "residents": 319,
+    "detail": "independentResidentOwners=319 recovered=319 failed=0 initialSources=374 initialized=38 conflicted=0 bodyOwnersRunning=18 bodyOwnersDead=0 nativeBodies=18 bodyConflicts=0 economicEmployment=PUBLISHING_ECONOMIC_CHOICE economicOwners=12 securityOwners=12 recoveredSecurityOwners=12 failedSecurityOwners=0 guardControllers=1 securityDeliveryUnavailable=0"
+  },
+  "frozenBytes": {
+    "result": "PASS",
+    "roots": 8,
+    "sameProductClassesSince": "93223410c",
+    "sourceAtRun": "43bbadd4eea5566a123e62c11adca1fbd73db0d3",
+    "manifestSha256": "5679b1e58da2a90fd8f5762a7678d3a8daa61612d67cd7b628549a544c1b0a2c"
+  },
+  "evidence": {
+    "frozen-candidate.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/guard-supply-native-20261114/frozen-candidate.json",
+      "sha256": "d603877c9df54b72d1ceef871b924148c8fbef113ef7a27d883ac2cbd1a11743"
+    },
+    "frozen-byte-verification.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/guard-supply-native-20261114/frozen-byte-verification.json",
+      "sha256": "9677d3539d23366a91d0e7afd31019de587ef9807a8ed4daefee3bf7f9f4edd3"
+    },
+    "economic-guard-post-proof.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/guard-supply-native-20261114/economic-guard-post-proof.json",
+      "sha256": "f56174ec71a90abb2bd729431bf99b9d76a6ebd037555376de7ec7d7aceef820"
+    },
+    "post-point.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/guard-supply-native-20261114/post-point.json",
+      "sha256": "10092300eb13f8459e913b2b66d3a3ddd6aebb37ea6ec0a026013b06dc6e2a15"
+    },
+    "guard-post-checkpoint-continuation-proof.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/guard-supply-native-20261114/guard-post-checkpoint-continuation-proof.json",
+      "sha256": "24ee15672219c6c35a28078b65d881b02e318ab89a7131d6de997d28691ff66a"
+    },
+    "observer-loading-correction.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/guard-supply-native-20261114/observer-loading-correction.json",
+      "sha256": "fbef31b9caa187833ffd869d3939c6c55b4757b56911877aac994086a928b5bc"
+    },
+    "restored-observer-loading-correction.json": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/guard-supply-native-20261114/restored-observer-loading-correction.json",
+      "sha256": "72545f7d53b55de25bc23e49bd4e067f422e3cf030fdfc417d2c27e2ec5afef7"
+    },
+    "client-supply-valid-launch.log": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/guard-supply-native-20261114/client-supply-valid-launch.log",
+      "sha256": "b72b6c85f1a06650d96ff40ac15a554f06f67d0673ca9d9583483e8f2bf7caef"
+    },
+    "client-recovered-launch.log": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/guard-supply-native-20261114/client-recovered-launch.log",
+      "sha256": "81bf9d02dab0e1cc7fc1933a6357041efdb4412080d46bda9ea853cde379b583"
+    }
+  },
+  "checks": [
+    "main/pilot/test compilation, Java style and source isolation PASS",
+    "3 InitialResources conservation/once-success/once-refusal recovery cases PASS",
+    "both scenarios parsed by actual compiled native parser",
+    "live ordinary economy appoints resident:1-16; actual warehouse transfer APPLIED; observed armed post arrival",
+    "joint stopped Minecraft+dedicated PG capture and restore PASS; retained actor/entity/item identities, one native hand, zero source stack, armed post arrival",
+    "frozen compiled classes/resources and native launch manifest unchanged throughout native runs"
+  ],
+  "limitations": [
+    "One invalid relative client scenario launch stopped before actions; one scenario parse rejected excessive step timeouts, then corrected offline.",
+    "First live scenario completed after an explicitly recorded observer teleport to cover the economically selected resident.",
+    "Recovery scenario prematurely asserted armed native guard before loading guard region; retained failed scenario, corrected observer through normal native player teleport, then separately checked read-only terminal facts. It is not labelled an automatic scenario PASS.",
+    "Final scenario corrections passed actual compiled parser; complete game chain was not repeated for reassurance.",
+    "No combat, extended HOT/COLD work-travel, other production/transport/care/leisure families, load20towns×5, packaged release or MAIN deployment claim.",
+    "Current fork is a narrow independent resident/guard slice, not complete product migration."
+  ]
+}

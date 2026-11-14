@@ -1,150 +1,126 @@
 Implementation: /home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror
-Source: feat/checkpoint-resident-fork-20261114 HEADa812f1d85, trackedclean (local.serena untracked).
+Source: feat/checkpoint-resident-fork-20261114 HEAD002a19c12, trackedclean (.serena local/untracked).
 
-# Assignment and authority
+# Current assignment
 
-USER resumed12:49UTC: clean tactical fork by recorded dependency map; proceed.
-Prior stop/pause revoked; goal API remains paused/cannot resume via tool, direct
-instruction authorizes work. Original full goal remains; do not mark complete
-for a component. Main implements; sole allowed read-only GPT-6.1-Sol/high reviewer
-finished bounded world-root review, no agents active. Preserve histories/foreign
-WIP. No autopush. Hive OFF, new worlds only, no backward compatibility/fallback.
+User accepted and authorized slice: ordinary economic guard need -> resident
+appointment -> finite weapon from actual warehouse -> real post -> joint
+checkpoint/restore continuation. Combat explicitly excluded from THIS sprint.
+This narrow slice has native evidence; full migration remains incomplete.
+No instruction to start battles. Goal API remains paused from prior explicit
+stop and cannot be resumed by API; direct user instruction authorized this work.
+Do not complete/create a replacement goal arbitrarily.
 
-Canonical AGENTS.md, docs/engineering-agent-protocol.md,
-docs/frontier-v3-checkpoint-recovery-transition.md and
-[dependency map](docs/frontier-v3-native-image-dependencies-20261114.md).
-Inspect/record all callers, retained members/constructors/private helpers and
-bindings BEFORE editing. Compiler verifies closure, not primary discovery.
-Prefer mature libraries; retain existing Pekko/fair scheduler, no new framework.
+Canonical AGENTS.md, docs/engineering-agent-protocol.md, accepted checkpoint
+transition plan and docs/frontier-v3-native-image-dependencies-20261114.md apply.
+Main implements; sole allowed read-only GPT-6.1-Sol/high reviewer finished this
+slice, no agents active. Preserve foreign WIP/history. No autopush. Hive OFF;
+new worlds only, no legacy fallback/backward compatibility. Read actual callers,
+owners, waits, members and bindings BEFORE edits; compiler verifies closure.
 
-Target independent Pekko Typed owners +continuous Persistence/PG/R2DBC +Drools;
-whole Minecraft+dedicated PG+pending native outcomes checkpoint, same frozen
-artifact/config restore, lose later progress. Initial stopped point before players.
-No per-effect physical WAL/force/SAVED proofs. Keep live body/epoch/resource/
-contact/once checks and genuine entity IO/unload/read/return/census ownership.
+Target: independent Pekko Typed owners, continuous Persistence/PG/R2DBC +Drools,
+existing fair scheduler; one Minecraft writer. Whole Minecraft+dedicated PG+
+pending native results checkpoint on clean stops, initial point before players,
+same frozen artifact/config restore and lose later progress. No per-effect
+physical WAL/force/SAVED requirement; actual body/epoch/resource/once/IO fences stay.
 
-Full remaining goal: clean base -> ordinary fresh world/body/movement/item transfer/
-wholepoint/restore without duplicate -> economic guard appointment/equipment/
-patrol/melee/ranged/return/interrupt/death/HOT-COLD -> other non-hive production/
-resources/transport/fields/meals/care/leisure -> failures/recovery/load20town×5,
-CPU/queues/ready-age/PG/GC/RAM, gates, clean-ref MAIN fresh-world deployment.
-No source/build/fixture edits while task game live. All task games/clients STOPPED,
-25589closed; MAIN untouched. RAM48GiBavailable/11GiBused, swap5.9GiBretained;
-no swapoff. Disk14GiBfree. Scratch owning ignored build/ or pale-mirror-work/.
+# Result and limits
 
-Updates<=60s, substantive report each10min with full-goal stage, evidence/problems/
-decisions/next result and remaining estimate basis. Last full report15:43UTC:
-source cleanup in2commits, compiled/focused checks pass, no fork game/MAIN deploy.
-Next first-slice prerequisite identified statically: ordinary start sends no
-resource/equipment seeds. Elapsed estimate unsupported; next recalibrate after
-initial sources +first ordinary world result, no invented percentages.
+[Native receipt](docs/verification/frontier-v3-fork-economic-guard-20261114.json)
+binds source, frozen class/resources, initial supplies, exact item/body/guard,
+joint point and logs. Product93223410c; scenario-only followups through002a19c12.
+Ordinary economy selected Nora Bell/resident:1-16 (offer1, staffing need6), reserved
+item:guard-supply-input in existing container:1-depot, walked to warehouse,
+physical transfer APPLIED, source0/hand1, observed ON_DUTY armed post arrival.
+After joint point restore same actor/entity/item identities, body epoch1->2
+through ordinary return, hand1/source0 and armed post arrival again. No owner
+failure, source conflict or body conflict;319recovered residents/12security owners.
+This is no forced appointment or order; one finite sword is explicit test supply.
 
-# Source/evidence
+Honest harness limits: relative scenario launch killed before actions; excessive
+step timeout rejected then corrected with actual parser. First live scenario
+completed after documented observer teleport: chosen resident was outside old
+prepared-fixture observation range. Recovery scenario failed premature armed
+native-body prerequisite before loading guard region. Corrected observer via
+ordinary native player teleport; read-only terminal checks then PASS. Do NOT call
+that failed automatic scenario a PASS. Final scenario correction moves armed
+checks after region loading, actual compiled parser PASS; no redundant full rerun.
+Product classes/resources and manifest hashes unchanged throughout native proof.
 
-8e95e1943: all residents independent(schema366), no legacy population bootstrap.
-26ef2e541/f2733957d: ordinary PersistentHosts activates11owned native families;
-immutable FrontierWorldState geometry carrier, bounded125cells+8actors survey,
-exact authored receipts, existing navigation pool.287ead65b Hive/phantom biomass off.
+3meaningful InitialResources cases PASS: finite seed conservation, once-success
+reload/provider replacement, once-refusal reload. Main/pilot/test compilation+
+style/isolation PASS; prepared native launch+jar PASS11s. Raw ItemStack JUnit
+attempt failed absent NeoForge LoadingModList, removed rather than add mock FML.
+Real ItemStack/container path has the above native evidence. Not full-suite or
+packaged-release acceptance. Native classes, not a detached packaged artifact.
 
-c200ce4d9: physical journals/sidecars/force/markers replaced by full CheckpointData
-SavedData and atomic native image. PG owner close precedes final full native write.
-One RAM executor/sequence; PREPARED once, APPLIED retained result, no live body needed
-for accepted outcome. Actual entity IO fences kept. Fixed completeAdmission ACK
-pending adoption/first history BEFORE removing body link; exact ticket/binding/
-residence/APPLIED/ownerClosed checks kept. Main/pilot/test+style/isolation PASS;
-37focused composed35initial+2corrected fixture cases, not full/native proof.
-6900c3d54 retired unpublished birth repair/adoption observer, same gates PASS.
-567ed1e50/a094e24ad wired direct owner damage/item/storage/native diagnostics;
-StoredBodyImage decoder extracted byte-identically.8image fixture cases nowpass,
-7independent departure cases pass;13old world-population fixture cases retired
-with their removed runtime. No old population recreated to green tests.
+# Implementation
 
-fdf1deca4:482files +400/-64345, trackedclean before next WIP. Removed ServerRuntime,
-root directory/recovery/time control/registries/file WAL/old native writers and
-unported field/scene/clinical/leisure/transport adapters. No null runtime stub.
-140historical writer classes,165runtime overloads/31sharedfiles,33body-world
-methods,23unused private helpers retired. RESIDENT_BODY adopter is ResidentBodies;
-body producer/native algorithms stay. Body resource image format4 removes old
-aftermath list.36global diagnostics retired; direct owners/status/actor/native
-player inventory schema2(world/worldTick), unavailable feature views explicit.
-ResidentCalculations retains existing PekkoRuntime slices/realtime/fair urgency;
-no legacy planner delegate, completion signals nativeReady. Automation temporarily
-refuses container-to-container writes rather than bypass resource owners.
+Earlier cleanupfdf1deca4 removed old ServerRuntime/root directory/registries/file
+WAL/old native writers and unported adapters; no null runtime stub or second
+execution engine. a812f1d85 detached native payload codecs from old runtime static
+composition. Shared geometry/algorithms and fresh-state construction remain.
+Detailed retained history in [archive](docs/archive/continuity-20261114T1704-before-guard-native-close.md).
 
-Retired obsolete fixture declarations184+3dependent callers/42classes, earlier37
-runtime fixtures; retained substantive identity/geometry/native IO/cursor cases.
-Static deleted-class calls0, retired-name calls0, all-changed-member calls0; exact
-Mixin bindings fixed. Initial compile mainPASS, pilot3orphan helper callersFAIL;
-then pilotPASS, testASM helper missingFAIL. Restored shared ASM helper AND private
-byte-reader, no runtime restored. Main/pilot/test/style/isolation thenPASS.
-Focused51:49PASS,2architecture failures exposed pre-existing owned code breaches:
-Guard direct navigation.stop and actor-drop rounded feet. Fixed guard shared
-GoalNavigation.stop(exact actuation), drop/death shared BodyObservation.position.
-Affected3boundary casesPASS9s; combined51cases pass, not full-suite/native proof.
-Logs source build/tactical-fork/ordinary-root-{cleanup-check,fixture-closure,
-focused-check,focused-final,native-boundaries}.log. First ordinary fork native
-world/wholepoint, ranged/death/economic/HOT-COLD/load and deployment UNPROVED.
+93223410c normal bootstrap now supplies existing finite initial exact/fungible
+stocks to owned resources. InitialSourceContent reuses actual provider/header,
+slot compartments and existing fungible packing; CheckpointData table14
+INITIAL_SOURCES records completed/refused source creation. No refill on reload,
+consumption or provider replacement; unknown player contents preserved/refused.
+Stock observation waits initial creation; source scanning bounded. Guard-specific
+employment grants only currently realizable GUARD work, retains economics,
+coverage and resident preferences. Fixed mod-rack-aware actual stock checks and
+read-only actor diagnostics. New pilot supply selector adds finite sword, no
+new chest, worker, duty, route or post. No new framework.
 
-# Current stage and next
+Source map build/tactical-fork/guard-supply-slice-map.md. Checks logs
+build/tactical-fork/guard-initial-sources-pure.log and guard-supply-native-prepare.log.
+Native root build/guard-supply-native-20261114; logs/proofs retained there.
+Task runtime runtime/, worldfork-guard-supply-seed139-20261114,
+PGpm_fork_guard_supply_20261114. Proven restored post point
+stop-1794675480-83ea017d. Later final clean stop captured
+stop-1794675731-bfc8ad29, pending native results21 retained; not itself restarted.
+All task game/client/Xvfb stopped,25589closed. MAIN untouched.
 
-Found hidden old bootstrap: native serialization called RuntimeDefinition.
-payloadCodecs(), whose static initializer also constructs PROCESS_REGISTRY.
-a812f1d85: recorded native-codec-root-consumers.json before edit;11files use existing
-pure codec assembly held by OperationConfirmation.15old process constant references
-now name actual FrontierExecutionSubjects directly. No native main runtime-package
-references. No payload bytes/schema changes. Compile3source sets+style/isolation+
-10OperationCheckpoint/Confirmation cases PASS13s, log
-build/tactical-fork/native-codec-isolation-check.log. Reviewed/committed.
+# Remaining / next
 
-Cleanup stage2 closed for mapped native/root paths. Old pure core composition
-and carrier-ledger scene/ambient data remain unreachable from ordinary native
-execution; do not blanket-delete retained algorithms/types. Transition plan says
-remaining infrastructure is removed with its owning slices, no second execution.
-Stage3 next: ordinary world/body/approach/container transfer/wholepoint/restore.
+First ordinary native guard-supply/post+wholepoint cut is achieved narrowly.
+Full goal still requires guard combat/interrupt/death/HOT-COLD, other non-hive
+production/resources/transport/fields/meals/care/leisure, failure/recovery/load
+20towns×5, CPU/queues/ready-age/PG/GC/RAM and clean detached release MAIN newworld.
+Choose the next complete lifecycle and inspect its connected dependencies first;
+do not resume old runtime or launch another game merely for reassurance.
 
-Before game run, traced ordinary resource preconditions. PersistentHosts.start
-passes equipment/stock List.of(); only prepared guard fixture supplies finite
-seeds. Production admitManufactured has no external caller yet. Pure initial-data
-inspection of textiles-terrain-r32/seed139:12homes/319residents/458containers,
-72exact tools(6iron axes/36stonehoes/30stonepicks),24resource lots(bread2240,
-wheat64),all458surfacesUNMATERIALIZED; no starting sword. Thus a no-supply guard
-check would be an invalid preparation, not a reaction defect. No game launched
-for it. Source build/tactical-fork/InspectResidentGenesis.java is read-only data
-inspection, not product/test evidence. Next implement/declare finite initial
-resource ownership+physical source contents, retain authored native receipts and
-no player-content overwrite/refill on reload. No new tests/framework yet.
-Prepared input cannot establish ordinary/economic acceptance. Native preparation
-must use current ops map/actual paths; task runtime/template remains untouched.
+Updates<=60s; substantive report every10min includes full-goal stage, evidence,
+problems, decisions and remaining estimate basis. Last report17:02UTC: native
+appointment/pickup/post and joint restore continuation proved, fixture observation
+ordering corrections explicit; closing receipts. No supported elapsed estimate
+for whole migration; remaining families/load/deployment above, first-family
+result now provides a concrete boundary for next-slice planning.
 
-# Repositories and tools
+# Repositories / tools / operation
 
-Original /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror HEADcdfa2010b,
-17WIP preserved; reference manifest/patches build/tactical-fork-20261114/.
-Foreign6MARKET baselinefa5f2b6d7, own11death/drop541181f12 retained.
+Source reference /home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror
+HEADcdfa2010b+17WIP preserved, old R130 runtime unchanged/stopped.
 PACK /home/rd/proj/minecraft HEADad816af trackedclean,.f0v-baseline/untracked.
-GOV /home/rd/proj/pm-governance own root-cleanup docs6fe0d072b, foreign
-AGENTS/docs/architecture staged+unstaged. Preserve architecture STAGED DIFF SHA
+GOV foreign staged+unstaged WIP preserved. Architecture STAGED DIFF SHA
 1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
-Own GOV commits via reinitialized alternate index build/tactical-fork/governance-
-native-image.index; add only ledger/map, reset only those paths realindex afterward.
-Source .serena/ localuntracked NEVER commit. No package/deploy this turn.
+Own GOV commits use reinitialized alternate index in source build/tactical-fork,
+add only ledger/new receipt/archive, reset only own paths in real index afterward.
 
-Serena manual read/service18767 points NEWroot, current Java symbols work.
-CodebaseMemory refreshed15:42UTC ata812f1d85, content_current=true, semantics
-moderate ON,7partial nonJava files, content_current, refresh_required=false. Label stale hints, refresh
-after coherent batch not peredit. Exact qualified graph names include project/
-module prefix. Semantic matches advisory (can rank irrelevant); direct source
-establishes dependency. ModLens pinnedMC1.21.1/NeoForge21.1.248 ac5901...1075.
-Skills repository-context/release/serverops/engine-source already read/applied.
+Serena manual read; service18767 NEWroot Java LSP works. CodebaseMemory refreshed
+16:55:43UTC atdafebafd0,moderate semanticsON,7partial nonJava; subsequent changes
+scenario-only excluded tools/, no Java changes; reuse current content graph.
+ModLens pinnedMC1.21.1/NeoForge21.1.248. Repository-context/release/serverops skills
+read. Native ops current task uses pack checkpoint scripts, dedicated DB and
+frozen manifest; never print persistence.conf/private args. MAIN real service
+far-frontier-v3-live at/home/rd/far-frontier-server untouched.
 
-PG containerpm-persistent-owner-combined-20261112 postgres17alpine512MiB/1CPU,
-127.0.0.1:55438,userprobe. Historical DBs/points stay; dedicated fresh DB perworld.
-Never print persistence.conf/private native args. JDK21/home/rd/.gradle/jdks/
-eclipse_adoptium-21-amd64-linux.2; Gradle no-daemon,maxworkers2,catalog property
-frontierV3GrayboxDisabledModsCatalog=/home/rd/proj/minecraft/config/graybox-disabled-mods.txt.
-Reference R128 transfer/rack+wholepoint and R130 heldmelee+restore PASS under
-reference frozen artifacts; docs/verification/frontier-v3-checkpoint-owned-
-{transfer,melee}-20261114.json. Not fork acceptance. Setup/archive context in
-docs/archive/continuity-20261114T1108-fork-native-turn.md; do not repeat unchanged
-reference stories for reassurance. Original full gates had unrelated trade/catalog
-reds; no full-suite-green claim.
+PGcontainerpm-persistent-owner-combined-20261112 postgres17alpine512MiB/1CPU,
+127.0.0.1:55438,userprobe. Keep historical DBs/points. RAM48GiBavailable/11GiBused
+post-game,swap5.9GiBretained; no swapoff. Disk14GiBfree. Scratch owning build/ or
+pale-mirror-work/. No source/build/fixture edits while task game live.
+JDK21/home/rd/.gradle/jdks/eclipse_adoptium-21-amd64-linux.2; runtimeJava22 pinned
+/home/rd/.local/share/far-frontier/java/temurin-22.0.2+9/bin/java. Gradle
+no-daemon,maxworkers2,catalog propertyfrontierV3GrayboxDisabledModsCatalog=
+/home/rd/proj/minecraft/config/graybox-disabled-mods.txt.
