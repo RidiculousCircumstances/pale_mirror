@@ -37,12 +37,13 @@ final class FrontierV3OwnedResourceObservation {
     private final FrontierV3SecurityOwners.Bindings owners;
     private final ActorSystem<?> system;
     private final Runnable ready;
+    private final java.util.function.Predicate<SubjectId> sourceReady;
     private int cursor;
 
     FrontierV3OwnedResourceObservation(FrontierV3SecurityOwners.Bindings owners,
-            Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> people,ActorSystem<?> system,Runnable ready) {
+            Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> people,ActorSystem<?> system,Runnable ready,java.util.function.Predicate<SubjectId> sourceReady) {
         this.owners=Objects.requireNonNull(owners);this.people=Map.copyOf(people);
-        this.system=Objects.requireNonNull(system);this.ready=Objects.requireNonNull(ready);
+        this.system=Objects.requireNonNull(system);this.ready=Objects.requireNonNull(ready);this.sourceReady=Objects.requireNonNull(sourceReady);
         channels=owners.resources().values().stream().sorted(Comparator.comparing(value->value.owner.subject())).map(Channel::new).toList();
     }
 
@@ -91,6 +92,7 @@ final class FrontierV3OwnedResourceObservation {
     private ResourceStockLayout observe(ServerLevel level,Channel channel,CustodyAccount account,List<PhysicalStackBinding> before) {
         return switch(account.custody()) {
             case ResourceCustody.Container container -> {
+                if (!sourceReady.test(container.containerId())) { problem(channel,account.id(),Problem.SOURCE_UNAVAILABLE); yield null; }
                 var declared=channel.handle.sources.get(container.containerId());
                 if(declared==null) {problem(channel,account.id(),Problem.SOURCE_UNAVAILABLE);yield null;}
                 var p=declared.surface().position();var pos=new BlockPos(p.x(),p.y(),p.z());

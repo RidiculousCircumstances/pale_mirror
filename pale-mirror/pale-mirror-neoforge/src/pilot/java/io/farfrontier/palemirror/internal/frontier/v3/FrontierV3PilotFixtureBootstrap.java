@@ -39,7 +39,8 @@ public final class FrontierV3PilotFixtureBootstrap {
         if(Boolean.getBoolean("pale_mirror.frontier_v3.pilot.ordinary_persistent_world")) {
             if(Boolean.getBoolean(FrontierV3PersistentGuardFixture.PROPERTY))
                 throw new IllegalArgumentException("ordinary world cannot also admit prepared guard inputs");
-            FrontierV3ServerLifecycle.start(event.getServer());
+            if (Boolean.getBoolean(FrontierV3GuardSupplyFixture.PROPERTY)) FrontierV3GuardSupplyFixture.start(event.getServer(), FrontierV3FixtureCatalog.ruleset(profileId));
+            else FrontierV3ServerLifecycle.start(event.getServer());
             FrontierV3PilotLifecycleSignal.serverRunReady(event.getServer());
             PaleMirrorMod.LOGGER.info("PMV3_PILOT_ORDINARY_WORLD profile={} preparedEquipment=false",profileId);return;
         }

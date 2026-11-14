@@ -49,6 +49,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private FrontierV3OwnedExactToss exactToss;
     private FrontierV3OwnedExactGroundLoss exactLoss;
     private FrontierV3OwnedExactMenuMove exactMenuMove;
+    private final FrontierV3InitialSourceContent initialContent;
     private final CompletableFuture<Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle>> ownerAddresses = new CompletableFuture<>();
     private volatile Runnable ready = () -> { };
     private final FrontierV3ReadyTurn nativeReady;
@@ -77,6 +78,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         var declaredEquipment = List.copyOf(equipment);
         var declaredStock=List.copyOf(stock);
         this.level = Objects.requireNonNull(level); this.genesis = Objects.requireNonNull(genesis);
+        initialContent = new FrontierV3InitialSourceContent(level, genesis.bootstrap().worldId(), declaredEquipment, declaredStock);
         nativeReady = new FrontierV3ReadyTurn(genesis.bootstrap().worldId().value(),
                 task -> level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount(), task)), this::tickNative);
         ready = nativeReady::signal;
@@ -84,6 +86,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             () -> { FrontierV3NativeBodyResidence.restore(level);
                 bodies.advance(level, environment, nativeBudget(), 16); },
             () -> exactMenuMove.admitSourceHeaders(level, nativeBudget(), 8),
+            () -> initialContent.advance(level, nativeBudget(), 8),
             () -> FrontierV3PlayerNativeInputs.tick(level),
             () -> stockObservation.advance(level, nativeBudget(), 4),
             () -> stockNative.advance(level, nativeBudget(), 8),
@@ -200,7 +203,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         long recovered = residents.values().stream().filter(person -> !person.failed()
                 && person.bodyView().isPresent() && person.authorityView().isPresent()).count();
         long failed = residents.values().stream().filter(FrontierV3ResidentOwners.ResidentHandle::failed).count();
-        return "independentResidentOwners=" + residents.size() + " recovered=" + recovered + " failed=" + failed
+        return "independentResidentOwners=" + residents.size() + " recovered=" + recovered + " failed=" + failed + initialContent.diagnostic(level)
                 + (bodies == null ? "" : " " + bodies.diagnostic(level)) + (security == null ? "" : " " + security.diagnostic());
     }
     ActorSystem<?> actorSystem() { return system; }
@@ -308,7 +311,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                         return false;
                     }
                     if (!securityBindings.isDone()) return false;
-                    stockObservation = new FrontierV3OwnedResourceObservation(securityBindings.join(),residents,system,() -> ready.run());
+                    stockObservation = new FrontierV3OwnedResourceObservation(securityBindings.join(),residents,system,() -> ready.run(), id -> initialContent.ready(level, id));
                     stockNative=new FrontierV3OwnedStockNative(securityBindings.join(),system,()->ready.run());
                     exactPickup=new FrontierV3OwnedExactPickup(securityBindings.join(),system,()->ready.run());
                     exactToss=new FrontierV3OwnedExactToss(securityBindings.join(),system,()->ready.run());

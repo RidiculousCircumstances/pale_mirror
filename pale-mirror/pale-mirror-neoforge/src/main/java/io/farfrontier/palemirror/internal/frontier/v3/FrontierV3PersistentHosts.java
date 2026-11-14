@@ -30,7 +30,10 @@ final class FrontierV3PersistentHosts {
         var hosted = PERSISTENT_HOSTS.remove(server);
         if (hosted != null) hosted.host().close();
     }
-    static void start(MinecraftServer server, FrontierV3WorldGenesis.Prepared genesis) { start(server, genesis, List.of()); }
+    static void start(MinecraftServer server, FrontierV3WorldGenesis.Prepared genesis) {
+        var initial = FrontierV3WorldGenesis.initialResources(genesis);
+        start(server, genesis, initial.equipment(), initial.stock());
+    }
     static void start(MinecraftServer server, FrontierV3WorldGenesis.Prepared genesis,
             List<io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentGenesis> equipment) {
         start(server,genesis,equipment,List.of());

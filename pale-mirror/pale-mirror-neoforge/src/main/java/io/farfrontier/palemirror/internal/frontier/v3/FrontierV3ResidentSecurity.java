@@ -116,16 +116,18 @@ final class FrontierV3ResidentSecurity {
                 .filter(value -> value.duty().execution().actorId().equals(actor)).findFirst().orElse(null);
         var resident = residents.get(actor);
         var seed = resident == null ? Optional.<FrontierV3SecurityOwners.EquipmentHandle>empty() : bindings.equipment().values().stream()
-                .filter(item -> item.seed.item().economicOwnerId().equals(resident.declaration().settlementId())).findFirst();
+                .filter(item -> appointment != null ? item.owner.subject().equals(appointment.duty().weapon())
+                        : item.seed.item().economicOwnerId().equals(resident.declaration().settlementId())
+                            && GuardEquipment.RECRUITMENT_REQUIREMENTS.serviceable(bootstrap.ruleset().tools(), item.seed.item()))
+                .sorted(java.util.Comparator.comparing(item -> item.owner.subject())).findFirst();
         var input = seed.map(item -> ",\"equipmentInputPosition\":" + FrontierV3ServerDiagnostic.position(BodyPosition.above(item.seed.serviceStation()))).orElse("");
         input += seed.flatMap(value -> value.state().map(state -> {
             var position = value.seed.surface().position(); Integer count = null;
-            var container = FrontierV3LoadedWorld.ready(level, new net.minecraft.core.BlockPos(position.x(), position.y(), position.z()))
-                    ? level.getBlockEntity(new net.minecraft.core.BlockPos(position.x(), position.y(), position.z())) : null;
-            if (container instanceof net.minecraft.world.Container slots) {
+            var container = FrontierV3FixedContainerProviders.inspect(level, new net.minecraft.core.BlockPos(position.x(), position.y(), position.z()), value.seed.container()).orElse(null);
+            if (container != null) {
                 count = 0;
-                for (int slot = 0; slot < slots.getContainerSize(); slot++)
-                    if (FrontierV3ExactItemPresentation.exactMatch(slots.getItem(slot), state.lastItem())) count += slots.getItem(slot).getCount();
+                for (int slot = 0; slot < container.inventory().getContainerSize(); slot++)
+                    if (FrontierV3ExactItemPresentation.exactMatch(container.inventory().getItem(slot), state.lastItem())) count += container.inventory().getItem(slot).getCount();
             }
             return ",\"inputEquipmentLoanHeld\":" + state.reservation().isPresent() + ",\"inputEquipmentStored\":"
                     + (!state.retired() && state.item().custody() instanceof InventoryCustody.ContainerSlot) + ",\"inputEquipmentNativeStoredCount\":" + count

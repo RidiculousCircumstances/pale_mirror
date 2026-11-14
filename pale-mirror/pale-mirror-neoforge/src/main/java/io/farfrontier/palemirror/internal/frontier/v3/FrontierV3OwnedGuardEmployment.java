@@ -41,7 +41,9 @@ final class FrontierV3OwnedGuardEmployment {
         private int target;
         Preparation(Input input) {
             this.input = input; this.geometry = input.sources();
-            kinds = input.sources().bootstrap().ruleset().labour().entries().keySet().stream().sorted(Comparator.comparingInt(ResidentWorkKind::wireTag)).toList();
+            // This owner can realize guard employment. Unported jobs cannot consume its worker permissions.
+            kinds = input.sources().bootstrap().ruleset().labour().entries().containsKey(ResidentWorkKind.GUARD)
+                    ? List.of(ResidentWorkKind.GUARD) : List.of();
         }
         Optional<Result> advance() {
             var rules = input.sources().bootstrap().ruleset(); var home = input.economy().owner().subject();
@@ -56,7 +58,7 @@ final class FrontierV3OwnedGuardEmployment {
                     var retained = input.security().appointments().values().stream().map(value -> value.duty().execution().actorId()).collect(java.util.stream.Collectors.toSet());
                     demands.add(new SettlementStaffingPort.Demand(kind, HumanCapability.SECURITY, target, target,
                             rules.labour().entries().get(kind).priority(), retained));
-                } else demands.add(SettlementStaffingComposition.POLICY.demand(input.sources(), home, kind, input.tick()));
+                }
                 return Optional.empty();
             }
             if (permissions == null) {
@@ -220,11 +222,10 @@ final class FrontierV3OwnedGuardEmployment {
             if(current.retired())continue;var source=item.warehouse().orElse(null);if(source==null)continue;var position=source.surface().position();
             if(current.retired())continue;
             var block = new net.minecraft.core.BlockPos(position.x(), position.y(), position.z());
-            var container = FrontierV3LoadedWorld.ready(level, block) ? level.getBlockEntity(block) : null;
-            var slot=(InventoryCustody.ContainerSlot)current.item().custody();
-            boolean present = container instanceof net.minecraft.world.Container slots && slot.slot() < slots.getContainerSize()
-                    && FrontierV3ExactItemPresentation.exactMatch(slots.getItem(slot.slot()), current.item())
-                    && container.getPersistentData().getString(FrontierV3ExactItemPresentation.CONTAINER_ID_KEY).equals(source.container().id().value());
+            var container = FrontierV3FixedContainerProviders.inspect(level, block, source.container()).filter(FrontierV3PhysicalContainer::declared).orElse(null);
+            if (!(current.item().custody() instanceof InventoryCustody.ContainerSlot slot)) continue;
+            boolean present = container != null && slot.slot() < container.inventory().getContainerSize()
+                    && FrontierV3ExactItemPresentation.exactMatch(container.inventory().getItem(slot.slot()), current.item());
             stock.add(new Stock(source,current,present));
         }
         stock.sort(Comparator.comparing(value -> value.state().item().id()));

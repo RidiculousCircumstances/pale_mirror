@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "id": "live_owned_guard_supply_to_post",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 6
+  },
+  "pilot": {
+    "username": "pmforksupply"
+  },
+  "setup": [
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "command",
+      "command": "/effect give @s minecraft:night_vision 240 0 true"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1567,
+        "y": 64,
+        "z": -1396
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 40000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "ownership": "PEKKO_PERSISTENT",
+            "nativePresent": true,
+            "nativeRecorded": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-1",
+          "field": "equipmentInputPosition"
+        }
+      },
+      "settleMs": 1000
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "x": -1560,
+        "y": 64,
+        "z": -1348
+      },
+      "settleMs": 0
+    },
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 240000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-1",
+          "expect": {
+            "status": "ok",
+            "homeGuardCount": 1,
+            "homeArmedGuardCount": 1,
+            "economicOfferPending": false,
+            "inputEquipmentLoanHeld": true,
+            "inputEquipmentStored": false,
+            "inputEquipmentNativeStoredCount": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "bind_combat_actor",
+      "sourceActor": "resident:1-1",
+      "templateActor": "resident:1-22",
+      "expect": {
+        "guardMethod": "MELEE",
+        "guardPhase": "ON_DUTY",
+        "guardAtPost": true,
+        "guardNativeWeaponCurrent": true,
+        "nativePresent": true,
+        "nativeRecorded": true,
+        "bodyPhase": "RUNNING",
+        "birthOwnerPending": false,
+        "guardHasResponse": false
+      },
+      "timeoutMs": 240000
+    }
+  ],
+  "actions": [
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-22"
+    }
+  ],
+  "assertions": [],
+  "frames": [
+    {
+      "after": 0,
+      "name": "economic-guard-at-post",
+      "presentation": "clean"
+    }
+  ]
+}

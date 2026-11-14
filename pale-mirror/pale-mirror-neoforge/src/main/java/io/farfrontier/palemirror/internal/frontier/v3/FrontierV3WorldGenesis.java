@@ -42,6 +42,9 @@ public final class FrontierV3WorldGenesis {
     public static void unloaded(net.neoforged.neoforge.event.level.LevelEvent.Unload event) {
         if(event.getLevel() instanceof ServerLevel level)LOADED.remove(level);
     }
+    static FrontierV3InitialResources initialResources(Prepared genesis) {
+        return FrontierV3InitialResources.from(genesis.bootstrap(), FrontierWorldState.initial(genesis.bootstrap(), genesis.forest()).inventory());
+    }
     static Prepared prepare(ServerLevel level,FrontierRuleset rules) {return OWNERS.get(rules.genesis().provider()).prepare().apply(level,rules);}
     static void validate(ServerLevel level,FrontierBootstrap bootstrap) {OWNERS.get(bootstrap.ruleset().genesis().provider()).validate().accept(level,bootstrap);}
     private FrontierV3WorldGenesis() { }
