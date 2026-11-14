@@ -40,10 +40,9 @@
             "nativePresent": true,
             "nativeRecorded": true,
             "homeGuardCount": 1,
-            "homeArmedGuardCount": 1,
             "inputEquipmentLoanHeld": true,
             "inputEquipmentStored": false,
-            "inputEquipmentNativeStoredCount": 0
+            "inputEquipmentId": "item:guard-supply-input"
           }
         }
       ]
