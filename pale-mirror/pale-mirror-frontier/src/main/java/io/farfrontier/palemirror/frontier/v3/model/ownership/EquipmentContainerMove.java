@@ -7,6 +7,8 @@ import java.util.*;
 public final class EquipmentContainerMove {
     private EquipmentContainerMove() { }
     public enum Direction { TAKE, RETURN }
+    /** Declared by admission; absence from another owner's inventory never selects this authority. */
+    public enum CapacityAuthority { KERNEL_PROVIDER,INDEPENDENT_RESOURCE_OWNERS }
     public sealed interface Request extends ExactEquipmentChange permits Prepared, DropPrepared {
         long expectedRevision();
         ExactItemStack expectedItem();
@@ -18,20 +20,22 @@ public final class EquipmentContainerMove {
     }
     /** Immutable declared storage input; current native presence remains a separate requirement. */
     public sealed interface Source permits Storage,StationOutput {
-        ContainerRecord container();ContainerSurface surface();PhysicalCustodyLease custody();
+        ContainerRecord container();ContainerSurface surface();PhysicalCustodyLease custody();CapacityAuthority capacityAuthority();
     }
     public record StationOutput(ContainerRecord container,ContainerSurface surface,PhysicalCustodyLease custody) implements Source {
+        @Override public CapacityAuthority capacityAuthority(){return CapacityAuthority.KERNEL_PROVIDER;}
         public StationOutput {
-            Objects.requireNonNull(container);Objects.requireNonNull(surface);Objects.requireNonNull(custody);
+            container=Objects.requireNonNull(container).declaration();Objects.requireNonNull(surface);Objects.requireNonNull(custody);
             if(container.productionStation().isEmpty() || !surface.containerId().equals(container.id()) || !surface.fixed() || surface.status()!=ContainerSurfaceStatus.ACTIVE
                     || !custody.objectId().equals(container.id()) || !custody.scopeId().equals(ReferenceContainerCustody.scopeId(container.id()))
                     || !custody.providerId().equals(ReferenceContainerCustody.PROVIDER_ID) || custody.status()!=PhysicalCustodyLeaseStatus.ACQUIRED)
                 throw new IllegalArgumentException("station output source lost its explicit production provider and native authority");
         }
     }
-    public record Storage(ContainerRecord container,ContainerSurface surface,PhysicalCustodyLease custody) implements Source {
+    public record Storage(ContainerRecord container,ContainerSurface surface,PhysicalCustodyLease custody,CapacityAuthority capacityAuthority) implements Source {
         public Storage {
-            Objects.requireNonNull(container);Objects.requireNonNull(surface);Objects.requireNonNull(custody);
+            Objects.requireNonNull(capacityAuthority);
+            container=Objects.requireNonNull(container).declaration();Objects.requireNonNull(surface);Objects.requireNonNull(custody);
             if(!surface.containerId().equals(container.id()) || !surface.fixed() || surface.status()!=ContainerSurfaceStatus.ACTIVE
                     || !custody.objectId().equals(container.id()) || !custody.scopeId().equals(ReferenceContainerCustody.scopeId(container.id()))
                     || custody.status()!=PhysicalCustodyLeaseStatus.ACQUIRED || container.storage().isEmpty())

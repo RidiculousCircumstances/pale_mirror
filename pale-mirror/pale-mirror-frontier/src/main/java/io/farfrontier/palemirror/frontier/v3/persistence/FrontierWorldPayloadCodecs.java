@@ -8,7 +8,7 @@ public final class FrontierWorldPayloadCodecs { private FrontierWorldPayloadCode
     public static PayloadCodecs create() { return FrontierWorldProcessCodecs.create(); }
     static PayloadCodecs kernelDiagnosticCodecs() { return new PayloadCodecs(List.of(new KernelQuarantineCodec())); }
     static PayloadCodecs physicalCodecs() { return PayloadCodecs.merge(new PayloadCodecs(List.of(
-            new PhysicalIntentStorageConfirmedCodec(), new PhysicalIntentPreparedCodec(), new PhysicalIntentTransitionCodec(), new StructureDamagedCodec(),
+            new IndependentContainerSlotPayloadCodec(),new PhysicalIntentStorageConfirmedCodec(), new PhysicalIntentPreparedCodec(), new PhysicalIntentTransitionCodec(), new StructureDamagedCodec(),
             PhysicalDeltaPayloadCodecs.structural(), PhysicalDeltaPayloadCodecs.single(), PhysicalDeltaPayloadCodecs.batch(), new ExactItemCustodyChangedCodec(), new ExactItemDestroyedCodec(),
             new InventoryConflictObservedCodec(), new ContainerSurfaceTransitionCodec(), SettlementEconomyPayloadCodecs.resourceDeposited())),
             new PayloadCodecs(ResourceStoragePayloadCodecs.codecs()), FungibleResourcePayloadCodecs.observationCodecs()); }

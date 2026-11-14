@@ -14,7 +14,7 @@ final class ContainerCompartmentCapacity {
         var reserved = ContainerPhysicalReservations.slots(state, record.id(), completing);
         int free = allowed.size();
         for (int slot : allowed) {
-            if (reserved.contains(slot) || state.inventory().occupiedSlots().containsKey(new InventoryCustody.ContainerSlot(record.id(), slot))) free--;
+            if (reserved.contains(slot) || record.independentSlots().containsKey(slot) || state.inventory().occupiedSlots().containsKey(new InventoryCustody.ContainerSlot(record.id(), slot))) free--;
             var stack = image.get(slot);
             if (stack != null) quantities.merge(stack.itemKind(), (long) stack.quantity(), Math::addExact);
         }

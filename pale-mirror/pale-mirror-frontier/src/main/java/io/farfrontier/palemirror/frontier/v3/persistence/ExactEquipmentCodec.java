@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 15, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 16, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
@@ -50,12 +50,19 @@ public final class ExactEquipmentCodec {
     }
     static void menuStorage(DataOutputStream out,EquipmentContainerMove.Source storage) throws IOException {
         out.writeByte(switch(storage){case EquipmentContainerMove.Storage ignored->1;case EquipmentContainerMove.StationOutput ignored->2;});
+        out.writeByte(storage.capacityAuthority()==EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER?1:2);
         out.writeUTF(storage.container().id().value());ContainerRecordStateCodec.write(out,Map.of(storage.container().id(),storage.container()));
         out.writeUTF(storage.surface().containerId().value());FrontierWorldStateCodec.writePosition(out,storage.surface().position());
         out.writeByte(storage.surface().status().wireTag());PhysicalReplicaCustodyPayloadCodecs.writeLease(out,storage.custody());
     }
     static EquipmentContainerMove.Source menuStorage(DataInputStream in) throws IOException {
         int role=in.readUnsignedByte();
+        var authority=switch(in.readUnsignedByte()) {
+            case 1->EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER;
+            case 2->EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS;
+            default->throw new IOException("missing or unknown container capacity authority");
+        };
+        if(role==2 && authority!=EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER)throw new IOException("station output has another capacity owner");
         var id=new io.farfrontier.palemirror.frontier.v3.api.SubjectId(in.readUTF());var containers=ContainerRecordStateCodec.read(in);
         if(containers.size()!=1 || !containers.containsKey(id))throw new IOException("exact menu storage lost its declared container");
         var surfaceId=new io.farfrontier.palemirror.frontier.v3.api.SubjectId(in.readUTF());
@@ -63,7 +70,7 @@ public final class ExactEquipmentCodec {
         var status=FrontierWireTags.require(io.farfrontier.palemirror.frontier.v3.model.ContainerSurfaceStatus.class,in.readUnsignedByte());
         var surface=new io.farfrontier.palemirror.frontier.v3.model.ContainerSurface(surfaceId,position,status);
         var lease=PhysicalReplicaCustodyPayloadCodecs.readLease(in);
-        return switch(role){case 1->new EquipmentContainerMove.Storage(containers.get(id),surface,lease);
+        return switch(role){case 1->new EquipmentContainerMove.Storage(containers.get(id),surface,lease,authority);
             case 2->new EquipmentContainerMove.StationOutput(containers.get(id),surface,lease);default->throw new IOException("unknown exact container source role");};
     }
     static void change(DataOutputStream out, ExactEquipmentChange change) throws IOException {

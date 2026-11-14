@@ -4,11 +4,68 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.api.WorldId;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
+import java.util.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.persistence.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ReferenceContainerCustodyTest {
+    @Test void delegatedSlotSurvivesRecoveryAndAnOldReleaseCannotFreeItsSuccessor() {
+        var initial=FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:independent-slot"),91));
+        var home=initial.bootstrap().settlements().getFirst().id();var container=new SubjectId("container:independent-slot");
+        var bounds=initial.bootstrap().bounds();var station=SurfaceAnchor.at(bounds.minX()+2,64,bounds.minZ()+2);
+        var endpoint=new ShipmentEndpoint.Storage(home,container,station,Optional.empty(),station);
+        var record=ContainerRecord.storage(container,home,27,StorageBlockKind.CHEST,
+                new ResourceStoragePolicy(endpoint,ResourceStorageFilter.all(),0,ResourceStorageRole.WAREHOUSE));
+        var declared=new ResourceStorageDeclared(record,station.support().offset(1,1,0)).apply(initial,home);
+        var held=ReferenceContainerCustodyFixtures.observedAndHeld(declared,container);
+        var state=held.withInventory(held.inventory().withSurfaceStatus(container,ContainerSurfaceStatus.PREPARED)
+                .withSurfaceStatus(container,ContainerSurfaceStatus.ACTIVE));
+        var slot=new InventoryCustody.ContainerSlot(container,0);var world=state.bootstrap().worldId();var id=new SubjectId("item:slot-recipient");
+        var receiver=new CanonicalOwnerId(world,CanonicalOwnerId.Kind.EXACT_CUSTODY,id);var player=UUID.randomUUID();
+        var publisher=EquipmentGroundPickup.publisher(receiver);var operation=new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_MENU_MOVE_PREPARE,1);
+        var lease=state.replicaCustody().custodyByScope().get(ReferenceContainerCustody.scopeId(container));
+        var source=new EquipmentContainerMove.Storage(record,state.inventory().surfaces().get(container),lease,EquipmentContainerMove.CapacityAuthority.KERNEL_PROVIDER);
+        var item=new ExactItemStack(id,home,"minecraft:iron_sword",1,new InventoryCustody.Player(player),new ItemCondition(250,0));
+        var request=new EquipmentContainerMove.Prepared(receiver,operation,0,item,EquipmentContainerMove.Direction.RETURN,source,1,player,1,
+                1,1,new EquipmentContainerMove.PlayerSlot(27,0),new EquipmentContainerMove.ContainerSlot(0,0),0);
+        var resource=ExactEquipmentState.fresh(receiver,item,Map.of(new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,home),
+                Set.of(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind.GUARD))).apply(request);
+        var grant=IndependentContainerSlot.returned(request);
+        var delegated=new IndependentContainerSlotChanged(grant,new IndependentContainerSlotChanged.Delegated(1));
+        var codecs=FrontierWorldPayloadCodecs.create();assertEquals(delegated,codecs.decode(delegated.type(),codecs.encode(delegated)));
+        var occupied=delegated.apply(state,home);assertSame(occupied,delegated.apply(occupied,home));
+        var snapshot=new FrontierWorldStateCodec();var recovered=snapshot.decode(snapshot.encode(occupied));
+        assertFalse(recovered.inventory().slotVacant(slot));
+        assertEquals(state.inventory().containerCapacity(container,Set.of()).freeCapacitySlots()-1,
+                recovered.inventory().containerCapacity(container,Set.of()).freeCapacitySlots());
+        assertFalse(ReferenceContainerCustody.expectedFungibleSlots(recovered,container).containsKey(slot.slot()));
+        assertThrows(IllegalArgumentException.class,()->new IndependentContainerSlotChanged(grant,new IndependentContainerSlotChanged.Delegated(2)).apply(state,home));
+        var nextEpoch=recovered.replicaCustody().release(lease.scopeId(),1,lease.expectedCanonicalRevision(),lease.expectedReplicaRevision())
+                .acquire(new PhysicalCustodyLease(lease.scopeId(),container,lease.providerId(),2,lease.expectedCanonicalRevision(),
+                        lease.expectedReplicaRevision(),PhysicalCustodyLeaseStatus.ACQUIRED,null));
+        var changedEpoch=recovered.withChanges(FrontierWorldStateUpdate.begin().replicaCustody(nextEpoch));
+        var observed=new EquipmentContainerMove.Observed(request,new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_MENU_MOVE_OUTCOME,9),
+                ExactEquipmentChange.Outcome.UNUSED,UUID.randomUUID(),"a".repeat(64));
+        resource=ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(resource.apply(observed)));
+        var release=new IndependentContainerSlotChanged(grant,new IndependentContainerSlotChanged.Released(
+                new IndependentContainerSlotChanged.MenuRelease(resource.containerMove().pending().orElseThrow().observed().orElseThrow())));
+        assertEquals(release,codecs.decode(release.type(),codecs.encode(release)));
+        var released=release.apply(changedEpoch,home);assertTrue(released.inventory().slotVacant(slot));
+        var closed=resource.apply(new EquipmentContainerMove.Closed(observed,new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_MENU_MOVE_CLOSED,9)));
+        assertTrue(closed.containerMove().pending().isEmpty());assertEquals(item,closed.item());
+        var cold=changedEpoch.withChanges(FrontierWorldStateUpdate.begin().replicaCustody(nextEpoch.release(lease.scopeId(),2,
+                lease.expectedCanonicalRevision(),lease.expectedReplicaRevision())));
+        assertTrue(release.apply(cold,home).inventory().slotVacant(slot),"terminal release must not wait for a COLD provider to load");
+        var successor=new IndependentContainerSlot(slot,home,receiver,new IndependentContainerSlot.Move(
+                new OwnerOperationId(publisher,OwnerOperationId.Kind.EQUIPMENT_MENU_MOVE_PREPARE,2)));
+        var reused=released.withInventory(released.inventory().delegateSlot(successor));assertThrows(IllegalArgumentException.class,()->release.apply(reused,home));
+        var ambiguous=new EquipmentContainerMove.Observed(request,observed.operation(),ExactEquipmentChange.Outcome.AMBIGUOUS,observed.nativeTicket(),observed.nativeFingerprint());
+        assertThrows(IllegalArgumentException.class,()->new IndependentContainerSlotChanged(grant,
+                new IndependentContainerSlotChanged.Released(new IndependentContainerSlotChanged.MenuRelease(ambiguous))));
+        assertThrows(NullPointerException.class,()->new IndependentContainerSlot(slot,home,receiver,null));
+    }
     @Test
     void onlyTheReferenceDepotAndNestStoreCanGrantOneCurrentExactLease() {
         FrontierWorldState baseline = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("frontier:reference-custody"), 91L));

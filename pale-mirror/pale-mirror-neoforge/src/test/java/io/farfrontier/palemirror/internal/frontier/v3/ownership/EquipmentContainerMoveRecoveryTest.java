@@ -36,7 +36,8 @@ class EquipmentContainerMoveRecoveryTest {
         var container=ContainerRecord.storage(containerId,home,27,StorageBlockKind.CHEST,
                 new ResourceStoragePolicy(endpoint,ResourceStorageFilter.all(),0,ResourceStorageRole.WAREHOUSE));
         var storage=new EquipmentContainerMove.Storage(container,new ContainerSurface(containerId,new BlockPosition(1,64,0),ContainerSurfaceStatus.ACTIVE),
-                new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(containerId),containerId,ReferenceContainerCustody.PROVIDER_ID,1,0,0,PhysicalCustodyLeaseStatus.ACQUIRED,null));
+                new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(containerId),containerId,ReferenceContainerCustody.PROVIDER_ID,1,0,0,PhysicalCustodyLeaseStatus.ACQUIRED,null),
+                EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS);
         var item=new ExactItemStack(id,home,"minecraft:iron_sword",1,new InventoryCustody.ContainerSlot(containerId,0),new ItemCondition(250,17));
         var security=new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,home);
         var state=ExactEquipmentState.fresh(owner,item,Map.of(security,Set.of(ActorActivityKind.GUARD)));var player=UUID.randomUUID();

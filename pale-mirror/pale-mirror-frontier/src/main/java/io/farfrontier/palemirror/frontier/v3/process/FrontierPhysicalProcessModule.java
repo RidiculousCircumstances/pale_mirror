@@ -36,6 +36,11 @@ final class FrontierPhysicalProcessModule implements FrontierWorldProcessModule 
             }
             return new CommandPlan.Accepted(List.copyOf(events));
         }
+        if(command.payload() instanceof IndependentContainerSlotChanged changed) {
+            try { changed.apply(state,changed.grant().economicOwner()); }
+            catch(IllegalArgumentException invalid){return FrontierWorldCommandPlanner.rejected(invalid.getMessage());}
+            return new CommandPlan.Accepted(List.of(new ProposedEvent(changed.grant().economicOwner(),changed)));
+        }
         if (command.payload() instanceof ResourceStorageAdopted adopted) {
             try { adopted.apply(state, adopted.declaration().container().ownerId()); }
             catch (IllegalArgumentException invalid) { return FrontierWorldCommandPlanner.rejected(invalid.getMessage()); }
@@ -138,6 +143,7 @@ final class FrontierPhysicalProcessModule implements FrontierWorldProcessModule 
     @Override public FrontierWorldState reduce(FrontierWorldState state, FrontierEvent event) {
         return switch (event.payload()) {
             case GroundStockExit destroyed -> destroyed.apply(state, event.subject());
+            case IndependentContainerSlotChanged changed -> changed.apply(state,event.subject());
             case ResourceStorageDeclared declared -> declared.apply(state, event.subject());
             case ResourceStorageAdopted adopted -> adopted.apply(state, event.subject());
             case ResourceStoragePolicyChanged changed -> changed.apply(state, event.subject());

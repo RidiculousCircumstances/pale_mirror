@@ -11,8 +11,12 @@ public record ContainerRecord(SubjectId id, SubjectId ownerId, int slotCount,
                               Optional<ProductionStationSpec> productionStation,
                               Optional<ResourceStoragePolicy> storage,
                               Optional<StorageBlockKind> storageBlock,
-                              FungibleContainerLayout fungibleLayout) {
+                              FungibleContainerLayout fungibleLayout,java.util.Map<Integer,IndependentContainerSlot> independentSlots) {
     public static final int MAX_SLOTS = 54;
+    public ContainerRecord(SubjectId id,SubjectId ownerId,int slotCount,ContainerPurpose purpose,Optional<ProductionStationSpec> productionStation,
+            Optional<ResourceStoragePolicy> storage,Optional<StorageBlockKind> storageBlock,FungibleContainerLayout fungibleLayout) {
+        this(id,ownerId,slotCount,purpose,productionStation,storage,storageBlock,fungibleLayout,java.util.Map.of());
+    }
     public ContainerRecord {
         Objects.requireNonNull(id, "container id"); Objects.requireNonNull(ownerId, "container owner");
         productionStation = Objects.requireNonNull(productionStation, "production station declaration");
@@ -21,7 +25,17 @@ public record ContainerRecord(SubjectId id, SubjectId ownerId, int slotCount,
         storageBlock = Objects.requireNonNull(storageBlock, "explicit ordinary storage provider");
         if ((purpose == ContainerPurpose.RESOURCE_STORAGE) != storageBlock.isPresent())
             throw new IllegalArgumentException("ordinary storage requires its exact declared physical provider");
-        Objects.requireNonNull(fungibleLayout, "retained container placement");
+        Objects.requireNonNull(fungibleLayout,"retained container placement");independentSlots=java.util.Map.copyOf(independentSlots);
+        for(var entry:independentSlots.entrySet()) {
+            var grant=entry.getValue();
+            if(entry.getKey()<0 || entry.getKey()>=slotCount || entry.getKey()!=grant.slot().slot()
+                    || !grant.slot().containerId().equals(id) || !grant.economicOwner().equals(ownerId))
+                throw new IllegalArgumentException("independent capacity grant has another provider, slot or economic scope");
+            if(grant.cause() instanceof IndependentContainerSlot.Manufacture source
+                    && (productionStation.isEmpty() || !productionStation.orElseThrow().id().equals(source.producer().subject())
+                        || productionStation.orElseThrow().outputSlot()!=entry.getKey()))
+                throw new IllegalArgumentException("manufacturing capacity grant lost its exact station output");
+        }
         if (storage.isPresent() && productionStation.isPresent())
             throw new IllegalArgumentException("production station cannot be an ordinary warehouse");
         storage.ifPresent(policy -> {
@@ -67,7 +81,7 @@ public record ContainerRecord(SubjectId id, SubjectId ownerId, int slotCount,
     }
 
     public ContainerRecord withFungibleLayout(FungibleContainerLayout layout) {
-        return new ContainerRecord(id, ownerId, slotCount, purpose, productionStation, storage, storageBlock, layout);
+        return new ContainerRecord(id,ownerId,slotCount,purpose,productionStation,storage,storageBlock,layout,independentSlots);
     }
 
     public ContainerRecord(SubjectId id, SubjectId ownerId, int slotCount, ContainerPurpose purpose,
@@ -75,8 +89,15 @@ public record ContainerRecord(SubjectId id, SubjectId ownerId, int slotCount,
         this(id, ownerId, slotCount, purpose, productionStation, Optional.empty());
     }
 
+    /** A resource origin stores provider identity/capability, not a copy of this provider's current capacity grants. */
+    public ContainerRecord declaration() {
+        return independentSlots.isEmpty()?this:new ContainerRecord(id,ownerId,slotCount,purpose,productionStation,storage,storageBlock,fungibleLayout,java.util.Map.of());
+    }
+    public ContainerRecord withIndependentSlots(java.util.Map<Integer,IndependentContainerSlot> slots) {
+        return new ContainerRecord(id,ownerId,slotCount,purpose,productionStation,storage,storageBlock,fungibleLayout,slots);
+    }
     public ContainerRecord withStorage(ResourceStoragePolicy policy) {
-        return new ContainerRecord(id, ownerId, slotCount, purpose, productionStation, Optional.of(policy), storageBlock, fungibleLayout);
+        return new ContainerRecord(id,ownerId,slotCount,purpose,productionStation,Optional.of(policy),storageBlock,fungibleLayout,independentSlots);
     }
 
     public ContainerRecord(SubjectId id, SubjectId ownerId, int slotCount) {

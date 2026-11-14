@@ -555,6 +555,9 @@ final class FrontierV3OwnedGuard {
     }
     private void installExecutors(ServerLevel level, FrontierV3ServerRuntime<FrontierWorldState, FrontierWorldProjection> runtime, FrontierV3SecurityOwners.EquipmentHandle resource) {
         transfers.computeIfAbsent(resource.owner.subject(), ignored -> new FrontierV3OwnedEquipmentExecutor(resource.owner, resource.actor, system, new FrontierV3OwnedEquipmentExecutor.Source() {
+            public Optional<EquipmentContainerMove.Storage> storage(ExactEquipmentChange.Transfer request) {
+                return Optional.ofNullable(bindings.equipmentStorages().get(request.slot().containerId()));
+            }
             public Optional<FrontierV3OwnedEquipmentExecutor.Access> current() {
                 return resource.state().map(state -> {
                     var pending = state.transfer().map(ExactEquipmentState.PendingTransfer::request).orElse(null);

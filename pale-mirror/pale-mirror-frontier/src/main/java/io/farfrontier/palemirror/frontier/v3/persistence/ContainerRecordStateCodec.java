@@ -42,6 +42,8 @@ final class ContainerRecordStateCodec {
                 writeString(output, entry.getValue().itemKind());
                 output.writeByte(entry.getValue().quantity());
             }
+            output.writeByte(value.independentSlots().size());
+            for(var grant:new java.util.TreeMap<>(value.independentSlots()).values())IndependentContainerSlotCodec.write(output,grant);
         }
     }
 
@@ -66,8 +68,15 @@ final class ContainerRecordStateCodec {
                 var stack = new FungibleContainerLayout.Stack(readString(input), input.readUnsignedByte());
                 if (placement.put(slot, stack) != null) throw new IllegalArgumentException("duplicate retained container slot");
             }
+            var grants=new LinkedHashMap<Integer,io.farfrontier.palemirror.frontier.v3.model.IndependentContainerSlot>();
+            int grantCount=input.readUnsignedByte();
+            if(grantCount>slots)throw new IOException("delegated container capacity exceeds slots");
+            for(int entry=0;entry<grantCount;entry++) {
+                var grant=IndependentContainerSlotCodec.read(input);
+                if(grants.put(grant.slot().slot(),grant)!=null)throw new IOException("duplicate independent container slot");
+            }
             if (containers.put(id, new ContainerRecord(id, owner, slots, purpose, station, storage, provider,
-                    new FungibleContainerLayout(placement))) != null)
+                    new FungibleContainerLayout(placement),grants)) != null)
                 throw new IllegalArgumentException("duplicate container id");
         }
         return containers;

@@ -20,7 +20,8 @@ class StorageEgressRecoveryTest {
         var station=SurfaceAnchor.at(1,63,0);var endpoint=new ShipmentEndpoint.Storage(HOME,CONTAINER,station,Optional.empty(),station);
         var record=ContainerRecord.storage(CONTAINER,HOME,27,StorageBlockKind.CHEST,new ResourceStoragePolicy(endpoint,ResourceStorageFilter.all(),0,ResourceStorageRole.WAREHOUSE));
         return new EquipmentContainerMove.Storage(record,new ContainerSurface(CONTAINER,new BlockPosition(0,64,0),ContainerSurfaceStatus.ACTIVE),
-                new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(CONTAINER),CONTAINER,ReferenceContainerCustody.PROVIDER_ID,1,0,0,PhysicalCustodyLeaseStatus.ACQUIRED,null));
+                new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(CONTAINER),CONTAINER,ReferenceContainerCustody.PROVIDER_ID,1,0,0,PhysicalCustodyLeaseStatus.ACQUIRED,null),
+                EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS);
     }
     private static ExactEquipmentState persist(ExactEquipmentRules rules,ExactEquipmentState state,ExactEquipmentChange event) {
         var decoded=ExactEquipmentCodec.event(ExactEquipmentCodec.event(event));assertEquals(event,decoded);assertTrue(rules.admits(state,decoded));

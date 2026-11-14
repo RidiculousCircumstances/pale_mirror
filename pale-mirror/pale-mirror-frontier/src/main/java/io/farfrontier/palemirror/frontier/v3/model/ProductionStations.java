@@ -174,6 +174,7 @@ public record ProductionStations(Map<SubjectId, Machine> machines) {
             var provider=inventory.containers().get(station.containerId());
             if(provider==null || !provider.productionStation().equals(value.request().container().productionStation())
                     || !provider.ownerId().equals(value.request().container().ownerId()) || provider.slotCount()!=value.request().container().slotCount()
+                    || !IndependentContainerSlot.manufactured(value.request()).equals(provider.independentSlots().get(station.outputSlot()))
                     || inventory.items().containsKey(value.request().item().id())
                     || inventory.itemAt(station.containerId(),station.outputSlot()).isPresent())
                 throw new IllegalArgumentException("independent station output competes with legacy exact inventory");

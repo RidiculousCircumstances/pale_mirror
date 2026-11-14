@@ -25,6 +25,8 @@ public record ProductionOutputHandoffChanged(ManufacturedEquipmentOrigin request
             case ACKNOWLEDGED->machine.acknowledgeOutput(new ExactEquipmentOwnerRecord.Initialized(request.authority().world(),request,request.initial(state.bootstrap().worldId())));
             case DEPARTED->{if(equipmentRevision==0)throw new IllegalArgumentException("unchanged birth cannot prove departure");yield machine.outputDeparted(request);}
         };
-        return next==machine?state:state.withChanges(FrontierWorldStateUpdate.begin().productionStations(state.productionStations().with(next)));
+        var inventory=stage==Stage.DEPARTED?state.inventory().releaseSlot(IndependentContainerSlot.manufactured(request)):state.inventory();
+        return next==machine && inventory==state.inventory()?state:state.withChanges(FrontierWorldStateUpdate.begin()
+                .inventory(inventory).productionStations(state.productionStations().with(next)));
     }
 }

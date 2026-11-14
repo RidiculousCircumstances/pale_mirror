@@ -9,7 +9,7 @@ public final class ResourceStockGenesisCodec {
     private ResourceStockGenesisCodec() { }
     public static byte[] encode(List<ResourceStockGenesis> stock) {
         try(var bytes=new ByteArrayOutputStream();var out=new DataOutputStream(bytes)) {
-            out.writeByte(1);out.writeInt(stock.size());
+            out.writeByte(2);out.writeInt(stock.size());
             for(var seed:stock.stream().sorted(Comparator.comparing(ResourceStockGenesis::settlement)).toList()) {
                 CombatWire.id(out,seed.settlement());FungibleResourceStateCodec.write(out,seed.resources());out.writeInt(seed.sources().size());
                 for(var source:seed.sources().stream().sorted(Comparator.comparing(value->value.container().id())).toList()) {

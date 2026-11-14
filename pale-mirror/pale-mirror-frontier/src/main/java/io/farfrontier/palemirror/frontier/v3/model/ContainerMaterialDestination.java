@@ -30,7 +30,7 @@ public record ContainerMaterialDestination(int slot, int before, Map<SubjectId, 
         if (record == null) throw new IllegalArgumentException("placement has no declared container");
         for (int slot = 0; allowed > 0 && slot < record.slotCount(); slot++) {
             if (!record.compartmentLayout().slots(holder.section()).contains(slot)) continue;
-            if (state.reservedContainerSlots(container).contains(slot)
+            if (record.independentSlots().containsKey(slot) || state.reservedContainerSlots(container).contains(slot)
                     || state.inventory().occupiedSlots().containsKey(new InventoryCustody.ContainerSlot(container, slot))) continue;
             var stack = ReferenceContainerCustody.expectedFungibleSlot(state, container, slot);
             if (stack.isPresent() && !stack.orElseThrow().itemKind().equals(kind)) continue;

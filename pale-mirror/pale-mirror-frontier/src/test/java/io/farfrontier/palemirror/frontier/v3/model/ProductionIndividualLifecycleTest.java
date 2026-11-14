@@ -125,7 +125,24 @@ class ProductionIndividualLifecycleTest {
         var saved=codec.decode(codec.encode(state));var machine=saved.productionStations().require(f.station().id());
         var retained=machine.outputAdmission().orElseThrow();var image=boundary.exactAfter().orElseThrow();
         assertFalse(saved.inventory().items().containsKey(image.id()));assertEquals(2,saved.inventory().fungibleResources().lots().get(MATERIAL).quantity());
-        assertTrue(saved.inventory().slotVacant((InventoryCustody.ContainerSlot)image.custody()));
+        assertFalse(saved.inventory().slotVacant((InventoryCustody.ContainerSlot)image.custody()));
+        var grant=IndependentContainerSlot.manufactured(retained.request());
+        assertEquals(grant,saved.inventory().containers().get(f.station().containerId()).independentSlots().get(f.station().outputSlot()));
+        assertSame(saved.inventory(),saved.inventory().delegateSlot(grant));
+        assertThrows(IllegalArgumentException.class,()->saved.inventory().store(image),"the old item ledger cannot occupy delegated capacity");
+        assertFalse(saved.inventory().canReserveSlots(f.station().containerId(),Set.of(f.station().outputSlot())));
+        var forged=new IndependentContainerSlot(grant.slot(),grant.economicOwner(),new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(
+                bootstrap.worldId(),io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.EXACT_CUSTODY,new SubjectId("item:other-receiver")),grant.cause());
+        assertThrows(IllegalArgumentException.class,()->saved.inventory().releaseSlot(forged));
+        var projected=ReferenceContainerCustody.expectedFungibleSlots(saved,f.station().containerId());
+        var observed=new ArrayList<ReferenceContainerCustody.ObservedSlot>();
+        for(int slot=0;slot<retained.request().container().slotCount();slot++) {
+            var stack=projected.get(slot);
+            observed.add(slot==f.station().outputSlot()?new ReferenceContainerCustody.ObservedSlot(slot,image.id().value(),image.itemKind(),1)
+                    :stack==null?ReferenceContainerCustody.ObservedSlot.empty(slot):new ReferenceContainerCustody.ObservedSlot(slot,"",stack.itemKind(),stack.quantity(),true));
+        }
+        assertEquals(ReferenceContainerCustody.canonicalFingerprint(saved,f.station().containerId()),
+                ReferenceContainerCustody.observedFingerprint(saved,f.station().containerId(),observed));
         assertFalse(ProductionStationRecipe.portVacant(saved,f.station(),ActorContainerItemOrder.StationPort.OUTPUT),"old inventory vacancy is not permission to overwrite the handed-off slot");
         assertFalse(retained.acknowledged());assertTrue(machine.operation().isEmpty());
         var definition=new io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentOwnerRecord.Initialized(registration,retained.request(),retained.request().initial(bootstrap.worldId()));
@@ -141,6 +158,8 @@ class ProductionIndividualLifecycleTest {
         assertThrows(IllegalArgumentException.class,()->new ProductionOutputHandoffChanged(retained.request(),ProductionOutputHandoffChanged.Stage.DEPARTED,retained.target(),0).apply(restored,f.station().id()));
         var departed=new ProductionOutputHandoffChanged(retained.request(),ProductionOutputHandoffChanged.Stage.DEPARTED,retained.target(),1).apply(restored,f.station().id());
         assertTrue(ProductionStationRecipe.portVacant(departed,f.station(),ActorContainerItemOrder.StationPort.OUTPUT));
+        assertTrue(departed.inventory().slotVacant(grant.slot()));
+        assertTrue(departed.inventory().containers().get(f.station().containerId()).independentSlots().isEmpty());
         assertEquals(2,departed.inventory().fungibleResources().lots().get(MATERIAL).quantity());
         assertThrows(IllegalArgumentException.class,()->resource.apply(definition),"redelivery cannot create another resource state");
     }

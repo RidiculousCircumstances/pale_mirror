@@ -33,7 +33,7 @@ public final class FrontierWorldProcessCatalog {
             "kernel.reconsideration_requested",
             "kernel.schedule_created", "kernel.schedule_cancelled", "kernel.schedule_consumed", "kernel.schedule_rescheduled",
             "frontier.kernel_quarantine_observed");
-    private static final Set<String> PHYSICAL = types(
+    private static final Set<String> PHYSICAL = types(IndependentContainerSlotChanged.TYPE,
             "frontier.container_player_edit_observed", "frontier.resource_storage_adopted", "frontier.resource_storage_declared", "frontier.resource_storage_policy_changed",
             "frontier.ground_resource_destroyed", "frontier.ground_resource_player_withdrawal",
             "frontier.structure_cell_observed", "frontier.physical_delta_observed", "frontier.physical_deltas_observed", "frontier.physical_intent_prepared", "frontier.physical_intent_transition",
@@ -808,7 +808,7 @@ DefenderEquipmentReturnVisitProcessModule.TYPES, ProductionStationProcessModule.
     private static Set<String> emissions(String processId) {
         return switch (processId) {
             case "kernel-schedule" -> KERNEL;
-            case "physical-observation" -> union(DefenderEquipmentReturnVisitProcessModule.TYPES, types(
+            case "physical-observation" -> union(DefenderEquipmentReturnVisitProcessModule.TYPES, types(IndependentContainerSlotChanged.TYPE,
                     "frontier.physical_custody_unresolved", "frontier.reference_mutation_closed", "frontier.reference_mutation_observed",
                     "frontier.container_player_edit_observed", "frontier.resource_storage_adopted", "frontier.resource_storage_declared", "frontier.resource_storage_policy_changed",
                     "frontier.ground_resource_destroyed", "frontier.ground_resource_player_withdrawal",

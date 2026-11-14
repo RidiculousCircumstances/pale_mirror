@@ -40,7 +40,7 @@ final class ContainerStockIndex {
         // this receiver's quantities and item definitions feed its capacity view.
         var accounts = FungibleResourceReadIndex.containerAccounts(ledger, container);
         var inputs = new ArrayList<Object>();
-        inputs.add(slots.occupied()); inputs.add(slots.bound());
+        inputs.add(slots.occupied());inputs.add(slots.bound());var delegated=inventory.containers().get(container).independentSlots().keySet();inputs.add(delegated);
         for (var account : accounts) {
             inputs.add(account.id()); inputs.add(account.lotQuantities());
             for (var lot : account.lotQuantities().keySet()) inputs.add(ledger.lots().get(lot).itemKind());
@@ -52,7 +52,7 @@ final class ContainerStockIndex {
             for (var account : accounts) account.lotQuantities().forEach((lot, quantity) ->
                     stock.merge(ledger.lots().get(lot).itemKind(), quantity.longValue(), Math::addExact));
             long packed = stock.values().stream().mapToLong(quantity -> (quantity + 63) / 64).sum();
-            return new ContainerSlotBudget(slots.occupied(), slots.bound(), packed, stock);
+            return new ContainerSlotBudget(slots.occupied(),slots.bound(),packed,stock,delegated);
         });
         view.checked = new java.lang.ref.WeakReference<>(inventory);
         return value;

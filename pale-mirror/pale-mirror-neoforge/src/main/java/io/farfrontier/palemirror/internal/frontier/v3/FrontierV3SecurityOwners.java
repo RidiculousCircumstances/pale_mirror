@@ -310,9 +310,9 @@ final class FrontierV3SecurityOwners {
                     .flatMap(FrontierV3ResidentOwners.ResidentHandle::authorityView).flatMap(view->view.state().death()).isPresent());
             this.equipment = List.copyOf(equipment); this.rules = rules; this.ready = ready;
             this.stock=List.copyOf(stock);
-            for(var seed:equipment)declareStorage(declaredStorages,new EquipmentContainerMove.Storage(seed.container(),seed.surface(),seed.custody()));
+            for(var seed:equipment)declareStorage(declaredStorages,new EquipmentContainerMove.Storage(seed.container(),seed.surface(),seed.custody(),EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS));
             for(var seed:stock)for(var source:seed.sources())if(source.surface().status()==ContainerSurfaceStatus.ACTIVE && source.container().storage().isPresent())
-                declareStorage(declaredStorages,new EquipmentContainerMove.Storage(source.container(),source.surface(),source.custody()));
+                declareStorage(declaredStorages,new EquipmentContainerMove.Storage(source.container(),source.surface(),source.custody(),EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS));
             bindings.equipmentStorages.putAll(declaredStorages);bindings.equipmentSources.putAll(declaredStorages);
             var homes=bootstrap.settlements().stream().map(Settlement::id).collect(java.util.stream.Collectors.toUnmodifiableSet());homeIds=homes;
             if(stock.size()>homes.size() || stock.stream().map(ResourceStockGenesis::settlement).distinct().count()!=stock.size()

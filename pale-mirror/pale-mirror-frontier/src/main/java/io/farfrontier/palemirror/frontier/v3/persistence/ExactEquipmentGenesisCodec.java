@@ -11,7 +11,7 @@ public final class ExactEquipmentGenesisCodec {
         try {
             var bytes = new ByteArrayOutputStream();
             try (var out = new DataOutputStream(bytes)) {
-                out.writeByte(1); out.writeInt(equipment.size());
+                out.writeByte(2); out.writeInt(equipment.size());
                 for (var seed : equipment.stream().sorted(Comparator.comparing(value -> value.item().id())).toList()) {
                     ExactItemStateCodec.write(out, seed.item()); ContainerRecordStateCodec.write(out, Map.of(seed.container().id(), seed.container()));
                     FrontierWorldStateCodec.writePosition(out, seed.surface().position()); out.writeByte(seed.surface().status().wireTag());

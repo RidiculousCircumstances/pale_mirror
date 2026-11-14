@@ -13,7 +13,7 @@ public record ExactEquipmentGenesis(ExactItemStack item, ContainerRecord contain
                 || container.storage().isEmpty() || !container.storage().orElseThrow().endpoint().settlementId().equals(item.economicOwnerId()))
             throw new IllegalArgumentException("equipment genesis lost its exact declared storage input");
     }
-    @Override public Optional<EquipmentContainerMove.Storage> warehouse(){return Optional.of(new EquipmentContainerMove.Storage(container,surface,custody));}
+    @Override public Optional<EquipmentContainerMove.Storage> warehouse(){return Optional.of(new EquipmentContainerMove.Storage(container,surface,custody,EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS));}
     @Override public SurfaceAnchor serviceStation(){return container.storage().orElseThrow().endpoint().station();}
     public CanonicalOwnerId owner(io.farfrontier.palemirror.frontier.v3.api.WorldId world) {
         return new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id());

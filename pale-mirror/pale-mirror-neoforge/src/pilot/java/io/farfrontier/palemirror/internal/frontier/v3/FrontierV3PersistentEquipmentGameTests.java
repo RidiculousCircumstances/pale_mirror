@@ -321,6 +321,11 @@ public final class FrontierV3PersistentEquipmentGameTests {
         }
         void merge(ExactEquipmentState incoming) { itemState.accumulateAndGet(incoming, (previous, next) -> previous == null || previous.revision() < next.revision() ? next : previous); }
         @Override public void published(PersistentExactEquipment.Receipt receipt) { merge(receipt.state()); }
+        @Override public Optional<EquipmentContainerMove.Storage> storage(ExactEquipmentChange.Transfer request) {
+            return Optional.of(new EquipmentContainerMove.Storage(container,
+                    new ContainerSurface(containerId,new BlockPosition(chestPosition.getX(),chestPosition.getY(),chestPosition.getZ()),ContainerSurfaceStatus.ACTIVE),
+                    custody,EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS));
+        }
         @Override public Optional<FrontierV3OwnedEquipmentExecutor.Access> current() {
             var equipment = itemState.get(); if (equipment == null) return Optional.empty();
             var body = bodyState.get(); var activity = activityState.get();

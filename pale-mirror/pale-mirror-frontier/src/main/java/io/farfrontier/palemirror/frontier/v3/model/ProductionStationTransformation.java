@@ -102,11 +102,12 @@ public final class ProductionStationTransformation {
         inventory = ProductionStationProcessing.reserveOutput(inventory, operation, recipe.outcome(), boundary.authorityEpoch());
         var finished = machine.completeRecipe(operation);
         if(independentResult!=null) {
-            var source=ProductionStationEnergy.record(state,subject);
+            var source=ProductionStationEnergy.record(state,subject).declaration();
             var lease=cold?Optional.<PhysicalCustodyLease>empty():Optional.ofNullable(state.replicaCustody().custodyByScope().get(ReferenceContainerCustody.scopeId(source.id())));
             var creation=new io.farfrontier.palemirror.frontier.v3.model.ownership.ManufacturedEquipmentOrigin(
                     (ProductionOutputAuthority.Independent)machine.outputAuthority(),finished.operation().orElseThrow(),event,source,state.inventory().surfaces().get(source.id()),lease);
             if(!creation.item().equals(independentResult))throw new IllegalArgumentException("station birth request substituted the calculated exact result");
+            inventory=inventory.delegateSlot(IndependentContainerSlot.manufactured(creation));
             finished=finished.retainOutput(creation);
         }
         if (!(operation.initiator() instanceof ProductionOperation.OrderInitiator)) finished = finished.release(operation.id());

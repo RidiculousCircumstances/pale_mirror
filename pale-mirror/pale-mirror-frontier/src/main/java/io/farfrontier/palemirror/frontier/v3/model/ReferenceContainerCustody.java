@@ -244,6 +244,7 @@ public final class ReferenceContainerCustody {
         java.util.ArrayList<MaterialContainerImage.Slot> image = new java.util.ArrayList<>(container.slotCount());
         Map<Integer, ProjectedFungibleSlot> projected = expectedFungibleSlots(state, containerId);
         for (int slot = 0; slot < container.slotCount(); slot++) {
+            if(container.independentSlots().containsKey(slot)){image.add(MaterialContainerImage.Slot.empty(slot));continue;}
             ExactItemStack item = state.inventory().itemAt(containerId, slot).orElse(null);
             if (item != null) image.add(MaterialContainerImage.Slot.exact(slot, item.id().value(), item.itemKind(), item.count()));
             else {
@@ -263,6 +264,7 @@ public final class ReferenceContainerCustody {
         for (int slot = 0; slot < container.slotCount(); slot++) {
             ObservedSlot observed = slots.get(slot);
             if (observed.slot() != slot) throw new IllegalArgumentException("observed reference slots are unordered");
+            if(container.independentSlots().containsKey(slot)){image.add(MaterialContainerImage.Slot.empty(slot));continue;}
             if (observed.empty()) image.add(MaterialContainerImage.Slot.empty(slot));
             else if (observed.fungible()) image.add(MaterialContainerImage.Slot.fungible(slot, observed.itemKind(), observed.count()));
             else image.add(MaterialContainerImage.Slot.exact(slot, observed.itemId(), observed.itemKind(), observed.count()));
@@ -312,13 +314,14 @@ public final class ReferenceContainerCustody {
                 .filter(candidate -> candidate.address() instanceof PhysicalStackAddress.ContainerSlot address
                         && address.slot().containerId().equals(containerId)).toList();
         var bound = bindings.stream().collect(java.util.stream.Collectors.groupingBy(PhysicalStackBinding::accountId));
-        var unavailable = new java.util.HashSet<Integer>();
+        var unavailable = new java.util.HashSet<Integer>(container.independentSlots().keySet());
         for (int slot = 0; slot < container.slotCount(); slot++)
             if (inventory.itemAt(containerId, slot).isPresent()) unavailable.add(slot);
         for (var account : FungibleResourceReadIndex.containerAccounts(inventory.fungibleResources(), containerId)) {
             if (bound.containsKey(account.id())) {
                 for (var binding : bound.get(account.id())) {
                     var address = (PhysicalStackAddress.ContainerSlot) binding.address();
+                    if(container.independentSlots().containsKey(address.slot().slot()))throw new IllegalArgumentException("fungible binding overlaps delegated capacity");
                     slots.put(address.slot().slot(), new ProjectedFungibleSlot(binding.itemKind(), binding.quantity()));
                 }
                 continue;

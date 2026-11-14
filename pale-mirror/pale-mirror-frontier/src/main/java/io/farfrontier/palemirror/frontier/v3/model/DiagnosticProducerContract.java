@@ -72,7 +72,7 @@ public final class DiagnosticProducerContract {
         "frontier.production_station_fuel_changed",
         "frontier.production_station_progressed",
         "frontier.production_station_operator_changed",
-        "frontier.production_station_recipe_changed",ProductionOutputHandoffChanged.TYPE,
+        "frontier.production_station_recipe_changed",ProductionOutputHandoffChanged.TYPE,IndependentContainerSlotChanged.TYPE,
         "frontier.production_station_installed",
         "frontier.production_station_retired",
         "frontier.production_station_automatic_started",

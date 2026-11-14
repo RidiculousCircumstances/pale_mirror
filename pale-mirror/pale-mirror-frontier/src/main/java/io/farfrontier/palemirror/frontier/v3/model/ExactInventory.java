@@ -123,7 +123,7 @@ public record ExactInventory(Map<SubjectId, ContainerRecord> containers, Map<Sub
         var available = new java.util.ArrayList<Integer>();
         for (int slot = 0; slot < container.slotCount(); slot++) {
             if (!budget.occupied().contains(slot) && !budget.bound().contains(slot)
-                    && !reservedSlots.contains(slot)) available.add(slot);
+                    && !budget.delegated().contains(slot) && !reservedSlots.contains(slot))available.add(slot);
         }
         return List.copyOf(available);
     }
@@ -143,7 +143,7 @@ public record ExactInventory(Map<SubjectId, ContainerRecord> containers, Map<Sub
     private static boolean validReservations(ContainerRecord container, ContainerSlotBudget budget, Set<Integer> reservedSlots) {
         Objects.requireNonNull(reservedSlots, "container reservations");
         return reservedSlots.stream().allMatch(slot -> slot != null && slot >= 0 && slot < container.slotCount()
-                && !budget.occupied().contains(slot) && !budget.bound().contains(slot));
+                && !budget.occupied().contains(slot) && !budget.bound().contains(slot) && !budget.delegated().contains(slot));
     }
 
     /** Canonical capacity, not a claim that an unloaded chest has been physically observed. */
@@ -157,12 +157,31 @@ public record ExactInventory(Map<SubjectId, ContainerRecord> containers, Map<Sub
         ContainerSlotBudget budget = slotBudget(containerId);
         boolean valid = validReservations(container, budget, reservedSlots);
         return new ContainerCapacity(container.slotCount(), budget.occupied().size(), budget.bound().size(),
-                budget.packedStacks(), reservedSlots.size(), valid
+                budget.packedStacks(),reservedSlots.size()+budget.delegated().size(),valid
                         ? Math.max(0L, container.slotCount() - budget.requiredSlots() - reservedSlots.size()) : 0L, valid);
     }
 
     private ContainerSlotBudget slotBudget(SubjectId containerId) {
         return ContainerStockIndex.budget(this, containerId);
+    }
+
+    public ExactInventory delegateSlot(IndependentContainerSlot grant) {
+        var id=grant.slot().containerId();var provider=Objects.requireNonNull(containers.get(id),"slot grant has no declared provider");
+        var previous=provider.independentSlots().get(grant.slot().slot());
+        if(grant.equals(previous))return this;
+        if(previous!=null || !canReserveSlots(id,Set.of(grant.slot().slot())))throw new IllegalArgumentException("independent slot is occupied or already delegated");
+        var grants=new HashMap<>(provider.independentSlots());grants.put(grant.slot().slot(),grant);
+        var next=new HashMap<>(containers);next.put(id,provider.withIndependentSlots(grants));
+        return admitNoNewContainerOvercommit(new ExactInventory(next,items,cargo,playerItems,worldCarrierItems,conflicts,surfaces,economics,fungibleResources));
+    }
+    public ExactInventory releaseSlot(IndependentContainerSlot grant) {
+        var id=grant.slot().containerId();var provider=Objects.requireNonNull(containers.get(id),"slot release has no declared provider");
+        var previous=provider.independentSlots().get(grant.slot().slot());
+        if(previous==null)return this;
+        if(!previous.equals(grant))throw new IllegalArgumentException("independent slot release would free another receiver or successor grant");
+        var grants=new HashMap<>(provider.independentSlots());grants.remove(grant.slot().slot());
+        var next=new HashMap<>(containers);next.put(id,provider.withIndependentSlots(grants));
+        return new ExactInventory(next,items,cargo,playerItems,worldCarrierItems,conflicts,surfaces,economics,fungibleResources);
     }
 
     /** A recipe replaces stored input; a full container alone does not forbid equal-size conversion. */

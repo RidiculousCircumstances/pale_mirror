@@ -100,7 +100,8 @@ final class ExactInventoryValidation {
             for (var item : itemFacts.values()) switch (item.custody()) {
                 case InventoryCustody.ContainerSlot slot -> {
                     ContainerRecord container = containers.get(slot.containerId());
-                    if (container == null || slot.slot() >= container.slotCount() || slots.put(slot, item.id()) != null) throw new IllegalArgumentException("invalid or duplicate container slot custody");
+                    if (container == null || slot.slot() >= container.slotCount() || container.independentSlots().containsKey(slot.slot())
+                            || slots.put(slot, item.id()) != null) throw new IllegalArgumentException("invalid, delegated or duplicate container slot custody");
                 }
                 case InventoryCustody.Cargo batch -> {
                     CargoBatch value = cargo.get(batch.cargoId());
@@ -194,7 +195,7 @@ final class ExactInventoryValidation {
                     || !record.compartmentLayout().slots(container.section()).contains(slot.slot().slot())) {
                 throw new IllegalArgumentException("fungible physical binding has no matching owned container account");
             }
-            if (occupiedSlots.containsKey(slot.slot())) {
+            if (occupiedSlots.containsKey(slot.slot()) || record.independentSlots().containsKey(slot.slot().slot())) {
                 throw new IllegalArgumentException("fungible physical binding overlaps an exact-item slot");
             }
         }

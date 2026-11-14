@@ -252,7 +252,8 @@ final class FrontierV3ContainerSurfaceExecutor {
         if (!chest.isEmpty()) return false;
         Optional<List<ItemStack>> planned = plannedCanonicalSlots(state, containerId, chest.getContainerSize());
         if (planned.isEmpty()) return false;
-        for (int slot = 0; slot < chest.getContainerSize(); slot++) chest.setItem(slot, planned.orElseThrow().get(slot));
+        for (int slot = 0; slot < chest.getContainerSize(); slot++)
+            if(!state.inventory().containers().get(containerId).independentSlots().containsKey(slot))chest.setItem(slot,planned.orElseThrow().get(slot));
         chest.setChanged();
         return matchesCanonicalSlots(chest, state, containerId);
     }
@@ -270,7 +271,8 @@ final class FrontierV3ContainerSurfaceExecutor {
     static boolean replaceCanonicalSlots(net.minecraft.world.Container chest, FrontierWorldState state, SubjectId containerId) {
         Optional<List<ItemStack>> planned = plannedCanonicalSlots(state, containerId, chest.getContainerSize());
         if (planned.isEmpty()) return false;
-        for (int slot = 0; slot < chest.getContainerSize(); slot++) chest.setItem(slot, planned.orElseThrow().get(slot));
+        for (int slot = 0; slot < chest.getContainerSize(); slot++)
+            if(!state.inventory().containers().get(containerId).independentSlots().containsKey(slot))chest.setItem(slot,planned.orElseThrow().get(slot));
         chest.setChanged();
         return matchesCanonicalSlots(chest, state, containerId);
     }
@@ -279,8 +281,7 @@ final class FrontierV3ContainerSurfaceExecutor {
         if (state.inventory().containers().get(containerId) == null) return false;
         for (int slot = 0; slot < chest.getContainerSize(); slot++) {
             ExactItemStack expected = state.inventory().itemAt(containerId, slot).orElse(null);
-            var delegated=FrontierV3ProductionOutputSlots.retained(state,containerId,slot);
-            if(delegated.isPresent() && !FrontierV3ProductionOutputSlots.matches(chest.getItem(slot),delegated.orElseThrow()))return false;
+            if(state.inventory().containers().get(containerId).independentSlots().containsKey(slot))continue;
             if (expected != null && !FrontierV3ExactItemPresentation.exactMatch(chest.getItem(slot), expected)) return false;
         }
         return matchesFungibleSlots(chest, state, containerId);
@@ -296,6 +297,7 @@ final class FrontierV3ContainerSurfaceExecutor {
         if (matchesCanonicalSlots(chest, state, containerId)) return true;
         if (state.inventory().containers().get(containerId) == null) return false;
         for (int slot = 0; slot < chest.getContainerSize(); slot++) {
+            if(state.inventory().containers().get(containerId).independentSlots().containsKey(slot))continue;
             ExactItemStack expected = state.inventory().itemAt(containerId, slot).orElse(null);
             if (expected == null ? chest.getItem(slot).isEmpty()
                     : FrontierV3ExactItemPresentation.exactMatch(chest.getItem(slot), expected)) continue;
@@ -312,9 +314,8 @@ final class FrontierV3ContainerSurfaceExecutor {
             FrontierWorldState state, SubjectId containerId, java.util.Set<Integer> declaredExactOutputs) {
         List<FungiblePhysicalObservation.Stack> observed = new java.util.ArrayList<>();
         for (int slot = 0; slot < chest.getContainerSize(); slot++) {
-            var delegated=FrontierV3ProductionOutputSlots.retained(state,containerId,slot);
             if(state.inventory().itemAt(containerId,slot).isPresent() || declaredExactOutputs.contains(slot)
-                    || delegated.isPresent() && FrontierV3ProductionOutputSlots.matches(chest.getItem(slot),delegated.orElseThrow()))continue;
+                    || state.inventory().containers().get(containerId).independentSlots().containsKey(slot))continue;
             ItemStack actual = chest.getItem(slot);
             if (!actual.isEmpty()) observed.add(new FungiblePhysicalObservation.Stack(
                     new PhysicalStackAddress.ContainerSlot(new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot(containerId, slot)),
@@ -327,8 +328,7 @@ final class FrontierV3ContainerSurfaceExecutor {
     static boolean hasForeignFungibleComponents(net.minecraft.world.Container chest, FrontierWorldState state, SubjectId containerId) {
         for (int slot = 0; slot < chest.getContainerSize(); slot++) {
             if(state.inventory().itemAt(containerId,slot).isPresent())continue;
-            var delegated=FrontierV3ProductionOutputSlots.retained(state,containerId,slot);
-            if(delegated.isPresent() && FrontierV3ProductionOutputSlots.matches(chest.getItem(slot),delegated.orElseThrow()))continue;
+            if(state.inventory().containers().get(containerId).independentSlots().containsKey(slot))continue;
             ItemStack actual = chest.getItem(slot);
             if (!actual.isEmpty() && !ItemStack.isSameItemSameComponents(actual,
                     new ItemStack(actual.getItem(), actual.getCount()))) return true;
@@ -360,7 +360,6 @@ final class FrontierV3ContainerSurfaceExecutor {
 
     /** Build the complete owned image before touching even one physical slot. */
     static Optional<List<ItemStack>> plannedCanonicalSlots(FrontierWorldState state, SubjectId containerId, int capacity) {
-        if(FrontierV3ProductionOutputSlots.retained(state,containerId).isPresent())return Optional.empty(); // This writer cannot rebuild a delegated exact slot.
         if (state.inventory().containers().get(containerId) == null
                 || capacity != state.inventory().containers().get(containerId).slotCount()) return Optional.empty();
         List<ItemStack> planned = new ArrayList<>(java.util.Collections.nCopies(capacity, ItemStack.EMPTY));
