@@ -29,19 +29,23 @@ Native runs generally~1.5–3min; that is test runtime, not time to fix unknown 
 
 # Worktrees and resources
 
-SOURCE HEAD33d70fa98 (exact creative pickup), prior12ab75b25/4411039ca owned-hand COLD,
+SOURCE HEADaa0904c45 (owned storage egress private checkpoint), prior33d70fa98 (exact creative pickup), prior12ab75b25/4411039ca owned-hand COLD,
 8c8a07abe genesis owner declaration. No own source WIP; six FOREIGN MARKET changes:
 GoodsProcurementTransport,GoodsSaleQuotes,ProcurementTravelForecast,
 SettlementSourcingMarket,expedition/ExpeditionCrewAdmission,GoodsProcurementTransportTest.
 Combined binary diff SHA331a6ab21f873823eccae435f2c764eaaaab4053c618ec4fd3ad9d3e6c0e39ec.
 Keep both .serena dirs. PACK /home/rd/proj/minecraft HEADa2164ea tracked clean,
-unrelated.f0v-baseline/. GOV9024d72e1 recorded current proof. Foreign staged
+unrelated.f0v-baseline/. GOVf80ed7f4b retained reviewed source seams. Foreign staged
 architecture patch SHA MUST remain1366ceef52a4d7b09190b6eb721599bea28df824588d4dc8caceb10c8127b045.
 Other foreign unstaged docs remain; use alternate index/HEAD-based own annex blobs
 for shared docs, not whole-file staging.
 
-b=Implementation/build/persistent-owner-migration-20261112. ALL task games/clients/
-watchers STOPPED. Task PG pm-persistent-owner-combined-20261112 running512MiB/1CPU,
+b=Implementation/build/persistent-owner-migration-20261112. R110 ordinary storage-egress native check RUNNING, not yet proved:
+serverPID2073584/session15248, client91822, watcher71056 (normal saved stop on
+scene result). Fresh worldowned-storage-egress-r110-seed139-20261114, run71ea54d8-
+02c6-4b67-a7d7-08dab8245d65, sourceb1b5d723937648745879ba215f5c569217b749b743d2bde93a8debcea28230d7,
+runtime2647filesf0bd5db6a9593d6d4ba79c8e4868a29441c2bc9a173fb6457db611ac1f696359.
+NO source/classes/fixture edits or compile until task games stop. Task PG pm-persistent-owner-combined-20261112 running512MiB/1CPU,
 port55438/label pale-mirror.task=persistent-owner-combined-20261112,
 ID1ffd21c026e9ca3daecc74eb4bcc31fc5f2462d51816d1317ddc8d8bd15e4693.
 MAIN25565 /home/rd/far-frontier-server far-frontier-v3-live.service UNTOUCHED;
@@ -104,7 +108,40 @@ claim. Do not repeat these unchanged native probes.
 
 # Next container exit / unresolved
 
-Source map STARTED, NO implementation decision or edits:
+Source map completed; implementation checkpoint aa0904c45, native proof NOT YET RUN:
+- EquipmentContainerMove.Request reuses existing exclusive state/Observed/Closed for
+  menu Prepared and typed DropPrepared(source slot/storage/lease/native lifetime/birth/
+  captured reservation). Codec13 rejects12. Reserve stays until original controller
+  releases it after positive closed egress; storedSourceLost is exact receipt-bound,
+  not inferred block absence. Compiled guard recall admits source loss independently
+  of unchanged staffing demand; same stored retirement chain releases activity.
+- ResourceStockNativeEffect.ContainerDrop retains WHOLE source account+all bound slots/
+  exact vanilla-planned fragments, one footprint; uses existing quantity handoff
+  arithmetic/native admission/recovery/closure/ack. Codec5 rejects4. Empty HOT layout
+  waits for real observation; not unmanaged fallback.
+- ManagedBlockWrites STORAGE adapter + existing PlayerNativeInputs defer ORIGINAL
+  player destroy before loot/tool wear. Existing exact menu service retains storage
+  preparation/drop continuations; slot TERRAIN+birth markers precede separate provider
+  CHUNK_BLOCKS receipt. Native receipt capacity preflight, no early ejection, cancellation
+  seals only unattempted preparations. Source-specific interruption reaches existing
+  exact/resource transfer unused permission while BE still exists. Recovery no replay.
+- Issued return chooses current declared compatible/free storage through existing
+  PrepareEquipment/retained endpoint; native access and exit use chosen provider.
+  NO AVAILABLE return storage remains explicit WAITING_DECLARED_RETURN_STORAGE;
+  fallback disposition is unresolved, not full B/complete lifecycle claim.
+- Immutable container->stock routing index avoids all-settlement scans for an input.
+- Source compile/static PASS; focused StorageEgressRecoveryTest(2) + existing menu/
+  economic recall/native-stock rules(3) PASS14s; added compiled ResourceStockRules
+  assertion in new mixed-account test PASS10s. Test helper corrected: terminal stock
+  acknowledgement intentionally not idempotent after forgotten closed reply.
+- New checked-in live-owned-storage-egress + recovery scenes parsed; existing pilot
+  guard fixture storage_egress_input only adds64 finite arrows beside same exactsword,
+  no staffing/grants/outcomes. Need fresh r110 seed139 wood-production-world, economic
+  input true/count1/rangedfalse, storage_egress_input=true; ordinary break then owner/
+  actual ground exact1/arrows64 and SAME-FROZEN saved restart. No abrupt-crash proof.
+  Logs b/storage-egress-{check,final-focused,wiring-check}.log; no MAIN update.
+
+Retained source seams:
 ContainerBlockOperation.replace and ContainerDrops.drop call PhysicalContainer.
 observedFixed using OLD WorldState. Actual declared adopted seed absent its old
 records THROWS unknown fixed inventory; not a proved unmanaged bypass. Resolver
@@ -151,7 +188,9 @@ removal/receipt closure. Original action refusal/cancellation must close only po
 unattempted preparations, without ejecting contents early. Need finish source mapping
 of existing ResourceStock/mixed contents and active Reserve/Transfer/grant interruption
 before finalizing fields; do not globally block predecessors and deadlock draining.
-No storage-drop code or native destruction test yet. Reviewer hand completed earlier;
+Storage-drop implementation checkpoint above; native destruction test not yet run.
+Reviewer storage_claims completed Sol/high (no writes/runs); source loss and late
+RETURN findings informed this increment. Reviewer hand completed earlier;
 no further agents live/required, no review-until-clean loop.
 
 Other B: destruction/automation/other menus/player loss/use, claimed-resource loss,
