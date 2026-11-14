@@ -65,6 +65,15 @@ rack menu members/первичная опека и ошибочный SubjectId 
 новый межакторный протокол ожидания каждого эффекта. Барьер принятых записей
 самих акторов и финальное сохранение Minecraft остаются обязательны.
 
+Шаг 3 начат: source `cdfa2010b` переводит owned melee/ranged на тот же RAM
+executor, удерживая точный исход и время до доменного Closed. Нет per-hit physical
+force/SAVED. R130 реально нанёс ответный удар (100 → 93.02859 HP), сохранил точку
+с pending=1 и принял HIT/износ1 до входа клиента при отсутствующих native участниках.
+[Receipt](verification/frontier-v3-checkpoint-owned-melee-20261114.json).
+Это не закрывает шаг 3: native ranged, смерть/drop и admission/departure/HOT-COLD
+ещё не приняты. Следующий связанный перенос — тела и их ресурсный aftermath.
+Неудачи подготовки старого fixture сохранены отдельно и не включены в PASS.
+
 ## Что установлено по исходникам до реализации
 
 Implementation: `/home/rd/proj/pm-f06r3-facility-lane-recovery/pale-mirror`,

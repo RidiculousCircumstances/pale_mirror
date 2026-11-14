@@ -1,0 +1,43 @@
+{
+  "status": "PASS",
+  "scope": "Actual native owned melee result held across stopped whole-world/PG point; accepted HIT before client login while both native participants absent. Not full guard/economy/HOT-COLD/ranged/performance/release acceptance.",
+  "sourceCommit": "cdfa2010b",
+  "sourceState": "Same compiled bytes as e41ec705f plus combat WIP, then committed unchanged; six foreign MARKET files retained. Not clean-ref artifact.",
+  "runtimeSha256": "862e8f43b4da7eb3dd8fc2759ad6f52b4196ead9c82da7df221c486738277afb",
+  "compiledFiles": 8709,
+  "frozenRuntimeUnchanged": true,
+  "namespace": "16df77ec-1bd1-47b9-8833-367b402e7339",
+  "point": "stop-1794649632-11610cca",
+  "pointManifestSha256": "62f78ebc894c5bfa8c9cc834cd99643b11183255c5e07d086edc5bac2a679c97",
+  "actor": "resident:1-16",
+  "nativeHitsBeforePoint": 1,
+  "impactAtTick": 14312,
+  "playerHealthAfterHit": 93.02859,
+  "before": {
+    "combatPending": true,
+    "combatLastAttempt": 1,
+    "combatLastOutcome": "NONE",
+    "guardWeaponDamage": 0
+  },
+  "restoredBeforeClient": {
+    "nativePresent": false,
+    "bodyPhase": "RETIRED",
+    "combatPending": false,
+    "combatLastAttempt": 1,
+    "combatLastOutcome": "HIT",
+    "guardWeaponDamage": 1
+  },
+  "setup": "Finite supplied sword and existing real guard appointment. Observer outside admission column. Exact unassigned Leon helper teleported3 blocks away to release service column; no combat result injected. R129/R130 earlier attempts failed before combat and are excluded.",
+  "checks": [
+    "storage18 cases PASS13s",
+    "main/pilot compilation,5 affected tests,style/isolation PASS17s",
+    "native pilot14setup+6actions PASS",
+    "quiesced pending1 -> restored result -> final stop pending0"
+  ],
+  "receipts": [
+    "native-r130-held-melee-client-r5.json",
+    "r130-held-hit-before-point.json",
+    "r130-restored-hit-before-client.json",
+    "r129-launch-profile-failure.json"
+  ]
+}
