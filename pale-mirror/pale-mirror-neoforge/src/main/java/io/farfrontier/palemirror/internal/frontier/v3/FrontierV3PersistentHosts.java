@@ -73,6 +73,10 @@ final class FrontierV3PersistentHosts {
         var host = PERSISTENT_HOSTS.get(level.getServer());
         return host == null ? null : host.host().bodies();
     }
+    static FrontierV3ResidentEconomy economy(ServerLevel level) {
+        if (!FrontierV3PhysicalWorld.isPhysical(level)) return null;
+        var host = get(level.getServer()); return host == null ? null : host.economy();
+    }
     static FrontierV3ResidentSecurity security(ServerLevel level) {
         if (!FrontierV3PhysicalWorld.isPhysical(level)) return null;
         var host = get(level.getServer()); return host == null ? null : host.security();

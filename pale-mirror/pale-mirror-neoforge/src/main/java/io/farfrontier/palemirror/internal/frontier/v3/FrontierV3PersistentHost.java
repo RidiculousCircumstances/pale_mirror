@@ -185,6 +185,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     FrontierV3OwnedExactGroundLoss exactLoss(){return exactLoss;}
     FrontierV3OwnedExactMenuMove exactMenuMove(){return exactMenuMove;}
     FrontierV3ResidentSecurity security() { return security; }
+    FrontierV3ResidentEconomy economy() { return economy; }
     CompletableFuture<Void> recoveredBodies(Set<SubjectId> actors) {
         return ownerAddresses.thenCompose(addresses -> CompletableFuture.allOf(actors.stream()
                 .map(addresses::get).filter(Objects::nonNull).map(FrontierV3ResidentOwners.ResidentHandle::recovered)

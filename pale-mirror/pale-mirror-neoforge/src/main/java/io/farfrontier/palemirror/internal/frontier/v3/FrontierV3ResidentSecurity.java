@@ -275,6 +275,8 @@ final class FrontierV3ResidentSecurity {
                         + "\",\"householdStockPending\":" + state.stock().isPresent();
             }).orElse("");
         }
+        var economy = FrontierV3PersistentHosts.economy(level);
+        if (economy != null) input += economy.diagnostic(actor);
         if (appointment == null) return input + ",\"guardPhase\":null";
         var duty = appointment.duty(); var guard = guards.get(duty.id()); var fight = bindings.combat().get(duty.id());
         var investigation = homes.get(duty.home()).view().flatMap(value -> value.state().security().response(duty.id())).flatMap(SecurityState.Response::investigation);

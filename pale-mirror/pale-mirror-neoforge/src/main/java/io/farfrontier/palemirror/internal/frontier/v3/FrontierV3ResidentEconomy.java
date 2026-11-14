@@ -36,6 +36,15 @@ final class FrontierV3ResidentEconomy {
             cursor = Math.floorMod(cursor, homes.size()); homes.get(cursor++).advance(level, environment, budget);
         }
     }
+    String diagnostic(SubjectId actor) {
+        var resident = residents.get(actor); if (resident == null) return "";
+        var home = homes.stream().filter(value -> value.home.owner.subject().equals(resident.declaration().settlementId())).findFirst().orElse(null);
+        if (home == null) return "";
+        var due = home.scheduled.get(actor); var navigation = home.navigation.get(actor);
+        return ",\"householdReviewTick\":" + home.reviewedAt.getOrDefault(actor, -1L) + ",\"householdReviewPending\":" + home.reviews.containsKey(actor)
+                + ",\"householdNextReview\":" + (due == null ? -1 : due.tick()) + ",\"bodyStockIdle\":" + FrontierV3OwnedBodyStock.idle(bindings, actor)
+                + (navigation == null ? "" : navigation.diagnostic());
+    }
     private Optional<ActorActuationFacts> facts(SubjectId actor) {
         var resident = residents.get(actor); if (resident == null || resident.failed()) return Optional.empty();
         var authority = resident.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
@@ -64,6 +73,7 @@ final class FrontierV3ResidentEconomy {
         FrontierV3OwnedResourceExecutor.Step stockStep;
         ServerLevel nativeLevel;
         SettlementActivityState previous;
+        final Map<SubjectId, Long> reviewedAt = new HashMap<>();
         final Map<SubjectId, CompletableFuture<PersistentSettlementActivity.Receipt>> reviews = new LinkedHashMap<>();
         CompletableFuture<Optional<List<MaterialSourceSelection.Slice>>> transfer;
         ResourceStockChange.Borrow transferAccess;
@@ -150,6 +160,7 @@ final class FrontierV3ResidentEconomy {
             }
         }
         private void review(ServerLevel level, FrontierV3ResidentEnvironment environment, SubjectId actor) {
+            reviewedAt.put(actor, level.getGameTime());
             var person = residents.get(actor);
             var state = home.state().orElseThrow(); var activity = state.people().get(actor); var facts = facts(actor).orElse(null);
             var authority = person.authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);

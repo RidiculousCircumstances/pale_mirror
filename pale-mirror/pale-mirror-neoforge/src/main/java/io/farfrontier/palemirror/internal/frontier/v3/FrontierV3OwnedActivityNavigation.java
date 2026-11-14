@@ -22,6 +22,13 @@ final class FrontierV3OwnedActivityNavigation {
     private KnownPedestrianRouteKnowledge knowledge;
     private CompletableFuture<KnownPedestrianRouteKnowledge> preparing;
     private boolean overtakenReported;
+    private long advancedAt = -1;
+    private String gate = "NOT_VISITED";
+    String diagnostic() {
+        return ",\"mealNavigationTick\":" + advancedAt + ",\"mealNavigationGate\":\"" + FrontierV3ServerDiagnostic.quote(gate)
+                + "\",\"mealKnowledgePending\":" + (preparing != null) + ",\"mealKnowledgeReady\":" + (preparing != null && preparing.isDone())
+                + ",\"mealKnowledgeAdopted\":" + (knowledge != null);
+    }
     FrontierV3OwnedActivityNavigation(FrontierV3ResidentOwners.ResidentHandle resident, FrontierV3OwnedBodyTravel.Source source, Runnable ready) {
         this.resident = resident; this.source = source; this.ready = ready;
     }
@@ -33,15 +40,16 @@ final class FrontierV3OwnedActivityNavigation {
         return resident.actuationFacts().map(facts -> new FrontierV3ActorActuation.Read(facts, new Navigation()));
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
-        this.environment = environment;
+        this.environment = environment; advancedAt = level.getGameTime(); gate = "ACTUATION_UNAVAILABLE";
         var facts = resident.actuationFacts().orElse(null);
         if (facts == null || !facts.executionAdmitted() || facts.execution().filter(value -> value.activityKind() == ActorActivityKind.MEAL).isEmpty()) return;
+        gate = "BODY_UNAVAILABLE";
         var entity = level.getEntity(ActorBodyId.entityId(facts.world(), facts.actorId()));
         if (!(entity instanceof Mob actor) || facts.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING).isEmpty()) return;
         var execution = facts.execution().orElseThrow();
         var actuation = FrontierV3ActorActuation.capture(read().orElseThrow(), actor, execution, this::read);
         var current = goal().orElse(null);
-        if (current == null) { clear(); FrontierV3GoalNavigation.stop(actor, actuation); return; }
+        if (current == null) { gate = "NO_OWNED_GOAL"; clear(); FrontierV3GoalNavigation.stop(actor, actuation); return; }
         if (preparedGoal == null || !preparedGoal.order().equals(current.order()) || !preparedGoal.grant().equals(current.grant())) {
             clear(); preparedGoal = current;
         }
@@ -57,11 +65,13 @@ final class FrontierV3OwnedActivityNavigation {
         if (preparing == null && (knowledgeGeometry == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(knowledgeGeometry, current.geometry())))
             environment.<KnownPedestrianRouteKnowledge>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, current.grant().controller().subject()), current.urgency(),
                     () -> Optional.of(current.knowledge().get())).ifPresent(value -> { preparing = value; preparingGoal = current; value.whenComplete((ignored, error) -> ready.run()); });
-        if (knowledge == null) return;
+        if (knowledge == null) { gate = preparing == null ? "KNOWLEDGE_ADMISSION" : "KNOWLEDGE_WAIT"; return; }
+        gate = "LOCAL_CORRECTION";
         if (!FrontierV3LocalGoalCorrection.pursueActivity(level, actor, actuation)) {
             boolean report = overtaken && !overtakenReported;
             boolean localArrival = report && FrontierV3MinecraftGoalNavigation.observation(actor).targets().stream().anyMatch(station -> FrontierV3SemanticMovement.arrived(level, actor, station));
             var result = FrontierV3GoalNavigation.pursue(level, actor, FrontierV3GoalNavigation.Goal.routed(current.order(), List.of(), current.geometry().bootstrap().bounds()), actuation);
+            gate = result.status() + ":" + result.reason();
             if (report) {
                 overtakenReported = true;
                 io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_ACTIVITY_KNOWLEDGE_ADOPTED actor={} preparedGeometry={} currentGeometry={} localArrived={} navigation={}:{}",
