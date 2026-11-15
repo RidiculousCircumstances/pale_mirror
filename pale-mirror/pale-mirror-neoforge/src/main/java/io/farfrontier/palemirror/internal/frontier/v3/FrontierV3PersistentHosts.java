@@ -51,7 +51,7 @@ final class FrontierV3PersistentHosts {
     /** Called only for actual chunk construction, not auxiliary storage reads. */
     static CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>> restoreStockSourceChunk(ServerLevel level, net.minecraft.world.level.ChunkPos column,
             CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>> read) {
-        if (!level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)) return read;
+        if (!FrontierV3PhysicalWorld.isPhysical(level)) return read;
         var catalogue = STOCK_SOURCE_READS.getOrDefault(level.getServer(), Map.of());
         boolean possibleField = FIELD_SOURCE_READS.getOrDefault(level.getServer(), Set.of()).contains(column);
         var address = BODY_READ_HOSTS.get(level.getServer());

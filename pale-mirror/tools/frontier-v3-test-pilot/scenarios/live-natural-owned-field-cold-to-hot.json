@@ -35,7 +35,7 @@
     },
     {
       "type": "visit",
-      "dimension": "minecraft:overworld",
+      "dimension": "pale_mirror:frontier_graybox",
       "position": {
         "diagnostic": {
           "view": "actor",
@@ -44,8 +44,8 @@
         }
       },
       "offset": {
-        "x": 4,
-        "y": 3,
+        "x": 0,
+        "y": 0,
         "z": 0
       },
       "settleMs": 1000
