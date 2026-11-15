@@ -23,7 +23,9 @@ public enum GrayboxSemanticPart {
     /** A workshop's exact material hand-off surface; it remains traversable floor, not a container. */
     WORKSHOP_INPUT_STATION,
     /** A workshop's exact active processing surface; it remains traversable floor, not a hidden machine. */
-    WORKSHOP_PROCESS_STATION
+    WORKSHOP_PROCESS_STATION,
+    /** One declared installed machine at its equipment socket, never a walking floor. */
+    INSTALLED_EQUIPMENT
 ;
 
     public int wireTag() { return FrontierWireTags.tag(this); }

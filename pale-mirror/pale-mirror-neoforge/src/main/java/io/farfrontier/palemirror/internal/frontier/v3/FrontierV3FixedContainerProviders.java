@@ -96,9 +96,9 @@ final class FrontierV3FixedContainerProviders {
     }
     static net.minecraft.world.level.block.state.BlockState equipmentState(ProductionEquipment.Id type,
             io.farfrontier.palemirror.frontier.v3.model.FacilityFacing facing) {
-        return equipmentBlock(type).defaultBlockState().setValue(
-                io.farfrontier.palemirror.internal.production.ProductionBenchBlock.FACING,
-                net.minecraft.core.Direction.valueOf(facing.name()));
+        var state = FrontierV3BlockStates.resolve(io.farfrontier.palemirror.frontier.v3.model.ProductionEquipment.installation(type, facing));
+        if (state.getBlock() != equipmentBlock(type)) throw new IllegalArgumentException("equipment appearance differs from its registered native inventory provider");
+        return state;
     }
     static boolean acceptsBlock(ContainerRecord record, net.minecraft.world.level.block.state.BlockState state) {
         // Rotation changes presentation/placement, not this exact block entity's inventory identity.

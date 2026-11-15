@@ -31,6 +31,14 @@ public record ProductionEquipment(Id id, String portableItemKind,
                 + capabilities.stream().map(ProductionStationSpec.Capability::wireTag).sorted().toList() + ":"
                 + processingModes.stream().map(ProductionRecipe.ProcessingMode::wireTag).sorted().toList();
     }
+    /** Closed initial mounting appearance. Runtime item/container ownership is separate. */
+    public static io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState installation(Id type, FacilityFacing facing) {
+        var blocks = java.util.Map.of(BENCH, "pale_mirror:production_bench", SMELTER, "pale_mirror:smelter", FORGE, "pale_mirror:forge",
+                WOODWORKING, "pale_mirror:woodworking_bench", SPINNING, "pale_mirror:spinning_bench", WEAVING, "pale_mirror:weaving_loom");
+        var block = Objects.requireNonNull(blocks.get(type), "undeclared equipment mounting appearance");
+        return new io.farfrontier.palemirror.frontier.v3.model.geometry.NavigationBlockState(block,
+                java.util.Map.of("facing", Objects.requireNonNull(facing).name().toLowerCase(java.util.Locale.ROOT)));
+    }
     public static ProductionEquipment bench() {
         return new ProductionEquipment(BENCH, "pale_mirror:production_bench",
                 Set.of(ProductionStationSpec.Capability.BAKING), Set.of(ProductionRecipe.ProcessingMode.ATTENDED,

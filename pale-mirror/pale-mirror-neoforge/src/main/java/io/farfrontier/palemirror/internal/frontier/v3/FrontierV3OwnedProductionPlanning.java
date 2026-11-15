@@ -192,5 +192,6 @@ final class FrontierV3OwnedProductionPlanning {
         }).ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, error) -> ready.run()); });
         return Optional.empty();
     }
+    long nextReviewTick(long tick) { return Math.max(tick + 1, retryAfter); }
     void clear() { supply.clear(); var old = task; task = null; if (old != null) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
 }

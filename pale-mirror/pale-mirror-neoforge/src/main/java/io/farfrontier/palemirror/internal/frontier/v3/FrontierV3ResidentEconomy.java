@@ -147,12 +147,14 @@ final class FrontierV3ResidentEconomy {
         void schedule(SubjectId actor, long tick) { var old = scheduled.put(actor, new Due(actor, tick)); if (old != null) due.remove(old); due.add(scheduled.get(actor)); }
         void sync(long tick) {
             var state = home.state().orElse(null); if (state == null || state == previous) return;
+            var economy = bindings.economies().get(home.owner.subject()).state().orElse(null);
             state.people().forEach((actor, person) -> {
                 if (previous != null && person.equals(previous.people().get(actor))) return;
                 var authority = residents.get(actor).authorityView().map(PersistentResidentAuthority.Projection::state).orElse(null);
                 if (authority == null) { schedule(actor, tick); return; }
                 int metabolism = authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(tick);
-                schedule(actor, person.meal().isPresent() || person.production().isPresent() || person.nutrition().accrueThrough(tick, bootstrap.ruleset().residentLife(), metabolism).wantsFood(bootstrap.ruleset().residentLife())
+                schedule(actor, person.meal().isPresent() || person.production().isPresent()
+                        || economy != null && economy.permissions().permits(ResidentWorkKind.PRODUCTION, actor) || person.nutrition().accrueThrough(tick, bootstrap.ruleset().residentLife(), metabolism).wantsFood(bootstrap.ruleset().residentLife())
                         ? tick : person.nutrition().nextThresholdTick(bootstrap.ruleset().residentLife(), metabolism));
             }); previous = state;
         }
@@ -309,7 +311,7 @@ final class FrontierV3ResidentEconomy {
                 var busy = state.people().values().stream().flatMap(value -> value.production().stream()).map(value -> value.station().id()).collect(java.util.stream.Collectors.toSet());
                 offer = producers.computeIfAbsent(actor, ignored -> new FrontierV3OwnedProductionPlanning(ready)).advance(environment,
                         new FrontierV3OwnedProductionPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, stations, living, busy), level.getGameTime());
-                if (offer.isEmpty()) { schedule(actor, level.getGameTime() + 1); return; }
+                if (offer.isEmpty()) { schedule(actor, producers.get(actor).nextReviewTick(level.getGameTime())); return; }
             }
             var retained = job == null ? offer.orElseThrow() : job;
             var machine = bindings.stations().get(retained.station().id());

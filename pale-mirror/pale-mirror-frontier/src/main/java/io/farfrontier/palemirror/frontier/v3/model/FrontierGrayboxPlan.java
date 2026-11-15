@@ -74,6 +74,20 @@ public final class FrontierGrayboxPlan {
         bootstrap.settlements().forEach(settlement -> settlement.structures().forEach(structure ->
                 addStructure(cells, bootstrap.terrain(), structure, StructureCondition.INTACT)));
         addRoutes(cells, bootstrap, RouteTopology.initial());
+        // Initial installed sources are part of the same pre-runtime native
+        // manifest. Merely declaring their inventories cannot create a machine
+        // later when an already exposed chunk is loaded.
+        for (var home : bootstrap.settlements()) for (var facility : home.structures()) {
+            if (!ProductionFacilityLayout.supports(facility.kind())) continue;
+            for (var station : ProductionFacilityLayout.stations(facility)) {
+                var point = station.socketSurface().support().offset(0, 1, 0); var prior = cells.get(point);
+                if (prior != null && (!prior.ownerId().equals(facility.id()) || !prior.material().emptySpace()))
+                    throw new IllegalArgumentException("initial equipment overlaps occupied fabric at " + point);
+                var equipment = bootstrap.ruleset().production().requireEquipment(station.equipmentType());
+                cells.put(point, new GrayboxCell(point, new PhysicalDeltaSemanticTarget(PhysicalDeltaSemanticTargetKind.SETTLEMENT_STRUCTURE, facility.id()),
+                        new StructureMaterial.Authored(ProductionEquipment.installation(station.equipmentType(), station.facing()), equipment.portableItemKind()), GrayboxSemanticPart.INSTALLED_EQUIPMENT));
+            }
+        }
         return new FrontierGrayboxPlan(cells, Map.of());
     }
 

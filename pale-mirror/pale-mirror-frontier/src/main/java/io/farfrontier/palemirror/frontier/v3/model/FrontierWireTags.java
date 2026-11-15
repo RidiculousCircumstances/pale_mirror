@@ -99,7 +99,7 @@ public final class FrontierWireTags {
                     tag(0, GrayboxSemanticPart.FOUNDATION), tag(1, GrayboxSemanticPart.WALL), tag(2, GrayboxSemanticPart.ROOF), tag(3, GrayboxSemanticPart.HIVE_TISSUE),
                     tag(4, GrayboxSemanticPart.ROUTE_SURFACE), tag(5, GrayboxSemanticPart.PUBLIC_ACCESS_SURFACE), tag(6, GrayboxSemanticPart.INFECTION_SURFACE),
                     tag(7, GrayboxSemanticPart.WORKSITE_STAGING), tag(8, GrayboxSemanticPart.ROUTE_FOUNDATION), tag(9, GrayboxSemanticPart.COCOON),
-                    tag(10, GrayboxSemanticPart.WORKSHOP_INPUT_STATION), tag(11, GrayboxSemanticPart.WORKSHOP_PROCESS_STATION)),
+                    tag(10, GrayboxSemanticPart.WORKSHOP_INPUT_STATION), tag(11, GrayboxSemanticPart.WORKSHOP_PROCESS_STATION), tag(12, GrayboxSemanticPart.INSTALLED_EQUIPMENT)),
             entry(BioformLifecyclePhase.class,
                     tag(10, BioformLifecyclePhase.DORMANT), tag(11, BioformLifecyclePhase.WAKING), tag(12, BioformLifecyclePhase.ASSEMBLING),
                     tag(13, BioformLifecyclePhase.ACTIVE), tag(14, BioformLifecyclePhase.RETURNING), tag(15, BioformLifecyclePhase.RECOVERING)),

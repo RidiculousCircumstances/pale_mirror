@@ -34,5 +34,11 @@ class FrontierV3InitialResourcesTest {
         var lots = new HashMap<SubjectId, ResourceLot>(); var accounts = new HashMap<SubjectId, CustodyAccount>();
         initial.stock().forEach(stock -> { stock.resources().lots().forEach((id, lot) -> assertNull(lots.put(id, lot))); stock.resources().accounts().forEach((id, account) -> assertNull(accounts.put(id, account))); });
         assertEquals(inventory.fungibleResources().lots(), lots); assertEquals(inventory.fungibleResources().accounts(), accounts);
+        var fabric = FrontierGrayboxPlan.compileInitialSettlementFabric(bootstrap);
+        for (var seed : initial.stock()) for (var source : seed.sources()) source.container().productionStation().ifPresent(station -> {
+            var cell = fabric.cells().get(source.surface().position()); assertNotNull(cell, "a declared production inventory needs an initial physical source");
+            assertEquals(station.facilityId(), cell.ownerId()); assertEquals(GrayboxSemanticPart.INSTALLED_EQUIPMENT, cell.semanticPart());
+            assertEquals(station.equipmentType().value(), ((StructureMaterial.Authored) cell.material()).block().kind());
+        });
     }
 }
