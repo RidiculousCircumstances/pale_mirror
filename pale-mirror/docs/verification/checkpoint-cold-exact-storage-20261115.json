@@ -1,0 +1,81 @@
+{
+  "source": "4d7dda42af8741a704779b616f6413ed27dac785",
+  "stage": "shared COLD equipment component; renewable food slice incomplete",
+  "checks": [
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/economic-cold-equipment-owner-check2.log",
+      "sha256": "b5d0cea7a6f8d488f2ef1c3c93ef29e3f24f9462c2489fd28396ad95e3734c53",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/economic-cold-equipment-final-compile.log",
+      "sha256": "a4d36d1908f2deaee1c1db87036236d57bbe9bdc5dcc12f217db3634091b0862",
+      "result": "PASS"
+    }
+  ],
+  "test_results": [
+    {
+      "test": "ColdEquipmentUseTest",
+      "tests": "3",
+      "skipped": "0",
+      "failures": "0",
+      "errors": "0",
+      "time": "2.597"
+    },
+    {
+      "test": "CultivationResourceAdmissionTest",
+      "tests": "1",
+      "skipped": "0",
+      "failures": "0",
+      "errors": "0",
+      "time": "0.049"
+    },
+    {
+      "test": "FrontierV3EquipmentIncomingEdgesTest",
+      "tests": "1",
+      "skipped": "0",
+      "failures": "0",
+      "errors": "0",
+      "time": "0.043"
+    },
+    {
+      "test": "ContainerExactImageRecoveryTest",
+      "tests": "2",
+      "skipped": "0",
+      "failures": "0",
+      "errors": "0",
+      "time": "0.067"
+    },
+    {
+      "test": "ResourceStockColdRecoveryTest",
+      "tests": "2",
+      "skipped": "0",
+      "failures": "0",
+      "errors": "0",
+      "time": "0.021"
+    },
+    {
+      "test": "ProductionStationOwnerTest",
+      "tests": "3",
+      "skipped": "0",
+      "failures": "0",
+      "errors": "0",
+      "time": "0.097"
+    }
+  ],
+  "r2dbc": "Real Pekko/R2DBC against existing disposable probe DB on127.0.0.1:55438; fresh random owner namespace; ColdEquipmentUseTest PG case executed, not skipped. No Minecraft/client process.",
+  "covered": [
+    "Real actor restart with an applied item and held source before projection adoption; same request resumes and finishes by messages",
+    "Source load refused while exact lease held; repeated pickup produces one custody change",
+    "COLD pickup/return codec recovery and full warehouse capacity refusal",
+    "Saved exact native predecessor survives source handoff; malformed/overlapping slots rejected",
+    "Monotone item/container read index cannot resurrect late source address"
+  ],
+  "review": "Approved read-only Sol/high reviewer found no further evidenced contradiction in implemented lease/recovery/adoption/body-pin chain; source review only.",
+  "limits": [
+    "No ordinary geographic-world/native source-load acceptance for this candidate",
+    "No active cultivation worker, soil/crop work, growth, harvest or grain delivery",
+    "Source initial-group admission preservation was source-reviewed and final main/pilot/style compiled; no native claim"
+  ],
+  "runtime": "All task game/client services remain stopped. R14 c66 world cannot be restarted on changed code. Main server untouched."
+}
