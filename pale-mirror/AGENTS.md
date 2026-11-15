@@ -456,6 +456,13 @@ ordinary geographic world. New deployments still create a fresh world.
 - Prefer mature, actively maintained libraries over custom implementations.
   Before building reusable infrastructure, check existing libraries. Justify
   custom code with a concrete unmet requirement or integration constraint.
+- Unless explicitly declared domain-specific, a reusable mechanism belongs to
+  a domain-neutral layer and must serve multiple domains without depending on
+  any consumer domain's jobs, actors, assignments or state. A domain supplies
+  its data and policy through an explicit typed contract; do not make another
+  domain impersonate the first consumer or route its work through that consumer's
+  business owner. Composition may register domain adapters. Prefer an existing
+  shared mechanism; this rule does not require a speculative generic framework.
 - Shared coordinators own cross-owner protocol, not participants' internal
   business rules. A generic execution, navigation, custody or recovery owner
   must not inspect a concrete family's job/stage/cursor/recipe to decide its
