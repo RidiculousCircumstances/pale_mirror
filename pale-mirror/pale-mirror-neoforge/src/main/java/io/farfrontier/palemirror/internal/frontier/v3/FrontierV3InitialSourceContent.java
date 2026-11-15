@@ -12,14 +12,36 @@ import java.util.*;
 
 /** Creates finite declared endowments once; later inventory changes belong to their resource owners. */
 final class FrontierV3InitialSourceContent {
-    record Source(ContainerRecord container, ContainerSurface surface, Map<Integer, ItemStack> slots, String fingerprint) { }
+    record Source(ContainerRecord container, ContainerSurface surface, Map<Integer, ItemStack> slots, String fingerprint,
+            Optional<CanonicalOwnerId> stockOwner) {
+        Source {
+            Objects.requireNonNull(stockOwner);
+            stockOwner.ifPresent(owner -> {
+                if (owner.kind() != CanonicalOwnerId.Kind.RESOURCE_CUSTODY || !owner.subject().equals(container.ownerId()))
+                    throw new IllegalArgumentException("initial source has a foreign declared stock owner");
+            });
+        }
+    }
     private final List<Source> sources;
     private final Map<SubjectId, Source> byId;
     private int cursor;
+    private FrontierV3OwnedStockSources presenter;
+    void bind(FrontierV3OwnedStockSources presenter) {
+        if (this.presenter != null) throw new IllegalStateException("initial source presenter bound twice");
+        this.presenter = Objects.requireNonNull(presenter);
+    }
+    List<Source> declarations() { return sources; }
+    Source require(SubjectId id) { return Objects.requireNonNull(byId.get(id), "undeclared initial source"); }
     FrontierV3InitialSourceContent(ServerLevel level, WorldId world, List<ExactEquipmentGenesis> equipment, List<ResourceStockGenesis> stock) {
         var declarations = new TreeMap<SubjectId, ResourceStockGenesis.Source>();
         for (var resource : stock) for (var source : resource.sources()) declare(declarations, source);
         for (var item : equipment) declare(declarations, new ResourceStockGenesis.Source(item.container(), item.surface(), item.custody()));
+        var owners = new HashMap<SubjectId, CanonicalOwnerId>();
+        for (var resource : stock) for (var source : resource.sources()) {
+            var owner = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, resource.settlement());
+            var previous = owners.putIfAbsent(source.container().id(), owner);
+            if (previous != null && !previous.equals(owner)) throw new IllegalArgumentException("initial source has competing stock owners");
+        }
         var plans = new ArrayList<Source>();
         for (var source : declarations.values()) {
             var record = source.container(); var slots = new TreeMap<Integer, ItemStack>();
@@ -44,7 +66,7 @@ final class FrontierV3InitialSourceContent {
             tag.putInt("capacity", record.slotCount()); var layout = new ListTag();
             slots.forEach((slot, stack) -> { var row = new CompoundTag(); row.putInt("slot", slot); row.put("item", stack.save(level.registryAccess())); layout.add(row); });
             tag.put("slots", layout);
-            plans.add(new Source(record, source.surface(), Collections.unmodifiableMap(slots), FrontierV3OperationFingerprint.of(tag)));
+            plans.add(new Source(record, source.surface(), Collections.unmodifiableMap(slots), FrontierV3OperationFingerprint.of(tag), Optional.ofNullable(owners.get(record.id()))));
         }
         sources = List.copyOf(plans); var index = new LinkedHashMap<SubjectId, Source>(); sources.forEach(source -> index.put(source.container().id(), source)); byId = Map.copyOf(index);
     }
@@ -63,6 +85,7 @@ final class FrontierV3InitialSourceContent {
     }
     boolean ready(ServerLevel level, SubjectId container) {
         var source = byId.get(container);
+        if (source != null && source.stockOwner().isPresent() && (presenter == null || !presenter.ready(source.stockOwner().orElseThrow(), container))) return false;
         return source == null || FrontierV3InitialSourceLedger.get(level).find(container, source.fingerprint()).filter(FrontierV3InitialSourceLedger.Entry::initialized).isPresent();
     }
     void advance(ServerLevel level, FrontierV3PhysicalTransitionBudget budget, int limit) {
@@ -70,6 +93,10 @@ final class FrontierV3InitialSourceContent {
         var ledger = FrontierV3InitialSourceLedger.get(level);
         for (int count = 0; count < Math.min(limit, sources.size()) && budget.tryStart(); count++) {
             cursor = Math.floorMod(cursor, sources.size()); var source = sources.get(cursor++); var id = source.container().id();
+            if (source.stockOwner().isPresent()) {
+                if (presenter != null) presenter.advance(level, source);
+                continue;
+            }
             if (ledger.find(id, source.fingerprint()).isPresent()) continue;
             var p = source.surface().position();
             var physical = FrontierV3FixedContainerProviders.inspect(level, new BlockPos(p.x(), p.y(), p.z()), source.container())
@@ -86,7 +113,7 @@ final class FrontierV3InitialSourceContent {
             inventory.setChanged(); return true;
         });
     }
-    private static boolean matches(Source source, Container inventory) {
+    static boolean matches(Source source, Container inventory) {
         // A supplied layout may put fungibles in different free slots; quantities and compartments still must agree.
         var expected = new TreeMap<String, Integer>(); var actual = new TreeMap<String, Integer>();
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {

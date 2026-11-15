@@ -43,7 +43,7 @@ class FrontierV3ResourceTransferOperationTest {
         var actuation = new ActorActuationId(new ActorBodyId(actor, 1), acquire.successor());
         var request = new ResourceStockChange.Transfer(owner, new OwnerOperationId(security, OwnerOperationId.Kind.RESOURCE_TRANSFER, 3), access, actuation, order,
                 new ActorItemTransferStep(new ActorHotObservation(actuation, 5), List.of(new MaterialSourceSelection.Slice(first.address(), 5, 3, 2)), 1));
-        var pending = ResourceStockState.fresh(owner, ledger, Map.of(security, Set.of(ActorActivityKind.GUARD))).apply(access).apply(request);
+        var pending = io.farfrontier.palemirror.frontier.v3.model.OwnedStockFixtures.fresh(owner, ledger, Map.of(security, Set.of(ActorActivityKind.GUARD))).apply(access).apply(request);
         return new Fixture(pending, request, List.of(first, second));
     }
     @Test void partialTakePreservesUntouchedStockAndPublishesOnlyTheDeclaredPocketWithoutMinting() {

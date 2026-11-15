@@ -22,6 +22,8 @@ public final class ResourceStockRules implements AutoCloseable {
         var observed=DSL.declarationOf(ResourceStockChange.Observed.class,"observed");var closed=DSL.declarationOf(ResourceStockChange.Closed.class,"closed");
         var unused=DSL.declarationOf(ResourceStockChange.Unattempted.class,"unusedInteraction");
         var layout=DSL.declarationOf(ResourceStockChange.LayoutObserved.class,"layout");
+        var source=DSL.declarationOf(ResourceStockSourceChange.class,"source");
+        var cold=DSL.declarationOf(ResourceStockColdChange.class,"cold");
         var nativePrepared=DSL.declarationOf(ResourceStockNativeChange.Prepared.class,"nativePrepared");
         var nativeObserved=DSL.declarationOf(ResourceStockNativeChange.Observed.class,"nativeObserved");
         var nativeClosed=DSL.declarationOf(ResourceStockNativeChange.Closed.class,"nativeClosed");
@@ -32,6 +34,18 @@ public final class ResourceStockRules implements AutoCloseable {
                 PatternDSL.pattern(stock).expr("journal capacity",s->s.revision()<Long.MAX_VALUE),
                 PatternDSL.pattern(change).expr("exact local target",stock,(c,s)->c.target().equals(s.owner())),
                 DSL.on(change).execute((drools,c)->drools.logicalInsert(new Basis(c)))))
+            .addRule(PatternDSL.rule("COLD consequence uses the exact retained activity loan").build(
+                PatternDSL.pattern(basis), PatternDSL.pattern(stock),
+                PatternDSL.pattern(cold).expr("same request", basis, (c,b) -> c.equals(b.request()))
+                    .expr("current loan and next operation", stock, (c,s) -> c.access().equals(s.access().get(c.access().client()))
+                        && !s.pending().containsKey(c.access().client())
+                        && c.operation().sequence() > s.operationSequences().getOrDefault(new ResourceStockState.Requester(c.access().client(), c.operation().kind()), 0L)),
+                DSL.on(cold).execute((drools,c) -> drools.logicalInsert(new Admitted(c)))))
+            .addRule(PatternDSL.rule("handoff the exact declared source presentation").build(
+                PatternDSL.pattern(basis), PatternDSL.pattern(stock),
+                PatternDSL.pattern(source).expr("same request", basis, (c,b) -> c.equals(b.request()))
+                    .expr("current source", stock, (c,s) -> c.expected().equals(s.sources().containers().get(c.expected().container()))),
+                DSL.on(source).execute((drools,c) -> drools.logicalInsert(new Admitted(c)))))
             .addRule(PatternDSL.rule("current physical layout outside any pending resource effect").build(
                 PatternDSL.pattern(basis),PatternDSL.pattern(stock),
                 PatternDSL.pattern(layout).expr("same request",basis,(c,b)->c.equals(b.request()))

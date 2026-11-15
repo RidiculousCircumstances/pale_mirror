@@ -1,0 +1,91 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.persistence.ResourceStockCodec;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Conservation and return of a finite COLD source, including a depleted source. */
+class ResourceStockColdRecoveryTest {
+    private static final WorldId WORLD = new WorldId("test:cold-food");
+    private static final SubjectId HOME = new SubjectId("settlement:food"), ACTOR = new SubjectId("resident:food"), SOURCE = new SubjectId("container:food");
+    private static final SubjectId ACCOUNT = new SubjectId("custody:food"), CARRIED = new SubjectId("custody:carried"), LOT = new SubjectId("lot:food");
+    private static final CanonicalOwnerId STOCK = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, HOME);
+    private static final CanonicalOwnerId HOUSEHOLD = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, HOME);
+    private static final CanonicalOwnerId PHYSICAL = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME);
+    private static final SurfaceAnchor STATION = new SurfaceAnchor(new BlockPosition(0, 64, 0));
+    private static ResourceStockChange.Borrow loan() {
+        var request = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.ACTOR_EXECUTION, ACTOR),
+                new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("meal:food"), ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        return new ResourceStockChange.Borrow(STOCK, new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.RESOURCE_BORROW, 1), HOUSEHOLD,
+                new ResidentAuthorityState.Grant(request, request.successor()));
+    }
+    private static ResourceStockColdChange.Actor actor() {
+        var owner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, ACTOR);
+        var state = new ActorBodyState(owner, ActorLocation.standingOn(STATION, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty());
+        return new ResourceStockColdChange.Actor(new ActorBodyOwnerState(state, Optional.empty()), new ActorColdTravel.Vacancy(owner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
+    }
+    private static ResourceStockState initial() {
+        var lots = Map.of(LOT, new ResourceLot(LOT, HOME, FoodCatalog.BREAD, 16, "finite-food-input", List.of()));
+        var account = new CustodyAccount(ACCOUNT, new ResourceCustody.Container(SOURCE), Map.of(LOT, 16), Map.of());
+        return ResourceStockState.fresh(STOCK, new FungibleResourceLedger(lots, Map.of(), Map.of(ACCOUNT, account), Map.of()), Map.of(HOUSEHOLD, Set.of(ActorActivityKind.MEAL)),
+                ResourceStockSources.fresh(List.of(ResourceStockSource.fresh(STOCK, SOURCE)))).apply(loan());
+    }
+    private static ResourceStockColdChange.Transfer take(ResourceStockState state, int count, long sequence, ResourceStockSource source) {
+        var access = state.access().get(HOUSEHOLD);
+        var order = new ActorContainerItemOrder(access.activity().execution().activityOwnerId(), ACTOR, ActorContainerItemOrder.Direction.TAKE,
+                new ActorContainerItemOrder.Portion.Fungible(ACCOUNT, new ResourceCustody.Container(SOURCE), CARRIED, new ResourceCustody.Actor(ACTOR), Optional.empty(), FoodCatalog.BREAD, Map.of(LOT, count)),
+                new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(SOURCE), STATION, new ActorItemSlot.Pocket(0), 1, 1);
+        return new ResourceStockColdChange.Transfer(STOCK, new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.RESOURCE_TRANSFER, sequence), access, actor(), order, source);
+    }
+    private static ResourceStockState persisted(ResourceStockState state, ResourceStockChange event) {
+        var decoded = ResourceStockCodec.event(ResourceStockCodec.event(event)); assertEquals(event, decoded);
+        var next = state.apply(decoded); var recovered = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(next)); assertEquals(next, recovered); return recovered;
+    }
+    private static ResourceStockState begin(ResourceStockState state) {
+        return persisted(state, new ResourceStockSourceChange.BeginLoad(state.sources().containers().get(SOURCE),
+                new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, state.revision() + 1)));
+    }
+    private static ResourceStockState loaded(ResourceStockState state) {
+        var source = state.sources().containers().get(SOURCE); var account = state.resources().accounts().get(ACCOUNT);
+        var lease = new PhysicalCustodyLease(new SubjectId("scope:food"), SOURCE, new SubjectId("provider:food"), 1, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
+        var layouts = account == null ? List.<ResourceStockLayout>of() : List.of(new ResourceStockLayout(account, state.resources().bindingsAtAccount(ACCOUNT),
+                new ResourceStockLayout.Container(STOCK, (ResourceCustody.Container) account.custody(), lease), List.of(new FungiblePhysicalObservation.Stack(
+                    new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(SOURCE, 5)), FoodCatalog.BREAD, account.lotQuantities().get(LOT)))));
+        return persisted(state, new ResourceStockSourceChange.Loaded(source, new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_LOADED, source.generation()), layouts));
+    }
+    private static ResourceStockState detached(ResourceStockState state) {
+        return persisted(state, new ResourceStockSourceChange.Detached(state.sources().containers().get(SOURCE),
+                new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_DETACHED, state.revision() + 1), state.resources().bindingsAtAccount(ACCOUNT)));
+    }
+    @Test void coldDebitsSurviveLoadDetachAndReplayWithoutReplenishingOrReusingAnOldGeneration() {
+        var state = initial(); var virgin = state.sources().containers().get(SOURCE); var take = take(state, 8, 1, virgin);
+        state = persisted(state, take); assertSame(state, state.apply(take)); assertEquals(16, state.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        assertEquals(8, state.resources().accounts().get(ACCOUNT).lotQuantities().get(LOT));
+        var freezing = begin(state); var blocked = take(freezing, 1, 2, virgin);
+        assertThrows(IllegalArgumentException.class, () -> freezing.apply(blocked));
+        state = loaded(freezing); assertEquals(8, state.resources().bindingsAtAccount(ACCOUNT).getFirst().quantity());
+        state = detached(state); assertTrue(state.resources().bindingsAtAccount(ACCOUNT).isEmpty());
+        var returned = state; assertThrows(IllegalArgumentException.class, () -> returned.apply(blocked), "the old COLD generation cannot spend a returned source");
+        var consume = new ResourceStockColdChange.Consume(STOCK, new OwnerOperationId(HOUSEHOLD, OwnerOperationId.Kind.RESOURCE_CONSUME, 1), loan(), actor(),
+                state.resources().accounts().get(CARRIED), Map.of(LOT, 3));
+        state = persisted(state, consume); assertSame(state, state.apply(consume)); assertEquals(13, state.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        assertEquals(5, state.resources().accounts().get(CARRIED).lotQuantities().get(LOT));
+        state = loaded(begin(state)); assertEquals(8, state.resources().bindingsAtAccount(ACCOUNT).getFirst().quantity());
+    }
+    @Test void depletedSourcesCanLoadAndDetachWithoutManufacturingAnEmptyAccountOrInitialStock() {
+        var state = initial(); state = persisted(state, take(state, 16, 1, state.sources().containers().get(SOURCE)));
+        assertFalse(state.resources().accounts().containsKey(ACCOUNT));
+        state = detached(loaded(begin(state))); assertTrue(state.sources().cold(SOURCE));
+        assertTrue(state.sources().containers().get(SOURCE).savedImage().isEmpty()); assertEquals(16, state.resources().totalQuantity(HOME, FoodCatalog.BREAD));
+        state = loaded(begin(state)); assertTrue(state.sources().hot(SOURCE)); assertFalse(state.resources().accounts().containsKey(ACCOUNT));
+        var live = actor().state().body().prepare(new ActorBodyId(ACTOR, 1)).running(new ActorBodyId(ACTOR, 1));
+        assertThrows(IllegalArgumentException.class, () -> new ResourceStockColdChange.Actor(new ActorBodyOwnerState(live, Optional.empty()), actor().vacancy()));
+    }
+}

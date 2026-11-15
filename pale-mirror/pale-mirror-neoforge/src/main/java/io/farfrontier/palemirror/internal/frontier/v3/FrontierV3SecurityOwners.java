@@ -61,13 +61,20 @@ final class FrontierV3SecurityOwners {
         final ActorRef<PersistentSettlementActivity.Command> actor;
         private volatile PersistentSettlementActivity.Projection view;
         private volatile boolean failed;
-        ActivityHandle(CanonicalOwnerId owner, ActorRef<PersistentSettlementActivity.Command> actor) { this.owner = owner; this.actor = actor; }
+        private final ResourceHandle stock;
+        ActivityHandle(CanonicalOwnerId owner, ActorRef<PersistentSettlementActivity.Command> actor, ResourceHandle stock) {
+            this.owner = owner; this.actor = actor; this.stock = stock;
+            if (!owner.world().equals(stock.owner.world()) || !owner.subject().equals(stock.owner.subject()))
+                throw new IllegalArgumentException("household activity has another declared stock participant");
+        }
         Optional<SettlementActivityState> state() { return Optional.ofNullable(view).map(PersistentSettlementActivity.Projection::state); }
         boolean failed() { return failed; }
         synchronized void published(PersistentSettlementActivity.Projection next) {
             if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign household publication");
             if (view != null && next.sequence() < view.sequence()) return;
             if (view != null && next.sequence() == view.sequence() && !next.state().equals(view.state())) throw new IllegalStateException("conflicting household publication");
+            stock.activityCold(owner, next.state().stock().map(SettlementActivityState.StockUse::request)
+                    .filter(ResourceStockColdChange.class::isInstance).map(ResourceStockColdChange.class::cast));
             view = next;
         }
     }
@@ -156,6 +163,22 @@ final class FrontierV3SecurityOwners {
         final ActorRef<PersistentResourceStock.Command> actor;
         final Map<SubjectId,ResourceStockGenesis.Source> sources;
         private volatile PersistentResourceStock.Projection view;
+        private final Map<SubjectId, ResourceStockColdChange> coldPreparing = new java.util.concurrent.ConcurrentHashMap<>();
+        void prepareCold(ResourceStockColdChange request) {
+            if (!request.target().equals(owner)) throw new IllegalArgumentException("COLD body preparation has another stock owner");
+            var prior = coldPreparing.putIfAbsent(request.actor().id(), request);
+            if (prior != null && !prior.equals(request)) throw new IllegalStateException("body already has another COLD resource preparation");
+        }
+        void completeCold(ResourceStockColdChange request) { coldPreparing.remove(request.actor().id(), request); }
+        private final Map<CanonicalOwnerId, ResourceStockColdChange> activityCold = new java.util.concurrent.ConcurrentHashMap<>();
+        void activityCold(CanonicalOwnerId client, Optional<ResourceStockColdChange> request) {
+            if (client.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY || !client.world().equals(owner.world()) || !client.subject().equals(owner.subject())
+                    || request.filter(value -> !value.target().equals(owner) || !value.access().client().equals(client)).isPresent())
+                throw new IllegalArgumentException("cold resource footprint has another declared client");
+            if (request.isPresent()) activityCold.put(client, request.orElseThrow()); else activityCold.remove(client);
+        }
+        boolean preparingCold(SubjectId actor) { return coldPreparing.containsKey(actor) || activityCold.values().stream().anyMatch(value -> value.actor().id().equals(actor)); }
+
         private volatile boolean failed;
         ResourceHandle(ResourceStockGenesis seed,CanonicalOwnerId owner,ActorRef<PersistentResourceStock.Command> actor){
             this.seed=seed;this.owner=owner;this.actor=actor;
@@ -256,7 +279,12 @@ final class FrontierV3SecurityOwners {
         Map<SubjectId,ResourceHandle> resources(){return resources;}
         boolean stockInputsReady(SubjectId actor) {
             var input=residentStockInputs.get(actor);
-            return input!=null && input.map(handle->!handle.failed() && handle.read().isPresent()).orElse(true);
+            return input!=null && input.map(handle -> {
+                var activity = activities.get(handle.owner.subject());
+                // Recovered household COLD requests publish their body pin before
+                // native admission can observe an otherwise idle stock snapshot.
+                return !handle.failed() && handle.read().isPresent() && activity != null && !activity.failed() && activity.state().isPresent();
+            }).orElse(true);
         }
         List<ResourceHandle> actorStocks(SubjectId actor){return actorStocks.getOrDefault(actor,List.of());}
         List<ResourceHandle> stockInputs(SubjectId actor) {
@@ -614,7 +642,7 @@ final class FrontierV3SecurityOwners {
                 var household = getContext().spawn(PersistentSettlementActivity.create(incarnation,
                         SettlementActivityState.fresh(activityOwner, peers.keySet(), bootstrap.ruleset().residentLife()), bootstrap.ruleset().residentLife(), peers, stock.actor, activityPublications),
                         "household-" + key(home.id()));
-                activities.put(home.id(), new ActivityHandle(activityOwner, household)); getContext().watchWith(household, new Stopped(activityOwner));
+                activities.put(home.id(), new ActivityHandle(activityOwner, household, stock)); getContext().watchWith(household, new Stopped(activityOwner));
                 stock.state().ifPresent(value -> household.tell(new PersistentSettlementActivity.StockChanged(value)));
                 // Security's existing subscription forwards the same resident projections to local household owners.
             }

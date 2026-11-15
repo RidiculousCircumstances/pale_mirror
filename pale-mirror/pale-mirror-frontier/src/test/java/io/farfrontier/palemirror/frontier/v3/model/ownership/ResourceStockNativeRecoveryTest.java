@@ -35,7 +35,7 @@ class ResourceStockNativeRecoveryTest {
     private static ResourceStockState initial(Stock... stocks) {
         var lots=new HashMap<SubjectId,ResourceLot>();var accounts=new HashMap<SubjectId,CustodyAccount>();var bindings=new HashMap<SubjectId,PhysicalStackBinding>();
         for(var stock:stocks){lots.put(stock.lot().id(),stock.lot());accounts.put(stock.account().id(),stock.account());bindings.put(stock.binding().id(),stock.binding());}
-        return ResourceStockState.fresh(OWNER,new FungibleResourceLedger(lots,Map.of(),accounts,bindings),Map.of(SECURITY,Set.of(ActorActivityKind.GUARD)));
+        return io.farfrontier.palemirror.frontier.v3.model.OwnedStockFixtures.fresh(OWNER,new FungibleResourceLedger(lots,Map.of(),accounts,bindings),Map.of(SECURITY,Set.of(ActorActivityKind.GUARD)));
     }
     private static ResourceStockState persist(ResourceStockState state,ResourceStockChange change) {
         var decoded=ResourceStockCodec.event(ResourceStockCodec.event(change));assertEquals(change,decoded);

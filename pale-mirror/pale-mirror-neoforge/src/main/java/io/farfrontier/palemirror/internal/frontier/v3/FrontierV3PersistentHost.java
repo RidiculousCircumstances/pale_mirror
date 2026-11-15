@@ -60,6 +60,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private FrontierV3ResidentWorldContent content;
     private boolean nativeRunning;
     private final List<Runnable> nativeServices;
+    private final CompletableFuture<FrontierV3OwnedStockSources> stockSourceAddress = new CompletableFuture<>();
+    CompletableFuture<FrontierV3OwnedStockSources> stockSources() { return stockSourceAddress; }
     private static FrontierV3PhysicalTransitionBudget nativeBudget() {
         return new FrontierV3PhysicalTransitionBudget(1_000_000L, System::nanoTime);
     }
@@ -314,6 +316,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                         return false;
                     }
                     if (!securityBindings.isDone()) return false;
+                    var sources = new FrontierV3OwnedStockSources(securityBindings.join(), initialContent, system, () -> ready.run());
+                    initialContent.bind(sources); stockSourceAddress.complete(sources);
                     stockObservation = new FrontierV3OwnedResourceObservation(securityBindings.join(),residents,system,() -> ready.run(), id -> initialContent.ready(level, id));
                     stockNative=new FrontierV3OwnedStockNative(securityBindings.join(),system,()->ready.run());
                     exactPickup=new FrontierV3OwnedExactPickup(securityBindings.join(),system,()->ready.run());
@@ -331,7 +335,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             return false;
         } catch (RuntimeException error) {
             failure = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-            phase = Phase.FAILED; ownerAddresses.completeExceptionally(failure); system.terminate(); return false;
+            phase = Phase.FAILED; ownerAddresses.completeExceptionally(failure); stockSourceAddress.completeExceptionally(failure); system.terminate(); return false;
         }
     }
     boolean claimRegisteredHost() {
@@ -391,6 +395,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     @Override public void close() {
         nativeReady.close(); if (environment != null) environment.close();
         phase = Phase.STOPPED; ownerAddresses.completeExceptionally(new IllegalStateException("world host stopped"));
+        stockSourceAddress.completeExceptionally(new IllegalStateException("source host stopped"));
         digest.cancel(false); system.terminate();
         try {
             system.getWhenTerminated().toCompletableFuture().get(30, TimeUnit.SECONDS);

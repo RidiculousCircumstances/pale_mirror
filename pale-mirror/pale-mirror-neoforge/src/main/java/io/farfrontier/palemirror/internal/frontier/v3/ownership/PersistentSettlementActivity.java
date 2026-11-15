@@ -90,13 +90,13 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                         var use = state.stock().filter(value -> value.request().equals(command.request())).orElse(null);
                         if (use == null) return Effect().none();
                         var current = command.receipt().state();
-                        if (command.request() instanceof ResourceStockChange.Prepared && current.access().get(state.owner()) != null
+                        if ((command.request() instanceof ResourceStockChange.Prepared || command.request() instanceof ResourceStockColdChange) && current.access().get(state.owner()) != null
                                 && current.access().get(state.owner()).equals(use.access()) && !current.pending().containsKey(state.owner())) {
                             var release = new ResourceStockChange.Release(current.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE,
                                     use.access().operation().sequence() + 1), use.access());
                             var person = state.people().get(use.resident());
                             var resident = authority.get(use.resident());
-                            if (command.request() instanceof ResourceStockChange.Transfer && person.meal().isPresent() && resident != null) {
+                            if ((command.request() instanceof ResourceStockChange.Transfer || command.request() instanceof ResourceStockColdChange.Transfer) && person.meal().isPresent() && resident != null) {
                                 var meal = person.meal().orElseThrow();
                                 if (resident.permitsActuation(meal.activity().executionId())) person = person.withMeal(Optional.of(meal.releasing(
                                         new ResidentAuthorityChange.Release(resident.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
@@ -119,6 +119,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                 && Objects.equals(left.pending().get(client), right.pending().get(client))
                 && Objects.equals(left.closed().get(client), right.closed().get(client))
                 && Objects.equals(left.unattempted().get(client), right.unattempted().get(client))
+                && Objects.equals(left.cold().get(client), right.cold().get(client))
                 && java.util.stream.Stream.of(OwnerOperationId.Kind.RESOURCE_TRANSFER, OwnerOperationId.Kind.RESOURCE_CONSUME)
                     .allMatch(kind -> Objects.equals(left.operationSequences().get(new ResourceStockState.Requester(client, kind)), right.operationSequences().get(new ResourceStockState.Requester(client, kind))));
     }

@@ -2,6 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import java.util.*;
 
@@ -33,7 +34,8 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
     public ResourceStockState initial(WorldId world) {
         var owner=new CanonicalOwnerId(world,CanonicalOwnerId.Kind.RESOURCE_CUSTODY,settlement);
         return ResourceStockState.fresh(owner,resources,Map.of(new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,settlement),Set.of(ActorActivityKind.GUARD),
-                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY,settlement),Set.of(ActorActivityKind.MEAL)));
+                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY,settlement),Set.of(ActorActivityKind.MEAL)),
+                ResourceStockSources.fresh(sources.stream().map(source -> ResourceStockSource.fresh(owner, source.container().id())).toList()));
     }
     public boolean admits(ResourceStockLayout layout,WorldId world) {
         var source=layout.source();
@@ -46,6 +48,21 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
                         && slot.slot().containerId().equals(container.custody().containerId())
                         && declared.container().compartmentLayout().slots(container.custody().section()).contains(slot.slot().slot())));
         };
+    }
+    public boolean admits(ResourceStockColdChange change, WorldId world) {
+        if (!change.target().equals(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, settlement))) return false;
+        return switch (change) {
+            case ResourceStockColdChange.Consume ignored -> true;
+            case ResourceStockColdChange.Transfer transfer -> sources.stream().anyMatch(source -> source.container().id().equals(transfer.source().container())
+                    && ResourceStorageSelection.permitsWithdrawal(source.container(), settlement, Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))
+                    && BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN.contains(transfer.order().station(), source.surface().position())
+                    && source.container().storage().orElseThrow().endpoint().custody().equals(((ActorContainerItemOrder.Portion.Fungible) transfer.order().portion()).sourceCustody()));
+        };
+    }
+    public boolean admits(ResourceStockSourceChange change, WorldId world) {
+        return change.target().equals(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, settlement))
+                && sources.stream().anyMatch(source -> source.container().id().equals(change.expected().container()))
+                && (!(change instanceof ResourceStockSourceChange.Loaded loaded) || loaded.layouts().stream().allMatch(layout -> admits(layout, world)));
     }
     public boolean admits(ResourceStockNativeEffect effect,WorldId world) {
         if(!(effect instanceof ResourceStockNativeEffect.GroundHandoff handoff)

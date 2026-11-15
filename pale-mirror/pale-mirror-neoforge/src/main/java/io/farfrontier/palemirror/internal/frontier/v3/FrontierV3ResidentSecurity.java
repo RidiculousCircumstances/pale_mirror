@@ -4,6 +4,8 @@ import io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentContainerM
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockSource;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.SettlementActivityState;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.GuardRecruitmentState;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentState;
 import io.farfrontier.palemirror.frontier.v3.model.combat.CombatTarget;
@@ -267,9 +269,17 @@ final class FrontierV3ResidentSecurity {
         if(stockNative!=null && resident!=null)input+=stockNative.diagnostic(level,resident.declaration().settlementId());
         if (resident != null) {
             var household = bindings.activities().get(resident.declaration().settlementId());
+            var homeStock = bindings.resources().get(resident.declaration().settlementId());
+            if (homeStock != null) input += homeStock.state().map(state -> ",\"homeBread\":" + state.resources().totalQuantity(state.owner().subject(), FoodCatalog.BREAD)
+                    + ",\"homeBoundBread\":" + state.resources().bindings().values().stream().filter(value -> value.itemKind().equals(FoodCatalog.BREAD)).mapToInt(PhysicalStackBinding::quantity).sum()
+                    + ",\"homeColdSources\":" + state.sources().containers().values().stream().filter(ResourceStockSource::permitsCold).count()
+                    + ",\"homeHotSources\":" + state.sources().containers().values().stream().filter(value -> value.phase() == ResourceStockSource.Phase.HOT).count()
+                    + ",\"homeLoadingSources\":" + state.sources().containers().values().stream().filter(value -> value.phase() == ResourceStockSource.Phase.LOADING).count()
+                    + ",\"homeSourceConflicts\":" + state.sources().containers().values().stream().filter(value -> value.phase() == ResourceStockSource.Phase.CONFLICT).count()).orElse("");
             if (household != null) input += household.state().map(state -> {
                 var person = state.people().get(actor); if (person == null) return "";
-                return ",\"householdRevision\":" + state.revision() + ",\"nutritionSatiety\":" + person.nutrition().satietyUnits()
+                return ",\"householdRevision\":" + state.revision() + ",\"homeMealsConsumed\":" + state.people().values().stream().mapToLong(SettlementActivityState.Person::mealsConsumed).sum()
+                        + ",\"nutritionSatiety\":" + person.nutrition().satietyUnits()
                         + ",\"mealsConsumed\":" + person.mealsConsumed() + ",\"mealStage\":\"" + person.meal().map(value -> value.stage().name()).orElse("NONE")
                         + "\",\"mealPhase\":\"" + person.meal().map(value -> value.activity().phase().name()).orElse("NONE")
                         + "\",\"householdStockPending\":" + state.stock().isPresent();

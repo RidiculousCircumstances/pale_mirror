@@ -36,6 +36,8 @@ public final class FrontierV3WorldGenesis {
         if(event.getLevel() instanceof ServerLevel level && FrontierV3PhysicalWorld.isPhysical(level)
                 && FrontierV3ServerLifecycle.v3LaunchOwnsPhysicalWorld()) {
             var rules=FrontierV3WorldgenSettings.ruleset();OWNERS.get(rules.genesis().provider()).levelLoad().accept(level,rules);
+            var prepared = LOADED.get(level);
+            if (prepared != null) FrontierV3PersistentHosts.declareStockSources(level, initialResources(prepared).stock());
         }
     }
     @net.neoforged.bus.api.SubscribeEvent
@@ -45,7 +47,11 @@ public final class FrontierV3WorldGenesis {
     static FrontierV3InitialResources initialResources(Prepared genesis) {
         return FrontierV3InitialResources.from(genesis.bootstrap(), FrontierWorldState.initial(genesis.bootstrap(), genesis.forest()).inventory());
     }
-    static Prepared prepare(ServerLevel level,FrontierRuleset rules) {return OWNERS.get(rules.genesis().provider()).prepare().apply(level,rules);}
+    static Prepared prepare(ServerLevel level,FrontierRuleset rules) {
+        var prepared = OWNERS.get(rules.genesis().provider()).prepare().apply(level,rules);
+        FrontierV3PersistentHosts.declareStockSources(level, initialResources(prepared).stock());
+        return prepared;
+    }
     static void validate(ServerLevel level,FrontierBootstrap bootstrap) {OWNERS.get(bootstrap.ruleset().genesis().provider()).validate().accept(level,bootstrap);}
     private FrontierV3WorldGenesis() { }
 }

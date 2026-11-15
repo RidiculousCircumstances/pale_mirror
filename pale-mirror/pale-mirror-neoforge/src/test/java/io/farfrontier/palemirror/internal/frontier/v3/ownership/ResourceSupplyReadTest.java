@@ -15,7 +15,7 @@ class ResourceSupplyReadTest {
         var source=new CustodyAccount(STORE,new ResourceCustody.Container(new SubjectId("container:supply-read")),Map.of(LOT,stored),Map.of());
         var pocket=new CustodyAccount(POCKET,new ResourceCustody.Actor(ACTOR),Map.of(LOT,carried),Map.of(),Optional.of(new ActorItemSlot.Pocket(7)));
         var world=new WorldId("test:supply-read");var owner=new CanonicalOwnerId(world,CanonicalOwnerId.Kind.RESOURCE_CUSTODY,HOME);
-        return ResourceStockState.fresh(owner,new FungibleResourceLedger(Map.of(LOT,new ResourceLot(LOT,HOME,"minecraft:arrow",stored+carried,"earned",List.of())),
+        return io.farfrontier.palemirror.frontier.v3.model.OwnedStockFixtures.fresh(owner,new FungibleResourceLedger(Map.of(LOT,new ResourceLot(LOT,HOME,"minecraft:arrow",stored+carried,"earned",List.of())),
                 Map.of(),Map.of(STORE,source,POCKET,pocket),Map.of()),
                 Map.of(new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,HOME),Set.of(ActorActivityKind.GUARD)));
     }

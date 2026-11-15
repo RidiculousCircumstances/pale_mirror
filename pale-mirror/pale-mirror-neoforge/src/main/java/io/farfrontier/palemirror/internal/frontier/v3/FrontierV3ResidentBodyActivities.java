@@ -100,11 +100,16 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if(expected.isEmpty())return FrontierV3ActorResourceSlots.supportedSlots(body).stream().allMatch(slot -> FrontierV3ActorResourceSlots.get(body, slot).isEmpty());
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(body).orElse(null);
         if (declaration == null || !declaration.actorId().equals(actor)) return false;
-        var adoption = FrontierV3AmbientCarrierLedger.get(level, addresses.world()).pendingAdoption(actor).orElse(null);
-        // Only the common private-body reconstruction may restore this exact
-        // resource presentation. A live hand is never repaired, and a virgin
-        // birth cannot manufacture previously issued equipment.
-        if (adoption == null || !adoption.admittedBinding().equals(FrontierV3ActorOwnerBinding.body(declaration))) return false;
+        var ledger = FrontierV3AmbientCarrierLedger.get(level, addresses.world());
+        var permit = FrontierV3BodyInsertionPermit.get(level, addresses.world(), actor);
+        var binding = FrontierV3ActorOwnerBinding.body(declaration);
+        if (permit == null || !permit.binding().equals(binding) || !permit.current(ledger)
+                || level.getEntity(declaration.entityId()) != null) return false;
+        var adoption = ledger.pendingAdoption(actor).orElse(null);
+        // A first private body can carry genuinely acquired COLD food too. It
+        // cannot issue equipment; reconstruction retains its exact adoption.
+        boolean firstFood = permit.admission() == FrontierV3ActorBodyController.Admission.FIRST && item == null;
+        if (!firstFood && (adoption == null || !adoption.admittedBinding().equals(binding))) return false;
         if(!FrontierV3OwnedBodyStock.previousIncarnationReleased(addresses,actor,body))return false;
         var supported=FrontierV3ActorResourceSlots.supportedSlots(body);
         if(!supported.containsAll(expected.keySet()))return false;

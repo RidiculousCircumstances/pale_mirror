@@ -14,6 +14,12 @@ public final class FrontierV3ServerLifecycle {
     private static final String ENABLED_PROPERTY = "pale_mirror.frontier_v3.enabled";
     private static final Map<MinecraftServer, Boolean> STOPPING = new IdentityHashMap<>();
     private FrontierV3ServerLifecycle() { }
+    public static java.util.concurrent.CompletableFuture<java.util.Optional<net.minecraft.nbt.CompoundTag>> restoreStockSourceChunk(
+            net.minecraft.server.level.ServerLevel level, net.minecraft.world.level.ChunkPos column,
+            java.util.concurrent.CompletableFuture<java.util.Optional<net.minecraft.nbt.CompoundTag>> read) {
+        if (!enabled() || !FrontierV3PhysicalWorld.isPhysical(level)) return read;
+        return FrontierV3PersistentHosts.restoreStockSourceChunk(level, column, read);
+    }
     public static boolean ownsPhysicalWorld(MinecraftServer server) {
         Objects.requireNonNull(server, "server");
         return v3LaunchOwnsPhysicalWorld();

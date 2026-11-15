@@ -53,6 +53,7 @@
     "FrontierV3RackLifecycleMixin",
     "FrontierV3RackDropsMixin",
     "FrontierV3CombinedItemHandlerMixin",
-    "FrontierV3CombinedInvWrapperMixin"
+    "FrontierV3CombinedInvWrapperMixin",
+    "FrontierV3StockSourceLoadMixin"
   ]
 }

@@ -13,6 +13,7 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
     PhysicalStackBinding binding();
     long sourceIncarnation();
     Set<SubjectId> accounts();
+    Set<SubjectId> containers();
     Optional<SubjectId> actor();
     void requireScope(CanonicalOwnerId owner);
     void requirePreimage(CanonicalOwnerId owner,FungibleResourceLedger resources);
@@ -33,6 +34,7 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
         }
         public SubjectId destinationAccountId(){return new SubjectId("custody:world-"+destination.entityId());}
         @Override public Set<SubjectId> accounts(){return Set.of(expected.id(),destinationAccountId());}
+        @Override public Set<SubjectId> containers(){return Set.of();}
         @Override public Optional<SubjectId> actor(){return Optional.of(death.body().actorId());}
         @Override public void requireScope(CanonicalOwnerId owner) {
             var address=(PhysicalStackAddress.ActorStack)binding.address();
@@ -63,6 +65,7 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
                 throw new IllegalArgumentException("ground exit lacks its exact native participant or bounded debit");
         }
         @Override public Set<SubjectId> accounts(){return Set.of(expected.id());}
+        @Override public Set<SubjectId> containers(){return Set.of();}
         @Override public Optional<SubjectId> actor(){return Optional.empty();}
         @Override public void requireScope(CanonicalOwnerId owner){Objects.requireNonNull(owner);}
         @Override public void requirePreimage(CanonicalOwnerId owner,FungibleResourceLedger resources){current(owner,resources,expected,List.of(binding));}
@@ -115,6 +118,7 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
                 throw new IllegalArgumentException("ground handoff lost its distinct unclaimed native endpoints");
         }
         @Override public Set<SubjectId> accounts(){return Set.of(expected.id(),destination.expected().id());}
+        @Override public Set<SubjectId> containers(){return destination instanceof ContainerDestination container ? Set.of(container.authority().custody().containerId()) : Set.of();}
         @Override public Optional<SubjectId> actor(){return Optional.empty();}
         @Override public void requireScope(CanonicalOwnerId owner) {
             if(destination instanceof ContainerDestination container && !container.authority().stock().equals(owner))
@@ -171,6 +175,7 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
         }
         @Override public PhysicalStackBinding binding(){return bindings.getFirst();}
         @Override public Set<SubjectId> accounts(){var accounts=new HashSet<SubjectId>();accounts.add(expected.id());portions.forEach(p->accounts.add(p.account()));return Set.copyOf(accounts);}
+        @Override public Set<SubjectId> containers(){return Set.of(((ResourceCustody.Container)expected.custody()).containerId());}
         @Override public Optional<SubjectId> actor(){return Optional.empty();}
         @Override public void requireScope(CanonicalOwnerId owner) {
             if(!owner.subject().equals(storage.container().ownerId()))throw new IllegalArgumentException("native storage drop changed economic title");

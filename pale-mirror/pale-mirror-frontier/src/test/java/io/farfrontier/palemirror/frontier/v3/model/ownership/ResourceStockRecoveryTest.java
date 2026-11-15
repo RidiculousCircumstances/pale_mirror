@@ -43,7 +43,7 @@ class ResourceStockRecoveryTest {
             accounts.put(binding.accountId(),new CustodyAccount(binding.accountId(),new ResourceCustody.Actor(client.actor()),binding.lotQuantities(),Map.of(),Optional.of(new ActorItemSlot.Pocket(7))));
             bindings.put(binding.id(),binding);
         }
-        return ResourceStockState.fresh(OWNER,new FungibleResourceLedger(lots,Map.of(),accounts,bindings),Map.of(SECURITY,Set.of(ActorActivityKind.GUARD)));
+        return io.farfrontier.palemirror.frontier.v3.model.OwnedStockFixtures.fresh(OWNER,new FungibleResourceLedger(lots,Map.of(),accounts,bindings),Map.of(SECURITY,Set.of(ActorActivityKind.GUARD)));
     }
     private static ResourceStockState persisted(ResourceStockState state,ResourceStockChange event) {
         var decoded=ResourceStockCodec.event(ResourceStockCodec.event(event));assertEquals(event,decoded);

@@ -43,6 +43,7 @@ final class FrontierV3ResidentEconomy {
         var due = home.scheduled.get(actor); var navigation = home.navigation.get(actor);
         return ",\"householdReviewTick\":" + home.reviewedAt.getOrDefault(actor, -1L) + ",\"householdReviewPending\":" + home.reviews.containsKey(actor)
                 + ",\"householdNextReview\":" + (due == null ? -1 : due.tick()) + ",\"bodyStockIdle\":" + FrontierV3OwnedBodyStock.idle(bindings, actor)
+                + ",\"householdColdRequest\":" + home.coldPins.containsKey(actor)
                 + (navigation == null ? "" : navigation.diagnostic());
     }
     private Optional<ActorActuationFacts> facts(SubjectId actor) {
@@ -74,6 +75,7 @@ final class FrontierV3ResidentEconomy {
         ServerLevel nativeLevel;
         SettlementActivityState previous;
         final Map<SubjectId, Long> reviewedAt = new HashMap<>();
+        final Map<SubjectId, ResourceStockColdChange> coldPins = new HashMap<>();
         final Map<SubjectId, CompletableFuture<PersistentSettlementActivity.Receipt>> reviews = new LinkedHashMap<>();
         CompletableFuture<Optional<List<MaterialSourceSelection.Slice>>> transfer;
         ResourceStockChange.Borrow transferAccess;
@@ -141,13 +143,23 @@ final class FrontierV3ResidentEconomy {
             nativeLevel = level;
             if (home.failed() || stock.failed()) throw new IllegalStateException("household participant stopped");
             if (home.state().isEmpty() || stock.read().isEmpty()) return;
+            for (var iterator = coldPins.entrySet().iterator(); iterator.hasNext();) {
+                var pin = iterator.next().getValue();
+                if (stock.state().orElseThrow().accepted(pin)) { stock.completeCold(pin); iterator.remove(); }
+            }
             var execution = resources.advance(level);
             if (execution == FrontierV3OwnedResourceExecutor.Step.CONFLICT && stockStep != execution)
                 io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_HOUSEHOLD_STOCK_CONFLICT home={} obligation={}", home.owner.subject(), home.state().orElseThrow().stock());
             stockStep = execution;
             for (var iterator = reviews.entrySet().iterator(); iterator.hasNext();) {
                 var entry = iterator.next(); if (!entry.getValue().isDone()) continue;
-                try { var receipt = entry.getValue().join(); home.published(new PersistentSettlementActivity.Projection(receipt.state().revision(), receipt.state())); }
+                try {
+                    var receipt = entry.getValue().join(); home.published(new PersistentSettlementActivity.Projection(receipt.state().revision(), receipt.state()));
+                    var pin = coldPins.get(entry.getKey());
+                    if (pin != null && receipt.state().stock().filter(value -> value.request().equals(pin)).isEmpty()) {
+                        stock.completeCold(pin); coldPins.remove(entry.getKey());
+                    }
+                }
                 catch (java.util.concurrent.CompletionException unavailable) {
                     io.farfrontier.palemirror.PaleMirrorMod.LOGGER.warn("PMV3_HOUSEHOLD_REVIEW_RETRY actor={} cause={}", entry.getKey(), unavailable.getCause().toString());
                 }
@@ -175,6 +187,9 @@ final class FrontierV3ResidentEconomy {
                 if (FrontierV3SemanticMovement.arrived(level, resident, station))
                     arrival = Optional.of(new ActorStationArrival(new ActorHotObservation(hot.orElseThrow(), body.sequence()), station));
             }
+            var coldActor = Optional.<ResourceStockColdChange.Actor>empty();
+            if (activity.meal().isPresent() && hot.isEmpty() && body.travel().isEmpty())
+                coldActor = FrontierV3BodyVacancy.read(level, body).map(vacancy -> new ResourceStockColdChange.Actor(body, vacancy));
             var offer = Optional.<SettlementMealReview.Offer>empty();
             if (activity.meal().isEmpty() && authority.alive() && authority.current().isEmpty() && authority.pending().isEmpty() && authority.continuations().isEmpty()) {
                 var policy = authority.current().map(value -> value.request().activity().interruption());
@@ -219,7 +234,31 @@ final class FrontierV3ResidentEconomy {
                 var meal = activity.meal().orElseThrow().activity(); var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
                 if (entity instanceof Villager resident) FrontierV3MealPresentation.eating(resident, hot.orElseThrow(), FrontierV3ActorResourceSlots.get(resident, meal.inventorySlot()), 0);
             }
-            var input = new SettlementMealReview.Input(state.revision(), activity, authority, body, stock.state().orElseThrow(), hot, arrival, offer, step, unavailable, level.getGameTime());
+            var coldAction = Optional.<ResourceStockColdChange>empty();
+            if (use != null && use.request() instanceof ResourceStockChange.Borrow access && stock.state().orElseThrow().accepted(access)
+                    && coldActor.isPresent() && activity.meal().filter(value -> value.stage() == SettlementActivityState.Stage.ACTIVE
+                        && value.station().equals(body.body().location().supportingSurface())).isPresent()) {
+                var pin = coldPins.get(actor);
+                if (pin != null && pin.actor().equals(coldActor.orElseThrow())) coldAction = Optional.of(pin);
+                else if (pin == null) {
+                    var meal = activity.meal().orElseThrow(); var resources = stock.state().orElseThrow();
+                    if (meal.activity().phase() == ResidentMeal.Phase.TAKE) {
+                        var source = resources.sources().containers().get(meal.activity().depotId());
+                        if (source != null && source.permitsCold()) coldAction = Optional.of(new ResourceStockColdChange.Transfer(resources.owner(),
+                                new OwnerOperationId(home.owner, OwnerOperationId.Kind.RESOURCE_TRANSFER,
+                                    resources.operationSequences().getOrDefault(new ResourceStockState.Requester(home.owner, OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1),
+                                access, coldActor.orElseThrow(), meal.supply(), source));
+                    } else if (meal.activity().phase() == ResidentMeal.Phase.CONSUME && level.getGameTime() - meal.phaseAt() >= bootstrap.ruleset().residentLife().routines().eatingTicks()) {
+                        var account = resources.resources().accounts().get(meal.activity().actorAccountId());
+                        if (account != null) coldAction = Optional.of(new ResourceStockColdChange.Consume(resources.owner(),
+                                new OwnerOperationId(home.owner, OwnerOperationId.Kind.RESOURCE_CONSUME,
+                                    resources.operationSequences().getOrDefault(new ResourceStockState.Requester(home.owner, OwnerOperationId.Kind.RESOURCE_CONSUME), 0L) + 1),
+                                access, coldActor.orElseThrow(), account, meal.activity().portion().lotQuantities()));
+                    }
+                    if (coldAction.isPresent()) { var request = coldAction.orElseThrow(); stock.prepareCold(request); coldPins.put(actor, request); }
+                }
+            }
+            var input = new SettlementMealReview.Input(state.revision(), activity, authority, body, stock.state().orElseThrow(), hot, arrival, coldActor, coldAction, offer, step, unavailable, level.getGameTime());
             var reviewing = AskPattern.<PersistentSettlementActivity.Command, PersistentSettlementActivity.Receipt>ask(home.actor, reply -> new PersistentSettlementActivity.Review(input, reply),
                     Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             reviews.put(actor, reviewing); reviewing.whenComplete((ignored, error) -> ready.run());

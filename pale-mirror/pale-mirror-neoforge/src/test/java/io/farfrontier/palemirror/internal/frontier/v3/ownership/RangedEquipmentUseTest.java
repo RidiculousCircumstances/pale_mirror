@@ -46,7 +46,7 @@ class RangedEquipmentUseTest {
     private static ResourceStockState stock() {
         var resources = new FungibleResourceLedger(Map.of(LOT, new ResourceLot(LOT, HOME, "minecraft:arrow", 5, "earned", List.of())), Map.of(),
                 Map.of(ACCOUNT, new CustodyAccount(ACCOUNT, new ResourceCustody.Actor(PERSON), Map.of(LOT, 5), Map.of(), Optional.of(new ActorItemSlot.Pocket(0)))), Map.of(BINDING.id(), BINDING));
-        return ResourceStockState.fresh(STOCK, resources, Map.of(SECURITY, Set.of(ActorActivityKind.GUARD))).apply(ACCESS);
+        return io.farfrontier.palemirror.frontier.v3.model.OwnedStockFixtures.fresh(STOCK, resources, Map.of(SECURITY, Set.of(ActorActivityKind.GUARD))).apply(ACCESS);
     }
     private static RangedEquipmentUse.Prepared request(ExactEquipmentState item, PhysicalStackBinding binding, long ordinal) {
         var profile = new CombatProfile(new CombatAttributes(50,50,50,50,50), Map.of(CombatSkillId.CROSSBOW, 100,

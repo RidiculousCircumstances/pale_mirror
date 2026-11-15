@@ -14,7 +14,7 @@ final class FrontierV3OwnedBodyStock {
         if(addresses==null || !addresses.stockInputsReady(actor))return false;
         for(var handle:addresses.stockInputs(actor)) {
             var view=handle.failed()?null:handle.read().orElse(null);
-            if(view==null || view.busyActors().contains(actor))return false;
+            if(view==null || handle.preparingCold(actor) || view.busyActors().contains(actor))return false;
         }
         return true;
     }

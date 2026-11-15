@@ -17,6 +17,49 @@ final class FrontierV3PersistentHosts {
             List<io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockGenesis> resources) { }
     private static final Map<MinecraftServer, PersistentHostBinding> PERSISTENT_HOSTS = new IdentityHashMap<>();
     private static final Map<MinecraftServer, CompletableFuture<FrontierV3PersistentHost>> BODY_READ_HOSTS = new IdentityHashMap<>();
+    private static final Map<MinecraftServer, Map<net.minecraft.world.level.ChunkPos, List<FrontierV3OwnedStockSources.Declaration>>> STOCK_SOURCE_READS = new IdentityHashMap<>();
+    static void declareStockSources(ServerLevel level, List<io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockGenesis> stock) {
+        var declarations = new LinkedHashMap<SubjectId, FrontierV3OwnedStockSources.Declaration>();
+        for (var home : stock) {
+            var owner = new io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId(FrontierV3PhysicalWorld.WORLD_ID,
+                    io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home.settlement());
+            for (var source : home.sources()) {
+                var declaration = new FrontierV3OwnedStockSources.Declaration(owner, source);
+                var prior = declarations.putIfAbsent(source.container().id(), declaration);
+                if (prior != null && !prior.equals(declaration)) throw new IllegalArgumentException("source read has competing declared owners");
+            }
+        }
+        var columns = declarations.values().stream().sorted(Comparator.comparing(value -> value.source().container().id()))
+                .collect(java.util.stream.Collectors.groupingBy(FrontierV3OwnedStockSources.Declaration::chunk, java.util.stream.Collectors.toUnmodifiableList()));
+        var prior = STOCK_SOURCE_READS.putIfAbsent(level.getServer(), Map.copyOf(columns));
+        if (prior != null && !prior.equals(columns)) throw new IllegalStateException("source read catalogue changed within its world");
+    }
+    /** Called only for actual chunk construction, not auxiliary storage reads. */
+    static CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>> restoreStockSourceChunk(ServerLevel level, net.minecraft.world.level.ChunkPos column,
+            CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>> read) {
+        var catalogue = STOCK_SOURCE_READS.get(level.getServer());
+        if (catalogue == null || !catalogue.containsKey(column)) return read; // Fresh genesis has no active stock owners yet.
+        var declarations = catalogue.get(column);
+        var hosted = BODY_READ_HOSTS.computeIfAbsent(level.getServer(), ignored -> new CompletableFuture<>());
+        var restoring = read.thenCompose(raw -> hosted.thenCompose(FrontierV3PersistentHost::stockSources).thenComposeAsync(port -> {
+            var chain = CompletableFuture.completedFuture(raw.map(net.minecraft.nbt.CompoundTag::copy).orElse(null));
+            for (var declaration : declarations) chain = chain.thenCompose(image -> port.restore(level, declaration, image));
+            return chain.thenApply(Optional::ofNullable);
+        }, level.getServer()));
+        var delivered = new CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>>();
+        restoring.whenComplete((image, failure) -> {
+            if (failure == null) delivered.complete(image);
+            // ChunkMap treats ordinary failed loads as replaceable empty chunks.
+            // An unavailable canonical owner must never authorize that replacement.
+            else delivered.completeExceptionally(new SourceLoadFailure(failure));
+        });
+        return delivered;
+    }
+    private static final class SourceLoadFailure extends Error {
+        private static final long serialVersionUID = 1L;
+        SourceLoadFailure(Throwable cause) { super("cannot restore the owned stock image before chunk admission", cause); }
+    }
+
     static void tickNative(MinecraftServer server) {
         var host = get(server); if (host != null) host.tickNative();
     }
@@ -25,6 +68,7 @@ final class FrontierV3PersistentHosts {
         var binding = PERSISTENT_HOSTS.get(server); return binding == null ? null : binding.host();
     }
     static void stop(MinecraftServer server) {
+        STOCK_SOURCE_READS.remove(server);
         var reads = BODY_READ_HOSTS.remove(server);
         if (reads != null) reads.completeExceptionally(new IllegalStateException("world stopped before owner recovery"));
         var hosted = PERSISTENT_HOSTS.remove(server);

@@ -46,13 +46,14 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
     public record StockUse(SubjectId resident, ResourceStockChange request) {
         public StockUse {
             Objects.requireNonNull(resident); Objects.requireNonNull(request);
-            if (!(request instanceof ResourceStockChange.Borrow || request instanceof ResourceStockChange.Prepared || request instanceof ResourceStockChange.Release))
+            if (!(request instanceof ResourceStockChange.Borrow || request instanceof ResourceStockChange.Prepared || request instanceof ResourceStockColdChange || request instanceof ResourceStockChange.Release))
                 throw new IllegalArgumentException("household stock use has no declared request");
         }
         public ResourceStockChange.Borrow access() {
             return switch (request) {
                 case ResourceStockChange.Borrow value -> value;
                 case ResourceStockChange.Prepared value -> value.access();
+                case ResourceStockColdChange value -> value.access();
                 case ResourceStockChange.Release value -> value.access();
                 default -> throw new IllegalStateException("unreachable household stock request");
             };

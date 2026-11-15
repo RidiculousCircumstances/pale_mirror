@@ -16,8 +16,19 @@ final class FrontierV3StoredContainerObservation {
         var surface = state.inventory().surfaces().get(id);
         if (surface == null || !(surface.location() instanceof ContainerLocation.Fixed fixed))
             throw new IllegalArgumentException("saved container observation requires its declared fixed location");
+        var record = state.inventory().containers().get(id);
+        return read(record, fixed.position(), chunk, registries).map(physical ->
+                FrontierV3ReferenceContainerCustodyExecutor.observedRetainedContainer(state, id, physical));
+    }
+    record Decoded(BlockEntity entity, FrontierV3PhysicalContainer physical) { }
+    static Optional<FrontierV3PhysicalContainer> read(ContainerRecord record, BlockPosition position,
+            CompoundTag chunk, HolderLookup.Provider registries) {
+        return decode(record, position, chunk, registries).map(Decoded::physical).filter(FrontierV3PhysicalContainer::declared);
+    }
+    static Optional<Decoded> decode(ContainerRecord record, BlockPosition position,
+            CompoundTag chunk, HolderLookup.Provider registries) {
         if (chunk == null) return Optional.empty();
-        var position = fixed.position(); var pos = new BlockPos(position.x(), position.y(), position.z());
+        var pos = new BlockPos(position.x(), position.y(), position.z());
         var records = chunk.getList("block_entities", Tag.TAG_COMPOUND);
         if (!chunk.contains("block_entities", Tag.TAG_LIST) || !records.equals(chunk.get("block_entities")))
             throw new IllegalArgumentException("invalid saved block entity inventory");
@@ -31,11 +42,10 @@ final class FrontierV3StoredContainerObservation {
             selected = tag;
         }
         if (selected == null) return Optional.empty();
-        var record = state.inventory().containers().get(id);
         var entity = BlockEntity.loadStatic(pos, FrontierV3FixedContainerProviders.state(record), selected.copy(), registries);
         if (entity == null) return Optional.empty();
         var physical = FrontierV3FixedContainerProviders.observed(entity, record).orElse(null);
-        if (physical == null || !physical.declared()) return Optional.empty();
-        return Optional.of(FrontierV3ReferenceContainerCustodyExecutor.observedRetainedContainer(state, id, physical));
+        if (physical == null) return Optional.empty();
+        return Optional.of(new Decoded(entity, physical));
     }
 }

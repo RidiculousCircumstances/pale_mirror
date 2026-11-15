@@ -109,7 +109,7 @@ class StorageEgressRecoveryTest {
                 new ResourceStockNativeEffect.DropPortion(1,34,UUID.randomUUID(),6,new BlockPosition(0,64,0)),new ResourceStockNativeEffect.DropPortion(2,8,UUID.randomUUID(),7,new BlockPosition(0,64,0)));
         var removal=new EquipmentContainerMove.ProviderRemoval(EquipmentContainerMove.CapacityAuthority.INDEPENDENT_RESOURCE_OWNERS,UUID.randomUUID(),1,1);
         var effect=new ResourceStockNativeEffect.ContainerDrop(expected,List.of(a,b),storage(),3,portions,removal);
-        var state=ResourceStockState.fresh(owner,resources,Map.of(SECURITY,Set.of(ActorActivityKind.GUARD)));
+        var state=io.farfrontier.palemirror.frontier.v3.model.OwnedStockFixtures.fresh(owner,resources,Map.of(SECURITY,Set.of(ActorActivityKind.GUARD)));
         try(var rules=new ResourceStockRules(1)) {
         var request=state.prepareNative(UUID.randomUUID(),effect,"b".repeat(64),0);state=persist(rules,state,request);
         var physical=new CanonicalOwnerId(WORLD,CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION,HOME);var ticket=UUID.randomUUID();
