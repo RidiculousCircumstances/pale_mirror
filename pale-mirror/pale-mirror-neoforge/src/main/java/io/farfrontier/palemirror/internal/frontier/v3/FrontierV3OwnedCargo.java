@@ -46,7 +46,7 @@ final class FrontierV3OwnedCargo {
             var selected = stores.get(store); if (contacts == null) contacts = StorageInteractionStations.potential(selected.surface().position());
             if (contact >= contacts.size()) { store++; contact = 0; contacts = null; return Optional.empty(); }
             var point = contacts.get(contact);
-            if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || knowledge.geometry().blocked(point)) { contact++; return Optional.empty(); }
+            if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point)) { contact++; return Optional.empty(); }
             try { knowledge.plannedBetween(facts.location().supportingSurface(), point); }
             catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) contact++; return Optional.empty(); }
             var destination = new ResourceCustody.Container(selected.container().id());

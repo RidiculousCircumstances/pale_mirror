@@ -90,7 +90,7 @@ final class FrontierV3OwnedSupplyPlanning {
                     if (!budget.tryAcquire()) return Optional.empty();
                     var point = potential.get(surface);
                     // Pending native geometry leaves this exact candidate in place.
-                    if (knowledge.surfacesAt(point.x(), point.z()).contains(point) && !knowledge.geometry().blocked(point)) supported.add(point);
+                    if (knowledge.surfacesAt(point.x(), point.z()).contains(point) && knowledge.clearStation(point)) supported.add(point);
                     surface++;
                 }
                 if (contacts == null) contacts = supported.stream().sorted(Comparator

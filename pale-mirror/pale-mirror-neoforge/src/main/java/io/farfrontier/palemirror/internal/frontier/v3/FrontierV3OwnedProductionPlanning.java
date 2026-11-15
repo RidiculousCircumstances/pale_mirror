@@ -117,7 +117,7 @@ final class FrontierV3OwnedProductionPlanning {
                 if (contacts == null) contacts = StorageInteractionStations.potential(store.surface().position());
                 while (contact < contacts.size() && budget.tryAcquire()) {
                     var point = contacts.get(contact);
-                    if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || knowledge.geometry().blocked(point)) { contact++; continue; }
+                    if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point)) { contact++; continue; }
                     try { knowledge.plannedBetween(station.workerStation(), point); }
                     catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) { contact++; continue; } return Optional.empty(); }
                     return Optional.of(new Result(true, Optional.of(job(store, point))));
