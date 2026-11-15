@@ -157,9 +157,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                             }
                             if ((command.request() instanceof ResourceStockChange.Transfer || command.request() instanceof ResourceStockColdChange.Transfer) && person.meal().isPresent() && resident != null) {
                                 var meal = person.meal().orElseThrow();
-                                if (resident.permitsActuation(meal.activity().executionId())) person = person.withMeal(Optional.of(meal.releasing(
-                                        new ResidentAuthorityChange.Release(resident.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
-                                                resident.acceptedSequences().getOrDefault(state.owner(), 0L) + 1), meal.activity().executionId().generation(), meal.activity().executionId()), meal.phaseAt())));
+                                if (resident.permitsActuation(meal.activity().executionId())) person = person.withMeal(Optional.of(meal.clearing(meal.phaseAt())));
                             }
                             return Effect().persist(new SettlementActivityState.Changed(state.revision(), use.resident(), person,
                                     Optional.of(new SettlementActivityState.StockUse(use.resident(), release)))).thenRun(this::publishAndResume);

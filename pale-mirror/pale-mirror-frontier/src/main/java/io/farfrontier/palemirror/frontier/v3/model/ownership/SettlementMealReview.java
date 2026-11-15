@@ -60,7 +60,7 @@ public final class SettlementMealReview {
                 if ((closed == null || closed.observed().outcome() == ResourceStockChange.Outcome.UNUSED) && meal != null
                         && input.authority().permitsActuation(meal.activity().executionId())) {
                     if (!arrived(input, meal.station())) next = before.withMeal(Optional.of(reapproach(meal, input.tick())));
-                    else if (prepared instanceof ResourceStockChange.Transfer) next = before.withMeal(Optional.of(meal.releasing(release(state, input, meal), input.tick())));
+                    else if (prepared instanceof ResourceStockChange.Transfer) next = before.withMeal(Optional.of(meal.clearing(input.tick())));
                 }
                 if (closed != null && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED && meal != null) {
                     if (prepared instanceof ResourceStockChange.Transfer) {
@@ -103,7 +103,7 @@ public final class SettlementMealReview {
                 ResourceStockChange.Prepared prepared;
                 if (meal.activity().phase() == ResidentMeal.Phase.TAKE) {
                     if (input.transferUnavailable()) {
-                        var cancelled = before.withMeal(Optional.of(meal.releasing(release(state, input, meal), input.tick())));
+                        var cancelled = before.withMeal(Optional.of(meal.clearing(input.tick())));
                         return changed(state, actor, cancelled, Optional.of(new SettlementActivityState.StockUse(actor, new ResourceStockChange.Release(stock.owner(),
                                 new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access))));
                     }
@@ -117,7 +117,7 @@ public final class SettlementMealReview {
                     var binding = stock.resources().bindings().values().stream().filter(value -> value.accountId().equals(meal.activity().actorAccountId())
                             && value.authorityEpoch() == input.actuation().orElseThrow().body().physicalEpoch()).findFirst().orElse(null);
                     if (binding == null) {
-                        var person = carriesPortion(stock.resources(), meal.activity()) ? before : before.withMeal(Optional.of(meal.releasing(release(state, input, meal), input.tick())));
+                        var person = carriesPortion(stock.resources(), meal.activity()) ? before : before.withMeal(Optional.of(meal.clearing(input.tick())));
                         return changed(state, actor, person, Optional.of(new SettlementActivityState.StockUse(actor, new ResourceStockChange.Release(stock.owner(),
                                 new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access))));
                     }
@@ -183,7 +183,7 @@ public final class SettlementMealReview {
             return changed(state, actor, before.withMeal(Optional.of(reapproach(meal, input.tick()))), state.stock());
         if (phase == ResidentMeal.Phase.CONSUME) {
             if (!carriesPortion(input.resources().resources(), meal.activity()))
-                return changed(state, actor, before.withMeal(Optional.of(meal.releasing(release(state, input, meal), input.tick()))), state.stock());
+                return changed(state, actor, before.withMeal(Optional.of(meal.clearing(input.tick()))), state.stock());
             if (input.coldActor().isEmpty() && (input.actuation().isEmpty() || input.resources().resources().bindingsAtAccount(meal.activity().actorAccountId()).stream()
                     .noneMatch(value -> value.authorityEpoch() == input.actuation().orElseThrow().body().physicalEpoch()))) return Optional.empty();
         }

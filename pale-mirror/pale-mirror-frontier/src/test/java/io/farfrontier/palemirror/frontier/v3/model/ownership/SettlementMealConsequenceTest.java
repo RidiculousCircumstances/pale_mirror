@@ -99,6 +99,51 @@ class SettlementMealConsequenceTest {
         assertTrue(ready.stock().isEmpty(), "another meal must be able to borrow while this resident finishes its authority handoff");
         assertEquals(0, ready.people().get(actor).mealsConsumed());
     }
+    @Test void failedPickupFreesTheStockLoanButRetainsMovementUntilAnObservedExit() {
+        for (boolean unusedPrepared : List.of(false, true)) {
+            var f = fixture(ResidentMeal.Phase.TAKE); var actor = f.authority().owner().subject();
+            var original = f.home().people().get(actor); var meal = original.meal().orElseThrow();
+            var exit = meal.returnTo().offset(2, 0, 0);
+            var retained = new SettlementActivityState.Meal(meal.admission(), meal.activity(), meal.supply(), meal.stage(), meal.phaseAt(), meal.dining(), exit, Optional.empty());
+            var home = new SettlementActivityState(HOUSEHOLD, 0, Map.of(actor, original.withMeal(Optional.of(retained))), f.home().stock());
+            var stock = f.stock();
+            if (unusedPrepared) {
+                var base = f.input(home, stock, f.authority(), false);
+                var step = new ActorItemTransferStep(new ActorHotObservation(base.actuation().orElseThrow(), f.body().sequence()),
+                        MaterialSourceSelection.select(stock.resources(), retained.supply()), 1);
+                var input = new SettlementMealReview.Input(base.expectedRevision(), base.expectedPerson(), base.authority(), base.body(), base.resources(), base.actuation(),
+                        base.arrival(), base.coldActor(), base.coldAction(), base.offer(), Optional.of(step), false, NOW);
+                home = SettlementMealReview.review(home, input, LIFE).orElseThrow().apply(home);
+                var request = (ResourceStockChange.Transfer) home.stock().orElseThrow().request();
+                var publisher = new CanonicalOwnerId(STOCK.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor);
+                stock = stock.apply(request).apply(new ResourceStockChange.Unattempted(request, publisher));
+            }
+            var cancelled = SettlementMealReview.review(home, f.input(home, stock, f.authority(), !unusedPrepared), LIFE).orElseThrow().apply(home);
+            var clearing = cancelled.people().get(actor).meal().orElseThrow();
+            assertEquals(SettlementActivityState.Stage.CLEARING, clearing.stage());
+            assertEquals(exit, clearing.station()); assertTrue(clearing.release().isEmpty());
+            var loanRelease = assertInstanceOf(ResourceStockChange.Release.class, cancelled.stock().orElseThrow().request());
+            stock = stock.apply(loanRelease);
+            var waiting = SettlementMealReview.review(cancelled, f.input(cancelled, stock, f.authority(), false), LIFE).orElseThrow().apply(cancelled);
+            waiting = SettlementActivityCodec.snapshot(SettlementActivityCodec.snapshot(waiting));
+            assertTrue(waiting.stock().isEmpty());
+            assertTrue(SettlementMealReview.review(waiting, f.input(waiting, stock, f.authority(), false), LIFE).isEmpty(), "remaining at the pantry cannot release movement authority");
+            var moved = new ActorBodyOwnerState(new ActorBodyState(f.body().body().owner(),
+                    f.body().body().location().withBody(BodyPosition.above(exit)), f.body().body().recovery()), Optional.empty());
+            var base = f.input(waiting, stock, f.authority(), false);
+            var atExit = new SettlementMealReview.Input(base.expectedRevision(), base.expectedPerson(), base.authority(), moved, base.resources(), base.actuation(),
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW);
+            assertTrue(SettlementMealReview.review(waiting, atExit, LIFE).isEmpty(), "canonical support without current native arrival is insufficient");
+            var observedExit = new SettlementMealReview.Input(atExit.expectedRevision(), atExit.expectedPerson(), atExit.authority(), moved, stock, atExit.actuation(),
+                    Optional.of(new ActorStationArrival(new ActorHotObservation(atExit.actuation().orElseThrow(), moved.sequence()), exit)),
+                    Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), false, NOW);
+            var releasing = SettlementMealReview.review(waiting, observedExit, LIFE).orElseThrow().apply(waiting);
+            assertEquals(SettlementActivityState.Stage.RELEASING, releasing.people().get(actor).meal().orElseThrow().stage());
+            assertEquals(original.nutrition(), releasing.people().get(actor).nutrition());
+            assertEquals(0, releasing.people().get(actor).mealsConsumed());
+            assertEquals(PORTION, stock.resources().totalQuantity(HOME.id(), FoodCatalog.BREAD));
+        }
+    }
     @Test void anotherResidentsUpdateDoesNotInvalidateAnIndependentMealPreparation() {
         var f = fixture(ResidentMeal.Phase.CONSUME); var actor = f.authority().owner().subject(); var other = HOME.residents().get(1).id();
         var otherPerson = new SettlementActivityState.Person(ResidentNutrition.nourishedAtTick(0, LIFE), Optional.empty(), 0);
