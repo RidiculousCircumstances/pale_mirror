@@ -196,6 +196,17 @@ public final class KnownPedestrianRouteKnowledge {
         actor.departurePose().ifPresent(pose->{if(!pose.body().actorId().equals(actorId))throw new IllegalArgumentException("foreign actor departure pose");});
         return forProfile(actor.navigationProfile()).withDeparturePose(actor.departurePose());
     }
+    /** Current owned contact is bound after reusable geometry; geometry freshness alone cannot retain an old pose. */
+    public KnownPedestrianRouteKnowledge forOwnedActor(io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts facts) {
+        if (!bootstrap.worldId().equals(facts.world())) throw new IllegalArgumentException("navigation contact belongs to another world");
+        facts.location().departurePose().ifPresent(pose -> {
+            if (!pose.body().actorId().equals(facts.actorId())) throw new IllegalArgumentException("navigation contact belongs to another actor");
+            facts.body().filter(binding -> binding.phase() == FencedRecoveryPhase.RUNNING).ifPresent(binding ->
+                    pose.requireActor(new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(facts.actorId(), binding.authorityEpoch()),
+                            facts.location().body(), true));
+        });
+        return forProfile(facts.location().navigationProfile()).withDeparturePose(facts.location().departurePose());
+    }
     private synchronized KnownPedestrianRouteKnowledge withDeparturePose(
             Optional<io.farfrontier.palemirror.frontier.v3.model.execution.ActorDeparturePose> pose) {
         if(departurePose.equals(pose))return this;

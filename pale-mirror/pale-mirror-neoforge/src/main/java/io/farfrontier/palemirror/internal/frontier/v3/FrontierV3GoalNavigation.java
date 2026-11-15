@@ -82,15 +82,19 @@ final class FrontierV3GoalNavigation {
         @Override Optional<io.farfrontier.palemirror.frontier.v3.model.KnownPedestrianRouteKnowledge> routeKnowledge(Goal goal) {
             var body = actor.get();
             if (body == null || goal.order().isEmpty() || correction.isPresent() || !current(body)) return Optional.empty();
-            var navigation = actuation.navigation().orElseThrow();
+            var current = actuation.source().current().orElse(null);
+            if (current == null) return Optional.empty();
+            try { current.authority().require(actuation.id()); }
+            catch (IllegalArgumentException stale) { return Optional.empty(); }
+            var navigation = current.navigation();
             if (waiting.filter(directive -> directive.goal().equals(goal)).isPresent())
                 return Optional.of(navigation.waitingKnowledge(waiting.orElseThrow(),
-                        FrontierV3SurfaceObservation.observedBody(body).supportingSurface()).forProfile(profile));
+                        FrontierV3SurfaceObservation.observedBody(body).supportingSurface()).forOwnedActor(current.authority()));
             if (retainedOrder.filter(goal.order().orElseThrow()::equals).isPresent()) {
-                return navigation.movementKnowledge(goal.order().orElseThrow()).map(value -> value.forProfile(profile));
+                return navigation.movementKnowledge(goal.order().orElseThrow()).map(value -> value.forOwnedActor(current.authority()));
             }
             if (activityOrder.filter(goal.order().orElseThrow()::equals).isPresent())
-                return navigation.activityKnowledge(goal.order().orElseThrow());
+                return navigation.activityKnowledge(goal.order().orElseThrow()).map(value -> value.forOwnedActor(current.authority()));
             return Optional.empty();
         }
     }

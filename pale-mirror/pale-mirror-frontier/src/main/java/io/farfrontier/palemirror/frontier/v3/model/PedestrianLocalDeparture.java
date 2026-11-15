@@ -44,7 +44,7 @@ public final class PedestrianLocalDeparture {
             throw new IllegalArgumentException("resident departure has foreign owner facts");
         var start = body.location().supportingSurface(); var passages = new ArrayList<>(exits(geometry, start));
         addInteriorExit(geometry, profile, body.location(), start, passages); passages.addAll(continuation);
-        return journey(geometry, passages).forProfile(body.location().navigationProfile());
+        return journey(geometry, passages).forOwnedActor(body);
     }
     private static void addInteriorExit(FrontierWorldState state, ResidentProfile profile, ActorLocation body, SurfaceAnchor start,
             List<KnownPedestrianRouteKnowledge.SettlementPassage> passages) {

@@ -1,0 +1,47 @@
+package io.farfrontier.palemirror.frontier.v3.model;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.CanonicalOwnerId;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class OwnedDepartureKnowledgeTest {
+    @Test void currentOwnedContactLeavesAnOffCentrePoseWithoutOpeningCentredArrivalOrAStaleIncarnation() {
+        var world = new WorldId("frontier:owned-departure");
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(world, 140L,
+                FrontierRulesets.installed("frontier-v3-ranged-guards-r34")));
+        var bounds = state.bootstrap().bounds();
+        var start = SurfaceAnchor.at(bounds.minX() + 16, state.bootstrap().terrain().baselineSupportY(), bounds.minZ() + 16);
+        var target = SurfaceAnchor.at(start.x() + 1, start.y(), start.z());
+        var samples = new HashMap<BlockPosition, NavigationObservation>();
+        for (int dx = -2; dx <= 3; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = 0; dy <= 3; dy++)
+            samples.put(start.support().offset(dx, dy, dz), NavigationObservation.known(dy == 0 ? NavigationCell.SOLID : NavigationCell.AIR));
+        samples.put(start.support().offset(0, 1, 0), NavigationObservation.known(new NavigationCell(
+                new NavigationShape(List.of(new NavigationShape.Box(0, 0, 0, .4, 1, 1))), true)));
+        state = state.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(state.navigationGeometry().observe(0, samples)));
+        var actor = new SubjectId("resident:owned-contact"); var bodyId = new ActorBodyId(actor, 1);
+        var pose = new ActorDeparturePose(bodyId, new NavigationContact(start, start.x() + .8, start.y() + 1, start.z() + .5));
+        var location = new ActorLocation(start.standingBody(), ActorCondition.HEALTHY, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER, Optional.of(pose));
+        var body = new ActorBodyState(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, actor), location,
+                FencedRecoveryState.empty()).prepare(bodyId).running(bodyId);
+        var binding = Optional.of(body.require(bodyId));
+        var facts = new ActorActuationFacts(world, actor, location, binding, Optional.empty(), false);
+        var geometry = KnownPedestrianRouteKnowledge.forFrontier(state).forProfile(UnitNavigationProfile.VILLAGER);
+        var order = new MovementOrder(actor, actor, 0, 1, List.of(target), TraversalCapability.PEDESTRIAN, MovementOrder.ArrivalPolicy.EXACT_STATION);
+        assertThrows(KnownPedestrianNavigation.RouteUnavailable.class, () -> geometry.path(start, order), "centred departure really is obstructed");
+        var owned = geometry.forOwnedActor(facts);
+        assertEquals(List.of(start, target), owned.path(start, order));
+        assertFalse(owned.clearStation(start), "an observed first edge grants no centred destination");
+        var withoutPose = new ActorActuationFacts(world, actor, ActorLocation.standingOn(start, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER),
+                binding, Optional.empty(), false);
+        assertThrows(KnownPedestrianNavigation.RouteUnavailable.class, () -> owned.forOwnedActor(withoutPose).path(start, order),
+                "reusing the same geometry must drop the prior actor contact when current facts have none");
+        var stale = new ActorLocation(start.standingBody(), ActorCondition.HEALTHY, ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER,
+                Optional.of(new ActorDeparturePose(new ActorBodyId(actor, 2), pose.contact())));
+        assertThrows(IllegalArgumentException.class, () -> geometry.forOwnedActor(new ActorActuationFacts(world, actor, stale, binding, Optional.empty(), false)));
+    }
+}
