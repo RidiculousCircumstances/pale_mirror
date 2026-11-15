@@ -1,0 +1,53 @@
+{
+  "scope": "owned-cold-field-worker-client",
+  "source": "b7809b7ab17ed202292344205a18538f21128121",
+  "status": "COMPONENT_ONLY_NATIVE_PENDING",
+  "cultivationOwnerCodec": 5,
+  "checks": [
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-cold-tool-client-test.log",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-cold-connected-test.log",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-cold-recapture-test.log",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-partial-cargo-test2.log",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-cold-carrier-compile.log",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-r17-native-prepare.log",
+      "result": "PASS"
+    }
+  ],
+  "behaviour": [
+    "COLD farmers select retained actual tools and use common ColdEquipmentUse/source capacity/Root adoption; no guard service",
+    "Exact COLD-issued tool may accompany first native body only after completed source release",
+    "Vacant body and explicit saved field Source(site/layout/generation) fence COLD labour/effect admission",
+    "Paid COLD work persists one canonical completed operation; resource owners adopt wear/output; actor messages finish CellApplied/ACK/release",
+    "Native body admission consumes explicit registered per-family readiness, including synchronous preparation and retained COLD EFFECT exclusion",
+    "Common COLD stock transfers deliver cargo; confirmed refusal retains it and replans",
+    "Receiving route preparation is isolated per farmer",
+    "Interrupted next-cell work deposits partial harvest before tool/job retirement; actual worn-tool/window fact determines stop after delivery",
+    "Pending virtual cells survive positive no-load recapture and add-only layout extension; exact native preimage mismatch is isolated",
+    "An already answered land admission waits only for its overlapping native load before merging"
+  ],
+  "limits": [
+    "No ordinary new-candidate native acceptance yet",
+    "COLD crops still do not advance: shared growth clock remains open",
+    "No renewable food, joint full-chain recovery, scale or MAIN deployment claim",
+    "Known obsolete debt guardrail still needs reconciliation, no global-green claim"
+  ],
+  "evidenceRetention": "field-cold-client-component-results retains current Surface/parser XML; prior selected real-R2DBC test runs are retained in named Gradle logs; do not claim all prior overwritten XML retained",
+  "carrier": "tools/frontier-v3-test-pilot/scenarios/live-natural-owned-field-cold-to-hot.json; Java parser and Node loadScenario PASS before launch; read-only fixture checks require positive saved COLD source",
+  "index": "Content-current incremental refresh14:55UTC, semantic edges retained, seven pre-existing partial Gradle/shell files, no unusable source"
+}
