@@ -214,12 +214,7 @@ public final class HierarchicalPedestrianSearch {
                 if (!geometry.bounds().contains(endpoint.support()) || geometry.supportExcluded(endpoint))
                     return finish(PedestrianRouteResult.Status.NO_PATH, "ENDPOINT_KNOWN_REMOVED_OR_FORBIDDEN");
                 if (!geometry.knowsSupport(endpoint) || !geometry.clearanceKnown(endpoint)) {
-                    missingGeometry = geometry.missingGeometry(endpoint).stream().sorted(java.util.Comparator
-                            .comparingInt(io.farfrontier.palemirror.frontier.v3.model.BlockPosition::x)
-                            .thenComparingInt(io.farfrontier.palemirror.frontier.v3.model.BlockPosition::y)
-                            .thenComparingInt(io.farfrontier.palemirror.frontier.v3.model.BlockPosition::z))
-                            .limit(512).collect(java.util.stream.Collectors.toUnmodifiableSet());
-                    return finish(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, "ENDPOINT_LEVEL_NOT_KNOWN");
+                    return endpointKnowledgeWait();
                 }
                 if (geometry.blocked(endpoint))
                     return finish(PedestrianRouteResult.Status.NO_PATH, "ENDPOINT_KNOWN_BLOCKED_SUPPORT");
@@ -290,7 +285,7 @@ public final class HierarchicalPedestrianSearch {
                     return finish(PedestrianRouteResult.Status.NO_PATH, "ENDPOINT_KNOWN_REMOVED_SUPPORT");
                 if (!geometry.knowsSupport(start) || !geometry.knowsSupport(target)
                         || !geometry.clearanceKnown(start) || !geometry.clearanceKnown(target))
-                    return finish(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, "ENDPOINT_LEVEL_NOT_KNOWN");
+                    return endpointKnowledgeWait();
                 if (geometry.blocked(start) || geometry.blocked(target))
                     return finish(PedestrianRouteResult.Status.NO_PATH, "ENDPOINT_KNOWN_BLOCKED_SUPPORT");
                 return unavailable("ENDPOINT_NOT_ON_KNOWN_CLEAR_SUPPORT");
@@ -572,6 +567,21 @@ public final class HierarchicalPedestrianSearch {
     private PedestrianItineraryCache.Portal forwardEdge(int index) { return itinerary.get(index); }
     private PedestrianRouteResult unavailable(String reason) {
         return finish(unknown ? PedestrianRouteResult.Status.UNKNOWN_GEOMETRY : PedestrianRouteResult.Status.NO_PATH, reason);
+    }
+    /** Both local and regional endpoint waits must address the observation which can resume them. */
+    private PedestrianRouteResult endpointKnowledgeWait() {
+        var missing = new java.util.HashSet<io.farfrontier.palemirror.frontier.v3.model.BlockPosition>();
+        for (var endpoint : List.of(start, target)) {
+            if (geometry.knowsSupport(endpoint) && geometry.clearanceKnown(endpoint)) continue;
+            var facts = geometry.missingGeometry(endpoint);
+            if (facts.isEmpty()) missing.add(endpoint.support()); else missing.addAll(facts);
+        }
+        missingGeometry = missing.stream().sorted(java.util.Comparator
+                .comparingInt(io.farfrontier.palemirror.frontier.v3.model.BlockPosition::x)
+                .thenComparingInt(io.farfrontier.palemirror.frontier.v3.model.BlockPosition::y)
+                .thenComparingInt(io.farfrontier.palemirror.frontier.v3.model.BlockPosition::z))
+                .limit(512).collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return finish(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, "ENDPOINT_LEVEL_NOT_KNOWN");
     }
     private PedestrianRouteResult knowledgeWait(PedestrianLocalSearch search, String reason) {
         missingGeometry = search.missingGeometry();
