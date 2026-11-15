@@ -65,7 +65,7 @@ final class FrontierV3OwnedGuardEmployment {
                     var production = input.production().orElseThrow();
                     var living = input.people().stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
                             .map(person -> person.authority().profile().orElseThrow()).toList();
-                    var food = HouseholdFoodDemand.calculate(rules, living, production.stock(), production.bakeries(), input.tick());
+                    var food = HouseholdFoodDemand.calculate(rules, living, production.household(), production.stock(), production.bakeries(), input.tick());
                     var retained = production.household().people().entrySet().stream().filter(entry -> entry.getValue().production().isPresent()).map(Map.Entry::getKey)
                             .collect(java.util.stream.Collectors.toSet());
                     demands.add(new SettlementStaffingPort.Demand(kind, HumanCapability.INDUSTRY, food.bakers(), food.bakers(), rules.labour().entries().get(kind).priority(), retained));

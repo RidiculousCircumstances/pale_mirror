@@ -15,7 +15,7 @@ import java.util.concurrent.CompletableFuture;
 final class FrontierV3OwnedProductionPlanning {
     record Input(FrontierWorldState geometry, CanonicalOwnerId controller, ResidentAuthorityState authority, ActorActuationFacts body,
             PersistentResourceStock.Indexed stock, Map<SubjectId,ResourceStockGenesis.Source> sources, List<ProductionStationOwnerState> stations,
-            List<ResidentProfile> living, Set<SubjectId> busyStations) { }
+            List<ResidentProfile> living, SettlementActivityState household, Set<SubjectId> busyStations) { }
     private record Need(String kind, int count, ActorContainerItemOrder.StationPort port) { }
     private record Result(boolean finished, Optional<HouseholdProductionJob> job) { }
     private final class Planning {
@@ -56,7 +56,7 @@ final class FrontierV3OwnedProductionPlanning {
         Optional<Result> advance() {
             var rules = input.geometry().bootstrap().ruleset(); var resources = input.stock().state().resources();
             if (needs == null) {
-                var demand = HouseholdFoodDemand.calculate(rules, input.living(), input.stock().state(), input.stations().size(), tick);
+                var demand = HouseholdFoodDemand.calculate(rules, input.living(), input.household(), input.stock().state(), input.stations().size(), tick);
                 var completed = input.stations().stream().filter(value -> !input.busyStations().contains(value.station().id()))
                         .filter(value -> value.machine().operation().filter(operation -> operation.transformed() && operation.recipeId().equals(BakeryRecipes.BREAD)).isPresent())
                         .filter(value -> resources.accounts().containsKey(ContainerResourceAccounts.id(value.station().custody(ActorContainerItemOrder.StationPort.OUTPUT))))

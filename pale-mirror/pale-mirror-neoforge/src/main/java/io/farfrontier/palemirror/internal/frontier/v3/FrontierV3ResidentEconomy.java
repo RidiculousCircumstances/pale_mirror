@@ -310,7 +310,7 @@ final class FrontierV3ResidentEconomy {
                 var stations = machines.stream().flatMap(value -> value.state().stream()).toList();
                 var busy = state.people().values().stream().flatMap(value -> value.production().stream()).map(value -> value.station().id()).collect(java.util.stream.Collectors.toSet());
                 offer = producers.computeIfAbsent(actor, ignored -> new FrontierV3OwnedProductionPlanning(ready)).advance(environment,
-                        new FrontierV3OwnedProductionPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, stations, living, busy), level.getGameTime());
+                        new FrontierV3OwnedProductionPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, stations, living, state, busy), level.getGameTime());
                 if (offer.isEmpty()) { schedule(actor, producers.get(actor).nextReviewTick(level.getGameTime())); return; }
             }
             var retained = job == null ? offer.orElseThrow() : job;
