@@ -1,0 +1,64 @@
+{
+  "source": "eee4e5cb32dba8d3699d1f709c3fb115d2d85c90",
+  "namespace": "5b2cd008-ce3b-42a5-ac69-a540b0fdc5f3",
+  "world": "food-r27-natural-seed140-20261116",
+  "database": "pm_food_natural_r27_20261116",
+  "manifestSha256": "1941051da1846d390eeb9482a974f4c44895ba5813c4a8d8ef0a8b6c210089b5",
+  "outcome": "PROVEN_NARROW_NATIVE_FOOD_FUEL_DELIVERY_AND_CANCELLED_MEAL_EXIT",
+  "proof": {
+    "nativeCutsVerifiedAir": 8,
+    "cutTicks": [
+      31776,
+      31969
+    ],
+    "cancelledMealResident": "resident:1-27",
+    "cancelledMealReturnFeet": [
+      3600,
+      70,
+      2367
+    ],
+    "cancelledMealCredited": 0,
+    "bakeryOutputLot": "lot:bread-resident-1-15-9",
+    "bakeryOutputQuantity": 1,
+    "bakeryFuelItem": "minecraft:spruce_log",
+    "bakeryHotPlaceOutcome": "APPLIED",
+    "bakeryOutputDeliveredTick": 35256,
+    "bakeryReleasedTick": 35771,
+    "finalTick": 37362,
+    "finalMealsConsumed": 5,
+    "finalBodies": {
+      "RUNNING": 36,
+      "UNMATERIALIZED": 1,
+      "PREPARED": 0
+    }
+  },
+  "courtesyEvents": {
+    "PMV3_TRAFFIC_YIELD": 81,
+    "PMV3_TRAFFIC_YIELD_PARKED": 48,
+    "PMV3_TRAFFIC_YIELD_COMPLETE": 45,
+    "PMV3_TRAFFIC_YIELD_RELEASE": 27
+  },
+  "stoppedUtc": "2026-11-15T22:24:00Z",
+  "allDimensionsSaved": true,
+  "quiescedPending": 0,
+  "limits": [
+    "No formal aggregate/HUMAN_CANDIDATE/visual acceptance.",
+    "No paired recovery in R27; affected cancellation snapshot/negative boundary checked by unit test, prior unchanged paired foundation evidence retained.",
+    "Old exact fractional native pose proved by focused GameTest, not reproduced in R27.",
+    "Full migration and20towns x5 scale remain incomplete; MAIN not changed.",
+    "Hunger caused a source-consistent forest-work interruption pattern, but its exact input was not traced; no speculative balance/schedule/priority changes."
+  ],
+  "verification": [
+    "native-departure-check4.log: one named native GameTest passed; actual stair/roof movement and sealed exit negative",
+    "failed-meal-clearing-check.log: SettlementMealConsequenceTest10 passed, main compile/style",
+    "failed-meal-clearing-fullpack-prepare.log: actual fullpack native/client preparation passed"
+  ],
+  "retainedEvidence": {
+    "food-follow-history.json": "e2c548b5035e98817db2999f01b8da3e2013a912b3f640459242be6a63e41701",
+    "baker-terminal.txt": "0dc61dca176452a0bcd11bae2947778408895cd834c0c18eac7673ee8923d589",
+    "forest-cuts-native-air.json": "8217487b5b382ad42deb9d883d7afa09b09dfe60001f87e63ee110aa89515c75",
+    "meal-27-history.txt": "b907ea79f1656c7477b99d9e2214771572cd6a20b586728d39c13c1829cf0a0e",
+    "before-stop-roster.json": "eceaa2ac41ab14cdae22efe5b7e7c94a1253c61b15b342cfb197c3683b21d42b",
+    "retained-server.log": "e53d7fc306d033020f2ea394fd846e75cd23ba8977c0c3eccc4ef170e19f4a2c"
+  }
+}
