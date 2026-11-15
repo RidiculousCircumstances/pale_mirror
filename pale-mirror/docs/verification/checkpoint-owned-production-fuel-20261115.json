@@ -1,0 +1,31 @@
+{
+  "source": "20eb6f850",
+  "status": "COMPONENT_VERIFIED_NOT_NATIVE_DEPLOYED",
+  "scope": "finite independent bakery fuel transport and retained refuelling",
+  "ruleset_fact": "natural-resources-r41 bread80; explicit test work640; no balance change",
+  "verification": {
+    "log": "build/tactical-fork/production-refuel-check3.log",
+    "testClass": "ProductionStationOwnerTest",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0,
+    "compileJava": "PASS",
+    "compilePilotJava": "PASS",
+    "verifyJavaStyle": "PASS"
+  },
+  "counterexamples": [
+    "slow worker heat coverage",
+    "remaining paid work and already delivered fuel",
+    "reserved and foreign fuel unavailable",
+    "reservation after preparation rejects refuel without replacing job",
+    "COLD take/place short-loan recovery retains operation and cargo",
+    "old codec4 rejected"
+  ],
+  "native": "No new run; next fresh R21 after connected forestry. R20 unchanged/stopped.",
+  "remaining": [
+    "actual forestry producer and tool/cargo/source lifecycle",
+    "ordinary resumed baking and meals from grown grain and harvested timber",
+    "HOT incremental growth and pending13 native operations",
+    "complete paired recovery and full migration/scale"
+  ]
+}

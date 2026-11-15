@@ -1,0 +1,28 @@
+{
+  "scope": "ordinary-owned-climate-growth-harvest-and-presentation",
+  "source": "b06e7c0862fa4ffc84a9a27a53f7f473caeb284d",
+  "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r20-20261115/runtime",
+  "world": "food-r20-natural-seed140-20261115",
+  "database": "pm_food_natural_r20_20261115",
+  "namespace": "96d7a2ad-b883-4950-9449-5ca8ce963229",
+  "manifest": "b58867462ca5d9486b622c33f78383ea4222212f20f0dae612045f92df9d6dad",
+  "status": "COLD_GRAIN_CYCLE_AND_HOT_MATURE_PRESENTATION_PROVEN_NARROWLY",
+  "setup": "Naturally generated1363chunks/59residents; finite24wheat/4coal at home1. Ordinary Minecraft rate100 then200, restored20before ordinary fullpack observer; no NPC/job/resource forcing. This is functional accelerated simulation, not20TPS/load acceptance.",
+  "evidence": {
+    "baseline": "cold-baseline.json: tick546 alive/field64/no crop,24wheat4coal0bread",
+    "growth": "cold-growth-boundaries.json/txt reads actual codec6/tag8 PG headers: changed cells37/62/66 at climate-divisible boundaries; sourcecold and no bodies",
+    "land": "cold-midday-*.json: actual demand expanded fields128/100cells, saved allcells/currentclocks",
+    "harvest": "cold-harvest-window-resident-2-1.json tick68824: wheat0\u219266 in canonical stock, growing16/mature20/100cells, actual44meals128\u219284bread, sourceconflicts0",
+    "hot": "hot-mature-field.json tick84904: RUNNING/native,64MATURE/128saved/sourcecoldfalse/pending0/loading0/blocked0/conflicts0",
+    "nativeBlocks": "native-mature-crop-proof.json: actual physical graybox wheat age7 at3582,68,2371 and3581,68,2372 both native commands Test passed",
+    "client": "client-observer.log authentic fullpackPASS; blank scenario/ordinary RCON observer, no pilot aggregatePASS claim"
+  },
+  "limits": [
+    "Actual HOT live-age incremental writer/Pre fence still not independently exercised by this mature re-entry",
+    "Home1 finished4bread and exhausted4coal before new grain; no renewable fuel yet",
+    "Home1 mature64 remained idle after food depletion: source still has unconditional hunger work veto, now fixing through existing neutral food-absence policy",
+    "Normal stop all dimensions saved, but PMV3_OPERATION_QUIESCED pending=13 at2026-11-15T16:22:17.875Z; no clean HOT recovery acceptance",
+    "No complete renewed bread/food/fuel/scale/MAIN claim"
+  ],
+  "stop": "server/Xvfb inactive/MainPID0, client96326 exited130, all task games stopped before current source edits"
+}
