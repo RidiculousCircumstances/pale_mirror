@@ -99,7 +99,7 @@ final class FrontierV3OwnedProductionPlanning {
                     knowledge.plannedBetween(selected.order().station(), station.workerStation());
                     knowledge.plannedBetween(station.workerStation(), selected.order().station());
                 } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
-                    if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) throw unavailable;
+                    if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) return Optional.empty();
                     return Optional.of(new Result(true, Optional.empty()));
                 }
                 var take = selected.order(); var portion = (ActorContainerItemOrder.Portion.Fungible) take.portion(); var need = needs.get(material);
@@ -122,7 +122,7 @@ final class FrontierV3OwnedProductionPlanning {
                     var point = contacts.get(contact);
                     if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || knowledge.geometry().blocked(point)) { contact++; continue; }
                     try { knowledge.plannedBetween(station.workerStation(), point); }
-                    catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) { contact++; continue; } throw unavailable; }
+                    catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) { contact++; continue; } return Optional.empty(); }
                     return Optional.of(new Result(true, Optional.of(job(store, point))));
                 }
                 if (contact < contacts.size()) return Optional.empty();
