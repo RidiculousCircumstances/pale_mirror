@@ -42,6 +42,7 @@ final class FrontierV3GoalNavigation {
         private final FrontierV3ActorActuation actuation;
         private final Optional<TravelPace> pace;
         private final double followingSpacing;
+        private final boolean courtesy;
         private final Optional<MovementOrder> retainedOrder;
         private final Optional<MovementOrder> activityOrder;
         private final Optional<FrontierV3LocalGoalCorrection.Correction> correction;
@@ -49,7 +50,8 @@ final class FrontierV3GoalNavigation {
         private final io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile profile;
         private CapturedPermission(Mob actor, FrontierV3ActorActuation actuation, Optional<TravelPace> pace, double followingSpacing,
                 Optional<MovementOrder> retainedOrder, Optional<MovementOrder> activityOrder, Optional<FrontierV3LocalGoalCorrection.Correction> correction,
-                Optional<FrontierV3ServiceApproachNavigation.WaitingDirective> waiting) {
+                Optional<FrontierV3ServiceApproachNavigation.WaitingDirective> waiting, boolean courtesy) {
+            this.courtesy = courtesy;
             this.actor = new java.lang.ref.WeakReference<>(Objects.requireNonNull(actor)); this.actuation = Objects.requireNonNull(actuation);
             this.traversal = actuation.navigation().orElseThrow().traversal();
             this.pace = Objects.requireNonNull(pace);
@@ -65,6 +67,7 @@ final class FrontierV3GoalNavigation {
         }
         @Override boolean current(Mob candidate) {
             return candidate == actor.get() && actuation.current(candidate) && actuation.navigationProfile().equals(Optional.of(profile))
+                    && (!courtesy || actuation.navigation().filter(FrontierV3ActuationNavigation::permitsCourtesy).isPresent())
                     && retainedOrder.map(actuation::currentMovement).orElse(true)
                     && activityOrder.map(actuation::currentActivityGoal).orElse(true)
                     && waiting.map(directive -> {
@@ -250,7 +253,7 @@ final class FrontierV3GoalNavigation {
     static Result pursueCourtesy(ServerLevel level, Mob actor, Goal goal, FrontierV3ActorActuation actuation) {
         if (!FrontierV3PedestrianCourtesy.active(actor))
             throw new IllegalArgumentException("courtesy motion requires its admitted owner checkpoint");
-        return pursueCaptured(level, actor, goal, actuation, Optional.empty(), 0, Optional.empty());
+        return pursueCaptured(level, actor, goal, actuation, Optional.empty(), 0, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), true);
     }
 
     static Result pursueWaiting(ServerLevel level, Mob actor,
@@ -277,6 +280,12 @@ final class FrontierV3GoalNavigation {
                                           Optional<TravelPace> pace, double followingSpacing, Optional<MovementOrder> retainedOrder,
                                           Optional<MovementOrder> localActivityOrder, Optional<FrontierV3LocalGoalCorrection.Correction> correction,
                                           Optional<FrontierV3ServiceApproachNavigation.WaitingDirective> waiting) {
+        return pursueCaptured(level, actor, goal, actuation, pace, followingSpacing, retainedOrder, localActivityOrder, correction, waiting, false);
+    }
+    private static Result pursueCaptured(ServerLevel level, Mob actor, Goal goal, FrontierV3ActorActuation actuation,
+            Optional<TravelPace> pace, double followingSpacing, Optional<MovementOrder> retainedOrder,
+            Optional<MovementOrder> localActivityOrder, Optional<FrontierV3LocalGoalCorrection.Correction> correction,
+            Optional<FrontierV3ServiceApproachNavigation.WaitingDirective> waiting, boolean courtesy) {
         Objects.requireNonNull(actuation, "navigation actuation");
         if (!actuation.current(actor))
             return new Result(Status.AMBIGUOUS, "stale-body-or-execution-authority", Optional.empty(), Optional.empty());
@@ -294,7 +303,7 @@ final class FrontierV3GoalNavigation {
         var activityOrder = waiting.isPresent() ? Optional.<MovementOrder>empty() : localActivityOrder.isPresent() ? localActivityOrder
                 : retainedOrder.isEmpty() ? goal.order().filter(actuation::currentActivityGoal) : Optional.<MovementOrder>empty();
         return pursueProvider(level, actor, goal, new CapturedPermission(actor, actuation, pace, followingSpacing,
-                retainedOrder, activityOrder, correction, waiting));
+                retainedOrder, activityOrder, correction, waiting, courtesy));
     }
 
     private static Result pursueProvider(ServerLevel level, Mob actor, Goal goal, ProviderPermission permission) {

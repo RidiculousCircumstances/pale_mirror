@@ -18,21 +18,68 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant);
     }
     private record Capability(GoalFactory goal, java.util.function.BiPredicate<FrontierV3SecurityOwners.Bindings, ResidentAuthorityState.Grant> departure,
-            java.util.function.BiPredicate<FrontierV3SecurityOwners.Bindings, ResidentAuthorityState.Grant> birth) { }
+            java.util.function.BiPredicate<FrontierV3SecurityOwners.Bindings, ResidentAuthorityState.Grant> birth,
+            java.util.function.BiPredicate<FrontierV3SecurityOwners.Bindings, ResidentAuthorityState.Grant> courtesy) { }
     /** Family adapters are named only here; shared body/travel code consumes this contract. */
     private static final Map<ActorActivityKind, Capability> CAPABILITIES = Map.of(
-            ActorActivityKind.PRESENCE, new Capability(FrontierV3ResidentBodyActivities::presence, (addresses, grant) -> true, (addresses, grant) -> true),
-            ActorActivityKind.MEAL, new Capability(FrontierV3ResidentBodyActivities::meal, (addresses, grant) -> true, (addresses, grant) -> true),
-            ActorActivityKind.PRODUCTION, new Capability(FrontierV3ResidentBodyActivities::production, (addresses, grant) -> true, (addresses, grant) -> true),
-            ActorActivityKind.FIELD_HARVEST, new Capability(FrontierV3ResidentBodyActivities::field, FrontierV3ResidentBodyActivities::fieldDeparture, FrontierV3ResidentBodyActivities::fieldBirth),
-            ActorActivityKind.FORESTRY, new Capability(FrontierV3ResidentBodyActivities::forest, FrontierV3ResidentBodyActivities::forestDeparture, FrontierV3ResidentBodyActivities::forestBirth),
-            ActorActivityKind.GUARD, new Capability(FrontierV3ResidentBodyActivities::guard, FrontierV3ResidentBodyActivities::guardDeparture, (addresses, grant) -> true));
+            ActorActivityKind.PRESENCE, new Capability(FrontierV3ResidentBodyActivities::presence, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::presenceCourtesy),
+            ActorActivityKind.MEAL, new Capability(FrontierV3ResidentBodyActivities::meal, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::mealCourtesy),
+            ActorActivityKind.PRODUCTION, new Capability(FrontierV3ResidentBodyActivities::production, (addresses, grant) -> true, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::productionCourtesy),
+            ActorActivityKind.FIELD_HARVEST, new Capability(FrontierV3ResidentBodyActivities::field, FrontierV3ResidentBodyActivities::fieldDeparture, FrontierV3ResidentBodyActivities::fieldBirth, FrontierV3ResidentBodyActivities::fieldCourtesy),
+            ActorActivityKind.FORESTRY, new Capability(FrontierV3ResidentBodyActivities::forest, FrontierV3ResidentBodyActivities::forestDeparture, FrontierV3ResidentBodyActivities::forestBirth, FrontierV3ResidentBodyActivities::forestCourtesy),
+            ActorActivityKind.GUARD, new Capability(FrontierV3ResidentBodyActivities::guard, FrontierV3ResidentBodyActivities::guardDeparture, (addresses, grant) -> true, FrontierV3ResidentBodyActivities::guardDeparture));
     private final Supplier<FrontierV3SecurityOwners.Bindings> bindings;
     FrontierV3ResidentBodyActivities(Supplier<FrontierV3SecurityOwners.Bindings> bindings) { this.bindings = bindings; }
     private static Capability require(ActorActivityKind kind) {
         var capability = CAPABILITIES.get(kind);
         if (capability == null) throw new IllegalArgumentException("activity has no registered independent body capability: " + kind);
         return capability;
+    }
+    /** Every family owns its safe spatial checkpoint; the coordinator sees only this answer. */
+    boolean courtesyReady(ResidentAuthorityState authority) {
+        var addresses = bindings.get(); var grant = authority.current().orElse(null); var actor = authority.owner().subject();
+        if (addresses == null || grant == null || !authority.permitsActuation(grant.execution()) || !FrontierV3OwnedBodyStock.idle(addresses, actor)) return false;
+        if (addresses.actorEquipment(actor).stream().anyMatch(item -> item.preparingCold() || item.failed() || item.state().isEmpty()
+                || item.state().orElseThrow().nativePending())) return false;
+        return require(grant.execution().activityKind()).courtesy().test(addresses, grant);
+    }
+    private static SettlementActivityState.Person householdPerson(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        if (grant.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) return null;
+        var home = addresses.activities().get(grant.controller().subject());
+        if (home == null || home.failed() || !home.owner.equals(grant.controller())) return null;
+        return home.state().map(state -> state.people().get(grant.execution().actorId())).orElse(null);
+    }
+    private static boolean presenceCourtesy(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var person = householdPerson(addresses, grant);
+        return person != null && person.meal().isEmpty() && person.production().isEmpty();
+    }
+    private static boolean mealCourtesy(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var person = householdPerson(addresses, grant); var job = person == null ? null : person.meal().orElse(null);
+        return job != null && job.activity().executionId().equals(grant.execution())
+                && (job.stage() == SettlementActivityState.Stage.CLEARING || job.stage() == SettlementActivityState.Stage.ACTIVE
+                    && job.activity().phase() != ResidentMeal.Phase.TAKE && job.activity().phase() != ResidentMeal.Phase.CONSUME);
+    }
+    private static boolean productionCourtesy(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var person = householdPerson(addresses, grant); var job = person == null ? null : person.production().orElse(null);
+        return job != null && job.admission().successor().equals(grant.execution())
+                && (job.stage() == SettlementActivityState.Stage.CLEARING || job.stage() == SettlementActivityState.Stage.ACTIVE
+                    && (job.phase() == HouseholdProductionJob.Phase.TO_SOURCE || job.phase() == HouseholdProductionJob.Phase.TO_DESTINATION));
+    }
+    private static boolean fieldCourtesy(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        if (!fieldDeparture(addresses, grant)) return false;
+        var job = addresses.cultivations().get(grant.controller().subject()).state().orElseThrow().jobs().get(grant.execution().actorId());
+        return job.admission().successor().equals(grant.execution()) && job.work().filter(value -> value.completed().isPresent()).isEmpty() && switch (job.phase()) {
+            case TO_TOOL, SELECT_CELL, TO_CELL, TO_STORE, TO_RETURN_TOOL, CLEARING -> true;
+            default -> false;
+        };
+    }
+    private static boolean forestCourtesy(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        if (!forestDeparture(addresses, grant)) return false;
+        var job = addresses.forestries().get(grant.controller().subject()).state().orElseThrow().jobs().get(grant.execution().actorId());
+        return job.admission().successor().equals(grant.execution()) && job.work().filter(value -> value.completed().isPresent()).isEmpty() && switch (job.phase()) {
+            case TO_TOOL, TO_TREE, TO_STORE, TO_RETURN_TOOL, CLEARING -> true;
+            default -> false;
+        };
     }
     @Override public Optional<FrontierV3OwnedBodyTravel.Goal> goal(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry) {
         var grant = authority.current().orElse(null); if (grant == null || !authority.permitsActuation(grant.execution())) return Optional.empty();

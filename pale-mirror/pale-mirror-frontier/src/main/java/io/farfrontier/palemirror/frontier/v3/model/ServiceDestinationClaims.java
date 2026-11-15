@@ -35,6 +35,32 @@ public final class ServiceDestinationClaims {
         return exclusions(state, actorId, incoming, false);
     }
 
+    /** One immutable spatial publication supplied by independent body/activity owners.
+     * Read-only exclusions cannot grant custody, reserve a station or move a body. */
+    public static final class Owned {
+        private final Map<SurfaceAnchor, Set<SubjectId>> occupants;
+        public Owned(Map<SubjectId, SurfaceAnchor> positions, Map<SubjectId, Set<SurfaceAnchor>> destinations) {
+            var indexed = new HashMap<SurfaceAnchor, Set<SubjectId>>();
+            positions.forEach((actor, surface) -> indexed.computeIfAbsent(surface, ignored -> new HashSet<>()).add(actor));
+            destinations.forEach((actor, surfaces) -> surfaces.forEach(surface -> indexed.computeIfAbsent(surface, ignored -> new HashSet<>()).add(actor)));
+            var frozen = new HashMap<SurfaceAnchor, Set<SubjectId>>(); indexed.forEach((surface, actors) -> frozen.put(surface, Set.copyOf(actors)));
+            occupants = Map.copyOf(frozen);
+        }
+        /** Detached local inputs for optional-search invalidation; remote actors do not renew a failed sidestep. */
+        public Map<SurfaceAnchor, Set<SubjectId>> in(WorldBounds area) {
+            var local = new HashMap<SurfaceAnchor, Set<SubjectId>>();
+            occupants.forEach((surface, actors) -> { if (area.contains(surface.support())) local.put(surface, actors); });
+            return Map.copyOf(local);
+        }
+        public Set<SurfaceAnchor> excludedFor(SubjectId actor) {
+            return Collections.unmodifiableSet(new AbstractSet<>() {
+                @Override public boolean contains(Object surface) { return occupants.getOrDefault(surface, Set.of()).stream().anyMatch(other -> !other.equals(actor)); }
+                @Override public Iterator<SurfaceAnchor> iterator() { return occupants.keySet().stream().filter(this::contains).iterator(); }
+                @Override public int size() { return (int) occupants.keySet().stream().filter(this::contains).count(); }
+            });
+        }
+    }
+
     private record Destination(SubjectId actor, Set<SurfaceAnchor> surfaces) {
         private Destination { Objects.requireNonNull(actor); surfaces = Set.copyOf(surfaces); }
     }

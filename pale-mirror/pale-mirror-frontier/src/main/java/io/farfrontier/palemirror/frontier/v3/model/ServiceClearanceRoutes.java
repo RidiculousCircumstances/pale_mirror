@@ -7,6 +7,7 @@ import java.util.List;
 public final class ServiceClearanceRoutes {
     private final java.util.Map<TerrainColumn, List<ServiceBoundaryProvider.Declaration>> nearby;
     private final SurfaceAnchor origin;
+    private final java.util.function.Predicate<SubjectId> demand;
     private List<SettlementStructure> originBuildings;
     private final KnownPedestrianRouteKnowledge departure;
     private final KnownPedestrianRouteKnowledge publicGeometry;
@@ -22,14 +23,23 @@ public final class ServiceClearanceRoutes {
     private ServiceClearanceRoutes(FrontierWorldState state, SubjectId actor, SurfaceAnchor origin,
             java.util.Optional<ServicePointId> incumbent,
             java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof> selected) {
-        this.origin = origin; this.state = state; this.incumbent = incumbent;
+        this(state, origin, incumbent, selected, state.actorLocations().get(actor).navigationProfile().footprintRadius() + 1,
+                PedestrianLocalDeparture.departure(state, origin).forActor(state, actor),
+                KnownPedestrianRouteKnowledge.forFrontier(state).forActor(state, actor),
+                point -> ServiceAccessCapabilities.current(state, point).stream().anyMatch(value -> value.readyToEnter() || value.physicallyAdmitted()));
+    }
+    private ServiceClearanceRoutes(FrontierWorldState state, SurfaceAnchor origin, java.util.Optional<ServicePointId> incumbent,
+            java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof> selected, int halo,
+            KnownPedestrianRouteKnowledge departure, KnownPedestrianRouteKnowledge publicGeometry,
+            java.util.function.Predicate<SubjectId> demand) {
+        this.origin = origin; this.state = state; this.incumbent = incumbent; this.demand = demand;
         nearby = ServiceBoundaryComposition.nearbyDeclarationIndex(state);
         incumbent.ifPresent(point -> ServiceBoundaryComposition.require(state, point));
         // Reject unheld, currently demanded throats during the shared search,
         // rather than calculating an illegal shortcut for every parking target.
         var excluded = new java.util.ArrayList<ServiceAccessBoundary>();
         var outward = new java.util.ArrayList<ServiceAccessBoundary>();
-        var points = selected.map(path -> selectedPoints(state, actor, path))
+        var points = selected.map(path -> selectedPoints(halo, path))
                 .orElseGet(() -> ServiceBoundaryComposition.operationalDeclarations(state).values());
         for (var point : points) {
             boolean retained=incumbent.filter(point.identity()::equals).isPresent();
@@ -40,15 +50,14 @@ public final class ServiceClearanceRoutes {
             }
             if (demanded(point.pointId())) excluded.add(point.boundary());
         }
-        publicGeometry = KnownPedestrianRouteKnowledge.forFrontier(state).forActor(state, actor);
-        departure = PedestrianLocalDeparture.departure(state, origin).forActor(state, actor).excludingServiceBoundaries(excluded)
+        this.publicGeometry = publicGeometry;
+        this.departure = departure.excludingServiceBoundaries(excluded)
                 .withOutwardServiceBoundaries(outward);
     }
 
-    private java.util.Collection<ServiceBoundaryProvider.Declaration> selectedPoints(FrontierWorldState state, SubjectId actor,
+    private java.util.Collection<ServiceBoundaryProvider.Declaration> selectedPoints(int halo,
             io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianPathProof path) {
         var relevant = new java.util.TreeMap<SubjectId,ServiceBoundaryProvider.Declaration>();
-        int halo = state.actorLocations().get(actor).navigationProfile().footprintRadius() + 1;
         for (var contact : path.surfaces()) for (int dx = -halo; dx <= halo; dx++) for (int dz = -halo; dz <= halo; dz++)
             for (var point : nearby.getOrDefault(new TerrainColumn(contact.x()+dx,contact.z()+dz),List.of()))
                 relevant.put(point.pointId(),point);
@@ -69,6 +78,17 @@ public final class ServiceClearanceRoutes {
     public static ServiceClearanceRoutes from(FrontierWorldState state, SubjectId actor, SurfaceAnchor actual) {
         return new ServiceClearanceRoutes(state, actor, actual, java.util.Optional.empty());
     }
+    /** Independent owners supply body geometry and current demanded throats explicitly.
+     * This view grants only a transient exit, never service or inventory access. */
+    public static ServiceClearanceRoutes fromOwned(FrontierWorldState geometry,
+            io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts body,
+            KnownPedestrianRouteKnowledge departure, java.util.Set<SubjectId> demandedPoints) {
+        if (!geometry.bootstrap().worldId().equals(body.world())) throw new IllegalArgumentException("foreign clearance body");
+        var demand = java.util.Set.copyOf(demandedPoints);
+        return new ServiceClearanceRoutes(geometry, body.location().supportingSurface(), java.util.Optional.empty(), java.util.Optional.empty(),
+                body.location().navigationProfile().footprintRadius() + 1, departure.forOwnedActor(body),
+                KnownPedestrianRouteKnowledge.forFrontier(geometry).forOwnedActor(body), demand::contains);
+    }
     public static ServiceClearanceRoutes fromService(FrontierWorldState state, SubjectId actor, SurfaceAnchor actual, ServicePointId point) {
         return new ServiceClearanceRoutes(state, actor, actual, java.util.Optional.of(point));
     }
@@ -80,8 +100,7 @@ public final class ServiceClearanceRoutes {
         new ServiceClearanceRoutes(state,actor,path.origin(),java.util.Optional.of(point),java.util.Optional.of(path)).departure.requireRoute(route);
     }
     private boolean demanded(SubjectId point) {
-        return busy.computeIfAbsent(point, id -> ServiceAccessCapabilities.current(state, id).stream()
-                .anyMatch(demand -> demand.readyToEnter() || demand.physicallyAdmitted()));
+        return busy.computeIfAbsent(point, demand::test);
     }
     public KnownPedestrianRouteKnowledge knowledge() { return departure; }
     public int evaluatedPointCount() { return evaluated.size(); }

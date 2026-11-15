@@ -20,36 +20,152 @@ final class FrontierV3PedestrianCourtesy {
     }
     private static final Map<Mob, Target> TARGETS = new WeakHashMap<>();
     private static final Map<Mob, Long> NEXT_QUERY = new WeakHashMap<>();
-    private static final Map<Mob, FrontierV3ClearanceProbe> SEARCHES = new WeakHashMap<>();
-    private static final Map<Mob, io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCheckpoint.Wait> DEFERRED = new WeakHashMap<>();
     private static final Map<ServerLevel, Integer> CURSORS = new WeakHashMap<>();
+    private static final Map<ServerLevel, Integer> SERVICE_CURSORS = new WeakHashMap<>();
     private static final int MAX_ACTIVE = 32, MAX_ADMISSIONS_PER_TICK = 4;
     private FrontierV3PedestrianCourtesy() { }
 
+    static void tick(ServerLevel level, FrontierV3OwnedCourtesy source, FrontierV3PhysicalTransitionBudget budget) {
+        TARGETS.keySet().stream().filter(body -> body.level() == level && !permitted(body, TARGETS.get(body)))
+                .toList().forEach(body -> { source.cancel(body); cancel(body); });
+        var bodies = new java.util.LinkedHashSet<Mob>();
+        TARGETS.keySet().stream().filter(body -> body.level() == level).toList().forEach(bodies::add);
+        var candidates = FrontierV3PedestrianYieldRequests.candidates(level);
+        if (!candidates.isEmpty()) {
+            int cursor = CURSORS.getOrDefault(level, 0);
+            for (int n = 0; n < Math.min(MAX_ADMISSIONS_PER_TICK, candidates.size()); n++) {
+                var entity = level.getEntity(candidates.get(Math.floorMod(cursor + n, candidates.size())).entity());
+                if (entity instanceof Mob body) bodies.add(body);
+            }
+            CURSORS.put(level, Math.floorMod(cursor + MAX_ADMISSIONS_PER_TICK, candidates.size()));
+        }
+        source.presenceDemand(bodies, candidates);
+        var ordered = List.copyOf(bodies); int cursor = SERVICE_CURSORS.getOrDefault(level, 0);
+        for (int n = 0; n < ordered.size(); n++) {
+            if (!budget.tryStart()) break;
+            var body = ordered.get(Math.floorMod(cursor + n, ordered.size()));
+            SERVICE_CURSORS.put(level, Math.floorMod(cursor + n + 1, ordered.size()));
+            var authority = source.capture(body).orElse(null);
+            if (authority == null) { source.cancel(body); cancel(body); continue; }
+            if (TARGETS.containsKey(body) || TARGETS.size() < MAX_ACTIVE) pursueClearance(level, source, body, authority);
+            // Only the ordinary independent body observer publishes the resulting position.
+        }
+    }
+    private static boolean permitted(Mob body, Target target) {
+        return target.authority().current(body)
+                && target.authority().navigation().filter(FrontierV3ActuationNavigation::permitsCourtesy).isPresent();
+    }
+
     static boolean active(Mob body) {
         var target = TARGETS.get(body);
-        return target != null && target.authority().current(body);
+        return target != null && permitted(body, target);
     }
 
     /** A child waits only for the exact still-current physical request that made this body yield. */
     static java.util.Optional<FrontierV3PedestrianYieldRequests.Request> requestFor(Mob body) {
         var target = TARGETS.get(body);
-        return target != null && target.authority().current(body)
+        return target != null && permitted(body, target)
                 ? java.util.Optional.of(target.passage().request()) : java.util.Optional.empty();
     }
 
-    static boolean active(FrontierWorldState state, SubjectId actor) {
-        return TARGETS.entrySet().stream().anyMatch(entry -> entry.getValue().authority().id().execution().actorId().equals(actor)
-                && entry.getValue().authority().current(entry.getKey())
-                && state.actorExecutions().actors().get(actor) != null
-                && state.actorExecutions().actors().get(actor).current().filter(
-                    entry.getValue().authority().id().execution()::equals).isPresent()
-                && ActorSpatialCourtesy.assess(state, entry.getValue().authority().id().execution()).ready());
+    static java.util.Set<SurfaceAnchor> claimedStations(ServerLevel level) {
+        return TARGETS.entrySet().stream().filter(entry -> entry.getKey().level() == level && entry.getValue().authority().current(entry.getKey()))
+                .map(entry -> entry.getValue().station()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+    private static void cancel(Mob body) {
+        FrontierV3NativePathPreparations.forget(body,FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE);
+        var target = TARGETS.remove(body);
+        if (target != null) FrontierV3GoalNavigation.stopCourtesy(body, target.authority());
+    }
+
+    private static boolean pursueClearance(ServerLevel level, FrontierV3OwnedCourtesy source, Mob body, FrontierV3ActorActuation actuation) {
+        var state = source.geometry();
+        SubjectId actor = actuation.id().execution().actorId();
+        Target target = TARGETS.get(body);
+        if (target != null && !target.authority().id().equals(actuation.id())) {
+            cancel(body); target = null;
+        }
+        if (target != null) {
+            var observation = target.passage().observe(level, target.hold());
+            var status = observation.status();
+            if (status != FrontierV3CourtesyPassage.Status.WAITING) {
+                cancel(body); NEXT_QUERY.remove(body);
+                if (status == FrontierV3CourtesyPassage.Status.CLEARED)
+                    io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_COMPLETE actor={} target={} passage={}",
+                            actor.value(), target.station(), status);
+                else io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_RELEASE actor={} target={} passage={}",
+                        actor.value(), target.station(), status);
+                return false;
+            }
+            target = target.holding(observation.hold()); TARGETS.put(body, target);
+            if (target.parkedAt().isPresent() && FrontierV3SemanticMovement.arrived(level, body, target.station())) return true;
+            // A pushed body returns through the same navigator without resetting missing-evidence wait.
+        }
+        var request = FrontierV3PedestrianYieldRequests.forBody(level, body, actuation.id().body(), source::canYield);
+        if (target == null && request.isEmpty()) { source.cancel(body); return false; }
+        if (target == null || !FrontierV3SemanticMovement.targetIsNavigable(level, body, target.station())) {
+            if (request.isEmpty()) { source.cancel(body); cancel(body); return false; }
+            if (level.getGameTime() < NEXT_QUERY.getOrDefault(body, 0L) && !source.selectionReady(body)) return target != null;
+            NEXT_QUERY.put(body, level.getGameTime() + FrontierV3MinecraftGoalNavigation.retryIntervalTicks());
+            var excluded = new HashSet<SurfaceAnchor>();
+            TARGETS.forEach((other, reserved) -> { if (other != body && permitted(other, reserved)) excluded.add(reserved.station()); });
+            java.util.Optional<SurfaceAnchor> destination;
+            try { destination = source.destination(level, body, actuation, request.orElseThrow(), excluded); }
+            catch (FrontierV3ClearanceProbe.Pending pending) {
+                var observer=new java.lang.ref.WeakReference<>(body);
+                FrontierV3NativePathPreparations.whenReady(body,FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE,
+                        ()->{var current=observer.get();if(current!=null)NEXT_QUERY.remove(current);});
+                FrontierV3PhysicalWaitTrace.admission(level, actor, "courtesy:SEARCH_PENDING:" + pending.getMessage());
+                return target != null;
+            }
+            catch (io.farfrontier.palemirror.frontier.v3.model.navigation.KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                FrontierV3PhysicalWaitTrace.admission(level, actor,
+                        "courtesy:" + unavailable.status() + ":" + unavailable.getMessage());
+                return target != null;
+            }
+            if (destination.isEmpty()) {
+                FrontierV3PhysicalWaitTrace.admission(level, actor, "courtesy:no-safe-clearance-position");
+                source.cancel(body); // A later bounded pass may reconsider changed occupants.
+                return false; // No invented route; dependency discovery resumes through ordinary bounded ticks.
+            }
+            var accepted = request.orElseThrow();
+            var obstruction = accepted.blockers().stream().filter(blocker -> FrontierV3PedestrianYieldRequests.matches(
+                    blocker, body.getUUID(), actuation.id().body(), body.getBoundingBox())).findFirst().orElseThrow();
+            target = new Target(actuation, destination.orElseThrow(), new FrontierV3CourtesyPassage.Claim(accepted, obstruction),
+                    java.util.OptionalLong.empty(), FrontierV3CourtesyPassage.Hold.empty());
+            TARGETS.put(body, target);
+            FrontierV3PedestrianYieldRequests.clear(body); // Retire the old command; a blocked courtesy leg may declare its own child.
+            io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info(
+                    "PMV3_TRAFFIC_YIELD actor={} activity={} generation={} bodyEpoch={} requester={} target={}",
+                    actor.value(), actuation.id().execution().activityKind(), actuation.id().execution().generation(),
+                    actuation.id().body().physicalEpoch(), request.orElseThrow().requester(), target.station());
+        }
+        MovementOrder order = new MovementOrder(actor, actor, 0,
+                actuation.id().execution().generation(), List.of(target.station()), TraversalCapability.PEDESTRIAN,
+                MovementOrder.ArrivalPolicy.EXACT_STATION);
+        var result = FrontierV3GoalNavigation.pursueCourtesy(level, body,
+                FrontierV3GoalNavigation.Goal.routed(order, List.of(), state.bootstrap().bounds()), actuation);
+        if (result.status() == FrontierV3GoalNavigation.Status.ARRIVED) {
+            TARGETS.put(body, target.parkedAt().isPresent() ? target : target.parked(level.getGameTime()));
+            FrontierV3GoalNavigation.stopCourtesy(body, target.authority());
+            io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TRAFFIC_YIELD_PARKED actor={} target={}",
+                    actor.value(), target.station());
+        } else if ((result.status() == FrontierV3GoalNavigation.Status.BLOCKED
+                    && result.blockReason().filter(reason -> reason == FrontierV3GoalNavigation.BlockReason.TRAFFIC_BLOCKED).isEmpty())
+                || result.status() == FrontierV3GoalNavigation.Status.AMBIGUOUS) {
+            io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info(
+                    "PMV3_TRAFFIC_YIELD_FAILED actor={} target={} status={} reason={}",
+                    actor.value(), target.station(), result.status(), result.reason());
+            cancel(body);
+            NEXT_QUERY.put(body, level.getGameTime() + FrontierV3MinecraftGoalNavigation.retryIntervalTicks());
+        }
+        // Arrival is courtesy completion only, never evidence of ordinary work/meal arrival.
+        return true;
     }
 
     static java.util.Optional<FrontierV3MinecraftGoalNavigation.Observation> observation(Mob body) {
         var target = TARGETS.get(body);
-        if (target == null || !target.authority().current(body)) return java.util.Optional.empty();
+        if (target == null || !permitted(body, target)) return java.util.Optional.empty();
         return java.util.Optional.of(new FrontierV3MinecraftGoalNavigation.Observation(
                 target.parkedAt().isPresent() ? "COURTESY_PASSAGE_WAIT" : "COURTESY_CLEARING",
                 "requester=" + target.passage().request().requester(), List.of(target.station()), List.of()));

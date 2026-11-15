@@ -87,6 +87,12 @@ final class FrontierV3ResidentBodies {
         for (long generation : generations) path.append('/').append(generation);
         return new CommandId(path.toString());
     }
+    /** Routine position acknowledgements do not pin motion. Native consequences and handoffs do. */
+    boolean courtesyReady(SubjectId actor) {
+        var body = byActor.get(actor);
+        return body != null && !body.fatality && body.conflict == null && !body.resident.failed()
+                && !body.confirmation.pinned() && body.confirmation.failure().isEmpty();
+    }
     boolean owns(SubjectId actor) { return byActor.containsKey(actor); }
     boolean rejectRetiredJoin(ServerLevel level, Entity entity) {
         var declaration = FrontierV3ActorCarrierComposition.declaredBy(entity).orElse(null);

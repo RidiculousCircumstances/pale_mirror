@@ -105,6 +105,12 @@ final class FrontierV3PedestrianYieldRequests {
         return own != null && own.blockers().stream().anyMatch(blocker -> blocker.entity().equals(requester));
     }
 
+    /** Detached negative-search inputs only. Never re-enters permission checks or authorizes a yield. */
+    static List<Request> inputsFor(Mob body, ActorBodyId identity) {
+        return REQUESTS.values().stream().filter(request -> request.blockers().stream().anyMatch(blocker ->
+                matches(blocker, body.getUUID(), identity, body.getBoundingBox()))).sorted(java.util.Comparator.comparing(Request::requester)).toList();
+    }
+
     static List<Blocker> candidates(ServerLevel level) {
         prune();
         return REQUESTS.values().stream().filter(request -> request.current(level))

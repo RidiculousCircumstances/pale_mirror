@@ -1,0 +1,253 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import java.lang.ref.WeakReference;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Mob;
+
+/** Independent owner adapter for the common native courtesy protocol. No task, inventory or position writer. */
+final class FrontierV3OwnedCourtesy {
+    private record Key(ActorActuationId authority, ActorLocation location, UUID requester, FrontierV3MinecraftGoalNavigation.Demand demand) { }
+    private record Selection(ServiceClearanceRoutes clearance, Optional<SurfaceAnchor> destination) { }
+    /** Existing local geometry and opportunity cursors; one owner worker advances a bounded portion. */
+    private static final class SelectionTask {
+        private final java.util.function.Supplier<ServiceClearanceRoutes> geometry;
+        private final SurfaceAnchor origin;
+        private final Set<SurfaceAnchor> excluded;
+        private final java.util.function.Predicate<SurfaceAnchor> available;
+        private ServiceClearanceRoutes clearance;
+        private Map<SurfaceAnchor, List<SurfaceAnchor>> local;
+        private List<SurfaceAnchor> candidates;
+        private int candidate;
+        private PedestrianOpportunitySearch farther;
+        SelectionTask(java.util.function.Supplier<ServiceClearanceRoutes> geometry, SurfaceAnchor origin,
+                Set<SurfaceAnchor> excluded, java.util.function.Predicate<SurfaceAnchor> available) {
+            this.geometry = geometry; this.origin = origin; this.excluded = excluded; this.available = available;
+        }
+        Optional<Selection> advance() {
+            if (clearance == null) { clearance = geometry.get(); return Optional.empty(); }
+            try {
+                if (local == null) {
+                    local = clearance.knowledge().localMovementRoutes(origin);
+                    candidates = local.keySet().stream().filter(station -> !station.equals(origin)).sorted(Comparator
+                            .comparingLong((SurfaceAnchor station) -> Math.abs((long) station.x() - origin.x()) + Math.abs((long) station.y() - origin.y())
+                                + Math.abs((long) station.z() - origin.z())).thenComparingInt(SurfaceAnchor::x).thenComparingInt(SurfaceAnchor::z)).toList();
+                }
+                var budget = PreparationSliceBudget.bounded(8);
+                while (candidate < candidates.size() && budget.tryAcquire()) {
+                    var station = candidates.get(candidate++);
+                    if (suitable(station) && clearance.allowsLocal(local.get(station))) return Optional.of(new Selection(clearance, Optional.of(station)));
+                }
+                if (candidate < candidates.size()) return Optional.empty();
+                if (farther == null) farther = new PedestrianOpportunitySearch(clearance.knowledge().geometry(), origin, 32, this::suitable, clearance::allowsLocal);
+                var slice = farther.advance();
+                return slice.status() == PedestrianOpportunitySearch.Status.CONTINUE ? Optional.empty()
+                        : Optional.of(new Selection(clearance, slice.result().map(receipt -> receipt.route().getLast())));
+            } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { return Optional.of(new Selection(clearance, Optional.empty())); }
+        }
+        private boolean suitable(SurfaceAnchor station) {
+            return !station.equals(origin) && !excluded.contains(station) && available.test(station)
+                    && clearance.knowledge().clearStation(station) && clearance.transientDestination(station);
+        }
+    }
+    private static final class Search {
+        final Key key;
+        final FrontierWorldState geometry;
+        final FrontierV3ClearanceProbe probes;
+        final NegativeInputs inputs;
+        CompletableFuture<Selection> preparing;
+        Selection selected;
+        ServiceClearanceRoutes clearance;
+        Search(Key key, FrontierWorldState geometry, FrontierV3ClearanceProbe probes, NegativeInputs inputs) {
+            this.key = key; this.geometry = geometry; this.probes = probes; this.inputs = inputs;
+        }
+        void cancel() { if (preparing != null) preparing.cancel(false); }
+    }
+    private record NativeOccupant(UUID entity, net.minecraft.world.phys.AABB bounds) { }
+    private record PassageInput(UUID requester, FrontierV3MinecraftGoalNavigation.Demand demand, List<BlockPosition> passage) { }
+    private record NegativeInputs(Map<SurfaceAnchor, Set<SubjectId>> claims, Set<SubjectId> demanded, Set<SurfaceAnchor> courtesy,
+            List<NativeOccupant> nativeBodies, List<PassageInput> passages) { }
+    private record Suppressed(ActorBodyId body, ActorLocation location, FrontierWorldState geometry, NegativeInputs inputs) { }
+    private record Spatial(ServiceDestinationClaims.Owned claims, Set<SubjectId> demanded) { }
+    private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
+    private final FrontierV3ResidentBodies bodies;
+    private final FrontierV3ResidentBodyActivities activities;
+    private final Runnable ready;
+    private final FrontierV3SecurityOwners.Bindings bindings;
+    private final Set<SubjectId> presenceDemand = new HashSet<>();
+    private final Map<SubjectId, Suppressed> suppressed = new HashMap<>();
+    private final Map<Mob, Search> searches = new WeakHashMap<>();
+    private FrontierV3ResidentEnvironment environment;
+    private Spatial spatial;
+    private ServerLevel level;
+
+    FrontierV3OwnedCourtesy(Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, FrontierV3ResidentBodies bodies,
+            FrontierV3ResidentBodyActivities activities, FrontierV3SecurityOwners.Bindings bindings, Runnable ready) {
+        this.bindings = bindings; this.residents = residents; this.bodies = bodies; this.activities = activities; this.ready = ready;
+    }
+    void tick(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget) {
+        this.level = level; this.environment = environment; spatial = null;
+        FrontierV3PedestrianCourtesy.tick(level, this, budget);
+    }
+    void presenceDemand(Collection<Mob> admitted, List<FrontierV3PedestrianYieldRequests.Blocker> candidates) {
+        var current = new HashSet<SubjectId>(); candidates.forEach(candidate -> current.add(candidate.body().actorId()));
+        var selected = new HashSet<SubjectId>();
+        for (var body : admitted) FrontierV3ActorCarrierComposition.declaredBy(body).ifPresent(value -> selected.add(value.actorId()));
+        var relevant = new HashSet<>(current); relevant.addAll(selected); suppressed.keySet().retainAll(relevant);
+        var next = new HashSet<>(presenceDemand); next.retainAll(current); next.addAll(selected);
+        next.removeIf(this::suppressed);
+        var changed = new HashSet<>(presenceDemand); changed.addAll(selected);
+        for (var actor : changed) {
+            boolean needed = next.contains(actor);
+            // A selected participant repeats current demand through ordinary bounded service.
+            // A restarted household must not depend on seeing a new obstruction edge.
+            if (!selected.contains(actor) && presenceDemand.contains(actor) == needed) continue;
+            var resident = residents.get(actor); if (resident == null) continue;
+            var home = bindings.activities().get(resident.declaration().settlementId());
+            if (home != null && !home.failed()) home.actor.tell(new io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentSettlementActivity.PresenceDemand(home.owner, actor, needed));
+        }
+        presenceDemand.clear(); presenceDemand.addAll(next);
+    }
+    private boolean suppressed(SubjectId actor) {
+        var retained = suppressed.get(actor); if (retained == null) return false;
+        var resident = residents.get(actor); var facts = resident == null ? null : resident.actuationFacts().orElse(null);
+        var origin = retained.location().supportingSurface();
+        int radius = FrontierV3PhysicalPathPolicy.MAX_PATH_NODES + retained.location().navigationProfile().footprintRadius() + 2;
+        var area = new WorldBounds(origin.x() - radius, origin.z() - radius, radius * 2 + 1, radius * 2 + 1);
+        if (facts != null && facts.location().equals(retained.location()) && facts.body().filter(binding -> binding.authorityEpoch() == retained.body().physicalEpoch()).isPresent()
+                && KnownPedestrianRouteKnowledge.sameGeometryInputs(retained.geometry(), geometry(), area)
+                && retained.inputs().equals(negativeInputs(actor, retained.body(), origin, area))) return true;
+        suppressed.remove(actor); return false;
+    }
+    private NegativeInputs negativeInputs(SubjectId actor, ActorBodyId incarnation, SurfaceAnchor origin, WorldBounds area) {
+        var body = level.getEntity(ActorBodyId.entityId(geometry().bootstrap().worldId(), actor));
+        var requests = body instanceof Mob mob ? FrontierV3PedestrianYieldRequests.inputsFor(mob, incarnation).stream()
+                .map(value -> new PassageInput(value.requester(), value.demand(), value.passage())).toList() : List.<PassageInput>of();
+        var box = new net.minecraft.world.phys.AABB(area.minX(), origin.y() - FrontierV3PhysicalPathPolicy.MAX_PATH_NODES, area.minZ(),
+                area.maxXExclusive(), origin.y() + FrontierV3PhysicalPathPolicy.MAX_PATH_NODES + 3, area.maxZExclusive());
+        var nativeBodies = level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, box, entity -> entity.isAlive() && !entity.isRemoved()).stream()
+                .map(entity -> new NativeOccupant(entity.getUUID(), entity.getBoundingBox())).sorted(Comparator.comparing(NativeOccupant::entity)).toList();
+        var courtesy = FrontierV3PedestrianCourtesy.claimedStations(level).stream().filter(station -> area.contains(station.support()))
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        var local = spatial().claims().in(area);
+        var demanded = new HashSet<>(ServiceBoundaryComposition.pointsOccupiedBy(geometry(), local.keySet())); demanded.retainAll(spatial().demanded());
+        return new NegativeInputs(local, Set.copyOf(demanded), courtesy, nativeBodies, requests);
+    }
+    FrontierWorldState geometry() { return environment.geometry(); }
+    private boolean ready(SubjectId actor) {
+        var resident = residents.get(actor);
+        return resident != null && bodies.courtesyReady(actor) && resident.authorityView().filter(view -> activities.courtesyReady(view.state())
+                && (view.state().current().orElseThrow().execution().activityKind() != ActorActivityKind.PRESENCE || !suppressed(actor))).isPresent();
+    }
+    boolean canYield(Mob body) {
+        return body != null && !body.isPassenger() && !FrontierV3RestingPose.sleepingDimensions(body)
+                && FrontierV3ActorCarrierComposition.declaredBy(body).filter(value -> ready(value.actorId())).isPresent();
+    }
+    Optional<FrontierV3ActorActuation> capture(Mob body) {
+        var declaration = FrontierV3ActorCarrierComposition.declaredBy(body).orElse(null);
+        if (declaration == null || !canYield(body)) return Optional.empty();
+        var observer = new WeakReference<>(body);
+        FrontierV3ActorActuation.Source source = () -> read(declaration.actorId(), observer);
+        var current = source.current().orElse(null);
+        if (current == null || current.authority().execution().isEmpty()) return Optional.empty();
+        try { return Optional.of(FrontierV3ActorActuation.capture(current, body, current.authority().execution().orElseThrow(), source)); }
+        catch (IllegalArgumentException unavailable) { return Optional.empty(); }
+    }
+    private Optional<FrontierV3ActorActuation.Read> read(SubjectId actor, WeakReference<Mob> body) {
+        var resident = residents.get(actor);
+        return resident == null ? Optional.empty() : resident.actuationFacts().map(facts -> new FrontierV3ActorActuation.Read(facts, new Navigation(actor, body)));
+    }
+    private Spatial spatial() {
+        if (spatial != null) return spatial;
+        var positions = new HashMap<SubjectId, SurfaceAnchor>(); var destinations = new HashMap<SubjectId, Set<SurfaceAnchor>>();
+        var contacts = new HashSet<SurfaceAnchor>(); var geometry = geometry();
+        for (var resident : residents.values()) {
+            var body = resident.bodyView().map(view -> view.state().body()).orElse(null);
+            var authority = resident.authorityView().map(view -> view.state()).orElse(null);
+            if (body == null || authority == null || resident.failed() || body.location().condition().status() != ActorLifeStatus.ALIVE) continue;
+            var actor = resident.declaration().id(); positions.put(actor, body.location().supportingSurface());
+            activities.goal(authority, body, geometry).ifPresent(goal -> destinations.put(actor, Set.copyOf(goal.order().legalStations())));
+            authority.current().filter(grant -> grant.execution().activityKind() != ActorActivityKind.PRESENCE)
+                    .ifPresent(ignored -> contacts.add(body.location().supportingSurface()));
+        }
+        destinations.values().forEach(contacts::addAll);
+        var demanded = ServiceBoundaryComposition.pointsOccupiedBy(geometry, contacts);
+        spatial = new Spatial(new ServiceDestinationClaims.Owned(positions, destinations), Set.copyOf(demanded)); return spatial;
+    }
+    /** Pure selection uses immutable owner inputs on the existing CPU lane. Native feasibility resumes the same candidate. */
+    Optional<SurfaceAnchor> destination(ServerLevel level, Mob body, FrontierV3ActorActuation authority,
+            FrontierV3PedestrianYieldRequests.Request request, Set<SurfaceAnchor> courtesyClaims) {
+        var facts = authority.source().current().orElseThrow().authority(); facts.require(authority.id());
+        var observed = FrontierV3BodyObservation.capture(body).supportedBody().orElse(null);
+        if (observed == null || !observed.supportingSurface().equals(facts.location().supportingSurface())) return Optional.empty();
+        var origin = facts.location().supportingSurface(); var key = new Key(authority.id(), facts.location(), request.requester(), request.demand());
+        var geometry = geometry(); var search = searches.get(body);
+        int radius = FrontierV3PhysicalPathPolicy.MAX_PATH_NODES + facts.location().navigationProfile().footprintRadius() + 2;
+        var area = new WorldBounds(origin.x() - radius, origin.z() - radius, radius * 2 + 1, radius * 2 + 1);
+        if (search != null && (!search.key.equals(key) || !KnownPedestrianRouteKnowledge.sameGeometryInputs(search.geometry, geometry, area))) {
+            search.cancel(); searches.remove(body); FrontierV3NativePathPreparations.forget(body, FrontierV3NativePathPreparations.Purpose.COURTESY_PROBE); search = null;
+        }
+        if (search == null) {
+            // Geometry construction belongs to the worker too; the native probe is initialized when it completes.
+            search = new Search(key, geometry, null, negativeInputs(facts.actorId(), authority.id().body(), origin, area)); searches.put(body, search);
+        }
+        if (search.preparing != null && search.preparing.isDone()) { search.selected = search.preparing.join(); search.clearance = search.selected.clearance(); search.preparing = null; }
+        if (search.selected == null && search.preparing == null) {
+            var resident = residents.get(facts.actorId()); var profile = resident.authorityView().orElseThrow().state().profile().orElseThrow();
+            var snapshot = spatial(); var exclusions = new HashSet<>(courtesyClaims);
+            var rejected = search.probes == null ? Set.<SurfaceAnchor>of() : search.probes.rejections();
+            var passage = Set.copyOf(request.passage());
+            var retainedClearance = search.clearance;
+            var selection = new SelectionTask(() -> retainedClearance != null ? retainedClearance : ServiceClearanceRoutes.fromOwned(geometry, facts,
+                    PedestrianLocalDeparture.forOwnedResident(geometry, profile, facts, List.of()), snapshot.demanded()), origin, snapshot.claims().excludedFor(facts.actorId()),
+                    station -> !exclusions.contains(station) && !rejected.contains(station) && !passage.contains(station.support()));
+            environment.<Selection>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, profile.settlementId()), ScheduledExecutionUrgency.ORDINARY,
+                    selection::advance).ifPresent(future -> { var current = searches.get(body); current.preparing = future; future.whenComplete((ignored, failure) -> ready.run()); });
+        }
+        if (search.selected == null) throw new FrontierV3ClearanceProbe.Pending("owned-clearance-selection");
+        if (search.probes == null) {
+            var adopted = new Search(key, search.geometry, new FrontierV3ClearanceProbe(authority.id(), origin, search.selected.clearance().knowledge().geometry()), search.inputs);
+            adopted.selected = search.selected; adopted.clearance = search.clearance; search = adopted; searches.put(body, search);
+        }
+        var candidate = search.selected.destination();
+        if (candidate.isEmpty()) {
+            // An exhausted optional sidestep cannot monopolize an otherwise idle worker.
+            // Keep local negative evidence, not a presence grant, until its actual inputs change.
+            if (authority.id().execution().activityKind() == ActorActivityKind.PRESENCE)
+                suppressed.put(facts.actorId(), new Suppressed(authority.id().body(), facts.location(), search.geometry, search.inputs));
+            searches.remove(body); return Optional.empty();
+        }
+        var station = candidate.orElseThrow(); search.probes.nextTurn(level.getGameTime());
+        var scope = new FrontierV3NavigationScope.ObservedWorld(geometry.bootstrap().bounds());
+        if (request.passage().contains(station.support()) || courtesyClaims.contains(station) || spatial().claims().excludedFor(facts.actorId()).contains(station)
+                || !FrontierV3SemanticMovement.targetIsNavigable(level, body, station)
+                || !search.probes.test(station, () -> FrontierV3GoalNavigation.canReachForCourtesy(level, body,
+                        FrontierV3GoalNavigation.Goal.station(station, scope), authority, request))) {
+            search.probes.reject(station); search.selected = null;
+            throw new FrontierV3ClearanceProbe.Pending("owned-clearance-next-candidate");
+        }
+        searches.remove(body); return candidate;
+    }
+    boolean selectionReady(Mob body) { var search = searches.get(body); return search != null && search.preparing != null && search.preparing.isDone(); }
+    void cancel(Mob body) { var search = searches.remove(body); if (search != null) search.cancel(); }
+    private final class Navigation implements FrontierV3ActuationNavigation {
+        private final SubjectId actor; private final WeakReference<Mob> body;
+        Navigation(SubjectId actor, WeakReference<Mob> body) { this.actor = actor; this.body = body; }
+        public boolean permitsMovement(MovementOrder order) { return false; }
+        public boolean permitsActivityGoal(MovementOrder order) { return false; }
+        public PedestrianTraversalPolicy traversal() { return KnownPedestrianPreferences.of(geometry().bootstrap()); }
+        public Optional<TravelPace> pace() { return residents.get(actor).authorityView().flatMap(view -> view.state().profile())
+                .map(profile -> ResidentWalkingPace.read(geometry().bootstrap().ruleset(), profile, LocomotionMode.WALK)); }
+        public boolean permitsCourtesy() { return canYield(body.get()); }
+        public void requireWaiting(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, ActorActuationId captured) { throw new IllegalArgumentException("no service waiting authority"); }
+        public KnownPedestrianRouteKnowledge waitingKnowledge(FrontierV3ServiceApproachNavigation.WaitingDirective waiting, SurfaceAnchor origin) { throw new IllegalArgumentException("no service waiting authority"); }
+        public Optional<KnownPedestrianRouteKnowledge> movementKnowledge(MovementOrder order) { return Optional.empty(); }
+        public Optional<KnownPedestrianRouteKnowledge> activityKnowledge(MovementOrder order) { return Optional.empty(); }
+    }
+}

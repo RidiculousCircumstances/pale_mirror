@@ -14,7 +14,10 @@ import org.apache.pekko.pattern.Patterns;
 
 /** Household owner. Peer continuations retain exact requests; waiting never occupies a worker. */
 public final class PersistentSettlementActivity extends EventSourcedBehavior<PersistentSettlementActivity.Command, SettlementActivityState.Changed, SettlementActivityState> {
-    public sealed interface Command permits OwnerStop, Review, ProductionReview, Read, AuthorityChanged, StockChanged, EconomyChanged, StationChanged, AuthorityDelivered, StockDelivered, StationDelivered, CheckpointDelivered { }
+    public sealed interface Command permits PresenceDemand, PresenceDelivered, OwnerStop, Review, ProductionReview, Read, AuthorityChanged,
+            StockChanged, EconomyChanged, StationChanged, AuthorityDelivered, StockDelivered, StationDelivered, CheckpointDelivered { }
+    public record PresenceDemand(CanonicalOwnerId controller, SubjectId actor, boolean needed) implements Command { }
+    private record PresenceDelivered(UUID lifetime, ResidentAuthorityChange request, PersistentResidentAuthority.Receipt receipt, Throwable failure) implements Command { }
     public record Review(SettlementMealReview.Input input, ActorRef<Receipt> reply) implements Command { }
     public record ProductionReview(SettlementProductionReview.Input input, ActorRef<Receipt> reply) implements Command { }
     public record StationChanged(ProductionStationOwnerState state) implements Command { }
@@ -37,6 +40,10 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
     private final ActorRef<PersistentResourceStock.Command> stock;
     private final ActorRef<Projection> publications;
     private final Map<SubjectId, ResidentAuthorityState> authority = new HashMap<>();
+    // Physical demand is ephemeral: after recovery absence of a native request releases a retained presence grant.
+    private final Set<SubjectId> presenceNeeded = new HashSet<>();
+    private final Map<SubjectId, ResidentAuthorityChange> presenceDelivering = new HashMap<>();
+    private final Map<SubjectId, ResidentAuthorityState> presenceAttempted = new HashMap<>();
     private ResourceStockState resources;
     private SettlementEconomyState economy;
     private final Map<SubjectId,ActorRef<PersistentProductionStation.Command>> stations;
@@ -59,6 +66,20 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
         return newCommandHandlerBuilder().forAnyState()
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), new Receipt(true, state)))
+                .onCommand(PresenceDemand.class, (state, command) -> {
+                    if (!command.controller().equals(state.owner()) || !state.people().containsKey(command.actor()))
+                        throw new IllegalArgumentException("foreign household presence demand");
+                    boolean changed = command.needed() ? presenceNeeded.add(command.actor()) : presenceNeeded.remove(command.actor());
+                    if (changed) presenceAttempted.remove(command.actor());
+                    resume(state); return Effect().none();
+                })
+                .onCommand(PresenceDelivered.class, (state, command) -> {
+                    if (!lifetime.equals(command.lifetime())) return Effect().none();
+                    presenceDelivering.remove(command.request().target().subject(), command.request());
+                    if (command.failure() != null) throw new IllegalStateException("presence peer unavailable; current grant is recovered by its owner", command.failure());
+                    if (!command.receipt().state().owner().equals(command.request().target())) throw new IllegalStateException("foreign presence acknowledgement");
+                    resume(state); return Effect().none();
+                })
                 .onCommand(Review.class, (state, command) -> {
                     var input = command.input();
                     var current = authority.get(input.authority().owner().subject());
@@ -202,6 +223,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
             }
         });
         state.people().forEach((actor, person) -> {
+            resumePresence(state, actor);
             person.meal().ifPresent(meal -> {
                 ResidentAuthorityChange request = meal.stage() == SettlementActivityState.Stage.ADMITTING ? meal.admission()
                         : meal.stage() == SettlementActivityState.Stage.RELEASING && state.stock().filter(value -> value.resident().equals(actor)).isEmpty() ? meal.release().orElseThrow() : null;
@@ -263,6 +285,16 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
             }
         });
         delivered.retainAll(retained);
+    }
+    private void resumePresence(SettlementActivityState state, SubjectId actor) {
+        var current = authority.get(actor);
+        if (current == null || presenceDelivering.containsKey(actor) || current.equals(presenceAttempted.get(actor))) return;
+        HouseholdPresence.request(state, current, presenceNeeded.contains(actor)).ifPresent(request -> {
+            presenceAttempted.put(actor, current); presenceDelivering.put(actor, request);
+            context.pipeToSelf(Patterns.retry(() -> AskPattern.<PersistentResidentAuthority.Command, PersistentResidentAuthority.Receipt>ask(residents.get(actor),
+                    reply -> new PersistentResidentAuthority.Change(request, reply), Duration.ofSeconds(3), context.getSystem().scheduler()), 2, Duration.ofMillis(50), context.getSystem()),
+                    (receipt, error) -> new PresenceDelivered(lifetime, request, receipt, error));
+        });
     }
     @Override public EventHandler<SettlementActivityState, SettlementActivityState.Changed> eventHandler() { return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state)); }
     @Override public SignalHandler<SettlementActivityState> signalHandler() { return newSignalHandlerBuilder().onSignal(RecoveryCompleted.instance(), this::publishAndResume).build(); }

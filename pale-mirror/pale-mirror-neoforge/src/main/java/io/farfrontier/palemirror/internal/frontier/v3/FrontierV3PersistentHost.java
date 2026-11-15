@@ -34,6 +34,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private CompletableFuture<FrontierV3SecurityOwners.Bindings> securityBindings;
     private FrontierV3ResidentSecurity security;
     private FrontierV3ResidentEconomy economy;
+    private FrontierV3ResidentBodyActivities bodyActivities;
+    private FrontierV3OwnedCourtesy courtesy;
     private final ServerLevel level;
     private final FrontierV3WorldGenesis.Prepared genesis;
     private final ActorSystem<Command> system;
@@ -102,7 +104,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             () -> exactLoss.advance(level, nativeBudget(), 8),
             () -> exactPickup.advance(level, nativeBudget(), 8),
             () -> { FrontierV3ConfirmedNativeEvent.tickIndependent(level); security.tick(level, environment); },
-            () -> economy.tick(level, environment));
+            () -> economy.tick(level, environment),
+            () -> courtesy.tick(level, environment, nativeBudget()));
 
 
         var path = Path.of(System.getProperty(CONFIG_PROPERTY, "config/pale-mirror-persistence.conf")).toAbsolutePath().normalize();
@@ -306,10 +309,11 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     residents = residentBindings.join();
                     if (!residents.keySet().equals(genesis.bootstrap().independentlyOwnedResidents()))
                         throw new IllegalStateException("resident owner addresses differ from sealed genesis assignment");
+                    bodyActivities = new FrontierV3ResidentBodyActivities(() -> securityBindings != null && securityBindings.isDone() ? securityBindings.join() : null);
                     bodies = new FrontierV3ResidentBodies(genesis.bootstrap(), residents, system, () -> ready.run(),
                             new FrontierV3ResidentDeathResources(residents, () -> securityBindings != null && securityBindings.isDone()
                                 ? securityBindings.join() : null, ()->stockNative,system),
-                            new FrontierV3ResidentBodyActivities(() -> securityBindings != null && securityBindings.isDone() ? securityBindings.join() : null));
+                            bodyActivities);
                     ownerAddresses.complete(residents);
                     phase = Phase.SECURITY_OWNERS;
                 }
@@ -332,6 +336,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     security = new FrontierV3ResidentSecurity(genesis.bootstrap(), residents, securityBindings.join(), system,
                             level::getGameTime, () -> ready.run());
                     economy = new FrontierV3ResidentEconomy(genesis.bootstrap(), securityBindings.join(), residents, system, () -> ready.run());
+                    courtesy = new FrontierV3OwnedCourtesy(residents, bodies, bodyActivities, securityBindings.join(), () -> ready.run());
                     var fieldSources = economy.fieldSources();
                     securityBindings.join().fieldsRecovered().whenComplete((ignored, error) -> {
                         if (error == null) fieldSourceAddress.complete(fieldSources); else fieldSourceAddress.completeExceptionally(error);
