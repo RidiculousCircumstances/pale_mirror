@@ -35,16 +35,9 @@
       "type": "visit",
       "dimension": "pale_mirror:frontier_graybox",
       "position": {
-        "diagnostic": {
-          "view": "actor",
-          "id": "resident:1-15",
-          "field": "position"
-        }
-      },
-      "offset": {
-        "x": 4,
-        "y": 1,
-        "z": 0
+        "x": 3561,
+        "y": 68,
+        "z": 2344
       },
       "settleMs": 1000
     }
