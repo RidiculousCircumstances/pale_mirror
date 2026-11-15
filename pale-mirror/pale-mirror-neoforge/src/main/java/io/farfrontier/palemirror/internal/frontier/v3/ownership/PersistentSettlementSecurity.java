@@ -598,9 +598,16 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 .thenReply(command.replyTo(), next -> new Receipt(Status.PENDING, next));
     }
     private boolean currentTransfer(GuardRecruitmentState state, UUID responseLifetime, ExactEquipmentChange.Transfer request) {
+        return lifetime.equals(responseLifetime) && currentTransfer(state, request);
+    }
+    static boolean currentTransfer(GuardRecruitmentState state, ExactEquipmentChange.Transfer request) {
+        // Equipment publications are shared home facts. Interpret guard roles
+        // only for this security owner's own retained transfer, never farming
+        // or another client's equipment operation.
+        if (!state.owner().equals(request.operation().producer())) return false;
         var duty = request.intent().roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.GUARD_DUTY);
         var appointment = state.appointments().get(duty);
-        return lifetime.equals(responseLifetime) && appointment != null && appointment.equipmentTransfer().filter(attempt -> attempt.request().equals(request)).isPresent();
+        return appointment != null && appointment.equipmentTransfer().filter(attempt -> attempt.request().equals(request)).isPresent();
     }
     private Effect<GuardRecruitmentEvent,GuardRecruitmentState> prepareReturnDisposal(GuardRecruitmentState state,PrepareReturnDisposal command) {
         var appointment=state.appointments().get(command.duty());

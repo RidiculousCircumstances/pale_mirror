@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Completed receipts can arrive after resource handoff; replay must not add wear or cargo twice. */
 class CompletedWorkConsequenceTest {
     record Fixture(ExactEquipmentState tool, ExactEquipmentChange.Reserve claim, ResidentAuthorityState.Grant grant,
-            ActorBodyOwnerState body, ActorColdTravel.Vacancy vacancy, ResourceStockState stock) { }
+            ActorBodyOwnerState body, ActorColdTravel.Vacancy vacancy, ResourceStockState stock, PhysicalCustodyLease sourceCustody) { }
     static Fixture fixture() {
         var world = ExactEquipmentOwnerRecoveryTest.registration(); var seed = ExactEquipmentOwnerRecoveryTest.fixture(world, "work-use").declaration().source();
         var home = seed.item().economicOwnerId(); var farmer = new SubjectId("resident:farmer");
@@ -37,7 +37,7 @@ class CompletedWorkConsequenceTest {
         var body = new ActorBodyOwnerState(new ActorBodyState(bodyOwner, ActorLocation.standingOn(seed.serviceStation(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
         var vacancy = new ActorColdTravel.Vacancy(bodyOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
         var stock = OwnedStockFixtures.fresh(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home), FungibleResourceLedger.empty(), Map.of(controller, Set.of(ActorActivityKind.FIELD_HARVEST)));
-        return new Fixture(held, claim, grant, body, vacancy, stock);
+        return new Fixture(held, claim, grant, body, vacancy, stock, seed.warehouse().orElseThrow().custody());
     }
     private static OwnedWorkEffect cold(Fixture f) { return new OwnedWorkEffect(UUID.randomUUID(), f.grant(), Optional.empty(), Optional.of(new OwnedWorkEffect.ColdResult(f.body(), f.vacancy()))); }
     private static ResourceExtractionAccrued extracted(Fixture f, ResourceStockChange.Borrow access, OwnedWorkEffect effect, int output, int total, long sequence) {
