@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.internal.frontier.v3.ownership;
 
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.CultivationOwnerCodec;
@@ -11,8 +12,28 @@ import org.apache.pekko.persistence.typed.*;
 import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** One independent home's field continuation. No mailbox waits for another owner. */
-public final class PersistentCultivation extends EventSourcedBehavior<PersistentCultivation.Command, CultivationOwnerState.Changed, CultivationOwnerState> {
-    public sealed interface Command permits OwnerStop, Offer, Select, Read, Delivered, Retry { }
+public final class PersistentCultivation extends EventSourcedBehavior<PersistentCultivation.Command, CultivationOwnerState.Change, CultivationOwnerState> {
+    public sealed interface Command permits OwnerStop, Offer, Select, Read, Delivered, Retry, ReviewWork, ToolRegistered, AuthorityChanged, ToolChanged, AuthorityDelivered, ToolDelivered, CheckpointDelivered, WorkRetry, WorkCompleted,
+            WorkCancelled, NativeAcknowledged, StockChanged, StockDelivered, ObserveCell { }
+    public record ObserveCell(CultivationOwnerState.CellObserved observation, ActorRef<Receipt> reply) implements Command { }
+    public record WorkCompleted(CultivationJob expected, CultivationJob.Completion completion, long tick, ActorRef<Receipt> reply) implements Command { }
+    public record WorkCancelled(CultivationJob expected, long tick, ActorRef<Receipt> reply) implements Command { }
+    public record NativeAcknowledged(CultivationJob expected, long tick, ActorRef<Receipt> reply) implements Command { }
+    public record ReviewWork(CultivationWorkReview.Input input, ActorRef<Receipt> reply) implements Command { }
+    public record StockChanged(ResourceStockState publication) implements Command { }
+    private record StockDelivered(UUID lifetime, ResourceStockChange request, PersistentResourceStock.Receipt receipt, Throwable failure) implements Command { }
+    public record ToolRegistered(CanonicalOwnerId owner, ActorRef<PersistentExactEquipment.Command> actor) implements Command { }
+    public record AuthorityChanged(PersistentResidentAuthority.Projection publication) implements Command { }
+    public record ToolChanged(PersistentExactEquipment.Projection publication) implements Command { }
+    private record AuthorityDelivered(UUID lifetime, ResidentAuthorityChange request, PersistentResidentAuthority.Receipt receipt, Throwable failure) implements Command { }
+    private record ToolDelivered(UUID lifetime, ExactEquipmentChange request, PersistentExactEquipment.Receipt receipt, Throwable failure) implements Command { }
+    private record CheckpointDelivered(UUID lifetime, ResidentAuthorityChange.Checkpoint request, PersistentResidentAuthority.Receipt receipt, Throwable failure) implements Command { }
+    private enum WorkRetry implements Command { INSTANCE }
+    public record ToolPeer(CanonicalOwnerId owner, ActorRef<PersistentExactEquipment.Command> actor) { }
+    public record Peers(Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents, Map<SubjectId, ToolPeer> tools,
+            List<PersistentResidentAuthority.Projection> authorityViews, List<PersistentExactEquipment.Projection> toolViews, ActorRef<PersistentResourceStock.Command> stock, Optional<ResourceStockState> stockView) {
+        public Peers { residents = Map.copyOf(residents); tools = Map.copyOf(tools); authorityViews = List.copyOf(authorityViews); toolViews = List.copyOf(toolViews); }
+    }
     public record Offer(long expectedLandRevision, ResourceSiteState base, ResourceSiteState proposed, LandUseOwnerState.Admit request, long nextReviewTick, ActorRef<Receipt> reply) implements Command { }
     public record Select(long expectedLandRevision, ResourceSiteState base, ResourceSiteState selected, long nextReviewTick, ActorRef<Receipt> reply) implements Command { }
     public record Read(ActorRef<Receipt> reply) implements Command { }
@@ -26,28 +47,147 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     private final ActorRef<PersistentLandUse.Command> land;
     private final ActorRef<Projection> publications;
     private CultivationOwnerState.PendingLand delivering;
-    public static Behavior<Command> create(UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, ActorRef<Projection> publications) {
-        return Behaviors.setup(context -> new PersistentCultivation(context, incarnation, initial, land, publications));
+    private final FrontierRuleset rules;
+    private final Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents;
+    private final Map<SubjectId, ToolPeer> tools;
+    private final Map<SubjectId, PersistentResidentAuthority.Projection> authorities = new HashMap<>();
+    private final Map<SubjectId, ExactEquipmentState> equipment = new HashMap<>();
+    private final ActorRef<PersistentResourceStock.Command> stockPeer;
+    private ResourceStockState stock;
+    private final Set<Object> sending = new HashSet<>(), sent = new HashSet<>();
+    public static Behavior<Command> create(UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierRuleset rules, Peers peers, ActorRef<Projection> publications) {
+        return Behaviors.setup(context -> new PersistentCultivation(context, incarnation, initial, land, rules, peers, publications));
     }
-    private PersistentCultivation(ActorContext<Command> context, UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, ActorRef<Projection> publications) {
+    private PersistentCultivation(ActorContext<Command> context, UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierRuleset rules, Peers peers, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.CULTIVATION), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
         this.context = context; this.initial = initial; this.land = land; this.publications = publications;
+        this.rules = rules; residents = peers.residents(); tools = new HashMap<>(peers.tools()); stockPeer = peers.stock(); stock = peers.stockView().orElse(null);
+        peers.authorityViews().forEach(value -> authorities.put(value.state().owner().subject(), value));
+        peers.toolViews().forEach(value -> equipment.put(value.state().owner().subject(), value.state()));
     }
     @Override public CultivationOwnerState emptyState() { return initial; }
-    @Override public CommandHandler<Command, CultivationOwnerState.Changed, CultivationOwnerState> commandHandler() {
+    @Override public CommandHandler<Command, CultivationOwnerState.Change, CultivationOwnerState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState()
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), new Receipt(true, state)))
+                .onCommand(ObserveCell.class, (state, command) -> {
+                    try { command.observation().apply(state); } catch (IllegalArgumentException changed) { return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    return Effect().persist(command.observation()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
+                .onCommand(WorkCompleted.class, (state, command) -> {
+                    var job = state.jobs().get(command.expected().actor());
+                    if (!command.expected().equals(job) || job.phase() != CultivationJob.Phase.EFFECT || job.work().orElseThrow().completed().isPresent())
+                        return Effect().reply(command.reply(), new Receipt(false, state));
+                    var next = job.transition(job.phase(), job.toolRequest(), Optional.of(job.work().orElseThrow().finish(command.completion())), job.stock(), job.delivery(), job.release(), command.tick());
+                    return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next)))
+                            .thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
+                })
+                .onCommand(WorkCancelled.class, (state, command) -> {
+                    var job = state.jobs().get(command.expected().actor());
+                    if (!command.expected().equals(job) || job.phase() != CultivationJob.Phase.EFFECT || job.work().orElseThrow().completed().isPresent())
+                        return Effect().reply(command.reply(), new Receipt(false, state));
+                    var next = job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), job.stock(), job.delivery(), Optional.empty(), command.tick());
+                    return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next)))
+                            .thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
+                })
+                .onCommand(NativeAcknowledged.class, (state, command) -> {
+                    var job = state.jobs().get(command.expected().actor());
+                    if (!command.expected().equals(job) || job.phase() != CultivationJob.Phase.ACKNOWLEDGE) return Effect().reply(command.reply(), new Receipt(false, state));
+                    var next = job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), job.stock(), job.delivery(), Optional.empty(), command.tick());
+                    return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next)))
+                            .thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
+                })
+                .onCommand(ReviewWork.class, (state, command) -> {
+                    Optional<CultivationOwnerState.JobChanged> changed;
+                    try { changed = CultivationWorkReview.review(state, rules, command.input()); if (changed.isPresent()) changed.orElseThrow().apply(state); }
+                    catch (IllegalArgumentException overtaken) { return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    if (changed.isEmpty()) { resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    return Effect().persist(changed.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
+                .onCommand(StockChanged.class, (state, command) -> {
+                    var next = command.publication();
+                    if (!next.owner().subject().equals(state.owner().subject()) || !next.owner().world().equals(state.owner().world())) throw new IllegalArgumentException("foreign farmer stock publication");
+                    if (stock == null || stock.revision() < next.revision()) stock = next;
+                    resume(state); return Effect().none();
+                })
+                .onCommand(StockDelivered.class, (state, command) -> {
+                    if (!lifetime.equals(command.lifetime())) return Effect().none(); sending.remove(command.request());
+                    if (command.failure() != null) { context.scheduleOnce(Duration.ofMillis(200), context.getSelf(), WorkRetry.INSTANCE); return Effect().none(); }
+                    if (command.receipt().status() != PersistentResourceStock.Status.REFUSED) sent.add(command.request());
+                    else {
+                        var job = state.jobs().values().stream().filter(value -> value.stock().filter(use -> use.request().equals(command.request())).isPresent()).findFirst().orElse(null);
+                        if (job != null && command.request() instanceof ResourceStockChange.Borrow) {
+                            var next = job.transition(job.phase(), job.toolRequest(), job.work(), Optional.empty(), job.delivery(), job.release(), job.changedAt());
+                            return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next))).thenRun(this::publishAndResume);
+                        }
+                        throw new IllegalStateException("retained farmer stock consequence was rejected: " + command.request().getClass().getSimpleName());
+                    }
+                    resume(state); return Effect().none();
+                })
+                .onCommand(ToolRegistered.class, (state, command) -> {
+                    if (command.owner().kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY || !command.owner().world().equals(state.owner().world())) throw new IllegalArgumentException("foreign field tool peer");
+                    var peer = new ToolPeer(command.owner(), command.actor()); var old = tools.putIfAbsent(command.owner().subject(), peer);
+                    if (old != null && !old.equals(peer)) throw new IllegalArgumentException("field tool peer changed its owner address");
+                    resume(state); return Effect().none();
+                })
+                .onCommand(AuthorityChanged.class, (state, command) -> {
+                    var next = command.publication(); var actor = next.state().owner().subject(); var old = authorities.get(actor);
+                    if (!residents.containsKey(actor) || !next.state().owner().world().equals(state.owner().world())) throw new IllegalArgumentException("foreign farmer authority publication");
+                    if (old == null || old.sequence() < next.sequence()) authorities.put(actor, next);
+                    resume(state); return Effect().none();
+                })
+                .onCommand(ToolChanged.class, (state, command) -> {
+                    var next = command.publication().state(); var old = equipment.get(next.owner().subject());
+                    if (!tools.containsKey(next.owner().subject())) throw new IllegalArgumentException("undeclared farmer equipment publication");
+                    if (old == null || old.revision() < next.revision()) equipment.put(next.owner().subject(), next);
+                    resume(state); return Effect().none();
+                })
+                .onCommand(AuthorityDelivered.class, (state, command) -> {
+                    if (!lifetime.equals(command.lifetime())) return Effect().none(); sending.remove(command.request());
+                    if (command.failure() != null) { context.scheduleOnce(Duration.ofMillis(200), context.getSelf(), WorkRetry.INSTANCE); return Effect().none(); }
+                    if (command.receipt().status() == PersistentResidentAuthority.Status.REJECTED) {
+                        var actor = command.request().target().subject(); var job = state.jobs().get(actor);
+                        if (job != null && job.phase() == CultivationJob.Phase.ADMITTING && job.admission().equals(command.request()))
+                            return Effect().persist(new CultivationOwnerState.JobChanged(actor, Optional.of(job), Optional.empty())).thenRun(this::publishAndResume);
+                    } else sent.add(command.request());
+                    resume(state); return Effect().none();
+                })
+                .onCommand(ToolDelivered.class, (state, command) -> {
+                    if (!lifetime.equals(command.lifetime())) return Effect().none(); sending.remove(command.request());
+                    if (command.failure() != null) { context.scheduleOnce(Duration.ofMillis(200), context.getSelf(), WorkRetry.INSTANCE); return Effect().none(); }
+                    if (command.receipt().status() != PersistentExactEquipment.Status.REJECTED) sent.add(command.request());
+                    else {
+                        var job = state.jobs().values().stream().filter(value -> value.toolRequest().equals(Optional.of(command.request()))).findFirst().orElse(null);
+                        if (job != null) {
+                            var phase = command.request() instanceof ExactEquipmentChange.Reserve ? CultivationJob.Phase.CLEARING
+                                    : job.phase() == CultivationJob.Phase.RETURN_TOOL ? CultivationJob.Phase.TO_RETURN_TOOL : CultivationJob.Phase.TO_TOOL;
+                            var next = job.transition(phase, Optional.empty(), Optional.empty(), job.stock(), Optional.empty(), Optional.empty(), job.changedAt());
+                            return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next))).thenRun(this::publishAndResume);
+                        }
+                    }
+                    resume(state); return Effect().none();
+                })
+                .onCommand(CheckpointDelivered.class, (state, command) -> {
+                    if (!lifetime.equals(command.lifetime())) return Effect().none(); sending.remove(command.request());
+                    if (command.failure() != null) context.scheduleOnce(Duration.ofMillis(200), context.getSelf(), WorkRetry.INSTANCE);
+                    else sent.add(command.request());
+                    resume(state); return Effect().none();
+                })
+                .onCommand(WorkRetry.class, (state, command) -> {
+                    for (var job : state.jobs().values()) if (readyToAdopt(job))
+                        return Effect().persist(new CultivationOwnerState.CellApplied(job, job.changedAt())).thenRun(this::publishAndResume);
+                    resume(state); return Effect().none();
+                })
                 .onCommand(Select.class, (state, command) -> {
                     if (state.landRevision() != command.expectedLandRevision() || state.pending().isPresent()) return Effect().reply(command.reply(), new Receipt(false, state));
-                    CultivationOwnerState.Changed change;
+                    CultivationOwnerState.Change change;
                     try { change = state.select(command.base(), command.selected(), command.nextReviewTick()); change.apply(state); }
                     catch (IllegalArgumentException changed) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
                 })
                 .onCommand(Offer.class, (state, command) -> {
                     if (state.landRevision() != command.expectedLandRevision() || state.pending().isPresent()) return Effect().reply(command.reply(), new Receipt(false, state));
-                    CultivationOwnerState.Changed change;
+                    CultivationOwnerState.Change change;
                     try { change = state.propose(command.base(), command.proposed(), command.request(), command.nextReviewTick()); change.apply(state); }
                     catch (IllegalArgumentException unavailable) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
@@ -65,13 +205,87 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     }
     private void publishAndResume(CultivationOwnerState state) { publications.tell(new Projection(state.revision(), state)); resume(state); }
     private void resume(CultivationOwnerState state) {
+        resumeWork(state);
         var pending = state.pending().orElse(null); if (pending == null || pending.equals(delivering)) return;
         delivering = pending;
         context.pipeToSelf(AskPattern.<PersistentLandUse.Command, PersistentLandUse.Receipt>ask(land,
                 reply -> new PersistentLandUse.Admit(pending.request(), reply), Duration.ofSeconds(3), context.getSystem().scheduler()),
                 (receipt, failure) -> new Delivered(lifetime, pending, receipt, failure));
     }
-    @Override public EventHandler<CultivationOwnerState, CultivationOwnerState.Changed> eventHandler() {
+    private void resumeWork(CultivationOwnerState state) {
+        var retained = new HashSet<Object>();
+        for (var job : state.jobs().values()) {
+            ResidentAuthorityChange authority = job.phase() == CultivationJob.Phase.ADMITTING ? job.admission()
+                    : job.phase() == CultivationJob.Phase.RELEASING ? job.release().orElseThrow() : null;
+            if (authority != null) {
+                var request = authority; retained.add(request);
+                if (!sending.contains(request) && !sent.contains(request)) {
+                    sending.add(request); var peer = residents.get(job.actor());
+                    if (peer == null) throw new IllegalStateException("farmer lost its declared resident authority peer");
+                    context.pipeToSelf(AskPattern.<PersistentResidentAuthority.Command, PersistentResidentAuthority.Receipt>ask(peer,
+                            reply -> new PersistentResidentAuthority.Change(request, reply), Duration.ofSeconds(3), context.getSystem().scheduler()),
+                            (receipt, failure) -> new AuthorityDelivered(lifetime, request, receipt, failure));
+                }
+            }
+            var work = job.work().flatMap(CultivationJob.CellWork::completed).orElse(null);
+            if (job.phase() == CultivationJob.Phase.EFFECT && work != null) {
+                if (readyToAdopt(job)) context.getSelf().tell(WorkRetry.INSTANCE);
+            }
+            var stockDelivery = job.phase() == CultivationJob.Phase.EFFECT && work != null && work.output().isPresent()
+                    ? work.output().map(value -> (ResourceStockChange) value) : job.stock().map(CultivationJob.Stock::request);
+            stockDelivery.ifPresent(request -> {
+                retained.add(request);
+                if (!sending.contains(request) && !sent.contains(request)) {
+                    sending.add(request);
+                    context.pipeToSelf(AskPattern.<PersistentResourceStock.Command, PersistentResourceStock.Receipt>ask(stockPeer,
+                            reply -> new PersistentResourceStock.Change(request, reply), Duration.ofSeconds(3), context.getSystem().scheduler()),
+                            (receipt, failure) -> new StockDelivered(lifetime, request, receipt, failure));
+                }
+            });
+            var toolConsequence = work == null ? Optional.<ExactEquipmentChange>empty() : work.tool().map(value -> value);
+            var toolDelivery = job.toolRequest().or(() -> job.phase() == CultivationJob.Phase.EFFECT ? toolConsequence : Optional.empty());
+            toolDelivery.ifPresent(request -> {
+                retained.add(request);
+                if (!sending.contains(request) && !sent.contains(request)) {
+                    var peer = tools.get(request.target().subject());
+                    if (peer == null || !peer.owner().equals(request.target())) throw new IllegalStateException("farmer lost its declared exact tool peer");
+                    sending.add(request);
+                    context.pipeToSelf(AskPattern.<PersistentExactEquipment.Command, PersistentExactEquipment.Receipt>ask(peer.actor(),
+                            reply -> new PersistentExactEquipment.Change(request, reply), Duration.ofSeconds(3), context.getSystem().scheduler()),
+                            (receipt, failure) -> new ToolDelivered(lifetime, request, receipt, failure));
+                }
+            });
+        }
+        for (var publication : authorities.values()) {
+            var current = publication.state(); var pending = current.pending().orElse(null); var job = state.jobs().get(current.owner().subject());
+            if (pending == null || job == null || job.toolRequest().isPresent() || job.stock().isPresent()
+                    || job.work().filter(work -> work.execution().isPresent() || work.progress().running()).isPresent()) continue;
+            var tool = equipment.get(job.toolClaim().target().subject()); if (tool == null || tool.nativePending()) continue;
+            var parties = new ArrayList<ResidentAuthorityChange.Party>();
+            if (current.current().filter(value -> value.controller().equals(state.owner())).isPresent()) parties.add(ResidentAuthorityChange.Party.ACTIVITY);
+            if (pending.change() instanceof ResidentAuthorityChange.Acquire acquire && acquire.admission() == ResidentAuthorityChange.Admission.RESUME
+                    && current.continuations().stream().anyMatch(value -> value.controller().equals(state.owner()) && acquire.continuation().equals(Optional.of(value.execution()))))
+                parties.add(ResidentAuthorityChange.Party.RESUMING_ACTIVITY);
+            for (var party : parties) {
+                var checkpoint = new ResidentAuthorityChange.Checkpoint(pending.change(), party, state.owner()); retained.add(checkpoint);
+                if (!sending.contains(checkpoint) && !sent.contains(checkpoint)) {
+                    sending.add(checkpoint);
+                    context.pipeToSelf(AskPattern.<PersistentResidentAuthority.Command, PersistentResidentAuthority.Receipt>ask(residents.get(job.actor()),
+                            reply -> new PersistentResidentAuthority.Checkpoint(checkpoint, reply), Duration.ofSeconds(3), context.getSystem().scheduler()),
+                            (receipt, failure) -> new CheckpointDelivered(lifetime, checkpoint, receipt, failure));
+                }
+            }
+        }
+        sent.retainAll(retained);
+    }
+    private boolean readyToAdopt(CultivationJob job) {
+        if (job.phase() != CultivationJob.Phase.EFFECT) return false;
+        var completed = job.work().flatMap(CultivationJob.CellWork::completed).orElse(null);
+        if (completed == null || completed.output().filter(request -> stock == null || !stock.accepted(request)).isPresent()) return false;
+        return completed.tool().map(request -> Optional.ofNullable(equipment.get(request.target().subject()))
+                .flatMap(ExactEquipmentState::lastWork).equals(Optional.of(request))).orElse(true);
+    }
+    @Override public EventHandler<CultivationOwnerState, CultivationOwnerState.Change> eventHandler() {
         return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state));
     }
     @Override public SignalHandler<CultivationOwnerState> signalHandler() {
@@ -79,11 +293,11 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     }
     @Override public Optional<Integer> stashCapacity() { return Optional.of(128); }
     @Override public RetentionCriteria retentionCriteria() { return RetentionCriteria.snapshotEvery(32, 2); }
-    @Override public EventAdapter<CultivationOwnerState.Changed, byte[]> eventAdapter() {
+    @Override public EventAdapter<CultivationOwnerState.Change, byte[]> eventAdapter() {
         return new EventAdapter<>() {
-            public byte[] toJournal(CultivationOwnerState.Changed value) { return CultivationOwnerCodec.event(value); }
-            public String manifest(CultivationOwnerState.Changed value) { return ""; }
-            public EventSeq<CultivationOwnerState.Changed> fromJournal(byte[] bytes, String manifest) { return EventSeq.single(CultivationOwnerCodec.event(bytes)); }
+            public byte[] toJournal(CultivationOwnerState.Change value) { return CultivationOwnerCodec.event(value); }
+            public String manifest(CultivationOwnerState.Change value) { return ""; }
+            public EventSeq<CultivationOwnerState.Change> fromJournal(byte[] bytes, String manifest) { return EventSeq.single(CultivationOwnerCodec.event(bytes)); }
         };
     }
     @Override public SnapshotAdapter<CultivationOwnerState> snapshotAdapter() {

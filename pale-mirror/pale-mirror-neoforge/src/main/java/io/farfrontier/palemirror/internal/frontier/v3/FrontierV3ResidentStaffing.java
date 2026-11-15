@@ -19,7 +19,7 @@ final class FrontierV3ResidentStaffing {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body) { }
     private record Production(SettlementActivityState household, ResourceStockState stock, int bakeries) { }
     private record Input(FrontierWorldState geometry, SettlementEconomyState economy, GuardRecruitmentState security,
-            List<Person> people, Optional<Production> production, long tick) { }
+            List<Person> people, Optional<Production> production, Optional<CultivationOwnerState> cultivation, long tick) { }
     private static final class Preparation {
         private final Input input;
         private ProtectionObligations.Calculation coverage;
@@ -58,10 +58,25 @@ final class FrontierV3ResidentStaffing {
                 }
                 phase++; return Optional.empty();
             }
+            if (phase == 2) {
+                if (input.production().isPresent() && input.cultivation().isPresent() && rules.labour().entries().containsKey(ResidentWorkKind.AGRICULTURE)) {
+                    var production = input.production().orElseThrow(); var field = input.cultivation().orElseThrow();
+                    var living = input.people().stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
+                            .map(person -> person.authority().profile().orElseThrow()).toList();
+                    var food = HouseholdFoodDemand.calculate(rules, living, production.household(), production.stock(), production.bakeries(), input.tick());
+                    long available = field.fields().cycles().values().stream().mapToLong(cycle -> cycle.layout().cells().stream()
+                            .filter(cell -> FieldWorkDemand.allowed(cycle, cell.id(), food.wheatMissing() > 0)).count()).sum();
+                    int target = Math.toIntExact(Math.min(available, rules.labour().entries().get(ResidentWorkKind.AGRICULTURE).targetWorkers()));
+                    demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.AGRICULTURE, HumanCapability.AGRICULTURE, target, target,
+                            rules.labour().entries().get(ResidentWorkKind.AGRICULTURE).priority(), field.jobs().keySet()));
+                }
+                phase++; return Optional.empty();
+            }
             var workers = input.people().stream().map(person -> new SettlementStaffingPolicy.Worker(person.authority().profile().orElseThrow(),
                     person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE, true,
                     !guards.contains(person.authority().owner().subject()) && person.authority().current().isEmpty()
                         && person.authority().pending().isEmpty() && person.authority().continuations().isEmpty()
+                        && input.cultivation().filter(value -> value.jobs().containsKey(person.authority().owner().subject())).isEmpty()
                         && input.production().flatMap(value -> Optional.ofNullable(value.household().people().get(person.authority().owner().subject())))
                             .flatMap(SettlementActivityState.Person::production).isEmpty(), false)).toList();
             var permissions = SettlementStaffingPolicy.allocate(home, input.economy().permissions(), workers, demands);
@@ -142,7 +157,8 @@ final class FrontierV3ResidentStaffing {
                     .filter(spec -> spec.capability() == ProductionStationSpec.Capability.BAKING).isPresent()).count());
             production = Optional.of(new Production(household.state().orElseThrow(), resource.state().orElseThrow(), bakeries));
         }
-        plans.put(home.id(), new Planning(new Input(environment.geometry(), state, protection, List.copyOf(people), production, level.getGameTime())));
+        plans.put(home.id(), new Planning(new Input(environment.geometry(), state, protection, List.copyOf(people), production,
+                Optional.ofNullable(bindings.cultivations().get(home.id())).flatMap(FrontierV3SecurityOwners.CultivationHandle::state), level.getGameTime())));
     }
     private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Staffed decision) {
         var response = org.apache.pekko.pattern.Patterns.retry(() -> AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,

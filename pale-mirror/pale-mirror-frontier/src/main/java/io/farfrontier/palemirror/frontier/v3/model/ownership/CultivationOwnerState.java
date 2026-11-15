@@ -7,19 +7,31 @@ import java.util.*;
 
 /** One home's fields. Shared rights are retained nominal grants, never a cloned land authority. */
 public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long landRevision, ResourceSiteState fields,
-        Map<SiteUseState.Operation, Set<SiteUseState.Grant>> grants, Optional<PendingLand> pending, long nextReviewTick) {
+        Map<SiteUseState.Operation, Set<SiteUseState.Grant>> grants, Optional<PendingLand> pending, long nextReviewTick, long workSequence, Map<SubjectId, CultivationJob> jobs) {
     public record PendingLand(ResourceSiteState proposed, LandUseOwnerState.Admit request) {
         public PendingLand { Objects.requireNonNull(proposed); Objects.requireNonNull(request); }
     }
     public CultivationOwnerState {
-        Objects.requireNonNull(owner); Objects.requireNonNull(fields); Objects.requireNonNull(pending);
+        Objects.requireNonNull(owner); Objects.requireNonNull(fields); Objects.requireNonNull(pending); jobs = Map.copyOf(jobs);
         var copied = new HashMap<SiteUseState.Operation, Set<SiteUseState.Grant>>(); grants.forEach((operation, values) -> copied.put(operation, Set.copyOf(values))); grants = Map.copyOf(copied);
-        if (owner.kind() != CanonicalOwnerId.Kind.CULTIVATION || revision < 0 || landRevision < 0 || landRevision > revision || nextReviewTick < 0
+        if (owner.kind() != CanonicalOwnerId.Kind.CULTIVATION || revision < 0 || landRevision < 0 || landRevision > revision || nextReviewTick < 0 || workSequence < 0 || jobs.size() > ResourceSiteLifecycle.MAX_HARVEST_WORKERS
                 || fields.declarations().values().stream().anyMatch(field -> !field.settlementId().equals(owner.subject()))
                 || fields.sites().values().stream().anyMatch(site -> !site.harvestJobs().isEmpty() || site.preparationWork().isPresent() || !site.harvestLineages().isEmpty())
                 || !fields.pendingWorldChanges().isEmpty() || !fields.pendingForeignChanges().isEmpty()
                 || pending.filter(value -> !value.request().home().equals(owner.subject()) || value.proposed().declarations().values().stream().anyMatch(field -> !field.settlementId().equals(owner.subject()))).isPresent())
             throw new IllegalArgumentException("cultivation owner contains foreign or displaced legacy work");
+        var occupied = new HashSet<CellMutationKey>();
+        for (var entry : jobs.entrySet()) {
+            var job = entry.getValue();
+            if (!entry.getKey().equals(job.actor()) || !job.admission().operation().producer().equals(owner) || !fields.declarations().containsKey(job.site()))
+                throw new IllegalArgumentException("field owner retained another worker's job");
+            if (job.work().isPresent()) {
+                var cell = job.work().orElseThrow();
+                if (!occupied.add(ResourceSiteState.mutationKey(job.site(), cell.target().cellId()))
+                        || !fields.cycle(job.site()).layout().requireCell(cell.target().cellId()).equals(cell.cell()))
+                    throw new IllegalArgumentException("field cell has competing workers or changed geometry");
+            }
+        }
         for (var field : fields.declarations().values()) {
             var operation = new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, field.id());
             if (!grants.containsKey(operation) || grants.get(operation).isEmpty() || grants.get(operation).stream().anyMatch(grant -> !grant.holder().equals(owner.subject()) || grant.kind() != operation.kind()))
@@ -28,14 +40,75 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
     }
     public static CultivationOwnerState fresh(WorldRegistration world, SubjectId home) {
         return new CultivationOwnerState(new CanonicalOwnerId(world.owner().world(), CanonicalOwnerId.Kind.CULTIVATION, home), 0, 0,
-                new ResourceSiteState(Map.of(), Map.of(), Map.of()), Map.of(), Optional.empty(), 0);
+                new ResourceSiteState(Map.of(), Map.of(), Map.of()), Map.of(), Optional.empty(), 0, 0, Map.of());
+    }
+    public sealed interface Change permits Changed, JobChanged, CellApplied, CellObserved {
+        CultivationOwnerState apply(CultivationOwnerState state);
     }
     public record Changed(long expectedRevision, ResourceSiteState fields,
-            Map<SiteUseState.Operation, Set<SiteUseState.Grant>> grants, Optional<PendingLand> pending, long nextReviewTick) {
+            Map<SiteUseState.Operation, Set<SiteUseState.Grant>> grants, Optional<PendingLand> pending, long nextReviewTick) implements Change {
         public Changed { grants = Map.copyOf(grants); Objects.requireNonNull(fields); Objects.requireNonNull(pending); }
         public CultivationOwnerState apply(CultivationOwnerState state) {
             if (state.revision() != expectedRevision) throw new IllegalArgumentException("cultivation lost its local predecessor");
-            return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), Math.incrementExact(state.landRevision()), fields, grants, pending, nextReviewTick);
+            return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), Math.incrementExact(state.landRevision()), fields, grants, pending, nextReviewTick, state.workSequence(), state.jobs());
+        }
+    }
+    public SubjectId jobId(long sequence) {
+        if (sequence < 1) throw new IllegalArgumentException("field work requires a positive owner sequence");
+        return new SubjectId("field-work:" + owner.subject().value().replace(':', '-') + "-" + sequence);
+    }
+    /** Sparse job continuation, not a full field snapshot per labour update. */
+    public record JobChanged(SubjectId actor, Optional<CultivationJob> expected, Optional<CultivationJob> next) implements Change {
+        public JobChanged { Objects.requireNonNull(actor); Objects.requireNonNull(expected); Objects.requireNonNull(next); }
+        public CultivationOwnerState apply(CultivationOwnerState state) {
+            if (!Optional.ofNullable(state.jobs().get(actor)).equals(expected) || expected.equals(next)) throw new IllegalArgumentException("farmer change lost its exact predecessor");
+            long sequence = state.workSequence();
+            if (expected.isEmpty()) {
+                sequence = Math.incrementExact(sequence); var offered = next.orElseThrow();
+                if (!offered.id().equals(state.jobId(sequence)) || offered.phase() != CultivationJob.Phase.ADMITTING)
+                    throw new IllegalArgumentException("farmer admission skipped its declared owner sequence");
+                if (state.pending().filter(value -> !value.proposed().cycle(offered.site()).layout().equals(state.fields().cycle(offered.site()).layout())).isPresent())
+                    throw new IllegalArgumentException("farmer cannot enter a field with a pending layout change");
+            } else if (next.filter(value -> !value.id().equals(expected.orElseThrow().id()) || !value.site().equals(expected.orElseThrow().site())).isPresent())
+                throw new IllegalArgumentException("farmer continuation replaced its retained work identity");
+            var jobs = new HashMap<>(state.jobs()); if (next.isPresent()) jobs.put(actor, next.orElseThrow()); else jobs.remove(actor);
+            return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), state.fields(), state.grants(), state.pending(), state.nextReviewTick(), sequence, jobs);
+        }
+    }
+    /** An actual loaded observation changes biology/obstruction, never issues
+     * resources or accounts labour. A retained cell operation excludes it. */
+    public record CellObserved(ResourceFieldWorkTarget target, ResourceFieldCycle.CellState before, ResourceFieldCycle.CellState after) implements Change {
+        public CellObserved { Objects.requireNonNull(target); Objects.requireNonNull(before); Objects.requireNonNull(after); }
+        public CultivationOwnerState apply(CultivationOwnerState state) {
+            var cycle = state.fields().cycle(target.siteId());
+            if (!target.current(cycle) || !before.equals(cycle.cell(target.cellId())) || before.equals(after)
+                    || state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.target().siteId().equals(target.siteId()) && work.target().cellId().equals(target.cellId()))
+                    || after.accounted() != before.accounted() || after.yielded() != before.yielded() || after.workAccessBlocked() != before.workAccessBlocked())
+                throw new IllegalArgumentException("field observation lost its exact unoccupied plant predecessor");
+            boolean growth = before.crop() == ResourceFieldCycle.Crop.GROWING && after.soil() == ResourceFieldCycle.Soil.FARMLAND
+                    && (after.crop() == ResourceFieldCycle.Crop.GROWING || after.crop() == ResourceFieldCycle.Crop.MATURE) && after.growthStage() > before.growthStage();
+            var next = growth ? cycle.observedGrowth(target.cellId(), ResourceFieldPhysicalSurface.Condition.of(after)) : cycle.observedInterference(target.cellId(), after);
+            return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(),
+                    state.fields().replace(state.fields().site(target.siteId()), next), state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), state.jobs());
+        }
+    }
+    /** The owning actor emits this only after the completed tool/stock receipts
+     * have been adopted. It keeps the native acknowledgement pending in the job. */
+    public record CellApplied(CultivationJob expected, long tick) implements Change {
+        public CellApplied {
+            Objects.requireNonNull(expected);
+            if (tick < 0 || expected.phase() != CultivationJob.Phase.EFFECT || expected.work().flatMap(CultivationJob.CellWork::completed).isEmpty())
+                throw new IllegalArgumentException("field consequence lacks its retained completed operation");
+        }
+        public CultivationOwnerState apply(CultivationOwnerState state) {
+            var work = expected.work().orElseThrow(); var cycle = state.fields().cycle(expected.site());
+            if (!expected.equals(state.jobs().get(expected.actor())) || expected.phase() != CultivationJob.Phase.EFFECT || work.completed().isEmpty()
+                    || !work.target().current(cycle) || !work.before().equals(cycle.cell(work.target().cellId()))
+                    || cycle.expectedWorkOutcome(work.target().cellId()) != work.outcome())
+                throw new IllegalArgumentException("completed field consequence lost its exact current plant generation");
+            var fields = state.fields().replace(state.fields().site(expected.site()), cycle.worked(work.target().cellId(), work.outcome()));
+            var jobs = new HashMap<>(state.jobs()); jobs.put(expected.actor(), expected.phase(CultivationJob.Phase.ACKNOWLEDGE, tick));
+            return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), fields, state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), jobs);
         }
     }
     public Changed propose(ResourceSiteState base, ResourceSiteState proposed, LandUseOwnerState.Admit request, long next) {
@@ -44,6 +117,8 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
         for (var declaration : base.declarations().values()) {
             if (!declaration.equals(proposed.declarations().get(declaration.id()))) throw new IllegalArgumentException("land expansion replaced an existing declaration");
             var before = base.cycle(declaration.id()); var after = proposed.cycle(declaration.id());
+            if (!before.layout().equals(after.layout()) && jobs.values().stream().anyMatch(job -> job.site().equals(declaration.id())))
+                throw new IllegalArgumentException("field expansion overlaps an admitted worker's layout");
             for (var cell : before.layout().cells()) if (!after.layout().cell(cell.id()).equals(Optional.of(cell))
                     || !before.cell(cell.id()).equals(after.cell(cell.id())) || before.generation(cell.id()) != after.generation(cell.id()))
                 throw new IllegalArgumentException("land expansion changed an existing crop generation");
@@ -87,7 +162,12 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
                     for (var cell : next.layout().cells()) if (current.layout().cell(cell.id()).isEmpty()) added.put(cell.id(), next.cell(cell.id()).soil());
                     merged = merged.extend(declaration.id(), next.layout(), added);
                 }
-                merged = merged.replace(merged.site(declaration.id()), merged.cycle(declaration.id()).withSowing(next.sowing()));
+                var selected = new HashSet<>(next.sowing().cells());
+                for (var job : jobs.values()) if (job.site().equals(declaration.id())) job.work()
+                        .filter(work -> work.execution().isPresent() && work.outcome() != ResourceFieldCycle.WorkOutcome.HARVESTED)
+                        .ifPresent(work -> selected.add(work.target().cellId()));
+                var actual = merged.cycle(declaration.id());
+                merged = merged.replace(merged.site(declaration.id()), actual.withSowing(actual.sowing().revise(selected)));
             }
         }
         return merged;

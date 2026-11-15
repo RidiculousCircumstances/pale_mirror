@@ -14,9 +14,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Completed receipts can arrive after resource handoff; replay must not add wear or cargo twice. */
 class CompletedWorkConsequenceTest {
-    private record Fixture(ExactEquipmentState tool, ExactEquipmentChange.Reserve claim, ResidentAuthorityState.Grant grant,
+    record Fixture(ExactEquipmentState tool, ExactEquipmentChange.Reserve claim, ResidentAuthorityState.Grant grant,
             ActorBodyOwnerState body, ActorColdTravel.Vacancy vacancy, ResourceStockState stock) { }
-    private static Fixture fixture() {
+    static Fixture fixture() {
         var world = ExactEquipmentOwnerRecoveryTest.registration(); var seed = ExactEquipmentOwnerRecoveryTest.fixture(world, "work-use").declaration().source();
         var home = seed.item().economicOwnerId(); var farmer = new SubjectId("resident:farmer");
         var controller = new CanonicalOwnerId(world.owner().world(), CanonicalOwnerId.Kind.CULTIVATION, home);

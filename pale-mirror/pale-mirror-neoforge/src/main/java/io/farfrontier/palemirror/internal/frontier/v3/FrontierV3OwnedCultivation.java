@@ -33,19 +33,23 @@ final class FrontierV3OwnedCultivation {
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
     private final ActorSystem<?> system;
     private final Runnable ready;
+    private final FrontierV3OwnedFieldWork work;
     private final List<FrontierV3SecurityOwners.CultivationHandle> homes;
     private final Map<SubjectId, Task> tasks = new HashMap<>();
     private final Map<SubjectId, Review> reviews = new HashMap<>();
     FrontierV3OwnedCultivation(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
+        work = new FrontierV3OwnedFieldWork(bootstrap, bindings, residents, system, ready);
         homes = bindings.cultivations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList();
     }
     int size() { return homes.size(); }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         var home = homes.get(index); var current = home.state().orElse(null); var land = bindings.land().orElse(null);
         if (home.failed() || land != null && land.failed()) throw new IllegalStateException("cultivation/land owner stopped");
-        if (current == null || land == null || land.state().isEmpty()) return;
+        if (current == null) return;
+        work.advance(level, environment, home);
+        if (land == null || land.state().isEmpty()) return;
         var id = home.owner.subject(); var task = tasks.get(id);
         if (task != null) {
             if (task.delivery != null) {

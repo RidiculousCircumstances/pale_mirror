@@ -42,7 +42,8 @@ final class FrontierV3OwnedActivityNavigation {
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         this.environment = environment; advancedAt = level.getGameTime(); gate = "ACTUATION_UNAVAILABLE";
         var facts = resident.actuationFacts().orElse(null);
-        if (facts == null || !facts.executionAdmitted() || facts.execution().filter(value -> (value.activityKind() == ActorActivityKind.MEAL || value.activityKind() == ActorActivityKind.PRODUCTION)).isEmpty()) return;
+        if (facts == null || !facts.executionAdmitted() || facts.execution().filter(value -> (value.activityKind() == ActorActivityKind.MEAL || value.activityKind() == ActorActivityKind.PRODUCTION
+                || value.activityKind() == ActorActivityKind.FIELD_HARVEST)).isEmpty()) return;
         gate = "BODY_UNAVAILABLE";
         var entity = level.getEntity(ActorBodyId.entityId(facts.world(), facts.actorId()));
         if (!(entity instanceof Mob actor) || facts.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING).isEmpty()) return;

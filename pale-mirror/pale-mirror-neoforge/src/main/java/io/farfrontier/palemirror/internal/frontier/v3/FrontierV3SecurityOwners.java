@@ -287,6 +287,8 @@ final class FrontierV3SecurityOwners {
         List<ResourceHandle> containerStocks(SubjectId container){return containerStocks.getOrDefault(container,List.of());}
         private volatile Map<SubjectId,Optional<ResourceHandle>> residentStockInputs=Map.of();
         private final Map<SubjectId,List<ResourceHandle>> actorStocks=new java.util.concurrent.ConcurrentHashMap<>();
+        private final Map<SubjectId,List<EquipmentHandle>> homeEquipment = new java.util.concurrent.ConcurrentHashMap<>();
+        List<EquipmentHandle> homeEquipment(SubjectId home) { return homeEquipment.getOrDefault(home, List.of()); }
         private final Map<SubjectId,List<EquipmentHandle>> actorEquipment=new java.util.concurrent.ConcurrentHashMap<>();
         List<EquipmentHandle> actorEquipment(SubjectId actor){return actorEquipment.getOrDefault(actor,List.of());}
         private final Map<SubjectId,List<EquipmentHandle>> containerEquipment = new java.util.concurrent.ConcurrentHashMap<>();
@@ -553,6 +555,7 @@ final class FrontierV3SecurityOwners {
                 homes.get(person.declaration().settlementId()).actor().tell(new PersistentSettlementSecurity.AuthorityPublished(publication));
                 var household = activities.get(person.declaration().settlementId());
                 if (household != null) household.actor.tell(new PersistentSettlementActivity.AuthorityChanged(publication));
+                var cultivation = cultivations.get(person.declaration().settlementId()); if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.AuthorityChanged(publication));
                 if(publication.state().death().isPresent())bindings.nativeBodyReady(publication.state().owner().subject());
                 bindings.responseReady(person.declaration().settlementId()); return this;
             }).onMessage(EquipmentPublished.class, message -> {
@@ -571,6 +574,8 @@ final class FrontierV3SecurityOwners {
                     var replies=birthReplies.remove(address);
                     if(replies!=null)for(var reply:replies)reply.tell(new CreationReceipt(recovered.declaration(),publication));
                 }
+                var cultivation = cultivations.get(publication.state().lastItem().economicOwnerId());
+                if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.ToolChanged(publication));
                 if(!priorMenuMove.equals(item.state().map(ExactEquipmentState::containerMove)))bindings.nativeMenuMoveReady(item.owner.subject());
                 if(item.state().orElseThrow().groundPickup().pending().isPresent())bindings.nativeExactReady(item.owner.subject());
                 if(item.state().orElseThrow().playerToss().pending().isPresent())bindings.nativeTossReady(item.owner.subject());
@@ -597,6 +602,7 @@ final class FrontierV3SecurityOwners {
                 var household = activities.get(publication.state().owner().subject());
                 if (household != null) household.actor.tell(new PersistentSettlementActivity.StockChanged(publication.state()));
                 for (var station : homeStations.getOrDefault(handle.owner.subject(), List.of())) station.actor.tell(new PersistentProductionStation.StockChanged(publication.state()));
+                var cultivation = cultivations.get(handle.owner.subject()); if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.StockChanged(publication.state()));
                 bindings.responseReady(publication.state().owner().subject());ready.run();return this;
             }).onMessage(CombatPublished.class, message -> {
                 var state = message.projection().state(); fights.get(state.owner().subject()).published(message.projection());
@@ -733,6 +739,11 @@ final class FrontierV3SecurityOwners {
             if(!homeIds.contains(item.seed.item().economicOwnerId()) || items.putIfAbsent(item.owner.subject(),item)!=null)
                 throw new IllegalArgumentException("equipment item identity or economic home is already occupied or unknown");
             homeItems.computeIfAbsent(item.seed.item().economicOwnerId(),ignored->new LinkedHashMap<>()).put(item.owner,item);
+            bindings.homeEquipment.compute(item.seed.item().economicOwnerId(), (home, current) -> {
+                var added = new ArrayList<>(current == null ? List.<EquipmentHandle>of() : current); added.add(item); return List.copyOf(added);
+            });
+            var cultivation = cultivations.get(item.seed.item().economicOwnerId());
+            if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.ToolRegistered(item.owner, item.actor));
             var source = resources.get(item.seed.item().economicOwnerId());
             if (source != null) item.actor.tell(new PersistentExactEquipment.BindColdSource(source.owner, source.actor));
         }
@@ -760,7 +771,13 @@ final class FrontierV3SecurityOwners {
         private void spawn(Settlement home) {
             if (land != null) {
                 var initial = CultivationOwnerState.fresh(registration, home.id());
-                var actor = getContext().spawn(PersistentCultivation.create(incarnation, initial, land.actor, cultivationPublications), "cultivation-" + key(home.id()));
+                var fieldPeople = home.residents().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(person -> person.id(), person -> residents.get(person.id()).authority()));
+                var fieldItems = homeItems.getOrDefault(home.id(), Map.of()).values();
+                var fieldTools = fieldItems.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(item -> item.owner.subject(), item -> new PersistentCultivation.ToolPeer(item.owner, item.actor)));
+                var fieldPeers = new PersistentCultivation.Peers(fieldPeople, fieldTools,
+                        home.residents().stream().flatMap(person -> residents.get(person.id()).authorityView().stream()).toList(),
+                        fieldItems.stream().flatMap(item -> item.state().stream()).map(value -> new PersistentExactEquipment.Projection(value.revision(), value)).toList(), resources.get(home.id()).actor, resources.get(home.id()).state());
+                var actor = getContext().spawn(PersistentCultivation.create(incarnation, initial, land.actor, bootstrap.ruleset(), fieldPeers, cultivationPublications), "cultivation-" + key(home.id()));
                 cultivations.put(home.id(), new CultivationHandle(initial.owner(), actor)); getContext().watchWith(actor, new Stopped(initial.owner()));
             }
             var coordinationOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.COMBAT_COORDINATION, home.id());

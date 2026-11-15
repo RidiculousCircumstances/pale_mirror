@@ -1,0 +1,157 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse;
+import java.util.*;
+
+/** One farmer's retained continuation. Cell labour, resource delivery and native
+ * acknowledgement belong to this job; navigation and resource state do not. */
+public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectId site, Phase phase,
+        ExactEquipmentChange.Reserve toolClaim, ToolReturn toolReturn, Optional<ExactEquipmentChange> toolRequest,
+        Optional<CellWork> work, Optional<Stock> stock, Optional<ActorContainerItemOrder> delivery, SurfaceAnchor returnTo,
+        Optional<ResidentAuthorityChange.Release> release, long changedAt) {
+    public enum Phase {
+        ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL, SELECT_CELL, TO_CELL, WORK, EFFECT, ACKNOWLEDGE,
+        TO_STORE, DEPOSIT, TO_RETURN_TOOL, RETURN_TOOL, RELEASE_TOOL, CLEARING, RELEASING
+    }
+    public record ToolReturn(ShipmentEndpoint endpoint, InventoryCustody.ContainerSlot slot) {
+        public ToolReturn {
+            Objects.requireNonNull(endpoint); Objects.requireNonNull(slot);
+            if (!endpoint.containerId().equals(slot.containerId())) throw new IllegalArgumentException("tool return has another container slot");
+        }
+    }
+    public record Tool(CanonicalOwnerId owner, OwnerOperationId reservation, ToolUse use) {
+        public Tool {
+            Objects.requireNonNull(owner); Objects.requireNonNull(reservation); Objects.requireNonNull(use);
+            if (owner.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY || !owner.subject().equals(use.before().id())
+                    || reservation.kind() != OwnerOperationId.Kind.EQUIPMENT_RESERVE)
+                throw new IllegalArgumentException("field work lost its exact tool use and retained loan");
+        }
+    }
+    /** A complete output plan is checked against the stock owner's real ledger
+     * before mutation. The stock loan lasts for this consequence, never labour. */
+    public record Output(ResourceStockChange.Borrow access, ResourceLot part, SubjectId account, ActorItemSlot.Pocket slot,
+            io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction extraction) {
+        public Output {
+            Objects.requireNonNull(access); Objects.requireNonNull(part); Objects.requireNonNull(account); Objects.requireNonNull(slot); Objects.requireNonNull(extraction);
+            if (!FieldHarvestExtraction.isDefinition(extraction.definition()) || !extraction.execution().equals(access.activity().execution())
+                    || !part.economicOwnerId().equals(access.target().subject()) || extraction.output().size() != 1 || !part.itemKind().equals(extraction.output().getFirst().itemKind())
+                    || part.quantity() > 64 || !part.lineage().isEmpty()) throw new IllegalArgumentException("field output lost its exact actor, finite cargo or crop definition");
+        }
+    }
+    /** Persisted before the common physical executor starts. A different current
+     * body may cancel an unused intention; it cannot supply this one's effects. */
+    public record Execution(ResidentAuthorityState.Grant worker, Optional<ActorActuationId> hot, Optional<OwnedWorkEffect.ColdResult> cold,
+            Optional<Tool> tool, Optional<Output> output) {
+        public Execution {
+            Objects.requireNonNull(worker); Objects.requireNonNull(hot); Objects.requireNonNull(cold); Objects.requireNonNull(tool); Objects.requireNonNull(output);
+            if (hot.isPresent() == cold.isPresent() || hot.filter(value -> !value.execution().equals(worker.execution())).isPresent()
+                    || cold.filter(value -> !value.actor().body().owner().subject().equals(worker.execution().actorId())
+                        || !value.actor().body().owner().world().equals(worker.controller().world())).isPresent()
+                    || output.filter(value -> !value.access().activity().equals(worker)).isPresent()
+                    || tool.filter(value -> !value.reservation().producer().equals(worker.controller())
+                        || !value.use().before().custody().equals(new InventoryCustody.Actor(worker.execution().actorId()))).isPresent())
+                throw new IllegalArgumentException("field effect lost its worker, physical body or exact resources");
+        }
+    }
+    /** Completion is retained until both resource consumers and the field itself
+     * have adopted it, then the existing native operation may acknowledge. */
+    public record Completion(OwnedWorkEffect effect, Optional<ExactEquipmentChange.WorkUsed> tool, Optional<ResourceExtractionAccrued> output) {
+        public Completion {
+            Objects.requireNonNull(effect); Objects.requireNonNull(tool); Objects.requireNonNull(output);
+            if (tool.filter(value -> !value.effect().equals(effect)).isPresent() || output.filter(value -> !value.effect().equals(effect)).isPresent())
+                throw new IllegalArgumentException("field completion mixes different completed operations");
+        }
+    }
+    public record CellWork(UUID intent, ResourceFieldWorkTarget target, ResourceFieldLayout.Cell cell, ResourceFieldCycle.CellState before,
+            ResourceFieldCycle.WorkOutcome outcome, WorkProgress progress, Optional<Execution> execution, Optional<Completion> completed) {
+        public CellWork {
+            Objects.requireNonNull(intent); Objects.requireNonNull(target); Objects.requireNonNull(cell); Objects.requireNonNull(before);
+            Objects.requireNonNull(outcome); Objects.requireNonNull(progress); Objects.requireNonNull(execution); Objects.requireNonNull(completed);
+            if (!target.cellId().equals(cell.id()) || outcome == ResourceFieldCycle.WorkOutcome.SKIPPED_BLOCKED || outcome == ResourceFieldCycle.WorkOutcome.SKIPPED_IMMATURE
+                    || execution.isPresent() && !progress.complete() || completed.isPresent() && execution.isEmpty())
+                throw new IllegalArgumentException("field operation lost its exact cell or completed labour");
+            execution.ifPresent(value -> {
+                if (value.tool().isPresent() != (outcome != ResourceFieldCycle.WorkOutcome.PLANTED)
+                        || value.output().isPresent() != (outcome == ResourceFieldCycle.WorkOutcome.HARVESTED)
+                        || value.output().filter(output -> !output.extraction().operationId().equals(intent.toString()) || !output.extraction().target().equals(cell.crop())).isPresent())
+                    throw new IllegalArgumentException("field effect has a foreign tool/output contract");
+            });
+            completed.ifPresent(value -> {
+                var prepared = execution.orElseThrow();
+                if (!value.effect().intent().equals(intent) || !value.effect().activity().equals(prepared.worker())
+                        || value.tool().isPresent() != prepared.tool().isPresent() || value.output().isPresent() != prepared.output().isPresent()
+                        || !value.effect().nativeResult().map(OwnedWorkEffect.NativeResult::actuation).equals(prepared.hot())
+                        || !value.effect().coldResult().equals(prepared.cold())
+                        || value.tool().filter(tool -> !tool.use().equals(prepared.tool().orElseThrow().use())
+                            || !tool.target().equals(prepared.tool().orElseThrow().owner()) || !tool.reservation().equals(prepared.tool().orElseThrow().reservation())).isPresent()
+                        || value.output().filter(output -> !output.access().equals(prepared.output().orElseThrow().access())
+                            || !output.part().equals(prepared.output().orElseThrow().part()) || !output.account().equals(prepared.output().orElseThrow().account())
+                            || !output.slot().equals(prepared.output().orElseThrow().slot()) || !output.output().equals(prepared.output().orElseThrow().extraction().output().getFirst())).isPresent())
+                    throw new IllegalArgumentException("field completion replaced its retained effect or resource plan");
+            });
+        }
+        public CellWork labour(WorkProgress next) { return new CellWork(intent, target, cell, before, outcome, next, execution, completed); }
+        public CellWork prepare(Execution next) { return new CellWork(intent, target, cell, before, outcome, progress, Optional.of(next), Optional.empty()); }
+        public CellWork finish(Completion next) { return new CellWork(intent, target, cell, before, outcome, progress, execution, Optional.of(next)); }
+    }
+    /** Only one addressed stock consequence is delivered at a time. */
+    public record Stock(ResourceStockChange request) {
+        public Stock {
+            Objects.requireNonNull(request);
+            if (!(request instanceof ResourceStockChange.Borrow || request instanceof ResourceStockChange.Transfer || request instanceof ResourceStockColdChange.Transfer
+                    || request instanceof ResourceStockChange.Release)) throw new IllegalArgumentException("field stock continuation has another consequence kind");
+        }
+        public ResourceStockChange.Borrow access() {
+            return switch (request) {
+                case ResourceStockChange.Borrow value -> value;
+                case ResourceStockChange.Transfer value -> value.access();
+                case ResourceStockColdChange.Transfer value -> value.access();
+                case ResourceStockChange.Release value -> value.access();
+                default -> throw new IllegalStateException("invalid field stock continuation");
+            };
+        }
+    }
+    public CultivationJob {
+        Objects.requireNonNull(admission); Objects.requireNonNull(site); Objects.requireNonNull(phase); Objects.requireNonNull(toolClaim); Objects.requireNonNull(toolReturn);
+        Objects.requireNonNull(toolRequest); Objects.requireNonNull(work); Objects.requireNonNull(stock); Objects.requireNonNull(delivery); Objects.requireNonNull(returnTo); Objects.requireNonNull(release);
+        var controller = admission.operation().producer(); var execution = admission.successor();
+        if (controller.kind() != CanonicalOwnerId.Kind.CULTIVATION || admission.activity().kind() != ActorActivityKind.FIELD_HARVEST || changedAt < 0
+                || !toolClaim.operation().producer().equals(controller) || !ExactEquipmentState.borrowerMatches(toolClaim, execution)
+                || !toolReturn.endpoint().settlementId().equals(controller.subject()) || release.isPresent() != (phase == Phase.RELEASING)
+                || release.filter(value -> !value.execution().equals(execution)).isPresent()
+                || toolRequest.filter(value -> !value.target().equals(toolClaim.target()) || !value.operation().producer().equals(controller)).isPresent()
+                || work.filter(value -> !value.target().siteId().equals(site) || value.execution().filter(effect -> !effect.worker().controller().equals(controller)
+                    || !effect.worker().execution().actorId().equals(execution.actorId()) || !effect.worker().execution().activityOwnerId().equals(execution.activityOwnerId())).isPresent()).isPresent()
+                || stock.filter(value -> !value.access().client().equals(controller) || !value.access().activity().execution().actorId().equals(execution.actorId())).isPresent()
+                || delivery.filter(value -> !value.ownerId().equals(execution.activityOwnerId()) || !value.actorId().equals(execution.actorId())
+                    || value.direction() != ActorContainerItemOrder.Direction.PLACE).isPresent()
+                || (phase == Phase.TO_CELL || phase == Phase.WORK || phase == Phase.EFFECT || phase == Phase.ACKNOWLEDGE) && work.isEmpty()
+                || phase == Phase.EFFECT && work.orElseThrow().execution().isEmpty() || phase == Phase.ACKNOWLEDGE && work.orElseThrow().completed().isEmpty()
+                || (phase == Phase.TO_STORE || phase == Phase.DEPOSIT) && delivery.isEmpty())
+            throw new IllegalArgumentException("farmer continuation lost its admitted worker, phase or resource reference");
+    }
+    public SubjectId actor() { return admission.target().subject(); }
+    public SubjectId id() { return admission.successor().activityOwnerId(); }
+    public SubjectId cargoAccount() { return new SubjectId(id().value() + "-crop"); }
+    public Optional<SurfaceAnchor> goal() {
+        return switch (phase) {
+            case TO_TOOL, TAKE_TOOL -> Optional.of(toolClaim.source().station());
+            case TO_CELL, WORK -> work.map(value -> value.cell().workstation());
+            case TO_STORE, DEPOSIT -> delivery.map(ActorContainerItemOrder::station);
+            case TO_RETURN_TOOL, RETURN_TOOL -> Optional.of(toolReturn.endpoint().station());
+            case CLEARING, RELEASING -> Optional.of(returnTo);
+            default -> Optional.empty();
+        };
+    }
+    public CultivationJob transition(Phase next, Optional<ExactEquipmentChange> tool, Optional<CellWork> cell, Optional<Stock> resources,
+            Optional<ActorContainerItemOrder> deposit, Optional<ResidentAuthorityChange.Release> released, long tick) {
+        return new CultivationJob(admission, site, next, toolClaim, toolReturn, tool, cell, resources, deposit, returnTo, released, tick);
+    }
+    public CultivationJob resumed(ResidentAuthorityState.Grant grant, long tick) {
+        return new CultivationJob(grant.request(), site, phase, toolClaim, toolReturn, toolRequest, work, stock, delivery, returnTo, release, tick);
+    }
+    public CultivationJob phase(Phase next, long tick) { return new CultivationJob(admission, site, next, toolClaim, toolReturn, toolRequest, work, stock, delivery, returnTo, release, tick); }
+}

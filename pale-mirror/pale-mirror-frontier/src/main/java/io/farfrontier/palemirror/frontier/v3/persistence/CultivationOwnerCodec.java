@@ -9,20 +9,46 @@ import java.util.*;
 
 /** Land changes use the retained field grammar; work portions will carry only their own cell/job delta. */
 public final class CultivationOwnerCodec {
-    private static final int FORMAT = 2, MAX_BYTES = 16 * 1024 * 1024;
+    private static final int FORMAT = 3, MAX_BYTES = 16 * 1024 * 1024;
     private CultivationOwnerCodec() { }
     public static byte[] snapshot(CultivationOwnerState state) {
-        return write(out -> { ResidentAuthorityCodec.owner(out, state.owner()); out.writeLong(state.revision()); out.writeLong(state.landRevision()); content(out, state.fields(), state.grants(), state.pending(), state.nextReviewTick()); });
+        return write(out -> { ResidentAuthorityCodec.owner(out, state.owner()); out.writeLong(state.revision()); out.writeLong(state.landRevision()); content(out, state.fields(), state.grants(), state.pending(), state.nextReviewTick());
+            out.writeLong(state.workSequence()); out.writeInt(state.jobs().size());
+            for (var entry : new TreeMap<>(state.jobs()).entrySet()) { CombatWire.id(out, entry.getKey()); CultivationJobCodec.write(out, entry.getValue()); } });
     }
     public static CultivationOwnerState snapshot(byte[] bytes) {
-        return read(bytes, in -> { var owner = ResidentAuthorityCodec.owner(in); long revision = in.readLong(); long land = in.readLong(); var value = content(in);
-            return new CultivationOwnerState(owner, revision, land, value.fields(), value.grants(), value.pending(), value.next()); });
+        return read(bytes, in -> {
+            var owner = ResidentAuthorityCodec.owner(in); long revision = in.readLong(); long land = in.readLong(); var value = content(in);
+            long sequence = in.readLong(); int size = UnitGroupStateCodec.count(in, ResourceSiteLifecycle.MAX_HARVEST_WORKERS);
+            var jobs = new HashMap<SubjectId, CultivationJob>();
+            for (int i = 0; i < size; i++) if (jobs.putIfAbsent(CombatWire.id(in), CultivationJobCodec.read(in)) != null) throw new IOException("duplicate farmer");
+            return new CultivationOwnerState(owner, revision, land, value.fields(), value.grants(), value.pending(), value.next(), sequence, jobs);
+        });
     }
-    public static byte[] event(CultivationOwnerState.Changed event) {
-        return write(out -> { out.writeLong(event.expectedRevision()); content(out, event.fields(), event.grants(), event.pending(), event.nextReviewTick()); });
+    public static byte[] event(CultivationOwnerState.Change event) {
+        return write(out -> {
+            switch (event) {
+                case CultivationOwnerState.Changed value -> { out.writeByte(1); out.writeLong(value.expectedRevision()); content(out, value.fields(), value.grants(), value.pending(), value.nextReviewTick()); }
+                case CultivationOwnerState.JobChanged value -> {
+                    out.writeByte(2); CombatWire.id(out, value.actor()); CultivationJobCodec.optional(out, value.expected()); CultivationJobCodec.optional(out, value.next());
+                }
+                case CultivationOwnerState.CellObserved value -> {
+                    out.writeByte(4); var target = value.target(); CombatWire.id(out, target.siteId()); out.writeLong(target.layoutRevision()); out.writeLong(target.cellId().value()); out.writeLong(target.generation());
+                    CultivationJobCodec.cell(out, value.before()); CultivationJobCodec.cell(out, value.after());
+                }
+                case CultivationOwnerState.CellApplied value -> { out.writeByte(3); CultivationJobCodec.write(out, value.expected()); out.writeLong(value.tick()); }
+            }
+        });
     }
-    public static CultivationOwnerState.Changed event(byte[] bytes) {
-        return read(bytes, in -> { long revision = in.readLong(); var value = content(in); return new CultivationOwnerState.Changed(revision, value.fields(), value.grants(), value.pending(), value.next()); });
+    public static CultivationOwnerState.Change event(byte[] bytes) {
+        return read(bytes, in -> switch (in.readUnsignedByte()) {
+            case 1 -> { long revision = in.readLong(); var value = content(in); yield new CultivationOwnerState.Changed(revision, value.fields(), value.grants(), value.pending(), value.next()); }
+            case 2 -> new CultivationOwnerState.JobChanged(CombatWire.id(in), CultivationJobCodec.optional(in), CultivationJobCodec.optional(in));
+            case 3 -> new CultivationOwnerState.CellApplied(CultivationJobCodec.read(in), in.readLong());
+            case 4 -> new CultivationOwnerState.CellObserved(new ResourceFieldWorkTarget(CombatWire.id(in), in.readLong(), new ResourceFieldLayout.CellId(in.readLong()), in.readLong()),
+                    CultivationJobCodec.cell(in), CultivationJobCodec.cell(in));
+            default -> throw new IOException("unknown cultivation change");
+        });
     }
     private record Content(ResourceSiteState fields, Map<SiteUseState.Operation, Set<SiteUseState.Grant>> grants, Optional<CultivationOwnerState.PendingLand> pending, long next) { }
     private static void content(DataOutputStream out, ResourceSiteState fields, Map<SiteUseState.Operation, Set<SiteUseState.Grant>> grants,

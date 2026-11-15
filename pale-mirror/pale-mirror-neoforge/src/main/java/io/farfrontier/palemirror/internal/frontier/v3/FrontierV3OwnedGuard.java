@@ -554,22 +554,8 @@ final class FrontierV3OwnedGuard {
         return !storage.unknown() && storage.destination().isEmpty();
     }
     private void installExecutors(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.EquipmentHandle resource) {
-        transfers.computeIfAbsent(resource.owner.subject(), ignored -> new FrontierV3OwnedEquipmentExecutor(resource.owner, resource.actor, system, new FrontierV3OwnedEquipmentExecutor.Source() {
-            public Optional<EquipmentContainerMove.Storage> storage(ExactEquipmentChange.Transfer request) {
-                return Optional.ofNullable(bindings.equipmentStorages().get(request.slot().containerId()));
-            }
-            public Optional<FrontierV3OwnedEquipmentExecutor.Access> current() {
-                return resource.state().map(state -> {
-                    var pending = state.transfer().map(ExactEquipmentState.PendingTransfer::request).orElse(null);
-                    var storage=pending==null?null:bindings.equipmentStorages().get(pending.slot().containerId());
-                    var nativeAccess = pending == null || storage==null ? Optional.<FrontierV3OwnedEquipmentExecutor.NativeAccess>empty() : Optional.ofNullable(facts(pending.actuation().body().actorId()))
-                            .map(actor -> new FrontierV3OwnedEquipmentExecutor.NativeAccess(actor, storage.container(), storage.surface(), storage.custody(),
-                                pending.intent().equipmentServiceRequest().orElseThrow().identity(), pending.endpoint().station()));
-                    return new FrontierV3OwnedEquipmentExecutor.Access(state, nativeAccess);
-                });
-            }
-            public void published(PersistentExactEquipment.Receipt receipt) { resource.published(new PersistentExactEquipment.Projection(receipt.state().revision(), receipt.state())); }
-        }, ready, Duration.ofSeconds(3)));
+        transfers.computeIfAbsent(resource.owner.subject(), ignored -> new FrontierV3OwnedEquipmentExecutor(resource.owner, resource.actor, system,
+                FrontierV3OwnedEquipmentSources.source(bindings, resource, actor -> Optional.ofNullable(facts(actor))), ready, Duration.ofSeconds(3)));
         strikes.computeIfAbsent(resource.owner.subject(), ignored -> new FrontierV3OwnedMeleeExecutor(resource.owner, resource.actor, system, new FrontierV3OwnedMeleeExecutor.Source() {
             public Optional<ExactEquipmentState> equipmentState(){return resource.state();}
             public Optional<FrontierV3OwnedMeleeExecutor.Access> current() {

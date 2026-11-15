@@ -55,7 +55,25 @@ final class FrontierV3ResidentEconomy {
         return ",\"householdReviewTick\":" + home.reviewedAt.getOrDefault(actor, -1L) + ",\"householdReviewPending\":" + home.reviews.containsKey(actor)
                 + ",\"householdNextReview\":" + (due == null ? -1 : due.tick()) + ",\"bodyStockIdle\":" + FrontierV3OwnedBodyStock.idle(bindings, actor)
                 + ",\"householdColdRequest\":" + home.coldPins.containsKey(actor)
-                + (navigation == null ? "" : navigation.diagnostic());
+                + (navigation == null ? "" : navigation.diagnostic()) + fieldDiagnostic(resident.declaration().settlementId(), actor);
+    }
+    private String fieldDiagnostic(SubjectId home, SubjectId actor) {
+        var fields = bindings.cultivations().get(home); if (fields == null || fields.state().isEmpty()) return "";
+        var state = fields.state().orElseThrow(); var job = state.jobs().get(actor);
+        var cells = state.fields().cycles().values().stream().flatMap(cycle -> cycle.layout().cells().stream().map(cell -> cycle.cell(cell.id()))).toList();
+        var first = state.fields().cycles().entrySet().stream().sorted(Map.Entry.comparingByKey()).flatMap(entry -> entry.getValue().layout().cells().stream()).findFirst();
+        return ",\"fieldCount\":" + state.fields().declarations().size() + ",\"fieldCells\":" + cells.size() + ",\"fieldJobs\":" + state.jobs().size()
+                + ",\"fieldGrowing\":" + cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.GROWING).count()
+                + ",\"fieldMature\":" + cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.MATURE).count()
+                + ",\"fieldBare\":" + cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.ABSENT).count()
+                + ",\"fieldBlocked\":" + cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.OBSTRUCTED || cell.workAccessBlocked()).count()
+                + ",\"firstFieldCrop\":" + first.map(cell -> FrontierV3ServerDiagnostic.position(cell.crop())).orElse("null")
+                + ",\"farmerPhase\":\"" + (job == null ? "NONE" : job.phase()) + "\""
+                + ",\"farmerTarget\":" + (job == null ? "null" : job.goal().map(target -> FrontierV3ServerDiagnostic.position(target.support().offset(0, 1, 0))).orElse("null"))
+                + ",\"farmerCellOutcome\":\"" + (job == null ? "NONE" : job.work().map(work -> work.outcome().name()).orElse("NONE")) + "\""
+                + ",\"farmerWorkComplete\":" + (job != null && job.work().filter(work -> work.progress().complete()).isPresent())
+                + ",\"farmerStockPending\":" + (job != null && job.stock().isPresent())
+                + ",\"farmerToolPending\":" + (job != null && job.toolRequest().isPresent());
     }
     private Optional<ActorActuationFacts> facts(SubjectId actor) {
         var resident = residents.get(actor); if (resident == null || resident.failed()) return Optional.empty();
