@@ -1,0 +1,63 @@
+{
+  "scope": "saved-field-source-and-before-exposure-projection",
+  "source": "30f06ab673b34248c9cb390bc19f41cf286ba111",
+  "status": "COMPONENT_AND_NATIVE_CODEC_ONLY",
+  "cultivationOwnerCodec": 4,
+  "checks": [
+    {
+      "name": "io.farfrontier.palemirror.internal.frontier.v3.ownership.CultivationOwnerContinuationTest",
+      "tests": "3",
+      "failures": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "io.farfrontier.palemirror.frontier.v3.model.ownership.LandUseOwnerTest",
+      "tests": "3",
+      "failures": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "io.farfrontier.palemirror.frontier.v3.model.ownership.CultivationSurfaceTest",
+      "tests": "2",
+      "failures": "0",
+      "skipped": "0"
+    }
+  ],
+  "native": {
+    "carrier": "FrontierV3StoredFieldImageGameTests.projectsAcrossSectionBoundaryPreservesForeignCellMoistureAndUnrelatedNativeData",
+    "status": "PASS",
+    "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-native-palette-gametest.log",
+    "requiredTests": 1,
+    "stopped": "all dimensions saved; Game test server shutting down; Gradle exit0"
+  },
+  "behaviour": [
+    "saved all-column observations require actual synchronized unloaded native snapshots",
+    "no-surface load durably invalidates queued captures without granting COLD custody",
+    "load freeze drains retained COLD or already-completed HOT effects through Root-adopted stock/tool continuations",
+    "foreign native cells are preserved and isolated; other pending columns survive partial load",
+    "native palette preserves moisture and unrelated blocks/tags; projected changes invalidate heightmaps/light and request save",
+    "sealed genesis parcel scope bounds read gating; recovered Root field-column index precedes source reads"
+  ],
+  "limits": [
+    "No active COLD field producer or COLD field tool/body client yet",
+    "No ordinary-server field unload/reload acceptance or paired food-cycle recovery in this cut",
+    "No full harvest/delivery/bakery/meal cycle; MAIN not deployed",
+    "No shared calibrated HOT/COLD crop growth yet",
+    "Global debt guardrails still require intentionally deleted FrontierV3SceneExecutor; no global-green claim"
+  ],
+  "correctedInvestigationFailures": [
+    "JUnit native Bootstrap lacks LoadingModList for patched feature flags; converted this one palette test to existing NeoForge GameTest, PASS",
+    "Test-only Tag import ambiguity and ActorItemSlot interface index access corrected before passing carrier"
+  ],
+  "index": {
+    "refreshedUTC": "2026-11-15T14:06:50Z",
+    "contentCurrent": true,
+    "semanticEdges": true,
+    "partial": "seven pre-existing Gradle/shell parse-partial files, no unusable source"
+  },
+  "logs": [
+    "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-source-compile.log",
+    "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-source-boundary-test.log",
+    "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-source-hot-drain-test2.log"
+  ]
+}
