@@ -46,14 +46,14 @@ final class ResourceStockColdCodec {
             default -> throw new IOException("unknown COLD stock consequence");
         };
     }
-    private static void capacity(DataOutputStream out, ColdContainerCapacity value) throws IOException {
+    static void capacity(DataOutputStream out, ColdContainerCapacity value) throws IOException {
         ResidentAuthorityCodec.owner(out, value.publisher()); ResourceStockSourceCodec.source(out, value.source()); out.writeByte(value.layout().capacity()); out.writeByte(value.layout().sections().size());
         for (var entry : new TreeMap<>(value.layout().sections()).entrySet()) {
             out.writeUTF(entry.getKey().value()); out.writeByte(entry.getValue().size()); for (int slot : new TreeSet<>(entry.getValue())) out.writeByte(slot);
         }
         out.writeByte(value.individualSlots().size()); for (int slot : new TreeSet<>(value.individualSlots())) out.writeByte(slot);
     }
-    private static ColdContainerCapacity capacity(DataInputStream in) throws IOException {
+    static ColdContainerCapacity capacity(DataInputStream in) throws IOException {
         var publisher = ResidentAuthorityCodec.owner(in); var source = ResourceStockSourceCodec.source(in); int size = in.readUnsignedByte(), count = in.readUnsignedByte();
         if (size < 1 || size > ContainerRecord.MAX_SLOTS || count < 1 || count > size) throw new IOException("COLD capacity section bound");
         var sections = new TreeMap<ContainerSectionId,Set<Integer>>();

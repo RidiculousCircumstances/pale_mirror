@@ -50,7 +50,7 @@ class ResourceStockColdRecoveryTest {
     }
     private static ResourceStockState begin(ResourceStockState state) {
         return persisted(state, new ResourceStockSourceChange.BeginLoad(state.sources().containers().get(SOURCE),
-                new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, state.revision() + 1)));
+                new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, state.revision() + 1), ContainerExactImage.empty(STOCK, SOURCE)));
     }
     private static ResourceStockState loaded(ResourceStockState state) {
         var source = state.sources().containers().get(SOURCE); var account = state.resources().accounts().get(ACCOUNT);
@@ -62,7 +62,7 @@ class ResourceStockColdRecoveryTest {
     }
     private static ResourceStockState detached(ResourceStockState state) {
         return persisted(state, new ResourceStockSourceChange.Detached(state.sources().containers().get(SOURCE),
-                new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_DETACHED, state.revision() + 1), state.resources().bindingsAtAccount(ACCOUNT)));
+                new OwnerOperationId(PHYSICAL, OwnerOperationId.Kind.RESOURCE_SOURCE_DETACHED, state.revision() + 1), state.resources().bindingsAtAccount(ACCOUNT), ContainerExactImage.empty(STOCK, SOURCE)));
     }
     @Test void coldDebitsSurviveLoadDetachAndReplayWithoutReplenishingOrReusingAnOldGeneration() {
         var state = initial(); var virgin = state.sources().containers().get(SOURCE); var take = take(state, 8, 1, virgin);

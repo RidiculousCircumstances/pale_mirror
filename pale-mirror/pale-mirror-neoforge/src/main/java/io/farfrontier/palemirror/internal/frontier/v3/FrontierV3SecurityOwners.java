@@ -150,6 +150,14 @@ final class FrontierV3SecurityOwners {
         }
         Optional<ExactEquipmentState> state() { return Optional.ofNullable(view).map(PersistentExactEquipment.Projection::state); }
         boolean failed() { return failed; }
+        private volatile ColdEquipmentUse.Prepared preparingCold;
+        void prepareCold(ColdEquipmentUse.Prepared request) {
+            if (!owner.equals(request.target())) throw new IllegalArgumentException("COLD item pin has another owner");
+            if (preparingCold != null && !preparingCold.equals(request)) throw new IllegalStateException("another COLD item preparation is pending");
+            preparingCold = request;
+        }
+        void completeCold(ColdEquipmentUse.Prepared request) { if (request.equals(preparingCold)) preparingCold = null; }
+        boolean preparingCold() { return preparingCold != null; }
         Optional<EquipmentContainerMove.Storage> warehouse() {
             return state().flatMap(ExactEquipmentState::currentItem).flatMap(item->item.custody() instanceof InventoryCustody.ContainerSlot slot
                     ?Optional.ofNullable(bindings.equipmentStorages.get(slot.containerId())):Optional.empty());
@@ -164,7 +172,10 @@ final class FrontierV3SecurityOwners {
             // boundary, before exposing the new view to another native callback.
             var before=view==null?Set.<SubjectId>of():Bindings.equipmentActors(view.state());var after=Bindings.equipmentActors(next.state());
             bindings.equipmentActors(this,before,after);
+            bindings.equipmentContainers(this, view == null ? null : view.state(), next.state());
             view = next;
+            var preparing = preparingCold;
+            if (preparing != null && next.state().coldUse().accepted(preparing)) completeCold(preparing);
             // A direct acknowledgement can precede the queued directory message.
             // Wake after the new view is visible, retaining the removed incoming edge.
             bindings.wakeDeadEquipmentBodies(before,after);
@@ -278,6 +289,20 @@ final class FrontierV3SecurityOwners {
         private final Map<SubjectId,List<ResourceHandle>> actorStocks=new java.util.concurrent.ConcurrentHashMap<>();
         private final Map<SubjectId,List<EquipmentHandle>> actorEquipment=new java.util.concurrent.ConcurrentHashMap<>();
         List<EquipmentHandle> actorEquipment(SubjectId actor){return actorEquipment.getOrDefault(actor,List.of());}
+        private final Map<SubjectId,List<EquipmentHandle>> containerEquipment = new java.util.concurrent.ConcurrentHashMap<>();
+        List<EquipmentHandle> containerEquipment(SubjectId container) { return containerEquipment.getOrDefault(container, List.of()); }
+        private static Optional<SubjectId> itemContainer(ExactEquipmentState state) {
+            return state != null && !state.retired() && state.item().custody() instanceof InventoryCustody.ContainerSlot slot ? Optional.of(slot.containerId()) : Optional.empty();
+        }
+        private void equipmentContainers(EquipmentHandle item, ExactEquipmentState before, ExactEquipmentState after) {
+            var old = itemContainer(before); var next = itemContainer(after);
+            old.filter(id -> !next.equals(Optional.of(id))).ifPresent(id -> containerEquipment.computeIfPresent(id, (ignored, current) -> {
+                var remaining = current.stream().filter(value -> value != item).toList(); return remaining.isEmpty() ? null : remaining;
+            }));
+            next.filter(id -> !old.equals(Optional.of(id))).ifPresent(id -> containerEquipment.compute(id, (ignored, current) -> {
+                var added = new ArrayList<>(current == null ? List.of() : current); added.add(item); return List.copyOf(added);
+            }));
+        }
         private static Set<SubjectId> equipmentActors(ExactEquipmentState state) {
             if(state.retired())return Set.of();
             var actors=new HashSet<SubjectId>();state.reservation().ifPresent(reserve->actors.add(reserve.activity().target().subject()));
@@ -534,6 +559,11 @@ final class FrontierV3SecurityOwners {
                 var publication=equipmentPublication(message.publication());var item=items.get(publication.state().owner().subject());
                 var priorMenuMove=item.state().map(ExactEquipmentState::containerMove);
                 item.published(publication);
+                if (message.publication() instanceof PersistentExactEquipment.ColdProjection cold) {
+                    if (!publication.state().coldUse().pending().filter(value -> value.request().equals(cold.request()) && value.lease().isPresent()).isPresent())
+                        throw new IllegalArgumentException("COLD publication lost its exact admitted item update");
+                    cold.acknowledgement().tell(new PersistentExactEquipment.ColdProjectionAdopted(cold.request(), publication.sequence()));
+                }
                 if(opened)bindings.equipment.putIfAbsent(item.owner.subject(),item);
                 if(message.publication() instanceof PersistentExactEquipment.Recovered recovered) {
                     var address=recovered.address().persistenceId();var expected=birthRequests.remove(address);
@@ -651,6 +681,10 @@ final class FrontierV3SecurityOwners {
             if(discoveryDone)getContext().getSelf().tell(new Continue());else queryEquipmentPage();
         }
         private PersistentExactEquipment.Projection equipmentPublication(PersistentExactEquipment.Publication publication) {
+            if (publication instanceof PersistentExactEquipment.ColdProjection cold) {
+                if (!items.containsKey(cold.current().state().owner().subject())) throw new IllegalArgumentException("COLD item changed before its recovered definition");
+                return cold.current();
+            }
             if(publication instanceof PersistentExactEquipment.Projection projection) {
                 if(!items.containsKey(projection.state().owner().subject()))throw new IllegalArgumentException("equipment changed before its recovered definition");
                 return projection;
@@ -699,6 +733,8 @@ final class FrontierV3SecurityOwners {
             if(!homeIds.contains(item.seed.item().economicOwnerId()) || items.putIfAbsent(item.owner.subject(),item)!=null)
                 throw new IllegalArgumentException("equipment item identity or economic home is already occupied or unknown");
             homeItems.computeIfAbsent(item.seed.item().economicOwnerId(),ignored->new LinkedHashMap<>()).put(item.owner,item);
+            var source = resources.get(item.seed.item().economicOwnerId());
+            if (source != null) item.actor.tell(new PersistentExactEquipment.BindColdSource(source.owner, source.actor));
         }
         private void spawn(ExactEquipmentGenesis seed) {
             var initial=seed.initial(bootstrap.worldId());var address=PersistentExactEquipment.address(registration,initial.owner());
@@ -711,6 +747,7 @@ final class FrontierV3SecurityOwners {
             var owner=new CanonicalOwnerId(bootstrap.worldId(),CanonicalOwnerId.Kind.RESOURCE_CUSTODY,seed.settlement());
             var actor=getContext().spawn(PersistentResourceStock.create(incarnation,seed,bootstrap.worldId(),rules.resources(),bootstrap.ruleset().production(),bootstrap.ruleset().workCatalog(),resourcePublications),"stock-"+key(seed.settlement()));
             resources.put(seed.settlement(),new ResourceHandle(seed,owner,actor));getContext().watchWith(actor,new Stopped(owner));
+            homeItems.getOrDefault(seed.settlement(), Map.of()).values().forEach(item -> item.actor.tell(new PersistentExactEquipment.BindColdSource(owner, actor)));
             for (var source : seed.sources()) if (source.container().productionStation().isPresent()) {
                 var initial = ProductionStationOwnerState.fresh(registration, seed.settlement(), source.container().productionStation().orElseThrow());
                 var machine = getContext().spawn(PersistentProductionStation.create(incarnation, initial, source, bootstrap.ruleset().production(), bootstrap.ruleset().workCatalog(), actor, stationPublications),

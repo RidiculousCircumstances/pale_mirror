@@ -135,6 +135,8 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 && (fight == null || fight.state().filter(value -> !value.busy()).isPresent());
     }
     static boolean prepareBirth(ServerLevel level, FrontierV3SecurityOwners.Bindings addresses, SubjectId actor, Mob body) {
+        if (addresses == null || addresses.actorEquipment(actor).stream().anyMatch(item -> item.preparingCold() || item.failed()
+                || item.state().isEmpty() || item.state().orElseThrow().nativePending())) return false;
         var carried=FrontierV3OwnedBodyStock.expected(addresses,actor);
         if(carried.isEmpty())return false;
         var expected=new LinkedHashMap<>(carried.orElseThrow());
@@ -173,7 +175,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         // owns the body. Dispatch by those exact grants, never assignment discovery.
         if (java.util.stream.Stream.concat(authority.current().stream(), authority.continuations().stream())
                 .anyMatch(grant -> !require(grant.execution().activityKind()).departure().test(addresses, grant))) return false;
-        if (addresses.actorEquipment(actor).stream().anyMatch(item -> item.failed() || item.state().isEmpty() || item.state().orElseThrow().nativePending())) return false;
+        if (addresses.actorEquipment(actor).stream().anyMatch(item -> item.preparingCold() || item.failed() || item.state().isEmpty() || item.state().orElseThrow().nativePending())) return false;
         var carried=FrontierV3OwnedBodyStock.expected(addresses,actor);if(carried.isEmpty())return false;
         var expected=new LinkedHashMap<>(carried.orElseThrow());
         var item = held(addresses, actor);

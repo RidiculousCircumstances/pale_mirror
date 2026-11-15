@@ -15,7 +15,8 @@ class FrontierV3EquipmentIncomingEdgesTest {
         return new ExactEquipmentState(basis.owner(),basis.item().withCustody(custody),revision,basis.permittedUses(),basis.acceptedSequences(),
                 Optional.empty(),Optional.empty(),Optional.empty(),Optional.empty(),MeleeEquipmentUse.State.empty(),EquipmentDeath.State.empty(),
                 RangedEquipmentUse.State.empty(),EquipmentGroundPickup.State.empty(), EquipmentPlayerToss.State.empty(),
-                EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty(), io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop.State.empty());
+                EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty(), io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop.State.empty(),
+                io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse.State.empty());
     }
     @Test void directAcknowledgementBeforeQueuedPublicationCannotLoseOrResurrectTheIncomingOwnerAddress() {
         var world=new WorldId("test:equipment-incoming");var home=new SubjectId("settlement:one");var id=new SubjectId("item:one");
@@ -28,10 +29,13 @@ class FrontierV3EquipmentIncomingEdgesTest {
         // Address-only fixture: no actor command or native outcome is fabricated.
         var handle=new FrontierV3SecurityOwners.EquipmentHandle(null,owner,null,bindings);
         var stored=new PersistentExactEquipment.Projection(0,base);handle.published(stored);
+        assertEquals(List.of(handle), bindings.containerEquipment(new SubjectId("container:one")));
         var held=new PersistentExactEquipment.Projection(1,projection(base,new InventoryCustody.Actor(first),1));
-        handle.published(held); // Direct reply, before the directory sees the same publication.
+        handle.published(held);
+        assertTrue(bindings.containerEquipment(new SubjectId("container:one")).isEmpty()); // Direct reply, before the directory sees the same publication.
         assertEquals(List.of(handle),bindings.actorEquipment(first));
         handle.published(stored);handle.published(held);assertEquals(List.of(handle),bindings.actorEquipment(first));
+        assertTrue(bindings.containerEquipment(new SubjectId("container:one")).isEmpty(), "a late storage publication cannot restore a transferred tool");
         var picked=new PersistentExactEquipment.Projection(2,projection(base,new InventoryCustody.Player(UUID.randomUUID()),2));
         handle.published(picked);assertTrue(bindings.actorEquipment(first).isEmpty());
         handle.published(held);assertTrue(bindings.actorEquipment(first).isEmpty(),"late borrowed view cannot recapture a dead body's old equipment");

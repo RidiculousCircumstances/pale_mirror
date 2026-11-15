@@ -30,7 +30,8 @@ class EquipmentActorReturnRecoveryTest {
                 Map.of(DUTY,new GuardRecruitmentState.Appointment(duty,EQUIPMENT,reserve.operation(),source)),Optional.empty(),home.lastSettled());
         var item=new ExactEquipmentState(EQUIPMENT,stored.withCustody(new InventoryCustody.Actor(PERSON)),1,Map.of(SECURITY,Set.of(ActorActivityKind.GUARD)),Map.of(SECURITY,1L),
                 Optional.of(reserve),Optional.empty(),Optional.empty(),Optional.empty(),MeleeEquipmentUse.State.empty(),EquipmentDeath.State.empty(),RangedEquipmentUse.State.empty(),
-                EquipmentGroundPickup.State.empty(),EquipmentPlayerToss.State.empty(),EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty(),EquipmentActorDrop.State.empty());
+                EquipmentGroundPickup.State.empty(),EquipmentPlayerToss.State.empty(),EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty(),EquipmentActorDrop.State.empty(),
+                io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse.State.empty());
         return new Basis(home,item);
     }
     private static EquipmentActorDrop.Prepared request(Basis basis) {

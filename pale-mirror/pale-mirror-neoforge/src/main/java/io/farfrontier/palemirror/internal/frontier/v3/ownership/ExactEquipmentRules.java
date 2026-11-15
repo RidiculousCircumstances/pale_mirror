@@ -47,7 +47,11 @@ public final class ExactEquipmentRules implements AutoCloseable {
         var pickup=DSL.declarationOf(EquipmentGroundPickup.Prepared.class,"ground-pickup");
         var pickupObserved=DSL.declarationOf(EquipmentGroundPickup.Observed.class,"ground-pickup-observed");
         var pickupClosed=DSL.declarationOf(EquipmentGroundPickup.Closed.class,"ground-pickup-closed");
+        var cold = DSL.declarationOf(ColdEquipmentUse.Prepared.class, "cold-item-use");
         var model = new ModelImpl()
+                .addRule(PatternDSL.rule("COLD exact transfer requires its current owner and positive body/source proof").build(
+                        PatternDSL.pattern(fullState), PatternDSL.pattern(cold).expr("current exact COLD predecessor", fullState, (request, state) -> request.current(state)),
+                        DSL.on(cold).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
                 .addRule(PatternDSL.rule("declared local equipment operation").build(
                         PatternDSL.pattern(equipment).expr("revision capacity", item -> item.revision() < Long.MAX_VALUE),
                         PatternDSL.pattern(producer), PatternDSL.pattern(change)
@@ -222,6 +226,7 @@ public final class ExactEquipmentRules implements AutoCloseable {
         pool = KieBaseBuilder.createKieBaseFromModel(model, config).newKieSessionsPool(workers);
     }
     public boolean admits(ExactEquipmentState state, ExactEquipmentChange request) {
+        if (state.coldUse().pending().isPresent()) return false;
         if(state.actorDrop().pending().isPresent() && !(request instanceof EquipmentActorDrop.Observed) && !(request instanceof EquipmentActorDrop.Closed))return false;
         if(state.containerMove().pending().isPresent() && !(request instanceof EquipmentContainerMove.Observed) && !(request instanceof EquipmentContainerMove.Closed))return false;
         if(state.retired() && !(request instanceof EquipmentGroundLoss.Observed) && !(request instanceof EquipmentGroundLoss.Closed)

@@ -56,7 +56,8 @@ class ProductionStationOwnerTest {
         var f = fixture(); var state = review(f, f.station(), f.stock(), 0, true);
         var fuel = state.pending().orElseThrow().cold().orElseThrow(); assertInstanceOf(StationStockUse.Fuel.class, fuel.use());
         var publisher = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME);
-        var loading = f.stock().apply(new ResourceStockSourceChange.BeginLoad(fuel.source(), new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, f.stock().revision() + 1)));
+        var loading = f.stock().apply(new ResourceStockSourceChange.BeginLoad(fuel.source(),
+                new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, f.stock().revision() + 1), ContainerExactImage.empty(f.stock().owner(), fuel.source().container())));
         assertThrows(IllegalArgumentException.class, () -> loading.apply(fuel), "source loading cannot race a pending COLD station debit");
         var stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(f.stock().apply(ResourceStockCodec.event(ResourceStockCodec.event(fuel)))));
         assertEquals(1, stock.resources().totalQuantity(HOME, "minecraft:coal")); assertEquals(0, stock.resources().totalQuantity(HOME, FoodCatalog.BREAD));

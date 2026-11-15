@@ -132,7 +132,7 @@ class FrontierV3ResourceTransferOperationTest {
         assertSame(coldRecovered, coldRecovered.apply(deposit));
         var sourceOwner = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, home);
         var frozen = cold.apply(new ResourceStockSourceChange.BeginLoad(cold.sources().containers().get(sourceId),
-                new OwnerOperationId(sourceOwner, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, cold.revision() + 1)));
+                new OwnerOperationId(sourceOwner, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, cold.revision() + 1), ContainerExactImage.empty(cold.owner(), sourceId)));
         assertThrows(IllegalArgumentException.class, () -> frozen.apply(deposit), "source loading fences deposits as well as withdrawals");
         var meal = new ResidentAuthorityChange.Acquire(acquisition.target(), acquisition.operation(), 0, Optional.empty(),
                 new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, order.ownerId(), ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.MEAL).interruption()),

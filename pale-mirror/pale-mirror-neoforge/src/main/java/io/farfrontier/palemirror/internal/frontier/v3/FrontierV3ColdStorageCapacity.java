@@ -14,7 +14,7 @@ final class FrontierV3ColdStorageCapacity {
         var installed = stock.sources.get(source.container()); var read = stock.state().orElse(null);
         if (installed == null || read == null || !source.equals(read.sources().containers().get(source.container()))) return Optional.empty();
         var occupied = new HashSet<Integer>();
-        for (var handle : bindings.equipment().values()) {
+        for (var handle : bindings.containerEquipment(source.container())) {
             var item = handle.state().orElse(null); if (item == null || handle.failed()) return Optional.empty();
             if (!item.retired() && item.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(source.container())) occupied.add(slot.slot());
         }

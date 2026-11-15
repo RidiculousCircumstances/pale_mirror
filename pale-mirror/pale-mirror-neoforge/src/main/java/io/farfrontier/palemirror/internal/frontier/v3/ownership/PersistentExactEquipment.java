@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.persistence.ExactEquipmentOwnerCode
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import org.apache.pekko.actor.typed.ActorRef;
 import org.apache.pekko.actor.typed.Behavior;
 import org.apache.pekko.actor.typed.SupervisorStrategy;
@@ -15,16 +16,23 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** Resource-side canonical claim authority. An acknowledgement never means a sword was physically picked up. */
 public final class PersistentExactEquipment extends EventSourcedBehavior<PersistentExactEquipment.Command, ExactEquipmentOwnerRecord, ExactEquipmentOwnerRecord.State> {
-    public sealed interface Command permits OwnerStop, Change, Read,Initialize { }
+    public sealed interface Command permits OwnerStop, Change, Read,Initialize, BindColdSource, ColdReply, ColdRetry, ColdProjectionAdopted { }
     private record Initialize(ExactEquipmentOwnerRecord.Initialized declaration) implements Command { }
     public record Change(ExactEquipmentChange request, ActorRef<Receipt> replyTo) implements Command {
         public Change { Objects.requireNonNull(request); Objects.requireNonNull(replyTo); }
     }
     public record Read(ActorRef<Receipt> replyTo) implements Command { public Read { Objects.requireNonNull(replyTo); } }
-    public enum Status { CURRENT, COMPLETED, NO_CURRENT_CLAIM, REJECTED }
+    public enum Status { CURRENT, PENDING, COMPLETED, NO_CURRENT_CLAIM, REJECTED }
     public record Receipt(Status status, ExactEquipmentState state) { }
-    public sealed interface Publication permits Projection,Recovered { }
+    public sealed interface Publication permits Projection,Recovered,ColdProjection { }
     public record Projection(long sequence, ExactEquipmentState state) implements Publication { }
+    public record ColdProjection(Projection current, ColdEquipmentUse.Prepared request, ActorRef<Command> acknowledgement) implements Publication { }
+    public record BindColdSource(CanonicalOwnerId owner, ActorRef<PersistentResourceStock.Command> actor) implements Command {
+        public BindColdSource { Objects.requireNonNull(owner); Objects.requireNonNull(actor); }
+    }
+    public record ColdProjectionAdopted(ColdEquipmentUse.Prepared request, long revision) implements Command { }
+    private record ColdReply(UUID lifetime, ColdEquipmentUse.Pending expected, PersistentResourceStock.Receipt receipt, Throwable failure) implements Command { }
+    private enum ColdRetry implements Command { INSTANCE }
     /** A storage address is opaque. Decoded domain identity must validate against it before publication. */
     public record StorageAddress(WorldRegistration world,String persistenceId) {
         public StorageAddress {
@@ -46,6 +54,11 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
     private final Optional<ExactEquipmentOwnerRecord.Initialized> initial;
     private final ExactEquipmentRules rules;
     private final ActorRef<Publication> publications;
+
+    private final UUID lifetime = UUID.randomUUID();
+    private BindColdSource coldSource;
+    private ColdEquipmentUse.Pending coldDelivery;
+    private long coldAdopted = -1, coldPublished = -1;
 
     public static StorageAddress address(WorldRegistration world,CanonicalOwnerId owner) {
         if(!world.owner().world().equals(owner.world()))throw new IllegalArgumentException("equipment storage address belongs to another world");
@@ -85,7 +98,22 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
                     verify(command.declaration());
                     return Effect().persist(command.declaration()).thenRun(this::recovered).thenUnstashAll();
                 })
-                .onCommand(Change.class,this::change)
+                .onCommand(BindColdSource.class, (state, command) -> {
+                    if (state.equipment().isEmpty()) return Effect().stash();
+                    var item = state.equipment().orElseThrow();
+                    if (command.owner().kind() != CanonicalOwnerId.Kind.RESOURCE_CUSTODY || !command.owner().world().equals(item.owner().world())
+                            || !command.owner().subject().equals(item.item().economicOwnerId())) throw new IllegalArgumentException("foreign COLD source peer");
+                    if (coldSource != null && !coldSource.equals(command)) throw new IllegalStateException("competing COLD source peers");
+                    coldSource = command; resumeCold(state); return Effect().none();
+                }).onCommand(ColdRetry.class, (state, command) -> { resumeCold(state); return Effect().none(); })
+                .onCommand(ColdReply.class, this::coldReply)
+                .onCommand(ColdProjectionAdopted.class, (state, command) -> {
+                    var item = state.equipment().orElseThrow();
+                    if (item.revision() == command.revision() && item.coldUse().pending().filter(value -> value.request().equals(command.request()) && value.lease().isPresent()).isPresent()) {
+                        coldAdopted = command.revision(); resumeCold(state);
+                    }
+                    return Effect().none();
+                }).onCommand(Change.class,this::change)
                 .onCommand(Read.class,(state,command)->state.equipment().isEmpty()?Effect().stash():Effect().reply(command.replyTo(),new Receipt(Status.CURRENT,state.equipment().orElseThrow())))
                 .build();
     }
@@ -93,6 +121,18 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
         if(envelope.equipment().isEmpty())return Effect().stash();
         var state=envelope.equipment().orElseThrow();
         var request = command.request();
+        if (request instanceof ColdEquipmentUse.Applied || request instanceof ColdEquipmentUse.Closed)
+            return Effect().reply(command.replyTo(), new Receipt(Status.REJECTED, state));
+        if (request instanceof ColdEquipmentUse.Prepared cold) {
+            if (state.coldUse().pending().filter(value -> value.request().equals(cold)).isPresent()) {
+                resumeCold(envelope); return Effect().reply(command.replyTo(), new Receipt(Status.PENDING, state));
+            }
+            var terminal = state.coldUse().last().filter(value -> value.request().equals(cold));
+            if (terminal.isPresent()) return Effect().reply(command.replyTo(), new Receipt(terminal.orElseThrow().applied() ? Status.COMPLETED : Status.REJECTED, state));
+            if (!rules.admits(state, cold)) return Effect().reply(command.replyTo(), new Receipt(Status.REJECTED, state));
+            return Effect().persist(new ExactEquipmentOwnerRecord.Changed(cold)).thenRun(this::publishCold)
+                    .thenReply(command.replyTo(), next -> new Receipt(Status.PENDING, next.equipment().orElseThrow()));
+        }
         boolean physical = request instanceof ExactEquipmentChange.Observed || request instanceof ExactEquipmentChange.Closed
                 || request instanceof MeleeEquipmentUse.Observed || request instanceof MeleeEquipmentUse.Closed
                 || request instanceof RangedEquipmentUse.Observed || request instanceof RangedEquipmentUse.Closed
@@ -121,6 +161,46 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
         return Effect().persist(new ExactEquipmentOwnerRecord.Changed(request)).thenRun(this::publish)
                 .thenReply(command.replyTo(),next->new Receipt(Status.COMPLETED,next.equipment().orElseThrow()));
     }
+    private Effect<ExactEquipmentOwnerRecord, ExactEquipmentOwnerRecord.State> coldReply(ExactEquipmentOwnerRecord.State envelope, ColdReply command) {
+        var item = envelope.equipment().orElseThrow();
+        if (!lifetime.equals(command.lifetime()) || !item.coldUse().pending().equals(Optional.of(command.expected()))) return Effect().none();
+        coldDelivery = null;
+        if (command.failure() != null) { context.scheduleOnce(Duration.ofMillis(200), context.getSelf(), ColdRetry.INSTANCE); return Effect().none(); }
+        var pending = command.expected(); var request = pending.request(); var receipt = command.receipt();
+        if (!receipt.state().owner().equals(request.source().source().owner())) throw new IllegalStateException("COLD source replied from another owner");
+        var source = receipt.state().sources().containers().get(request.source().source().container());
+        if (source == null) throw new IllegalStateException("COLD source reply lost its declared container");
+        ExactEquipmentChange event;
+        if (pending.lease().isEmpty()) {
+            var lease = source.coldLease().filter(value -> value.claim().equals(request.source()));
+            if (receipt.status() == PersistentResourceStock.Status.CURRENT && lease.isPresent()) event = new ColdEquipmentUse.Applied(request, lease.orElseThrow());
+            else if (receipt.status() == PersistentResourceStock.Status.REFUSED) event = new ColdEquipmentUse.Closed(request, false);
+            else throw new IllegalStateException("COLD source has neither its held lease nor refusal");
+        } else {
+            if (receipt.status() != PersistentResourceStock.Status.CURRENT || source.coldLease().equals(pending.lease())
+                    || source.leaseSequence() < pending.lease().orElseThrow().sequence()) throw new IllegalStateException("COLD source release lacks positive retirement");
+            event = new ColdEquipmentUse.Closed(request, true);
+        }
+        return Effect().persist(new ExactEquipmentOwnerRecord.Changed(event)).thenRun(this::publishCold);
+    }
+    private void publishCold(ExactEquipmentOwnerRecord.State state) { publish(state); resumeCold(state); }
+    private void resumeCold(ExactEquipmentOwnerRecord.State state) {
+        var item = state.equipment().orElse(null); if (item == null || coldSource == null) return;
+        var pending = item.coldUse().pending().orElse(null); if (pending == null || pending.equals(coldDelivery)) return;
+        if (!coldSource.owner().equals(pending.request().source().source().owner())) throw new IllegalStateException("COLD item peer does not own its retained source");
+        if (pending.lease().isPresent() && coldAdopted != item.revision()) {
+            if (coldPublished != item.revision()) {
+                coldPublished = item.revision(); publications.tell(new ColdProjection(projection(state), pending.request(), context.getSelf()));
+            }
+            return;
+        }
+        coldDelivery = pending;
+        var request = pending.request(); var responseLifetime = lifetime;
+        context.pipeToSelf(org.apache.pekko.actor.typed.javadsl.AskPattern.<PersistentResourceStock.Command, PersistentResourceStock.Receipt>ask(coldSource.actor(),
+                reply -> pending.lease().isPresent() ? new PersistentResourceStock.ReleaseColdSource(pending.lease().orElseThrow(), reply)
+                        : new PersistentResourceStock.Change(new ResourceStockSourceChange.ColdHeld(request.source().source(), request.source().operation(), request.source()), reply),
+                Duration.ofSeconds(3), context.getSystem().scheduler()), (receipt, failure) -> new ColdReply(responseLifetime, pending, receipt, failure));
+    }
     private void verify(ExactEquipmentOwnerRecord.Initialized declaration) {
         if(!declaration.world().equals(address.world()) || !address(declaration.world(),declaration.initial().owner()).equals(address)
                 || initial.filter(expected->!expected.equals(declaration)).isPresent())
@@ -137,7 +217,7 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
             var declared=initial.orElseThrow(()->new IllegalStateException("discovered equipment journal has no definition or snapshot"));
             context.getSelf().tell(new Initialize(declared));return;
         }
-        publications.tell(new Recovered(address,state.declaration().orElseThrow(),projection(state)));
+        publications.tell(new Recovered(address,state.declaration().orElseThrow(),projection(state))); resumeCold(state);
     }
     @Override public EventHandler<ExactEquipmentOwnerRecord.State,ExactEquipmentOwnerRecord> eventHandler() {
         return newEventHandlerBuilder().forAnyState().onAnyEvent((state,event)->{

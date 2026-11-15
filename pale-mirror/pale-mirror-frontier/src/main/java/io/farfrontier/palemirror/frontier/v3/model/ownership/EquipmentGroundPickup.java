@@ -112,6 +112,6 @@ public final class EquipmentGroundPickup {
             next=new State(Optional.empty(),Optional.of(closed));
         }else throw new IllegalArgumentException("not an exact pickup transition");
         return new ExactEquipmentState(state.owner(),item,Math.incrementExact(state.revision()),state.permittedUses(),state.acceptedSequences(),
-                state.reservation(),Optional.of(change),state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),next, state.playerToss(), state.groundLoss(),state.containerMove(),state.actorDrop());
+                state.reservation(),Optional.of(change),state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),next, state.playerToss(), state.groundLoss(),state.containerMove(),state.actorDrop(), state.coldUse());
     }
 }

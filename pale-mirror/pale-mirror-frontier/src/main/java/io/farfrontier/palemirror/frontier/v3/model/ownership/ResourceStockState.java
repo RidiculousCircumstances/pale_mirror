@@ -53,7 +53,8 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
             throw new IllegalArgumentException("resource access controller belongs to another economic scope");
         for (var binding : resources.bindings().values()) {
             var account = resources.accounts().get(binding.accountId());
-            if (account.custody() instanceof ResourceCustody.Container container && sources.cold(container.containerId()))
+            if (account.custody() instanceof ResourceCustody.Container container && Optional.ofNullable(sources.containers().get(container.containerId()))
+                    .filter(s -> s.phase() == ResourceStockSource.Phase.NEVER_WRITTEN || s.phase() == ResourceStockSource.Phase.DETACHED).isPresent())
                 throw new IllegalArgumentException("COLD source still retains physical quantity bindings");
         }
         var loans=access;var sequences=operationSequences;

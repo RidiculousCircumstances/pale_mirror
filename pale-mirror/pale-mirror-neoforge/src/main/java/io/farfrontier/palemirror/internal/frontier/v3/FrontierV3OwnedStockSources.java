@@ -77,7 +77,7 @@ final class FrontierV3OwnedStockSources {
     private CompletableFuture<PersistentResourceStock.Receipt> begin(Channel channel, ResourceStockSource source) {
         var publisher = new CanonicalOwnerId(source.owner().world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, source.owner().subject());
         var future = AskPattern.<PersistentResourceStock.Command, PersistentResourceStock.Receipt>ask(channel.stock.actor,
-                reply -> new PersistentResourceStock.BeginSourceLoad(source, publisher, reply), TIMEOUT, system.scheduler()).toCompletableFuture();
+                reply -> new PersistentResourceStock.BeginSourceLoad(source, publisher, FrontierV3StockSourceProjection.currentExact(source.owner(), source.container(), owners), reply), TIMEOUT, system.scheduler()).toCompletableFuture();
         future.whenComplete((ignored, error) -> ready.run()); return future;
     }
     private static OwnerOperationId outcome(ResourceStockSource source, OwnerOperationId.Kind kind) {
@@ -148,10 +148,15 @@ final class FrontierV3OwnedStockSources {
                         new OwnerOperationId(channel.stock.owner, OwnerOperationId.Kind.RESOURCE_LAYOUT_OBSERVED, channel.state().revision() + 1), layout));
                 return;
             }
+            var exact = FrontierV3StockSourceProjection.currentExact(source.owner(), source.container(), owners);
+            if (!FrontierV3StockSourceProjection.matchesExact(observed.inventory(), exact)
+                    || owners.containerEquipment(source.container()).stream().anyMatch(item -> item.state().orElseThrow().nativePending())) {
+                report(channel, "saved-exact-image-not-current"); return;
+            }
             var witnessed = layouts.stream().flatMap(layout -> layout.bindingsBefore().stream()).sorted(Comparator.comparing(PhysicalStackBinding::id)).toList();
             var publisher = new CanonicalOwnerId(source.owner().world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, source.owner().subject());
             channel.pending = change(channel, new ResourceStockSourceChange.Detached(source,
-                    new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_SOURCE_DETACHED, channel.state().revision() + 1), witnessed));
+                    new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_SOURCE_DETACHED, channel.state().revision() + 1), witnessed, exact));
             channel.reportedProblem = null;
         } catch (IllegalArgumentException rejected) { report(channel, "saved-image:" + rejected.getMessage()); }
     }

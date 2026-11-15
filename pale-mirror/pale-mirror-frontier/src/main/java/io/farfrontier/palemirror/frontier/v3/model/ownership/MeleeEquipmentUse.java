@@ -144,6 +144,7 @@ public final class MeleeEquipmentUse {
         } else throw new IllegalArgumentException("not a melee equipment operation");
         var item = next.pending().map(Pending::currentItem).orElse(state.item());
         return new ExactEquipmentState(state.owner(), item, Math.incrementExact(state.revision()), state.permittedUses(), state.acceptedSequences(),
-                state.reservation(), Optional.of(change), state.transfer(), state.lastSettled(), next, state.death(), state.rangedUse(), state.groundPickup(), state.playerToss(), state.groundLoss(),state.containerMove(),state.actorDrop());
+                state.reservation(), Optional.of(change), state.transfer(), state.lastSettled(), next, state.death(), state.rangedUse(), state.groundPickup(), state.playerToss(), state.groundLoss(),state.containerMove(),state.actorDrop(),
+                state.coldUse());
     }
 }

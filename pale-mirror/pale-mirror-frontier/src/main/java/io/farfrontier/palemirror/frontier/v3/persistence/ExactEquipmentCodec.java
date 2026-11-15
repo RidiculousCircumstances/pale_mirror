@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 17, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 18, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
@@ -96,11 +96,18 @@ public final class ExactEquipmentCodec {
             case EquipmentPlayerToss.Prepared ignored -> 18; case EquipmentPlayerToss.Observed ignored -> 19; case EquipmentPlayerToss.Closed ignored -> 20;
             case EquipmentGroundLoss.Prepared ignored -> 21; case EquipmentGroundLoss.Observed ignored -> 22; case EquipmentGroundLoss.Closed ignored -> 23;
             case EquipmentContainerMove.DropPrepared ignored -> 27;
+            case ColdEquipmentUse.Prepared ignored -> 31; case ColdEquipmentUse.Applied ignored -> 32; case ColdEquipmentUse.Closed ignored -> 33;
             case EquipmentActorDrop.Prepared ignored -> 28; case EquipmentActorDrop.Observed ignored -> 29; case EquipmentActorDrop.Closed ignored -> 30;
             case EquipmentContainerMove.Prepared ignored -> 24; case EquipmentContainerMove.Observed ignored -> 25; case EquipmentContainerMove.Closed ignored -> 26;
         });
         ResidentAuthorityCodec.owner(out, change.target()); ResidentAuthorityCodec.operation(out, change.operation());
         switch (change) {
+            case ColdEquipmentUse.Prepared request -> {
+                out.writeLong(request.expectedRevision()); ResidentAuthorityCodec.operation(out, request.reservation()); ResidentAuthorityCodec.grant(out, request.activity());
+                ResourceStockColdCodec.actor(out, new ResourceStockColdChange.Actor(request.actor(), request.vacancy())); ResourceStockSourceCodec.claim(out, request.source());
+            }
+            case ColdEquipmentUse.Applied applied -> { change(out, applied.request()); ResourceStockSourceCodec.lease(out, applied.lease()); }
+            case ColdEquipmentUse.Closed closed -> { change(out, closed.request()); out.writeBoolean(closed.applied()); }
             case ExactEquipmentChange.Reserve reserve -> {
                 out.writeLong(reserve.expectedRevision()); ExactItemStateCodec.write(out, reserve.expectedItem());
                 ResidentAuthorityCodec.change(out, reserve.activity()); ShipmentStateCodec.endpoint(out, reserve.source());
@@ -216,6 +223,20 @@ public final class ExactEquipmentCodec {
         if (depth > 3) throw new IOException("equipment operation nesting bound");
         int tag = in.readUnsignedByte(); var target = ResidentAuthorityCodec.owner(in); var operation = ResidentAuthorityCodec.operation(in);
         return switch (tag) {
+            case 31 -> {
+                long revision = in.readLong(); var reservation = ResidentAuthorityCodec.operation(in); var activity = ResidentAuthorityCodec.grant(in); var actor = ResourceStockColdCodec.actor(in);
+                yield new ColdEquipmentUse.Prepared(target, operation, revision, reservation, activity, actor.state(), actor.vacancy(), ResourceStockSourceCodec.claim(in));
+            }
+            case 32 -> {
+                if (!(change(in, depth + 1) instanceof ColdEquipmentUse.Prepared request)) throw new IOException("COLD application lost its typed request");
+                var result = new ColdEquipmentUse.Applied(request, ResourceStockSourceCodec.lease(in));
+                if (!result.target().equals(target) || !result.operation().equals(operation)) throw new IOException("COLD application declaration changed"); yield result;
+            }
+            case 33 -> {
+                if (!(change(in, depth + 1) instanceof ColdEquipmentUse.Prepared request)) throw new IOException("COLD closure lost its typed request");
+                var result = new ColdEquipmentUse.Closed(request, in.readBoolean());
+                if (!result.target().equals(target) || !result.operation().equals(operation)) throw new IOException("COLD closure declaration changed"); yield result;
+            }
             case 1 -> {
                 long revision = in.readLong(); var item = ExactItemStateCodec.read(in); var activity = ResidentAuthorityCodec.change(in);
                 if (!(activity instanceof ResidentAuthorityChange.Acquire acquire)) throw new IOException("equipment use lacks an explicit activity request");
@@ -453,6 +474,8 @@ public final class ExactEquipmentCodec {
             }
             out.writeBoolean(state.actorDrop().lastClosed().isPresent());if(state.actorDrop().lastClosed().isPresent())change(out,state.actorDrop().lastClosed().orElseThrow());
 
+            cold(out, state.coldUse());
+
         });
     }
     public static ExactEquipmentState snapshot(byte[] bytes) {
@@ -611,8 +634,26 @@ public final class ExactEquipmentCodec {
             return new ExactEquipmentState(owner, item, revision, permissions, sequences, claim, receipt, pending, settled,
                     new MeleeEquipmentUse.State(use, used), new EquipmentDeath.State(dying, died), new RangedEquipmentUse.State(ranged, shot),
                     new EquipmentGroundPickup.State(pickup,picked),new EquipmentPlayerToss.State(toss,tossed),new EquipmentGroundLoss.State(loss,lost),
-                    new EquipmentContainerMove.State(moving,moved),new EquipmentActorDrop.State(actorDrop,actorDropped));
+                    new EquipmentContainerMove.State(moving,moved),new EquipmentActorDrop.State(actorDrop,actorDropped), cold(in));
         });
+    }
+    private static void cold(DataOutputStream out, ColdEquipmentUse.State state) throws IOException {
+        out.writeBoolean(state.pending().isPresent());
+        if (state.pending().isPresent()) {
+            var value = state.pending().orElseThrow(); change(out, value.request()); out.writeBoolean(value.lease().isPresent());
+            if (value.lease().isPresent()) ResourceStockSourceCodec.lease(out, value.lease().orElseThrow());
+        }
+        out.writeBoolean(state.last().isPresent()); if (state.last().isPresent()) change(out, state.last().orElseThrow());
+    }
+    private static ColdEquipmentUse.State cold(DataInputStream in) throws IOException {
+        var pending = Optional.<ColdEquipmentUse.Pending>empty();
+        if (in.readBoolean()) {
+            if (!(change(in) instanceof ColdEquipmentUse.Prepared request)) throw new IOException("untyped COLD item request");
+            pending = Optional.of(new ColdEquipmentUse.Pending(request, in.readBoolean() ? Optional.of(ResourceStockSourceCodec.lease(in)) : Optional.empty()));
+        }
+        var last = Optional.<ColdEquipmentUse.Closed>empty();
+        if (in.readBoolean()) { if (!(change(in) instanceof ColdEquipmentUse.Closed closed)) throw new IOException("untyped COLD item closure"); last = Optional.of(closed); }
+        return new ColdEquipmentUse.State(pending, last);
     }
     static void resource(DataOutputStream out, ResourceStockChange value) throws IOException {
         byte[] bytes = ResourceStockCodec.event(value); out.writeInt(bytes.length); out.write(bytes);

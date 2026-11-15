@@ -23,22 +23,13 @@ final class FrontierV3StockSourceProjection {
         return Map.copyOf(image);
     }
     static Map<Integer, ItemStack> current(FrontierV3InitialSourceContent.Source plan, ResourceStockState stock,
-            Container inventory, FrontierV3SecurityOwners.Bindings owners, boolean first) {
+            Container inventory, FrontierV3SecurityOwners.Bindings owners) {
         var record = plan.container();
         if (!plan.stockOwner().equals(Optional.of(stock.owner())) || inventory.getContainerSize() != record.slotCount())
             throw new IllegalArgumentException("source projection has another owner or native capacity");
         var result = new TreeMap<Integer, ItemStack>();
-        // Unchanged exact slots belong to their independent owners. Never clear
-        // or replace them as a side effect of projecting fungible stock.
-        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
-            var actual = inventory.getItem(slot); if (FrontierV3ExactItemPresentation.marked(actual)) result.put(slot, actual.copy());
-        }
-        if (first) plan.slots().forEach((slot, initial) -> {
-            var id = FrontierV3ExactItemPresentation.itemId(initial).orElse(null); if (id == null || result.containsKey(slot)) return;
-            var handle = owners.equipment().get(id); var exact = handle == null ? null : handle.state().orElse(null);
-            if (exact != null && !exact.retired() && exact.item().custody().equals(new InventoryCustody.ContainerSlot(record.id(), slot)))
-                result.put(slot, FrontierV3OwnedExactAddress.materializedStack(exact.owner(), exact.item()));
-        });
+        for (var entry : currentExact(stock.owner(), record.id(), owners).slots().entrySet())
+            result.put(entry.getKey(), FrontierV3OwnedExactAddress.materializedStack(entry.getValue().owner(), entry.getValue().item()));
         for (var account : stock.resources().accounts().values()) {
             if (!(account.custody() instanceof ResourceCustody.Container custody) || !custody.containerId().equals(record.id())) continue;
             var quantities = new TreeMap<String, Integer>();
@@ -55,7 +46,7 @@ final class FrontierV3StockSourceProjection {
         var load = loading.loading().orElseThrow();
         boolean first = load.predecessor() == ResourceStockSource.Phase.NEVER_WRITTEN;
         var actual = plainImage(inventory, plan.container().id());
-        var desired = current(plan, stock, inventory, owners, first);
+        var desired = current(plan, stock, inventory, owners);
         var after = new HashMap<Integer, FungiblePhysicalObservation.Stack>();
         desired.forEach((slot, stack) -> {
             if (!stack.isEmpty() && !FrontierV3ExactItemPresentation.marked(stack)) after.put(slot,
@@ -67,7 +58,11 @@ final class FrontierV3StockSourceProjection {
             var address = (PhysicalStackAddress.ContainerSlot) binding.address();
             before.put(address.slot().slot(), new FungiblePhysicalObservation.Stack(address, binding.itemKind(), binding.quantity()));
         }
-        boolean matches = actual.equals(after) || (first ? actual.isEmpty() || initialPlain(plan).equals(actual) : actual.equals(before));
+        var desiredExact = currentExact(stock.owner(), plan.container().id(), owners);
+        boolean matches = actual.equals(after) && matchesExact(inventory, desiredExact)
+                || (first ? (actual.isEmpty() || initialPlain(plan).equals(actual))
+                    && (matchesExact(inventory, ContainerExactImage.empty(stock.owner(), plan.container().id())) || matchesInitialExact(plan, inventory))
+                    : actual.equals(before) && matchesExact(inventory, loading.savedExactImage()));
         if (!matches) throw new IllegalArgumentException("source native predecessor differs from its saved or already projected image");
         for (var entry : desired.entrySet()) {
             var stack = entry.getValue();
@@ -79,8 +74,42 @@ final class FrontierV3StockSourceProjection {
             var value = desired.getOrDefault(slot, ItemStack.EMPTY);
             if (!ItemStack.matches(inventory.getItem(slot), value)) inventory.setItem(slot, value.copy());
         }
-        if (!plainImage(inventory, plan.container().id()).equals(after)) throw new IllegalArgumentException("source provider changed the projected quantity");
+        if (!plainImage(inventory, plan.container().id()).equals(after) || !matchesExact(inventory, desiredExact))
+            throw new IllegalArgumentException("source provider changed the projected inventory");
         inventory.setChanged();
+    }
+    static ContainerExactImage currentExact(CanonicalOwnerId source, SubjectId container, FrontierV3SecurityOwners.Bindings owners) {
+        var entries = new HashMap<Integer, ContainerExactImage.Entry>();
+        for (var handle : owners.containerEquipment(container)) {
+            var state = handle.state().orElseThrow(() -> new IllegalStateException("exact source owner has not recovered"));
+            if (handle.failed()) throw new IllegalStateException("exact source owner stopped");
+            if (state.retired() || !(state.item().custody() instanceof InventoryCustody.ContainerSlot slot) || !slot.containerId().equals(container)) continue;
+            if (entries.putIfAbsent(slot.slot(), new ContainerExactImage.Entry(state.owner(), state.item())) != null)
+                throw new IllegalArgumentException("exact owners share a source slot");
+        }
+        return new ContainerExactImage(source, container, entries);
+    }
+    static boolean matchesExact(Container inventory, ContainerExactImage image) {
+        int observed = 0;
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            var actual = inventory.getItem(slot); if (!FrontierV3ExactItemPresentation.marked(actual)) continue;
+            observed++; var expected = image.slots().get(slot);
+            if (expected == null || !FrontierV3OwnedExactAddress.declared(actual) || !FrontierV3OwnedExactAddress.read(actual).equals(expected.owner())
+                    || !ItemStack.matches(actual, FrontierV3OwnedExactAddress.materializedStack(expected.owner(), expected.item()))) return false;
+        }
+        return observed == image.slots().size();
+    }
+    private static boolean matchesInitialExact(FrontierV3InitialSourceContent.Source plan, Container inventory) {
+        int observed = 0, expected = 0;
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            var actual = inventory.getItem(slot);
+            if (FrontierV3ExactItemPresentation.marked(actual)) {
+                observed++; var initial = plan.slots().get(slot);
+                if (initial == null || !ItemStack.matches(actual, initial)) return false;
+            }
+        }
+        for (var stack : plan.slots().values()) if (FrontierV3ExactItemPresentation.marked(stack)) expected++;
+        return observed == expected;
     }
     private static Map<Integer, FungiblePhysicalObservation.Stack> initialPlain(FrontierV3InitialSourceContent.Source plan) {
         var image = new HashMap<Integer, FungiblePhysicalObservation.Stack>();

@@ -13,7 +13,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
         Map<CanonicalOwnerId, Set<ActorActivityKind>> permittedUses, Map<CanonicalOwnerId, Long> acceptedSequences,
         Optional<ExactEquipmentChange.Reserve> reservation, Optional<ExactEquipmentChange> lastAccepted,
         Optional<PendingTransfer> transfer, Optional<ExactEquipmentChange.Closed> lastSettled, MeleeEquipmentUse.State meleeUse, EquipmentDeath.State death, RangedEquipmentUse.State rangedUse,
-                EquipmentGroundPickup.State groundPickup, EquipmentPlayerToss.State playerToss, EquipmentGroundLoss.State groundLoss, EquipmentContainerMove.State containerMove, EquipmentActorDrop.State actorDrop) {
+                EquipmentGroundPickup.State groundPickup, EquipmentPlayerToss.State playerToss, EquipmentGroundLoss.State groundLoss, EquipmentContainerMove.State containerMove, EquipmentActorDrop.State actorDrop, ColdEquipmentUse.State coldUse) {
     public record PendingTransfer(ExactEquipmentChange.Transfer request, Optional<ExactEquipmentChange.Observed> observed) {
         public PendingTransfer {
             Objects.requireNonNull(request); Objects.requireNonNull(observed);
@@ -29,7 +29,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
     }
     public static final int MAX_CONTROLLERS = 8;
     public ExactEquipmentState {
-        Objects.requireNonNull(actorDrop);Objects.requireNonNull(containerMove);Objects.requireNonNull(groundLoss);Objects.requireNonNull(playerToss);Objects.requireNonNull(groundPickup);
+        Objects.requireNonNull(coldUse); Objects.requireNonNull(actorDrop);Objects.requireNonNull(containerMove);Objects.requireNonNull(groundLoss);Objects.requireNonNull(playerToss);Objects.requireNonNull(groundPickup);
         if(playerToss.pending().isPresent() && groundPickup.pending().isPresent())throw new IllegalArgumentException("competing exact native custody operations");
         Objects.requireNonNull(rangedUse); Objects.requireNonNull(death); Objects.requireNonNull(meleeUse); Objects.requireNonNull(owner); Objects.requireNonNull(lastItem); Objects.requireNonNull(reservation);
         Objects.requireNonNull(lastAccepted); Objects.requireNonNull(transfer); Objects.requireNonNull(lastSettled);
@@ -39,7 +39,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
         if (owner.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY || !owner.subject().equals(lastItem.id()) || revision < 0
                 || permittedUses.isEmpty() || permittedUses.size() > MAX_CONTROLLERS || !permittedUses.keySet().equals(acceptedSequences.keySet())
                 || permittedUses.values().stream().anyMatch(Set::isEmpty)
-                || revision == 0 && (reservation.isPresent() || lastAccepted.isPresent() || transfer.isPresent() || lastSettled.isPresent()
+                || revision == 0 && (!coldUse.equals(ColdEquipmentUse.State.empty()) || reservation.isPresent() || lastAccepted.isPresent() || transfer.isPresent() || lastSettled.isPresent()
                     || !actorDrop.equals(EquipmentActorDrop.State.empty())
                     || !containerMove.equals(EquipmentContainerMove.State.empty()) || !groundLoss.equals(EquipmentGroundLoss.State.empty()) || !playerToss.equals(EquipmentPlayerToss.State.empty())
                     || !groundPickup.equals(EquipmentGroundPickup.State.empty()) || !rangedUse.equals(RangedEquipmentUse.State.empty())
@@ -113,9 +113,18 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
         });
         var pending = transfer; var settled = lastSettled;
         var combatUse = meleeUse;
+        coldUse.pending().ifPresent(value -> {
+            if (!value.request().target().equals(owner) || value.request().expectedRevision() >= revision
+                    || sequences.getOrDefault(value.request().operation().producer(), -1L) < value.request().operation().sequence()
+                    || !lastItem.equals(value.lease().isPresent() ? value.request().successor() : value.request().source().item()))
+                throw new IllegalArgumentException("COLD item continuation lost its exact item or controller");
+        });
+        coldUse.last().ifPresent(value -> { if (!value.target().equals(owner)) throw new IllegalArgumentException("foreign COLD item closure"); });
         lastAccepted.ifPresent(change -> {
             if (!change.target().equals(owner)) throw new IllegalArgumentException("equipment receipt belongs to another owner");
-            if(change instanceof EquipmentActorDrop.Prepared || change instanceof EquipmentActorDrop.Observed || change instanceof EquipmentActorDrop.Closed) {
+            if (change instanceof ColdEquipmentUse.Prepared || change instanceof ColdEquipmentUse.Applied || change instanceof ColdEquipmentUse.Closed) {
+                if (!coldUse.accepted(change)) throw new IllegalArgumentException("equipment receipt lost its COLD continuation");
+            } else if(change instanceof EquipmentActorDrop.Prepared || change instanceof EquipmentActorDrop.Observed || change instanceof EquipmentActorDrop.Closed) {
                 if(!actorDrop.accepted(change))throw new IllegalArgumentException("equipment receipt lost its actor drop");
             } else if(change instanceof EquipmentContainerMove.Request || change instanceof EquipmentContainerMove.Observed || change instanceof EquipmentContainerMove.Closed) {
                 if(!containerMove.accepted(change))throw new IllegalArgumentException("equipment receipt lost its retained menu move");
@@ -145,7 +154,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
         var sequences = new java.util.LinkedHashMap<CanonicalOwnerId, Long>(); permittedUses.keySet().forEach(controller -> sequences.put(controller, 0L));
         return new ExactEquipmentState(owner, lastItem, 0, permittedUses, sequences, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty(), RangedEquipmentUse.State.empty(),
-                EquipmentGroundPickup.State.empty(), EquipmentPlayerToss.State.empty(), EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty(), EquipmentActorDrop.State.empty());
+                EquipmentGroundPickup.State.empty(), EquipmentPlayerToss.State.empty(), EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty(), EquipmentActorDrop.State.empty(), ColdEquipmentUse.State.empty());
     }
     /** Positive completed native egress, still tied to this exact outstanding loan.
      * Absence of a block or a coincidentally matching ground item cannot release it. */
@@ -171,11 +180,14 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
     public ExactItemStack item(){return currentItem().orElseThrow(()->new IllegalStateException("retired exact item has no current stack"));}
     /** Technical closure of item mutations, independent of the borrowing activity. */
     public boolean nativePending() {
-        return transfer.isPresent() || combatPending() || death.pending().isPresent() || actorDrop.pending().isPresent()
+        return coldUse.pending().isPresent() || transfer.isPresent() || combatPending() || death.pending().isPresent() || actorDrop.pending().isPresent()
                 || containerMove.pending().isPresent() || groundLoss.pending().isPresent() || playerToss.pending().isPresent() || groundPickup.pending().isPresent();
     }
     public boolean combatPending() { return meleeUse.pending().isPresent() || rangedUse.pending().isPresent(); }
     public ExactEquipmentState apply(ExactEquipmentChange change) {
+        if (change instanceof ColdEquipmentUse.Prepared || change instanceof ColdEquipmentUse.Applied || change instanceof ColdEquipmentUse.Closed)
+            return ColdEquipmentUse.apply(this, change);
+        if (coldUse.pending().isPresent()) throw new IllegalArgumentException("COLD item source handoff is outstanding");
         if(change instanceof EquipmentActorDrop.Prepared || change instanceof EquipmentActorDrop.Observed || change instanceof EquipmentActorDrop.Closed)
             return EquipmentActorDrop.apply(this,change);
         if(actorDrop.pending().isPresent())throw new IllegalArgumentException("actor equipment drop is outstanding");
@@ -251,6 +263,6 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
             Optional<ExactEquipmentChange.Reserve> claim, ExactEquipmentChange accepted,
             Optional<PendingTransfer> pending, Optional<ExactEquipmentChange.Closed> settled) {
         return new ExactEquipmentState(owner, nextItem, Math.incrementExact(revision), permittedUses, sequences, claim, Optional.of(accepted),
-                pending, settled, meleeUse, death, rangedUse, groundPickup, playerToss, groundLoss, containerMove, actorDrop);
+                pending, settled, meleeUse, death, rangedUse, groundPickup, playerToss, groundLoss, containerMove, actorDrop, coldUse);
     }
 }

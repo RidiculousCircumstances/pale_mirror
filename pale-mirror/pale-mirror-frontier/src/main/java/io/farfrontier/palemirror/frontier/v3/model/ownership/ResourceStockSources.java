@@ -25,7 +25,10 @@ public record ResourceStockSources(Map<SubjectId, ResourceStockSource> container
             throw new IllegalArgumentException("duplicate source presentation declaration");
         return new ResourceStockSources(sources, Map.of());
     }
-    public boolean accepted(ResourceStockSourceChange change) { return change.equals(receipts.get(change.expected().container())); }
+    public boolean accepted(ResourceStockSourceChange change) {
+        return change.equals(receipts.get(change.expected().container())) || change instanceof ResourceStockSourceChange.ColdHeld hold
+                && Optional.ofNullable(containers.get(hold.expected().container())).flatMap(ResourceStockSource::coldLease).filter(lease -> lease.claim().equals(hold.claim())).isPresent();
+    }
     public boolean hot(SubjectId container) {
         var source = containers.get(container); return source != null && source.phase() == ResourceStockSource.Phase.HOT;
     }
@@ -45,9 +48,11 @@ public record ResourceStockSources(Map<SubjectId, ResourceStockSource> container
                 .sorted(Comparator.comparing(PhysicalStackBinding::id)).toList();
         var resources = stock.resources(); ResourceStockSource next;
         switch (change) {
+            case ResourceStockSourceChange.ColdHeld held -> { held.claim().requireCapacity(resources); next = expected.hold(held.claim()); }
+            case ResourceStockSourceChange.ColdReleased released -> next = expected.release(released.lease());
             case ResourceStockSourceChange.BeginLoad load -> {
                 if (load.operation().sequence() != stock.revision() + 1) throw new IllegalArgumentException("source load has a stale owner admission");
-                next = expected.begin(load.operation(), current);
+                next = expected.begin(load.operation(), current, load.hotExactImage());
             }
             case ResourceStockSourceChange.Loaded loaded -> {
                 var declared = loaded.layouts().stream().map(value -> value.expected().id()).collect(java.util.stream.Collectors.toSet());
@@ -63,10 +68,10 @@ public record ResourceStockSources(Map<SubjectId, ResourceStockSource> container
                     if (bindings.isEmpty()) throw new IllegalArgumentException("source detachment lacks a complete physical account");
                     resources = resources.releaseBindings(account, bindings.getFirst().authorityEpoch());
                 }
-                next = expected.detached(current);
+                next = expected.detached(current, detached.exactWitness());
             }
             case ResourceStockSourceChange.Conflict ignored -> next = new ResourceStockSource(expected.owner(), id, expected.generation(),
-                    ResourceStockSource.Phase.CONFLICT, expected.savedImage(), Optional.empty());
+                    ResourceStockSource.Phase.CONFLICT, expected.savedImage(), expected.savedExactImage(), Optional.empty(), expected.leaseSequence(), Optional.empty());
         }
         return new Transition(new ResourceStockSources(ImmutableLookupMap.withEntry(containers, id, next),
                 ImmutableLookupMap.withEntry(receipts, id, change)), resources);
