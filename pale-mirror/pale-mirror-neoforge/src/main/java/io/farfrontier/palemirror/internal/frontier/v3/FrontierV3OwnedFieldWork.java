@@ -324,10 +324,30 @@ final class FrontierV3OwnedFieldWork {
         if (home.observationCells.isEmpty()) return false;
         home.observationCursor = Math.floorMod(home.observationCursor, home.observationCells.size()); var selected = home.observationCells.get(home.observationCursor++);
         var cycle = state.fields().cycle(selected.site()); var before = cycle.cell(selected.cell().id());
-        if (before.soil() == ResourceFieldCycle.Soil.UNKNOWN || before.crop() == ResourceFieldCycle.Crop.UNKNOWN
-                || state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.target().siteId().equals(selected.site()) && work.target().cellId().equals(selected.cell().id()))) return false;
+        if (before.soil() == ResourceFieldCycle.Soil.UNKNOWN || before.crop() == ResourceFieldCycle.Crop.UNKNOWN || CultivationGrowth.protectedCell(state, cycle.target(selected.cell().id()))) return false;
         var reading = FrontierV3ResourceFieldObservation.read(level, state.fields().declarations().get(selected.site()).kind(), selected.cell(), "owned-field-observation");
         if (reading instanceof FrontierV3ResourceFieldObservation.Unloaded) return false;
+        var source = state.surfaces().get(selected.site());
+        var saved = source == null ? null : source.saved().get(selected.cell().id());
+        var desired = before.soil() == ResourceFieldCycle.Soil.OBSTRUCTED || before.crop() == ResourceFieldCycle.Crop.OBSTRUCTED ? null : ResourceFieldPhysicalSurface.Condition.of(before);
+        if (saved != null && desired != null && !desired.equals(saved) && desired.equalsOrGrowsFrom(saved)
+                && reading instanceof FrontierV3ResourceFieldObservation.Owned actual && actual.condition().equalsOrGrowsFrom(saved) && desired.equalsOrGrowsFrom(actual.condition())) {
+            // Canonical biology can lead the loaded crop. Never import that older
+            // age as interference; display only the already accepted age instead.
+            if (source.cold() || !source.loading().isEmpty()) return false;
+            if (!actual.condition().equals(desired)) {
+                var at = new BlockPos(selected.cell().crop().x(), selected.cell().crop().y(), selected.cell().crop().z());
+                var replacement = FrontierV3FieldBlocks.crop(state.fields().declarations().get(selected.site()).kind(), desired.growthStage());
+                var effect = FrontierV3ManagedBlockWrites.effect(level, List.of(new FrontierV3ManagedBlockWrites.PlannedWrite(at, replacement)), () -> {
+                    if (!FrontierV3ResourceFieldObservation.read(level, state.fields().declarations().get(selected.site()).kind(), selected.cell(), "owned-field-growth-recheck").equals(reading)) return false;
+                    level.setBlock(at, replacement, 2); return level.getBlockState(at).equals(replacement);
+                });
+                if (!effect.preparation().get().ready() || effect.mutation().get() != FrontierV3NativeEffect.Outcome.APPLIED) return false;
+            }
+            var presented = new CultivationGrowth.Presented(cycle.target(selected.cell().id()), saved, desired);
+            send(home, owner, reply -> new PersistentCultivation.GrowthPresented(presented, reply)); return true;
+        }
+        if (state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.target().siteId().equals(selected.site()) && work.target().cellId().equals(selected.cell().id()))) return false;
         var after = reading instanceof FrontierV3ResourceFieldObservation.Owned value
                 ? new ResourceFieldCycle.CellState(value.condition().soil(), value.condition().crop(), value.condition().growthStage(), before.accounted(), before.yielded(), before.workAccessBlocked())
                 : new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.OBSTRUCTED, ResourceFieldCycle.Crop.OBSTRUCTED, 0, before.accounted(), before.yielded(), before.workAccessBlocked());

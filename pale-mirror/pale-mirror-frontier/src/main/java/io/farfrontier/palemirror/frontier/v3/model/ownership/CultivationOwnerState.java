@@ -7,7 +7,7 @@ import java.util.*;
 
 /** One home's fields. Shared rights are retained nominal grants, never a cloned land authority. */
 public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long landRevision, ResourceSiteState fields,
-        Map<SiteUseState.Operation, Set<SiteUseState.Grant>> grants, Optional<PendingLand> pending, long nextReviewTick, long workSequence, Map<SubjectId, CultivationJob> jobs, Map<SubjectId, CultivationSurface> surfaces) {
+        Map<SiteUseState.Operation, Set<SiteUseState.Grant>> grants, Optional<PendingLand> pending, long nextReviewTick, long workSequence, Map<SubjectId, CultivationJob> jobs, Map<SubjectId, CultivationSurface> surfaces, long plantTick) {
     public record PendingLand(ResourceSiteState proposed, LandUseOwnerState.Admit request) {
         public PendingLand { Objects.requireNonNull(proposed); Objects.requireNonNull(request); }
     }
@@ -15,7 +15,7 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
         Objects.requireNonNull(owner); Objects.requireNonNull(fields); Objects.requireNonNull(pending); jobs = Map.copyOf(jobs); surfaces = Map.copyOf(surfaces);
         surfaces.forEach((site, surface) -> surface.require(fields.cycle(site)));
         var copied = new HashMap<SiteUseState.Operation, Set<SiteUseState.Grant>>(); grants.forEach((operation, values) -> copied.put(operation, Set.copyOf(values))); grants = Map.copyOf(copied);
-        if (owner.kind() != CanonicalOwnerId.Kind.CULTIVATION || revision < 0 || landRevision < 0 || landRevision > revision || nextReviewTick < 0 || workSequence < 0 || jobs.size() > ResourceSiteLifecycle.MAX_HARVEST_WORKERS
+        if (owner.kind() != CanonicalOwnerId.Kind.CULTIVATION || revision < 0 || landRevision < 0 || landRevision > revision || nextReviewTick < 0 || workSequence < 0 || plantTick < 0 || jobs.size() > ResourceSiteLifecycle.MAX_HARVEST_WORKERS
                 || fields.declarations().values().stream().anyMatch(field -> !field.settlementId().equals(owner.subject()))
                 || fields.sites().values().stream().anyMatch(site -> !site.harvestJobs().isEmpty() || site.preparationWork().isPresent() || !site.harvestLineages().isEmpty())
                 || !fields.pendingWorldChanges().isEmpty() || !fields.pendingForeignChanges().isEmpty()
@@ -43,9 +43,9 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
     }
     public static CultivationOwnerState fresh(WorldRegistration world, SubjectId home) {
         return new CultivationOwnerState(new CanonicalOwnerId(world.owner().world(), CanonicalOwnerId.Kind.CULTIVATION, home), 0, 0,
-                new ResourceSiteState(Map.of(), Map.of(), Map.of()), Map.of(), Optional.empty(), 0, 0, Map.of(), Map.of());
+                new ResourceSiteState(Map.of(), Map.of(), Map.of()), Map.of(), Optional.empty(), 0, 0, Map.of(), Map.of(), 0);
     }
-    public sealed interface Change permits Changed, JobChanged, CellApplied, CellObserved, SurfaceCaptured, SurfaceLoading, SurfacePresented {
+    public sealed interface Change permits Changed, JobChanged, CellApplied, CellObserved, SurfaceCaptured, SurfaceLoading, SurfacePresented, CultivationGrowth.Advanced, CultivationGrowth.Presented {
         CultivationOwnerState apply(CultivationOwnerState state);
     }
     public record Changed(long expectedRevision, ResourceSiteState fields,
@@ -53,7 +53,8 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
         public Changed { grants = Map.copyOf(grants); Objects.requireNonNull(fields); Objects.requireNonNull(pending); }
         public CultivationOwnerState apply(CultivationOwnerState state) {
             if (state.revision() != expectedRevision) throw new IllegalArgumentException("cultivation lost its local predecessor");
-            return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), Math.incrementExact(state.landRevision()), fields, grants, pending, nextReviewTick, state.workSequence(), state.jobs(), retainSurfaces(state, fields));
+            return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), Math.incrementExact(state.landRevision()), fields, grants, pending, nextReviewTick,
+                    state.workSequence(), state.jobs(), retainSurfaces(state, fields), state.plantTick());
         }
     }
     public SubjectId jobId(long sequence) {
@@ -81,7 +82,7 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
                             throw new IllegalArgumentException("COLD work lost its captured saved field before admission");
                     });
             var jobs = new HashMap<>(state.jobs()); if (next.isPresent()) jobs.put(actor, next.orElseThrow()); else jobs.remove(actor);
-            return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), state.fields(), state.grants(), state.pending(), state.nextReviewTick(), sequence, jobs, state.surfaces());
+            return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), state.fields(), state.grants(), state.pending(), state.nextReviewTick(), sequence, jobs, state.surfaces(), state.plantTick());
         }
     }
     /** An actual loaded observation changes biology/obstruction, never issues
@@ -101,7 +102,8 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
                     && (after.crop() == ResourceFieldCycle.Crop.GROWING || after.crop() == ResourceFieldCycle.Crop.MATURE) && after.growthStage() > before.growthStage();
             var next = growth ? cycle.observedGrowth(target.cellId(), ResourceFieldPhysicalSurface.Condition.of(after)) : cycle.observedInterference(target.cellId(), after);
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(),
-                    state.fields().replace(state.fields().site(target.siteId()), next), state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), state.jobs(), changedSurface(state, target.siteId(), next, target.cellId(), true));
+                    state.fields().replace(state.fields().site(target.siteId()), next), state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), state.jobs(),
+                    changedSurface(state, target.siteId(), next, target.cellId(), true), state.plantTick());
         }
     }
     /** The owning actor emits this only after the completed tool/stock receipts
@@ -122,7 +124,7 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
             var fields = state.fields().replace(state.fields().site(expected.site()), next);
             var jobs = new HashMap<>(state.jobs()); jobs.put(expected.actor(), expected.phase(CultivationJob.Phase.ACKNOWLEDGE, tick));
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), fields, state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), jobs, changedSurface(state,
-                    expected.site(), next, work.target().cellId(), work.execution().orElseThrow().hot().isPresent()));
+                    expected.site(), next, work.target().cellId(), work.execution().orElseThrow().hot().isPresent()), state.plantTick());
         }
     }
     private static Map<SubjectId, CultivationSurface> retainSurfaces(CultivationOwnerState state, ResourceSiteState fields) {
@@ -181,7 +183,7 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
             var surfaces = new HashMap<>(state.surfaces()); surfaces.put(site, new CultivationSurface(prior == null ? 1 : Math.incrementExact(prior.generation()),
                     cycle.layout().revision(), saved, pending, Set.of(), true));
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), state.fields().replace(state.fields().site(site), cycle),
-                    state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces);
+                    state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces, state.plantTick());
         }
     }
     public record SurfaceLoading(SubjectId site, ResourceFieldLayout.ChunkColumn column) implements Change {
@@ -191,7 +193,7 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
             if (surface.loading().contains(column)) throw new IllegalArgumentException("field source load already frozen");
             surfaces.put(site, surface.beginLoad(state.fields().cycle(site), column));
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), state.fields(), state.grants(), state.pending(),
-                    state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces);
+                    state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces, state.plantTick());
         }
     }
     public record SurfacePresented(SubjectId site, CultivationSurface expected, ResourceFieldLayout.ChunkColumn column,
@@ -212,7 +214,7 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
             }
             var surfaces = new HashMap<>(state.surfaces()); surfaces.put(site, exposed);
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), state.fields().replace(state.fields().site(site), cycle), state.grants(), state.pending(),
-                    state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces);
+                    state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces, state.plantTick());
         }
     }
     public Changed propose(ResourceSiteState base, ResourceSiteState proposed, LandUseOwnerState.Admit request, long next) {

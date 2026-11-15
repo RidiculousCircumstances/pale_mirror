@@ -39,6 +39,7 @@ final class FrontierV3OwnedCultivation {
     private final List<FrontierV3SecurityOwners.CultivationHandle> homes;
     private final Map<SubjectId, Task> tasks = new HashMap<>();
     private final Map<SubjectId, Review> reviews = new HashMap<>();
+    private final Map<SubjectId, CompletableFuture<PersistentCultivation.Receipt>> growth = new HashMap<>();
     FrontierV3OwnedCultivation(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
@@ -51,6 +52,17 @@ final class FrontierV3OwnedCultivation {
         var home = homes.get(index); var current = home.state().orElse(null); var land = bindings.land().orElse(null);
         if (home.failed() || land != null && land.failed()) throw new IllegalStateException("cultivation/land owner stopped");
         if (current == null) return;
+        var clock = growth.get(home.owner.subject());
+        if (clock != null && clock.isDone()) {
+            var receipt = clock.join(); home.published(new PersistentCultivation.Projection(receipt.state().revision(), receipt.state())); growth.remove(home.owner.subject());
+        }
+        if (!growth.containsKey(home.owner.subject()) && !current.fields().cycles().isEmpty()
+                && Math.floorDiv(level.getGameTime(), bootstrap.ruleset().cadence().resourceGrowthStageInterval())
+                    > Math.floorDiv(current.plantTick(), bootstrap.ruleset().cadence().resourceGrowthStageInterval())) {
+            var future = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(home.actor,
+                    reply -> new PersistentCultivation.Grow(level.getGameTime(), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            growth.put(home.owner.subject(), future); future.whenComplete((ignored, error) -> ready.run());
+        }
         sources.advance(level, home);
         work.advance(level, environment, home);
         if (land == null || land.state().isEmpty()) return;

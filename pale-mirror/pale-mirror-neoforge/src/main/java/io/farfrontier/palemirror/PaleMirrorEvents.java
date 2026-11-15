@@ -147,6 +147,12 @@ public final class PaleMirrorEvents {
     }
 
     /** Exact Frontier fields grow only when their persisted canonical stage advances. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onManagedCropGrowth(CropGrowEvent.Pre event) {
+        if (event.getLevel() instanceof net.minecraft.server.level.ServerLevel level
+                && io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ServerLifecycle.blocksNativeCropGrowth(level, event.getPos()))
+            event.setResult(CropGrowEvent.Pre.Result.DO_NOT_GROW);
+    }
 
     /** Defends the exact owned field if another listener overrides the native-growth pre-fence. */
 

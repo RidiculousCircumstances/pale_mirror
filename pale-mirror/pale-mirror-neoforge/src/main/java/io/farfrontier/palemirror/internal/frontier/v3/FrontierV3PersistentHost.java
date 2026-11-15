@@ -223,6 +223,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         bindEnvironment(content::geometry, column -> content.presentationReady(level, column), calculations);
         FrontierV3ResidentNavigation.start(environment, nativeReady::signal);
     }
+    boolean blocksNativeCropGrowth(net.minecraft.core.BlockPos position) { return economy != null && economy.fieldSources().blocksNativeGrowth(level, position); }
     boolean presentationReady(net.minecraft.world.level.ChunkPos column) { return content != null && content.presentationReady(level, column); }
     void bindEnvironment(java.util.function.Supplier<io.farfrontier.palemirror.frontier.v3.model.FrontierWorldState> geometry,
             java.util.function.Predicate<net.minecraft.world.level.ChunkPos> visible,

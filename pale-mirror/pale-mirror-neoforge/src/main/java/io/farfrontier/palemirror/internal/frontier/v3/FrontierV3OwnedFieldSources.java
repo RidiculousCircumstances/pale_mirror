@@ -84,6 +84,18 @@ final class FrontierV3OwnedFieldSources {
         var change = new CultivationOwnerState.SurfaceCaptured(state.revision(), site, capture.cells);
         capture.delivery = ask(owner, reply -> new PersistentCultivation.ObserveSurface(change, reply));
     }
+    boolean blocksNativeGrowth(ServerLevel level, net.minecraft.core.BlockPos position) {
+        var key = new ResourceFieldLayout.ChunkColumn(position.getX() >> 4, position.getZ() >> 4);
+        for (var declaration : bindings.fieldColumns().getOrDefault(key, List.of())) {
+            var state = declaration.owner().state().orElse(null); if (state == null) continue;
+            var cycle = state.fields().cycle(declaration.site()); var cell = cycle.layout().cropAt(new BlockPosition(position.getX(), position.getY(), position.getZ())).orElse(null);
+            if (cell == null || cycle.cell(cell.id()).crop() != ResourceFieldCycle.Crop.GROWING) continue;
+            var source = state.surfaces().get(declaration.site()); var saved = source == null ? null : source.saved().get(cell.id()); if (saved == null) continue;
+            var actual = FrontierV3ResourceFieldObservation.read(level, state.fields().declarations().get(declaration.site()).kind(), cell, "owned-field-random-growth");
+            if (actual instanceof FrontierV3ResourceFieldObservation.Owned value && value.condition().equalsOrGrowsFrom(saved)) return true;
+        }
+        return false;
+    }
     CompletableFuture<CompoundTag> restore(ServerLevel level, ChunkPos column, CompoundTag raw) {
         var key = new ResourceFieldLayout.ChunkColumn(column.x, column.z);
         var declarations = bindings.fieldColumns().getOrDefault(key, List.of());

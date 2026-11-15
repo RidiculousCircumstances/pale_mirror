@@ -9,12 +9,13 @@ import java.util.*;
 
 /** Land changes use the retained field grammar; work portions will carry only their own cell/job delta. */
 public final class CultivationOwnerCodec {
-    private static final int FORMAT = 5, MAX_BYTES = 16 * 1024 * 1024;
+    private static final int FORMAT = 6, MAX_BYTES = 16 * 1024 * 1024;
     private CultivationOwnerCodec() { }
     public static byte[] snapshot(CultivationOwnerState state) {
         return write(out -> { ResidentAuthorityCodec.owner(out, state.owner()); out.writeLong(state.revision()); out.writeLong(state.landRevision()); content(out, state.fields(), state.grants(), state.pending(), state.nextReviewTick());
             out.writeLong(state.workSequence()); out.writeInt(state.jobs().size());
-            for (var entry : new TreeMap<>(state.jobs()).entrySet()) { CombatWire.id(out, entry.getKey()); CultivationJobCodec.write(out, entry.getValue()); } CultivationSurfaceCodec.surfaces(out, state.surfaces()); });
+            for (var entry : new TreeMap<>(state.jobs()).entrySet()) { CombatWire.id(out, entry.getKey()); CultivationJobCodec.write(out, entry.getValue()); }
+            CultivationSurfaceCodec.surfaces(out, state.surfaces()); out.writeLong(state.plantTick()); });
     }
     public static CultivationOwnerState snapshot(byte[] bytes) {
         return read(bytes, in -> {
@@ -22,12 +23,17 @@ public final class CultivationOwnerCodec {
             long sequence = in.readLong(); int size = UnitGroupStateCodec.count(in, ResourceSiteLifecycle.MAX_HARVEST_WORKERS);
             var jobs = new HashMap<SubjectId, CultivationJob>();
             for (int i = 0; i < size; i++) if (jobs.putIfAbsent(CombatWire.id(in), CultivationJobCodec.read(in)) != null) throw new IOException("duplicate farmer");
-            return new CultivationOwnerState(owner, revision, land, value.fields(), value.grants(), value.pending(), value.next(), sequence, jobs, CultivationSurfaceCodec.surfaces(in));
+            return new CultivationOwnerState(owner, revision, land, value.fields(), value.grants(), value.pending(), value.next(), sequence, jobs, CultivationSurfaceCodec.surfaces(in), in.readLong());
         });
     }
     public static byte[] event(CultivationOwnerState.Change event) {
         return write(out -> {
             switch (event) {
+                case CultivationGrowth.Advanced value -> {
+                    out.writeByte(8); out.writeLong(value.expectedTick()); out.writeLong(value.tick()); out.writeInt(value.cells().size());
+                    for (var cell : value.cells()) { target(out, cell.target()); CultivationJobCodec.cell(out, cell.before()); CultivationJobCodec.cell(out, cell.after()); }
+                }
+                case CultivationGrowth.Presented value -> { out.writeByte(9); target(out, value.target()); condition(out, value.predecessor()); condition(out, value.actual()); }
                 case CultivationOwnerState.Changed value -> { out.writeByte(1); out.writeLong(value.expectedRevision()); content(out, value.fields(), value.grants(), value.pending(), value.nextReviewTick()); }
                 case CultivationOwnerState.JobChanged value -> {
                     out.writeByte(2); CombatWire.id(out, value.actor()); CultivationJobCodec.optional(out, value.expected()); CultivationJobCodec.optional(out, value.next());
@@ -51,6 +57,13 @@ public final class CultivationOwnerCodec {
     }
     public static CultivationOwnerState.Change event(byte[] bytes) {
         return read(bytes, in -> switch (in.readUnsignedByte()) {
+            case 8 -> {
+                long expected = in.readLong(), tick = in.readLong(); int size = UnitGroupStateCodec.count(in, ResourceSiteState.MAX_SITES * ResourceFieldLayout.MAX_CELLS);
+                var cells = new ArrayList<CultivationGrowth.Cell>();
+                for (int i = 0; i < size; i++) cells.add(new CultivationGrowth.Cell(target(in), CultivationJobCodec.cell(in), CultivationJobCodec.cell(in)));
+                yield new CultivationGrowth.Advanced(expected, tick, cells);
+            }
+            case 9 -> new CultivationGrowth.Presented(target(in), condition(in), condition(in));
             case 1 -> { long revision = in.readLong(); var value = content(in); yield new CultivationOwnerState.Changed(revision, value.fields(), value.grants(), value.pending(), value.next()); }
             case 2 -> new CultivationOwnerState.JobChanged(CombatWire.id(in), CultivationJobCodec.optional(in), CultivationJobCodec.optional(in));
             case 3 -> new CultivationOwnerState.CellApplied(CultivationJobCodec.read(in), in.readLong());
@@ -99,6 +112,16 @@ public final class CultivationOwnerCodec {
         if (in.readBoolean()) { var proposed = ResourceSiteStateCodec.read(in); int count = UnitGroupStateCodec.count(in, MAX_BYTES); byte[] request = in.readNBytes(count);
             if (request.length != count) throw new EOFException(); pending = Optional.of(new CultivationOwnerState.PendingLand(proposed, LandUseOwnerCodec.event(request))); }
         return new Content(fields, grants, pending, in.readLong());
+    }
+    private static void target(DataOutputStream out, ResourceFieldWorkTarget target) throws IOException {
+        CombatWire.id(out, target.siteId()); out.writeLong(target.layoutRevision()); out.writeLong(target.cellId().value()); out.writeLong(target.generation());
+    }
+    private static ResourceFieldWorkTarget target(DataInputStream in) throws IOException { return new ResourceFieldWorkTarget(CombatWire.id(in), in.readLong(), new ResourceFieldLayout.CellId(in.readLong()), in.readLong()); }
+    private static void condition(DataOutputStream out, ResourceFieldPhysicalSurface.Condition value) throws IOException {
+        out.writeByte(ResourceFieldCycleStateCodec.soilTag(value.soil())); out.writeByte(ResourceFieldCycleStateCodec.cropTag(value.crop())); out.writeByte(value.growthStage());
+    }
+    private static ResourceFieldPhysicalSurface.Condition condition(DataInputStream in) throws IOException {
+        return new ResourceFieldPhysicalSurface.Condition(ResourceFieldCycleStateCodec.soil(in.readUnsignedByte()), ResourceFieldCycleStateCodec.crop(in.readUnsignedByte()), in.readUnsignedByte());
     }
     private interface Writer { void write(DataOutputStream out) throws IOException; }
     private interface Reader<T> { T read(DataInputStream in) throws IOException; }

@@ -72,11 +72,11 @@ class LandUseOwnerTest {
                         new BlockVolume(new BlockPosition(0, 60, 0), new BlockPosition(31, 90, 31)), Set.of(home))), Map.of()));
         var request = new LandUseOwnerState.Admit(home, Map.of(operation, Set.of(area))); land = request.apply(land);
         var owner = new CultivationOwnerState(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.CULTIVATION, home), 1, 1,
-                bare, Map.of(operation, land.rights().operations().get(operation)), Optional.empty(), 0, 0, Map.of(), Map.of());
+                bare, Map.of(operation, land.rights().operations().get(operation)), Optional.empty(), 0, 0, Map.of(), Map.of(), 0);
         var selected = bare.planSowing(field, Set.of());
         // A real later cell consequence is represented here as an isolated owner fixture.
         var tilled = bare.replace(bare.site(field), bare.cycle(field).tilled(cell));
-        var progressed = new CultivationOwnerState(owner.owner(), 2, owner.landRevision(), tilled, owner.grants(), Optional.empty(), 0, 0, Map.of(), Map.of());
+        var progressed = new CultivationOwnerState(owner.owner(), 2, owner.landRevision(), tilled, owner.grants(), Optional.empty(), 0, 0, Map.of(), Map.of(), 0);
         var chosen = progressed.select(bare, selected, 100).apply(progressed);
         assertEquals(tilled.cycle(field).cell(cell), chosen.fields().cycle(field).cell(cell));
         assertEquals(tilled.cycle(field).generation(cell), chosen.fields().cycle(field).generation(cell));
@@ -84,7 +84,7 @@ class LandUseOwnerTest {
         assertThrows(IllegalArgumentException.class, () -> chosen.select(bare, bare, 100), "newer sowing invalidates the old land decision");
         var pending = progressed.propose(bare, selected, request, 100).apply(progressed);
         var planted = pending.fields().replace(pending.fields().site(field), pending.fields().cycle(field).planted(cell));
-        pending = new CultivationOwnerState(pending.owner(), pending.revision() + 1, pending.landRevision(), planted, pending.grants(), pending.pending(), pending.nextReviewTick(), pending.workSequence(), pending.jobs(), pending.surfaces());
+        pending = new CultivationOwnerState(pending.owner(), pending.revision() + 1, pending.landRevision(), planted, pending.grants(), pending.pending(), pending.nextReviewTick(), pending.workSequence(), pending.jobs(), pending.surfaces(), 0);
         pending = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(pending));
         var answered = pending.landAnswered(true, land).apply(pending);
         assertEquals(planted.cycle(field).cell(cell), answered.fields().cycle(field).cell(cell));

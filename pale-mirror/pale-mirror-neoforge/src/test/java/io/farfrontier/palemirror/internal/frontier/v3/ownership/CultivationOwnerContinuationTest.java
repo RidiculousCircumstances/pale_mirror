@@ -56,7 +56,7 @@ class CultivationOwnerContinuationTest {
                 Optional.empty(), Optional.of(work), Optional.of(new CultivationJob.Stock(loan)), Optional.empty(), support, Optional.empty(), 1);
         var grant = new SiteUseState.Grant(new SubjectId("land:field"), SiteUseState.Kind.CULTIVATION, controller.subject(), 1);
         var state = new CultivationOwnerState(controller, 1, 1, fields, Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, site), Set.of(grant)), Optional.empty(), 0, 1, Map.of(job.actor(), job), Map.of(site,
-                new CultivationSurface(1, layout.revision(), Map.of(cellId, ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cellId))), Set.of(), Set.of(), true)));
+                new CultivationSurface(1, layout.revision(), Map.of(cellId, ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cellId))), Set.of(), Set.of(), true)), 0);
         var completed = new CultivationJob.Completion(effect, Optional.of(new ExactEquipmentChange.WorkUsed(f.tool().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 3),
                 f.claim().operation(), tool, effect)), Optional.of(new ResourceExtractionAccrued(stock.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED, 1),
                     loan, effect, extraction.output().getFirst(), part, account, new ActorItemSlot.Pocket(0), Optional.empty())));
@@ -91,7 +91,7 @@ class CultivationOwnerContinuationTest {
         var completedWork = new CultivationJob.CellWork(work.intent(), work.target(), work.cell(), work.before(), work.outcome(), work.progress(), Optional.of(prepared), Optional.of(completion));
         var completed = f.job().transition(CultivationJob.Phase.EFFECT, Optional.empty(), Optional.of(completedWork), f.job().stock(), Optional.empty(), Optional.empty(), 2);
         var initial = new CultivationOwnerState(f.fields().owner(), f.fields().revision(), f.fields().landRevision(), f.fields().fields(), f.fields().grants(), f.fields().pending(),
-                f.fields().nextReviewTick(), f.fields().workSequence(), Map.of(completed.actor(), completed), f.fields().surfaces());
+                f.fields().nextReviewTick(), f.fields().workSequence(), Map.of(completed.actor(), completed), f.fields().surfaces(), 0);
         var column = ResourceFieldPhysicalSurface.chunkOf(work.cell()); var loading = new CultivationOwnerState.SurfaceLoading(completed.site(), column).apply(initial);
         var frozen = loading.surfaces().get(completed.site());
         assertThrows(IllegalArgumentException.class, () -> new CultivationOwnerState.SurfacePresented(completed.site(), frozen, column, Map.of(work.target().cellId(), ResourceFieldPhysicalSurface.Condition.of(work.before())),
@@ -108,7 +108,7 @@ class CultivationOwnerContinuationTest {
                 WorkProgress.pending(1, 2), Optional.empty(), Optional.empty());
         var job = f.job().transition(CultivationJob.Phase.TO_CELL, Optional.empty(), Optional.of(next), Optional.empty(), Optional.empty(), Optional.empty(), 2);
         var fields = f.fields().fields().replace(f.fields().fields().site(job.site()), cycle); var surface = f.fields().surfaces().get(job.site()).changed(cycle, next.target().cellId(), false);
-        var state = new CultivationOwnerState(f.fields().owner(), 2, f.fields().landRevision(), fields, f.fields().grants(), Optional.empty(), 0, 1, Map.of(job.actor(), job), Map.of(job.site(), surface));
+        var state = new CultivationOwnerState(f.fields().owner(), 2, f.fields().landRevision(), fields, f.fields().grants(), Optional.empty(), 0, 1, Map.of(job.actor(), job), Map.of(job.site(), surface), 0);
         var stock = f.stock().apply(f.completion().output().orElseThrow()); var access = f.job().stock().orElseThrow().access();
         stock = stock.apply(new ResourceStockChange.Release(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access));
         var authority = new ResidentAuthorityState(job.admission().target(), Optional.empty(), Map.of(state.owner(), job.admission().operation().sequence()),
@@ -173,7 +173,8 @@ class CultivationOwnerContinuationTest {
             var sink = context.spawnAnonymous(Behaviors.<PersistentCultivation.Projection>receiveMessage(value -> { publications.add(value); return Behaviors.same(); }));
             var peers = new PersistentCultivation.Peers(Map.of(), Map.of(f.resources().tool().owner().subject(), new PersistentCultivation.ToolPeer(f.resources().tool().owner(), item)), List.of(),
                     List.of(new PersistentExactEquipment.Projection(f.resources().tool().revision(), f.resources().tool())), resources, Optional.of(f.stock()));
-            address.complete(context.spawnAnonymous(PersistentCultivation.create(UUID.randomUUID(), f.fields(), land, FrontierRulesets.installed("frontier-v3-clinical-care-r35"), peers, sink)));
+            address.complete(context.spawnAnonymous(PersistentCultivation.create(UUID.randomUUID(), f.fields(), land,
+                    FrontierBootstrapper.create(f.fields().owner().world(), 140L, FrontierRulesets.installed("frontier-v3-clinical-care-r35")), peers, sink)));
             return Behaviors.ignore();
         });
         var system = ActorSystem.create(behavior, "OwnedFieldContinuation", ActorSystemSetup.create(BootstrapSetup.create().withClassloader(getClass().getClassLoader()).withConfig(config)));

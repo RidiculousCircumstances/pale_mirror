@@ -810,7 +810,7 @@ final class FrontierV3SecurityOwners {
                 var fieldPeers = new PersistentCultivation.Peers(fieldPeople, fieldTools,
                         home.residents().stream().flatMap(person -> residents.get(person.id()).authorityView().stream()).toList(),
                         fieldItems.stream().flatMap(item -> item.state().stream()).map(value -> new PersistentExactEquipment.Projection(value.revision(), value)).toList(), resources.get(home.id()).actor, resources.get(home.id()).state());
-                var actor = getContext().spawn(PersistentCultivation.create(incarnation, initial, land.actor, bootstrap.ruleset(), fieldPeers, cultivationPublications), "cultivation-" + key(home.id()));
+                var actor = getContext().spawn(PersistentCultivation.create(incarnation, initial, land.actor, bootstrap, fieldPeers, cultivationPublications), "cultivation-" + key(home.id()));
                 cultivations.put(home.id(), new CultivationHandle(initial.owner(), actor)); getContext().watchWith(actor, new Stopped(initial.owner()));
             }
             var coordinationOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.COMBAT_COORDINATION, home.id());

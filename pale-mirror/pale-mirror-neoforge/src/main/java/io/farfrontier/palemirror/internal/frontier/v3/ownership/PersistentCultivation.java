@@ -14,7 +14,9 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** One independent home's field continuation. No mailbox waits for another owner. */
 public final class PersistentCultivation extends EventSourcedBehavior<PersistentCultivation.Command, CultivationOwnerState.Change, CultivationOwnerState> {
     public sealed interface Command permits OwnerStop, Offer, Select, Read, Delivered, Retry, ReviewWork, ToolRegistered, AuthorityChanged, ToolChanged, AuthorityDelivered, ToolDelivered, CheckpointDelivered, WorkRetry, WorkCompleted,
-            WorkCancelled, NativeAcknowledged, StockChanged, StockDelivered, ObserveCell, ObserveSurface, BeginSurfaceLoad, SurfacePresented { }
+            WorkCancelled, NativeAcknowledged, StockChanged, StockDelivered, ObserveCell, ObserveSurface, BeginSurfaceLoad, SurfacePresented, Grow, GrowthPresented { }
+    public record Grow(long tick, ActorRef<Receipt> reply) implements Command { }
+    public record GrowthPresented(CultivationGrowth.Presented observation, ActorRef<Receipt> reply) implements Command { }
     public record ObserveSurface(CultivationOwnerState.SurfaceCaptured observation, ActorRef<Receipt> reply) implements Command { }
     public record BeginSurfaceLoad(SubjectId site, ResourceFieldLayout.ChunkColumn column, ActorRef<Receipt> reply) implements Command { }
     public record SurfacePresented(CultivationOwnerState.SurfacePresented observation, ActorRef<Receipt> reply) implements Command { }
@@ -54,6 +56,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     private CultivationOwnerState.PendingLand delivering;
     private Delivered deferredLand;
     private final FrontierRuleset rules;
+    private final FrontierBootstrap bootstrap;
     private final Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents;
     private final Map<SubjectId, ToolPeer> tools;
     private final Map<SubjectId, PersistentResidentAuthority.Projection> authorities = new HashMap<>();
@@ -61,13 +64,13 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     private final ActorRef<PersistentResourceStock.Command> stockPeer;
     private ResourceStockState stock;
     private final Set<Object> sending = new HashSet<>(), sent = new HashSet<>();
-    public static Behavior<Command> create(UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierRuleset rules, Peers peers, ActorRef<Projection> publications) {
-        return Behaviors.setup(context -> new PersistentCultivation(context, incarnation, initial, land, rules, peers, publications));
+    public static Behavior<Command> create(UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications) {
+        return Behaviors.setup(context -> new PersistentCultivation(context, incarnation, initial, land, bootstrap, peers, publications));
     }
-    private PersistentCultivation(ActorContext<Command> context, UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierRuleset rules, Peers peers, ActorRef<Projection> publications) {
+    private PersistentCultivation(ActorContext<Command> context, UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.CULTIVATION), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
         this.context = context; this.initial = initial; this.land = land; this.publications = publications;
-        this.rules = rules; residents = peers.residents(); tools = new HashMap<>(peers.tools()); stockPeer = peers.stock(); stock = peers.stockView().orElse(null);
+        this.bootstrap = bootstrap; this.rules = bootstrap.ruleset(); residents = peers.residents(); tools = new HashMap<>(peers.tools()); stockPeer = peers.stock(); stock = peers.stockView().orElse(null);
         peers.authorityViews().forEach(value -> authorities.put(value.state().owner().subject(), value));
         peers.toolViews().forEach(value -> equipment.put(value.state().owner().subject(), value.state()));
     }
@@ -76,6 +79,15 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
         return newCommandHandlerBuilder().forAnyState()
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), new Receipt(true, state)))
+                .onCommand(Grow.class, (state, command) -> {
+                    var growth = CultivationGrowth.advance(bootstrap, state, command.tick());
+                    if (growth.isEmpty()) return Effect().reply(command.reply(), new Receipt(false, state));
+                    return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
+                .onCommand(GrowthPresented.class, (state, command) -> {
+                    try { command.observation().apply(state); } catch (IllegalArgumentException changed) { return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    return Effect().persist(command.observation()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
                 .onCommand(ObserveSurface.class, (state, command) -> {
                     try { command.observation().apply(state); } catch (IllegalArgumentException changed) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(command.observation()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
@@ -119,6 +131,8 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                             .thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
                 })
                 .onCommand(ReviewWork.class, (state, command) -> {
+                    var growth = CultivationGrowth.advance(bootstrap, state, command.input().tick());
+                    if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume).thenRun(next -> context.getSelf().tell(command));
                     Optional<CultivationOwnerState.JobChanged> changed;
                     try { changed = CultivationWorkReview.review(state, rules, command.input()); if (changed.isPresent()) changed.orElseThrow().apply(state); }
                     catch (IllegalArgumentException overtaken) { return Effect().reply(command.reply(), new Receipt(false, state)); }
@@ -201,8 +215,11 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                     resume(state); return Effect().none();
                 })
                 .onCommand(WorkRetry.class, (state, command) -> {
-                    for (var job : state.jobs().values()) if (readyToAdopt(job))
+                    for (var job : state.jobs().values()) if (readyToAdopt(job)) {
+                        var growth = CultivationGrowth.advance(bootstrap, state, job.changedAt());
+                        if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume).thenRun(next -> context.getSelf().tell(WorkRetry.INSTANCE));
                         return Effect().persist(new CultivationOwnerState.CellApplied(job, job.changedAt())).thenRun(this::publishAndResume);
+                    }
                     for (var job : state.jobs().values()) if (job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().cold().isPresent()) {
                         var stock = job.stock().map(use -> new CultivationJob.Stock(new ResourceStockChange.Release(use.access().target(),
                                 new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, use.access().operation().sequence() + 1), use.access())));

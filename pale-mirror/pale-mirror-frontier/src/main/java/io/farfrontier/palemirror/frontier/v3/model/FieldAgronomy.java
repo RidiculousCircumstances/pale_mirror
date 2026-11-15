@@ -44,6 +44,12 @@ public final class FieldAgronomy {
     public static int growthPeriods(FrontierBootstrap bootstrap,BlockPosition crop) {return policy(bootstrap).growthPeriods(bootstrap,crop);}
     public static int maximumYield(FrontierBootstrap bootstrap) {return maximumYield(bootstrap,ResourceSiteKind.WHEAT_FIELD);}
     public static int maximumYield(FrontierBootstrap bootstrap,ResourceSiteKind kind) {return policy(bootstrap).maximumYield(bootstrap,kind);}
+    /** Count all crossed environmental stage boundaries when owner signals coalesce. */
+    public static long growthStagesBetween(FrontierBootstrap bootstrap, BlockPosition crop, long afterTick, long throughTick) {
+        if (afterTick < 0 || throughTick < afterTick) throw new IllegalArgumentException("invalid plant clock interval");
+        long period = Math.multiplyExact(bootstrap.ruleset().cadence().resourceGrowthStageInterval(), growthPeriods(bootstrap, crop));
+        return Math.floorDiv(throughTick, period) - Math.floorDiv(afterTick, period);
+    }
     public static ResourceFieldCycle grow(FrontierWorldState state, ResourceFieldCycle cycle, long atTick) {
         long interval = state.bootstrap().ruleset().cadence().resourceGrowthStageInterval();
         return cycle.advanceGrowthStage(state.resourceSites().growthProtectedCells(cycle.siteId()),

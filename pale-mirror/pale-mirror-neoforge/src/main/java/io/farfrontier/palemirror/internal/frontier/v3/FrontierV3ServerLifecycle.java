@@ -20,6 +20,11 @@ public final class FrontierV3ServerLifecycle {
         if (!enabled() || !FrontierV3PhysicalWorld.isPhysical(level)) return read;
         return FrontierV3PersistentHosts.restoreStockSourceChunk(level, column, read);
     }
+    public static boolean blocksNativeCropGrowth(ServerLevel level, net.minecraft.core.BlockPos position) {
+        if (!enabled() || !FrontierV3PhysicalWorld.isPhysical(level)) return false;
+        var host = FrontierV3PersistentHosts.get(level.getServer());
+        return host != null && host.blocksNativeCropGrowth(position);
+    }
     public static boolean ownsPhysicalWorld(MinecraftServer server) {
         Objects.requireNonNull(server, "server");
         return v3LaunchOwnsPhysicalWorld();

@@ -64,7 +64,7 @@ final class FrontierV3ResidentEconomy {
         var cells = state.fields().cycles().values().stream().flatMap(cycle -> cycle.layout().cells().stream().map(cell -> cycle.cell(cell.id()))).toList();
         var first = state.fields().cycles().entrySet().stream().sorted(Map.Entry.comparingByKey()).flatMap(entry -> entry.getValue().layout().cells().stream()).findFirst();
         var firstSource = state.fields().cycles().keySet().stream().sorted().findFirst().map(state.surfaces()::get);
-        return ",\"fieldCount\":" + state.fields().declarations().size() + ",\"fieldCells\":" + cells.size() + ",\"fieldJobs\":" + state.jobs().size()
+        return ",\"fieldPlantTick\":" + state.plantTick() + ",\"fieldCount\":" + state.fields().declarations().size() + ",\"fieldCells\":" + cells.size() + ",\"fieldJobs\":" + state.jobs().size()
                 + ",\"fieldColdSources\":" + state.surfaces().values().stream().filter(CultivationSurface::cold).count()
                 + ",\"fieldSavedCells\":" + state.surfaces().values().stream().mapToInt(surface -> surface.saved().size()).sum()
                 + ",\"fieldPendingColumns\":" + state.surfaces().values().stream().mapToInt(surface -> surface.pending().size()).sum()
