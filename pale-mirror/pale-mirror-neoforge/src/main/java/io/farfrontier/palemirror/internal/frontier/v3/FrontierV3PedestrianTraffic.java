@@ -42,6 +42,16 @@ final class FrontierV3PedestrianTraffic {
         }
     }
 
+    /** Proven current obstruction while the retained alternative search is unfinished. */
+    static final class DetourPending extends FrontierV3ClearanceProbe.Pending {
+        private final Query obstruction;
+        DetourPending(FrontierV3ClearanceProbe.Pending pending, Query obstruction) {
+            super(pending.getMessage()); this.obstruction = obstruction;
+            if (obstruction.blockers().isEmpty() || obstruction.passage().isEmpty()) throw new IllegalArgumentException("detour wait lacks actual obstruction");
+        }
+        Query obstruction() { return obstruction; }
+    }
+
     static List<Body> goalOccupants(ServerLevel level, Mob actor,
             List<io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor> stations) {
         return stations.stream().flatMap(station -> level.getEntitiesOfClass(LivingEntity.class,
@@ -253,8 +263,12 @@ final class FrontierV3PedestrianTraffic {
         // retains the evaluator's explicit exception for an already present body.
         if (!target.equals(origin) && bodies.stream().anyMatch(nativeNodeBodyAt(actor, target)::intersects))
             return new Query(null, List.copyOf(blockers.values()), passage);
-        var detour = cooperative ? FrontierV3NativePathPreparations.search(level, actor, target, scope, bodies, profile, traversal, purpose)
-                : search(level, actor, target, scope, bodies, profile, traversal, clearance);
+        Path detour;
+        try { detour = cooperative ? FrontierV3NativePathPreparations.search(level, actor, target, scope, bodies, profile, traversal, purpose)
+                : search(level, actor, target, scope, bodies, profile, traversal, clearance); }
+        catch (FrontierV3ClearanceProbe.Pending pending) {
+            throw new DetourPending(pending, new Query(null, List.copyOf(blockers.values()), passage));
+        }
         if (cooperative && occupied(actor, detour, bodies)) detour = null;
         return new Query(detour, List.copyOf(blockers.values()), passage, false, null, clearance.path(detour));
     }
@@ -298,6 +312,10 @@ final class FrontierV3PedestrianTraffic {
             PedestrianTraversalPolicy traversal, FrontierV3PathClearance.Query clearance) {
         BlockPos origin = actor.blockPosition();
         WalkNodeEvaluator evaluator = new WalkNodeEvaluator() {
+            private BlockPos departure;
+            @Override public net.minecraft.world.level.pathfinder.Node getStart() {
+                var start = super.getStart(); departure = start == null ? null : start.asBlockPos(); return start;
+            }
             @Override protected boolean isDiagonalValid(net.minecraft.world.level.pathfinder.Node from,
                     net.minecraft.world.level.pathfinder.Node first, net.minecraft.world.level.pathfinder.Node second) {
                 return super.isDiagonalValid(from, first, second)
@@ -310,7 +328,7 @@ final class FrontierV3PedestrianTraffic {
                     var next = neighbours[index];
                     if (scope.permits(new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(next.x,next.y-1,next.z))
                             && (profile.isEmpty() || profile.orElseThrow().permitsGrade(from.y, next.y))
-                            && clearance.edge(from.asBlockPos(), next.asBlockPos()))
+                            && clearance.edge(from.asBlockPos(), next.asBlockPos(), from.asBlockPos().equals(departure)))
                     {
                         next.costMalus = Math.max(next.costMalus, traversal.penalty(
                                 new io.farfrontier.palemirror.frontier.v3.model.BlockPosition(next.x, next.y - 1, next.z)));

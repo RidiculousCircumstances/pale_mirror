@@ -213,6 +213,8 @@ final class FrontierV3MinecraftGoalNavigation {
                 preparation.unloaded = unloaded; preparation.rejection = rejection; preparation.hint = transitHint;
                 preparation.reason = rejectionReason; preparation.traffic = traffic;
                 PREPARATIONS.put(actor, preparation);
+                if (pending instanceof FrontierV3PedestrianTraffic.DetourPending blocked)
+                    FrontierV3PedestrianYieldRequests.request(level, actor, permission, blocked.obstruction(), preparation.demand);
                 return new Result(Status.WAITING, pending.getMessage());
             }
             Path candidate = query.path();

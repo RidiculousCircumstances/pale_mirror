@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
 /** Ephemeral native feasibility pass. A time-sliced budget is not evidence of unreachable terrain. */
 final class FrontierV3ClearanceProbe {
     static final int PROBES_PER_TURN = 8, MAX_RETAINED_REJECTIONS = 4096;
-    static final class Pending extends RuntimeException {
+    static class Pending extends RuntimeException {
         Pending(String reason) { super(reason, null, false, false); }
     }
     private final ActorActuationId authority;

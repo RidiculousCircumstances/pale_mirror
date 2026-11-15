@@ -42,7 +42,13 @@ final class FrontierV3PhysicalPathInspection {
         for (int index = first; index < end; index++) {
             var rejected = currentNode(level, proof.nodes()[index], index);
             if (rejected.isPresent()) return rejected;
-            if (index > 0 && !FrontierV3PathClearance.edge(level, actor, proof.nodes()[index - 1], proof.nodes()[index]))
+            // The previous graph centre may never have been occupied (half-height
+            // departure or native corner cutting). Recheck the actual remaining
+            // first segment; only future segments begin at their graph centres.
+            boolean clear = index == first
+                    ? FrontierV3PathClearance.move(level, actor, actor.position(), FrontierV3PathClearance.point(level, actor, proof.nodes()[index]))
+                    : FrontierV3PathClearance.edge(level, actor, proof.nodes()[index - 1], proof.nodes()[index]);
+            if (!clear)
                 return Optional.of(new FrontierV3PhysicalPathPolicy.Rejection(
                         FrontierV3GoalNavigation.BlockReason.PATH_UNAVAILABLE, "edge-clearance:" + index));
         }

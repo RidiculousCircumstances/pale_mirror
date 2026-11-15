@@ -24,11 +24,17 @@ final class FrontierV3PathClearance {
     }
     private static boolean path(Query query, Path path, Vec3 origin) {
         if (path == null || path.getNodeCount() > FrontierV3PhysicalPathPolicy.MAX_PATH_NODES) return false;
-        for (int i = path.getNextNodeIndex(); i < path.getNodeCount(); i++) {
+        int first = path.getNextNodeIndex();
+        // Vanilla rounds a grounded half-height contact up to its start node.
+        // That cell's centre need not be occupiable. The actual already-present
+        // body departs directly to the first neighbour, still sweeping every box.
+        if (first == 0 && path.getNodeCount() > 1 && query.observedStart(path.getNode(0).asBlockPos())) first = 1;
+        for (int i = first; i < path.getNodeCount(); i++) {
             var next = query.point(path.getNode(i).asBlockPos());
-            var from = i == path.getNextNodeIndex() ? origin : query.point(path.getNode(i - 1).asBlockPos());
+            var from = i == first ? origin : query.point(path.getNode(i - 1).asBlockPos());
             if (!query.move(from, next)) return false;
         }
+        if (first > path.getNextNodeIndex()) path.setNextNodeIndex(first);
         return true;
     }
     static boolean edge(ServerLevel level, Mob actor, BlockPos from, BlockPos to) {
@@ -63,7 +69,12 @@ final class FrontierV3PathClearance {
             if (floors.size() < MAX_POINTS) floors.put(node.immutable(), value);
             return value;
         }
-        boolean edge(BlockPos from, BlockPos to) { return move(point(from), point(to)); }
+        boolean edge(BlockPos from, BlockPos to) { return edge(from, to, false); }
+        boolean edge(BlockPos from, BlockPos to, boolean departing) { return move(departing ? origin : point(from), point(to)); }
+        private boolean observedStart(BlockPos node) {
+            return actor.onGround() && node.getX() == net.minecraft.util.Mth.floor(origin.x) && node.getZ() == net.minecraft.util.Mth.floor(origin.z)
+                    && node.getY() == net.minecraft.util.Mth.floor(origin.y + .5D);
+        }
         boolean path(Path path) { return FrontierV3PathClearance.path(this, path, origin); }
         boolean move(Vec3 from, Vec3 to) {
             // Stepping up needs headroom above the lower body before crossing the riser.
