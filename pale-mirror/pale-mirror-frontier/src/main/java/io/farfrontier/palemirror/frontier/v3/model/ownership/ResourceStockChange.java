@@ -61,9 +61,7 @@ public sealed interface ResourceStockChange permits ResourceStockChange.Borrow, 
                     || !order.actorId().equals(actuation.body().actorId()) || !order.ownerId().equals(actuation.execution().activityOwnerId())
                     || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible))
                 throw new IllegalArgumentException("resource transfer lost its exact actor/order/preimage");
-            // This adopted transfer is the existing unclaimed personal-supply
-            // protocol, including its warehouse/ground endpoint declaration.
-            new ActorSupplyVisit(actuation.execution(),target.subject(),order,Optional.of(step));
+            ResourceStockTransferScope.require(access, order);
         }
         @Override public Set<SubjectId> accounts() {
             var portion=(ActorContainerItemOrder.Portion.Fungible)order.portion();

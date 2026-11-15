@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Current-schema resource events reuse the quantity, personal-supply and physical-observation grammars. */
 public final class ResourceStockCodec {
-    private static final int FORMAT=10,MAX_BYTES=64*1024*1024;
+    private static final int FORMAT=11,MAX_BYTES=64*1024*1024;
     private ResourceStockCodec() { }
     public static byte[] event(ResourceStockChange event) { return write(out->{out.writeByte(FORMAT);change(out,event);}); }
     public static ResourceStockChange event(byte[] bytes) { return read(bytes,in->{format(in);return change(in,0);}); }
@@ -30,7 +30,7 @@ public final class ResourceStockCodec {
             }
             case ResourceStockChange.Transfer request -> {
                 out.writeByte(3);ResidentAuthorityCodec.owner(out,request.target());ResidentAuthorityCodec.operation(out,request.operation());borrow(out,request.access());
-                CombatWire.actuation(out,request.actuation());ActorSupplyVisitCodec.write(out,new ActorSupplyVisit(request.actuation().execution(),request.target().subject(),request.order(),Optional.of(request.step())));
+                CombatWire.actuation(out,request.actuation()); ResourceItemOrderCodec.write(out, request.order()); ActorItemTransferStepCodec.write(out, request.step());
             }
             case ResourceStockChange.Consume request -> {
                 out.writeByte(4);ResidentAuthorityCodec.owner(out,request.target());ResidentAuthorityCodec.operation(out,request.operation());borrow(out,request.access());
@@ -63,9 +63,7 @@ public final class ResourceStockCodec {
             case 2 -> new ResourceStockChange.Release(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),borrow(in));
             case 3 -> {
                 var owner=ResidentAuthorityCodec.owner(in);var operation=ResidentAuthorityCodec.operation(in);var access=borrow(in);var actuation=CombatWire.actuation(in);
-                var visit=ActorSupplyVisitCodec.read(in);
-                if(!visit.economicOwner().equals(owner.subject()) || !visit.execution().equals(actuation.execution()))throw new IOException("resource supply lost its declared scope/execution");
-                yield new ResourceStockChange.Transfer(owner,operation,access,actuation,visit.order(),visit.pending().orElseThrow(()->new IOException("resource supply lost its physical preimage")));
+                yield new ResourceStockChange.Transfer(owner,operation,access,actuation,ResourceItemOrderCodec.read(in),ActorItemTransferStepCodec.read(in));
             }
             case 4 -> new ResourceStockChange.Consume(ResidentAuthorityCodec.owner(in),ResidentAuthorityCodec.operation(in),borrow(in),CombatWire.actuation(in),PhysicalStackBindingCodec.read(in),ShipmentStateCodec.lots(in));
             case 5 -> {

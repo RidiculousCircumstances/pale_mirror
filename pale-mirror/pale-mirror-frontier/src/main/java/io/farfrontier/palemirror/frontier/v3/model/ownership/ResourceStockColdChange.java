@@ -23,7 +23,7 @@ public sealed interface ResourceStockColdChange extends ResourceStockChange perm
         public Transfer {
             addressed(target, operation, access, actor, OwnerOperationId.Kind.RESOURCE_TRANSFER);
             Objects.requireNonNull(order); Objects.requireNonNull(source);
-            new ActorSupplyVisit(access.activity().execution(), target.subject(), order, Optional.empty());
+            ResourceStockTransferScope.require(access, order);
             if (!source.owner().equals(target) || !source.permitsCold() || !source.container().equals(order.containerEndpoint().containerId())
                     || !actor.state().body().location().supportingSurface().equals(order.station()))
                 throw new IllegalArgumentException("COLD take lacks its vacant arrived body or detached declared source");
@@ -66,7 +66,8 @@ public sealed interface ResourceStockColdChange extends ResourceStockChange perm
                 if (!transfer.source().equals(sources.containers().get(transfer.source().container())))
                     throw new IllegalArgumentException("COLD source changed before the stock consequence");
                 var portion = (ActorContainerItemOrder.Portion.Fungible) transfer.order().portion();
-                var released = releaseActor(resources, portion.destinationAccountId(), transfer.actor());
+                var released = releaseActor(resources, transfer.order().direction() == ActorContainerItemOrder.Direction.TAKE
+                        ? portion.destinationAccountId() : portion.sourceAccountId(), transfer.actor());
                 yield released.transferActorOrderCold(transfer.order());
             }
             case Consume consume -> {

@@ -3,7 +3,6 @@ package io.farfrontier.palemirror.frontier.v3.persistence;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.io.*;
-import java.util.Optional;
 
 final class ResourceStockColdCodec {
     private ResourceStockColdCodec() { }
@@ -25,7 +24,7 @@ final class ResourceStockColdCodec {
         ResourceStockCodec.borrow(out, value.access()); actor(out, value.actor());
         switch (value) {
             case ResourceStockColdChange.Transfer transfer -> {
-                out.writeByte(1); ActorSupplyVisitCodec.write(out, new ActorSupplyVisit(transfer.access().activity().execution(), transfer.target().subject(), transfer.order(), Optional.empty()));
+                out.writeByte(1); ResourceItemOrderCodec.write(out, transfer.order());
                 ResourceStockSourceCodec.source(out, transfer.source());
             }
             case ResourceStockColdChange.Consume consume -> {
@@ -37,10 +36,7 @@ final class ResourceStockColdCodec {
         var target = ResidentAuthorityCodec.owner(in); var operation = ResidentAuthorityCodec.operation(in); var access = ResourceStockCodec.borrow(in); var actor = actor(in);
         return switch (in.readUnsignedByte()) {
             case 1 -> {
-                var visit = ActorSupplyVisitCodec.read(in);
-                if (!visit.economicOwner().equals(target.subject()) || !visit.execution().equals(access.activity().execution())
-                        || visit.pending().isPresent() || !(visit.order() instanceof ActorContainerItemOrder order))
-                    throw new IOException("COLD supply declaration changed its role or became physical");
+                if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder order)) throw new IOException("COLD material order has no fixed container");
                 yield new ResourceStockColdChange.Transfer(target, operation, access, actor, order, ResourceStockSourceCodec.source(in));
             }
             case 2 -> new ResourceStockColdChange.Consume(target, operation, access, actor, FungibleResourceStateCodec.readAccount(in), ShipmentStateCodec.lots(in));

@@ -2,7 +2,6 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
-import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import java.util.*;
 
@@ -54,10 +53,13 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
         return switch (change) {
             case ResourceStockColdChange.Consume ignored -> true;
             case ResourceStockColdChange.Transfer transfer -> sources.stream().anyMatch(source -> source.container().id().equals(transfer.source().container())
-                    && ResourceStorageSelection.permitsWithdrawal(source.container(), settlement, Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))
-                    && BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN.contains(transfer.order().station(), source.surface().position())
-                    && source.container().storage().orElseThrow().endpoint().custody().equals(((ActorContainerItemOrder.Portion.Fungible) transfer.order().portion()).sourceCustody()));
+                    && ResourceStockTransferScope.permits(source, settlement, transfer.order()));
         };
+    }
+    public boolean admits(ResourceStockChange.Transfer transfer, WorldId world) {
+        return transfer.target().equals(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, settlement))
+                && transfer.order() instanceof ActorContainerItemOrder order
+                && sources.stream().anyMatch(source -> ResourceStockTransferScope.permits(source, settlement, order));
     }
     public boolean admits(ResourceStockSourceChange change, WorldId world) {
         return change.target().equals(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, settlement))

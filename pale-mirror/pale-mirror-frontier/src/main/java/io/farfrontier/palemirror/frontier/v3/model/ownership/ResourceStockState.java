@@ -201,7 +201,9 @@ public record ResourceStockState(CanonicalOwnerId owner,long revision,FungibleRe
         return new ResourceStockNativeChange.Prepared(owner,new OwnerOperationId(owner,OwnerOperationId.Kind.RESOURCE_NATIVE_PREPARE,nativeEffects.admitted()+1),effect,intentId,fingerprint);
     }
     public boolean available(ResourceStockChange.Prepared request) {
-        return hotContainers(request.accounts()) && nativeEffects.available(request.accounts()) && pending.values().stream().noneMatch(prior->overlaps(prior.request(),request));
+        return (!(request instanceof ResourceStockChange.Transfer transfer) || !(transfer.order() instanceof ActorContainerItemOrder order)
+                    || sources.hot(order.containerEndpoint().containerId()))
+                && hotContainers(request.accounts()) && nativeEffects.available(request.accounts()) && pending.values().stream().noneMatch(prior->overlaps(prior.request(),request));
     }
     public boolean hotContainers(Set<SubjectId> accounts) {
         return accounts.stream().map(resources.accounts()::get).filter(Objects::nonNull)

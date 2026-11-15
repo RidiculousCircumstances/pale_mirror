@@ -23,18 +23,15 @@ final class FrontierV3OwnedResourceExecutor {
     record NativeAccess(ActorActuationFacts actor, ResourceStockGenesis.Source source, boolean serviceAdmitted) {
         boolean permitted(ResourceStockChange.Transfer request, Villager resident) {
             if (!(request.order() instanceof ActorContainerItemOrder order)) return false;
-            var portion = (ActorContainerItemOrder.Portion.Fungible) order.portion();
             var container = source.container(); var surface = source.surface(); var custody = source.custody();
+            long epoch = order.direction() == ActorContainerItemOrder.Direction.TAKE ? request.step().sourceEpoch() : request.step().destinationEpoch();
             return serviceAdmitted && actor.world().equals(request.target().world())
                     && FrontierV3ActorActuation.current(actor, request.actuation(), resident)
-                    && ResourceStorageSelection.permitsWithdrawal(container, request.target().subject(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))
-                    && order.containerEndpoint().containerId().equals(container.id())
-                    && portion.sourceCustody() instanceof ResourceCustody.Container storage
-                    && storage.containerId().equals(container.id())
-                    && container.storage().orElseThrow().endpoint().custody().equals(storage)
+                    && ResourceStockTransferScope.permits(source, request.target().subject(), order)
                     && surface.containerId().equals(container.id()) && surface.fixed() && surface.status() == ContainerSurfaceStatus.ACTIVE
-                    && custody.status() == PhysicalCustodyLeaseStatus.ACQUIRED && custody.authorityEpoch() == request.step().sourceEpoch();
+                    && custody.status() == PhysicalCustodyLeaseStatus.ACQUIRED && custody.authorityEpoch() == epoch;
         }
+
         boolean ready(ResourceStockChange.Transfer request, Villager resident) {
             var station = request.order().station();
             return actor.location().supportingSurface().equals(station)
@@ -107,10 +104,11 @@ final class FrontierV3OwnedResourceExecutor {
         var retained = journal.find(FrontierV3ResourceTransferOperation.PROTOCOL, owner.subject(), FrontierV3ResourceTransferOperation.key(request)).orElse(null);
         var portion = (ActorContainerItemOrder.Portion.Fungible) request.order().portion();
         var before = access.read().bindings().getOrDefault(portion.sourceAccountId(), List.of());
+        var destinationBefore = access.read().bindings().getOrDefault(portion.destinationAccountId(), List.of());
         if (retained != null && valid(request, retained) && (retained.cancelled()
                 || retained.applied().equals(retained.declaration().participants()) && FrontierV3MinecraftOperation.recoverOutcome(level, retained.ticket()))) {
             send(level, observation(request, retained, retained.cancelled() ? ResourceStockChange.Outcome.UNUSED : ResourceStockChange.Outcome.APPLIED,
-                    retained.cancelled() ? null : FrontierV3ResourceTransferOperation.images(request, before)));
+                    retained.cancelled() ? null : FrontierV3ResourceTransferOperation.images(request, before, destinationBefore)));
             return Step.WAITING_CANONICAL;
         }
         var physical = access.nativeAccess().orElse(null); if (physical == null) return Step.WAITING_FACTS;
@@ -124,7 +122,7 @@ final class FrontierV3OwnedResourceExecutor {
         var storageWrites=FrontierV3PersistentHosts.exactMenuMove(level);
         boolean disrupted=storageWrites!=null && storageWrites.disrupting(physical.source().container().id());
         if (!disrupted && physical.permitted(request, resident) && !physical.ready(request, resident)) return Step.WAITING_FACTS;
-        var transfer = FrontierV3ResourceTransferOperation.prepare(level, request, physical.source(), storage, resident, before, source::exactItem);
+        var transfer = FrontierV3ResourceTransferOperation.prepare(level, request, physical.source(), storage, resident, before, destinationBefore, source::exactItem);
         var result = transfer.apply(level, () -> !disrupted && source.current().filter(current -> {
             var retainedRequest = current.read().state().pending().get(client);
             return retainedRequest != null && retainedRequest.request().equals(request) && retainedRequest.observed().isEmpty()

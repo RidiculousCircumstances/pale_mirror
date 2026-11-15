@@ -116,6 +116,8 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
         if (command.request() instanceof ResourceStockSourceChange source && !genesis.admits(source, state.owner().world()))
             return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
+        if (command.request() instanceof ResourceStockChange.Transfer transfer && transfer.order() instanceof ActorContainerItemOrder
+                && !genesis.admits(transfer, state.owner().world())) return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
         if(state.accepted(command.request()))return Effect().reply(command.reply(),new Receipt(Status.CURRENT,state));
         if(!rules.admits(state,command.request()))return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
         try {state.apply(command.request());}
@@ -129,6 +131,8 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             throw new IllegalStateException("COLD stock event changed its declared resource scope");
         if (event instanceof ResourceStockSourceChange source && !genesis.admits(source, state.owner().world()))
             throw new IllegalStateException("source handoff changed its declared container");
+        if (event instanceof ResourceStockChange.Transfer transfer && transfer.order() instanceof ActorContainerItemOrder
+                && !genesis.admits(transfer, state.owner().world())) throw new IllegalStateException("stock transfer changed its declared container port");
         return state.apply(event);
     };}
     @Override public SignalHandler<ResourceStockState> signalHandler(){return newSignalHandlerBuilder().onSignal(RecoveryCompleted.class,(state,signal)->publish(state)).build();}
