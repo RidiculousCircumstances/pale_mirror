@@ -1,0 +1,31 @@
+{
+  "source": "a6ecb9e1677441eb9bd57c77506cae037f0276f2",
+  "status": "COMPONENT_CHECKED_NATIVE_R23_PENDING",
+  "regionalWake": {
+    "commit": "567a225b1",
+    "defect": "regional ENDPOINT_LEVEL_NOT_KNOWN omitted missingGeometry, cutting observation request/wake",
+    "fix": "shared bounded endpoint missing-fact collection for local and regional searches; known hard refusals retained",
+    "evidence": "regional-endpoint-knowledge-check.log PASS29s:Endpoint2(invocations;4 endpoint/distance cases),Local3,PlanningDemand11;main/pilot/stylePASS",
+    "limit": "first native unknown cell R21 not established"
+  },
+  "bodyPlacement": {
+    "commit": "a6ecb9e16",
+    "defect": "R22 actual30of37PREPARED after reload with SPACE_OCCUPIED; resident adapter exposed only retained point",
+    "fix": "only absent PREPARED supported body with occupied exact point gets existing bounded local placement proposals from owner CPU lane; unchanged native controller proves contact/occupancy/complete route and custody before insertion",
+    "scope": "no live relocation, saved fractional contacts remain exact, no new algorithm/WAL/domain assignment dependency",
+    "inputs": "existing immutable regional maps avoid re-preparation for remote observation; local changed/unavailable facts invalidate",
+    "evidence": [
+      "owned-body-local-placement-check.log main/pilot/stylePASS9s",
+      "body custody1/admission2PASS in owned-body-local-placement-connected-check.log",
+      "owned-body-local-placement-local-input-check.log local-input1PASS25s"
+    ],
+    "limits": [
+      "R23 native adoption pending",
+      "does not promise placement when all locally connected cells occupied",
+      "too-wide old geometry suite had15failures; no all-green claim",
+      "new local test initially used natural rules without required3Dsurvey; fixture corrected to non-natural generic bootstrap; not product fix"
+    ]
+  },
+  "r22": "implementation build/natural-food-r22-20261116/receipt.json:ordinary first and repeatedHOT bread deliveries completed; oldR21 unknown not reproduced; allsaved19:32:13UTC pending62; pair capturePASS but no restore/clean recovery acceptance",
+  "runtime": "newR23 sourcea6ecb9e16 running; source/build/fixtures frozen; main untouched"
+}
