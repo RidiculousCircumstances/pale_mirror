@@ -13,6 +13,11 @@ public final class FrontierV3StoredTerrainInspection {
     private static final Map<ServerLevel, Long> WRITES = new WeakHashMap<>();
     private FrontierV3StoredTerrainInspection() { }
     static long epoch(ServerLevel level) { return WRITES.getOrDefault(level, 0L); }
+    /** getChunk's managedBlock pumps this queue, not MinecraftServer's TickTasks.
+     * A chunk-load prerequisite must use it to remain runnable during a synchronous load. */
+    static java.util.concurrent.Executor loadExecutor(ServerLevel level) {
+        return ((FrontierV3UnloadingTerrainAccessor) level.getChunkSource().chunkMap).frontierV3$getMainThreadExecutor();
+    }
     public static void wrote(ServerLevel level) { WRITES.put(level, Math.incrementExact(epoch(level))); }
     static boolean unloaded(ServerLevel level, ChunkPos column) {
         var ownership = (FrontierV3UnloadingTerrainAccessor) level.getChunkSource().chunkMap;

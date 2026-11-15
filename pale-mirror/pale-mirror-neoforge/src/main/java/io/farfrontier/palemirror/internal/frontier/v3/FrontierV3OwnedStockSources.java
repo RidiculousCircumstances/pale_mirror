@@ -184,7 +184,7 @@ final class FrontierV3OwnedStockSources {
             return AskPattern.<PersistentResourceStock.Command, PersistentResourceStock.Receipt>ask(channel.stock.actor,
                     PersistentResourceStock.Read::new, TIMEOUT, system.scheduler()).toCompletableFuture().thenComposeAsync(receipt -> {
                         channel.acknowledged(receipt); return restore(level, declaration, raw);
-                    }, level.getServer());
+                    }, FrontierV3StoredTerrainInspection.loadExecutor(level));
         }
         if (source.phase() == ResourceStockSource.Phase.CONFLICT || source.phase() == ResourceStockSource.Phase.HOT) return CompletableFuture.completedFuture(raw);
         var freezing = freeze(level, channel);
@@ -213,7 +213,7 @@ final class FrontierV3OwnedStockSources {
                 initialized(level, plan); channel.projectedGeneration = frozen.generation();
                 return raw;
             } catch (IllegalArgumentException rejected) { conflict(channel, frozen, ResourceStockSourceChange.Problem.FOREIGN_IMAGE); return raw; }
-        }, level.getServer());
+        }, FrontierV3StoredTerrainInspection.loadExecutor(level));
     }
     private CompletableFuture<PersistentResourceStock.Receipt> freeze(ServerLevel level, Channel channel) {
         var source = channel.source();
@@ -224,10 +224,10 @@ final class FrontierV3OwnedStockSources {
             channel.acknowledged(receipt);
             if (receipt.status() == PersistentResourceStock.Status.CURRENT) return CompletableFuture.completedFuture(receipt);
             var resumed = new CompletableFuture<PersistentResourceStock.Receipt>();
-            system.scheduler().scheduleOnce(Duration.ofMillis(50), () -> level.getServer().execute(() ->
+            system.scheduler().scheduleOnce(Duration.ofMillis(50), () -> FrontierV3StoredTerrainInspection.loadExecutor(level).execute(() ->
                     freeze(level, channel).whenComplete((value, error) -> { if (error == null) resumed.complete(value); else resumed.completeExceptionally(error); })), system.executionContext());
             return resumed;
-        }, level.getServer());
+        }, FrontierV3StoredTerrainInspection.loadExecutor(level));
     }
     private static void replace(CompoundTag chunk, CompoundTag after) {
         var entries = chunk.getList("block_entities", Tag.TAG_COMPOUND);

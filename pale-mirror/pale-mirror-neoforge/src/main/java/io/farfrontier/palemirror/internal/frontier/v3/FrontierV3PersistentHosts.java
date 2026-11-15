@@ -45,7 +45,7 @@ final class FrontierV3PersistentHosts {
             var chain = CompletableFuture.completedFuture(raw.map(net.minecraft.nbt.CompoundTag::copy).orElse(null));
             for (var declaration : declarations) chain = chain.thenCompose(image -> port.restore(level, declaration, image));
             return chain.thenApply(Optional::ofNullable);
-        }, level.getServer()));
+        }, FrontierV3StoredTerrainInspection.loadExecutor(level)));
         var delivered = new CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>>();
         restoring.whenComplete((image, failure) -> {
             if (failure == null) delivered.complete(image);
