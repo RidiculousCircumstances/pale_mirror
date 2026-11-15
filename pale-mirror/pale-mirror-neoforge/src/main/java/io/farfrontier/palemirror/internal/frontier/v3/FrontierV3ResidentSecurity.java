@@ -271,6 +271,8 @@ final class FrontierV3ResidentSecurity {
             var household = bindings.activities().get(resident.declaration().settlementId());
             var homeStock = bindings.resources().get(resident.declaration().settlementId());
             if (homeStock != null) input += homeStock.state().map(state -> ",\"homeBread\":" + state.resources().totalQuantity(state.owner().subject(), FoodCatalog.BREAD)
+                    + ",\"homeWheat\":" + state.resources().totalQuantity(state.owner().subject(), "minecraft:wheat")
+                    + ",\"homeCoal\":" + state.resources().totalQuantity(state.owner().subject(), "minecraft:coal")
                     + ",\"homeBoundBread\":" + state.resources().bindings().values().stream().filter(value -> value.itemKind().equals(FoodCatalog.BREAD)).mapToInt(PhysicalStackBinding::quantity).sum()
                     + ",\"homeColdSources\":" + state.sources().containers().values().stream().filter(ResourceStockSource::permitsCold).count()
                     + ",\"homeHotSources\":" + state.sources().containers().values().stream().filter(value -> value.phase() == ResourceStockSource.Phase.HOT).count()
@@ -282,6 +284,10 @@ final class FrontierV3ResidentSecurity {
                         + ",\"nutritionSatiety\":" + person.nutrition().satietyUnits()
                         + ",\"mealsConsumed\":" + person.mealsConsumed() + ",\"mealStage\":\"" + person.meal().map(value -> value.stage().name()).orElse("NONE")
                         + "\",\"mealPhase\":\"" + person.meal().map(value -> value.activity().phase().name()).orElse("NONE")
+                        + "\",\"productionStage\":\"" + person.production().map(value -> value.stage().name()).orElse("NONE")
+                        + "\",\"productionPhase\":\"" + person.production().map(value -> value.phase().name()).orElse("NONE")
+                        + "\",\"productionTrip\":" + person.production().map(value -> value.trip()).orElse(-1)
+                        + ",\"productionStation\":\"" + person.production().map(value -> value.station().id().value()).orElse("")
                         + "\",\"householdStockPending\":" + state.stock().isPresent();
             }).orElse("");
         }

@@ -24,6 +24,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
             }
             case GUARD -> guard(authority, body, geometry, grant);
             case MEAL -> meal(authority, body, geometry, grant);
+            case PRODUCTION -> production(authority, body, geometry, grant);
             default -> throw new IllegalArgumentException("activity has no registered independent body capability");
         };
     }
@@ -55,6 +56,32 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                             io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts.owned(body.owner(), body.location(),
                                 Optional.ofNullable(body.recovery().current().get(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.recoveryBindingId(meal.residentId()))), authority), passages);
                 }));
+    }
+    private Optional<FrontierV3OwnedBodyTravel.Goal> production(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
+        var addresses = bindings.get(); if (addresses == null || !FrontierV3OwnedBodyStock.idle(addresses, authority.owner().subject())) return Optional.empty();
+        var home = addresses.activities().get(grant.controller().subject());
+        if (home == null || home.failed() || !home.owner.equals(grant.controller())) return Optional.empty();
+        var job = home.state().map(value -> value.people().get(authority.owner().subject())).flatMap(SettlementActivityState.Person::production).orElse(null);
+        if (job == null || !job.admission().successor().equals(grant.execution())
+                || job.stage() != SettlementActivityState.Stage.ACTIVE && job.stage() != SettlementActivityState.Stage.CLEARING
+                || job.stage() == SettlementActivityState.Stage.ACTIVE && (job.phase() == HouseholdProductionJob.Phase.TAKE || job.phase() == HouseholdProductionJob.Phase.PLACE)) return Optional.empty();
+        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(grant.execution().activityOwnerId(), grant.execution().actorId(),
+                job.stage() == SettlementActivityState.Stage.CLEARING ? 200 : job.trip() * 10L + job.phase().tag(), 1, List.of(job.target()), TraversalCapability.PEDESTRIAN,
+                io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
+        long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
+        return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
+            var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.returnTo()));
+            passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.station().workerStation()));
+            var resources = addresses.resources().get(home.owner.subject());
+            for (var trip : java.util.stream.Stream.concat(job.materials().stream(), java.util.stream.Stream.of(job.output())).toList()) {
+                for (var endpoint : List.of(trip.take().containerEndpoint(), trip.place().containerEndpoint())) {
+                    var source = resources.sources.get(endpoint.containerId());
+                    if (source != null && source.container().storage().isPresent()) passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));
+                }
+            }
+            return PedestrianLocalDeparture.forOwnedResident(geometry, authority.profile().orElseThrow(),
+                    ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(grant.execution().actorId()))), authority), passages);
+        }));
     }
     private Optional<FrontierV3OwnedBodyTravel.Goal> guard(ResidentAuthorityState authority, ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant) {
         if (grant.controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_SECURITY) throw new IllegalArgumentException("guard body capability has another controller");
@@ -106,10 +133,10 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if (permit == null || !permit.binding().equals(binding) || !permit.current(ledger)
                 || level.getEntity(declaration.entityId()) != null) return false;
         var adoption = ledger.pendingAdoption(actor).orElse(null);
-        // A first private body can carry genuinely acquired COLD food too. It
+        // A first private body can carry genuinely acquired COLD resources too. It
         // cannot issue equipment; reconstruction retains its exact adoption.
-        boolean firstFood = permit.admission() == FrontierV3ActorBodyController.Admission.FIRST && item == null;
-        if (!firstFood && (adoption == null || !adoption.admittedBinding().equals(binding))) return false;
+        boolean firstResources = permit.admission() == FrontierV3ActorBodyController.Admission.FIRST && item == null;
+        if (!firstResources && (adoption == null || !adoption.admittedBinding().equals(binding))) return false;
         if(!FrontierV3OwnedBodyStock.previousIncarnationReleased(addresses,actor,body))return false;
         var supported=FrontierV3ActorResourceSlots.supportedSlots(body);
         if(!supported.containsAll(expected.keySet()))return false;

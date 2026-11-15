@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.persistence;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import java.io.*;
+import java.util.*;
 
 final class ResourceStockColdCodec {
     private ResourceStockColdCodec() { }
@@ -25,7 +26,8 @@ final class ResourceStockColdCodec {
         switch (value) {
             case ResourceStockColdChange.Transfer transfer -> {
                 out.writeByte(1); ResourceItemOrderCodec.write(out, transfer.order());
-                ResourceStockSourceCodec.source(out, transfer.source());
+                ResourceStockSourceCodec.source(out, transfer.source()); out.writeBoolean(transfer.capacity().isPresent());
+                if (transfer.capacity().isPresent()) capacity(out, transfer.capacity().orElseThrow());
             }
             case ResourceStockColdChange.Consume consume -> {
                 out.writeByte(2); FungibleResourceStateCodec.writeAccount(out, consume.expected()); ShipmentStateCodec.lots(out, consume.lots());
@@ -37,10 +39,32 @@ final class ResourceStockColdCodec {
         return switch (in.readUnsignedByte()) {
             case 1 -> {
                 if (!(ResourceItemOrderCodec.read(in) instanceof ActorContainerItemOrder order)) throw new IOException("COLD material order has no fixed container");
-                yield new ResourceStockColdChange.Transfer(target, operation, access, actor, order, ResourceStockSourceCodec.source(in));
+                var source = ResourceStockSourceCodec.source(in);
+                yield new ResourceStockColdChange.Transfer(target, operation, access, actor, order, source, in.readBoolean() ? Optional.of(capacity(in)) : Optional.empty());
             }
             case 2 -> new ResourceStockColdChange.Consume(target, operation, access, actor, FungibleResourceStateCodec.readAccount(in), ShipmentStateCodec.lots(in));
             default -> throw new IOException("unknown COLD stock consequence");
         };
     }
+    private static void capacity(DataOutputStream out, ColdContainerCapacity value) throws IOException {
+        ResidentAuthorityCodec.owner(out, value.publisher()); ResourceStockSourceCodec.source(out, value.source()); out.writeByte(value.layout().capacity()); out.writeByte(value.layout().sections().size());
+        for (var entry : new TreeMap<>(value.layout().sections()).entrySet()) {
+            out.writeUTF(entry.getKey().value()); out.writeByte(entry.getValue().size()); for (int slot : new TreeSet<>(entry.getValue())) out.writeByte(slot);
+        }
+        out.writeByte(value.individualSlots().size()); for (int slot : new TreeSet<>(value.individualSlots())) out.writeByte(slot);
+    }
+    private static ColdContainerCapacity capacity(DataInputStream in) throws IOException {
+        var publisher = ResidentAuthorityCodec.owner(in); var source = ResourceStockSourceCodec.source(in); int size = in.readUnsignedByte(), count = in.readUnsignedByte();
+        if (size < 1 || size > ContainerRecord.MAX_SLOTS || count < 1 || count > size) throw new IOException("COLD capacity section bound");
+        var sections = new TreeMap<ContainerSectionId,Set<Integer>>();
+        for (int i = 0; i < count; i++) {
+            var section = new ContainerSectionId(in.readUTF()); int slots = in.readUnsignedByte(); if (slots < 1 || slots > size) throw new IOException("COLD section slot bound");
+            var indices = new HashSet<Integer>(); for (int j = 0; j < slots; j++) if (!indices.add(in.readUnsignedByte())) throw new IOException("duplicate COLD slot");
+            if (sections.putIfAbsent(section, indices) != null) throw new IOException("duplicate COLD section");
+        }
+        int occupied = in.readUnsignedByte(); if (occupied > size) throw new IOException("COLD individual capacity bound");
+        var individuals = new HashSet<Integer>(); for (int i = 0; i < occupied; i++) if (!individuals.add(in.readUnsignedByte())) throw new IOException("duplicate individual slot");
+        return new ColdContainerCapacity(publisher, source, new ContainerCompartmentLayout(size, sections), individuals);
+    }
+
 }

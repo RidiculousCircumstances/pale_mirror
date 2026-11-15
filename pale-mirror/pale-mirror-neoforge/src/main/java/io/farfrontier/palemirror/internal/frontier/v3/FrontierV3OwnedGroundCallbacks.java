@@ -131,6 +131,7 @@ final class FrontierV3OwnedGroundCallbacks {
                 var storage=FrontierV3PersistentHosts.exactMenuMove(level);yield storage!=null && storage.stockDropEligible(level,drop);
             }
             case ResourceStockNativeEffect.CorpseDrop ignored -> true;
+            case StationStockNative ignored -> true;
             case ResourceStockNativeEffect.GroundExit exit -> exit.exit()==ResourceStockNativeEffect.Exit.DESTROYED || playerEligible(level,exit);
             case ResourceStockNativeEffect.GroundHandoff handoff -> {
                 var source=level.getEntity(((ResourceCustody.Ground)handoff.expected().custody()).entityId());
@@ -152,7 +153,11 @@ final class FrontierV3OwnedGroundCallbacks {
         };
     }
     private static boolean groundCurrent(FrontierV3OwnedStockNative.Channel channel,ItemEntity source) {
-        return FrontierV3OwnedStockNativeEffects.current(channel.owner.owner,channel.effect.expected().id(),channel.effect.binding(),channel.effect.sourceIncarnation(),source);
+        return switch (channel.effect) {
+            case ResourceStockNativeEffect.GroundExit exit -> FrontierV3OwnedStockNativeEffects.current(channel.owner.owner, exit.expected().id(), exit.binding(), exit.sourceIncarnation(), source);
+            case ResourceStockNativeEffect.GroundHandoff handoff -> FrontierV3OwnedStockNativeEffects.current(channel.owner.owner, handoff.expected().id(), handoff.binding(), handoff.sourceIncarnation(), source);
+            default -> false;
+        };
     }
     private FrontierV3OwnedGroundCallbacks(){ }
 }

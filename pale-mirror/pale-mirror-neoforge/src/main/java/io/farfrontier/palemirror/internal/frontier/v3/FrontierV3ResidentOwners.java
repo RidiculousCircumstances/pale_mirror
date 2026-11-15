@@ -167,7 +167,7 @@ final class FrontierV3ResidentOwners {
             var bodyId = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, resident.id());
             var activityOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, resident.settlementId());
             var securityOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, resident.settlementId());
-            var initialAuthority = ResidentAuthorityState.vacant(authorityId, Map.of(activityOwner, Set.of(ActorActivityKind.PRESENCE, ActorActivityKind.MEAL),
+            var initialAuthority = ResidentAuthorityState.vacant(authorityId, Map.of(activityOwner, Set.of(ActorActivityKind.PRESENCE, ActorActivityKind.MEAL, ActorActivityKind.PRODUCTION),
                     securityOwner, Set.of(ActorActivityKind.GUARD)))
                     .withInitialProfile(HumanPopulation.initialProfile(bootstrap, resident, bootstrap.settlements().stream()
                         .filter(home -> home.id().equals(resident.settlementId())).findFirst().orElseThrow().residents().indexOf(resident)));

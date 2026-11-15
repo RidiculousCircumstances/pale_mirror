@@ -14,13 +14,18 @@ import org.apache.pekko.pattern.Patterns;
 
 /** Household owner. Peer continuations retain exact requests; waiting never occupies a worker. */
 public final class PersistentSettlementActivity extends EventSourcedBehavior<PersistentSettlementActivity.Command, SettlementActivityState.Changed, SettlementActivityState> {
-    public sealed interface Command permits OwnerStop, Review, Read, AuthorityChanged, StockChanged, AuthorityDelivered, StockDelivered, CheckpointDelivered { }
+    public sealed interface Command permits OwnerStop, Review, ProductionReview, Read, AuthorityChanged, StockChanged, EconomyChanged, StationChanged, AuthorityDelivered, StockDelivered, StationDelivered, CheckpointDelivered { }
     public record Review(SettlementMealReview.Input input, ActorRef<Receipt> reply) implements Command { }
+    public record ProductionReview(SettlementProductionReview.Input input, ActorRef<Receipt> reply) implements Command { }
+    public record StationChanged(ProductionStationOwnerState state) implements Command { }
+    public record EconomyChanged(SettlementEconomyState state) implements Command { }
     public record Read(ActorRef<Receipt> reply) implements Command { }
     public record AuthorityChanged(PersistentResidentAuthority.Projection projection) implements Command { }
     public record StockChanged(ResourceStockState state) implements Command { }
     private record AuthorityDelivered(UUID lifetime, ResidentAuthorityChange request, PersistentResidentAuthority.Receipt receipt, Throwable failure) implements Command { }
     private record StockDelivered(UUID lifetime, ResourceStockChange request, PersistentResourceStock.Receipt receipt, Throwable failure) implements Command { }
+    private record Starting(ProductionOperation operation, ResidentAuthorityState.Grant worker, long stockRevision) { }
+    private record StationDelivered(UUID lifetime, Starting request, PersistentProductionStation.Receipt receipt, Throwable failure) implements Command { }
     private record CheckpointDelivered(UUID lifetime, ResidentAuthorityChange.Checkpoint request, PersistentResidentAuthority.Receipt receipt, Throwable failure) implements Command { }
     public record Receipt(boolean accepted, SettlementActivityState state) { }
     public record Projection(long sequence, SettlementActivityState state) { }
@@ -33,16 +38,21 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
     private final ActorRef<Projection> publications;
     private final Map<SubjectId, ResidentAuthorityState> authority = new HashMap<>();
     private ResourceStockState resources;
+    private SettlementEconomyState economy;
+    private final Map<SubjectId,ActorRef<PersistentProductionStation.Command>> stations;
+    private final Map<SubjectId,ProductionStationOwnerState> machines = new HashMap<>();
     private final Set<Object> delivering = new HashSet<>(), delivered = new HashSet<>();
     public static Behavior<Command> create(UUID incarnation, SettlementActivityState initial, FrontierRuleset.ResidentLife life,
-            Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents, ActorRef<PersistentResourceStock.Command> stock, ActorRef<Projection> publications) {
+            Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents, ActorRef<PersistentResourceStock.Command> stock,
+            Map<SubjectId,ActorRef<PersistentProductionStation.Command>> stations, ActorRef<Projection> publications) {
         if (!initial.people().keySet().equals(residents.keySet()) || initial.revision() != 0) throw new IllegalArgumentException("household genesis differs from resident directory");
-        return Behaviors.setup(context -> new PersistentSettlementActivity(context, incarnation, initial, life, residents, stock, publications));
+        return Behaviors.setup(context -> new PersistentSettlementActivity(context, incarnation, initial, life, residents, stock, stations, publications));
     }
     private PersistentSettlementActivity(ActorContext<Command> context, UUID incarnation, SettlementActivityState initial, FrontierRuleset.ResidentLife life,
-            Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents, ActorRef<PersistentResourceStock.Command> stock, ActorRef<Projection> publications) {
+            Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents, ActorRef<PersistentResourceStock.Command> stock,
+            Map<SubjectId,ActorRef<PersistentProductionStation.Command>> stations, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.HOUSEHOLD), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
-        this.context = context; this.initial = initial; this.life = life; this.residents = Map.copyOf(residents); this.stock = stock; this.publications = publications;
+        this.context = context; this.initial = initial; this.life = life; this.residents = Map.copyOf(residents); this.stock = stock; this.stations = Map.copyOf(stations); this.publications = publications;
     }
     @Override public SettlementActivityState emptyState() { return initial; }
     @Override public CommandHandler<Command, SettlementActivityState.Changed, SettlementActivityState> commandHandler() {
@@ -62,6 +72,27 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                     if (changed.isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state));
                     return Effect().persist(changed.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })
+                .onCommand(ProductionReview.class, (state, command) -> {
+                    var input = command.input(); var actor = input.authority().owner().subject(); var current = authority.get(actor);
+                    if (current != null && !current.equals(input.authority()) || economy == null
+                            || !economy.owner().equals(input.economy().owner())
+                            || economy.permissions().permits(ResidentWorkKind.PRODUCTION, actor) != input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor)
+                            || state.stock().filter(value -> value.resident().equals(actor)).isPresent() && resources != null && !sameClient(state.owner(), resources, input.resources()))
+                        return Effect().reply(command.reply(), new Receipt(false, state));
+                    var changed = SettlementProductionReview.review(state, input);
+                    if (changed.isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state));
+                    return Effect().persist(changed.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
+                .onCommand(StationChanged.class, (state, command) -> {
+                    var machine = command.state(); var id = machine.owner().subject();
+                    if (!stations.containsKey(id) || !machine.owner().world().equals(state.owner().world()) || !machine.home().equals(state.owner().subject())) throw new IllegalArgumentException("foreign household machine");
+                    var prior = machines.get(id); if (prior == null || prior.revision() <= machine.revision()) machines.put(id, machine);
+                    resume(state); return Effect().none();
+                })
+                .onCommand(EconomyChanged.class, (state, command) -> {
+                    if (!command.state().owner().world().equals(state.owner().world()) || !command.state().owner().subject().equals(state.owner().subject())) throw new IllegalArgumentException("foreign household economy");
+                    if (economy == null || command.state().revision() >= economy.revision()) economy = command.state(); return Effect().none();
+                })
                 .onCommand(AuthorityChanged.class, (state, command) -> {
                     var next = command.projection().state(); var actor = next.owner().subject();
                     if (!residents.containsKey(actor) || !next.owner().world().equals(state.owner().world())) throw new IllegalArgumentException("foreign household authority publication");
@@ -78,6 +109,8 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                     finish(command.request(), command.failure());
                     if (command.receipt().status() == PersistentResidentAuthority.Status.REJECTED) {
                         var actor = command.request().target().subject(); var person = state.people().get(actor);
+                        if (person != null && person.production().filter(value -> value.stage() == SettlementActivityState.Stage.ADMITTING && value.admission().equals(command.request())).isPresent())
+                            return Effect().persist(new SettlementActivityState.Changed(state.revision(), actor, person.withProduction(Optional.empty()), state.stock())).thenRun(this::publishAndResume);
                         if (person != null && person.meal().filter(value -> value.stage() == SettlementActivityState.Stage.ADMITTING && value.admission().equals(command.request())).isPresent())
                             return Effect().persist(new SettlementActivityState.Changed(state.revision(), actor, person.withMeal(Optional.empty()), state.stock())).thenRun(this::publishAndResume);
                     }
@@ -96,6 +129,10 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                                     use.access().operation().sequence() + 1), use.access());
                             var person = state.people().get(use.resident());
                             var resident = authority.get(use.resident());
+                            if (person.production().isPresent() && (command.request() instanceof ResourceStockChange.Transfer || command.request() instanceof ResourceStockColdChange.Transfer)) {
+                                var job = person.production().orElseThrow();
+                                if (job.phase() == HouseholdProductionJob.Phase.TAKE) person = person.withProduction(Optional.of(job.clearing(job.changedAt())));
+                            }
                             if ((command.request() instanceof ResourceStockChange.Transfer || command.request() instanceof ResourceStockColdChange.Transfer) && person.meal().isPresent() && resident != null) {
                                 var meal = person.meal().orElseThrow();
                                 if (resident.permitsActuation(meal.activity().executionId())) person = person.withMeal(Optional.of(meal.releasing(
@@ -108,6 +145,27 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                         throw new IllegalStateException("household stock continuation refused outside a reconsiderable preimage: " + command.request().operation());
                     }
                     return Effect().none();
+                })
+                .onCommand(StationDelivered.class, (state, command) -> {
+                    if (!lifetime.equals(command.lifetime())) return Effect().none();
+                    delivering.remove(command.request());
+                    if (command.failure() != null) throw new IllegalStateException("station delivery unavailable; retained household job resumes", command.failure());
+                    var receipt = command.receipt(); var request = command.request(); var actor = request.worker().execution().actorId(); var person = state.people().get(actor);
+                    if (!receipt.state().station().id().equals(request.operation().stationId())) throw new IllegalStateException("station reply changed its explicit destination");
+                    if (!receipt.accepted()) {
+                        if (person != null && person.production().filter(job -> job.stage() == SettlementActivityState.Stage.ACTIVE && job.phase() == HouseholdProductionJob.Phase.WORK
+                                && job.operation().id().equals(request.operation().id()) && job.admission().successor().equals(request.worker().execution())).isPresent()) {
+                            var job = person.production().orElseThrow();
+                            return Effect().persist(new SettlementActivityState.Changed(state.revision(), actor, person.withProduction(Optional.of(job.clearing(job.changedAt()))), state.stock()))
+                                    .thenRun(this::publishAndResume);
+                        }
+                        return Effect().none();
+                    }
+                    if (receipt.state().machine().operation().filter(value -> value.id().equals(request.operation().id())).isEmpty()
+                            || receipt.state().worker().filter(value -> value.execution().equals(request.worker().execution())).isEmpty())
+                        throw new IllegalStateException("accepted station delivery lost its actual operation or worker");
+                    machines.compute(receipt.state().owner().subject(), (id, prior) -> prior == null || prior.revision() <= receipt.state().revision() ? receipt.state() : prior);
+                    delivered.add(request); return Effect().none();
                 })
                 .onCommand(CheckpointDelivered.class, (state, command) -> {
                     if (!lifetime.equals(command.lifetime())) return Effect().none(); finish(command.request(), command.failure()); return Effect().none(); })
@@ -153,6 +211,34 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                         context.pipeToSelf(Patterns.retry(() -> AskPattern.<PersistentResidentAuthority.Command, PersistentResidentAuthority.Receipt>ask(residents.get(actor),
                                 reply -> new PersistentResidentAuthority.Change(request, reply), Duration.ofSeconds(3), context.getSystem().scheduler()), 2, Duration.ofMillis(50), context.getSystem()),
                                 (receipt, error) -> new AuthorityDelivered(lifetime, request, receipt, error));
+                    }
+                }
+            });
+            person.production().ifPresent(job -> {
+                ResidentAuthorityChange request = job.stage() == SettlementActivityState.Stage.ADMITTING ? job.admission()
+                        : job.stage() == SettlementActivityState.Stage.RELEASING && state.stock().filter(value -> value.resident().equals(actor)).isEmpty() ? job.release().orElseThrow() : null;
+                if (request != null) {
+                    retained.add(request);
+                    if (!delivering.contains(request) && !delivered.contains(request)) {
+                        delivering.add(request);
+                        context.pipeToSelf(AskPattern.<PersistentResidentAuthority.Command,PersistentResidentAuthority.Receipt>ask(residents.get(actor),
+                                reply -> new PersistentResidentAuthority.Change(request, reply), Duration.ofSeconds(3), context.getSystem().scheduler()),
+                                (receipt, error) -> new AuthorityDelivered(lifetime, request, receipt, error));
+                    }
+                }
+                var currentWorker = authority.get(actor);
+                if (job.stage() == SettlementActivityState.Stage.ACTIVE && job.phase() == HouseholdProductionJob.Phase.WORK && resources != null && currentWorker != null
+                        && currentWorker.permitsActuation(job.admission().successor()) && state.stock().filter(value -> value.resident().equals(actor)).isEmpty()) {
+                    var worker = currentWorker.current().orElseThrow(); var machine = machines.get(job.station().id());
+                    if (machine != null && machine.machine().operation().filter(value -> value.id().equals(job.operation().id())).isPresent()
+                            && machine.worker().filter(value -> value.execution().equals(worker.execution())).isPresent()) return;
+                    var start = new Starting(job.operation(), worker, resources.revision()); retained.add(start);
+                    if (!delivering.contains(start) && !delivered.contains(start)) {
+                        var station = stations.get(job.station().id()); if (station == null) throw new IllegalStateException("production job lost its registered station peer");
+                        delivering.add(start);
+                        context.pipeToSelf(AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(station,
+                                reply -> new PersistentProductionStation.Start(start.operation(), start.worker(), job.changedAt(), reply), Duration.ofSeconds(3), context.getSystem().scheduler()),
+                                (receipt, error) -> new StationDelivered(lifetime, start, receipt, error));
                     }
                 }
             });

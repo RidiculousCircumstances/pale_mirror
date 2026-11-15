@@ -68,7 +68,7 @@ class ResourceStockJournalIntegrationTest {
         }
     }
     private ActorSystem<PersistentResourceStock.Command> start(Config config,UUID incarnation,ResourceStockGenesis genesis,WorldId world,ResourceStockRules rules) {
-        var behavior=Behaviors.<PersistentResourceStock.Command>setup(context->PersistentResourceStock.create(incarnation,genesis,world,rules,
+        var behavior=Behaviors.<PersistentResourceStock.Command>setup(context->PersistentResourceStock.create(incarnation,genesis,world,rules,FrontierRulesets.production().production(),FrontierRulesets.production().workCatalog(),
                 context.spawn(Behaviors.<PersistentResourceStock.Projection>ignore(),"publications")));
         var setup=ActorSystemSetup.create(BootstrapSetup.create().withClassloader(getClass().getClassLoader()).withConfig(config));
         return ActorSystem.create(behavior,"StockJournalContract",setup);

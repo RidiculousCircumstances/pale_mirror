@@ -25,6 +25,7 @@ public final class SettlementMealReview {
         var actor = input.authority().owner().subject(); var before = state.people().get(actor);
         if (input.expectedRevision() > state.revision() || before == null || !before.equals(input.expectedPerson()) || !input.resources().owner().subject().equals(state.owner().subject())
                 || !input.authority().owner().world().equals(state.owner().world()) || !input.resources().owner().world().equals(state.owner().world())) return Optional.empty();
+        if (before.production().isPresent()) return Optional.empty();
         int metabolism = input.authority().profile().orElseThrow().characteristics().effectiveMetabolismPermille(input.tick());
         var nutrition = before.nutrition().accrueThrough(input.tick(), rules, metabolism);
         var use = state.stock().filter(value -> value.resident().equals(actor)).orElse(null);

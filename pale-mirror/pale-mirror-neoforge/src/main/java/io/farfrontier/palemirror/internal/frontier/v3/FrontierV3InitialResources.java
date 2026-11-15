@@ -11,7 +11,7 @@ record FrontierV3InitialResources(List<ExactEquipmentGenesis> equipment, List<Re
     static FrontierV3InitialResources from(FrontierBootstrap bootstrap, ExactInventory inventory) {
         var homes = bootstrap.settlements().stream().map(Settlement::id).collect(java.util.stream.Collectors.toSet());
         var sources = new TreeMap<SubjectId, ResourceStockGenesis.Source>();
-        inventory.containers().values().stream().filter(container -> homes.contains(container.ownerId()) && container.storage().isPresent())
+        inventory.containers().values().stream().filter(container -> homes.contains(container.ownerId()) && (container.storage().isPresent() || container.productionStation().isPresent()))
                 .sorted(Comparator.comparing(ContainerRecord::id)).forEach(container -> {
                     var surface = inventory.surfaces().get(container.id());
                     if (surface == null || !surface.fixed()) throw new IllegalArgumentException("initial stock requires a fixed declared source");

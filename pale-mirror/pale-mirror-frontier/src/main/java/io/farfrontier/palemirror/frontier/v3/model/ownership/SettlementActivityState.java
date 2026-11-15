@@ -35,12 +35,15 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
             };
         }
     }
-    public record Person(ResidentNutrition nutrition, Optional<Meal> meal, long mealsConsumed) {
+    public record Person(ResidentNutrition nutrition, Optional<Meal> meal, long mealsConsumed, Optional<HouseholdProductionJob> production) {
+        public Person(ResidentNutrition nutrition, Optional<Meal> meal, long mealsConsumed) { this(nutrition, meal, mealsConsumed, Optional.empty()); }
         public Person {
+            Objects.requireNonNull(production); if (production.isPresent() && meal.isPresent()) throw new IllegalArgumentException("resident cannot eat and run production concurrently");
             Objects.requireNonNull(nutrition); Objects.requireNonNull(meal);
             if (mealsConsumed < 0) throw new IllegalArgumentException("negative meal count");
         }
-        public Person withMeal(Optional<Meal> next) { return new Person(nutrition, next, mealsConsumed); }
+        public Person withProduction(Optional<HouseholdProductionJob> next) { return new Person(nutrition, meal, mealsConsumed, next); }
+        public Person withMeal(Optional<Meal> next) { return new Person(nutrition, next, mealsConsumed, production); }
     }
     /** Short loan for ONE interaction, never held during walking, sitting or working. */
     public record StockUse(SubjectId resident, ResourceStockChange request) {
@@ -66,6 +69,10 @@ public record SettlementActivityState(CanonicalOwnerId owner, long revision, Map
         for (var entry : people.entrySet()) entry.getValue().meal().ifPresent(meal -> {
             if (!meal.activity().residentId().equals(entry.getKey()) || !meal.activity().settlementId().equals(owner.subject())
                     || !meal.admission().operation().producer().equals(owner)) throw new IllegalArgumentException("foreign household meal");
+        });
+        for (var entry : people.entrySet()) entry.getValue().production().ifPresent(job -> {
+            if (!job.admission().target().subject().equals(entry.getKey()) || !job.admission().operation().producer().equals(owner))
+                throw new IllegalArgumentException("foreign household production grant");
         });
         var members = people;
         stock.ifPresent(use -> {

@@ -1,0 +1,123 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import java.util.*;
+
+/** One household producer step. Transport uses the same short stock loan as
+ * meals; waiting for a machine never retains inventory access or a thread. */
+public final class SettlementProductionReview {
+    private SettlementProductionReview() { }
+    public record Input(SettlementActivityState.Person expected, ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources,
+            SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
+            Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction, Optional<HouseholdProductionJob> offer,
+            Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick) { }
+    public static Optional<SettlementActivityState.Changed> review(SettlementActivityState state, Input input) {
+        var actor = input.authority().owner().subject(); var person = state.people().get(actor);
+        if (person == null || !person.equals(input.expected()) || !input.economy().owner().subject().equals(state.owner().subject())
+                || !input.resources().owner().world().equals(state.owner().world()) || !input.resources().owner().subject().equals(state.owner().subject())
+                || !input.authority().owner().world().equals(state.owner().world()) || input.tick() < 0) return Optional.empty();
+        var job = person.production().orElse(null); var use = state.stock().filter(value -> value.resident().equals(actor)).orElse(null); var stock = input.resources();
+        if (use != null && job != null) {
+            var request = use.request();
+            if (request instanceof ResourceStockChange.Release release && stock.accepted(release)) return changed(state, actor, person, Optional.empty());
+            if (request instanceof ResourceStockColdChange.Transfer cold) {
+                if (!stock.accepted(cold)) return Optional.empty();
+                return changed(state, actor, person.withProduction(Optional.of(job.transferred(input.tick()))), release(state, stock, use));
+            }
+            if (request instanceof ResourceStockChange.Transfer prepared) {
+                var closed = Optional.ofNullable(stock.closed().get(state.owner())).filter(value -> value.observed().request().equals(prepared)).orElse(null);
+                var unused = Optional.ofNullable(stock.unattempted().get(state.owner())).filter(value -> value.request().equals(prepared)).orElse(null);
+                if (closed == null && unused == null) return Optional.empty();
+                var next = closed != null && closed.observed().outcome() == ResourceStockChange.Outcome.APPLIED ? job.transferred(input.tick())
+                        : job.active(job.phase() == HouseholdProductionJob.Phase.TAKE ? HouseholdProductionJob.Phase.TO_SOURCE : HouseholdProductionJob.Phase.TO_DESTINATION, job.trip(), input.tick());
+                return changed(state, actor, person.withProduction(Optional.of(next)), release(state, stock, use));
+            }
+            if (request instanceof ResourceStockChange.Borrow loan && stock.accepted(loan)) {
+                if (!input.authority().permitsActuation(loan.activity().execution())) return changed(state, actor, person, release(state, stock, use));
+                if (!arrived(input, job.target())) return changed(state, actor, person.withProduction(Optional.of(reapproach(job, input.tick()))), release(state, stock, use));
+                if (input.actuation().isEmpty()) {
+                    var cold = input.coldAction().filter(value -> value.access().equals(loan) && value.order().equals(job.interaction()) && value.target().equals(stock.owner())
+                            && input.coldActor().equals(Optional.of(value.actor()))).orElse(null);
+                    return cold == null ? changed(state, actor, person, release(state, stock, use))
+                            : changed(state, actor, person, Optional.of(new SettlementActivityState.StockUse(actor, cold)));
+                }
+                if (input.unavailable()) {
+                    var next = job.phase() == HouseholdProductionJob.Phase.TAKE ? person.withProduction(Optional.of(job.clearing(input.tick()))) : person;
+                    return changed(state, actor, next, release(state, stock, use));
+                }
+                if (input.transfer().isEmpty() || !input.transfer().orElseThrow().observation().actuation().equals(input.actuation().orElseThrow())) return Optional.empty();
+                var prepared = new ResourceStockChange.Transfer(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_TRANSFER,
+                        stock.operationSequences().getOrDefault(new ResourceStockState.Requester(state.owner(), OwnerOperationId.Kind.RESOURCE_TRANSFER), 0L) + 1),
+                        loan, input.actuation().orElseThrow(), job.interaction(), input.transfer().orElseThrow());
+                return changed(state, actor, person, Optional.of(new SettlementActivityState.StockUse(actor, prepared)));
+            }
+            return Optional.empty();
+        }
+        if (job == null) {
+            var offered = input.offer().orElse(null);
+            if (offered == null || person.meal().isPresent() || !input.authority().alive() || input.authority().current().isPresent() || input.authority().pending().isPresent()
+                    || !input.authority().continuations().isEmpty() || !input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor)
+                    || !offered.admission().target().equals(input.authority().owner()) || !offered.admission().operation().producer().equals(state.owner())
+                    || offered.admission().expectedGeneration() != input.authority().generation() || offered.stage() != SettlementActivityState.Stage.ADMITTING
+                    || !offered.returnTo().equals(input.body().body().location().supportingSurface()) || input.station().isEmpty()
+                    || !input.station().orElseThrow().station().equals(offered.station())
+                    || input.station().orElseThrow().machine().operation().filter(value -> !value.transformed() || !value.equals(offered.operation()) || !offered.materials().isEmpty()).isPresent()
+                    || state.people().values().stream().flatMap(value -> value.production().stream()).anyMatch(value -> value.station().id().equals(offered.station().id()))) return Optional.empty();
+            return changed(state, actor, person.withProduction(Optional.of(offered)), state.stock());
+        }
+        if (job.stage() == SettlementActivityState.Stage.RELEASING) {
+            if (input.authority().lastCompleted().equals(job.release()) || !input.authority().alive()) return changed(state, actor, person.withProduction(Optional.empty()), state.stock());
+            return Optional.empty();
+        }
+        if (!input.authority().alive()) return changed(state, actor, person.withProduction(Optional.empty()), state.stock());
+        var retained = job;
+        var grant = input.authority().current().filter(value -> value.controller().equals(state.owner()) && value.execution().activityOwnerId().equals(retained.admission().successor().activityOwnerId())).orElse(null);
+        if (job.stage() == SettlementActivityState.Stage.ADMITTING) {
+            if (grant != null && input.authority().permitsActuation(grant.execution())) return changed(state, actor, person.withProduction(Optional.of(job.active(job.phase(), job.trip(), input.tick()))), state.stock());
+            return Optional.empty();
+        }
+        if (grant == null || !input.authority().permitsActuation(grant.execution())) return Optional.empty();
+        if (!grant.execution().equals(job.admission().successor())) return changed(state, actor, person.withProduction(Optional.of(job.resumed(grant, input.tick()))), state.stock());
+        if (job.stage() == SettlementActivityState.Stage.CLEARING) {
+            if (!arrived(input, job.returnTo())) return Optional.empty();
+            var request = new ResidentAuthorityChange.Release(input.authority().owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.ACTIVITY_RELEASE,
+                    input.authority().acceptedSequences().getOrDefault(state.owner(), 0L) + 1), grant.execution().generation(), grant.execution());
+            return changed(state, actor, person.withProduction(Optional.of(job.releasing(request, input.tick()))), state.stock());
+        }
+        if (job.phase() == HouseholdProductionJob.Phase.WORK) {
+            var machine = input.station().filter(value -> value.station().equals(retained.station())).map(ProductionStationOwnerState::machine).orElse(null);
+            if (machine != null && machine.operation().filter(value -> value.id().equals(retained.operation().id()) && value.transformed()).isPresent())
+                return changed(state, actor, person.withProduction(Optional.of(job.active(HouseholdProductionJob.Phase.TO_SOURCE, job.trip(), input.tick()))), state.stock());
+            return Optional.empty();
+        }
+        if ((job.phase() == HouseholdProductionJob.Phase.TO_SOURCE || job.phase() == HouseholdProductionJob.Phase.TO_DESTINATION) && arrived(input, job.target()))
+            return changed(state, actor, person.withProduction(Optional.of(job.active(job.phase() == HouseholdProductionJob.Phase.TO_SOURCE ? HouseholdProductionJob.Phase.TAKE
+                    : HouseholdProductionJob.Phase.PLACE, job.trip(), input.tick()))), state.stock());
+        if ((job.phase() == HouseholdProductionJob.Phase.TAKE || job.phase() == HouseholdProductionJob.Phase.PLACE) && !arrived(input, job.target()))
+            return changed(state, actor, person.withProduction(Optional.of(reapproach(job, input.tick()))), state.stock());
+        if ((job.phase() == HouseholdProductionJob.Phase.TAKE || job.phase() == HouseholdProductionJob.Phase.PLACE) && arrived(input, job.target()) && state.stock().isEmpty()
+                && !stock.access().containsKey(state.owner()) && !stock.pending().containsKey(state.owner())
+                && (input.actuation().isPresent() || input.coldActor().isPresent() && stock.sources().cold(job.interaction().containerEndpoint().containerId()))) {
+            var loan = new ResourceStockChange.Borrow(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_BORROW,
+                    stock.accessSequences().getOrDefault(state.owner(), 0L) + 1), state.owner(), grant);
+            return changed(state, actor, person, Optional.of(new SettlementActivityState.StockUse(actor, loan)));
+        }
+        return Optional.empty();
+    }
+    private static HouseholdProductionJob reapproach(HouseholdProductionJob job, long tick) {
+        return job.active(job.phase() == HouseholdProductionJob.Phase.TAKE ? HouseholdProductionJob.Phase.TO_SOURCE : HouseholdProductionJob.Phase.TO_DESTINATION, job.trip(), tick);
+    }
+    private static boolean arrived(Input input, SurfaceAnchor target) {
+        if (!input.body().body().owner().world().equals(input.authority().owner().world()) || !input.body().body().owner().subject().equals(input.authority().owner().subject())
+                || input.body().travel().isPresent() || !input.body().body().location().supportingSurface().equals(target)) return false;
+        return input.body().body().recovery().current().containsKey(ActorBodyId.recoveryBindingId(input.authority().owner().subject()))
+                ? input.arrival().filter(value -> value.matches(input.body(), input.authority(), target)).isPresent() : input.coldActor().filter(value -> value.state().equals(input.body())).isPresent();
+    }
+    private static Optional<SettlementActivityState.StockUse> release(SettlementActivityState state, ResourceStockState stock, SettlementActivityState.StockUse use) {
+        return Optional.of(new SettlementActivityState.StockUse(use.resident(), new ResourceStockChange.Release(stock.owner(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE,
+                use.access().operation().sequence() + 1), use.access())));
+    }
+    private static Optional<SettlementActivityState.Changed> changed(SettlementActivityState state, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor,
+            SettlementActivityState.Person person, Optional<SettlementActivityState.StockUse> use) { return Optional.of(new SettlementActivityState.Changed(state.revision(), actor, person, use)); }
+}

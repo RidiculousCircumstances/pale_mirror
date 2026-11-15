@@ -1,0 +1,73 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import java.util.*;
+
+/** Household-owned transport and attendance. The installed station alone owns
+ * the processing clock; the stock owner alone owns every carried portion. */
+public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, ProductionStationSpec station, ProductionOperation operation,
+        List<Trip> materials, Trip output, SettlementActivityState.Stage stage, int trip, Phase phase, SurfaceAnchor returnTo,
+        Optional<ResidentAuthorityChange.Release> release, long changedAt) {
+    public enum Phase {
+        TO_SOURCE(1), TAKE(2), TO_DESTINATION(3), PLACE(4), WORK(5);
+        private final int tag;
+        Phase(int tag) { this.tag = tag; }
+        public int tag() { return tag; }
+    }
+    public record Trip(ActorContainerItemOrder take, ActorContainerItemOrder place) {
+        public Trip {
+            Objects.requireNonNull(take); Objects.requireNonNull(place);
+            if (!(take.portion() instanceof ActorContainerItemOrder.Portion.Fungible from) || !(place.portion() instanceof ActorContainerItemOrder.Portion.Fungible to)
+                    || take.direction() != ActorContainerItemOrder.Direction.TAKE || place.direction() != ActorContainerItemOrder.Direction.PLACE
+                    || !take.actorId().equals(place.actorId()) || !take.ownerId().equals(place.ownerId()) || !take.actorSlot().equals(place.actorSlot())
+                    || !from.destinationAccountId().equals(to.sourceAccountId()) || !from.destinationCustody().equals(to.sourceCustody())
+                    || !from.itemKind().equals(to.itemKind()) || !from.lotQuantities().equals(to.lotQuantities()))
+                throw new IllegalArgumentException("production trip lost its exact source, carried portion or deposit");
+        }
+    }
+    public HouseholdProductionJob {
+        Objects.requireNonNull(admission); Objects.requireNonNull(station); Objects.requireNonNull(operation); materials = List.copyOf(materials); Objects.requireNonNull(output);
+        Objects.requireNonNull(stage); Objects.requireNonNull(phase); Objects.requireNonNull(returnTo); Objects.requireNonNull(release);
+        if (admission.activity().kind() != ActorActivityKind.PRODUCTION || !operation.stationId().equals(station.id()) || !operation.orderId().equals(admission.successor().activityOwnerId())
+                || materials.size() > 10 || trip < 0 || trip > materials.size() || changedAt < 0
+                || phase == Phase.WORK && trip != materials.size() || release.isPresent() != (stage == SettlementActivityState.Stage.RELEASING)
+                || release.filter(value -> !value.execution().equals(admission.successor())).isPresent())
+            throw new IllegalArgumentException("production job lost its grant, station, trip cursor or terminal release");
+        for (var material : materials) if (!(material.place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation endpoint)
+                || !endpoint.spec().equals(station) || endpoint.port() != ActorContainerItemOrder.StationPort.INPUT && endpoint.port() != ActorContainerItemOrder.StationPort.FUEL)
+            throw new IllegalArgumentException("production materials have a foreign machine destination");
+        for (var move : java.util.stream.Stream.concat(materials.stream(), java.util.stream.Stream.of(output)).toList()) {
+            if (!move.take().actorId().equals(admission.target().subject()) || !move.take().ownerId().equals(admission.successor().activityOwnerId()))
+                throw new IllegalArgumentException("production trip belongs to another worker or job");
+        }
+        if (!(output.take().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation from)
+                || !from.spec().equals(station) || from.port() != ActorContainerItemOrder.StationPort.OUTPUT)
+            throw new IllegalArgumentException("production output has no explicit installed output port");
+    }
+    public ActorContainerItemOrder interaction() {
+        var current = trip < materials.size() ? materials.get(trip) : output;
+        if (phase != Phase.TAKE && phase != Phase.PLACE) throw new IllegalArgumentException("production job is not interacting");
+        return phase == Phase.TAKE ? current.take() : current.place();
+    }
+    public SurfaceAnchor target() {
+        if (stage == SettlementActivityState.Stage.CLEARING || stage == SettlementActivityState.Stage.RELEASING) return returnTo;
+        if (phase == Phase.WORK) return station.workerStation();
+        var current = trip < materials.size() ? materials.get(trip) : output;
+        return phase == Phase.TO_SOURCE || phase == Phase.TAKE ? current.take().station() : current.place().station();
+    }
+    public HouseholdProductionJob active(Phase next, int index, long tick) { return new HouseholdProductionJob(admission, station, operation, materials, output, SettlementActivityState.Stage.ACTIVE, index, next, returnTo, Optional.empty(), tick); }
+    public HouseholdProductionJob clearing(long tick) { return new HouseholdProductionJob(admission, station, operation, materials, output, SettlementActivityState.Stage.CLEARING, trip, phase, returnTo, Optional.empty(), tick); }
+    public HouseholdProductionJob releasing(ResidentAuthorityChange.Release request, long tick) {
+        return new HouseholdProductionJob(admission, station, operation, materials, output, SettlementActivityState.Stage.RELEASING, trip, phase, returnTo, Optional.of(request), tick);
+    }
+    public HouseholdProductionJob resumed(ResidentAuthorityState.Grant grant, long tick) {
+        return new HouseholdProductionJob(grant.request(), station, operation, materials, output, stage, trip, phase, returnTo, Optional.empty(), tick);
+    }
+    public HouseholdProductionJob transferred(long tick) {
+        if (phase == Phase.TAKE) return active(Phase.TO_DESTINATION, trip, tick);
+        if (phase != Phase.PLACE) throw new IllegalArgumentException("production consequence has another interaction phase");
+        if (trip == materials.size()) return clearing(tick);
+        return active(trip + 1 == materials.size() ? Phase.WORK : Phase.TO_SOURCE, trip + 1, tick);
+    }
+}

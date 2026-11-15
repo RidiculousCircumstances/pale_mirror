@@ -21,8 +21,9 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedGuardEmployment {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body) { }
     private record Stock(EquipmentContainerMove.Storage storage, ExactEquipmentState state, boolean nativePresent) { }
+    private record Production(ResourceStockState stock, SettlementActivityState household, int bakeries) { }
     private record Input(FrontierWorldState sources, SettlementEconomyState economy, GuardRecruitmentState security,
-            List<Person> people, List<Stock> stock,Optional<CanonicalOwnerId> stockOwner, long tick) { }
+            List<Person> people, List<Stock> stock,Optional<CanonicalOwnerId> stockOwner, Optional<Production> production, long tick) { }
     private record Result(SettlementEconomyEvent.Reviewed decision) { }
     private static final class Preparation {
         private final Input input;
@@ -41,9 +42,10 @@ final class FrontierV3OwnedGuardEmployment {
         private int target;
         Preparation(Input input) {
             this.input = input; this.geometry = input.sources();
-            // This owner can realize guard employment. Unported jobs cannot consume its worker permissions.
-            kinds = input.sources().bootstrap().ruleset().labour().entries().containsKey(ResidentWorkKind.GUARD)
-                    ? List.of(ResidentWorkKind.GUARD) : List.of();
+            var adopted = new ArrayList<ResidentWorkKind>();
+            if (input.sources().bootstrap().ruleset().labour().entries().containsKey(ResidentWorkKind.GUARD)) adopted.add(ResidentWorkKind.GUARD);
+            if (input.production().isPresent() && input.sources().bootstrap().ruleset().labour().entries().containsKey(ResidentWorkKind.PRODUCTION)) adopted.add(ResidentWorkKind.PRODUCTION);
+            kinds = List.copyOf(adopted);
         }
         Optional<Result> advance() {
             var rules = input.sources().bootstrap().ruleset(); var home = input.economy().owner().subject();
@@ -59,13 +61,23 @@ final class FrontierV3OwnedGuardEmployment {
                     demands.add(new SettlementStaffingPort.Demand(kind, HumanCapability.SECURITY, target, target,
                             rules.labour().entries().get(kind).priority(), retained));
                 }
+                if (kind == ResidentWorkKind.PRODUCTION) {
+                    var production = input.production().orElseThrow();
+                    var living = input.people().stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
+                            .map(person -> person.authority().profile().orElseThrow()).toList();
+                    var food = HouseholdFoodDemand.calculate(rules, living, production.stock(), production.bakeries(), input.tick());
+                    var retained = production.household().people().entrySet().stream().filter(entry -> entry.getValue().production().isPresent()).map(Map.Entry::getKey)
+                            .collect(java.util.stream.Collectors.toSet());
+                    demands.add(new SettlementStaffingPort.Demand(kind, HumanCapability.INDUSTRY, food.bakers(), food.bakers(), rules.labour().entries().get(kind).priority(), retained));
+                }
                 return Optional.empty();
             }
             if (permissions == null) {
                 var workers = input.people().stream().map(person -> new SettlementStaffingPolicy.Worker(person.authority().profile().orElseThrow(),
                         person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE,
                         true, input.security().appointments().values().stream().noneMatch(value -> value.duty().execution().actorId().equals(person.authority().owner().subject()))
-                            && person.authority().current().isEmpty() && person.authority().pending().isEmpty() && person.authority().continuations().isEmpty(), false)).toList();
+                            && person.authority().current().isEmpty() && person.authority().pending().isEmpty() && person.authority().continuations().isEmpty()
+                            && input.production().flatMap(value -> Optional.ofNullable(value.household().people().get(person.authority().owner().subject()))).flatMap(SettlementActivityState.Person::production).isEmpty(), false)).toList();
                 permissions = SettlementStaffingPolicy.allocate(home, input.economy().permissions(), workers, demands);
                 candidates = input.people().stream().filter(person -> permissions.permits(ResidentWorkKind.GUARD, person.authority().owner().subject())
                         && person.authority().alive() && person.authority().current().isEmpty() && person.authority().pending().isEmpty()
@@ -233,8 +245,15 @@ final class FrontierV3OwnedGuardEmployment {
         var priorReadiness = stockReadiness.put(home.id(), readiness);
         if (readiness.equals(priorReadiness) && level.getGameTime() < nextReview.getOrDefault(home.id(), 0L)) return;
         var resource=bindings.resources().get(home.id());
+        var household = bindings.activities().get(home.id());
+        var production = Optional.<Production>empty();
+        if (resource != null && resource.state().isPresent() && household != null && household.state().isPresent() && bootstrap.ruleset().goodsTrade().supplyPlanning().reserves().isPresent()) {
+            int bakeries = Math.toIntExact(resource.sources.values().stream().filter(value -> value.container().productionStation()
+                    .filter(spec -> spec.capability() == ProductionStationSpec.Capability.BAKING).isPresent()).count());
+            if (bakeries > 0) production = Optional.of(new Production(resource.state().orElseThrow(), household.state().orElseThrow(), bakeries));
+        }
         var input = new Input(environment.geometry(), state, security.view().orElseThrow().state(), List.copyOf(people), List.copyOf(stock),
-                resource==null?Optional.empty():Optional.of(resource.owner),level.getGameTime());
+                resource==null?Optional.empty():Optional.of(resource.owner), production, level.getGameTime());
         var task = new Planning(input); plans.put(home.id(), task); prepare(environment, task);
         gate = "ECONOMIC_PREPARATION";
     }

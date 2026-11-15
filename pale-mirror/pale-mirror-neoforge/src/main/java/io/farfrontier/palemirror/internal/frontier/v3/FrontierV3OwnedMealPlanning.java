@@ -99,7 +99,7 @@ final class FrontierV3OwnedMealPlanning {
             var found = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(cursor.basis.geometry(), controller.subject(), execution,
                     FrontierWireTags.tag(ResidentMeal.Phase.TAKE), 1, new SubjectId("custody:household-food-" + actor.value().replace(':', '-')), FoodCatalog.BREAD,
                     cursor.basis.body(), cursor.basis.stock(), cursor.basis.sources(), () -> PedestrianLocalDeparture.forOwnedResident(cursor.basis.geometry(), cursor.basis.authority().profile().orElseThrow(),
-                            cursor.basis.body(), sourcePassages(cursor.basis)), food.portionFor(input.nutrition().nutritionWanted(life), 64), rejectedSources), tick);
+                            cursor.basis.body(), sourcePassages(cursor.basis)), food.portionFor(input.nutrition().nutritionWanted(life), 64), 1, rejectedSources), tick);
             if (found.selected().isEmpty()) return Optional.empty();
             cursor.selected = found.selected().orElseThrow();
             cursor.key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, controller.subject()), new CommandId("executor:meal-dining/" + claim.value().replace(':', '/')));

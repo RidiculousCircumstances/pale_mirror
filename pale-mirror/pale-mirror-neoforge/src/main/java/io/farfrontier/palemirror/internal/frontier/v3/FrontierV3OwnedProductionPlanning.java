@@ -1,0 +1,196 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentResourceStock;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+
+/** Food policy reuses the actual stock-source cursor and shared resumable route
+ * preparation. Its cursor survives unrelated stock publications. */
+final class FrontierV3OwnedProductionPlanning {
+    record Input(FrontierWorldState geometry, CanonicalOwnerId controller, ResidentAuthorityState authority, ActorActuationFacts body,
+            PersistentResourceStock.Indexed stock, Map<SubjectId,ResourceStockGenesis.Source> sources, List<ProductionStationOwnerState> stations,
+            List<ResidentProfile> living, Set<SubjectId> busyStations) { }
+    private record Need(String kind, int count, ActorContainerItemOrder.StationPort port) { }
+    private record Result(boolean finished, Optional<HouseholdProductionJob> job) { }
+    private final class Planning {
+        final Input input;
+        final long tick, sequence;
+        SubjectId claim, outputLot;
+        ProductionOperation existingOutput;
+        ActorExecutionId execution;
+        final PedestrianPreparationWaitIndex.Key key;
+        final List<HouseholdProductionJob.Trip> trips = new ArrayList<>();
+        final Map<SubjectId,Integer> inputLots = new TreeMap<>();
+        List<Need> needs;
+        ProductionRecipe recipe;
+        ProductionStationSpec station;
+        KnownPedestrianRouteKnowledge knowledge;
+        FrontierV3OwnedSupplyPlanning.Selection selected;
+        CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> future;
+        boolean waiting;
+        int material, source, contact;
+        List<ResourceStockGenesis.Source> receiving;
+        List<SurfaceAnchor> contacts;
+        Planning(Input input, long tick) {
+            this.input = input; this.tick = tick; sequence = input.authority().acceptedSequences().getOrDefault(input.controller(), 0L) + 1;
+            claim = new SubjectId("work:bread-" + input.authority().owner().subject().value().replace(':', '-') + "-" + sequence);
+            outputLot = new SubjectId("lot:bread-" + input.authority().owner().subject().value().replace(':', '-') + "-" + sequence);
+            execution = new ActorExecutionId(input.authority().owner().subject(), ActorActivityKind.PRODUCTION, claim, input.authority().generation() + 1);
+            key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.controller().subject()),
+                    new CommandId("executor:bread-plan/" + claim.value().replace(':', '/')));
+        }
+        SubjectId pocket(int index) { return new SubjectId("custody:bread-" + execution.actorId().value().replace(':', '-') + "-" + sequence + "-" + index); }
+        KnownPedestrianRouteKnowledge knowledge() {
+            var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(input.geometry(), input.controller().subject(), input.body().location().supportingSurface()));
+            passages.addAll(PedestrianLocalDeparture.interiorPassages(input.geometry(), input.controller().subject(), station.workerStation()));
+            input.sources().values().stream().filter(value -> value.container().storage().isPresent()).forEach(value ->
+                    passages.addAll(ShipmentEndpointComposition.passages(input.geometry(), value.container().storage().orElseThrow().endpoint())));
+            return PedestrianLocalDeparture.forOwnedResident(input.geometry(), input.authority().profile().orElseThrow(), input.body(), passages);
+        }
+        Optional<Result> advance() {
+            var rules = input.geometry().bootstrap().ruleset(); var resources = input.stock().state().resources();
+            if (needs == null) {
+                var demand = HouseholdFoodDemand.calculate(rules, input.living(), input.stock().state(), input.stations().size(), tick);
+                var completed = input.stations().stream().filter(value -> !input.busyStations().contains(value.station().id()))
+                        .filter(value -> value.machine().operation().filter(operation -> operation.transformed() && operation.recipeId().equals(BakeryRecipes.BREAD)).isPresent())
+                        .filter(value -> resources.accounts().containsKey(ContainerResourceAccounts.id(value.station().custody(ActorContainerItemOrder.StationPort.OUTPUT))))
+                        .min(Comparator.comparing(value -> value.station().id())).orElse(null);
+                if (completed != null) {
+                    station = completed.station(); existingOutput = completed.machine().operation().orElseThrow(); claim = existingOutput.orderId(); outputLot = existingOutput.outputId();
+                    execution = new ActorExecutionId(input.authority().owner().subject(), ActorActivityKind.PRODUCTION, claim, input.authority().generation() + 1);
+                    recipe = rules.production().require(existingOutput.recipeId()); needs = List.of(); knowledge = knowledge(); return Optional.of(new Result(false, Optional.empty()));
+                }
+                if (demand.breadMissing() == 0) return Optional.of(new Result(true, Optional.empty()));
+                recipe = rules.production().require(BakeryRecipes.BREAD);
+                station = input.stations().stream().filter(value -> value.machine().operation().isEmpty() && !input.busyStations().contains(value.station().id())
+                        && value.station().capability() == recipe.capability()).map(ProductionStationOwnerState::station)
+                        .min(Comparator.comparingLong((ProductionStationSpec value) -> value.workerStation().manhattanDistance(input.body().location().supportingSurface())).thenComparing(ProductionStationSpec::id)).orElse(null);
+                if (station == null) return Optional.of(new Result(true, Optional.empty()));
+                needs = new ArrayList<>();
+                var quantities = ProductionRecipeInputs.select(recipe, kind -> -resources.totalQuantity(input.controller().subject(), kind));
+                for (var item : new TreeMap<>(quantities).entrySet()) {
+                    var account = ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.INPUT));
+                    int available = Math.min(item.getValue(), resources.accounts().containsKey(account) ? resources.unclaimedQuantity(account, input.controller().subject(), item.getKey()) : 0);
+                    if (available > 0) FungibleResourceCustodySupport.selectAtAccount(resources, account, input.controller().subject(), item.getKey(), available).orElseThrow()
+                            .lotQuantities().forEach((id, count) -> inputLots.merge(id, count, Math::addExact));
+                    if (available < item.getValue()) needs.add(new Need(item.getKey(), item.getValue() - available, ActorContainerItemOrder.StationPort.INPUT));
+                }
+                if (recipe.requiresCombustion()) {
+                    var account = resources.accounts().get(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.FUEL)));
+                    boolean stored = account != null && rules.production().fuels().stream().anyMatch(value -> resources.unclaimedQuantity(account.id(), input.controller().subject(), value.itemKind()) > 0);
+                    if (!stored) {
+                        var fuel = rules.production().fuels().stream().filter(value -> resources.totalQuantity(input.controller().subject(), value.itemKind()) > 0)
+                                .min(Comparator.comparing(ProductionCatalog.Fuel::itemKind)).orElse(null);
+                        if (fuel == null) return Optional.of(new Result(true, Optional.empty()));
+                        needs.add(new Need(fuel.itemKind(), 1, ActorContainerItemOrder.StationPort.FUEL));
+                    }
+                }
+                knowledge = knowledge(); return Optional.of(new Result(false, Optional.empty()));
+            }
+            if (material < needs.size()) {
+                if (selected == null) return Optional.of(new Result(false, Optional.empty()));
+                try {
+                    knowledge.plannedBetween(selected.order().station(), station.workerStation());
+                    knowledge.plannedBetween(station.workerStation(), selected.order().station());
+                } catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
+                    if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) throw unavailable;
+                    return Optional.of(new Result(true, Optional.empty()));
+                }
+                var take = selected.order(); var portion = (ActorContainerItemOrder.Portion.Fungible) take.portion(); var need = needs.get(material);
+                var destination = station.custody(need.port());
+                var place = new ActorContainerItemOrder(claim, execution.actorId(), ActorContainerItemOrder.Direction.PLACE,
+                        new ActorContainerItemOrder.Portion.Fungible(portion.destinationAccountId(), portion.destinationCustody(), ContainerResourceAccounts.id(destination), destination,
+                                Optional.empty(), need.kind(), portion.lotQuantities()), new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(station, need.port()),
+                        station.workerStation(), take.actorSlot(), material * 10L + 4, 1);
+                trips.add(new HouseholdProductionJob.Trip(take, place));
+                if (need.port() == ActorContainerItemOrder.StationPort.INPUT) portion.lotQuantities().forEach((id, count) -> inputLots.merge(id, count, Math::addExact));
+                selected = null; material++; return Optional.of(new Result(false, Optional.empty()));
+            }
+            if (receiving == null) receiving = input.sources().values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), input.controller().subject(), recipe.product().itemKind(),
+                    Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).sorted(Comparator.comparing(value -> value.container().id())).toList();
+            var budget = PreparationSliceBudget.bounded(128);
+            while (source < receiving.size()) {
+                var store = receiving.get(source);
+                if (contacts == null) contacts = StorageInteractionStations.potential(store.surface().position());
+                while (contact < contacts.size() && budget.tryAcquire()) {
+                    var point = contacts.get(contact);
+                    if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || knowledge.geometry().blocked(point)) { contact++; continue; }
+                    try { knowledge.plannedBetween(station.workerStation(), point); }
+                    catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) { contact++; continue; } throw unavailable; }
+                    return Optional.of(new Result(true, Optional.of(job(store, point))));
+                }
+                if (contact < contacts.size()) return Optional.empty();
+                source++; contact = 0; contacts = null;
+            }
+            return Optional.of(new Result(true, Optional.empty()));
+        }
+        private HouseholdProductionJob job(ResourceStockGenesis.Source store, SurfaceAnchor point) {
+            var allocation = new ProductionOperation.FungibleInput(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.INPUT)),
+                    existingOutput == null ? inputLots : ((ProductionOperation.FungibleInput) existingOutput.inputCustody()).lots(), Map.of());
+            var operation = existingOutput != null ? existingOutput : new ProductionOperation(
+                    new ProductionOperation.Id(new SubjectId("production:bread-" + execution.actorId().value().replace(':', '-') + "-" + sequence)), station.id(), claim, recipe.id(), allocation,
+                    outputLot, recipe.inputUnitsPerBatch(), recipe.product().quantity(), Optional.empty(), false, new ProductionOperation.SettlementInitiator(input.controller().subject()), Optional.empty());
+            var slot = ActorConsumables.freePocket(input.stock().state().resources(), execution.actorId()).orElseThrow();
+            var carried = pocket(needs.size()); var output = station.custody(ActorContainerItemOrder.StationPort.OUTPUT); var destination = new ResourceCustody.Container(store.container().id());
+            var take = new ActorContainerItemOrder(claim, execution.actorId(), ActorContainerItemOrder.Direction.TAKE,
+                    new ActorContainerItemOrder.Portion.Fungible(ContainerResourceAccounts.id(output), output, carried, new ResourceCustody.Actor(execution.actorId()), Optional.empty(),
+                            recipe.product().itemKind(), Map.of(outputLot, recipe.product().quantity())), new ActorContainerItemOrder.ContainerEndpoint.FungibleStation(station, ActorContainerItemOrder.StationPort.OUTPUT),
+                    station.workerStation(), slot, needs.size() * 10L + 2, 1);
+            var place = new ActorContainerItemOrder(claim, execution.actorId(), ActorContainerItemOrder.Direction.PLACE,
+                    new ActorContainerItemOrder.Portion.Fungible(carried, new ResourceCustody.Actor(execution.actorId()), ContainerResourceAccounts.id(destination), destination, Optional.empty(),
+                            recipe.product().itemKind(), Map.of(outputLot, recipe.product().quantity())), new ActorContainerItemOrder.ContainerEndpoint.FungibleContainer(store.container().id()), point, slot, needs.size() * 10L + 4, 1);
+            var request = new ResidentAuthorityChange.Acquire(input.authority().owner(), new OwnerOperationId(input.controller(), OwnerOperationId.Kind.ACTIVITY_ACQUIRE, sequence),
+                    input.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, claim,
+                            ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.PRODUCTION).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+            return new HouseholdProductionJob(request, station, operation, trips, new HouseholdProductionJob.Trip(take, place), SettlementActivityState.Stage.ADMITTING, 0,
+                    trips.isEmpty() ? HouseholdProductionJob.Phase.WORK : HouseholdProductionJob.Phase.TO_SOURCE, input.body().location().supportingSurface(), Optional.empty(), tick);
+        }
+    }
+    private final FrontierV3OwnedSupplyPlanning supply;
+    private final Runnable ready;
+    private Planning task;
+    private long retryAfter;
+    FrontierV3OwnedProductionPlanning(Runnable ready) { this.ready = ready; supply = new FrontierV3OwnedSupplyPlanning(ready); }
+    Optional<HouseholdProductionJob> advance(FrontierV3ResidentEnvironment environment, Input input, long tick) {
+        if (task != null && (!task.input.authority().equals(input.authority()) || !task.input.body().location().equals(input.body().location())
+                || !KnownPedestrianRouteKnowledge.sameGeometryInputs(task.input.geometry(), input.geometry()))) clear();
+        if (task == null) { if (tick < retryAfter) return Optional.empty(); task = new Planning(input, tick); }
+        var cursor = task;
+        if (cursor.waiting && !FrontierV3ResidentNavigation.nativeReady(cursor.key)) return Optional.empty(); cursor.waiting = false;
+        if (cursor.future != null) {
+            if (!cursor.future.isDone()) return Optional.empty(); var step = cursor.future.join(); cursor.future = null;
+            if (step.observation().result().isPresent()) {
+                var result = step.observation().result().orElseThrow(); if (!result.finished()) return Optional.empty();
+                clear(); if (result.job().isEmpty()) retryAfter = tick + 40;
+                return result.job().filter(job -> job.materials().stream().allMatch(trip -> {
+                    try { trip.take().requireSourceEvidence(input.stock().state().resources()); return true; } catch (IllegalArgumentException changed) { return false; }
+                }));
+            }
+            cursor.waiting = true; FrontierV3ResidentNavigation.awaitNative(cursor.key, step, ready); return Optional.empty();
+        }
+        if (cursor.needs != null && cursor.material < cursor.needs.size() && cursor.selected == null) {
+            var need = cursor.needs.get(cursor.material);
+            var result = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(cursor.input.geometry(), cursor.input.controller().subject(), cursor.execution,
+                    cursor.material * 10L + 2, cursor.material + 1, cursor.pocket(cursor.material), need.kind(), cursor.input.body(), cursor.input.stock(), cursor.input.sources(),
+                    cursor::knowledge, need.count(), need.count(), Set.of()), tick);
+            if (result.selected().isEmpty()) {
+                if (result.gate().equals("NO_REACHABLE_STOCK_SOURCE") || result.gate().equals("NO_STOCK_POCKET")) { clear(); retryAfter = tick + 40; }
+                return Optional.empty();
+            }
+            cursor.selected = result.selected().orElseThrow();
+        }
+        var view = PedestrianRoutePlanning.readView(); var reads = FrontierV3ResidentNavigation.nativeReads(cursor.key);
+        environment.<PedestrianRoutePlanning.Prepared<Optional<Result>>>prepareOwnerSlices(cursor.key.owner(), ScheduledExecutionUrgency.ORDINARY, () -> {
+            var step = PedestrianRoutePlanning.prepare(view, reads, () -> FrontierWorldState.duringUnpublishedTransition(() -> ImmutablePlanningScope.within(cursor::advance)));
+            return step.observation().result().isPresent() || !step.observation().requests().isEmpty() ? Optional.of(step) : Optional.empty();
+        }).ifPresent(future -> { cursor.future = future; future.whenComplete((ignored, error) -> ready.run()); });
+        return Optional.empty();
+    }
+    void clear() { supply.clear(); var old = task; task = null; if (old != null) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
+}

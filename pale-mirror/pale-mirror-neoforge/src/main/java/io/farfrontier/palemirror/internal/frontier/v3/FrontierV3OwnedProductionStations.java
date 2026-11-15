@@ -1,0 +1,75 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationFacts;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.npc.Villager;
+import org.apache.pekko.actor.typed.ActorSystem;
+import org.apache.pekko.actor.typed.javadsl.AskPattern;
+
+/** Supplies bounded current physical attendance to installed owners. Machines
+ * sleep between their own clock boundaries and changed peer publications. */
+final class FrontierV3OwnedProductionStations {
+    private final List<Entry> entries;
+    private final Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> residents;
+    private final FrontierBootstrap bootstrap;
+    private final ActorSystem<?> system;
+    private final Runnable ready;
+    FrontierV3OwnedProductionStations(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
+            Map<SubjectId,FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
+        this.bootstrap = bootstrap; this.residents = residents; this.system = system; this.ready = ready;
+        entries = bindings.stations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Entry::new).toList();
+    }
+    int size() { return entries.size(); }
+    void advance(ServerLevel level, int index) { entries.get(index).advance(level); }
+    private final class Entry {
+        final FrontierV3SecurityOwners.StationHandle handle;
+        CompletableFuture<PersistentProductionStation.Receipt> reply;
+        long stockRevision = -1, authorityRevision = -1, bodyRevision = -1, reviewed = -1;
+        Entry(FrontierV3SecurityOwners.StationHandle handle) { this.handle = handle; }
+        void advance(ServerLevel level) {
+            if (handle.failed() || handle.stock.failed()) throw new IllegalStateException("production station participant stopped");
+            if (reply != null) {
+                if (!reply.isDone()) return;
+                try { var receipt = reply.join(); if (!receipt.accepted()) reviewed = -1; }
+                catch (CompletionException unavailable) { throw new IllegalStateException("station review unavailable", unavailable.getCause()); }
+                finally { reply = null; }
+            }
+            var state = handle.state().orElse(null); var stock = handle.stock.state().orElse(null);
+            if (state == null || stock == null || state.machine().operation().isEmpty()) return;
+            var worker = residents.get(state.worker().orElseThrow().execution().actorId());
+            var authorityView = worker.authorityView().orElse(null);
+            var authority = authorityView == null ? null : authorityView.state();
+            var bodyView = worker.bodyView().orElse(null);
+            if (authority == null || bodyView == null) return;
+            if (reviewed >= 0 && level.getGameTime() < state.nextReviewTick() && stockRevision == stock.revision()
+                    && authorityRevision == authorityView.sequence() && bodyRevision == bodyView.sequence()) return;
+            var body = bodyView.state(); boolean arrived = false;
+            var entity = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), worker.declaration().id()));
+            if (entity instanceof Villager resident) {
+                var binding = body.body().recovery().current().get(ActorBodyId.recoveryBindingId(worker.declaration().id()));
+                var facts = ActorActuationFacts.owned(body.body().owner(), body.body().location(), Optional.ofNullable(binding), authority);
+                arrived = binding != null && facts.executionAdmitted() && FrontierV3ActorActuation.current(facts,
+                        new ActorActuationId(new ActorBodyId(worker.declaration().id(), binding.authorityEpoch()), state.worker().orElseThrow().execution()), resident)
+                        && FrontierV3SemanticMovement.arrived(level, resident, state.station().workerStation());
+            }
+            else arrived = FrontierV3BodyVacancy.read(level, body).isPresent() && body.travel().isEmpty() && body.body().location().supportingSurface().equals(state.station().workerStation());
+            var recipe = bootstrap.ruleset().production().require(state.machine().operation().orElseThrow().recipeId());
+            var definition = bootstrap.ruleset().workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE);
+            int speed = ResidentWorkStatistics.speedPermille(authority.profile().orElseThrow(), definition, bootstrap.ruleset().workCatalog());
+            var attendance = new ProductionStationReview.Attendance(authority, body, arrived, speed);
+            reviewed = level.getGameTime(); stockRevision = stock.revision(); authorityRevision = authorityView.sequence(); bodyRevision = bodyView.sequence();
+            reply = AskPattern.<PersistentProductionStation.Command,PersistentProductionStation.Receipt>ask(handle.actor,
+                    answer -> new PersistentProductionStation.Review(level.getGameTime(), Optional.of(attendance), answer), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            reply.whenComplete((ignored, error) -> ready.run());
+        }
+    }
+}

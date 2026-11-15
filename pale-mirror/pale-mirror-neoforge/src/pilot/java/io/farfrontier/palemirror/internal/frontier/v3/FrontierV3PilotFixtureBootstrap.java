@@ -39,7 +39,10 @@ public final class FrontierV3PilotFixtureBootstrap {
                 throw new IllegalArgumentException("ordinary world cannot also admit prepared guard inputs");
             var rules = ordinaryRuleset();
             boolean supply = Boolean.getBoolean(FrontierV3GuardSupplyFixture.PROPERTY);
-            if (supply) FrontierV3GuardSupplyFixture.start(event.getServer(), rules);
+            boolean food = Boolean.getBoolean(FrontierV3FoodProductionFixture.PROPERTY);
+            if (supply && food) throw new IllegalArgumentException("select one declared finite stock setup");
+            if (food) FrontierV3FoodProductionFixture.start(event.getServer(), rules);
+            else if (supply) FrontierV3GuardSupplyFixture.start(event.getServer(), rules);
             else FrontierV3ServerLifecycle.start(event.getServer());
             FrontierV3PilotLifecycleSignal.serverRunReady(event.getServer());
             PaleMirrorMod.LOGGER.info("PMV3_PILOT_ORDINARY_WORLD ruleset={} supplyInput={}", rules.id(), supply); return;

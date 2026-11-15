@@ -59,19 +59,22 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
     private final ResourceStockState initial;
     private final ResourceStockGenesis genesis;
     private final ResourceStockRules rules;
+    private final ProductionCatalog production;
+    private final WorkCatalog work;
     private final ActorRef<Projection> publications;
     private Indexed lastPublished;
-    public static Behavior<Command> create(UUID incarnation,ResourceStockGenesis genesis,io.farfrontier.palemirror.frontier.v3.api.WorldId world,ResourceStockRules rules,ActorRef<Projection> publications) {
+    public static Behavior<Command> create(UUID incarnation,ResourceStockGenesis genesis,io.farfrontier.palemirror.frontier.v3.api.WorldId world,ResourceStockRules rules,
+            ProductionCatalog production,WorkCatalog work,ActorRef<Projection> publications) {
         var initial=genesis.initial(world);
         Objects.requireNonNull(incarnation);Objects.requireNonNull(initial);Objects.requireNonNull(rules);Objects.requireNonNull(publications);
         if(initial.revision()!=0 || !initial.access().isEmpty() || !initial.accessSequences().isEmpty() || !initial.operationSequences().isEmpty() || !initial.pending().isEmpty() || !initial.closed().isEmpty()
                 || !initial.nativeEffects().equals(ResourceStockNativeState.fresh()))
             throw new IllegalArgumentException("resource stock requires its exact fresh genesis");
-        return Behaviors.setup(context->new PersistentResourceStock(context,incarnation,initial,genesis,rules,publications));
+        return Behaviors.setup(context->new PersistentResourceStock(context,incarnation,initial,genesis,rules,production,work,publications));
     }
-    private PersistentResourceStock(ActorContext<Command> context,UUID incarnation,ResourceStockState initial,ResourceStockGenesis genesis,ResourceStockRules rules,ActorRef<Projection> publications) {
+    private PersistentResourceStock(ActorContext<Command> context,UUID incarnation,ResourceStockState initial,ResourceStockGenesis genesis,ResourceStockRules rules,ProductionCatalog production,WorkCatalog work,ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation,initial.owner(),OwnerPersistenceIds.Record.RESOURCES),SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200),Duration.ofSeconds(5),0.2));
-        this.context=context;this.initial=initial;this.genesis=genesis;this.rules=rules;this.publications=publications;
+        this.context=context;this.initial=initial;this.genesis=genesis;this.rules=rules;this.production=Objects.requireNonNull(production);this.work=Objects.requireNonNull(work);this.publications=publications;
     }
     @Override public ResourceStockState emptyState(){return initial;}
     @Override public CommandHandler<Command,ResourceStockChange,ResourceStockState> commandHandler() {
@@ -118,11 +121,21 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
         if (command.request() instanceof ResourceStockChange.Transfer transfer && transfer.order() instanceof ActorContainerItemOrder
                 && !genesis.admits(transfer, state.owner().world())) return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
+        if (!stationScope(command.request(), state)) return Effect().reply(command.reply(), new Receipt(Status.REFUSED, state));
         if(state.accepted(command.request()))return Effect().reply(command.reply(),new Receipt(Status.CURRENT,state));
         if(!rules.admits(state,command.request()))return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
         try {state.apply(command.request());}
         catch(IllegalArgumentException unavailable){return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));}
         return Effect().persist(command.request()).thenRun(next->publish(next,clients(command.request()))).thenReply(command.reply(),next->new Receipt(Status.CURRENT,next));
+    }
+    private boolean stationScope(ResourceStockChange change, ResourceStockState state) {
+        var use = change instanceof StationStockCold cold ? cold.use()
+                : change instanceof ResourceStockNativeChange.Prepared prepared && prepared.effect() instanceof StationStockNative nativeUse ? nativeUse.use() : null;
+        if (use == null) return true;
+        if (!genesis.admits(use, state.owner().world())) return false;
+        if (state.accepted(change)) return true; // A positive retained result may have consumed its own inputs.
+        try { use.validate(production, work, state.resources()); return true; }
+        catch (IllegalArgumentException invalid) { return false; }
     }
     @Override public EventHandler<ResourceStockState,ResourceStockChange> eventHandler(){return(state,event)-> {
         if(event instanceof ResourceStockChange.LayoutObserved observed && !genesis.admits(observed.layout(),state.owner().world()))throw new IllegalStateException("resource event changed its declared physical source");
@@ -133,6 +146,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             throw new IllegalStateException("source handoff changed its declared container");
         if (event instanceof ResourceStockChange.Transfer transfer && transfer.order() instanceof ActorContainerItemOrder
                 && !genesis.admits(transfer, state.owner().world())) throw new IllegalStateException("stock transfer changed its declared container port");
+        if (!stationScope(event, state)) throw new IllegalStateException("station effect changed its registered source or recipe");
         return state.apply(event);
     };}
     @Override public SignalHandler<ResourceStockState> signalHandler(){return newSignalHandlerBuilder().onSignal(RecoveryCompleted.class,(state,signal)->publish(state)).build();}
@@ -150,6 +164,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             case ResourceStockChange.LayoutObserved ignored -> Set.of();
             case ResourceStockColdChange value -> Set.of(value.access().client());
             case ResourceStockSourceChange ignored -> Set.of();
+            case StationStockCold value -> Set.of(value.use().producer());
             case ResourceStockNativeChange ignored -> Set.of();
         };
     }

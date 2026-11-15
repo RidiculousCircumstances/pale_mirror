@@ -74,7 +74,7 @@ public record ProductionStations(Map<SubjectId, Machine> machines) {
         }
         /** Attendance is not the physical effect's preimage. Only settle old work and revoke attendance;
          * retain the pinned effect revision and exact fuel/recipe receipt through handoff/restart. */
-        Machine suspendAttendance(ProductionOperation previous, WorkProgress paused) {
+        public Machine suspendAttendance(ProductionOperation previous, WorkProgress paused) {
             if (!operation.equals(Optional.of(previous)) || previous.transformed()
                     || previous.progress().isEmpty()
                     || !previous.progress().orElseThrow().pause(paused.evaluatedAtTick()).equals(paused))
@@ -89,7 +89,7 @@ public record ProductionStations(Map<SubjectId, Machine> machines) {
             return changed(combustion,Optional.empty(),Math.addExact(revision,1),Optional.empty(),Optional.empty());
         }
         /** A claim-owner cancellation abandons processing, never restores spent fuel or creates output. */
-        Machine cancel(ProductionOperation.Id id) {
+        public Machine cancel(ProductionOperation.Id id) {
             if (pendingFuel.isPresent() || pendingRecipe.isPresent() || !operation.orElseThrow().id().equals(id))
                 throw new IllegalArgumentException("machine cancellation has no exact uncommitted operation");
             return changed(combustion,Optional.empty(),Math.addExact(revision,1),Optional.empty(),Optional.empty());
@@ -101,20 +101,20 @@ public record ProductionStations(Map<SubjectId, Machine> machines) {
                 throw new IllegalArgumentException("station recipe preparation lost its exact completed operation");
             return changed(combustion,operation,revision,Optional.empty(),Optional.of(boundary));
         }
-        Machine completeRecipe(ProductionOperation previous) {
+        public Machine completeRecipe(ProductionOperation previous) {
             if (!operation.equals(Optional.of(previous)) || pendingFuel.isPresent())
                 throw new IllegalArgumentException("station recipe completion has no exact current operation");
             var next = previous.confirmTransformation();
             return changed(combustion,Optional.of(next),Math.addExact(revision,1),Optional.empty(),Optional.empty());
         }
         /** Called only by a confirmed fuel-consumption receipt, not by inventory inspection. */
-        Machine ignited(ProductionCatalog.Fuel fuel, long tick) {
+        public Machine ignited(ProductionCatalog.Fuel fuel, long tick) {
             if (pendingRecipe.isPresent() || combustion.filter(value -> value.remainingAt(tick) > 0).isPresent())
                 throw new IllegalArgumentException("ignition cannot replace burning fuel or a pending recipe");
             return changed(Optional.of(FuelCombustion.ignite(fuel,tick)),operation,Math.addExact(revision,1),Optional.empty(),Optional.empty());
         }
         public long burnRemaining(long tick) { return combustion.map(value -> value.remainingAt(tick)).orElse(0L); }
-        Machine prepareFuel(ProductionStationFuelBurn burn) {
+        public Machine prepareFuel(ProductionStationFuelBurn burn) {
             if (pendingFuel.isPresent() || pendingRecipe.isPresent() || operation.isEmpty() || burn.machineRevision() != revision || !burn.stationId().equals(stationId))
                 throw new IllegalArgumentException("station fuel preparation has competing work or stale evidence");
             return changed(combustion,operation,revision,Optional.of(burn),Optional.empty());

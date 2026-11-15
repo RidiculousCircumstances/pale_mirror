@@ -24,6 +24,7 @@ public final class ResourceStockRules implements AutoCloseable {
         var layout=DSL.declarationOf(ResourceStockChange.LayoutObserved.class,"layout");
         var source=DSL.declarationOf(ResourceStockSourceChange.class,"source");
         var cold=DSL.declarationOf(ResourceStockColdChange.class,"cold");
+        var station=DSL.declarationOf(StationStockCold.class,"station");
         var nativePrepared=DSL.declarationOf(ResourceStockNativeChange.Prepared.class,"nativePrepared");
         var nativeObserved=DSL.declarationOf(ResourceStockNativeChange.Observed.class,"nativeObserved");
         var nativeClosed=DSL.declarationOf(ResourceStockNativeChange.Closed.class,"nativeClosed");
@@ -34,6 +35,12 @@ public final class ResourceStockRules implements AutoCloseable {
                 PatternDSL.pattern(stock).expr("journal capacity",s->s.revision()<Long.MAX_VALUE),
                 PatternDSL.pattern(change).expr("exact local target",stock,(c,s)->c.target().equals(s.owner())),
                 DSL.on(change).execute((drools,c)->drools.logicalInsert(new Basis(c)))))
+            .addRule(PatternDSL.rule("COLD installed station retains its exact next material consequence").build(
+                PatternDSL.pattern(basis), PatternDSL.pattern(stock),
+                PatternDSL.pattern(station).expr("same request", basis, (c,b) -> c.equals(b.request()))
+                    .expr("next station sequence", stock, (c,s) -> !s.stationUses().containsKey(c.use().producer())
+                        || s.stationUses().get(c.use().producer()).operation().sequence() < c.operation().sequence()),
+                DSL.on(station).execute((drools,c) -> drools.logicalInsert(new Admitted(c)))))
             .addRule(PatternDSL.rule("COLD consequence uses the exact retained activity loan").build(
                 PatternDSL.pattern(basis), PatternDSL.pattern(stock),
                 PatternDSL.pattern(cold).expr("same request", basis, (c,b) -> c.equals(b.request()))

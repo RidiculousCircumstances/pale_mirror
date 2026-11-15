@@ -48,9 +48,9 @@ final class ProductionOperationCodec {
     private static ProductionOperation.InputCustody readInput(DataInputStream in) throws IOException {
         return switch (in.readUnsignedByte()) {
             case 1 -> new ProductionOperation.ExactInput(new SubjectId(readString(in)));
-            case 2 -> new ProductionOperation.FungibleInput(new SubjectId(readString(in)), ShipmentStateCodec.lots(in), ShipmentStateCodec.lots(in));
+            case 2 -> new ProductionOperation.FungibleInput(new SubjectId(readString(in)), ShipmentStateCodec.lots(in), ShipmentStateCodec.cargoPortions(in));
             case 3 -> new ProductionOperation.RepairInput(new ProductionOperation.FungibleInput(new SubjectId(readString(in)),
-                    ShipmentStateCodec.lots(in), ShipmentStateCodec.lots(in)), ExactItemStateCodec.read(in));
+                    ShipmentStateCodec.lots(in), ShipmentStateCodec.cargoPortions(in)), ExactItemStateCodec.read(in));
             default -> throw new IllegalArgumentException("unknown station input custody representation");
         };
     }

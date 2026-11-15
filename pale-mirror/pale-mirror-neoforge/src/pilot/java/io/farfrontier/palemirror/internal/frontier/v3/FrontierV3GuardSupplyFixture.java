@@ -16,7 +16,7 @@ final class FrontierV3GuardSupplyFixture {
         var layout = new FrontierV3InitialSourceContent(level, genesis.bootstrap().worldId(), initial.equipment(), initial.stock());
         ResourceStockGenesis.Source selected = null; int free = -1;
         for (var source : initial.stock().stream().filter(stock -> stock.settlement().equals(home.id())).findFirst().orElseThrow().sources()) {
-            if (source.container().storage().orElseThrow().role() != ResourceStorageRole.WAREHOUSE) continue;
+            if (source.container().storage().filter(policy -> policy.role() == ResourceStorageRole.WAREHOUSE).isEmpty()) continue;
             var occupied = layout.occupiedSlots(source.container().id());
             for (int slot : source.container().compartmentLayout().slots(ContainerSectionId.STOCK).stream().sorted().toList())
                 if (!occupied.contains(slot)) { selected = source; free = slot; break; }

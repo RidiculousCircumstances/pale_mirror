@@ -8,10 +8,8 @@ import java.util.*;
 /** Exact quantity consequences, reusing the established ledger arithmetic.
  * No old WorldState, activity grant or native effect is manufactured here. */
 public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEffect.CorpseDrop,
-        ResourceStockNativeEffect.GroundExit, ResourceStockNativeEffect.GroundHandoff, ResourceStockNativeEffect.ContainerDrop {
+        ResourceStockNativeEffect.GroundExit, ResourceStockNativeEffect.GroundHandoff, ResourceStockNativeEffect.ContainerDrop, StationStockNative {
     CustodyAccount expected();
-    PhysicalStackBinding binding();
-    long sourceIncarnation();
     Set<SubjectId> accounts();
     Set<SubjectId> containers();
     Optional<SubjectId> actor();
@@ -173,7 +171,7 @@ public sealed interface ResourceStockNativeEffect permits ResourceStockNativeEff
             }
             if(!quantities.isEmpty())throw new IllegalArgumentException("native storage drop invented a source slot");
         }
-        @Override public PhysicalStackBinding binding(){return bindings.getFirst();}
+        public PhysicalStackBinding binding(){return bindings.getFirst();}
         @Override public Set<SubjectId> accounts(){var accounts=new HashSet<SubjectId>();accounts.add(expected.id());portions.forEach(p->accounts.add(p.account()));return Set.copyOf(accounts);}
         @Override public Set<SubjectId> containers(){return Set.of(((ResourceCustody.Container)expected.custody()).containerId());}
         @Override public Optional<SubjectId> actor(){return Optional.empty();}

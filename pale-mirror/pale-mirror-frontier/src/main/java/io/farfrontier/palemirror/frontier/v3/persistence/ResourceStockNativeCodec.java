@@ -55,9 +55,10 @@ final class ResourceStockNativeCodec {
     static void effect(DataOutputStream out,ResourceStockNativeEffect effect)throws IOException {
         out.writeByte(switch(effect) {
             case ResourceStockNativeEffect.CorpseDrop ignored->1;case ResourceStockNativeEffect.GroundExit ignored->2;
-            case ResourceStockNativeEffect.GroundHandoff ignored->3;case ResourceStockNativeEffect.ContainerDrop ignored->4;
+            case ResourceStockNativeEffect.GroundHandoff ignored->3;case ResourceStockNativeEffect.ContainerDrop ignored->4; case StationStockNative ignored -> 5;
         });
         switch(effect) {
+            case StationStockNative station -> StationStockCodec.hot(out, station);
             case ResourceStockNativeEffect.ContainerDrop value -> {
                 source(out,value.expected(),value.binding(),value.sourceIncarnation());bindings(out,value.bindings());ExactEquipmentCodec.menuStorage(out,value.storage());
                 ExactEquipmentCodec.providerRemoval(out,value.removal());
@@ -102,7 +103,7 @@ final class ResourceStockNativeCodec {
     }
     private static Source source(DataInputStream in)throws IOException{return new Source(FungibleResourceStateCodec.readAccount(in),PhysicalStackBindingCodec.read(in),in.readLong());}
     private static ResourceStockNativeEffect effect(DataInputStream in)throws IOException {
-        int tag=in.readUnsignedByte();var source=source(in);
+        int tag=in.readUnsignedByte(); if (tag == 5) return StationStockCodec.hot(in); var source=source(in);
         return switch(tag) {
             case 4 -> {
                 var bindings=bindings(in);var provider=ExactEquipmentCodec.menuStorage(in);

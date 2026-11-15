@@ -19,6 +19,7 @@ final class OwnerPersistenceIds {
         SECURITY("settlement-security", CanonicalOwnerId.Kind.SETTLEMENT_SECURITY),
         ECONOMY("settlement-economy", CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY),
         HOUSEHOLD("settlement-household", CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY),
+        STATION("production-station", CanonicalOwnerId.Kind.PRODUCTION_STATION),
         COMBAT("mechanical-combat", CanonicalOwnerId.Kind.COMBAT),
         ENCOUNTER("combat-coordination", CanonicalOwnerId.Kind.COMBAT_COORDINATION),
         WORLD_REGISTRATION("world-registration", CanonicalOwnerId.Kind.WORLD_REGISTRATION);

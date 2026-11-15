@@ -19,8 +19,14 @@ public sealed interface ResourceStockColdChange extends ResourceStockChange perm
         public SubjectId id() { return state.body().owner().subject(); }
     }
     record Transfer(CanonicalOwnerId target, OwnerOperationId operation, ResourceStockChange.Borrow access,
-            Actor actor, ActorContainerItemOrder order, ResourceStockSource source) implements ResourceStockColdChange {
+            Actor actor, ActorContainerItemOrder order, ResourceStockSource source, Optional<ColdContainerCapacity> capacity) implements ResourceStockColdChange {
+        public Transfer(CanonicalOwnerId target, OwnerOperationId operation, ResourceStockChange.Borrow access, Actor actor, ActorContainerItemOrder order, ResourceStockSource source) {
+            this(target, operation, access, actor, order, source, Optional.empty());
+        }
         public Transfer {
+            Objects.requireNonNull(capacity);
+            if (capacity.isPresent() != (order.direction() == ActorContainerItemOrder.Direction.PLACE) || capacity.filter(value -> !value.source().equals(source)).isPresent())
+                throw new IllegalArgumentException("COLD deposit requires its current complete container capacity");
             addressed(target, operation, access, actor, OwnerOperationId.Kind.RESOURCE_TRANSFER);
             Objects.requireNonNull(order); Objects.requireNonNull(source);
             ResourceStockTransferScope.require(access, order);
@@ -68,7 +74,7 @@ public sealed interface ResourceStockColdChange extends ResourceStockChange perm
                 var portion = (ActorContainerItemOrder.Portion.Fungible) transfer.order().portion();
                 var released = releaseActor(resources, transfer.order().direction() == ActorContainerItemOrder.Direction.TAKE
                         ? portion.destinationAccountId() : portion.sourceAccountId(), transfer.actor());
-                yield released.transferActorOrderCold(transfer.order());
+                var next = released.transferActorOrderCold(transfer.order()); transfer.capacity().ifPresent(value -> value.requireFits(next)); yield next;
             }
             case Consume consume -> {
                 if (!consume.expected().equals(resources.accounts().get(consume.expected().id())))

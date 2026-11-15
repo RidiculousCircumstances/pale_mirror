@@ -33,7 +33,7 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
     public ResourceStockState initial(WorldId world) {
         var owner=new CanonicalOwnerId(world,CanonicalOwnerId.Kind.RESOURCE_CUSTODY,settlement);
         return ResourceStockState.fresh(owner,resources,Map.of(new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,settlement),Set.of(ActorActivityKind.GUARD),
-                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY,settlement),Set.of(ActorActivityKind.MEAL)),
+                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY,settlement),Set.of(ActorActivityKind.MEAL, ActorActivityKind.PRODUCTION)),
                 ResourceStockSources.fresh(sources.stream().map(source -> ResourceStockSource.fresh(owner, source.container().id())).toList()));
     }
     public boolean admits(ResourceStockLayout layout,WorldId world) {
@@ -53,7 +53,8 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
         return switch (change) {
             case ResourceStockColdChange.Consume ignored -> true;
             case ResourceStockColdChange.Transfer transfer -> sources.stream().anyMatch(source -> source.container().id().equals(transfer.source().container())
-                    && ResourceStockTransferScope.permits(source, settlement, transfer.order()));
+                    && ResourceStockTransferScope.permits(source, settlement, transfer.order())
+                    && transfer.capacity().map(value -> value.layout().equals(source.container().compartmentLayout())).orElse(transfer.order().direction() == ActorContainerItemOrder.Direction.TAKE));
         };
     }
     public boolean admits(ResourceStockChange.Transfer transfer, WorldId world) {
@@ -66,7 +67,13 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
                 && sources.stream().anyMatch(source -> source.container().id().equals(change.expected().container()))
                 && (!(change instanceof ResourceStockSourceChange.Loaded loaded) || loaded.layouts().stream().allMatch(layout -> admits(layout, world)));
     }
+    public boolean admits(StationStockUse use, WorldId world) {
+        return use.producer().world().equals(world) && sources.stream().anyMatch(source -> source.container().ownerId().equals(settlement)
+                && source.container().productionStation().equals(Optional.of(use.station())));
+    }
     public boolean admits(ResourceStockNativeEffect effect,WorldId world) {
+        if (effect instanceof StationStockNative station) return admits(station.use(), world)
+                && sources.stream().anyMatch(source -> source.custody().equals(station.authority().authority()) && source.container().id().equals(station.use().station().containerId()));
         if(!(effect instanceof ResourceStockNativeEffect.GroundHandoff handoff)
                 || !(handoff.destination() instanceof ResourceStockNativeEffect.ContainerDestination destination))return true;
         var container=destination.authority();

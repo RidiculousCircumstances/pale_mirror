@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Closed local household schema, reusing the existing meal, grant and custody encodings. */
 public final class SettlementActivityCodec {
-    private static final int FORMAT = 2, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 4, MAX_BYTES = 4 * 1024 * 1024;
     private SettlementActivityCodec() { }
     public static byte[] event(SettlementActivityState.Changed event) {
         return write(out -> { out.writeByte(FORMAT); out.writeLong(event.expectedRevision()); out.writeUTF(event.resident().value()); person(out, event.person()); stock(out, event.stock()); });
@@ -41,6 +41,7 @@ public final class SettlementActivityCodec {
             out.writeUTF(meal.stage().name()); out.writeLong(meal.phaseAt()); surface(out, meal.dining()); surface(out, meal.returnTo()); out.writeBoolean(meal.release().isPresent());
             if (meal.release().isPresent()) ResidentAuthorityCodec.change(out, meal.release().orElseThrow());
         }
+        out.writeBoolean(person.production().isPresent()); if (person.production().isPresent()) HouseholdProductionCodec.write(out, person.production().orElseThrow());
     }
     private static SettlementActivityState.Person person(DataInputStream in) throws IOException {
         var nutrition = new ResidentNutrition(ResidentNutritionStatus.valueOf(in.readUTF()), in.readInt(), in.readLong(), in.readLong()); long consumed = in.readLong();
@@ -54,7 +55,7 @@ public final class SettlementActivityCodec {
             if (in.readBoolean()) { var request = ResidentAuthorityCodec.change(in); if (!(request instanceof ResidentAuthorityChange.Release value)) throw new IOException("meal lost its release"); release = Optional.of(value); }
             meal = Optional.of(new SettlementActivityState.Meal(acquire, activity, order, stage, tick, dining, returnTo, release));
         }
-        return new SettlementActivityState.Person(nutrition, meal, consumed);
+        return new SettlementActivityState.Person(nutrition, meal, consumed, in.readBoolean() ? Optional.of(HouseholdProductionCodec.read(in)) : Optional.empty());
     }
     private static void stock(DataOutputStream out, Optional<SettlementActivityState.StockUse> value) throws IOException {
         out.writeBoolean(value.isPresent()); if (value.isPresent()) { out.writeUTF(value.orElseThrow().resident().value()); ResourceStockCodec.change(out, value.orElseThrow().request()); }

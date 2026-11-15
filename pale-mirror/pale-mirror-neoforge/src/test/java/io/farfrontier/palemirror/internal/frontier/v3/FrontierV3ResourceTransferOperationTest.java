@@ -115,7 +115,18 @@ class FrontierV3ResourceTransferOperationTest {
                 io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty());
         var coldActor = new ResourceStockColdChange.Actor(new ActorBodyOwnerState(body, Optional.empty()),
                 new ActorColdTravel.Vacancy(physicalOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0));
-        var deposit = new ResourceStockColdChange.Transfer(cold.owner(), request.operation(), loan, coldActor, order, cold.sources().containers().get(sourceId));
+        var deposit = new ResourceStockColdChange.Transfer(cold.owner(), request.operation(), loan, coldActor, order, cold.sources().containers().get(sourceId), Optional.of(new ColdContainerCapacity(
+                new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, home), cold.sources().containers().get(sourceId), ContainerCompartmentLayout.stock(27), Set.of())));
+        var crowdedLots = new HashMap<>(ledger.lots()); crowdedLots.put(lot, crowdedLots.get(lot).withQuantity(66));
+        var crowdedStore = new CustodyAccount(store.id(), store.custody(), Map.of(lot, 63, wheat.lotQuantities().keySet().iterator().next(), 12), Map.of());
+        var crowded = ResourceStockState.fresh(state.owner(), new FungibleResourceLedger(crowdedLots, Map.of(), Map.of(pocket.id(), pocket, store.id(), crowdedStore), Map.of()),
+                Map.of(client, Set.of(ActorActivityKind.PRODUCTION)), cold.sources()).apply(loan);
+        var capacity = new ColdContainerCapacity(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, home),
+                cold.sources().containers().get(sourceId), ContainerCompartmentLayout.stock(2), Set.of());
+        capacity.requireFits(crowded.resources());
+        var overflow = new ResourceStockColdChange.Transfer(cold.owner(), request.operation(), loan, coldActor, order, capacity.source(), Optional.of(capacity));
+        assertTrue(assertThrows(IllegalArgumentException.class, () -> crowded.apply(overflow)).getMessage().contains("capacity"));
+        assertEquals(3, crowded.resources().accounts().get(pocket.id()).lotQuantities().get(lot), "a refused full-container deposit leaves actual carried stock intact");
         var coldRecovered = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(cold.apply(ResourceStockCodec.event(ResourceStockCodec.event(deposit)))));
         assertEquals(recovered.resources().accounts(), coldRecovered.resources().accounts()); assertTrue(coldRecovered.resources().bindings().isEmpty());
         assertSame(coldRecovered, coldRecovered.apply(deposit));
