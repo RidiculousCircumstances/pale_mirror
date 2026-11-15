@@ -60,6 +60,10 @@ class ColdEquipmentUseTest {
         var f = fixture(); var item = persist(f.item().initial(), f.reservation()); var stock = f.stock().initial(f.world().owner().world());
         try (var rules = new ExactEquipmentRules(1)) {
             for (var direction : List.of(ActorContainerItemOrder.Direction.TAKE, ActorContainerItemOrder.Direction.PLACE)) {
+                var visit = new CultivationJob(f.grant().request(), new SubjectId("site:field"), direction == ActorContainerItemOrder.Direction.TAKE ? CultivationJob.Phase.TAKE_TOOL : CultivationJob.Phase.RETURN_TOOL,
+                        f.reservation(), new CultivationJob.ToolReturn(f.reservation().source(), (InventoryCustody.ContainerSlot) f.item().initial().item().custody()), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                        f.body().body().location().supportingSurface(), Optional.empty(), 1);
+                assertTrue(OwnedFieldEquipmentVisit.requiresTransfer(visit, item));
                 var request = request(f, item, stock, direction, direction == ActorContainerItemOrder.Direction.TAKE ? 3 : 4);
                 assertTrue(rules.admits(item, request)); item = persist(item, request); assertTrue(item.nativePending());
                 var held = new ResourceStockSourceChange.ColdHeld(request.source().source(), request.source().operation(), request.source());
@@ -72,9 +76,11 @@ class ColdEquipmentUseTest {
                 item = persist(item, new ColdEquipmentUse.Applied(request, lease)); assertEquals(request.successor(), item.item());
                 assertTrue(item.nativePending(), "the body remains pinned until the source lease is actually released");
                 assertFalse(ColdEquipmentUse.issuedBeforeFirstBody(item, f.grant().execution().actorId()), "a provisional source lease cannot authorize first-body equipment");
+                assertFalse(OwnedFieldEquipmentVisit.requiresTransfer(visit, item));
                 stock = stock.apply(new ResourceStockSourceChange.ColdReleased(source,
                         new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_RELEASE, request.source().operation().sequence()), lease));
                 item = persist(item, new ColdEquipmentUse.Closed(request, true)); assertFalse(item.nativePending());
+                assertFalse(OwnedFieldEquipmentVisit.requiresTransfer(visit, item), "completed pickup/return advances the job; it cannot prepare the same visit again");
                 assertEquals(direction == ActorContainerItemOrder.Direction.TAKE, ColdEquipmentUse.issuedBeforeFirstBody(item, f.grant().execution().actorId()));
                 assertSame(item, item.apply(request)); assertEquals(1, item.item().count());
             }

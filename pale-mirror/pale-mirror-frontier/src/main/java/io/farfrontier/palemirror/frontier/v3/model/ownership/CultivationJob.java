@@ -148,6 +148,11 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
                 || (phase == Phase.TO_STORE || phase == Phase.DEPOSIT) && delivery.isEmpty())
             throw new IllegalArgumentException("farmer continuation lost its admitted worker, phase or resource reference");
     }
+    public Optional<ResidentAuthorityState.Grant> activeGrant(ResidentAuthorityState authority) {
+        if (!authority.owner().equals(admission.target())) return Optional.empty();
+        return authority.current().filter(grant -> grant.controller().equals(admission.operation().producer()) && grant.execution().activityOwnerId().equals(id())
+                && grant.execution().activityKind() == ActorActivityKind.FIELD_HARVEST && authority.permitsActuation(grant.execution()));
+    }
     public SubjectId actor() { return admission.target().subject(); }
     public SubjectId id() { return admission.successor().activityOwnerId(); }
     public SubjectId cargoAccount() { return new SubjectId(id().value() + "-crop"); }

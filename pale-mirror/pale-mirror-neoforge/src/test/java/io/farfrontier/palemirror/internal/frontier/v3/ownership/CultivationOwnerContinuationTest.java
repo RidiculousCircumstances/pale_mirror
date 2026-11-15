@@ -3,7 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3.ownership;
 import com.typesafe.config.ConfigFactory;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
-import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse;
@@ -130,6 +130,21 @@ class CultivationOwnerContinuationTest {
         var departing = CultivationWorkReview.review(cleared, rules, delivery).orElseThrow().apply(cleared);
         assertEquals(CultivationJob.Phase.TO_STORE, departing.jobs().get(job.actor()).phase());
         assertEquals(order, departing.jobs().get(job.actor()).delivery().orElseThrow()); assertEquals(Optional.of(f.resources().claim()), tool.reservation());
+    }
+    @Test void suspendedFarmerCannotPrepareAnotherDomainsToolOrWorkAction() {
+        var f = fixture(); var field = f.resources().grant(); var controller = field.controller();
+        var owner = new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, controller.subject());
+        var meal = new ResidentAuthorityChange.Acquire(field.request().target(), new OwnerOperationId(owner, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), field.execution().generation(), Optional.of(field.execution()),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.MEAL, new SubjectId("meal:one"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.SUSPEND, Optional.empty());
+        var before = new ResidentAuthorityState(field.request().target(), Optional.empty(), Map.of(controller, field.request().operation().sequence(), owner, 0L),
+                Map.of(controller, Set.of(ActorActivityKind.FIELD_HARVEST), owner, Set.of(ActorActivityKind.MEAL)), field.execution().generation(), Optional.of(field), List.of(), Optional.empty(), Optional.of(field.request()));
+        assertEquals(Optional.of(field), f.job().activeGrant(before));
+        var yielding = new ResidentAuthorityState(before.owner(), before.death(), before.acceptedSequences(), before.permittedActivities(), before.generation(), before.current(), before.continuations(),
+                Optional.of(ResidentAuthorityState.Pending.opened(meal)), before.lastCompleted());
+        assertTrue(f.job().activeGrant(yielding).isEmpty(), "a pending handoff already forbids new native/COLD preparations");
+        var eating = new ResidentAuthorityState(before.owner(), before.death(), Map.of(controller, 1L, owner, 1L), before.permittedActivities(), meal.successor().generation(),
+                Optional.of(new ResidentAuthorityState.Grant(meal, meal.successor())), List.of(field), Optional.empty(), Optional.of(meal));
+        assertTrue(f.job().activeGrant(eating).isEmpty(), "a retained field job cannot borrow the meal grant which currently controls its actor");
     }
     @Test @Timeout(35) @EnabledIfEnvironmentVariable(named = "PM_OWNER_JOURNAL_TEST_CONFIG", matches = ".+")
     void consumerRepliesDoNotReleaseTheFieldBeforeBothDirectoryPublications() throws Exception {

@@ -31,6 +31,17 @@ public final class OwnedFieldEquipmentVisit {
         return new ExactEquipmentChange.Transfer(equipment.owner(), new OwnerOperationId(grant.controller(), OwnerOperationId.Kind.EQUIPMENT_TRANSFER, sequence),
                 reservation, equipment.revision(), equipment.item(), actuation, intent, endpoint, slot, custody);
     }
+    /** Preparation runs before the ordinary review. A settled return still has
+     * RETURN_TOOL for one continuation; its next action is loan release, not a
+     * second transfer from a hand which no longer owns the tool. */
+    public static boolean requiresTransfer(CultivationJob job, ExactEquipmentState equipment) {
+        if (!job.toolClaim().target().equals(equipment.owner()) || job.toolRequest().isPresent() || equipment.retired() || equipment.nativePending() || !equipment.reservation().equals(Optional.of(job.toolClaim()))) return false;
+        return switch (job.phase()) {
+            case TAKE_TOOL -> equipment.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(job.toolClaim().source().containerId());
+            case RETURN_TOOL -> equipment.item().custody().equals(new InventoryCustody.Actor(job.actor()));
+            default -> false;
+        };
+    }
     public static ColdEquipmentUse.Prepared coldTransfer(ExactEquipmentState equipment, ResidentAuthorityState.Grant grant,
             OwnerOperationId reservation, OwnedWorkEffect.ColdResult actor, ResourceStockSource source, ContainerExactImage exact, ColdContainerCapacity capacity,
             ShipmentEndpoint endpoint, int slot, ActorContainerItemOrder.Direction direction, long sequence) {

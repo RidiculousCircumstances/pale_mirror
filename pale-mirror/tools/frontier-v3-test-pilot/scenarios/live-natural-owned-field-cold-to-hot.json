@@ -23,7 +23,7 @@
           }
         }
       ],
-      "timeoutMs": 0
+      "timeoutMs": 10000
     },
     {
       "type": "command",

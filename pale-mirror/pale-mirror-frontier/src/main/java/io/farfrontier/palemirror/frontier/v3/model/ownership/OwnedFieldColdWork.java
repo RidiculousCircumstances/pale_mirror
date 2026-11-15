@@ -13,7 +13,8 @@ public final class OwnedFieldColdWork {
     public static Optional<CultivationJob.Execution> prepare(FrontierBootstrap bootstrap, CultivationOwnerState state, CultivationJob job,
             ResidentAuthorityState.Grant grant, ExactEquipmentState tool, ResourceStockState stock, OwnedWorkEffect.ColdResult actor) {
         var work = job.work().orElseThrow(); var cycle = state.fields().cycle(job.site()); var surface = state.surfaces().get(job.site());
-        if (work.execution().isPresent() || !work.progress().complete() || !work.target().current(cycle) || !work.before().equals(cycle.cell(work.target().cellId()))
+        if (!grant.controller().equals(state.owner()) || !grant.execution().actorId().equals(job.actor()) || !grant.execution().activityOwnerId().equals(job.id())
+                || work.execution().isPresent() || !work.progress().complete() || !work.target().current(cycle) || !work.before().equals(cycle.cell(work.target().cellId()))
                 || surface == null || !surface.permitsCold(cycle, work.target().cellId()) || !actor.actor().body().location().supportingSurface().equals(work.cell().workstation())
                 || !actor.actor().body().owner().subject().equals(job.actor()) || tool.retired() || tool.nativePending()
                 || !tool.reservation().equals(Optional.of(job.toolClaim())) || !tool.item().custody().equals(new InventoryCustody.Actor(job.actor()))) return Optional.empty();
