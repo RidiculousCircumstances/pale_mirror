@@ -71,7 +71,19 @@ final class FrontierV3ResidentEconomy {
         return ",\"householdReviewTick\":" + home.reviewedAt.getOrDefault(actor, -1L) + ",\"householdReviewPending\":" + home.reviews.containsKey(actor)
                 + ",\"householdNextReview\":" + (due == null ? -1 : due.tick()) + ",\"bodyStockIdle\":" + FrontierV3OwnedBodyStock.idle(bindings, actor)
                 + ",\"householdColdRequest\":" + home.coldPins.containsKey(actor)
-                + (navigation == null ? "" : navigation.diagnostic()) + fieldDiagnostic(resident.declaration().settlementId(), actor);
+                + (navigation == null ? "" : navigation.diagnostic()) + fieldDiagnostic(resident.declaration().settlementId(), actor) + forestDiagnostic(resident.declaration().settlementId(), actor);
+    }
+    private String forestDiagnostic(SubjectId home, SubjectId actor) {
+        var forest = bindings.forestries().get(home); if (forest == null || forest.state().isEmpty()) return "";
+        var state = forest.state().orElseThrow(); var job = state.jobs().get(actor);
+        return ",\"forestRevision\":" + state.revision() + ",\"forestSources\":" + state.sources().size() + ",\"forestJobs\":" + state.jobs().size()
+                + ",\"forestRemainingLogs\":" + state.sources().values().stream().mapToInt(value -> value.tree().remaining()).sum()
+                + ",\"forestColdSources\":" + state.sources().values().stream().filter(value -> value.surface().filter(ForestrySurface::cold).isPresent()).count()
+                + ",\"forestLandPending\":" + state.pending().isPresent() + ",\"foresterColdBodyPinned\":" + forest.coldBusy(actor)
+                + ",\"foresterPhase\":\"" + (job == null ? "NONE" : job.phase()) + "\""
+                + ",\"foresterTarget\":" + (job == null ? "null" : job.goal().map(target -> FrontierV3ServerDiagnostic.position(target.support().offset(0, 1, 0))).orElse("null"))
+                + ",\"foresterWorkComplete\":" + (job != null && job.work().filter(work -> work.progress().complete()).isPresent())
+                + ",\"foresterStockPending\":" + (job != null && job.stock().isPresent()) + ",\"foresterToolPending\":" + (job != null && job.toolRequest().isPresent());
     }
     private String fieldDiagnostic(SubjectId home, SubjectId actor) {
         var fields = bindings.cultivations().get(home); if (fields == null || fields.state().isEmpty()) return "";
