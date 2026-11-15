@@ -87,7 +87,7 @@ class ProductionStationOwnerTest {
         var effect = new StationStockNative(use, new ResourceStockLayout.Container(f.stock().owner(), (ResourceCustody.Container) input.custody(), f.installed().custody()), List.of(binding));
         use.validate(RULES.production(), RULES.workCatalog(), bound);
         assertEquals(Set.of(new FungiblePhysicalObservation.Stack(address, "minecraft:wheat", 3), new FungiblePhysicalObservation.Stack(
-                new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(f.station().station().containerId(), 1)), FoodCatalog.BREAD, 1)), Set.copyOf(effect.after(bound)));
+                new PhysicalStackAddress.ContainerSlot(new InventoryCustody.ContainerSlot(f.station().station().containerId(), 1)), FoodCatalog.BREAD, 1)), Set.copyOf(effect.after()));
         var hot = io.farfrontier.palemirror.frontier.v3.model.OwnedStockFixtures.fresh(f.stock().owner(), bound, f.stock().controllers());
         var prepared = hot.prepareNative(UUID.randomUUID(), effect, "a".repeat(64), hot.nativeEffects().admitted());
         assertEquals(prepared, ResourceStockCodec.event(ResourceStockCodec.event(prepared)), "complete station use survives stock event recovery");
@@ -104,7 +104,10 @@ class ProductionStationOwnerTest {
         var adopted = review(f, pendingMachine, hot, required, false);
         assertTrue(adopted.adopted(prepared.intentId(), use)); assertTrue(adopted.machine().operation().orElseThrow().transformed());
         assertEquals(closed, hot.nativeEffects().closed().get(prepared.operation().sequence()), "consumer adoption precedes resource receipt release");
-        var next = effect.apply(f.stock().owner(), bound); assertEquals(3, next.totalQuantity(HOME, "minecraft:wheat")); assertEquals(1, next.totalQuantity(HOME, FoodCatalog.BREAD));
+        var retainedImage = effect.after();
+        var next = effect.apply(f.stock().owner(), bound);
+        assertEquals(retainedImage, effect.after(), "an APPLIED stock publication cannot rebuild the physical result from consumed inputs");
+        assertEquals(3, next.totalQuantity(HOME, "minecraft:wheat")); assertEquals(1, next.totalQuantity(HOME, FoodCatalog.BREAD));
         assertThrows(IllegalArgumentException.class, () -> effect.apply(f.stock().owner(), next));
         assertThrows(IllegalArgumentException.class, () -> effect.requirePreimage(f.stock().owner(), f.stock().resources()));
         assertThrows(IllegalArgumentException.class, () -> new StationStockNative(use, effect.authority(), List.of(

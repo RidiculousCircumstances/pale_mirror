@@ -36,12 +36,20 @@ public record StationStockNative(StationStockUse use, ResourceStockLayout.Contai
     public List<FungiblePhysicalObservation.Stack> before() {
         return bindings.stream().map(binding -> new FungiblePhysicalObservation.Stack(binding.address(), binding.itemKind(), binding.quantity())).toList();
     }
-    public List<FungiblePhysicalObservation.Stack> after(FungibleResourceLedger resources) {
+    /** The physical postimage belongs to this retained intention, including
+     * after its stock debit. A newer resource publication cannot change it. */
+    public List<FungiblePhysicalObservation.Stack> after() {
         var decrements = new HashMap<PhysicalStackAddress,Integer>();
-        var byKind = new TreeMap<String,Map<SubjectId,Integer>>();
-        use.lots().forEach((id, count) -> byKind.computeIfAbsent(resources.lots().get(id).itemKind(), ignored -> new TreeMap<>()).put(id, count));
-        byKind.forEach((kind, lots) -> MaterialSourceSelection.select(resources, expected().id(), kind, lots)
-                .forEach(slice -> decrements.merge(slice.address(), slice.moved(), Math::addExact)));
+        var remaining = new TreeMap<>(use.lots());
+        for (var binding : bindings.stream().sorted(Comparator.comparing(PhysicalStackBinding::id)).toList()) {
+            int moved = 0;
+            for (var lot : remaining.keySet()) {
+                int count = Math.min(remaining.get(lot), binding.lotQuantities().getOrDefault(lot, 0));
+                remaining.put(lot, remaining.get(lot) - count); moved = Math.addExact(moved, count);
+            }
+            if (moved > 0) decrements.put(binding.address(), moved);
+        }
+        if (remaining.values().stream().anyMatch(count -> count != 0)) throw new IllegalArgumentException("station retained bindings do not contain its complete declared debit");
         var after = new ArrayList<FungiblePhysicalObservation.Stack>();
         for (var binding : bindings) {
             int quantity = binding.quantity() - decrements.getOrDefault(binding.address(), 0);
@@ -52,7 +60,7 @@ public record StationStockNative(StationStockUse use, ResourceStockLayout.Contai
         return List.copyOf(after);
     }
     @Override public FungibleResourceLedger apply(CanonicalOwnerId owner, FungibleResourceLedger resources) {
-        requirePreimage(owner, resources); var after = after(resources);
+        requirePreimage(owner, resources); var after = after();
         var next = use.apply(owner, resources.releaseBindings(expected().id(), authority.epoch()));
         if (next.accounts().containsKey(expected().id())) next = next.rebind(expected().id(), authority.epoch(), FungiblePhysicalObservation.bind(next, expected().id(), authority.epoch(),
                 after.stream().filter(stack -> stack.address() instanceof PhysicalStackAddress.ContainerSlot slot && use.station().compartmentLayout().slots(authority.custody().section()).contains(slot.slot().slot())).toList()));

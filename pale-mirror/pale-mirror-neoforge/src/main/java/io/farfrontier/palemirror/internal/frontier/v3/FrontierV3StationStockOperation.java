@@ -23,7 +23,7 @@ final class FrontierV3StationStockOperation {
         if (!FrontierV3LoadedWorld.ready(level, at)) return Optional.empty();
         var storage = FrontierV3FixedContainerProviders.inspect(level, at, source.container()).filter(FrontierV3PhysicalContainer::declared).orElse(null);
         if (storage == null) return Optional.empty();
-        var before = image(request.before()); var after = image(request.after(read.resources()));
+        var before = image(request.before()); var after = image(request.after());
         var slots = new TreeSet<>(source.container().compartmentLayout().slots(request.authority().custody().section()));
         if (request.use() instanceof StationStockUse.Recipe) slots.add(request.use().station().outputSlot());
         for (var row : after.entrySet()) if (row.getValue().getCount() > Math.min(storage.inventory().getMaxStackSize(), row.getValue().getMaxStackSize()))

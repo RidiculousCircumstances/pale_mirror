@@ -113,6 +113,10 @@ final class FrontierV3OwnedStockOperation {
         if(!closed.equals(state.nativeEffects().closed().get(closed.request().operation().sequence())))return Step.CONFLICT;
         send(level,command);return Step.WAITING_CANONICAL;
     }
+    /** Canonical replies have no dependency on a live native participant. */
+    Optional<Step> receive(ServerLevel level, ResourceStockNativeChange.Prepared request) {
+        serverThread(level); retain(request); return receive(level);
+    }
     private Optional<Step> receive(ServerLevel level) {
         if(reply==null)return Optional.empty();
         if(!reply.isDone())return Optional.of(Step.WAITING_CANONICAL);

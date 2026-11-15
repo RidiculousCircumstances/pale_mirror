@@ -133,6 +133,15 @@ final class FrontierV3OwnedStockNative {
             }
             var id=queued.poll();if(id==null) {if(home==null)break;continue;}enqueued.remove(id);
             var channel=channels.get(id);if(channel==null || !prepared(channel))continue;
+            // A completed ACK may already have removed both the canonical
+            // terminal and its native declaration. Drain it before looking for
+            // a live station/source; unloading cannot strand a finished channel.
+            var received = channel.execution.receive(level, channel.request);
+            if (received.isPresent()) {
+                if (received.orElseThrow() == FrontierV3OwnedStockOperation.Step.ACKNOWLEDGED) forget(channel);
+                else nextTick.add(id);
+                continue;
+            }
             var terminal=channel.owner.state().orElseThrow().nativeEffects().closed().get(channel.request.operation().sequence());
             if(terminal!=null) {
                 unpin(channel);
