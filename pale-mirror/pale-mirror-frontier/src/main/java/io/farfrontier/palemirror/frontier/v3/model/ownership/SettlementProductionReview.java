@@ -11,7 +11,7 @@ public final class SettlementProductionReview {
     public record Input(SettlementActivityState.Person expected, ResidentAuthorityState authority, ActorBodyOwnerState body, ResourceStockState resources,
             SettlementEconomyState economy, Optional<ProductionStationOwnerState> station, Optional<ActorActuationId> actuation, Optional<ActorStationArrival> arrival,
             Optional<ResourceStockColdChange.Actor> coldActor, Optional<ResourceStockColdChange.Transfer> coldAction, Optional<HouseholdProductionJob> offer,
-            Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick) { }
+            Optional<ActorItemTransferStep> transfer, boolean unavailable, long tick, Optional<HouseholdProductionJob.Trip> refuel) { }
     public static Optional<SettlementActivityState.Changed> review(SettlementActivityState state, Input input) {
         var actor = input.authority().owner().subject(); var person = state.people().get(actor);
         if (person == null || !person.equals(input.expected()) || !input.economy().owner().subject().equals(state.owner().subject())
@@ -43,7 +43,7 @@ public final class SettlementProductionReview {
                             : changed(state, actor, person, Optional.of(new SettlementActivityState.StockUse(actor, cold)));
                 }
                 if (input.unavailable()) {
-                    var next = job.phase() == HouseholdProductionJob.Phase.TAKE ? person.withProduction(Optional.of(job.clearing(input.tick()))) : person;
+                    var next = job.phase() == HouseholdProductionJob.Phase.TAKE ? person.withProduction(Optional.of(job.refuelling().isPresent() ? job.refuelUnused(input.tick()) : job.clearing(input.tick()))) : person;
                     return changed(state, actor, next, release(state, stock, use));
                 }
                 if (input.transfer().isEmpty() || !input.transfer().orElseThrow().observation().actuation().equals(input.actuation().orElseThrow())) return Optional.empty();
@@ -87,6 +87,17 @@ public final class SettlementProductionReview {
         }
         if (job.phase() == HouseholdProductionJob.Phase.WORK) {
             var machine = input.station().filter(value -> value.station().equals(retained.station())).map(ProductionStationOwnerState::machine).orElse(null);
+            if (machine != null && machine.operation().filter(value -> value.id().equals(retained.operation().id()) && !value.transformed() && !value.complete()).isPresent()
+                    && machine.burnRemaining(input.tick()) == 0 && input.station().orElseThrow().pending().isEmpty()
+                    && input.refuel().isPresent() && state.stock().isEmpty() && !stock.access().containsKey(state.owner()) && !stock.pending().containsKey(state.owner()))
+                try {
+                    var take = input.refuel().orElseThrow().take(); var portion = (ActorContainerItemOrder.Portion.Fungible) take.portion();
+                    var source = stock.resources().accounts().get(portion.sourceAccountId());
+                    if (source == null || !source.custody().equals(portion.sourceCustody()) || portion.lotQuantities().keySet().stream().anyMatch(id -> {
+                        var lot = stock.resources().lots().get(id); return lot == null || !lot.economicOwnerId().equals(state.owner().subject()) || !lot.itemKind().equals(portion.itemKind());
+                    }) || !FungibleResourceCustodySupport.canUseUnclaimed(stock.resources(), new FungibleResourceCustodySupport.LotSelection(portion.sourceAccountId(), portion.lotQuantities()))) return Optional.empty();
+                    return changed(state, actor, person.withProduction(Optional.of(job.refuel(input.refuel().orElseThrow(), input.tick()))), state.stock());
+                } catch (IllegalArgumentException changed) { return Optional.empty(); }
             if (machine != null && machine.operation().filter(value -> value.id().equals(retained.operation().id()) && value.transformed()).isPresent())
                 return changed(state, actor, person.withProduction(Optional.of(job.active(HouseholdProductionJob.Phase.TO_SOURCE, job.trip(), input.tick()))), state.stock());
             return Optional.empty();

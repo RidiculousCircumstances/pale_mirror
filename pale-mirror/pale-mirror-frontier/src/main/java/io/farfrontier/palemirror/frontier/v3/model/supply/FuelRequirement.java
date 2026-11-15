@@ -9,11 +9,14 @@ public record FuelRequirement(String item, long quantity) {
         if (item.isBlank() || quantity < 1) throw new IllegalArgumentException("invalid fuel requirement");
     }
     public static FuelRequirement select(long heat, Map<String, Long> fuels, Map<String, SupplyPlanner.Stock> stocks) {
+        return select(heat, fuels, item -> Objects.requireNonNull(stocks.get(item), "undeclared fuel").covered());
+    }
+    public static FuelRequirement select(long heat, Map<String, Long> fuels, java.util.function.ToLongFunction<String> covered) {
         if (heat < 1 || fuels.isEmpty() || fuels.values().stream().anyMatch(value -> value < 1))
             throw new IllegalArgumentException("positive heat and declared fuels required");
         var selected = fuels.entrySet().stream().sorted(Comparator
                 .<Map.Entry<String, Long>>comparingLong(e -> Math.max(0,
-                        Math.ceilDiv(heat, e.getValue()) - Objects.requireNonNull(stocks.get(e.getKey()), "undeclared fuel").covered()))
+                        Math.ceilDiv(heat, e.getValue()) - covered.applyAsLong(e.getKey())))
                 .thenComparing(Map.Entry::getKey)).findFirst().orElseThrow();
         return new FuelRequirement(selected.getKey(), Math.ceilDiv(heat, selected.getValue()));
     }

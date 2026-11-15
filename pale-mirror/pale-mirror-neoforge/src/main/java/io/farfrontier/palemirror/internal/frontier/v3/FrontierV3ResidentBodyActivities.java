@@ -85,14 +85,14 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                 || job.stage() != SettlementActivityState.Stage.ACTIVE && job.stage() != SettlementActivityState.Stage.CLEARING
                 || job.stage() == SettlementActivityState.Stage.ACTIVE && (job.phase() == HouseholdProductionJob.Phase.TAKE || job.phase() == HouseholdProductionJob.Phase.PLACE)) return Optional.empty();
         var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(grant.execution().activityOwnerId(), grant.execution().actorId(),
-                job.stage() == SettlementActivityState.Stage.CLEARING ? 200 : job.trip() * 10L + job.phase().tag(), 1, List.of(job.target()), TraversalCapability.PEDESTRIAN,
+                job.stage() == SettlementActivityState.Stage.CLEARING ? 200 : job.trip() * 10L + job.phase().tag(), job.transitionSequence(), List.of(job.target()), TraversalCapability.PEDESTRIAN,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
         return Optional.of(new FrontierV3OwnedBodyTravel.Goal(grant, order, ticks, ScheduledExecutionUrgency.ORDINARY, geometry, () -> {
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.returnTo()));
             passages.addAll(PedestrianLocalDeparture.interiorPassages(geometry, home.owner.subject(), job.station().workerStation()));
             var resources = addresses.resources().get(home.owner.subject());
-            for (var trip : java.util.stream.Stream.concat(job.materials().stream(), java.util.stream.Stream.of(job.output())).toList()) {
+            for (var trip : java.util.stream.Stream.concat(job.materials().stream(), java.util.stream.Stream.concat(java.util.stream.Stream.of(job.output()), job.refuelling().stream())).toList()) {
                 for (var endpoint : List.of(trip.take().containerEndpoint(), trip.place().containerEndpoint())) {
                     var source = resources.sources.get(endpoint.containerId());
                     if (source != null && source.container().storage().isPresent()) passages.addAll(ShipmentEndpointComposition.passages(geometry, source.container().storage().orElseThrow().endpoint()));

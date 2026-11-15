@@ -20,7 +20,7 @@ final class FrontierV3OwnedGuardSupply {
         var result = planning.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(input.geometry(), duty.home(), duty.execution(),
                 GuardDuty.Phase.RESUPPLYING.wireTag(), duty.revision() + 1, GuardAmmunition.accountId(duty), GuardAmmunition.ARROW,
                 input.body(), input.read(), input.sources(),
-                () -> KnownPedestrianRouteKnowledge.forPublicJourney(input.geometry(), duty.home(), List.of()).forProfile(input.body().location().navigationProfile()), input.loadSize(), 1, Set.of()), tick);
+                () -> KnownPedestrianRouteKnowledge.forPublicJourney(input.geometry(), duty.home(), List.of()).forProfile(input.body().location().navigationProfile()), input.loadSize(), 1, Set.of(), Optional.empty()), tick);
         return new Result(result.selected().map(value -> new GuardRecruitmentEvent.SupplySelected(duty.id(), duty.revision(),
                 new RangedSupply(duty.execution(), duty.method(), duty.home(), value.order(), Optional.empty()), value.endpoint())), result.gate());
     }

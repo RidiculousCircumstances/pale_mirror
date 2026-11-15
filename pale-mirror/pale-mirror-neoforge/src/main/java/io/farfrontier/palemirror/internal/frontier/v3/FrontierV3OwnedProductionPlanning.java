@@ -82,14 +82,11 @@ final class FrontierV3OwnedProductionPlanning {
                     if (available < item.getValue()) needs.add(new Need(item.getKey(), item.getValue() - available, ActorContainerItemOrder.StationPort.INPUT));
                 }
                 if (recipe.requiresCombustion()) {
-                    var account = resources.accounts().get(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.FUEL)));
-                    boolean stored = account != null && rules.production().fuels().stream().anyMatch(value -> resources.unclaimedQuantity(account.id(), input.controller().subject(), value.itemKind()) > 0);
-                    if (!stored) {
-                        var fuel = rules.production().fuels().stream().filter(value -> resources.totalQuantity(input.controller().subject(), value.itemKind()) > 0)
-                                .min(Comparator.comparing(ProductionCatalog.Fuel::itemKind)).orElse(null);
-                        if (fuel == null) return Optional.of(new Result(true, Optional.empty()));
-                        needs.add(new Need(fuel.itemKind(), 1, ActorContainerItemOrder.StationPort.FUEL));
-                    }
+                    var installed = input.stations().stream().filter(value -> value.station().equals(station)).findFirst().orElseThrow();
+                    int speed = ResidentWorkStatistics.speedPermille(input.authority().profile().orElseThrow(), rules.workCatalog().require(recipe.product().itemKind(), WorkOperation.PRODUCE), rules.workCatalog());
+                    ProductionFuelPolicy.nextDelivery(rules.production(), rules.workCatalog(), recipe, installed.machine(), station, resources, input.controller().subject(),
+                            input.sources().values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList(), speed, tick)
+                            .ifPresent(fuel -> needs.add(new Need(fuel.item(), Math.toIntExact(fuel.quantity()), ActorContainerItemOrder.StationPort.FUEL)));
                 }
                 knowledge = knowledge(); return Optional.of(new Result(false, Optional.empty()));
             }
@@ -149,7 +146,7 @@ final class FrontierV3OwnedProductionPlanning {
                     input.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.PRODUCTION, claim,
                             ActorExecutionComposition.CAPABILITIES.require(ActorActivityKind.PRODUCTION).interruption()), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
             return new HouseholdProductionJob(request, station, operation, trips, new HouseholdProductionJob.Trip(take, place), SettlementActivityState.Stage.ADMITTING, 0,
-                    trips.isEmpty() ? HouseholdProductionJob.Phase.WORK : HouseholdProductionJob.Phase.TO_SOURCE, input.body().location().supportingSurface(), Optional.empty(), tick);
+                    trips.isEmpty() ? HouseholdProductionJob.Phase.WORK : HouseholdProductionJob.Phase.TO_SOURCE, input.body().location().supportingSurface(), Optional.empty(), tick, 1, Optional.empty());
         }
     }
     private final FrontierV3OwnedSupplyPlanning supply;
@@ -178,7 +175,7 @@ final class FrontierV3OwnedProductionPlanning {
             var need = cursor.needs.get(cursor.material);
             var result = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(cursor.input.geometry(), cursor.input.controller().subject(), cursor.execution,
                     cursor.material * 10L + 2, cursor.material + 1, cursor.pocket(cursor.material), need.kind(), cursor.input.body(), cursor.input.stock(), cursor.input.sources(),
-                    cursor::knowledge, need.count(), need.count(), Set.of()), tick);
+                    cursor::knowledge, need.count(), need.count(), Set.of(), Optional.of(cursor.station.workerStation())), tick);
             if (result.selected().isEmpty()) {
                 if (result.gate().equals("NO_REACHABLE_STOCK_SOURCE") || result.gate().equals("NO_STOCK_POCKET")) { clear(); retryAfter = tick + 40; }
                 return Optional.empty();

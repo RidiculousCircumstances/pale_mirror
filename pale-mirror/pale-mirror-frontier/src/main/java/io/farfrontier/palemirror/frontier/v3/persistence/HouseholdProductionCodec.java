@@ -12,6 +12,7 @@ final class HouseholdProductionCodec {
         out.writeByte(job.materials().size()); for (var trip : job.materials()) trip(out, trip); trip(out, job.output());
         out.writeUTF(job.stage().name()); out.writeByte(job.trip()); out.writeUTF(job.phase().name()); FrontierWorldStateCodec.writePosition(out, job.returnTo().support());
         out.writeBoolean(job.release().isPresent()); if (job.release().isPresent()) ResidentAuthorityCodec.change(out, job.release().orElseThrow()); out.writeLong(job.changedAt());
+        out.writeLong(job.transitionSequence()); out.writeBoolean(job.refuelling().isPresent()); if (job.refuelling().isPresent()) trip(out, job.refuelling().orElseThrow());
     }
     static HouseholdProductionJob read(DataInputStream in) throws IOException {
         if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("production has no activity admission");
@@ -21,7 +22,8 @@ final class HouseholdProductionCodec {
         var stage = SettlementActivityState.Stage.valueOf(in.readUTF()); int index = in.readUnsignedByte(); var phase = HouseholdProductionJob.Phase.valueOf(in.readUTF());
         var returnTo = new SurfaceAnchor(FrontierWorldStateCodec.readPosition(in)); var release = Optional.<ResidentAuthorityChange.Release>empty();
         if (in.readBoolean()) { if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Release value)) throw new IOException("production lost its activity release"); release = Optional.of(value); }
-        return new HouseholdProductionJob(admission, station, operation, materials, output, stage, index, phase, returnTo, release, in.readLong());
+        long changed = in.readLong(), sequence = in.readLong(); var fuel = in.readBoolean() ? Optional.of(trip(in)) : Optional.<HouseholdProductionJob.Trip>empty();
+        return new HouseholdProductionJob(admission, station, operation, materials, output, stage, index, phase, returnTo, release, changed, sequence, fuel);
     }
     private static void trip(DataOutputStream out, HouseholdProductionJob.Trip trip) throws IOException { ResourceItemOrderCodec.write(out, trip.take()); ResourceItemOrderCodec.write(out, trip.place()); }
     private static HouseholdProductionJob.Trip trip(DataInputStream in) throws IOException {

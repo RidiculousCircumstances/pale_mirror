@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Closed local household schema, reusing the existing meal, grant and custody encodings. */
 public final class SettlementActivityCodec {
-    private static final int FORMAT = 4, MAX_BYTES = 4 * 1024 * 1024;
+    private static final int FORMAT = 5, MAX_BYTES = 4 * 1024 * 1024;
     private SettlementActivityCodec() { }
     public static byte[] event(SettlementActivityState.Changed event) {
         return write(out -> { out.writeByte(FORMAT); out.writeLong(event.expectedRevision()); out.writeUTF(event.resident().value()); person(out, event.person()); stock(out, event.stock()); });

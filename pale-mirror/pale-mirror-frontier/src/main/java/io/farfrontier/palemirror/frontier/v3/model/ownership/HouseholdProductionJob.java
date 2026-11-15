@@ -8,7 +8,7 @@ import java.util.*;
  * the processing clock; the stock owner alone owns every carried portion. */
 public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, ProductionStationSpec station, ProductionOperation operation,
         List<Trip> materials, Trip output, SettlementActivityState.Stage stage, int trip, Phase phase, SurfaceAnchor returnTo,
-        Optional<ResidentAuthorityChange.Release> release, long changedAt) {
+        Optional<ResidentAuthorityChange.Release> release, long changedAt, long transitionSequence, Optional<Trip> refuelling) {
     public enum Phase {
         TO_SOURCE(1), TAKE(2), TO_DESTINATION(3), PLACE(4), WORK(5);
         private final int tag;
@@ -28,16 +28,22 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
     }
     public HouseholdProductionJob {
         Objects.requireNonNull(admission); Objects.requireNonNull(station); Objects.requireNonNull(operation); materials = List.copyOf(materials); Objects.requireNonNull(output);
-        Objects.requireNonNull(stage); Objects.requireNonNull(phase); Objects.requireNonNull(returnTo); Objects.requireNonNull(release);
+        Objects.requireNonNull(stage); Objects.requireNonNull(phase); Objects.requireNonNull(returnTo); Objects.requireNonNull(release); Objects.requireNonNull(refuelling);
         if (admission.activity().kind() != ActorActivityKind.PRODUCTION || !operation.stationId().equals(station.id()) || !operation.orderId().equals(admission.successor().activityOwnerId())
-                || materials.size() > 10 || trip < 0 || trip > materials.size() || changedAt < 0
+                || materials.size() > 10 || trip < 0 || trip > materials.size() || changedAt < 0 || transitionSequence < 1
+                || refuelling.isPresent() && (trip != materials.size() || phase == Phase.WORK)
                 || phase == Phase.WORK && trip != materials.size() || release.isPresent() != (stage == SettlementActivityState.Stage.RELEASING)
                 || release.filter(value -> !value.execution().equals(admission.successor())).isPresent())
             throw new IllegalArgumentException("production job lost its grant, station, trip cursor or terminal release");
+        refuelling.ifPresent(value -> {
+            if (!(value.place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation endpoint)
+                    || !endpoint.spec().equals(station) || endpoint.port() != ActorContainerItemOrder.StationPort.FUEL)
+                throw new IllegalArgumentException("refuelling lost its actual fuel port");
+        });
         for (var material : materials) if (!(material.place().containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation endpoint)
                 || !endpoint.spec().equals(station) || endpoint.port() != ActorContainerItemOrder.StationPort.INPUT && endpoint.port() != ActorContainerItemOrder.StationPort.FUEL)
             throw new IllegalArgumentException("production materials have a foreign machine destination");
-        for (var move : java.util.stream.Stream.concat(materials.stream(), java.util.stream.Stream.of(output)).toList()) {
+        for (var move : java.util.stream.Stream.concat(materials.stream(), java.util.stream.Stream.concat(java.util.stream.Stream.of(output), refuelling.stream())).toList()) {
             if (!move.take().actorId().equals(admission.target().subject()) || !move.take().ownerId().equals(admission.successor().activityOwnerId()))
                 throw new IllegalArgumentException("production trip belongs to another worker or job");
         }
@@ -46,27 +52,44 @@ public record HouseholdProductionJob(ResidentAuthorityChange.Acquire admission, 
             throw new IllegalArgumentException("production output has no explicit installed output port");
     }
     public ActorContainerItemOrder interaction() {
-        var current = trip < materials.size() ? materials.get(trip) : output;
+        var current = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : output);
         if (phase != Phase.TAKE && phase != Phase.PLACE) throw new IllegalArgumentException("production job is not interacting");
         return phase == Phase.TAKE ? current.take() : current.place();
     }
     public SurfaceAnchor target() {
         if (stage == SettlementActivityState.Stage.CLEARING || stage == SettlementActivityState.Stage.RELEASING) return returnTo;
         if (phase == Phase.WORK) return station.workerStation();
-        var current = trip < materials.size() ? materials.get(trip) : output;
+        var current = refuelling.orElseGet(() -> trip < materials.size() ? materials.get(trip) : output);
         return phase == Phase.TO_SOURCE || phase == Phase.TAKE ? current.take().station() : current.place().station();
     }
-    public HouseholdProductionJob active(Phase next, int index, long tick) { return new HouseholdProductionJob(admission, station, operation, materials, output, SettlementActivityState.Stage.ACTIVE, index, next, returnTo, Optional.empty(), tick); }
-    public HouseholdProductionJob clearing(long tick) { return new HouseholdProductionJob(admission, station, operation, materials, output, SettlementActivityState.Stage.CLEARING, trip, phase, returnTo, Optional.empty(), tick); }
+    public HouseholdProductionJob active(Phase next, int index, long tick) {
+        return changed(SettlementActivityState.Stage.ACTIVE, next, index, Optional.empty(), refuelling, tick);
+    }
+    public HouseholdProductionJob clearing(long tick) { return changed(SettlementActivityState.Stage.CLEARING, phase, trip, Optional.empty(), refuelling, tick); }
     public HouseholdProductionJob releasing(ResidentAuthorityChange.Release request, long tick) {
-        return new HouseholdProductionJob(admission, station, operation, materials, output, SettlementActivityState.Stage.RELEASING, trip, phase, returnTo, Optional.of(request), tick);
+        return changed(SettlementActivityState.Stage.RELEASING, phase, trip, Optional.of(request), refuelling, tick);
     }
     public HouseholdProductionJob resumed(ResidentAuthorityState.Grant grant, long tick) {
-        return new HouseholdProductionJob(grant.request(), station, operation, materials, output, stage, trip, phase, returnTo, Optional.empty(), tick);
+        return new HouseholdProductionJob(grant.request(), station, operation, materials, output, stage, trip, phase, returnTo, Optional.empty(), tick, Math.incrementExact(transitionSequence), refuelling);
+    }
+    public HouseholdProductionJob refuel(Trip delivery, long tick) {
+        if (stage != SettlementActivityState.Stage.ACTIVE || phase != Phase.WORK || refuelling.isPresent()) throw new IllegalArgumentException("production is not awaiting a new fuel trip");
+        return changed(stage, Phase.TO_SOURCE, trip, Optional.empty(), Optional.of(delivery), tick);
+    }
+    /** Only a confirmed unused TAKE may abandon a fuel trip; carried material is never discarded. */
+    public HouseholdProductionJob refuelUnused(long tick) {
+        if (refuelling.isEmpty() || phase != Phase.TAKE) throw new IllegalArgumentException("fuel trip has no unused pickup");
+        return changed(SettlementActivityState.Stage.ACTIVE, Phase.WORK, trip, Optional.empty(), Optional.empty(), tick);
+    }
+    private HouseholdProductionJob changed(SettlementActivityState.Stage nextStage, Phase nextPhase, int nextTrip,
+            Optional<ResidentAuthorityChange.Release> nextRelease, Optional<Trip> nextFuel, long tick) {
+        return new HouseholdProductionJob(admission, station, operation, materials, output, nextStage, nextTrip, nextPhase, returnTo, nextRelease, tick,
+                Math.incrementExact(transitionSequence), nextFuel);
     }
     public HouseholdProductionJob transferred(long tick) {
         if (phase == Phase.TAKE) return active(Phase.TO_DESTINATION, trip, tick);
         if (phase != Phase.PLACE) throw new IllegalArgumentException("production consequence has another interaction phase");
+        if (refuelling.isPresent()) return changed(SettlementActivityState.Stage.ACTIVE, Phase.WORK, trip, Optional.empty(), Optional.empty(), tick);
         if (trip == materials.size()) return clearing(tick);
         return active(trip + 1 == materials.size() ? Phase.WORK : Phase.TO_SOURCE, trip + 1, tick);
     }

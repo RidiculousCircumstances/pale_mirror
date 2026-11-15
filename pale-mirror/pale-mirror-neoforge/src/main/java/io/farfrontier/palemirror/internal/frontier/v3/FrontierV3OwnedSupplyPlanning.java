@@ -15,8 +15,8 @@ import java.util.concurrent.CompletableFuture;
  * stock. Waiting routes use the same preparation wait index as patrols. */
 final class FrontierV3OwnedSupplyPlanning {
     record Input(FrontierWorldState geometry, SubjectId home, ActorExecutionId execution, long goalOrdinal, long goalRevision, SubjectId account, String itemKind, ActorActuationFacts body, PersistentResourceStock.Indexed read,
-            Map<SubjectId,ResourceStockGenesis.Source> sources, java.util.function.Supplier<KnownPedestrianRouteKnowledge> knowledge, int loadSize, int minimumLoad, Set<SurfaceAnchor> excludedStations) {
-        Input { excludedStations = Set.copyOf(excludedStations); if (minimumLoad < 1 || minimumLoad > loadSize) throw new IllegalArgumentException("supply minimum exceeds its declared load"); }
+            Map<SubjectId,ResourceStockGenesis.Source> sources, java.util.function.Supplier<KnownPedestrianRouteKnowledge> knowledge, int loadSize, int minimumLoad, Set<SurfaceAnchor> excludedStations, Optional<SurfaceAnchor> delivery) {
+        Input { excludedStations = Set.copyOf(excludedStations); Objects.requireNonNull(delivery); if (minimumLoad < 1 || minimumLoad > loadSize) throw new IllegalArgumentException("supply minimum exceeds its declared load"); }
         ResourceStockState stock() { return read.state(); }
     }
     record Selection(ActorContainerItemOrder order, ShipmentEndpoint endpoint) { }
@@ -100,7 +100,10 @@ final class FrontierV3OwnedSupplyPlanning {
                     if (!budget.tryAcquire()) return Optional.empty();
                     var point = contacts.get(contact);
                     if (input.excludedStations().contains(point)) { contact++; continue; }
-                    try { knowledge.plannedBetween(input.body().location().supportingSurface(), point); }
+                    try {
+                        knowledge.plannedBetween(input.body().location().supportingSurface(), point);
+                        input.delivery().ifPresent(destination -> knowledge.plannedBetween(point, destination));
+                    }
                     catch (KnownPedestrianNavigation.RouteUnavailable unavailable) {
                         if (unavailable.status() != PedestrianRouteResult.Status.NO_PATH) throw unavailable;
                         contact++; continue;
@@ -158,7 +161,7 @@ final class FrontierV3OwnedSupplyPlanning {
         return a.home().equals(b.home()) && a.execution().equals(b.execution()) && a.goalOrdinal() == b.goalOrdinal() && a.goalRevision() == b.goalRevision() && a.account().equals(b.account())
                 && a.itemKind().equals(b.itemKind()) && a.body().equals(b.body()) && a.read().supply().equals(b.read().supply())
                 && a.read().actors().getOrDefault(a.body().actorId(),List.of()).equals(b.read().actors().getOrDefault(b.body().actorId(),List.of()))
-                && a.sources().equals(b.sources()) && a.loadSize() == b.loadSize() && a.minimumLoad() == b.minimumLoad() && a.excludedStations().equals(b.excludedStations())
+                && a.delivery().equals(b.delivery()) && a.sources().equals(b.sources()) && a.loadSize() == b.loadSize() && a.minimumLoad() == b.minimumLoad() && a.excludedStations().equals(b.excludedStations())
                 && KnownPedestrianRouteKnowledge.sameGeometryInputs(a.geometry(), b.geometry());
     }
     void clear() {

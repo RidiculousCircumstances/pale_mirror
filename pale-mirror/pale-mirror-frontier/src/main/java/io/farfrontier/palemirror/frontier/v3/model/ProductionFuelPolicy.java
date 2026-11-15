@@ -4,6 +4,39 @@ import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 
 /** Production declares its protected fuel buffer; commerce merely obeys this current minimum. */
 public final class ProductionFuelPolicy {
+    /** Current independent station/stock facts. Quantity is bounded by one real
+     * source; a retained operation may request another delivery after it burns. */
+    public static java.util.Optional<io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement> nextDelivery(
+            ProductionCatalog catalog, WorkCatalog work, ProductionRecipe recipe, ProductionStations.Machine machine,
+            ProductionStationSpec station, FungibleResourceLedger resources, SubjectId home,
+            java.util.Collection<ContainerRecord> containers, int speedPermille, long tick) {
+        if (!recipe.requiresCombustion()) return java.util.Optional.empty();
+        if (speedPermille < 1 || speedPermille > 100_000 || tick < 0) throw new IllegalArgumentException("invalid fuel work interval");
+        long remaining = Math.multiplyExact(work.require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L);
+        var operation = machine.operation().filter(value -> value.recipeId().equals(recipe.id())).orElse(null);
+        if (operation != null) {
+            if (operation.transformed()) return java.util.Optional.empty();
+            remaining = operation.progress().map(value -> value.requiredMilliWork() - value.completedAt(Math.max(tick, value.evaluatedAtTick())))
+                    .orElseGet(() -> Math.multiplyExact(Math.multiplyExact(work.require(recipe.product().itemKind(), WorkOperation.PRODUCE).workUnits(), 1000L),
+                            operation.inputQuantity() / recipe.inputUnitsPerBatch()));
+        }
+        long required = Math.ceilDiv(remaining, recipe.processingMode() == ProductionRecipe.ProcessingMode.AUTOMATIC ? 1000 : speedPermille);
+        long backed = machine.burnRemaining(tick);
+        var port = resources.accounts().get(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.FUEL)));
+        if (port != null) for (var fuel : catalog.fuels()) backed = Math.addExact(backed, Math.multiplyExact(resources.unclaimedQuantity(port.id(), home, fuel.itemKind()), fuel.burnTicks()));
+        long missing = Math.max(0, required - backed); if (missing == 0) return java.util.Optional.empty();
+        var available = new java.util.HashMap<String, Long>(); var oneSource = new java.util.HashMap<String, Long>(); var durations = new java.util.HashMap<String, Long>();
+        for (var fuel : catalog.fuels()) for (var source : containers) if (ResourceStorageSelection.permitsWithdrawal(source, home,
+                java.util.Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))) {
+            for (var account : FungibleResourceReadIndex.containerAccounts(resources, source.id())) {
+                long count = resources.unclaimedQuantity(account.id(), home, fuel.itemKind()); if (count == 0) continue;
+                available.merge(fuel.itemKind(), count, Math::addExact); oneSource.merge(fuel.itemKind(), count, Math::max); durations.put(fuel.itemKind(), fuel.burnTicks());
+            }
+        }
+        if (durations.isEmpty()) return java.util.Optional.empty();
+        var selected = io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement.select(missing, durations, item -> available.getOrDefault(item, 0L));
+        return java.util.Optional.of(new io.farfrontier.palemirror.frontier.v3.model.supply.FuelRequirement(selected.item(), Math.min(64L, Math.min(selected.quantity(), oneSource.get(selected.item())))));
+    }
     public static int reserveRequirement(FrontierWorldState state, SubjectId home, String itemKind) {
         var catalog = state.bootstrap().ruleset().production();
         var fuel = catalog.fuels().stream().filter(value -> value.itemKind().equals(itemKind)).findFirst();

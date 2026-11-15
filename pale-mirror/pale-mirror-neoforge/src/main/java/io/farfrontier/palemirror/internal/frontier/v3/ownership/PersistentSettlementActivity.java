@@ -77,7 +77,8 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                     if (current != null && !current.equals(input.authority()) || economy == null
                             || !economy.owner().equals(input.economy().owner())
                             || economy.permissions().permits(ResidentWorkKind.PRODUCTION, actor) != input.economy().permissions().permits(ResidentWorkKind.PRODUCTION, actor)
-                            || state.stock().filter(value -> value.resident().equals(actor)).isPresent() && resources != null && !sameClient(state.owner(), resources, input.resources()))
+                            || state.stock().filter(value -> value.resident().equals(actor)).isPresent() && resources != null && !sameClient(state.owner(), resources, input.resources())
+                            || input.refuel().isPresent() && input.station().filter(value -> value.equals(machines.get(value.station().id()))).isEmpty())
                         return Effect().reply(command.reply(), new Receipt(false, state));
                     var changed = SettlementProductionReview.review(state, input);
                     if (changed.isEmpty()) return Effect().reply(command.reply(), new Receipt(true, state));
@@ -131,7 +132,7 @@ public final class PersistentSettlementActivity extends EventSourcedBehavior<Per
                             var resident = authority.get(use.resident());
                             if (person.production().isPresent() && (command.request() instanceof ResourceStockChange.Transfer || command.request() instanceof ResourceStockColdChange.Transfer)) {
                                 var job = person.production().orElseThrow();
-                                if (job.phase() == HouseholdProductionJob.Phase.TAKE) person = person.withProduction(Optional.of(job.clearing(job.changedAt())));
+                                if (job.phase() == HouseholdProductionJob.Phase.TAKE) person = person.withProduction(Optional.of(job.refuelling().isPresent() ? job.refuelUnused(job.changedAt()) : job.clearing(job.changedAt())));
                             }
                             if ((command.request() instanceof ResourceStockChange.Transfer || command.request() instanceof ResourceStockColdChange.Transfer) && person.meal().isPresent() && resident != null) {
                                 var meal = person.meal().orElseThrow();
