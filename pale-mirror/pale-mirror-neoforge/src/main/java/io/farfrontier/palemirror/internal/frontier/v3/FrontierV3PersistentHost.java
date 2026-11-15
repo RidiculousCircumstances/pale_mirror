@@ -62,6 +62,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
     private final List<Runnable> nativeServices;
     private final CompletableFuture<FrontierV3OwnedStockSources> stockSourceAddress = new CompletableFuture<>();
     private final CompletableFuture<FrontierV3OwnedFieldSources> fieldSourceAddress = new CompletableFuture<>();
+    private final CompletableFuture<FrontierV3OwnedForestrySources> forestrySourceAddress = new CompletableFuture<>();
+    CompletableFuture<FrontierV3OwnedForestrySources> forestrySources() { return forestrySourceAddress; }
     CompletableFuture<FrontierV3OwnedFieldSources> fieldSources() { return fieldSourceAddress; }
     CompletableFuture<FrontierV3OwnedStockSources> stockSources() { return stockSourceAddress; }
     private static FrontierV3PhysicalTransitionBudget nativeBudget() {
@@ -334,6 +336,10 @@ final class FrontierV3PersistentHost implements AutoCloseable {
                     securityBindings.join().fieldsRecovered().whenComplete((ignored, error) -> {
                         if (error == null) fieldSourceAddress.complete(fieldSources); else fieldSourceAddress.completeExceptionally(error);
                     });
+                    var forestrySources = economy.forestrySources();
+                    securityBindings.join().forestsRecovered().whenComplete((ignored, error) -> {
+                        if (error == null) forestrySourceAddress.complete(forestrySources); else forestrySourceAddress.completeExceptionally(error);
+                    });
                     phase = Phase.REGISTERED; return true;
                 }
                 case REGISTERED -> { return true; }
@@ -342,7 +348,8 @@ final class FrontierV3PersistentHost implements AutoCloseable {
             return false;
         } catch (RuntimeException error) {
             failure = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
-            phase = Phase.FAILED; ownerAddresses.completeExceptionally(failure); stockSourceAddress.completeExceptionally(failure); fieldSourceAddress.completeExceptionally(failure); system.terminate(); return false;
+            phase = Phase.FAILED; ownerAddresses.completeExceptionally(failure); stockSourceAddress.completeExceptionally(failure);
+            fieldSourceAddress.completeExceptionally(failure); forestrySourceAddress.completeExceptionally(failure); system.terminate(); return false;
         }
     }
     boolean claimRegisteredHost() {
@@ -404,6 +411,7 @@ final class FrontierV3PersistentHost implements AutoCloseable {
         phase = Phase.STOPPED; ownerAddresses.completeExceptionally(new IllegalStateException("world host stopped"));
         stockSourceAddress.completeExceptionally(new IllegalStateException("source host stopped"));
         fieldSourceAddress.completeExceptionally(new IllegalStateException("field source host stopped"));
+        forestrySourceAddress.completeExceptionally(new IllegalStateException("forest source host stopped"));
         digest.cancel(false); system.terminate();
         try {
             system.getWhenTerminated().toCompletableFuture().get(30, TimeUnit.SECONDS);

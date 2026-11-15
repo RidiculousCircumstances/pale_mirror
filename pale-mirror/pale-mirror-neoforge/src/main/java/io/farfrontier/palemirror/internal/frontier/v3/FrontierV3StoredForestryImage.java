@@ -1,0 +1,57 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
+import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.ForestrySurface;
+import io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap;
+import io.farfrontier.palemirror.internal.forestry.GeneratedForest;
+import java.util.*;
+import net.minecraft.nbt.*;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
+
+/** Presents only accepted cuts of this positively saved tree. No native loot,
+ * resource credit, generation fallback or dependence on field classification. */
+final class FrontierV3StoredForestryImage {
+    private final FrontierV3StoredBlockImage blocks;
+    private final ForestRegion column;
+    private final CompoundTag attachments;
+    FrontierV3StoredForestryImage(CompoundTag raw, ForestRegion column) {
+        this.column = Objects.requireNonNull(column); blocks = new FrontierV3StoredBlockImage(raw, new ChunkPos(column.x(), column.z()));
+        attachments = raw.getCompound(net.neoforged.neoforge.attachment.AttachmentHolder.ATTACHMENTS_NBT_KEY);
+    }
+    BlockExtraction.Block read(TreeDescriptor tree, int log) {
+        return FrontierV3MinecraftBlockExtraction.describe(blocks.block(tree.logs().position(tree.origin(), log)));
+    }
+    /** Saved metadata must name this generation. A same-looking building log
+     * is a different source, even when its old tree metadata survived. */
+    Optional<Set<BlockPos>> foreignFabric(FrontierBootstrap bootstrap, TreeDescriptor tree) {
+        var captured = GeneratedForest.CODEC.optionalFieldOf("forest").codec().parse(NbtOps.INSTANCE, attachments.getCompound("pale_mirror:generated_forest"))
+                .result().orElseThrow(() -> new IllegalArgumentException("invalid saved forest provenance"));
+        if (captured.isEmpty()) return Optional.empty(); var forest = captured.orElseThrow();
+        FrontierV3GenerationConfiguration.require(bootstrap, forest.seed(), forest.configuration());
+        var reference = TreeReference.declaredBy(tree);
+        if (!forest.region().equals(column) || !(forest.trees().contains(tree) || forest.links().stream().anyMatch(value -> value.tree().equals(reference.id())
+                && value.generation() == reference.generation() && value.owner().equals(reference.region())))) return Optional.empty();
+        var fabric = FrontierV3GeneratedStructures.CODEC.optionalFieldOf("baseline").codec().parse(NbtOps.INSTANCE, attachments.getCompound("pale_mirror:generated_structures"))
+                .result().orElseThrow(() -> new IllegalArgumentException("invalid saved structure provenance"));
+        return Optional.of(fabric.map(value -> Set.copyOf(value.cells().keySet())).orElse(Set.of()));
+    }
+    record Projection(CompoundTag raw, Map<Integer, BlockExtraction.Block> presented, Set<Integer> conflicts) {
+        Projection { presented = Map.copyOf(presented); conflicts = Set.copyOf(conflicts); }
+    }
+    Projection project(ForestTree tree, ForestrySurface frozen) {
+        frozen.require(tree);
+        if (!frozen.loading().contains(column)) throw new IllegalArgumentException("tree source was not frozen before presentation");
+        var presented = new HashMap<Integer, BlockExtraction.Block>(); var conflicts = new HashSet<Integer>();
+        for (var entry : frozen.saved().entrySet()) {
+            int log = entry.getKey(); var position = tree.declaration().logs().position(tree.declaration().origin(), log);
+            if (!ForestRegion.containing(position).equals(column)) continue;
+            var desired = ForestrySurface.desired(tree, log);
+            if (desired.isEmpty() || !read(tree.declaration(), log).equals(entry.getValue())) { conflicts.add(log); continue; }
+            if (!desired.orElseThrow().equals(entry.getValue())) blocks.set(position, FrontierV3MinecraftBlockExtraction.block(desired.orElseThrow()));
+            presented.put(log, desired.orElseThrow());
+        }
+        return new Projection(blocks.image(), presented, conflicts);
+    }
+}

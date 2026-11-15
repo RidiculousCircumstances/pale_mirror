@@ -49,4 +49,22 @@ class HouseholdFoodDemandTest {
         assertThrows(IllegalArgumentException.class, () -> HouseholdFoodDemand.calculate(RULES, living,
                 SettlementActivityState.fresh(HOUSE, List.of(living.getFirst().id()), RULES.residentLife()), stock(0), 1, now));
     }
+    @Test void fuelDemandRequiresRealAccessibleGrainAndDeductsExistingHeatInsteadOfOrderingAWoodReserve() {
+        var living = residents(); var household = SettlementActivityState.fresh(HOUSE, living.stream().map(ResidentProfile::id).toList(), RULES.residentLife());
+        var food = HouseholdFoodDemand.calculate(RULES, living, household, stock(0), 1, 0);
+        assertEquals(0, HouseholdFuelDemand.missingBurnTicks(RULES, food, stock(0), List.of(), List.of(), Set.of(), Map.of(), 0), "hunger without grain is not a logging order");
+        var depot = new SubjectId("container:ingredients"); var at = new SurfaceAnchor(BOOTSTRAP.settlements().getFirst().anchor());
+        var container = ContainerRecord.storage(depot, HOME, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
+                new ShipmentEndpoint.Storage(HOME, depot, at, Optional.empty(), at), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
+        var wheat = new SubjectId("lot:grain"); var coal = new SubjectId("lot:fuel"); var account = ContainerResourceAccounts.id(new ResourceCustody.Container(depot));
+        var grain = new FungibleResourceLedger(Map.of(wheat, new ResourceLot(wheat, HOME, "minecraft:wheat", 6, "harvested", List.of())), Map.of(),
+                Map.of(account, new CustodyAccount(account, new ResourceCustody.Container(depot), Map.of(wheat, 6), Map.of())), Map.of());
+        var input = OwnedStockFixtures.fresh(STOCK, grain, stock(0).controllers());
+        assertEquals(160, HouseholdFuelDemand.missingBurnTicks(RULES, food, input, List.of(), List.of(container), Set.of(), Map.of(), 0));
+        assertEquals(0, HouseholdFuelDemand.missingBurnTicks(RULES, food, input, List.of(), List.of(), Set.of(), Map.of(), 0), "an undeclared source cannot back a fuel order");
+        var lots = new HashMap<>(grain.lots()); lots.put(coal, new ResourceLot(coal, HOME, "minecraft:coal", 1, "mined", List.of()));
+        var supplied = new FungibleResourceLedger(lots, Map.of(), Map.of(account, new CustodyAccount(account, new ResourceCustody.Container(depot), Map.of(wheat, 6, coal, 1), Map.of())), Map.of());
+        assertEquals(0, HouseholdFuelDemand.missingBurnTicks(RULES, food, OwnedStockFixtures.fresh(STOCK, supplied, input.controllers()), List.of(), List.of(container), Set.of(), Map.of(), 0));
+    }
+
 }

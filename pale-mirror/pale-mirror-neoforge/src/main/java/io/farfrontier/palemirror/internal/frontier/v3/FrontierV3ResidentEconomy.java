@@ -24,10 +24,14 @@ final class FrontierV3ResidentEconomy {
     private final Runnable ready;
     private final List<Home> homes;
     private int cursor;
+    @FunctionalInterface private interface ReadyStep { void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget); }
+    private final List<ReadyStep> steps;
     private final FrontierV3OwnedProductionStations stations;
     private final FrontierV3OwnedCultivation cultivation;
     FrontierV3OwnedFieldSources fieldSources() { return cultivation.sources(); }
     private final FrontierV3ResidentStaffing staffing;
+    private final FrontierV3OwnedForestry forestry;
+    FrontierV3OwnedForestrySources forestrySources() { return forestry.sources(); }
     FrontierV3ResidentEconomy(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
@@ -35,16 +39,27 @@ final class FrontierV3ResidentEconomy {
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready);
         cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready);
         homes = bindings.activities().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
+        forestry = new FrontierV3OwnedForestry(bootstrap, bindings, residents, system, ready);
+        var registered = new LinkedHashMap<CanonicalOwnerId, ReadyStep>();
+        homes.forEach(home -> register(registered, home.home.owner, home::advance));
+        var stationOwners = bindings.stations().keySet().stream().sorted().toList();
+        for (int i = 0; i < stationOwners.size(); i++) { int index = i; register(registered, bindings.stations().get(stationOwners.get(i)).owner, (level, environment, budget) -> stations.advance(level, index)); }
+        var fieldOwners = bindings.cultivations().keySet().stream().sorted().toList();
+        for (int i = 0; i < fieldOwners.size(); i++) { int index = i; register(registered, bindings.cultivations().get(fieldOwners.get(i)).owner, (level, environment, budget) -> cultivation.advance(level, environment, index)); }
+        var forestOwners = bindings.forestries().keySet().stream().sorted().toList();
+        for (int i = 0; i < forestOwners.size(); i++) { int index = i; register(registered, bindings.forestries().get(forestOwners.get(i)).owner, (level, environment, budget) -> forestry.advance(level, environment, index)); }
+        for (int i = 0; i < bootstrap.settlements().size(); i++) { int index = i;
+            register(registered, bindings.economies().get(bootstrap.settlements().get(i).id()).owner, (level, environment, budget) -> staffing.advance(level, environment, index)); }
+        steps = List.copyOf(registered.values());
+    }
+    private static void register(Map<CanonicalOwnerId, ReadyStep> registered, CanonicalOwnerId owner, ReadyStep step) {
+        if (registered.putIfAbsent(owner, step) != null) throw new IllegalArgumentException("duplicate resident economy owner adapter");
     }
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) {
-        int count = homes.size() + stations.size() + cultivation.size() + staffing.size(); if (count == 0) return;
+        int count = steps.size(); if (count == 0) return;
         var budget = new FrontierV3PhysicalTransitionBudget(500_000L, System::nanoTime);
         for (int visited = 0; visited < count && budget.tryStart(); visited++) {
-            cursor = Math.floorMod(cursor, count); int selected = cursor++;
-            if (selected < homes.size()) homes.get(selected).advance(level, environment, budget);
-            else if (selected < homes.size() + stations.size()) stations.advance(level, selected - homes.size());
-            else if (selected < homes.size() + stations.size() + cultivation.size()) cultivation.advance(level, environment, selected - homes.size() - stations.size());
-            else staffing.advance(level, environment, selected - homes.size() - stations.size() - cultivation.size());
+            cursor = Math.floorMod(cursor, count); steps.get(cursor++).advance(level, environment, budget);
         }
     }
 

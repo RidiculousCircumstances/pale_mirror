@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
 import java.util.*;
 import org.apache.pekko.actor.typed.*;
@@ -15,7 +16,7 @@ final class FrontierV3SecurityOwners {
         @Override public void close() { recruitment.close(); equipment.close(); combat.close(); encounter.close();resources.close(); }
     }
     sealed interface Command permits Open, Stop, ChildStopped, Continue, Published, EquipmentPublished, CombatPublished, EconomyPublished,
-            ResidentPublished, ActivityPublished, StationPublished, CultivationPublished, LandPublished, EncounterPublished, ResourcePublished,Stopped,EquipmentStopped,EquipmentPage,AdmitManufactured { }
+            ResidentPublished, ActivityPublished, StationPublished, CultivationPublished, ForestryPublished, LandPublished, EncounterPublished, ResourcePublished,Stopped,EquipmentStopped,EquipmentPage,AdmitManufactured { }
     record Open(ActorRef<Bindings> reply) implements Command { }
     record Stop() implements Command { }
     private record ChildStopped(ActorRef<?> child) implements Command { }
@@ -36,6 +37,7 @@ final class FrontierV3SecurityOwners {
     private record EconomyPublished(PersistentSettlementEconomy.Projection projection) implements Command { }
     private record LandPublished(PersistentLandUse.Projection projection) implements Command { }
     private record CultivationPublished(PersistentCultivation.Projection projection) implements Command { }
+    private record ForestryPublished(PersistentForestry.Projection projection) implements Command { }
     private record StationPublished(PersistentProductionStation.Projection projection) implements Command { }
     private record ActivityPublished(PersistentSettlementActivity.Projection projection) implements Command { }
     private record ResidentPublished(PersistentResidentAuthority.Projection projection) implements Command { }
@@ -69,6 +71,20 @@ final class FrontierV3SecurityOwners {
             if (!next.state().owner().equals(owner) || next.sequence() != next.state().rights().revision()) throw new IllegalArgumentException("foreign land publication");
             if (view != null && next.sequence() < view.sequence()) return;
             if (view != null && next.sequence() == view.sequence() && !next.state().equals(view.state())) throw new IllegalStateException("conflicting land publication");
+            view = next;
+        }
+    }
+    record ForestryColumn(ForestryHandle owner, TreeReference tree) { }
+    static final class ForestryHandle {
+        final CanonicalOwnerId owner; final ActorRef<PersistentForestry.Command> actor;
+        private volatile PersistentForestry.Projection view; private volatile boolean failed;
+        ForestryHandle(CanonicalOwnerId owner, ActorRef<PersistentForestry.Command> actor) { this.owner = owner; this.actor = actor; }
+        Optional<ForestryOwnerState> state() { return Optional.ofNullable(view).map(PersistentForestry.Projection::state); }
+        boolean failed() { return failed; }
+        void published(PersistentForestry.Projection next) {
+            if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign forest publication");
+            if (view != null && next.sequence() < view.sequence()) return;
+            if (view != null && next.sequence() == view.sequence() && !next.state().equals(view.state())) throw new IllegalStateException("conflicting forest publication");
             view = next;
         }
     }
@@ -284,6 +300,12 @@ final class FrontierV3SecurityOwners {
         private volatile Map<SubjectId, ActivityHandle> activities = Map.of();
         private volatile Map<SubjectId, StationHandle> stations = Map.of();
         private volatile Map<SubjectId, CultivationHandle> cultivations = Map.of();
+        private volatile Map<SubjectId, ForestryHandle> forestries = Map.of();
+        private volatile Map<ForestRegion, List<ForestryColumn>> forestColumns = Map.of();
+        private final java.util.concurrent.CompletableFuture<Void> forestsRecovered = new java.util.concurrent.CompletableFuture<>();
+        Map<SubjectId, ForestryHandle> forestries() { return forestries; }
+        Map<ForestRegion, List<ForestryColumn>> forestColumns() { return forestColumns; }
+        java.util.concurrent.CompletableFuture<Void> forestsRecovered() { return forestsRecovered; }
         private volatile LandHandle land;
         private volatile Map<SubjectId, ResourceFieldLayout> managedFields = Map.of();
         private volatile Map<ResourceFieldLayout.ChunkColumn, List<FrontierV3OwnedFieldSources.Declaration>> fieldColumns = Map.of();
@@ -440,6 +462,9 @@ final class FrontierV3SecurityOwners {
         private final Map<SubjectId, CultivationHandle> cultivations = new LinkedHashMap<>();
         private final Map<SubjectId, Map<SubjectId, ResourceFieldLayout>> homeManagedFields = new HashMap<>();
         private final ActorRef<PersistentCultivation.Projection> cultivationPublications;
+        private final Map<SubjectId, ForestryHandle> forestries = new LinkedHashMap<>();
+        private final ActorRef<PersistentForestry.Projection> forestryPublications;
+        private final Map<SubjectId, Integer> indexedForestCounts = new HashMap<>();
         private final LandHandle land;
         private final Map<SubjectId, List<StationHandle>> homeStations = new HashMap<>();
         private final Map<SubjectId, EquipmentHandle> items = new LinkedHashMap<>();
@@ -485,6 +510,7 @@ final class FrontierV3SecurityOwners {
             publications = context.messageAdapter(PersistentSettlementSecurity.Projection.class, Published::new);
             stationPublications = context.messageAdapter(PersistentProductionStation.Projection.class, StationPublished::new);
             cultivationPublications = context.messageAdapter(PersistentCultivation.Projection.class, CultivationPublished::new);
+            forestryPublications = context.messageAdapter(PersistentForestry.Projection.class, ForestryPublished::new);
             if (bootstrap.ruleset().genesis().worksites() == io.farfrontier.palemirror.frontier.v3.worldgen.WorldGenesisSpec.Worksites.ECONOMIC_DEVELOPMENT
                     && bootstrap.ruleset().fields().cultivation().isPresent()) {
                 var owner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.LAND_USE, new SubjectId("world:land"));
@@ -548,6 +574,23 @@ final class FrontierV3SecurityOwners {
                 ready.run(); return this;
             }).onMessage(LandPublished.class, message -> {
                 land.published(message.projection()); ready.run(); return this;
+            }).onMessage(ForestryPublished.class, message -> {
+                var handle = forestries.get(message.projection().state().owner().subject()); handle.published(message.projection());
+                var state = handle.state().orElseThrow();
+                // Sources are retained permanently. Footprint membership changes
+                // only on admission, never on a cut, observation or load reply.
+                if (indexedForestCounts.getOrDefault(handle.owner.subject(), -1) != state.sources().size()) {
+                    var columns = new HashMap<ForestRegion, List<ForestryColumn>>();
+                    forestries.values().forEach(home -> home.state().ifPresent(forest -> forest.sources().values().forEach(source -> {
+                        var declaration = new ForestryColumn(home, source.tree().reference());
+                        source.tree().declaration().footprint().forEach(column -> columns.computeIfAbsent(column, ignored -> new ArrayList<>()).add(declaration));
+                    })));
+                    indexedForestCounts.put(handle.owner.subject(), state.sources().size());
+                    bindings.forestColumns = columns.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
+                            entry -> entry.getValue().stream().sorted(Comparator.comparing(value -> value.tree().id())).toList()));
+                }
+                if (opened && forestries.values().stream().allMatch(value -> value.state().isPresent())) bindings.forestsRecovered.complete(null);
+                ready.run(); return this;
             }).onMessage(CultivationPublished.class, message -> {
                 var handle = cultivations.get(message.projection().state().owner().subject()); handle.published(message.projection());
                 var state = handle.state().orElseThrow();
@@ -654,6 +697,10 @@ final class FrontierV3SecurityOwners {
                     cultivations.get(owner.subject()).failed = true;
                     bindings.fieldsRecovered.completeExceptionally(new IllegalStateException("cultivation owner stopped before field source recovery"));
                 }
+                else if (owner.kind() == CanonicalOwnerId.Kind.FORESTRY) {
+                    forestries.get(owner.subject()).failed = true;
+                    bindings.forestsRecovered.completeExceptionally(new IllegalStateException("forest owner stopped before source recovery"));
+                }
                 else if (owner.kind() == CanonicalOwnerId.Kind.PRODUCTION_STATION) stations.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY) economies.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.EXACT_CUSTODY) items.get(owner.subject()).failed = true;
@@ -700,7 +747,8 @@ final class FrontierV3SecurityOwners {
             int total=inputs+bootstrap.settlements().size();end=Math.min(total,offset+8);
             while(offset<end){spawn(bootstrap.settlements().get(offset-inputs));offset++;}
             if(offset<total){getContext().getSelf().tell(new Continue());return;}
-            bindings.homes=Map.copyOf(homes);bindings.economies=Map.copyOf(economies);bindings.activities=Map.copyOf(activities);bindings.stations=Map.copyOf(stations);bindings.cultivations=Map.copyOf(cultivations);bindings.equipment.putAll(items);
+            bindings.homes=Map.copyOf(homes);bindings.economies=Map.copyOf(economies);bindings.activities=Map.copyOf(activities);bindings.stations=Map.copyOf(stations);bindings.cultivations=Map.copyOf(cultivations);
+            bindings.forestries=Map.copyOf(forestries);bindings.equipment.putAll(items);
             bindings.equipmentStorages.putAll(declaredStorages);bindings.equipmentSources.putAll(declaredStorages);bindings.encounters=Map.copyOf(encounters);bindings.resources=Map.copyOf(resources);
             var byContainer=new HashMap<SubjectId,List<ResourceHandle>>();
             resources.values().forEach(value->value.sources.keySet().forEach(container->byContainer.computeIfAbsent(container,missing->new ArrayList<>()).add(value)));
@@ -709,6 +757,7 @@ final class FrontierV3SecurityOwners {
                     entry->Optional.ofNullable(resources.get(entry.getValue().declaration().settlementId()))));
             opened=true;
             if (cultivations.values().stream().allMatch(value -> value.state().isPresent())) bindings.fieldsRecovered.complete(null);
+            if (forestries.values().stream().allMatch(value -> value.state().isPresent())) bindings.forestsRecovered.complete(null);
             reply.tell(bindings);
         }
         private void queryEquipmentPage() {
@@ -812,6 +861,11 @@ final class FrontierV3SecurityOwners {
                         fieldItems.stream().flatMap(item -> item.state().stream()).map(value -> new PersistentExactEquipment.Projection(value.revision(), value)).toList(), resources.get(home.id()).actor, resources.get(home.id()).state());
                 var actor = getContext().spawn(PersistentCultivation.create(incarnation, initial, land.actor, bootstrap, fieldPeers, cultivationPublications), "cultivation-" + key(home.id()));
                 cultivations.put(home.id(), new CultivationHandle(initial.owner(), actor)); getContext().watchWith(actor, new Stopped(initial.owner()));
+                if (bootstrap.ruleset().forestry().source() == ForestryRules.Source.NATIVE_TREES) {
+                    var forestOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.FORESTRY, home.id());
+                    var forest = getContext().spawn(PersistentForestry.create(incarnation, ForestryOwnerState.fresh(forestOwner), land.actor, forestryPublications), "forestry-" + key(home.id()));
+                    forestries.put(home.id(), new ForestryHandle(forestOwner, forest)); getContext().watchWith(forest, new Stopped(forestOwner));
+                }
             }
             var coordinationOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.COMBAT_COORDINATION, home.id());
             var coordination = getContext().spawn(PersistentEncounter.create(incarnation, coordinationOwner, bootstrap.ruleset().melee(), rules.encounter(), encounterPublications),

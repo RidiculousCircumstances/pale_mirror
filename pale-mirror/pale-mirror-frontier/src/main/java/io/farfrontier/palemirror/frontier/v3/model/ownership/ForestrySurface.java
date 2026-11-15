@@ -1,0 +1,86 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
+import io.farfrontier.palemirror.frontier.v3.model.forestry.*;
+import java.util.*;
+
+/** Saved native predecessor of an admitted tree generation. Only forestry owns
+ * the cuts; this footprint freezes COLD work before native exposure. Missing or
+ * foreign blocks grant neither harvest credit nor permission to restore logs. */
+public record ForestrySurface(TreeReference tree, long generation, Map<Integer, BlockExtraction.Block> saved,
+        Set<ForestRegion> loading, boolean cold) {
+    public static final BlockExtraction.Block AIR = new BlockExtraction.Block("minecraft:air", Map.of());
+    public ForestrySurface {
+        Objects.requireNonNull(tree); saved = Map.copyOf(saved); loading = Set.copyOf(loading);
+        if (generation < 1 || saved.size() > TreeBlocks.MAX_LOGS || loading.size() > TreeBlocks.MAX_LOGS || cold && !loading.isEmpty())
+            throw new IllegalArgumentException("tree surface lost its saved generation or load freeze");
+    }
+    public void require(ForestTree source) {
+        var descriptor = source.declaration();
+        if (!tree.equals(source.reference()) || !descriptor.footprint().containsAll(loading)
+                || saved.entrySet().stream().anyMatch(entry -> entry.getKey() < 0 || entry.getKey() >= descriptor.logs().size()
+                    || !entry.getValue().equals(descriptor.logs().block(entry.getKey())) && !entry.getValue().equals(AIR)))
+            throw new IllegalArgumentException("tree surface belongs to a foreign generation or log footprint");
+    }
+    public static Optional<BlockExtraction.Block> desired(ForestTree source, int log) {
+        return source.present(log) ? Optional.of(source.declaration().logs().block(log)) : source.extracted(log) ? Optional.of(AIR) : Optional.empty();
+    }
+    public boolean permitsCold(ForestTree source) {
+        require(source);
+        if (!cold || source.remaining() == 0) return false;
+        for (int log = 0; log < source.declaration().logs().size(); log++) if (source.present(log)
+                && !Objects.equals(saved.get(log), source.declaration().logs().block(log))) return false;
+        return true;
+    }
+    public ForestrySurface beginLoad(ForestTree source, ForestRegion column) {
+        require(source);
+        if (!source.declaration().footprint().contains(column)) throw new IllegalArgumentException("foreign tree source column");
+        var next = new HashSet<>(loading); next.add(column);
+        return new ForestrySurface(tree, generation, saved, next, false);
+    }
+    public record Captured(ForestTree source, ForestrySurface surface) {
+        public Captured { surface.require(source); }
+    }
+    /** Caller supplies every log from one flushed, still-unloaded image set.
+     * Unknown or partial observations cannot withdraw or recreate a source. */
+    public static Captured capture(ForestTree source, Optional<ForestrySurface> previous, Map<Integer, BlockExtraction.Block> observed, Set<Integer> foreignFabric) {
+        previous.ifPresent(value -> { value.require(source); if (!value.loading().isEmpty()) throw new IllegalArgumentException("tree capture overtook a native load"); });
+        if (observed.size() != source.declaration().logs().size() || observed.keySet().stream().anyMatch(log -> log < 0 || log >= source.declaration().logs().size())) throw new IllegalArgumentException("foreign saved tree observation");
+        if (!observed.keySet().containsAll(foreignFabric)) throw new IllegalArgumentException("foreign fabric proof lies outside observed logs");
+        var current = source; var image = new HashMap<Integer, BlockExtraction.Block>();
+        for (int log = 0; log < source.declaration().logs().size(); log++) {
+            if (foreignFabric.contains(log)) { if (current.present(log) || current.extracted(log)) current = current.external(log); continue; }
+            var actual = observed.get(log); var wanted = desired(source, log); if (wanted.isEmpty()) continue;
+            var before = previous.map(ForestrySurface::saved).orElse(Map.of()).get(log);
+            // An accepted virtual cut may not yet be present in the native save.
+            // Keep that exact predecessor, never import it as an uncut new tree.
+            if (before != null && !before.equals(wanted.orElseThrow()) && before.equals(actual)) { image.put(log, before); continue; }
+            if (wanted.orElseThrow().equals(actual)) image.put(log, actual);
+            else current = current.external(log);
+        }
+        return new Captured(current, new ForestrySurface(source.reference(), previous.map(value -> Math.incrementExact(value.generation())).orElse(1L), image, Set.of(), true));
+    }
+    /** Called only after this domain has accepted its exact extraction result.
+     * Native effects advance the predecessor; virtual effects await projection. */
+    public ForestrySurface cut(ForestTree after, int log, boolean nativeEffect) {
+        require(after);
+        if (!after.extracted(log) || !saved.containsKey(log) || nativeEffect && cold)
+            throw new IllegalArgumentException("tree cut lacks its admitted source or native exposure");
+        var image = new HashMap<>(saved); if (nativeEffect) image.put(log, AIR);
+        return new ForestrySurface(tree, generation, image, loading, cold);
+    }
+    public Captured loaded(ForestTree source, ForestRegion column, Map<Integer, BlockExtraction.Block> presented, Set<Integer> conflicts) {
+        require(source);
+        var expected = new HashSet<Integer>();
+        for (int log : saved.keySet()) if (ForestRegion.containing(source.declaration().logs().position(source.declaration().origin(), log)).equals(column)) expected.add(log);
+        if (!loading.contains(column) || !expected.containsAll(conflicts) || !Collections.disjoint(presented.keySet(), conflicts))
+            throw new IllegalArgumentException("tree presentation lost its frozen footprint");
+        expected.removeAll(conflicts);
+        if (!presented.keySet().equals(expected) || presented.entrySet().stream().anyMatch(entry -> !desired(source, entry.getKey()).equals(Optional.of(entry.getValue()))))
+            throw new IllegalArgumentException("tree presentation omitted or changed its accepted postimage");
+        var current = source; var image = new HashMap<>(saved);
+        for (int log : conflicts) { image.remove(log); if (current.present(log) || current.extracted(log)) current = current.external(log); }
+        image.putAll(presented); var next = new HashSet<>(loading); next.remove(column);
+        return new Captured(current, new ForestrySurface(tree, generation, image, next, false));
+    }
+}
