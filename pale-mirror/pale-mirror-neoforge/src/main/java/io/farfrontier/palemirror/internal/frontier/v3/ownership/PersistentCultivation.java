@@ -14,7 +14,12 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** One independent home's field continuation. No mailbox waits for another owner. */
 public final class PersistentCultivation extends EventSourcedBehavior<PersistentCultivation.Command, CultivationOwnerState.Change, CultivationOwnerState> {
     public sealed interface Command permits OwnerStop, Offer, Select, Read, Delivered, Retry, ReviewWork, ToolRegistered, AuthorityChanged, ToolChanged, AuthorityDelivered, ToolDelivered, CheckpointDelivered, WorkRetry, WorkCompleted,
-            WorkCancelled, NativeAcknowledged, StockChanged, StockDelivered, ObserveCell { }
+            WorkCancelled, NativeAcknowledged, StockChanged, StockDelivered, ObserveCell, ObserveSurface, BeginSurfaceLoad, SurfacePresented { }
+    public record ObserveSurface(CultivationOwnerState.SurfaceCaptured observation, ActorRef<Receipt> reply) implements Command { }
+    public record BeginSurfaceLoad(SubjectId site, ResourceFieldLayout.ChunkColumn column, ActorRef<Receipt> reply) implements Command { }
+    public record SurfacePresented(CultivationOwnerState.SurfacePresented observation, ActorRef<Receipt> reply) implements Command { }
+    private record SurfaceColumn(SubjectId site, ResourceFieldLayout.ChunkColumn column) { }
+    private final Map<SurfaceColumn, Set<ActorRef<Receipt>>> surfaceLoads = new HashMap<>();
     public record ObserveCell(CultivationOwnerState.CellObserved observation, ActorRef<Receipt> reply) implements Command { }
     public record WorkCompleted(CultivationJob expected, CultivationJob.Completion completion, long tick, ActorRef<Receipt> reply) implements Command { }
     public record WorkCancelled(CultivationJob expected, long tick, ActorRef<Receipt> reply) implements Command { }
@@ -70,6 +75,21 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
         return newCommandHandlerBuilder().forAnyState()
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), new Receipt(true, state)))
+                .onCommand(ObserveSurface.class, (state, command) -> {
+                    try { command.observation().apply(state); } catch (IllegalArgumentException changed) { return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    return Effect().persist(command.observation()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
+                .onCommand(SurfacePresented.class, (state, command) -> {
+                    try { command.observation().apply(state); } catch (IllegalArgumentException changed) { return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    return Effect().persist(command.observation()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                })
+                .onCommand(BeginSurfaceLoad.class, (state, command) -> {
+                    var surface = state.surfaces().get(command.site());
+                    var key = new SurfaceColumn(command.site(), command.column()); surfaceLoads.computeIfAbsent(key, ignored -> new HashSet<>()).add(command.reply());
+                    if (surface != null && surface.loading().contains(command.column())) { resumeSurfaceLoads(state); return Effect().none(); }
+                    var change = new CultivationOwnerState.SurfaceLoading(command.site(), command.column()); change.apply(state);
+                    return Effect().persist(change).thenRun(this::publishAndResume);
+                })
                 .onCommand(ObserveCell.class, (state, command) -> {
                     try { command.observation().apply(state); } catch (IllegalArgumentException changed) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(command.observation()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
@@ -204,7 +224,18 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                 .onCommand(Retry.class, (state, command) -> { resume(state); return Effect().none(); }).build();
     }
     private void publishAndResume(CultivationOwnerState state) { publications.tell(new Projection(state.revision(), state)); resume(state); }
+    private void resumeSurfaceLoads(CultivationOwnerState state) {
+        var ready = new ArrayList<SurfaceColumn>();
+        surfaceLoads.forEach((key, replies) -> {
+            boolean effect = state.jobs().values().stream().filter(job -> job.site().equals(key.site()) && job.phase() == CultivationJob.Phase.EFFECT)
+                    .flatMap(job -> job.work().stream()).anyMatch(work -> (work.execution().flatMap(CultivationJob.Execution::cold).isPresent() || work.completed().isPresent())
+                            && ResourceFieldPhysicalSurface.chunkOf(work.cell()).equals(key.column()));
+            if (!effect) { replies.forEach(reply -> reply.tell(new Receipt(true, state))); ready.add(key); }
+        });
+        ready.forEach(surfaceLoads::remove);
+    }
     private void resume(CultivationOwnerState state) {
+        resumeSurfaceLoads(state);
         resumeWork(state);
         var pending = state.pending().orElse(null); if (pending == null || pending.equals(delivering)) return;
         delivering = pending;

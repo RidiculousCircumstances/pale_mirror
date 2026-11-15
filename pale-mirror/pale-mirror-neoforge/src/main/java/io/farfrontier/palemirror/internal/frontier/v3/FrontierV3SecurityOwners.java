@@ -270,6 +270,10 @@ final class FrontierV3SecurityOwners {
         private volatile Map<SubjectId, CultivationHandle> cultivations = Map.of();
         private volatile LandHandle land;
         private volatile Map<SubjectId, ResourceFieldLayout> managedFields = Map.of();
+        private volatile Map<ResourceFieldLayout.ChunkColumn, List<FrontierV3OwnedFieldSources.Declaration>> fieldColumns = Map.of();
+        private final java.util.concurrent.CompletableFuture<Void> fieldsRecovered = new java.util.concurrent.CompletableFuture<>();
+        Map<ResourceFieldLayout.ChunkColumn, List<FrontierV3OwnedFieldSources.Declaration>> fieldColumns() { return fieldColumns; }
+        java.util.concurrent.CompletableFuture<Void> fieldsRecovered() { return fieldsRecovered; }
         Map<SubjectId, ResourceFieldLayout> managedFields() { return managedFields; }
         Map<SubjectId, CultivationHandle> cultivations() { return cultivations; }
         Optional<LandHandle> land() { return Optional.ofNullable(land); }
@@ -536,7 +540,15 @@ final class FrontierV3SecurityOwners {
                 if (!previous.equals(layouts)) {
                     var all = new HashMap<>(bindings.managedFields); previous.keySet().forEach(all::remove); all.putAll(layouts);
                     bindings.managedFields = Map.copyOf(all); homeManagedFields.put(handle.owner.subject(), layouts);
+                    var columns = new HashMap<ResourceFieldLayout.ChunkColumn, List<FrontierV3OwnedFieldSources.Declaration>>();
+                    homeManagedFields.forEach((home, fields) -> fields.forEach((site, layout) -> {
+                        var declaration = new FrontierV3OwnedFieldSources.Declaration(cultivations.get(home), site);
+                        layout.occupiedChunks().forEach(column -> columns.computeIfAbsent(column, ignored -> new ArrayList<>()).add(declaration));
+                    }));
+                    bindings.fieldColumns = columns.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
+                            entry -> entry.getValue().stream().sorted(Comparator.comparing(FrontierV3OwnedFieldSources.Declaration::site)).toList()));
                 }
+                if (opened && cultivations.values().stream().allMatch(value -> value.state().isPresent())) bindings.fieldsRecovered.complete(null);
                 ready.run(); return this;
             }).onMessage(StationPublished.class, message -> {
                 var state = message.projection().state(); stations.get(state.owner().subject()).published(message.projection());
@@ -622,7 +634,10 @@ final class FrontierV3SecurityOwners {
                 if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_SECURITY) homes.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) activities.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.LAND_USE) land.failed = true;
-                else if (owner.kind() == CanonicalOwnerId.Kind.CULTIVATION) cultivations.get(owner.subject()).failed = true;
+                else if (owner.kind() == CanonicalOwnerId.Kind.CULTIVATION) {
+                    cultivations.get(owner.subject()).failed = true;
+                    bindings.fieldsRecovered.completeExceptionally(new IllegalStateException("cultivation owner stopped before field source recovery"));
+                }
                 else if (owner.kind() == CanonicalOwnerId.Kind.PRODUCTION_STATION) stations.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY) economies.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.EXACT_CUSTODY) items.get(owner.subject()).failed = true;
@@ -676,7 +691,9 @@ final class FrontierV3SecurityOwners {
             bindings.containerStocks=byContainer.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,entry->List.copyOf(entry.getValue())));
             bindings.residentStockInputs=residents.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
                     entry->Optional.ofNullable(resources.get(entry.getValue().declaration().settlementId()))));
-            opened=true;reply.tell(bindings);
+            opened=true;
+            if (cultivations.values().stream().allMatch(value -> value.state().isPresent())) bindings.fieldsRecovered.complete(null);
+            reply.tell(bindings);
         }
         private void queryEquipmentPage() {
             pageInFlight=true;pageReceived=false;

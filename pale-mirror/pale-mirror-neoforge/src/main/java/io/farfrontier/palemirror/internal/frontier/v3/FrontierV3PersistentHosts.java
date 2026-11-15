@@ -18,6 +18,20 @@ final class FrontierV3PersistentHosts {
     private static final Map<MinecraftServer, PersistentHostBinding> PERSISTENT_HOSTS = new IdentityHashMap<>();
     private static final Map<MinecraftServer, CompletableFuture<FrontierV3PersistentHost>> BODY_READ_HOSTS = new IdentityHashMap<>();
     private static final Map<MinecraftServer, Map<net.minecraft.world.level.ChunkPos, List<FrontierV3OwnedStockSources.Declaration>>> STOCK_SOURCE_READS = new IdentityHashMap<>();
+    private static final Map<MinecraftServer, Set<net.minecraft.world.level.ChunkPos>> FIELD_SOURCE_READS = new IdentityHashMap<>();
+    /** Conservative read routing only. No cell, grant, source or work authority.
+     * Current natural land parcels are sealed from this exact genesis survey. */
+    private static void declareFieldReadScope(MinecraftServer server, io.farfrontier.palemirror.frontier.v3.model.FrontierBootstrap bootstrap) {
+        var columns = new HashSet<net.minecraft.world.level.ChunkPos>();
+        if (bootstrap.ruleset().fields().cultivation().isPresent() && bootstrap.ruleset().genesis().natural().isPresent()) {
+            int side = bootstrap.ruleset().genesis().natural().orElseThrow().landParcelChunks();
+            var parcels = new HashSet<net.minecraft.world.level.ChunkPos>();
+            bootstrap.terrain().surveyedTerrain().orElseThrow().tiles().keySet().forEach(tile ->
+                    parcels.add(new net.minecraft.world.level.ChunkPos(Math.floorDiv(tile.x(), side), Math.floorDiv(tile.z(), side))));
+            for (var parcel : parcels) for (int x = 0; x < side; x++) for (int z = 0; z < side; z++) columns.add(new net.minecraft.world.level.ChunkPos(parcel.x * side + x, parcel.z * side + z));
+        }
+        FIELD_SOURCE_READS.put(server, Set.copyOf(columns));
+    }
     static void declareStockSources(ServerLevel level, List<io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockGenesis> stock) {
         var declarations = new LinkedHashMap<SubjectId, FrontierV3OwnedStockSources.Declaration>();
         for (var home : stock) {
@@ -37,15 +51,20 @@ final class FrontierV3PersistentHosts {
     /** Called only for actual chunk construction, not auxiliary storage reads. */
     static CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>> restoreStockSourceChunk(ServerLevel level, net.minecraft.world.level.ChunkPos column,
             CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>> read) {
-        var catalogue = STOCK_SOURCE_READS.get(level.getServer());
-        if (catalogue == null || !catalogue.containsKey(column)) return read; // Fresh genesis has no active stock owners yet.
-        var declarations = catalogue.get(column);
-        var hosted = BODY_READ_HOSTS.computeIfAbsent(level.getServer(), ignored -> new CompletableFuture<>());
-        var restoring = read.thenCompose(raw -> hosted.thenCompose(FrontierV3PersistentHost::stockSources).thenComposeAsync(port -> {
+        if (!level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD)) return read;
+        var catalogue = STOCK_SOURCE_READS.getOrDefault(level.getServer(), Map.of());
+        boolean possibleField = FIELD_SOURCE_READS.getOrDefault(level.getServer(), Set.of()).contains(column);
+        var address = BODY_READ_HOSTS.get(level.getServer());
+        if (!possibleField && !catalogue.containsKey(column)) return read; // Genesis precedes active owned sources.
+        var declarations = catalogue.getOrDefault(column, List.of());
+        var hosted = address == null ? BODY_READ_HOSTS.computeIfAbsent(level.getServer(), ignored -> new CompletableFuture<>()) : address;
+        var restoring = read.thenCompose(raw -> hosted.thenCompose(host -> host.stockSources().thenComposeAsync(port -> {
             var chain = CompletableFuture.completedFuture(raw.map(net.minecraft.nbt.CompoundTag::copy).orElse(null));
             for (var declaration : declarations) chain = chain.thenCompose(image -> port.restore(level, declaration, image));
-            return chain.thenApply(Optional::ofNullable);
-        }, FrontierV3StoredTerrainInspection.loadExecutor(level)));
+            // Independent native source domains share only this before-exposure stage.
+            return chain.thenCompose(image -> !possibleField ? CompletableFuture.completedFuture(image) : host.fieldSources().thenComposeAsync(fields -> fields.restore(level, column, image), FrontierV3StoredTerrainInspection.loadExecutor(level)))
+                    .thenApply(Optional::ofNullable);
+        }, FrontierV3StoredTerrainInspection.loadExecutor(level))));
         var delivered = new CompletableFuture<Optional<net.minecraft.nbt.CompoundTag>>();
         restoring.whenComplete((image, failure) -> {
             if (failure == null) delivered.complete(image);
@@ -57,7 +76,7 @@ final class FrontierV3PersistentHosts {
     }
     private static final class SourceLoadFailure extends Error {
         private static final long serialVersionUID = 1L;
-        SourceLoadFailure(Throwable cause) { super("cannot restore the owned stock image before chunk admission", cause); }
+        SourceLoadFailure(Throwable cause) { super("cannot restore the owned source image before chunk admission", cause); }
     }
 
     static void tickNative(MinecraftServer server) {
@@ -68,7 +87,7 @@ final class FrontierV3PersistentHosts {
         var binding = PERSISTENT_HOSTS.get(server); return binding == null ? null : binding.host();
     }
     static void stop(MinecraftServer server) {
-        STOCK_SOURCE_READS.remove(server);
+        STOCK_SOURCE_READS.remove(server); FIELD_SOURCE_READS.remove(server);
         var reads = BODY_READ_HOSTS.remove(server);
         if (reads != null) reads.completeExceptionally(new IllegalStateException("world stopped before owner recovery"));
         var hosted = PERSISTENT_HOSTS.remove(server);
@@ -85,6 +104,7 @@ final class FrontierV3PersistentHosts {
     static void start(MinecraftServer server, FrontierV3WorldGenesis.Prepared genesis,
             List<io.farfrontier.palemirror.frontier.v3.model.ownership.ExactEquipmentGenesis> equipment,
             List<io.farfrontier.palemirror.frontier.v3.model.ownership.ResourceStockGenesis> resources) {
+        declareFieldReadScope(server, genesis.bootstrap());
         FrontierV3CheckpointStop.begin(server);
         var host = new FrontierV3PersistentHost(FrontierV3PhysicalWorld.require(server), genesis, equipment,resources);
         if (PERSISTENT_HOSTS.putIfAbsent(server, new PersistentHostBinding(host, genesis, List.copyOf(equipment),List.copyOf(resources))) != null) {

@@ -9,12 +9,12 @@ import java.util.*;
 
 /** Land changes use the retained field grammar; work portions will carry only their own cell/job delta. */
 public final class CultivationOwnerCodec {
-    private static final int FORMAT = 3, MAX_BYTES = 16 * 1024 * 1024;
+    private static final int FORMAT = 4, MAX_BYTES = 16 * 1024 * 1024;
     private CultivationOwnerCodec() { }
     public static byte[] snapshot(CultivationOwnerState state) {
         return write(out -> { ResidentAuthorityCodec.owner(out, state.owner()); out.writeLong(state.revision()); out.writeLong(state.landRevision()); content(out, state.fields(), state.grants(), state.pending(), state.nextReviewTick());
             out.writeLong(state.workSequence()); out.writeInt(state.jobs().size());
-            for (var entry : new TreeMap<>(state.jobs()).entrySet()) { CombatWire.id(out, entry.getKey()); CultivationJobCodec.write(out, entry.getValue()); } });
+            for (var entry : new TreeMap<>(state.jobs()).entrySet()) { CombatWire.id(out, entry.getKey()); CultivationJobCodec.write(out, entry.getValue()); } CultivationSurfaceCodec.surfaces(out, state.surfaces()); });
     }
     public static CultivationOwnerState snapshot(byte[] bytes) {
         return read(bytes, in -> {
@@ -22,7 +22,7 @@ public final class CultivationOwnerCodec {
             long sequence = in.readLong(); int size = UnitGroupStateCodec.count(in, ResourceSiteLifecycle.MAX_HARVEST_WORKERS);
             var jobs = new HashMap<SubjectId, CultivationJob>();
             for (int i = 0; i < size; i++) if (jobs.putIfAbsent(CombatWire.id(in), CultivationJobCodec.read(in)) != null) throw new IOException("duplicate farmer");
-            return new CultivationOwnerState(owner, revision, land, value.fields(), value.grants(), value.pending(), value.next(), sequence, jobs);
+            return new CultivationOwnerState(owner, revision, land, value.fields(), value.grants(), value.pending(), value.next(), sequence, jobs, CultivationSurfaceCodec.surfaces(in));
         });
     }
     public static byte[] event(CultivationOwnerState.Change event) {
@@ -36,6 +36,15 @@ public final class CultivationOwnerCodec {
                     out.writeByte(4); var target = value.target(); CombatWire.id(out, target.siteId()); out.writeLong(target.layoutRevision()); out.writeLong(target.cellId().value()); out.writeLong(target.generation());
                     CultivationJobCodec.cell(out, value.before()); CultivationJobCodec.cell(out, value.after());
                 }
+                case CultivationOwnerState.SurfaceCaptured value -> {
+                    out.writeByte(5); out.writeLong(value.expectedRevision()); CombatWire.id(out, value.site()); out.writeInt(value.observed().size());
+                    for (var entry : value.observed().entrySet().stream().sorted(Comparator.comparingLong(entry -> entry.getKey().value())).toList()) { out.writeLong(entry.getKey().value()); CultivationJobCodec.cell(out, entry.getValue()); }
+                }
+                case CultivationOwnerState.SurfaceLoading value -> { out.writeByte(6); CombatWire.id(out, value.site()); CultivationSurfaceCodec.column(out, value.column()); }
+                case CultivationOwnerState.SurfacePresented value -> {
+                    out.writeByte(7); CombatWire.id(out, value.site()); CultivationSurfaceCodec.write(out, value.expected()); CultivationSurfaceCodec.column(out, value.column()); CultivationSurfaceCodec.image(out, value.presented());
+                            out.writeInt(value.conflicts().size()); for (var cell : value.conflicts().stream().sorted(Comparator.comparingLong(ResourceFieldLayout.CellId::value)).toList()) out.writeLong(cell.value());
+                }
                 case CultivationOwnerState.CellApplied value -> { out.writeByte(3); CultivationJobCodec.write(out, value.expected()); out.writeLong(value.tick()); }
             }
         });
@@ -47,6 +56,19 @@ public final class CultivationOwnerCodec {
             case 3 -> new CultivationOwnerState.CellApplied(CultivationJobCodec.read(in), in.readLong());
             case 4 -> new CultivationOwnerState.CellObserved(new ResourceFieldWorkTarget(CombatWire.id(in), in.readLong(), new ResourceFieldLayout.CellId(in.readLong()), in.readLong()),
                     CultivationJobCodec.cell(in), CultivationJobCodec.cell(in));
+            case 5 -> {
+                long revision = in.readLong(); var site = CombatWire.id(in); int size = UnitGroupStateCodec.count(in, ResourceFieldLayout.MAX_CELLS);
+                var observed = new HashMap<ResourceFieldLayout.CellId, ResourceFieldCycle.CellState>();
+                for (int i = 0; i < size; i++) if (observed.putIfAbsent(new ResourceFieldLayout.CellId(in.readLong()), CultivationJobCodec.cell(in)) != null) throw new IOException("duplicate saved field cell");
+                yield new CultivationOwnerState.SurfaceCaptured(revision, site, observed);
+            }
+            case 6 -> new CultivationOwnerState.SurfaceLoading(CombatWire.id(in), CultivationSurfaceCodec.column(in));
+            case 7 -> {
+                var site = CombatWire.id(in); var expected = CultivationSurfaceCodec.read(in); var column = CultivationSurfaceCodec.column(in); var image = CultivationSurfaceCodec.image(in);
+                int size = UnitGroupStateCodec.count(in, ResourceFieldLayout.MAX_CELLS); var conflicts = new HashSet<ResourceFieldLayout.CellId>();
+                for (int i = 0; i < size; i++) if (!conflicts.add(new ResourceFieldLayout.CellId(in.readLong()))) throw new IOException("duplicate field source conflict");
+                yield new CultivationOwnerState.SurfacePresented(site, expected, column, image, conflicts);
+            }
             default -> throw new IOException("unknown cultivation change");
         });
     }

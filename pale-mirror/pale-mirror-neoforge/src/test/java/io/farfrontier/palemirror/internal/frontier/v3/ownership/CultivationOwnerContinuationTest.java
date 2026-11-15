@@ -54,7 +54,8 @@ class CultivationOwnerContinuationTest {
                 new CultivationJob.ToolReturn(f.claim().source(), (InventoryCustody.ContainerSlot) f.claim().expectedItem().custody()),
                 Optional.empty(), Optional.of(work), Optional.of(new CultivationJob.Stock(loan)), Optional.empty(), support, Optional.empty(), 1);
         var grant = new SiteUseState.Grant(new SubjectId("land:field"), SiteUseState.Kind.CULTIVATION, controller.subject(), 1);
-        var state = new CultivationOwnerState(controller, 1, 1, fields, Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, site), Set.of(grant)), Optional.empty(), 0, 1, Map.of(job.actor(), job));
+        var state = new CultivationOwnerState(controller, 1, 1, fields, Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, site), Set.of(grant)), Optional.empty(), 0, 1, Map.of(job.actor(), job), Map.of(site,
+                new CultivationSurface(1, layout.revision(), Map.of(cellId, ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cellId))), Set.of(), Set.of(), true)));
         var completed = new CultivationJob.Completion(effect, Optional.of(new ExactEquipmentChange.WorkUsed(f.tool().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 3),
                 f.claim().operation(), tool, effect)), Optional.of(new ResourceExtractionAccrued(stock.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED, 1),
                     loan, effect, extraction.output().getFirst(), part, account, new ActorItemSlot.Pocket(0), Optional.empty())));
@@ -73,6 +74,32 @@ class CultivationOwnerContinuationTest {
         assertEquals(ResourceFieldCycle.Crop.ABSENT, next.fields().cycle(f.job().site()).cell(work.target().cellId()).crop());
         assertThrows(IllegalArgumentException.class, () -> applied.apply(next), "a repeated receipt cannot affect the next cell generation");
         assertNotEquals(work.target().generation(), next.fields().cycle(f.job().site()).generation(work.target().cellId()));
+    }
+    @Test void completedHotConsequenceDrainsDuringFreezeWithoutBecomingForeignDrift() {
+        var f = fixture(); var work = f.job().work().orElseThrow(); var grant = work.execution().orElseThrow().worker();
+        var hot = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId(
+                new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(f.job().actor(), 1), grant.execution());
+        var execution = work.execution().orElseThrow();
+        var prepared = new CultivationJob.Execution(grant, Optional.of(hot), Optional.empty(), execution.tool(), execution.output());
+        var effect = new OwnedWorkEffect(work.intent(), grant, Optional.of(new OwnedWorkEffect.NativeResult(UUID.randomUUID(), "a".repeat(64), 1, hot)), Optional.empty());
+        var tool = f.completion().tool().orElseThrow(); var output = f.completion().output().orElseThrow();
+        var completion = new CultivationJob.Completion(effect, Optional.of(new ExactEquipmentChange.WorkUsed(tool.target(), tool.operation(), tool.reservation(), tool.use(), effect)),
+                Optional.of(new ResourceExtractionAccrued(output.target(), output.operation(), output.access(), effect, output.output(), output.part(), output.account(), output.slot(),
+                    Optional.of(new FungiblePhysicalObservation.Stack(new PhysicalStackAddress.ActorPocket(f.job().actor(),
+                        io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(output.target().world(), f.job().actor()), ((ActorItemSlot.Pocket) output.slot()).index()), output.part().itemKind(), output.part().quantity())))));
+        var completedWork = new CultivationJob.CellWork(work.intent(), work.target(), work.cell(), work.before(), work.outcome(), work.progress(), Optional.of(prepared), Optional.of(completion));
+        var completed = f.job().transition(CultivationJob.Phase.EFFECT, Optional.empty(), Optional.of(completedWork), f.job().stock(), Optional.empty(), Optional.empty(), 2);
+        var initial = new CultivationOwnerState(f.fields().owner(), f.fields().revision(), f.fields().landRevision(), f.fields().fields(), f.fields().grants(), f.fields().pending(),
+                f.fields().nextReviewTick(), f.fields().workSequence(), Map.of(completed.actor(), completed), f.fields().surfaces());
+        var column = ResourceFieldPhysicalSurface.chunkOf(work.cell()); var loading = new CultivationOwnerState.SurfaceLoading(completed.site(), column).apply(initial);
+        var frozen = loading.surfaces().get(completed.site());
+        assertThrows(IllegalArgumentException.class, () -> new CultivationOwnerState.SurfacePresented(completed.site(), frozen, column, Map.of(work.target().cellId(), ResourceFieldPhysicalSurface.Condition.of(work.before())),
+                Set.of()).apply(loading));
+        var adopted = new CultivationOwnerState.CellApplied(completed, 2).apply(loading);
+        var surface = adopted.surfaces().get(completed.site()); var after = ResourceFieldPhysicalSurface.Condition.of(adopted.fields().cycle(completed.site()).cell(work.target().cellId()));
+        assertEquals(after, surface.saved().get(work.target().cellId()), "completed native postimage updates the predecessor before loader comparison");
+        var exposed = new CultivationOwnerState.SurfacePresented(completed.site(), surface, column, Map.of(work.target().cellId(), after), Set.of()).apply(adopted);
+        assertTrue(exposed.surfaces().get(completed.site()).loading().isEmpty());
     }
     @Test @Timeout(35) @EnabledIfEnvironmentVariable(named = "PM_OWNER_JOURNAL_TEST_CONFIG", matches = ".+")
     void consumerRepliesDoNotReleaseTheFieldBeforeBothDirectoryPublications() throws Exception {
@@ -110,15 +137,26 @@ class CultivationOwnerContinuationTest {
             var accepted = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(actor,
                     reply -> new PersistentCultivation.WorkCompleted(f.job(), f.completion(), 2, reply), Duration.ofSeconds(5), system.scheduler()).toCompletableFuture().get(8, TimeUnit.SECONDS);
             assertTrue(accepted.accepted()); assertNotNull(toolReceived.poll(5, TimeUnit.SECONDS)); assertNotNull(stockReceived.poll(5, TimeUnit.SECONDS));
+            var loading = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(actor,
+                    reply -> new PersistentCultivation.BeginSurfaceLoad(f.job().site(), ResourceFieldPhysicalSurface.chunkOf(f.job().work().orElseThrow().cell()), reply), Duration.ofSeconds(5), system.scheduler()).toCompletableFuture();
             actor.tell(new PersistentCultivation.ToolChanged(new PersistentExactEquipment.Projection(tools.get().revision(), tools.get())));
             var waiting = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(actor, PersistentCultivation.Read::new, Duration.ofSeconds(5), system.scheduler()).toCompletableFuture().get(8, TimeUnit.SECONDS);
             assertEquals(CultivationJob.Phase.EFFECT, waiting.state().jobs().get(f.job().actor()).phase(), "even successful asks cannot publish a native body against stale resource indexes");
+            assertFalse(loading.isDone(), "chunk exposure must wait for root-adopted COLD consequences, not just successful peer asks");
             var completion = waiting.state().jobs().get(f.job().actor()).work().orElseThrow().completed().orElseThrow();
             assertEquals(completion.tool(), tools.get().lastWork());
             assertTrue(stock.get().accepted(completion.output().orElseThrow()));
             actor.tell(new PersistentCultivation.StockChanged(stock.get()));
             PersistentCultivation.Projection done;
             do { done = publications.poll(5, TimeUnit.SECONDS); assertNotNull(done); } while (done.state().jobs().get(f.job().actor()).phase() != CultivationJob.Phase.ACKNOWLEDGE);
+            var frozen = loading.get(5, TimeUnit.SECONDS); var current = frozen.state();
+            var column = ResourceFieldPhysicalSurface.chunkOf(f.job().work().orElseThrow().cell()); var surface = current.surfaces().get(f.job().site());
+            assertFalse(surface.cold()); assertTrue(surface.loading().contains(column));
+            var condition = ResourceFieldPhysicalSurface.Condition.of(current.fields().cycle(f.job().site()).cell(f.job().work().orElseThrow().target().cellId()));
+            var exposed = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(actor, reply -> new PersistentCultivation.SurfacePresented(
+                    new CultivationOwnerState.SurfacePresented(f.job().site(), surface, column, Map.of(f.job().work().orElseThrow().target().cellId(), condition), Set.of()), reply), Duration.ofSeconds(5),
+                            system.scheduler()).toCompletableFuture().get(8, TimeUnit.SECONDS);
+            assertTrue(exposed.accepted()); assertTrue(exposed.state().surfaces().get(f.job().site()).pending().isEmpty());
             assertEquals(1, stock.get().resources().totalQuantity(f.fields().owner().subject(), "minecraft:wheat"));
             assertEquals(f.completion().tool().orElseThrow().use().after(), tools.get().item());
         } finally { system.terminate(); system.getWhenTerminated().toCompletableFuture().get(10, TimeUnit.SECONDS); }

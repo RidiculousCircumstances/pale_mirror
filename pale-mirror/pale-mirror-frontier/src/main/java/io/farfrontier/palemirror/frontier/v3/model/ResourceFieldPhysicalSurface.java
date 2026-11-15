@@ -102,7 +102,7 @@ public final class ResourceFieldPhysicalSurface {
         return true;
     }
 
-    private static ResourceFieldLayout.ChunkColumn chunkOf(ResourceFieldLayout.Cell cell) {
+    public static ResourceFieldLayout.ChunkColumn chunkOf(ResourceFieldLayout.Cell cell) {
         return new ResourceFieldLayout.ChunkColumn(Math.floorDiv(cell.crop().x(), 16), Math.floorDiv(cell.crop().z(), 16));
     }
 
