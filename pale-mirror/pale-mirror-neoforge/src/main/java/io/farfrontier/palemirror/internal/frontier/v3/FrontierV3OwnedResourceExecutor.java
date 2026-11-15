@@ -17,7 +17,7 @@ import org.apache.pekko.actor.typed.*;
 import org.apache.pekko.actor.typed.javadsl.AskPattern;
 import org.apache.pekko.pattern.Patterns;
 
-/** One client's retained stock transfer, inside the existing native guard executor.
+/** One client's retained stock transfer through the common native operation executor.
  * Futures wake this continuation; none is joined before completion. */
 final class FrontierV3OwnedResourceExecutor {
     record NativeAccess(ActorActuationFacts actor, ResourceStockGenesis.Source source, boolean serviceAdmitted) {
@@ -87,7 +87,7 @@ final class FrontierV3OwnedResourceExecutor {
         if (!state.owner().equals(owner)) throw new IllegalArgumentException("foreign stock executor read model");
         var pending = state.pending().get(client);
         if (pending == null) return Step.IDLE;
-        if (client.kind() == CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY && pending.observed().isEmpty() && !source.stillAdmitted(pending.request())) {
+        if (pending.observed().isEmpty() && !source.stillAdmitted(pending.request())) {
             var request = pending.request();
             var protocol = request instanceof ResourceStockChange.Consume ? FrontierV3OperationReceipt.Protocol.MEAL_CONSUME : FrontierV3ResourceTransferOperation.PROTOCOL;
             var unused = FrontierV3MinecraftOperation.cancelUnusedOperation(level, protocol, owner.subject(), FrontierV3ResourceTransferOperation.key(request));

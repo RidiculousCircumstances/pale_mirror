@@ -24,7 +24,7 @@ class ExactEquipmentOwnerRecoveryTest {
         var source=new ExactEquipmentGenesis(new ExactItemStack(itemId,home,"minecraft:iron_sword",1,new InventoryCustody.ContainerSlot(containerId,3),new ItemCondition(250,17)),
                 container,new ContainerSurface(containerId,new BlockPosition(4,73,8),ContainerSurfaceStatus.ACTIVE),
                 new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(containerId),containerId,ReferenceContainerCustody.PROVIDER_ID,1,0,0,PhysicalCustodyLeaseStatus.ACQUIRED,null));
-        var initial=source.initial(world.owner().world());var security=initial.permittedUses().keySet().iterator().next();
+        var initial=source.initial(world.owner().world());var security=new CanonicalOwnerId(world.owner().world(),CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,home);
         var acquire=new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(initial.owner().world(),CanonicalOwnerId.Kind.ACTOR_EXECUTION,new SubjectId("resident:one")),
                 new OwnerOperationId(security,OwnerOperationId.Kind.ACTIVITY_ACQUIRE,1),0,Optional.empty(),
                 new ResidentAuthorityChange.Activity(ActorActivityKind.GUARD,new SubjectId("guard:one"),ActorActivityCapability.Interruption.RETAIN_CONTINUATION),

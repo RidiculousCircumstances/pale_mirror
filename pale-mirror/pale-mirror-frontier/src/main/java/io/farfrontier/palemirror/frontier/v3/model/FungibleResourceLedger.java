@@ -111,6 +111,12 @@ public final class FungibleResourceLedger {
     public FungibleResourceLedger accrueColdActorExtractionPart(
             io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Output extracted,
             ResourceLot next, SubjectId accountId, SubjectId actorId) {
+        return accrueColdActorExtractionPart(extracted, next, accountId, actorId, java.util.Optional.empty());
+    }
+    public FungibleResourceLedger accrueColdActorExtractionPart(
+            io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction.Output extracted,
+            ResourceLot next, SubjectId accountId, SubjectId actorId, java.util.Optional<ActorItemSlot> presentation) {
+        Objects.requireNonNull(presentation);
         Objects.requireNonNull(extracted, "confirmed extraction output");
         Objects.requireNonNull(next, "next actor-held extraction part");
         Objects.requireNonNull(accountId, "actor extraction account");
@@ -125,8 +131,10 @@ public final class FungibleResourceLedger {
                 throw new IllegalArgumentException("first actor extraction must create its exact output and account");
             }
             return issue(next, new CustodyAccount(accountId, new ResourceCustody.Actor(actorId),
-                    Map.of(next.id(), extracted.quantity()), Map.of()));
+                    Map.of(next.id(), extracted.quantity()), Map.of(), presentation));
         }
+        if (presentation.isPresent() && !account.actorPresentation().equals(presentation))
+            throw new IllegalArgumentException("extraction accrual cannot change its retained actor slot");
         return new FungibleResourceLedger(FungibleResourceAccrual.prepare(this, extracted, next, accountId, actorId));
     }
 
@@ -155,7 +163,12 @@ public final class FungibleResourceLedger {
         }
         CustodyAccount account = accounts.get(accountId);
         if (account == null) {
-            FungibleResourceLedger first = accrueColdActorExtractionPart(extracted, next, accountId, actorId);
+            ActorItemSlot presentation = switch (observed.address()) {
+                case PhysicalStackAddress.ActorHand addressHand -> new ActorItemSlot.Hand(addressHand.hand());
+                case PhysicalStackAddress.ActorPocket pocket -> new ActorItemSlot.Pocket(pocket.slot());
+                default -> throw new IllegalArgumentException("extraction observation has no actor slot");
+            };
+            FungibleResourceLedger first = accrueColdActorExtractionPart(extracted, next, accountId, actorId, java.util.Optional.of(presentation));
             return first.rebind(accountId, authorityEpoch,
                     FungiblePhysicalObservation.bind(first, accountId, authorityEpoch, List.of(observed)));
         }

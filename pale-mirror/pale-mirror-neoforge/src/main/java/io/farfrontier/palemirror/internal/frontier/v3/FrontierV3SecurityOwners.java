@@ -217,7 +217,7 @@ final class FrontierV3SecurityOwners {
         void completeCold(ResourceStockColdChange request) { coldPreparing.remove(request.actor().id(), request); }
         private final Map<CanonicalOwnerId, ResourceStockColdChange> activityCold = new java.util.concurrent.ConcurrentHashMap<>();
         void activityCold(CanonicalOwnerId client, Optional<ResourceStockColdChange> request) {
-            if (client.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY || !client.world().equals(owner.world()) || !client.subject().equals(owner.subject())
+            if (client.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY && client.kind() != CanonicalOwnerId.Kind.CULTIVATION || !client.world().equals(owner.world()) || !client.subject().equals(owner.subject())
                     || request.filter(value -> !value.target().equals(owner) || !value.access().client().equals(client)).isPresent())
                 throw new IllegalArgumentException("cold resource footprint has another declared client");
             if (request.isPresent()) activityCold.put(client, request.orElseThrow()); else activityCold.remove(client);

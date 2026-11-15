@@ -15,7 +15,7 @@ import net.minecraft.world.item.ItemStack;
 import org.apache.pekko.actor.typed.ActorSystem;
 import org.apache.pekko.actor.typed.javadsl.AskPattern;
 
-/** Native adapter for independent household activities. Thresholds sleep; only bounded ready work is visited. */
+/** Composition of independent household, station, cultivation and staffing adapters. Only bounded ready work is visited. */
 final class FrontierV3ResidentEconomy {
     private final FrontierBootstrap bootstrap;
     private final FrontierV3SecurityOwners.Bindings bindings;
@@ -26,21 +26,24 @@ final class FrontierV3ResidentEconomy {
     private int cursor;
     private final FrontierV3OwnedProductionStations stations;
     private final FrontierV3OwnedCultivation cultivation;
+    private final FrontierV3ResidentStaffing staffing;
     FrontierV3ResidentEconomy(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
+        staffing = new FrontierV3ResidentStaffing(bootstrap, bindings, residents, system, ready);
         stations = new FrontierV3OwnedProductionStations(bootstrap, bindings, residents, system, ready);
         cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready);
         homes = bindings.activities().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
     }
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) {
-        int count = homes.size() + stations.size() + cultivation.size(); if (count == 0) return;
+        int count = homes.size() + stations.size() + cultivation.size() + staffing.size(); if (count == 0) return;
         var budget = new FrontierV3PhysicalTransitionBudget(500_000L, System::nanoTime);
         for (int visited = 0; visited < count && budget.tryStart(); visited++) {
             cursor = Math.floorMod(cursor, count); int selected = cursor++;
             if (selected < homes.size()) homes.get(selected).advance(level, environment, budget);
             else if (selected < homes.size() + stations.size()) stations.advance(level, selected - homes.size());
-            else cultivation.advance(level, environment, selected - homes.size() - stations.size());
+            else if (selected < homes.size() + stations.size() + cultivation.size()) cultivation.advance(level, environment, selected - homes.size() - stations.size());
+            else staffing.advance(level, environment, selected - homes.size() - stations.size() - cultivation.size());
         }
     }
 

@@ -14,9 +14,8 @@ public record SettlementEconomyState(CanonicalOwnerId owner, long revision, Resi
         if (owner.kind() != CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY || revision < 0 || offerSequence < 0 || guardTarget < 0)
             throw new IllegalArgumentException("economy requires its explicit owner and sequence");
         pending.ifPresent(offer -> {
-            if (!offer.operation().producer().equals(owner) || offer.operation().sequence() != offerSequence || offer.desiredStaffing() != guardTarget
-                    || !permissions.permits(ResidentWorkKind.GUARD, offer.residentAuthority().subject()))
-                throw new IllegalArgumentException("employment delivery lacks its local staffing permission");
+            if (!offer.operation().producer().equals(owner) || offer.operation().sequence() != offerSequence)
+                throw new IllegalArgumentException("employment delivery lost its exact retained identity");
         });
         lastSettled.ifPresent(settled -> {
             if (!settled.offer().operation().producer().equals(owner) || settled.offer().operation().sequence() > offerSequence)

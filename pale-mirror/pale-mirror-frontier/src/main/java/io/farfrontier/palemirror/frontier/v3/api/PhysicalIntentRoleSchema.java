@@ -65,7 +65,11 @@ public enum PhysicalIntentRoleSchema {
             PhysicalIntentSubjectRole.GUARD_DUTY, PhysicalIntentSubjectRole.GUARD_RESIDENT, PhysicalIntentSubjectRole.EQUIPMENT, PhysicalIntentSubjectRole.RESOURCE_CONTAINER),
     GUARD_EQUIPMENT_ISSUE(31, PhysicalIntentLifecycleOwner.GUARD_DUTY, PhysicalIntentKind.EQUIPMENT_ISSUE,
             PhysicalIntentSubjectRole.GUARD_DUTY, PhysicalIntentSubjectRole.GUARD_RESIDENT,
-            PhysicalIntentSubjectRole.EQUIPMENT, PhysicalIntentSubjectRole.RESOURCE_CONTAINER);
+            PhysicalIntentSubjectRole.EQUIPMENT, PhysicalIntentSubjectRole.RESOURCE_CONTAINER),
+    FIELD_EQUIPMENT_ISSUE(33, PhysicalIntentLifecycleOwner.RESOURCE_SITE_HARVEST, PhysicalIntentKind.EQUIPMENT_ISSUE,
+            PhysicalIntentSubjectRole.RESOURCE_SITE_JOB, PhysicalIntentSubjectRole.WORKER, PhysicalIntentSubjectRole.EQUIPMENT, PhysicalIntentSubjectRole.RESOURCE_CONTAINER),
+    FIELD_EQUIPMENT_RETURN(34, PhysicalIntentLifecycleOwner.RESOURCE_SITE_HARVEST, PhysicalIntentKind.EQUIPMENT_RETURN,
+            PhysicalIntentSubjectRole.RESOURCE_SITE_JOB, PhysicalIntentSubjectRole.WORKER, PhysicalIntentSubjectRole.EQUIPMENT, PhysicalIntentSubjectRole.RESOURCE_CONTAINER);
 
     private final int wireTag;
     private final PhysicalIntentLifecycleOwner owner;

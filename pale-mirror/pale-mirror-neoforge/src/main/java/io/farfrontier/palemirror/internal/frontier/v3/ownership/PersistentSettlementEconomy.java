@@ -12,7 +12,10 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 
 /** One durable economic sponsor. Delivery waits occupy no worker; retries retain the same offer. */
 public final class PersistentSettlementEconomy extends EventSourcedBehavior<PersistentSettlementEconomy.Command, SettlementEconomyEvent, SettlementEconomyState> {
-    public sealed interface Command permits OwnerStop, Review, SecurityChanged, Read, Delivered, Unavailable { }
+    public sealed interface Command permits OwnerStop, Staff, Review, SecurityChanged, Read, Delivered, Unavailable { }
+    public record Staff(SettlementEconomyEvent.Staffed decision, ActorRef<Receipt> reply) implements Command {
+        public Staff { Objects.requireNonNull(decision); Objects.requireNonNull(reply); }
+    }
     public record Review(SettlementEconomyEvent.Reviewed decision, ActorRef<Receipt> reply) implements Command {
         public Review { Objects.requireNonNull(decision); Objects.requireNonNull(reply); }
     }
@@ -45,7 +48,19 @@ public final class PersistentSettlementEconomy extends EventSourcedBehavior<Pers
     @Override public CommandHandler<Command, SettlementEconomyEvent, SettlementEconomyState> commandHandler() {
         return newCommandHandlerBuilder().forAnyState()
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop()).onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), new Receipt(true, state)))
-                .onCommand(Review.class, (state, command) -> {
+                .onCommand(Staff.class, (state, command) -> {
+                    SettlementEconomyState next;
+                    try { next = command.decision().apply(state); }
+                    catch (IllegalArgumentException stale) { return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    if (next.permissions().workers().values().stream().anyMatch(workers -> !residents.containsAll(workers)))
+                        return Effect().reply(command.reply(), new Receipt(false, state));
+                    if (next.permissions().equals(state.permissions()) && next.guardTarget() == state.guardTarget())
+                        return Effect().reply(command.reply(), new Receipt(true, state));
+                    // Publishing new permissions must neither resend nor discard
+                    // an in-flight guard offer. Its original continuation owns delivery.
+                    return Effect().persist(command.decision()).thenRun(this::publish)
+                            .thenReply(command.reply(), updated -> new Receipt(true, updated));
+                }).onCommand(Review.class, (state, command) -> {
                     SettlementEconomyState next;
                     try {
                         next = command.decision().apply(state);

@@ -6,7 +6,7 @@ import java.util.*;
 
 /** Current fresh-world format; no recovery of incomplete owner declarations. */
 public final class SettlementEconomyCodec {
-    private static final int FORMAT = 3, MAX_BYTES = 1024 * 1024;
+    private static final int FORMAT = 4, MAX_BYTES = 1024 * 1024;
     private SettlementEconomyCodec() { }
     public static byte[] event(SettlementEconomyEvent event) {
         return write(out -> {
@@ -16,6 +16,9 @@ public final class SettlementEconomyCodec {
                 out.writeBoolean(review.offer().isPresent()); if (review.offer().isPresent()) GuardRecruitmentCodec.offer(out, review.offer().orElseThrow());
             } else if (event instanceof SettlementEconomyEvent.Completed done) {
                 out.writeByte(2); GuardRecruitmentCodec.offer(out, done.offer()); out.writeBoolean(done.appointed());
+            } else if (event instanceof SettlementEconomyEvent.Staffed staffing) {
+                out.writeByte(3); ResidentWorkPermissionsCodec.write(out, staffing.previous()); out.writeInt(staffing.previousGuardTarget()); out.writeLong(staffing.expectedOfferSequence());
+                ResidentWorkPermissionsCodec.write(out, staffing.permissions()); out.writeInt(staffing.guardTarget());
             } else throw new IllegalArgumentException("unknown economic event");
         });
     }
@@ -25,6 +28,7 @@ public final class SettlementEconomyCodec {
                 case 1 -> new SettlementEconomyEvent.Reviewed(in.readLong(), ResidentWorkPermissionsCodec.read(in), in.readInt(),
                         in.readBoolean() ? Optional.of(GuardRecruitmentCodec.offer(in)) : Optional.empty());
                 case 2 -> new SettlementEconomyEvent.Completed(GuardRecruitmentCodec.offer(in), in.readBoolean());
+                case 3 -> new SettlementEconomyEvent.Staffed(ResidentWorkPermissionsCodec.read(in), in.readInt(), in.readLong(), ResidentWorkPermissionsCodec.read(in), in.readInt());
                 default -> throw new IOException("unknown economic event tag");
             };
         });

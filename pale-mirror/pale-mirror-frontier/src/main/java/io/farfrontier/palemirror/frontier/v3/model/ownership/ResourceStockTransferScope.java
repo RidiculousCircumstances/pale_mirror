@@ -12,22 +12,29 @@ public final class ResourceStockTransferScope {
     private static final Set<ResourceStorageRole> STORES = Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER);
     private ResourceStockTransferScope() { }
     public static void require(ResourceStockChange.Borrow access, ActorResourceItemOrder instruction) {
-        if (access.activity().execution().activityKind() != ActorActivityKind.PRODUCTION) {
-            new ActorSupplyVisit(access.activity().execution(), access.target().subject(), instruction, Optional.empty());
-            return;
+        // This is the closed admission composition. The common transfer below
+        // validates personal custody/ports and never looks up any domain's jobs.
+        switch (access.activity().execution().activityKind()) {
+            case MEAL, GUARD -> { new ActorSupplyVisit(access.activity().execution(), access.target().subject(), instruction, Optional.empty()); return; }
+            case PRODUCTION -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, true);
+            case FIELD_HARVEST -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.CULTIVATION, false);
+            default -> throw new IllegalArgumentException("unregistered resource transfer activity");
         }
+    }
+    private static void requirePersonalContainer(ResourceStockChange.Borrow access, ActorResourceItemOrder instruction,
+            CanonicalOwnerId.Kind controller, boolean stationPorts) {
         if (!(instruction instanceof ActorContainerItemOrder order) || !(order.portion() instanceof ActorContainerItemOrder.Portion.Fungible portion)
                 || !access.activity().execution().actorId().equals(order.actorId())
                 || !access.activity().execution().activityOwnerId().equals(order.ownerId())
-                || access.activity().controller().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY
+                || access.activity().controller().kind() != controller
                 || !access.activity().controller().subject().equals(access.target().subject())
                 || portion.claimId().isPresent() || portion.delegation().isPresent() || order.actorSlot() instanceof ActorItemSlot.AttachedStorage
                 || !(order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleContainer
-                    || order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation))
-            throw new IllegalArgumentException("production transfer lost its actual work grant or declared personal/container ports");
+                    || stationPorts && order.containerEndpoint() instanceof ActorContainerItemOrder.ContainerEndpoint.FungibleStation))
+            throw new IllegalArgumentException("personal transfer lost its actual work grant or declared container ports");
         var personal = new ResourceCustody.Actor(order.actorId());
         if (!(order.direction() == ActorContainerItemOrder.Direction.TAKE ? portion.destinationCustody() : portion.sourceCustody()).equals(personal))
-            throw new IllegalArgumentException("production transfer names another resident's inventory");
+            throw new IllegalArgumentException("personal transfer names another resident's inventory");
         container(order);
     }
     public static ResourceCustody.Container container(ActorContainerItemOrder order) {

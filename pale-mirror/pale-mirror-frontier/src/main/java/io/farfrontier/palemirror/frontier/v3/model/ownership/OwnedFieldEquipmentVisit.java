@@ -1,0 +1,46 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import java.util.*;
+
+/** Field tool handoff uses the existing exact-equipment owner/native executor.
+ * This declaration never reads the historical whole-world field jobs. */
+public final class OwnedFieldEquipmentVisit {
+    private OwnedFieldEquipmentVisit() { }
+    public static ExactEquipmentChange.Reserve reserve(ExactEquipmentState equipment, ResidentAuthorityState.Grant grant, ShipmentEndpoint source, long sequence) {
+        requireField(grant);
+        return new ExactEquipmentChange.Reserve(equipment.owner(), new OwnerOperationId(grant.controller(), OwnerOperationId.Kind.EQUIPMENT_RESERVE, sequence),
+                equipment.revision(), equipment.item(), grant.request(), source);
+    }
+    public static ExactEquipmentChange.Transfer transfer(ExactEquipmentState equipment, ResidentAuthorityState.Grant grant,
+            OwnerOperationId reservation, ActorActuationId actuation, ShipmentEndpoint endpoint, InventoryCustody.ContainerSlot slot,
+            PhysicalCustodyLease custody, FixedPosition actorPosition, PhysicalIntentKind direction, long sequence, long tick) {
+        requireField(grant);
+        if (!grant.execution().equals(actuation.execution()) || !equipment.reservation().filter(value -> value.operation().equals(reservation)).isPresent())
+            throw new IllegalArgumentException("field tool visit lost its admitted holder or reservation");
+        var work = grant.execution().activityOwnerId(); var actor = grant.execution().actorId();
+        var roles = PhysicalIntentRoleBinding.fieldEquipment(direction, work, actor, equipment.item().id(), endpoint.containerId());
+        var id = new PhysicalIntentId("physical:field-tool-" + work.value().replace(':', '-') + "-" + sequence);
+        var intent = new PhysicalIntent(id, direction, PhysicalIntentStatus.PREPARED, work, roles, actorPosition, 0,
+                direction == PhysicalIntentKind.EQUIPMENT_ISSUE ? PhysicalPostcondition.EQUIPMENT_ISSUED_OBSERVED : PhysicalPostcondition.EQUIPMENT_RETURNED_OBSERVED,
+                Optional.empty(), direction == PhysicalIntentKind.EQUIPMENT_RETURN ? Optional.of(new PhysicalContainerSlot(slot.containerId(), slot.slot())) : Optional.empty(),
+                Optional.empty(), PhysicalIntentLifecycleOwner.RESOURCE_SITE_HARVEST, Optional.empty(),
+                Optional.of(new EquipmentServiceRequest(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.FIELD_HARVEST, work, actor, endpoint.containerId()), tick)));
+        return new ExactEquipmentChange.Transfer(equipment.owner(), new OwnerOperationId(grant.controller(), OwnerOperationId.Kind.EQUIPMENT_TRANSFER, sequence),
+                reservation, equipment.revision(), equipment.item(), actuation, intent, endpoint, slot, custody);
+    }
+    private static void requireField(ResidentAuthorityState.Grant grant) {
+        if (grant.controller().kind() != CanonicalOwnerId.Kind.CULTIVATION || grant.execution().activityKind() != ActorActivityKind.FIELD_HARVEST)
+            throw new IllegalArgumentException("tool service lacks its independent cultivation grant");
+    }
+    /** Legacy reducers cannot validate independent owners from an old world image.
+     * The owned executor instead checks current item, body, grant and service visit. */
+    public static void rejectHistoricalWorld(FrontierWorldState state, PhysicalIntent intent) {
+        throw new IllegalArgumentException("independent field tool service requires its actual cultivation/item/body owners");
+    }
+    public static Optional<SurfaceAnchor> rejectHistoricalStation(FrontierWorldState state, PhysicalIntent intent) {
+        rejectHistoricalWorld(state, intent); return Optional.empty();
+    }
+}

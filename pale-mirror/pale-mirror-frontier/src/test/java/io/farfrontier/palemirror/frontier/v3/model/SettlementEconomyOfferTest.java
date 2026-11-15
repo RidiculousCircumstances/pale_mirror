@@ -50,6 +50,33 @@ class SettlementEconomyOfferTest {
         byte[] old = SettlementEconomyCodec.snapshot(completed); old[0] = 0;
         assertThrows(IllegalArgumentException.class, () -> SettlementEconomyCodec.snapshot(old));
     }
+    @Test void foodStaffingAdvancesWhileRecruitmentWaitsAndLateCompletionCannotRestoreWithdrawnPolicy() {
+        var world = new WorldId("test:staffing-during-recruitment"); var home = new SubjectId("settlement:one");
+        var guard = new SubjectId("resident:guard"); var baker = new SubjectId("resident:baker");
+        var sponsor = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY, home);
+        var original = new ResidentWorkPermissions(Map.of(ResidentWorkKind.GUARD, Set.of(guard)));
+        var request = offer(sponsor, guard, 1);
+        var pending = new SettlementEconomyEvent.Reviewed(0, original, 2, Optional.of(request))
+                .apply(SettlementEconomyState.fresh(sponsor, ResidentWorkPermissions.none()));
+        var foodOnly = new ResidentWorkPermissions(Map.of(ResidentWorkKind.PRODUCTION, Set.of(baker)));
+        var staffing = new SettlementEconomyEvent.Staffed(original, 2, 1, foodOnly, 0);
+        var updated = SettlementEconomyCodec.event(SettlementEconomyCodec.event(staffing)).apply(pending);
+        updated = SettlementEconomyCodec.snapshot(SettlementEconomyCodec.snapshot(updated));
+        assertTrue(updated.permissions().permits(ResidentWorkKind.PRODUCTION, baker));
+        assertFalse(updated.permissions().permits(ResidentWorkKind.GUARD, guard));
+        assertEquals(Optional.of(request), updated.pending(), "a policy update cannot forget an in-flight acquisition");
+        var settled = new SettlementEconomyEvent.Completed(request, true).apply(updated);
+        assertEquals(foodOnly, settled.permissions()); assertEquals(0, settled.guardTarget());
+        assertTrue(settled.pending().isEmpty()); assertEquals(1, settled.offerSequence());
+        var completedBeforeStaffing = new SettlementEconomyEvent.Completed(request, false).apply(pending);
+        assertEquals(foodOnly, staffing.apply(completedBeforeStaffing).permissions(), "completion-only revision does not invalidate independent staffing");
+        var current = settled;
+        assertThrows(IllegalArgumentException.class, () -> staffing.apply(current), "older permissions cannot overwrite the new roster");
+        var withoutOfferProof = new SettlementEconomyEvent.Staffed(original, 2, 0, foodOnly, 0);
+        assertThrows(IllegalArgumentException.class, () -> withoutOfferProof.apply(pending), "newly issued recruitment changes the reserved worker input");
+        assertThrows(IllegalArgumentException.class, () -> new SettlementEconomyEvent.Reviewed(current.revision(), foodOnly, 0,
+                Optional.of(offer(sponsor, guard, 2))).apply(current), "retaining the old delivery never authorizes a new unfunded appointment");
+    }
     private static GuardRecruitmentOffer offer(CanonicalOwnerId sponsor, SubjectId actor, long sequence) {
         var itemId = new SubjectId("test:funded-sword"); var container = new SubjectId("test:weapons");
         return new GuardRecruitmentOffer(new CanonicalOwnerId(sponsor.world(), CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, sponsor.subject()),

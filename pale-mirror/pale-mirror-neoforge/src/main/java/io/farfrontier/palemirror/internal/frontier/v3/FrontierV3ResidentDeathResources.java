@@ -33,8 +33,8 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
     @Override public boolean prepareBirth(ServerLevel level, Mob body, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
         return FrontierV3ResidentBodyActivities.prepareBirth(level, bindings.get(), actor, body);
     }
-    @Override public boolean departureReady(io.farfrontier.palemirror.frontier.v3.api.SubjectId actor, FrontierV3ActorBodyDeparture departure) {
-        return FrontierV3ResidentBodyActivities.departureReady(bindings.get(), actor, departure);
+    @Override public boolean departureReady(ResidentAuthorityState authority, FrontierV3ActorBodyDeparture departure) {
+        return FrontierV3ResidentBodyActivities.departureReady(bindings.get(), authority, departure);
     }
     @Override public List<CanonicalOwnerId> capture(ServerLevel level, Mob corpse, ActorBodyDied death) {
         var addresses = bindings.get(); if (addresses == null) return List.of();

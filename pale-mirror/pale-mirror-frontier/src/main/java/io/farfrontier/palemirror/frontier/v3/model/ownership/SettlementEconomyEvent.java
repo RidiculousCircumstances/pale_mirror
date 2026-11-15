@@ -3,14 +3,31 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 import io.farfrontier.palemirror.frontier.v3.model.ResidentWorkPermissions;
 import java.util.*;
 
-public sealed interface SettlementEconomyEvent permits SettlementEconomyEvent.Reviewed, SettlementEconomyEvent.Completed {
+public sealed interface SettlementEconomyEvent permits SettlementEconomyEvent.Reviewed, SettlementEconomyEvent.Staffed, SettlementEconomyEvent.Completed {
     SettlementEconomyState apply(SettlementEconomyState state);
+    /** Staffing is independent of an outstanding recruitment delivery. Its own
+     * predecessor excludes completion-only revisions, but includes newly issued offers. */
+    record Staffed(ResidentWorkPermissions previous, int previousGuardTarget, long expectedOfferSequence,
+            ResidentWorkPermissions permissions, int guardTarget) implements SettlementEconomyEvent {
+        public Staffed {
+            Objects.requireNonNull(previous); Objects.requireNonNull(permissions);
+            if (previousGuardTarget < 0 || guardTarget < 0 || expectedOfferSequence < 0) throw new IllegalArgumentException("invalid staffing predecessor");
+        }
+        public SettlementEconomyState apply(SettlementEconomyState state) {
+            if (!state.permissions().equals(previous) || state.guardTarget() != previousGuardTarget || state.offerSequence() != expectedOfferSequence)
+                throw new IllegalArgumentException("staffing lost its permission or recruitment predecessor");
+            return new SettlementEconomyState(state.owner(), Math.incrementExact(state.revision()), permissions, guardTarget,
+                    state.offerSequence(), state.pending(), state.lastSettled());
+        }
+    }
     record Reviewed(long expectedRevision, ResidentWorkPermissions permissions, int guardTarget, Optional<GuardRecruitmentOffer> offer) implements SettlementEconomyEvent {
         public Reviewed { Objects.requireNonNull(permissions); Objects.requireNonNull(offer); if (guardTarget < 0) throw new IllegalArgumentException("negative guard demand"); }
         public SettlementEconomyState apply(SettlementEconomyState state) {
             if (state.revision() != expectedRevision || state.pending().isPresent()
                     || offer.filter(value -> !value.operation().producer().equals(state.owner())
-                        || value.operation().sequence() != Math.incrementExact(state.offerSequence())).isPresent())
+                        || value.operation().sequence() != Math.incrementExact(state.offerSequence())
+                        || value.desiredStaffing() != guardTarget
+                        || !permissions.permits(io.farfrontier.palemirror.frontier.v3.model.ResidentWorkKind.GUARD, value.residentAuthority().subject())).isPresent())
                 throw new IllegalArgumentException("economic review lost its exact local predecessor");
             return new SettlementEconomyState(state.owner(), Math.incrementExact(state.revision()), permissions, guardTarget,
                     offer.map(value -> value.operation().sequence()).orElse(state.offerSequence()), offer, state.lastSettled());

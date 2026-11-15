@@ -32,6 +32,16 @@ public final class PhysicalIntentRoleBinding {
                 java.util.Comparator.comparingInt(PhysicalIntentSubjectRole::wireTag))).map(Map.Entry::getValue).toList();
     }
 
+    public static PhysicalIntentRoleBinding fieldEquipment(PhysicalIntentKind kind, SubjectId work, SubjectId worker, SubjectId item, SubjectId container) {
+        var schema = switch (kind) {
+            case EQUIPMENT_ISSUE -> PhysicalIntentRoleSchema.FIELD_EQUIPMENT_ISSUE;
+            case EQUIPMENT_RETURN -> PhysicalIntentRoleSchema.FIELD_EQUIPMENT_RETURN;
+            default -> throw new IllegalArgumentException("field equipment has no such transfer direction");
+        };
+        return bind(schema, Map.of(PhysicalIntentSubjectRole.RESOURCE_SITE_JOB, work, PhysicalIntentSubjectRole.WORKER, worker,
+                PhysicalIntentSubjectRole.EQUIPMENT, item, PhysicalIntentSubjectRole.RESOURCE_CONTAINER, container));
+    }
+
     public PhysicalIntentRoleSchema schema() { return schema; }
     public java.util.Optional<PhysicalSceneBinding> scene() { return scene; }
     public PhysicalIntentKind kind() { return schema.kind(); }

@@ -14,6 +14,7 @@ public sealed interface ExactEquipmentOrigin permits ExactEquipmentGenesis, Manu
     SurfaceAnchor serviceStation();
     default CanonicalOwnerId owner(WorldId world) {return new CanonicalOwnerId(world,CanonicalOwnerId.Kind.EXACT_CUSTODY,item().id());}
     default ExactEquipmentState initial(WorldId world) {
-        return ExactEquipmentState.fresh(owner(world),item(),Map.of(new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,item().economicOwnerId()),Set.of(ActorActivityKind.GUARD)));
+        return ExactEquipmentState.fresh(owner(world),item(),Map.of(new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,item().economicOwnerId()),Set.of(ActorActivityKind.GUARD),
+                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.CULTIVATION,item().economicOwnerId()),Set.of(ActorActivityKind.FIELD_HARVEST)));
     }
 }

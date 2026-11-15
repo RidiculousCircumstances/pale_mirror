@@ -859,7 +859,16 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 || result.state().acceptedSequences().getOrDefault(state.owner(), 0L) >= attempt.acquire().operation().sequence())
             event = new GuardRecruitmentEvent.Compensating(attempt.offer().operation());
         else throw new IllegalStateException("resident reply does not establish acquisition or refusal");
-        return Effect().persist(event).thenRun(next->{publishAndResume(next);if(event instanceof GuardRecruitmentEvent.Appointed)resumeStock(next,attempt.offer().duty());});
+        return Effect().persist(event).thenRun(next -> {
+            publishAndResume(next);
+            if (event instanceof GuardRecruitmentEvent.Appointed) {
+                resumeStock(next, attempt.offer().duty());
+                // Staffing may have changed while reservation/acquisition was in flight.
+                // Recheck the retained current policy after the appointment exists.
+                if (economicRead != null) context.getSelf().tell(new EconomyChanged(
+                        new PersistentSettlementEconomy.Projection(economicRead.revision(), economicRead)));
+            }
+        });
     }
     private void publish(GuardRecruitmentState state) {
         if (lastSequenceNumber(context) != state.revision()) throw new IllegalStateException("security journal diverged from its canonical revision");

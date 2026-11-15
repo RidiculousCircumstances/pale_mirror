@@ -54,16 +54,24 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
                 retirementAccount(PhysicalIntentLifecycleOwner.RESOURCE_SITE_PREPARATION), PhysicalIntentResolvedRetentionPolicy.confirmedReceiptWithoutRecovery(), PhysicalIntentRecoveryDiagnosticProducer.RESOURCE_SITE_PREPARATION),
                 new FunctionalPhysicalIntentLifecycleCapability(
                 PhysicalIntentLifecycleDeclaration.physical(PhysicalIntentLifecycleOwner.RESOURCE_SITE_HARVEST,
-                        Set.of(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.RESOURCE_SITE_HARVEST),
-                        Set.of(PhysicalIntentRoleSchema.RESOURCE_SITE_HARVEST)),
+                        Set.of(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.RESOURCE_SITE_HARVEST,
+                                io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_ISSUE, io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_RETURN),
+                        Set.of(PhysicalIntentRoleSchema.RESOURCE_SITE_HARVEST, PhysicalIntentRoleSchema.FIELD_EQUIPMENT_ISSUE, PhysicalIntentRoleSchema.FIELD_EQUIPMENT_RETURN)),
                 (state, command, prepared) -> FrontierWorldCommandPlanner.rejected("physical executor cannot prepare resource-site harvest"),
-                (state, command, intent, transition) -> new CommandPlan.Accepted(
-                        ResourceSiteHarvestProcess.planTransition(state, intent, transition, command.submittedAt().ticks())),
-                ResourceSiteHarvestProcess::reducePrepared,
+                (state, command, intent, transition) -> {
+                    requireHistoricalHarvest(state, intent);
+                    return new CommandPlan.Accepted(ResourceSiteHarvestProcess.planTransition(state, intent, transition, command.submittedAt().ticks()));
+                },
+                (state, subject, intent) -> { requireHistoricalHarvest(state, intent); return ResourceSiteHarvestProcess.reducePrepared(state, subject, intent); },
                 FrontierResourceSiteProcessModule::reduceHarvestTransition, PhysicalIntentLifecycleRetirementPolicy.of(
                         FrontierResourceSiteProcessModule::planHarvestRetirement,
                         FrontierResourceSiteProcessModule::reduceHarvestTransition), intent -> FencedRecoveryAsset.EFFECT,
                 retirementAccount(PhysicalIntentLifecycleOwner.RESOURCE_SITE_HARVEST), PhysicalIntentResolvedRetentionPolicy.confirmedReceiptWithoutRecovery(), PhysicalIntentRecoveryDiagnosticProducer.RESOURCE_SITE_HARVEST));
+    }
+
+    private static void requireHistoricalHarvest(FrontierWorldState state, io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent intent) {
+        if (intent.kind() != io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.RESOURCE_SITE_HARVEST)
+            io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedFieldEquipmentVisit.rejectHistoricalWorld(state, intent);
     }
 
     private static PhysicalIntentRetirementAccount retirementAccount(PhysicalIntentLifecycleOwner owner) {
@@ -196,6 +204,7 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
                                                                io.farfrontier.palemirror.frontier.v3.api.SubjectId subject,
                                                                io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent intent,
                                                                PhysicalIntentTransition transition) {
+        requireHistoricalHarvest(state, intent);
         if (!subject.equals(intent.causeSubjectId())) throw new IllegalArgumentException("resource-site harvest transition lacks site ownership");
         if (transition.status() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentStatus.RUNNING) {
             ResourceSiteHarvestProcess.validateRunningTransition(state, intent);
@@ -218,6 +227,7 @@ final class FrontierResourceSiteProcessModule implements FrontierWorldProcessMod
                                                        io.farfrontier.palemirror.frontier.v3.api.PhysicalIntent intent,
                                                        PhysicalIntentTransition transition) {
         try {
+            requireHistoricalHarvest(state, intent);
             return new CommandPlan.Accepted(ResourceSiteHarvestProcess.planTransition(state, intent, transition,
                     command.submittedAt().ticks()));
         } catch (IllegalArgumentException invalid) {

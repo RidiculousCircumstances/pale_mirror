@@ -23,7 +23,7 @@ final class FrontierV3ResidentBodies {
         SubjectId pollReadyActor();
         List<CanonicalOwnerId> capture(ServerLevel level, Mob body, ActorBodyDied death);
         boolean prepareBirth(ServerLevel level, Mob body, SubjectId actor);
-        boolean departureReady(SubjectId actor, FrontierV3ActorBodyDeparture departure);
+        boolean departureReady(ResidentAuthorityState authority, FrontierV3ActorBodyDeparture departure);
         void beforeNativeDeath(Mob body, List<CanonicalOwnerId> owners);
         boolean settled(ServerLevel level, ActorBodyDied death, FrontierV3OperationReceipt operation, FrontierV3BodyResourceSnapshot snapshot);
         boolean released(FrontierV3OperationReceipt operation,FrontierV3BodyResourceSnapshot snapshot);
@@ -247,7 +247,7 @@ final class FrontierV3ResidentBodies {
         }
         if (departure != null && departure.current(owner) && ledger.savedBodyDeparture(departure)
                 && ledger.currentBodyResidence(actor, departure.residenceGeneration()) && !FrontierV3ActorBodyController.departureReadPending(level, departure)
-                && resources.departureReady(actor, departure)) {
+                && body.resident.authorityView().filter(view -> resources.departureReady(view.state(), departure)).isPresent()) {
             var physical = state.recovery().current().get(ActorBodyId.recoveryBindingId(actor));
             if (physical != null && (physical.phase() == FencedRecoveryPhase.RUNNING || physical.phase() == FencedRecoveryPhase.AMBIGUOUS)) {
                 var currentExecution = body.resident.authorityView().flatMap(value -> value.state().current()).map(ResidentAuthorityState.Grant::execution);

@@ -49,6 +49,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
             if (!controller.getKey().world().equals(owner.world()) || !controller.getKey().subject().equals(lastItem.economicOwnerId())
                     || controller.getKey().kind() != CanonicalOwnerId.Kind.SETTLEMENT_SECURITY
                         && controller.getKey().kind() != CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY
+                        && controller.getKey().kind() != CanonicalOwnerId.Kind.CULTIVATION
                     || controller.getValue() < 0)
                 throw new IllegalArgumentException("equipment use requires its declared economic owner's controller");
         }
@@ -168,6 +169,11 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
     public Optional<ExactItemStack> currentItem(){return retired()?Optional.empty():Optional.of(lastItem);}
     /** Historical image is not a resurrectable live stack after a proven loss. */
     public ExactItemStack item(){return currentItem().orElseThrow(()->new IllegalStateException("retired exact item has no current stack"));}
+    /** Technical closure of item mutations, independent of the borrowing activity. */
+    public boolean nativePending() {
+        return transfer.isPresent() || combatPending() || death.pending().isPresent() || actorDrop.pending().isPresent()
+                || containerMove.pending().isPresent() || groundLoss.pending().isPresent() || playerToss.pending().isPresent() || groundPickup.pending().isPresent();
+    }
     public boolean combatPending() { return meleeUse.pending().isPresent() || rangedUse.pending().isPresent(); }
     public ExactEquipmentState apply(ExactEquipmentChange change) {
         if(change instanceof EquipmentActorDrop.Prepared || change instanceof EquipmentActorDrop.Observed || change instanceof EquipmentActorDrop.Closed)

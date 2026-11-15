@@ -17,7 +17,9 @@ class EquipmentServiceCapabilitiesTest {
                 PhysicalIntentRoleBinding.assaultEquipmentIssue(PROJECT, ACTOR, ITEM, STORE),
                 PhysicalIntentRoleBinding.assaultEquipmentReturn(PROJECT, ACTOR, ITEM, STORE),
                 PhysicalIntentRoleBinding.guardEquipmentIssue(PROJECT, ACTOR, ITEM, STORE),
-                PhysicalIntentRoleBinding.guardEquipmentReturn(PROJECT, ACTOR, ITEM, STORE))) {
+                PhysicalIntentRoleBinding.guardEquipmentReturn(PROJECT, ACTOR, ITEM, STORE),
+                PhysicalIntentRoleBinding.fieldEquipment(PhysicalIntentKind.EQUIPMENT_ISSUE, PROJECT, ACTOR, ITEM, STORE),
+                PhysicalIntentRoleBinding.fieldEquipment(PhysicalIntentKind.EQUIPMENT_RETURN, PROJECT, ACTOR, ITEM, STORE))) {
             var intent = intent(roles);
             var capability = EquipmentServiceBoundary.capability(intent);
             assertEquals(PROJECT, capability.ownerId(intent));
@@ -40,7 +42,9 @@ class EquipmentServiceCapabilitiesTest {
     @Test void aMissingOrForgedNominalDimensionFailsBeforeOwnerCode() {
         for (var roles : List.of(PhysicalIntentRoleBinding.engineeringEquipmentIssue(PROJECT, ACTOR, ITEM, STORE),
                 PhysicalIntentRoleBinding.guardEquipmentIssue(PROJECT, ACTOR, ITEM, STORE),
-                PhysicalIntentRoleBinding.guardEquipmentReturn(PROJECT, ACTOR, ITEM, STORE))) {
+                PhysicalIntentRoleBinding.guardEquipmentReturn(PROJECT, ACTOR, ITEM, STORE),
+                PhysicalIntentRoleBinding.fieldEquipment(PhysicalIntentKind.EQUIPMENT_ISSUE, PROJECT, ACTOR, ITEM, STORE),
+                PhysicalIntentRoleBinding.fieldEquipment(PhysicalIntentKind.EQUIPMENT_RETURN, PROJECT, ACTOR, ITEM, STORE))) {
             for (var removed : roles.namedRoles().keySet()) {
                 var missing = new EnumMap<PhysicalIntentSubjectRole, SubjectId>(PhysicalIntentSubjectRole.class);
                 missing.putAll(roles.namedRoles()); missing.remove(removed);
@@ -105,6 +109,7 @@ class EquipmentServiceCapabilitiesTest {
         var serviceKind = switch (roles.schema()) {
             case ENGINEERING_EQUIPMENT_ISSUE, ENGINEERING_EQUIPMENT_RETURN -> ServiceAccessDemand.Kind.ENGINEERING_EQUIPMENT;
             case GUARD_EQUIPMENT_ISSUE, GUARD_EQUIPMENT_RETURN -> ServiceAccessDemand.Kind.GUARD_EQUIPMENT;
+            case FIELD_EQUIPMENT_ISSUE, FIELD_EQUIPMENT_RETURN -> ServiceAccessDemand.Kind.FIELD_HARVEST;
             case ASSAULT_EQUIPMENT_ISSUE, ASSAULT_EQUIPMENT_RETURN -> ServiceAccessDemand.Kind.DEFENDER_EQUIPMENT;
             default -> throw new IllegalArgumentException("fixture requires an explicit equipment tuple");
         };

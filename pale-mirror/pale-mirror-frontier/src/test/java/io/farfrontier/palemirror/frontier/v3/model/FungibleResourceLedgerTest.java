@@ -245,6 +245,22 @@ class FungibleResourceLedgerTest {
                         new PhysicalStackAddress.PlayerSlot(uuid(7), 0), "minecraft:wheat", 2)));
     }
 
+    @Test void observedHarvestRetainsItsPocketAfterPhysicalBindingIsReleased() {
+        var farmer = new SubjectId("resident:pocket-worker"); var account = new SubjectId("custody:pocket-harvest");
+        var first = new ResourceLot(new SubjectId("lot:pocket-harvest"), OWNER, "minecraft:wheat", 1, "field:pocket:part-0", List.of());
+        var pocket = new ActorItemSlot.Pocket(0);
+        var address = new PhysicalStackAddress.ActorPocket(farmer, uuid(9), pocket.index());
+        var hot = FungibleResourceLedger.empty().accrueObservedActorExtractionPart(grain(), first, account, farmer, 4,
+                new FungiblePhysicalObservation.Stack(address, "minecraft:wheat", 1));
+        assertEquals(java.util.Optional.of(pocket), hot.accounts().get(account).actorPresentation());
+        var detached = hot.releaseBindings(account, 4);
+        var cold = detached.accrueColdActorExtractionPart(grain(), first.withQuantity(2), account, farmer, java.util.Optional.of(pocket));
+        assertEquals(2, cold.totalQuantity(OWNER, "minecraft:wheat"));
+        assertEquals(java.util.Optional.of(pocket), cold.accounts().get(account).actorPresentation());
+        assertThrows(IllegalArgumentException.class, () -> detached.accrueColdActorExtractionPart(grain(), first.withQuantity(2), account, farmer,
+                java.util.Optional.of(new ActorItemSlot.Hand(ActorContainerItemOrder.Hand.MAIN))), "harvest must not replace the worker's tool in the main hand");
+    }
+
     @Test
     void physicalAddressMustBelongToTheExactCustodyOwner() {
         FungibleResourceLedger depot = issue(10);

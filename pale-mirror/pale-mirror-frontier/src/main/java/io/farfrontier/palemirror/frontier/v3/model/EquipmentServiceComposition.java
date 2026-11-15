@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.OwnedFieldEquipmentVisit;
 import java.util.List;
 import java.util.Set;
 import static io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.*;
@@ -23,8 +24,18 @@ public final class EquipmentServiceComposition {
             PhysicalIntentLifecycleOwner.GUARD_DUTY, EQUIPMENT_ISSUE, GUARD_EQUIPMENT_ISSUE);
     private static final EquipmentServiceCapabilities.Key GUARD_RETURN = new EquipmentServiceCapabilities.Key(
             PhysicalIntentLifecycleOwner.GUARD_DUTY, EQUIPMENT_RETURN, GUARD_EQUIPMENT_RETURN);
+    private static final EquipmentServiceCapabilities.Key FIELD_ISSUE = new EquipmentServiceCapabilities.Key(
+            PhysicalIntentLifecycleOwner.RESOURCE_SITE_HARVEST, EQUIPMENT_ISSUE, FIELD_EQUIPMENT_ISSUE);
+    private static final EquipmentServiceCapabilities.Key FIELD_RETURN = new EquipmentServiceCapabilities.Key(
+            PhysicalIntentLifecycleOwner.RESOURCE_SITE_HARVEST, EQUIPMENT_RETURN, FIELD_EQUIPMENT_RETURN);
     public static final EquipmentServiceCapabilities CAPABILITIES = new EquipmentServiceCapabilities(
-            Set.of(ENGINEERING_ISSUE, ENGINEERING_RETURN, ASSAULT_ISSUE, ASSAULT_RETURN, GUARD_ISSUE, GUARD_RETURN), List.of(
+            Set.of(ENGINEERING_ISSUE, ENGINEERING_RETURN, ASSAULT_ISSUE, ASSAULT_RETURN, GUARD_ISSUE, GUARD_RETURN, FIELD_ISSUE, FIELD_RETURN), List.of(
+            new EquipmentServiceCapabilities.Capability(FIELD_ISSUE, RESOURCE_SITE_JOB, WORKER,
+                    FencedRecoveryAsset.EFFECT, ServiceAccessDemand.Kind.FIELD_HARVEST,
+                    OwnedFieldEquipmentVisit::rejectHistoricalWorld, OwnedFieldEquipmentVisit::rejectHistoricalWorld, OwnedFieldEquipmentVisit::rejectHistoricalStation),
+            new EquipmentServiceCapabilities.Capability(FIELD_RETURN, RESOURCE_SITE_JOB, WORKER,
+                    FencedRecoveryAsset.EFFECT, ServiceAccessDemand.Kind.FIELD_HARVEST,
+                    OwnedFieldEquipmentVisit::rejectHistoricalWorld, OwnedFieldEquipmentVisit::rejectHistoricalWorld, OwnedFieldEquipmentVisit::rejectHistoricalStation),
             new EquipmentServiceCapabilities.Capability(GUARD_RETURN, PhysicalIntentSubjectRole.GUARD_DUTY, GUARD_RESIDENT,
                     FencedRecoveryAsset.EFFECT, ServiceAccessDemand.Kind.GUARD_EQUIPMENT,
                     GuardEquipmentStateSupport::validateReturn, GuardEquipmentStateSupport::validateCommitment,

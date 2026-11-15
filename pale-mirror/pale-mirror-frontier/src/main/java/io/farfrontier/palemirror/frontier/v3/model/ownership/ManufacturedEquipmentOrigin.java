@@ -40,6 +40,7 @@ public record ManufacturedEquipmentOrigin(ProductionOutputAuthority.Independent 
         var home=item().economicOwnerId();
         return ExactEquipmentState.fresh(owner(world),item(),Map.of(
                 new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,home),Set.of(ActorActivityKind.GUARD),
-                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY,home),Set.of(ActorActivityKind.PRODUCTION,ActorActivityKind.EQUIPMENT_SERVICE)));
+                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY,home),Set.of(ActorActivityKind.PRODUCTION,ActorActivityKind.EQUIPMENT_SERVICE),
+                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.CULTIVATION,home),Set.of(ActorActivityKind.FIELD_HARVEST)));
     }
 }
