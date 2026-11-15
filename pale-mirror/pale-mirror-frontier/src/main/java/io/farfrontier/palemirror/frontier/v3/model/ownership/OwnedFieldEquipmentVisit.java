@@ -21,15 +21,13 @@ public final class OwnedFieldEquipmentVisit {
         if (!grant.execution().equals(actuation.execution()) || !equipment.reservation().filter(value -> value.operation().equals(reservation)).isPresent())
             throw new IllegalArgumentException("field tool visit lost its admitted holder or reservation");
         var work = grant.execution().activityOwnerId(); var actor = grant.execution().actorId();
-        var roles = PhysicalIntentRoleBinding.fieldEquipment(direction, work, actor, equipment.item().id(), endpoint.containerId());
-        var id = new PhysicalIntentId("physical:field-tool-" + work.value().replace(':', '-') + "-" + sequence);
-        var intent = new PhysicalIntent(id, direction, PhysicalIntentStatus.PREPARED, work, roles, actorPosition, 0,
-                direction == PhysicalIntentKind.EQUIPMENT_ISSUE ? PhysicalPostcondition.EQUIPMENT_ISSUED_OBSERVED : PhysicalPostcondition.EQUIPMENT_RETURNED_OBSERVED,
-                Optional.empty(), direction == PhysicalIntentKind.EQUIPMENT_RETURN ? Optional.of(new PhysicalContainerSlot(slot.containerId(), slot.slot())) : Optional.empty(),
-                Optional.empty(), PhysicalIntentLifecycleOwner.RESOURCE_SITE_HARVEST, Optional.empty(),
-                Optional.of(new EquipmentServiceRequest(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.FIELD_HARVEST, work, actor, endpoint.containerId()), tick)));
+        var visit = new EquipmentVisit(switch (direction) {
+            case EQUIPMENT_ISSUE -> ActorContainerItemOrder.Direction.TAKE;
+            case EQUIPMENT_RETURN -> ActorContainerItemOrder.Direction.PLACE;
+            default -> throw new IllegalArgumentException("field equipment has another transfer direction");
+        }, new EquipmentServiceRequest(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.FIELD_HARVEST, work, actor, endpoint.containerId()), tick), actorPosition);
         return new ExactEquipmentChange.Transfer(equipment.owner(), new OwnerOperationId(grant.controller(), OwnerOperationId.Kind.EQUIPMENT_TRANSFER, sequence),
-                reservation, equipment.revision(), equipment.item(), actuation, intent, endpoint, slot, custody);
+                reservation, equipment.revision(), equipment.item(), actuation, visit, endpoint, slot, custody);
     }
     /** Preparation runs before the ordinary review. A settled return still has
      * RETURN_TOOL for one continuation; its next action is loan release, not a

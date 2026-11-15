@@ -64,7 +64,7 @@ public record ForestrySurface(TreeReference tree, long generation, Map<Integer, 
      * Native effects advance the predecessor; virtual effects await projection. */
     public ForestrySurface cut(ForestTree after, int log, boolean nativeEffect) {
         require(after);
-        if (!after.extracted(log) || !saved.containsKey(log) || nativeEffect && cold)
+        if (!after.extracted(log) || !nativeEffect && !saved.containsKey(log) || nativeEffect && cold)
             throw new IllegalArgumentException("tree cut lacks its admitted source or native exposure");
         var image = new HashMap<>(saved); if (nativeEffect) image.put(log, AIR);
         return new ForestrySurface(tree, generation, image, loading, cold);

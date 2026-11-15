@@ -236,8 +236,8 @@ class GuardRecruitmentProtocolTest {
     private static GuardEquipmentVisit visit(GuardRecruitmentState state, ExactEquipmentState item, ExactEquipmentChange.Reserve claim, boolean returning) {
         var duty = state.appointments().values().iterator().next().duty();
         var example = transfer(item, claim, state.lastOperationSequence() + 1, returning);
-        return new GuardEquipmentVisit(SECURITY, duty.id(), duty.revision(), example.intent().kind(), EQUIPMENT, item.item(), item.revision(),
-                claim.operation(), example.actuation(), SOURCE, example.slot(), example.containerCustody(), example.intent().origin(), 0);
+        return new GuardEquipmentVisit(SECURITY, duty.id(), duty.revision(), returning ? PhysicalIntentKind.EQUIPMENT_RETURN : PhysicalIntentKind.EQUIPMENT_ISSUE, EQUIPMENT, item.item(), item.revision(),
+                claim.operation(), example.actuation(), SOURCE, example.slot(), example.containerCustody(), example.visit().origin(), 0);
     }
     private static ExactEquipmentState roundTrip(ExactEquipmentState state) { return ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(state)); }
     private static ExactEquipmentChange.Observed observed(ExactEquipmentChange.Transfer request, ExactEquipmentChange.Outcome outcome, long nativeSequence, UUID ticket) {
@@ -249,19 +249,13 @@ class GuardRecruitmentProtocolTest {
     }
     private static ExactEquipmentChange.Transfer transfer(ExactEquipmentState state, ExactEquipmentChange.Reserve claim, long sequence, boolean returning) {
         var duty = claim.activity().activity().owner(); var slot = (InventoryCustody.ContainerSlot) SWORD.custody();
-        var roles = returning ? PhysicalIntentRoleBinding.guardEquipmentReturn(duty, PERSON, ITEM, CONTAINER)
-                : PhysicalIntentRoleBinding.guardEquipmentIssue(duty, PERSON, ITEM, CONTAINER);
         var service = new EquipmentServiceRequest(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.GUARD_EQUIPMENT, duty, PERSON, CONTAINER), 0);
-        var intent = new PhysicalIntent(new PhysicalIntentId("test:equipment-transfer-" + sequence),
-                returning ? PhysicalIntentKind.EQUIPMENT_RETURN : PhysicalIntentKind.EQUIPMENT_ISSUE, PhysicalIntentStatus.PREPARED, HOME, roles,
-                new FixedPosition(FixedScalar.ZERO, FixedScalar.ZERO, FixedScalar.ZERO), 0,
-                returning ? PhysicalPostcondition.EQUIPMENT_RETURNED_OBSERVED : PhysicalPostcondition.EQUIPMENT_ISSUED_OBSERVED,
-                Optional.empty(), returning ? Optional.of(new PhysicalContainerSlot(CONTAINER, slot.slot())) : Optional.empty(), Optional.empty(),
-                PhysicalIntentLifecycleOwner.GUARD_DUTY, Optional.empty(), Optional.of(service));
+        var visit = new EquipmentVisit(returning ? ActorContainerItemOrder.Direction.PLACE : ActorContainerItemOrder.Direction.TAKE, service,
+                new FixedPosition(FixedScalar.ZERO, FixedScalar.ZERO, FixedScalar.ZERO));
         var custody = new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(CONTAINER), CONTAINER, ReferenceContainerCustody.PROVIDER_ID, 3, 0, 0,
                 PhysicalCustodyLeaseStatus.ACQUIRED, null);
         return new ExactEquipmentChange.Transfer(EQUIPMENT, new OwnerOperationId(SECURITY, OwnerOperationId.Kind.EQUIPMENT_TRANSFER, sequence),
-                claim.operation(), state.revision(), state.item(), new ActorActuationId(new ActorBodyId(PERSON, 7), claim.activity().successor()), intent, SOURCE, slot, custody);
+                claim.operation(), state.revision(), state.item(), new ActorActuationId(new ActorBodyId(PERSON, 7), claim.activity().successor()), visit, SOURCE, slot, custody);
     }
     @Test void foreignSourceStalePreimageAndBrokenCapabilityCannotInventARecruitment() {
         var home = security(); var proposal = offer(1, 0, 0); var attempt = home.opened(proposal).pending().orElseThrow();

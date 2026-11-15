@@ -1,5 +1,6 @@
 package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
+import io.farfrontier.palemirror.frontier.v3.model.ActorContainerItemOrder;
 import io.farfrontier.palemirror.frontier.v3.model.ExactItemStack;
 import io.farfrontier.palemirror.frontier.v3.model.InventoryCustody;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
@@ -277,7 +278,7 @@ public record ExactEquipmentState(CanonicalOwnerId owner, ExactItemStack lastIte
         var activity = claim.activity().activity(); var execution = request.actuation().execution();
         return claim.operation().equals(request.reservation()) && claim.activity().target().subject().equals(execution.actorId())
                 && activity.kind() == execution.activityKind() && activity.owner().equals(execution.activityOwnerId())
-                && (request.intent().kind() != io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_ISSUE
+                && (request.visit().direction() != ActorContainerItemOrder.Direction.TAKE
                     || request.endpoint().equals(claim.source()));
     }
     private ExactEquipmentState next(ExactItemStack nextItem, Map<CanonicalOwnerId, Long> sequences,

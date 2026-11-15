@@ -3,7 +3,8 @@ package io.farfrontier.palemirror.internal.frontier.v3;
 import io.farfrontier.palemirror.PaleMirrorMod;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
-import io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -50,9 +51,9 @@ public final class FrontierV3EquipmentIssueGameTests {
                 ActorKind.RESIDENT, FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY,
                 resident.getUUID(), FrontierV3ActorCarrierComposition.Representation.LIVE_BODY, 0, 1));
         level.addFreshEntity(resident);
-        var slot = new InventoryCustody.ContainerSlot(container, 0);
-        var issue = journalIntent(false, actor, duty, home, container, item.id());
-        var returned = journalIntent(true, actor, duty, home, container, item.id());
+        var station = SurfaceAnchor.at(position.getX() - 1, position.getY() - 1, position.getZ());
+        var issue = transfer(world, false, actor, duty, home, item, station, 1);
+        var returned = transfer(world, true, actor, duty, home, item.withCustody(new InventoryCustody.Actor(actor)), station, 1);
         var phase = new java.util.concurrent.atomic.AtomicInteger();
         var started = System.nanoTime();
         helper.onEachTick(() -> {
@@ -61,7 +62,7 @@ public final class FrontierV3EquipmentIssueGameTests {
             }
             if (level.getEntity(resident.getUUID()) != resident) return;
             if (phase.get() == 0) {
-                var transfer = FrontierV3EquipmentTransferOperation.prepare(level, world, issue, item, slot, physical, resident, 1, 1);
+                var transfer = FrontierV3EquipmentTransferOperation.prepare(level, issue, physical, resident);
                 var result = transfer.apply(level, () -> true);
                 if (result.pending()) {
                     helper.assertTrue(resident.getMainHandItem().isEmpty() && FrontierV3ExactItemPresentation.exactMatch(chest.getItem(0), item),
@@ -83,15 +84,13 @@ public final class FrontierV3EquipmentIssueGameTests {
                 resident.setItemSlot(EquipmentSlot.MAINHAND, FrontierV3ExactItemPresentation.materializedStack(item));
                 phase.set(1);
             } else {
-                var transfer = FrontierV3EquipmentTransferOperation.prepare(level, world, returned,
-                        item.withCustody(new InventoryCustody.Actor(actor)), slot, physical, resident, 1, 1);
+                var transfer = FrontierV3EquipmentTransferOperation.prepare(level, returned, physical, resident);
                 var result = transfer.apply(level, () -> true);
                 if (result.pending()) return;
                 helper.assertTrue(result.complete(), "return must reach a witnessed terminal result: " + result);
                 helper.assertValueEqual(transfer.apply(level, () -> true).status(), FrontierV3MinecraftOperation.Status.OBSERVED,
                         "return retry observes the same attempt");
-                var changed = FrontierV3EquipmentTransferOperation.prepare(level, world, returned,
-                        item.withCustody(new InventoryCustody.Actor(actor)), slot, physical, resident, 1, 2);
+                var changed = FrontierV3EquipmentTransferOperation.prepare(level, transfer(world, true, actor, duty, home, item.withCustody(new InventoryCustody.Actor(actor)), station, 2), physical, resident);
                 helper.assertValueEqual(changed.apply(level, () -> true).status(), FrontierV3MinecraftOperation.Status.AMBIGUOUS,
                         "a successor storage epoch cannot adopt the earlier operation");
                 helper.assertTrue(resident.getMainHandItem().isEmpty() && FrontierV3ExactItemPresentation.exactMatch(chest.getItem(0), item),
@@ -101,23 +100,21 @@ public final class FrontierV3EquipmentIssueGameTests {
         });
     }
 
-    private static PhysicalIntent journalIntent(boolean returning, SubjectId actor,
-            SubjectId duty, SubjectId home, SubjectId container, SubjectId item) {
-        var roles = returning ? PhysicalIntentRoleBinding.guardEquipmentReturn(duty, actor, item, container)
-                : PhysicalIntentRoleBinding.guardEquipmentIssue(duty, actor, item, container);
-        var service = new EquipmentServiceRequest(
-                new ServiceAccessDemand.Identity(
-                    ServiceAccessDemand.Kind.GUARD_EQUIPMENT, duty, actor, container), 0);
-        var id = new PhysicalIntentId("intent:native-equipment-journal-" + returning);
-        var origin = new FixedPosition(FixedScalar.ZERO,
-                FixedScalar.ZERO, FixedScalar.ZERO);
-        return new PhysicalIntent(id,
-                returning ? PhysicalIntentKind.EQUIPMENT_RETURN : PhysicalIntentKind.EQUIPMENT_ISSUE,
-                PhysicalIntentStatus.RUNNING, home, roles, origin, 0,
-                returning ? PhysicalPostcondition.EQUIPMENT_RETURNED_OBSERVED : PhysicalPostcondition.EQUIPMENT_ISSUED_OBSERVED,
-                java.util.Optional.empty(), returning ? java.util.Optional.of(new PhysicalContainerSlot(container, 0)) : java.util.Optional.empty(),
-                java.util.Optional.empty(), PhysicalIntentLifecycleOwner.GUARD_DUTY,
-                java.util.Optional.empty(), java.util.Optional.of(service));
+    private static ExactEquipmentChange.Transfer transfer(WorldId world, boolean returning, SubjectId actor,
+            SubjectId duty, SubjectId home, ExactItemStack item, SurfaceAnchor station, long storageEpoch) {
+        var container = new SubjectId("container:native-equipment-journal");
+        var controller = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.SETTLEMENT_SECURITY, home);
+        var equipment = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id());
+        var actuation = new ActorActuationId(new ActorBodyId(actor, 1), new ActorExecutionId(actor, ActorActivityKind.GUARD, duty, 1));
+        var service = new EquipmentServiceRequest(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.GUARD_EQUIPMENT, duty, actor, container), 0);
+        var visit = new EquipmentVisit(returning ? ActorContainerItemOrder.Direction.PLACE : ActorContainerItemOrder.Direction.TAKE,
+                service, new FixedPosition(FixedScalar.ZERO, FixedScalar.ZERO, FixedScalar.ZERO));
+        var slot = new InventoryCustody.ContainerSlot(container, 0);
+        var endpoint = new ShipmentEndpoint.Storage(home, container, station, java.util.Optional.empty(), station);
+        var custody = new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(container), container, ReferenceContainerCustody.PROVIDER_ID,
+                storageEpoch, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
+        return new ExactEquipmentChange.Transfer(equipment, new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_TRANSFER, returning ? 3 : 2),
+                new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), returning ? 1 : 0, item, actuation, visit, endpoint, slot, custody);
     }
 
     @GameTest(batch = "pm-frontier-v3-equipment-issue", templateNamespace = "minecraft", template = "bastion/mobs/empty", timeoutTicks = 20)

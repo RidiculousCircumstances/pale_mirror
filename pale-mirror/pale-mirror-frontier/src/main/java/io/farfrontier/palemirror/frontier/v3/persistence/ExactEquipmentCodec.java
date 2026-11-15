@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 19, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 20, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
@@ -119,7 +119,10 @@ public final class ExactEquipmentCodec {
             case ExactEquipmentChange.Transfer transfer -> {
                 ResidentAuthorityCodec.operation(out, transfer.reservation()); out.writeLong(transfer.expectedRevision()); ExactItemStateCodec.write(out, transfer.expectedItem());
                 out.writeUTF(transfer.actuation().body().actorId().value()); out.writeLong(transfer.actuation().body().physicalEpoch());
-                ActorExecutionStateCodec.writeId(out, transfer.actuation().execution()); PhysicalIntentPayloadCodec.write(out, transfer.intent());
+                ActorExecutionStateCodec.writeId(out, transfer.actuation().execution());
+                out.writeByte(transfer.visit().direction() == io.farfrontier.palemirror.frontier.v3.model.ActorContainerItemOrder.Direction.TAKE ? 1 : 2);
+                EquipmentServiceRequestCodec.write(out, Optional.of(transfer.visit().service()));
+                out.writeLong(transfer.visit().origin().x().raw()); out.writeLong(transfer.visit().origin().y().raw()); out.writeLong(transfer.visit().origin().z().raw());
                 ShipmentStateCodec.endpoint(out, transfer.endpoint()); out.writeUTF(transfer.slot().containerId().value()); out.writeByte(transfer.slot().slot()); PhysicalReplicaCustodyPayloadCodecs.writeLease(out, transfer.containerCustody());
             }
             case ExactEquipmentChange.Observed observed -> {
@@ -252,9 +255,17 @@ public final class ExactEquipmentCodec {
                 var claim = ResidentAuthorityCodec.operation(in); long revision = in.readLong(); var item = ExactItemStateCodec.read(in);
                 var body = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(in.readUTF()), in.readLong());
                 var actuation = new io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId(body, ActorExecutionStateCodec.readId(in));
-                var intent = PhysicalIntentPayloadCodec.read(in); var endpoint = ShipmentStateCodec.endpoint(in);
+                var direction = switch (in.readUnsignedByte()) {
+                    case 1 -> io.farfrontier.palemirror.frontier.v3.model.ActorContainerItemOrder.Direction.TAKE;
+                    case 2 -> io.farfrontier.palemirror.frontier.v3.model.ActorContainerItemOrder.Direction.PLACE;
+                    default -> throw new IOException("unknown owned equipment direction");
+                };
+                var service = EquipmentServiceRequestCodec.read(in).orElseThrow(() -> new IOException("missing owned equipment service"));
+                var origin = new io.farfrontier.palemirror.frontier.v3.api.FixedPosition(new io.farfrontier.palemirror.frontier.v3.api.FixedScalar(in.readLong()),
+                        new io.farfrontier.palemirror.frontier.v3.api.FixedScalar(in.readLong()), new io.farfrontier.palemirror.frontier.v3.api.FixedScalar(in.readLong()));
+                var visit = new EquipmentVisit(direction, service, origin); var endpoint = ShipmentStateCodec.endpoint(in);
                 var slot = new io.farfrontier.palemirror.frontier.v3.model.InventoryCustody.ContainerSlot(new io.farfrontier.palemirror.frontier.v3.api.SubjectId(in.readUTF()), in.readUnsignedByte());
-                yield new ExactEquipmentChange.Transfer(target, operation, claim, revision, item, actuation, intent, endpoint, slot, PhysicalReplicaCustodyPayloadCodecs.readLease(in));
+                yield new ExactEquipmentChange.Transfer(target, operation, claim, revision, item, actuation, visit, endpoint, slot, PhysicalReplicaCustodyPayloadCodecs.readLease(in));
             }
             case 4 -> {
                 var request = change(in, depth + 1);

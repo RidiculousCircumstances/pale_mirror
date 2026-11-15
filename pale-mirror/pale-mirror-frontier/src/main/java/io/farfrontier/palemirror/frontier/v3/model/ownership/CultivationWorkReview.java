@@ -81,7 +81,7 @@ public final class CultivationWorkReview {
             var closed = tool.lastSettled().filter(value -> value.observed().transfer().equals(transfer)).orElse(null);
             if (closed != null) {
                 boolean applied = closed.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED;
-                var next = transfer.intent().kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_ISSUE
+                var next = transfer.visit().direction() == ActorContainerItemOrder.Direction.TAKE
                         ? applied ? CultivationJob.Phase.SELECT_CELL : CultivationJob.Phase.TO_TOOL
                         : applied ? CultivationJob.Phase.RETURN_TOOL : CultivationJob.Phase.TO_RETURN_TOOL;
                 return change(input, Optional.of(job.transition(next, Optional.empty(), job.work(), job.stock(), job.delivery(), job.release(), tick)));
@@ -154,7 +154,7 @@ public final class CultivationWorkReview {
             if (offered instanceof ExactEquipmentChange.Transfer action && action.endpoint().equals(endpoint) && action.target().equals(tool.owner()) && action.expectedRevision() == tool.revision()
                     && action.expectedItem().equals(tool.lastItem()) && action.reservation().equals(job.toolClaim().operation())
                     && action.actuation().execution().equals(grant.execution()) && arrived(input, action.endpoint().station())
-                    && action.intent().kind() == (taking ? io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_ISSUE : io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_RETURN))
+                    && action.visit().direction() == (taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE))
                 return change(input, Optional.of(job.transition(job.phase(), Optional.of(action), job.work(), job.stock(), job.delivery(), job.release(), tick)));
             if (offered instanceof ColdEquipmentUse.Prepared action && action.source().endpoint().equals(endpoint) && action.current(tool) && action.reservation().equals(job.toolClaim().operation()) && action.activity().equals(grant)
                     && input.coldActor().filter(actor -> actor.actor().equals(action.actor()) && actor.vacancy().equals(action.vacancy())).isPresent()

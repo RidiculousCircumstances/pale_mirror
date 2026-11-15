@@ -68,13 +68,11 @@ class RangedEquipmentUseTest {
     private static ExactEquipmentState apply(ExactEquipmentState state, ExactEquipmentChange change) { return recover(state.apply(ExactEquipmentCodec.event(ExactEquipmentCodec.event(change)))); }
     private static ExactEquipmentChange.Transfer returning(ExactEquipmentState state) {
         var service = new EquipmentServiceRequest(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.GUARD_EQUIPMENT, DUTY, PERSON, STORE), 0);
-        var intent = new PhysicalIntent(new PhysicalIntentId("test:return-crossbow"), PhysicalIntentKind.EQUIPMENT_RETURN, PhysicalIntentStatus.PREPARED, HOME,
-                PhysicalIntentRoleBinding.guardEquipmentReturn(DUTY, PERSON, ITEM, STORE), new FixedPosition(FixedScalar.ZERO, FixedScalar.ZERO, FixedScalar.ZERO), 0,
-                PhysicalPostcondition.EQUIPMENT_RETURNED_OBSERVED, Optional.empty(), Optional.of(new PhysicalContainerSlot(STORE, 0)), Optional.empty(),
-                PhysicalIntentLifecycleOwner.GUARD_DUTY, Optional.empty(), Optional.of(service));
+        var visit = new EquipmentVisit(ActorContainerItemOrder.Direction.PLACE, service,
+                new FixedPosition(FixedScalar.ZERO, FixedScalar.ZERO, FixedScalar.ZERO));
         var custody = new PhysicalCustodyLease(ReferenceContainerCustody.scopeId(STORE), STORE, ReferenceContainerCustody.PROVIDER_ID, 3, 0, 0, PhysicalCustodyLeaseStatus.ACQUIRED, null);
         return new ExactEquipmentChange.Transfer(EQUIPMENT, op(SECURITY, OwnerOperationId.Kind.EQUIPMENT_TRANSFER, 4), LOAN.operation(), state.revision(), state.item(), BODY,
-                intent, SOURCE, (InventoryCustody.ContainerSlot) STORED.custody(), custody);
+                visit, SOURCE, (InventoryCustody.ContainerSlot) STORED.custody(), custody);
     }
     @Test void recoveryBetweenParticipantAcknowledgementsCannotSpendOrWearTwiceOrReleaseTheWeaponEarly() {
         try (var rules = new ExactEquipmentRules(1)) {

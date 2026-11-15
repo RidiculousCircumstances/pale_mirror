@@ -91,10 +91,9 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
                 var request = attempt.request();
                 if (!request.target().equals(equipmentOwner) || !request.reservation().equals(reservation)
                         || !request.actuation().execution().equals(duty.execution()) || !request.endpoint().equals(duty.source())
-                        || !request.intent().id().equals(GuardEquipmentStateSupport.transferId(duty))
-                        || attempt.dutyRevision() != (request.intent().kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_ISSUE
+                        || attempt.dutyRevision() != (request.visit().direction() == ActorContainerItemOrder.Direction.TAKE
                             ? duty.revision() : duty.revision() - 1)
-                        || (request.intent().kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_ISSUE
+                        || (request.visit().direction() == ActorContainerItemOrder.Direction.TAKE
                             ? duty.phase() != GuardDuty.Phase.EQUIPPING : duty.phase() != GuardDuty.Phase.RETURNING))
                     throw new IllegalArgumentException("guard transfer lost its exact equipment, execution or visit");
             });
@@ -104,7 +103,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
                         || !waiting.activity().target().subject().equals(duty.execution().actorId())
                         || !waiting.activity().execution().equals(duty.execution())
                         || lastEquipment.flatMap(EquipmentCompletion::closed).filter(closed -> closed.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED
-                            && closed.observed().transfer().intent().kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_RETURN).isEmpty())
+                            && closed.observed().transfer().visit().direction() == ActorContainerItemOrder.Direction.PLACE).isEmpty())
                     throw new IllegalArgumentException("guard retirement lost its actual returned item or exact execution");
             });
             storedDeath.ifPresent(waiting -> {
@@ -116,7 +115,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
             lastEquipment.ifPresent(done -> {
                 if (!done.attempt().request().target().equals(equipmentOwner) || !done.attempt().request().reservation().equals(reservation)
                         || !done.attempt().request().actuation().execution().actorId().equals(duty.execution().actorId())
-                        || !done.attempt().request().intent().roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.GUARD_DUTY).equals(duty.id())
+                        || !done.attempt().request().actuation().execution().activityOwnerId().equals(duty.id())
                         || done.attempt().dutyRevision() >= duty.revision())
                     throw new IllegalArgumentException("guard equipment completion lost its loan");
             });
@@ -164,7 +163,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
     public record EquipmentAttempt(long dutyRevision, ExactEquipmentChange.Transfer request, Optional<Retirement> afterReturn) {
         public EquipmentAttempt {
             Objects.requireNonNull(request); Objects.requireNonNull(afterReturn);
-            if (dutyRevision < 1 || (request.intent().kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_RETURN) != afterReturn.isPresent())
+            if (dutyRevision < 1 || (request.visit().direction() == ActorContainerItemOrder.Direction.PLACE) != afterReturn.isPresent())
                 throw new IllegalArgumentException("equipment visit lacks its revision or retained return releases");
             afterReturn.ifPresent(waiting -> {
                 if (waiting.phase() != RetirementPhase.RELEASING_LOAN || !waiting.loan().target().equals(request.target())
@@ -406,9 +405,9 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         return stockUpdated(before,before.duty().resupplied(),before.stock().orElseThrow().cancelled(expected),lastOperationSequence);
     }
     public GuardRecruitmentState equipmentOpened(long dutyRevision, ExactEquipmentChange.Transfer request) {
-        var dutyId = request.intent().roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.GUARD_DUTY);
+        var dutyId = request.actuation().execution().activityOwnerId();
         var appointment = appointments.get(dutyId);
-        if(appointment!=null && appointment.stock().filter(stock->request.intent().kind()==io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_ISSUE
+        if(appointment!=null && appointment.stock().filter(stock->request.visit().direction()==ActorContainerItemOrder.Direction.TAKE
                 ? stock.phase()!=GuardStockService.Phase.ACTIVE:!stock.closed()).isPresent())
             throw new IllegalArgumentException("guard equipment visit precedes its required stock access transition");
         if (appointment == null || appointment.duty().revision() != dutyRevision || appointment.equipmentTransfer().isPresent()
@@ -418,7 +417,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
                 || !request.reservation().equals(appointment.reservation()) || !request.actuation().execution().equals(appointment.duty().execution()))
             throw new IllegalArgumentException("guard transfer lost its appointment, retained loan or next producer operation");
         var duty = appointment.duty();
-        boolean taking = request.intent().kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_ISSUE;
+        boolean taking = request.visit().direction() == ActorContainerItemOrder.Direction.TAKE;
         if (taking ? duty.phase() != GuardDuty.Phase.EQUIPPING || !request.endpoint().equals(duty.source())
                 : duty.phase() != GuardDuty.Phase.ON_DUTY && duty.phase() != GuardDuty.Phase.RETURNING)
             throw new IllegalArgumentException("guard cannot perform this equipment transition from its current phase");
@@ -444,12 +443,12 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
         return equipmentFinished(closed.observed().transfer(), Optional.of(closed));
     }
     private GuardRecruitmentState equipmentFinished(ExactEquipmentChange.Transfer request, Optional<ExactEquipmentChange.Closed> closed) {
-        var dutyId = request.intent().roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.GUARD_DUTY);
+        var dutyId = request.actuation().execution().activityOwnerId();
         var appointment = appointments.get(dutyId);
         if (appointment == null || appointment.equipmentTransfer().filter(attempt -> attempt.request().equals(request)).isEmpty())
             throw new IllegalArgumentException("equipment result lost the exact outstanding guard attempt");
         var duty = appointment.duty();
-        boolean equipped = request.intent().kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_ISSUE
+        boolean equipped = request.visit().direction() == ActorContainerItemOrder.Direction.TAKE
                 && closed.filter(value -> value.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED).isPresent();
         var nextDuty = equipped ? duty.equipped() : new GuardDuty(duty.id(), duty.home(), duty.execution(), duty.weapon(), duty.source(),
                 duty.phase(), Math.incrementExact(duty.revision()), duty.method(), duty.mission());
@@ -457,7 +456,7 @@ public record GuardRecruitmentState(CanonicalOwnerId owner, Policy policy, long 
                 closed.isPresent() ? EquipmentResult.PHYSICAL_CLOSED : EquipmentResult.REFUSED, closed);
         var next = new java.util.LinkedHashMap<>(appointments);
         Optional<Retirement> retirement = Optional.empty();
-        boolean returned = request.intent().kind() == io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentKind.EQUIPMENT_RETURN
+        boolean returned = request.visit().direction() == ActorContainerItemOrder.Direction.PLACE
                 && closed.filter(value -> value.observed().outcome() == ExactEquipmentChange.Outcome.APPLIED).isPresent();
         if (returned) retirement = appointment.equipmentTransfer().orElseThrow().afterReturn();
         next.put(dutyId, new Appointment(nextDuty, appointment.equipmentOwner(), appointment.reservation(), appointment.equipmentSource(),

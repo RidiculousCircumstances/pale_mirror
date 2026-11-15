@@ -28,24 +28,16 @@ public record GuardEquipmentVisit(CanonicalOwnerId target, SubjectId duty, long 
         if (!current.id().equals(duty) || current.revision() != dutyRevision || !current.execution().equals(actuation.execution())
                 || !current.weapon().equals(expectedItem.id()) || !current.home().equals(target.subject()))
             throw new IllegalArgumentException("equipment visit lost its exact current appointment");
-        var next = kind == PhysicalIntentKind.EQUIPMENT_RETURN ? current.returning(endpoint) : current;
-        var roles = kind == PhysicalIntentKind.EQUIPMENT_ISSUE
-                ? PhysicalIntentRoleBinding.guardEquipmentIssue(duty, current.execution().actorId(), current.weapon(), endpoint.containerId())
-                : PhysicalIntentRoleBinding.guardEquipmentReturn(duty, current.execution().actorId(), current.weapon(), endpoint.containerId());
-        var intent = new PhysicalIntent(GuardEquipmentStateSupport.transferId(next), kind, PhysicalIntentStatus.PREPARED,
-                target.subject(), roles, actorPosition, 0,
-                kind == PhysicalIntentKind.EQUIPMENT_ISSUE ? PhysicalPostcondition.EQUIPMENT_ISSUED_OBSERVED : PhysicalPostcondition.EQUIPMENT_RETURNED_OBSERVED,
-                Optional.empty(), kind == PhysicalIntentKind.EQUIPMENT_RETURN ? Optional.of(new PhysicalContainerSlot(slot.containerId(), slot.slot())) : Optional.empty(),
-                Optional.empty(), PhysicalIntentLifecycleOwner.GUARD_DUTY, Optional.empty(),
-                Optional.of(new EquipmentServiceRequest(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.GUARD_EQUIPMENT,
-                        duty, current.execution().actorId(), endpoint.containerId()), tick)));
+        var visit = new EquipmentVisit(kind == PhysicalIntentKind.EQUIPMENT_ISSUE ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE,
+                new EquipmentServiceRequest(new ServiceAccessDemand.Identity(ServiceAccessDemand.Kind.GUARD_EQUIPMENT, duty, current.execution().actorId(), endpoint.containerId()), tick), actorPosition);
         return new ExactEquipmentChange.Transfer(equipmentOwner, new OwnerOperationId(target, OwnerOperationId.Kind.EQUIPMENT_TRANSFER, sequence),
-                reservation, equipmentRevision, expectedItem, actuation, intent, endpoint, slot, custody);
+                reservation, equipmentRevision, expectedItem, actuation, visit, endpoint, slot, custody);
     }
     public static GuardEquipmentVisit of(GuardRecruitmentState.EquipmentAttempt attempt) {
-        var request = attempt.request(); var intent = request.intent();
-        return new GuardEquipmentVisit(request.operation().producer(), intent.roles().require(PhysicalIntentSubjectRole.GUARD_DUTY), attempt.dutyRevision(), intent.kind(),
+        var request = attempt.request(); var visit = request.visit();
+        return new GuardEquipmentVisit(request.operation().producer(), request.actuation().execution().activityOwnerId(), attempt.dutyRevision(),
+                visit.direction() == ActorContainerItemOrder.Direction.TAKE ? PhysicalIntentKind.EQUIPMENT_ISSUE : PhysicalIntentKind.EQUIPMENT_RETURN,
                 request.target(), request.expectedItem(), request.expectedRevision(), request.reservation(), request.actuation(), request.endpoint(), request.slot(),
-                request.containerCustody(), intent.origin(), intent.equipmentServiceRequest().orElseThrow().requestedAtTick());
+                request.containerCustody(), visit.origin(), visit.service().requestedAtTick());
     }
 }

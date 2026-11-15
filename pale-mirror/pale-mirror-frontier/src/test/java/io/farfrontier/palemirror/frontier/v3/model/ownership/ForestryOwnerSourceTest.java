@@ -55,6 +55,9 @@ class ForestryOwnerSourceTest {
     }
     @Test void foreignFabricPartialImagesAndLoadConflictsCannotRestoreLogsOrReplayAnOldCapture() {
         var state = admitted(); var initial = state.sources().get(TREE.id()); var observed = Map.of(0, LOG, 1, LOG, 2, LOG);
+        var firstHot = new ForestrySurface(initial.tree().reference(), 1, Map.of(), Set.of(), false); var nativeCut = initial.tree().extract(0, "forestry:first-hot/log-0");
+        assertThrows(IllegalArgumentException.class, () -> firstHot.cut(nativeCut, 0, false), "COLD still requires its saved predecessor");
+        assertEquals(Map.of(0, ForestrySurface.AIR), firstHot.cut(nativeCut, 0, true).saved(), "a completed first HOT effect supplies its own postimage");
         state = persisted(state, new ForestryOwnerState.SourceCaptured(initial, observed, Set.of(1)));
         var captured = state.sources().get(TREE.id()); assertEquals(2, captured.tree().remaining()); assertFalse(captured.tree().extracted(1));
         assertTrue(captured.surface().orElseThrow().permitsCold(captured.tree()));

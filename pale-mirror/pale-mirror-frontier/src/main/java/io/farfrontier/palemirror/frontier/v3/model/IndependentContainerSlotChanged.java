@@ -33,10 +33,10 @@ public record IndependentContainerSlotChanged(IndependentContainerSlot grant,Tra
             var request=observed.transfer();
             if(!request.target().equals(grant.receiver()) || !request.slot().equals(grant.slot()))
                 throw new IllegalArgumentException("equipment slot release changed its receiver or provider");
-            if(request.intent().kind()==PhysicalIntentKind.EQUIPMENT_RETURN) {
+            if(request.visit().direction()==ActorContainerItemOrder.Direction.PLACE) {
                 if(observed.outcome()!=ExactEquipmentChange.Outcome.UNUSED || !(grant.cause() instanceof IndependentContainerSlot.Move move)
                         || !move.operation().equals(request.operation()))throw new IllegalArgumentException("unused equipment return cannot release another allocation");
-            }else if(request.intent().kind()!=PhysicalIntentKind.EQUIPMENT_ISSUE || observed.outcome()!=ExactEquipmentChange.Outcome.APPLIED
+            }else if(request.visit().direction()!=ActorContainerItemOrder.Direction.TAKE || observed.outcome()!=ExactEquipmentChange.Outcome.APPLIED
                     || !request.expectedItem().custody().equals(grant.slot()))throw new IllegalArgumentException("equipment departure requires the applied exact source move");
         }
     }

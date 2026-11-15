@@ -48,30 +48,26 @@ public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserv
 
     /** This intent grants neither a body nor storage access. The physical executor checks their current owners at application. */
     record Transfer(CanonicalOwnerId target, OwnerOperationId operation, OwnerOperationId reservation, long expectedRevision,
-            ExactItemStack expectedItem, ActorActuationId actuation, PhysicalIntent intent,
+            ExactItemStack expectedItem, ActorActuationId actuation, EquipmentVisit visit,
             ShipmentEndpoint endpoint, InventoryCustody.ContainerSlot slot, PhysicalCustodyLease containerCustody) implements ExactEquipmentChange {
         public Transfer {
             Objects.requireNonNull(target); Objects.requireNonNull(operation); Objects.requireNonNull(reservation); Objects.requireNonNull(expectedItem);
-            Objects.requireNonNull(actuation); Objects.requireNonNull(intent); Objects.requireNonNull(endpoint); Objects.requireNonNull(slot); Objects.requireNonNull(containerCustody);
-            var capability = EquipmentServiceBoundary.capability(intent);
+            Objects.requireNonNull(actuation); Objects.requireNonNull(visit); Objects.requireNonNull(endpoint); Objects.requireNonNull(slot); Objects.requireNonNull(containerCustody);
+            visit.require(operation.producer(), actuation.execution());
             if (target.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY || !target.subject().equals(expectedItem.id()) || expectedRevision < 0
                     || !target.world().equals(operation.producer().world()) || operation.kind() != OwnerOperationId.Kind.EQUIPMENT_TRANSFER
                     || reservation.kind() != OwnerOperationId.Kind.EQUIPMENT_RESERVE || !reservation.producer().equals(operation.producer())
-                    || operation.sequence() <= reservation.sequence() || intent.status() != PhysicalIntentStatus.PREPARED
+                    || operation.sequence() <= reservation.sequence()
                     || !containerCustody.objectId().equals(slot.containerId()) || !containerCustody.scopeId().equals(ReferenceContainerCustody.scopeId(slot.containerId()))
                     || !containerCustody.providerId().equals(ReferenceContainerCustody.PROVIDER_ID) || containerCustody.status() != PhysicalCustodyLeaseStatus.ACQUIRED
-                    || !intent.roles().require(PhysicalIntentSubjectRole.EQUIPMENT).equals(expectedItem.id())
-                    || !capability.actorId(intent).equals(actuation.body().actorId())
-                    || !capability.ownerId(intent).equals(actuation.execution().activityOwnerId())
-                    || !EquipmentPhysicalAuthority.container(intent).equals(slot.containerId()) || !endpoint.containerId().equals(slot.containerId())
+                    || !visit.service().identity().pointId().equals(slot.containerId()) || !endpoint.containerId().equals(slot.containerId())
                     || !endpoint.settlementId().equals(expectedItem.economicOwnerId())
-                    || !(intent.kind() == PhysicalIntentKind.EQUIPMENT_ISSUE ? expectedItem.custody().equals(slot)
-                        : expectedItem.custody().equals(new InventoryCustody.Actor(actuation.body().actorId()))
-                            && EquipmentServiceBoundary.targetSlot(intent).equals(slot)))
-                throw new IllegalArgumentException("equipment transfer lost its exact item, borrower, physical intent or storage epoch");
+                    || !(visit.direction() == ActorContainerItemOrder.Direction.TAKE ? expectedItem.custody().equals(slot)
+                        : expectedItem.custody().equals(new InventoryCustody.Actor(actuation.body().actorId()))))
+                throw new IllegalArgumentException("equipment transfer lost its exact item, borrower, service visit or storage epoch");
         }
         public InventoryCustody successor() {
-            return intent.kind() == PhysicalIntentKind.EQUIPMENT_ISSUE ? new InventoryCustody.Actor(actuation.body().actorId()) : slot;
+            return visit.direction() == ActorContainerItemOrder.Direction.TAKE ? new InventoryCustody.Actor(actuation.body().actorId()) : slot;
         }
         public long containerEpoch() { return containerCustody.authorityEpoch(); }
     }

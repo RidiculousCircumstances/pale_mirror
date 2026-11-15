@@ -24,7 +24,7 @@ final class FrontierV3OwnedEquipmentSources {
                     var storage = request == null ? null : addresses.equipmentStorages().get(request.slot().containerId());
                     var access = request == null || storage == null ? Optional.<FrontierV3OwnedEquipmentExecutor.NativeAccess>empty()
                             : actors.apply(request.actuation().body().actorId()).map(actor -> new FrontierV3OwnedEquipmentExecutor.NativeAccess(actor,
-                                storage.container(), storage.surface(), storage.custody(), request.intent().equipmentServiceRequest().orElseThrow().identity(), request.endpoint().station()));
+                                storage.container(), storage.surface(), storage.custody(), request.visit().service().identity(), request.endpoint().station()));
                     return new FrontierV3OwnedEquipmentExecutor.Access(state, access);
                 });
             }

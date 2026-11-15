@@ -27,7 +27,7 @@ final class FrontierV3OwnedEquipmentExecutor {
         }
         boolean permitted(ExactEquipmentChange.Transfer request, Villager resident) {
             var endpoint = request.endpoint(); var record = container;
-            boolean taking = request.intent().kind() == PhysicalIntentKind.EQUIPMENT_ISSUE;
+            boolean taking = request.visit().direction() == ActorContainerItemOrder.Direction.TAKE;
             boolean storage = taking ? ResourceStorageSelection.permitsWithdrawal(record, request.expectedItem().economicOwnerId(), Set.of(ResourceStorageRole.WAREHOUSE))
                     : ResourceStorageSelection.permits(record, request.expectedItem().economicOwnerId(), request.expectedItem().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE));
             return storage && record.id().equals(endpoint.containerId()) && request.slot().slot() < record.slotCount()
@@ -38,7 +38,7 @@ final class FrontierV3OwnedEquipmentExecutor {
                     && FrontierV3ActorActuation.current(actor, request.actuation(), resident);
         }
         boolean ready(ExactEquipmentChange.Transfer request, Villager resident) {
-            return service.equals(request.intent().equipmentServiceRequest().orElseThrow().identity()) && station.equals(request.endpoint().station())
+            return service.equals(request.visit().service().identity()) && station.equals(request.endpoint().station())
                     && actor.location().supportingSurface().equals(station)
                     && BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN.contains(station, surface.position())
                     && FrontierV3EquipmentServicePort.bodyAtAssignedStation(resident, station.support());

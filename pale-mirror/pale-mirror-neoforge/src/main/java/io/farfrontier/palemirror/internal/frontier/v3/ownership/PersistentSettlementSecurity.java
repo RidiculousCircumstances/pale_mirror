@@ -601,11 +601,11 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
         return lifetime.equals(responseLifetime) && currentTransfer(state, request);
     }
     static boolean currentTransfer(GuardRecruitmentState state, ExactEquipmentChange.Transfer request) {
-        // Equipment publications are shared home facts. Interpret guard roles
+        // Equipment publications are shared home facts. Interpret guard executions
         // only for this security owner's own retained transfer, never farming
         // or another client's equipment operation.
         if (!state.owner().equals(request.operation().producer())) return false;
-        var duty = request.intent().roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.GUARD_DUTY);
+        var duty = request.actuation().execution().activityOwnerId();
         var appointment = state.appointments().get(duty);
         return appointment != null && appointment.equipmentTransfer().filter(attempt -> attempt.request().equals(request)).isPresent();
     }
@@ -726,7 +726,7 @@ public final class PersistentSettlementSecurity extends EventSourcedBehavior<Per
                 : new RecallReadUnavailable(operationLifetime, resource, failure));
     }
     private Effect<GuardRecruitmentEvent, GuardRecruitmentState> settleEquipment(ExactEquipmentChange.Closed closed) {
-        var duty = closed.observed().transfer().intent().roles().require(io.farfrontier.palemirror.frontier.v3.api.PhysicalIntentSubjectRole.GUARD_DUTY);
+        var duty = closed.observed().transfer().actuation().execution().activityOwnerId();
         return Effect().persist(new GuardRecruitmentEvent.EquipmentSettled(closed)).thenRun(next -> {
             publish(next); next.appointments().get(duty).retirement().ifPresent(waiting -> requestRetirement(duty, GuardRecruitmentState.ReleaseOrigin.RETURNED_ITEM, waiting));
         });
