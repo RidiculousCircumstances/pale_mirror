@@ -27,7 +27,30 @@ final class FrontierV3OwnedActivityNavigation {
     String diagnostic() {
         return ",\"mealNavigationTick\":" + advancedAt + ",\"mealNavigationGate\":\"" + FrontierV3ServerDiagnostic.quote(gate)
                 + "\",\"mealKnowledgePending\":" + (preparing != null) + ",\"mealKnowledgeReady\":" + (preparing != null && preparing.isDone())
-                + ",\"mealKnowledgeAdopted\":" + (knowledge != null);
+                + ",\"mealKnowledgeAdopted\":" + (knowledge != null) + knowledgeDiagnostic();
+    }
+    /** Read only the adopted journey's endpoints; never request or advance a search for diagnostics. */
+    private String knowledgeDiagnostic() {
+        if (knowledge == null || preparedGoal == null || knowledgeGeometry == null) return "";
+        var endpoints = new LinkedHashSet<SurfaceAnchor>();
+        resident.bodyView().ifPresent(value -> endpoints.add(value.state().body().location().supportingSurface()));
+        endpoints.addAll(preparedGoal.order().legalStations());
+        var out = new StringJoiner(",", ",\"navigationKnowledgeGeometry\":" + knowledgeGeometry.navigationGeometry().revision()
+                + ",\"navigationKnowledgeEndpoints\":[", "]");
+        for (var endpoint : endpoints.stream().limit(8).toList()) {
+            var support = endpoint.support(); var geometry = knowledge.geometry();
+            var missing = new StringJoiner(",", "[", "]");
+            for (var position : geometry.missingGeometry(endpoint).stream().sorted(Comparator.comparingInt(BlockPosition::x)
+                    .thenComparingInt(BlockPosition::y).thenComparingInt(BlockPosition::z)).limit(16).toList()) {
+                var evidence = knowledgeGeometry.navigationGeometry().cells().get(position);
+                missing.add("{\"x\":" + position.x() + ",\"y\":" + position.y() + ",\"z\":" + position.z()
+                        + ",\"evidence\":\"" + (evidence == null ? "NO_NATIVE_SAMPLE" : evidence.kind()) + "\"}");
+            }
+            out.add("{\"x\":" + support.x() + ",\"y\":" + support.y() + ",\"z\":" + support.z()
+                    + ",\"supportKnown\":" + geometry.knowsSupport(endpoint) + ",\"clearanceKnown\":" + geometry.clearanceKnown(endpoint)
+                    + ",\"excluded\":" + geometry.supportExcluded(endpoint) + ",\"missing\":" + missing + "}");
+        }
+        return out.toString();
     }
     FrontierV3OwnedActivityNavigation(FrontierV3ResidentOwners.ResidentHandle resident, FrontierV3OwnedBodyTravel.Source source, Runnable ready) {
         this.resident = resident; this.source = source; this.ready = ready;
