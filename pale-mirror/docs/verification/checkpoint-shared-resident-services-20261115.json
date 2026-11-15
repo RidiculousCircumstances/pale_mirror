@@ -1,0 +1,35 @@
+{
+  "source": "2d618f99936c93e325292673d1566e45981304fc",
+  "stage": "private component checkpoint; food slice incomplete",
+  "checks": [
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/economic-domain-boundary-check2.log",
+      "sha256": "e967857bde29d145c0f681d93656abe7907079d5f3d0655d7c9100bd517df47f",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/economic-field-transfer-scope-check.log",
+      "sha256": "ab101ce528cd958c9335fc1c9d07016dc6008a49a20773793b2e50826aee785e",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/economic-body-resource-closure-check.log",
+      "sha256": "e02af64a263c6bc7c5824b5c28f5192fa2b1cbf7e5eff7de9d123a4c68784beb",
+      "result": "PASS"
+    }
+  ],
+  "covered": [
+    "Staffing updates/recovery retain an outstanding guard offer without restoring withdrawn policy on completion",
+    "Explicit CULTIVATION authority/tool/stock admission; foreign controller/execution rejected",
+    "Shared exact mutation closure and actor address publication ordering",
+    "Observed harvest pocket survives binding release and cannot become the tool hand",
+    "Closed equipment role declaration and codec dispatch"
+  ],
+  "not_proven": [
+    "Ordinary geographic server adoption of these changes",
+    "Active field worker, native till/sow/growth/harvest and wheat delivery",
+    "Full renewable food cycle, whole-point field recovery"
+  ],
+  "runtime": "all task game/client services stopped; R14 c66 remains stopped and cannot restart against changed code",
+  "uncommitted": "FieldWorkUse.java is an unconnected vocabulary sketch, excluded from source checkpoint; .serena local only"
+}
