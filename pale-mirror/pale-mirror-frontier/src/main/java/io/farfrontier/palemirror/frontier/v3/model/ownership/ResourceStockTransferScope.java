@@ -17,6 +17,7 @@ public final class ResourceStockTransferScope {
         switch (access.activity().execution().activityKind()) {
             case MEAL, GUARD -> { new ActorSupplyVisit(access.activity().execution(), access.target().subject(), instruction, Optional.empty()); return; }
             case PRODUCTION -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, true);
+            case FORESTRY -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.FORESTRY, false);
             case FIELD_HARVEST -> requirePersonalContainer(access, instruction, CanonicalOwnerId.Kind.CULTIVATION, false);
             default -> throw new IllegalArgumentException("unregistered resource transfer activity");
         }

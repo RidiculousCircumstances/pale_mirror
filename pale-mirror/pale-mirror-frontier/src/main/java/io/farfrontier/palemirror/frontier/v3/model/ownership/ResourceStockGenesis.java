@@ -34,7 +34,8 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
         var owner=new CanonicalOwnerId(world,CanonicalOwnerId.Kind.RESOURCE_CUSTODY,settlement);
         return ResourceStockState.fresh(owner,resources,Map.of(new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_SECURITY,settlement),Set.of(ActorActivityKind.GUARD),
                 new CanonicalOwnerId(world,CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY,settlement),Set.of(ActorActivityKind.MEAL, ActorActivityKind.PRODUCTION),
-                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.CULTIVATION,settlement),Set.of(ActorActivityKind.FIELD_HARVEST)),
+                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.CULTIVATION,settlement),Set.of(ActorActivityKind.FIELD_HARVEST),
+                new CanonicalOwnerId(world,CanonicalOwnerId.Kind.FORESTRY,settlement),Set.of(ActorActivityKind.FORESTRY)),
                 ResourceStockSources.fresh(sources.stream().map(source -> ResourceStockSource.fresh(owner, source.container().id())).toList()));
     }
     public boolean admits(ResourceStockLayout layout,WorldId world) {

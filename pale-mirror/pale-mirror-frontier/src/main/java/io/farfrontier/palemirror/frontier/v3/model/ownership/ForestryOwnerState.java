@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Only this home's land-admitted tree generations. Depleted and externally lost
  * sources remain here; ordinary discovery can never recreate them as pristine. */
-public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<TreeId, Source> sources, Optional<Pending> pending, long nextReviewTick) {
+public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<TreeId, Source> sources, Optional<Pending> pending, long nextReviewTick, long workSequence, Map<SubjectId, ForestryJob> jobs) {
     public record Source(ForestTree tree, SiteUseState.Operation operation, SiteUseState.Area area, SiteUseState.Grant grant, Optional<ForestrySurface> surface) {
         public Source {
             Objects.requireNonNull(tree); Objects.requireNonNull(operation); Objects.requireNonNull(area); Objects.requireNonNull(grant); Objects.requireNonNull(surface);
@@ -32,16 +32,27 @@ public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<Tree
         public LandUseOwnerState.Admit request(SubjectId home) { return new LandUseOwnerState.Admit(home, Map.of(operation, Set.of(area.id()))); }
     }
     public ForestryOwnerState {
-        Objects.requireNonNull(owner); sources = ImmutableLookupMap.copyOf(sources); Objects.requireNonNull(pending);
-        if (owner.kind() != CanonicalOwnerId.Kind.FORESTRY || revision < 0 || nextReviewTick < 0
+        Objects.requireNonNull(owner); sources = ImmutableLookupMap.copyOf(sources); Objects.requireNonNull(pending); jobs = Map.copyOf(jobs);
+        if (owner.kind() != CanonicalOwnerId.Kind.FORESTRY || revision < 0 || nextReviewTick < 0 || workSequence < 0 || jobs.size() > 8
                 || sources.size() > Math.multiplyExact(ForestState.MAX_REGIONS, ForestState.MAX_TREES_PER_REGION))
             throw new IllegalArgumentException("invalid independent forestry owner");
         for (var entry : sources.entrySet()) if (!entry.getKey().equals(entry.getValue().tree().declaration().id()) || !entry.getValue().grant().holder().equals(owner.subject()))
             throw new IllegalArgumentException("foreign tree generation or land holder");
+        var currentSources = sources; var occupied = new HashSet<TreeId>();
+        for (var entry : jobs.entrySet()) {
+            var job = entry.getValue();
+            if (!entry.getKey().equals(job.actor()) || !job.admission().operation().producer().equals(owner))
+                throw new IllegalArgumentException("forestry retained a foreign worker");
+            job.work().ifPresent(work -> {
+                var source = currentSources.get(work.felling().tree().id());
+                if (source == null || !source.tree().reference().equals(work.felling().tree()) || !occupied.add(work.felling().tree().id()))
+                    throw new IllegalArgumentException("forestry worker lost its exclusive admitted tree generation");
+            });
+        }
         if (pending.isPresent() && (sources.containsKey(pending.orElseThrow().tree().id()) || !pending.orElseThrow().area().knownBy().contains(owner.subject())))
             throw new IllegalArgumentException("forest offer reuses an admitted generation or foreign territory");
     }
-    public static ForestryOwnerState fresh(CanonicalOwnerId owner) { return new ForestryOwnerState(owner, 0, Map.of(), Optional.empty(), 0); }
+    public static ForestryOwnerState fresh(CanonicalOwnerId owner) { return new ForestryOwnerState(owner, 0, Map.of(), Optional.empty(), 0, 0, Map.of()); }
     private static void requireWholeTree(TreeDescriptor tree, SiteUseState.Operation operation, SiteUseState.Area area) {
         Objects.requireNonNull(tree); Objects.requireNonNull(operation); Objects.requireNonNull(area);
         if (operation.kind() != SiteUseState.Kind.FORESTRY || area.kind() != SiteUseState.Kind.FORESTRY || !operation.id().equals(area.id()))
@@ -51,16 +62,16 @@ public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<Tree
     }
     private ForestryOwnerState replace(Source before, Source after) {
         if (!before.equals(sources.get(before.tree().declaration().id()))) throw new IllegalArgumentException("tree source changed during preparation");
-        return new ForestryOwnerState(owner, Math.incrementExact(revision), ImmutableLookupMap.withEntry(sources, before.tree().declaration().id(), after), pending, nextReviewTick);
+        return new ForestryOwnerState(owner, Math.incrementExact(revision), ImmutableLookupMap.withEntry(sources, before.tree().declaration().id(), after), pending, nextReviewTick, workSequence, jobs);
     }
-    public sealed interface Change permits Offered, LandAnswered, SourceCaptured, SourceLoading, SourcePresented {
+    public sealed interface Change permits Offered, LandAnswered, SourceCaptured, SourceLoading, SourcePresented, JobChanged, ChildApplied, LogObserved {
         ForestryOwnerState apply(ForestryOwnerState state);
     }
     public record Offered(long expectedRevision, Pending proposal, long nextReviewTick) implements Change {
         public Offered { Objects.requireNonNull(proposal); }
         public ForestryOwnerState apply(ForestryOwnerState state) {
             if (state.revision() != expectedRevision || state.pending().isPresent()) throw new IllegalArgumentException("stale forest admission proposal");
-            return new ForestryOwnerState(state.owner(), Math.incrementExact(state.revision()), state.sources(), Optional.of(proposal), nextReviewTick);
+            return new ForestryOwnerState(state.owner(), Math.incrementExact(state.revision()), state.sources(), Optional.of(proposal), nextReviewTick, state.workSequence(), state.jobs());
         }
     }
     public record LandAnswered(Pending expected, Optional<SiteUseState.Grant> admitted, long nextReviewTick) implements Change {
@@ -73,14 +84,29 @@ public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<Tree
                 if (sources.containsKey(tree.declaration().id())) throw new IllegalArgumentException("tree generation was already admitted");
                 sources = ImmutableLookupMap.withEntry(sources, tree.declaration().id(), new Source(tree, expected.operation(), expected.area(), admitted.orElseThrow(), Optional.empty()));
             }
-            return new ForestryOwnerState(state.owner(), Math.incrementExact(state.revision()), sources, Optional.empty(), nextReviewTick);
+            return new ForestryOwnerState(state.owner(), Math.incrementExact(state.revision()), sources, Optional.empty(), nextReviewTick, state.workSequence(), state.jobs());
         }
     }
     public record SourceCaptured(Source expected, Map<Integer, BlockExtraction.Block> observed, Set<Integer> foreignFabric) implements Change {
         public SourceCaptured { Objects.requireNonNull(expected); observed = Map.copyOf(observed); foreignFabric = Set.copyOf(foreignFabric); }
         public ForestryOwnerState apply(ForestryOwnerState state) {
+            if (state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.felling().tree().equals(expected.tree().reference())
+                    && (work.execution().isPresent() || work.progress().running())))
+                throw new IllegalArgumentException("saved tree capture overtook retained work");
             var captured = ForestrySurface.capture(expected.tree(), expected.surface(), observed, foreignFabric);
             return state.replace(expected, expected.changed(captured.source(), captured.surface()));
+        }
+    }
+    /** A loaded external loss withdraws source membership, never produces timber. */
+    public record LogObserved(Source expected, int log, BlockExtraction.Block actual) implements Change {
+        public LogObserved { Objects.requireNonNull(expected); Objects.requireNonNull(actual); }
+        public ForestryOwnerState apply(ForestryOwnerState state) {
+            var tree = expected.tree(); var surface = expected.surface().orElseGet(() -> new ForestrySurface(tree.reference(), 1, Map.of(), Set.of(), false));
+            if (surface.cold() || !surface.loading().isEmpty() || !tree.present(log) || tree.declaration().logs().block(log).equals(actual)
+                    || state.jobs().values().stream().flatMap(job -> job.work().stream()).anyMatch(work -> work.felling().tree().equals(tree.reference()) && work.execution().isPresent()))
+                throw new IllegalArgumentException("native log observation overtook an owned effect or unchanged source");
+            var image = new HashMap<>(surface.saved()); image.remove(log);
+            return state.replace(expected, expected.changed(tree.external(log), new ForestrySurface(tree.reference(), surface.generation(), image, surface.loading(), false)));
         }
     }
     public record SourceLoading(Source expected, ForestRegion column) implements Change {
@@ -97,4 +123,51 @@ public record ForestryOwnerState(CanonicalOwnerId owner, long revision, Map<Tree
             return state.replace(expected, expected.changed(loaded.source(), loaded.surface()));
         }
     }
+    public SubjectId jobId(long sequence) {
+        if (sequence < 1) throw new IllegalArgumentException("forestry needs a positive work sequence");
+        return new SubjectId("forest-work:" + owner.subject().value().replace(':', '-') + "-" + sequence);
+    }
+    public record JobChanged(SubjectId actor, Optional<ForestryJob> expected, Optional<ForestryJob> next) implements Change {
+        public JobChanged { Objects.requireNonNull(actor); Objects.requireNonNull(expected); Objects.requireNonNull(next); }
+        public ForestryOwnerState apply(ForestryOwnerState state) {
+            if (!Optional.ofNullable(state.jobs().get(actor)).equals(expected) || expected.equals(next))
+                throw new IllegalArgumentException("forestry job changed during preparation");
+            long sequence = state.workSequence();
+            if (expected.isEmpty()) {
+                sequence = Math.incrementExact(sequence);
+                if (!next.orElseThrow().id().equals(state.jobId(sequence)) || next.orElseThrow().phase() != ForestryJob.Phase.ADMITTING)
+                    throw new IllegalArgumentException("forestry admission skipped its owner sequence");
+            } else if (next.filter(value -> !value.id().equals(expected.orElseThrow().id())).isPresent())
+                throw new IllegalArgumentException("forestry replaced its current job identity");
+            next.flatMap(ForestryJob::work).filter(work -> work.execution().flatMap(ForestryJob.Execution::cold).isPresent()
+                    && expected.flatMap(ForestryJob::work).flatMap(ForestryJob.Work::execution).isEmpty()).ifPresent(work -> {
+                        var source = state.sources().get(work.felling().tree().id()); var execution = work.execution().orElseThrow();
+                        if (source == null || source.surface().filter(surface -> surface.generation() == execution.sourceGeneration() && surface.permitsCold(source.tree())).isEmpty())
+                            throw new IllegalArgumentException("COLD forestry lost its positive saved source");
+                    });
+            var jobs = new HashMap<>(state.jobs()); if (next.isPresent()) jobs.put(actor, next.orElseThrow()); else jobs.remove(actor);
+            return new ForestryOwnerState(state.owner(), Math.incrementExact(state.revision()), state.sources(), state.pending(), state.nextReviewTick(), sequence, jobs);
+        }
+    }
+    /** Only adopted common resource consequences can advance source membership. */
+    public record ChildApplied(ForestryJob expected, long tick) implements Change {
+        public ChildApplied { Objects.requireNonNull(expected); if (tick < 0) throw new IllegalArgumentException("negative tree consequence tick"); }
+        public ForestryOwnerState apply(ForestryOwnerState state) {
+            var work = expected.work().orElseThrow(); var source = state.sources().get(work.felling().tree().id());
+            if (!expected.equals(state.jobs().get(expected.actor())) || expected.phase() != ForestryJob.Phase.EFFECT || work.completed().isEmpty()
+                    || source == null || !source.tree().reference().equals(work.felling().tree())
+                    || source.tree().revision() != work.felling().sourceRevision() + work.applied())
+                throw new IllegalArgumentException("forestry consequence lost its exact source/settled prefix");
+            var child = work.execution().orElseThrow().extraction();
+            int log = source.tree().declaration().logs().indexOf(source.tree().declaration().origin(), child.target());
+            if (log < 0 || !source.tree().present(log) || !source.tree().declaration().logs().block(log).equals(child.definition().before()))
+                throw new IllegalArgumentException("forestry consequence replaced its exact current log");
+            var tree = source.tree().extract(log, child.operationId()); boolean hot = work.execution().orElseThrow().hot().isPresent();
+            var surface = source.surface().orElseGet(() -> new ForestrySurface(tree.reference(), 1, Map.of(), Set.of(), false));
+            var sources = ImmutableLookupMap.withEntry(state.sources(), tree.declaration().id(), source.changed(tree, surface.cut(tree, log, hot)));
+            var jobs = new HashMap<>(state.jobs()); jobs.put(expected.actor(), expected.phase(ForestryJob.Phase.ACKNOWLEDGE, tick));
+            return new ForestryOwnerState(state.owner(), Math.incrementExact(state.revision()), sources, state.pending(), state.nextReviewTick(), state.workSequence(), jobs);
+        }
+    }
+
 }

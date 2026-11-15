@@ -27,13 +27,9 @@ final class FrontierV3OwnedForestry {
         Optional<Optional<ForestryOwnerState.Pending>> advance() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.forest().owner().subject();
             if (candidates == null) {
-                var food = HouseholdFoodDemand.calculate(rules, input.living(), input.household(), input.stock(), input.stations().size(), input.tick());
-                var profiles = input.living().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(ResidentProfile::id, value -> value));
-                var inbound = new HashSet<SubjectId>();
-                input.household().people().values().stream().flatMap(person -> person.production().stream()).forEach(job ->
-                        java.util.stream.Stream.concat(job.materials().stream(), job.refuelling().stream()).forEach(trip -> inbound.add(((ActorContainerItemOrder.Portion.Fungible) trip.take().portion()).destinationAccountId())));
-                if (HouseholdFuelDemand.missingBurnTicks(rules, food, input.stock(), input.stations(), input.containers(), inbound, profiles, input.tick()) == 0
-                        || input.forest().sources().values().stream().anyMatch(source -> source.tree().remaining() > 0 && source.surface().filter(value -> value.permitsCold(source.tree())).isPresent()))
+                if (HouseholdFuelDemand.missingBurnTicks(rules, input.living(), input.household(), input.stock(), input.stations(), input.containers(), input.tick()) == 0
+                        || input.forest().sources().values().stream().anyMatch(source -> source.tree().remaining() > 0
+                            && input.forest().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.felling().tree().equals(source.tree().reference()))))
                     return Optional.of(Optional.empty());
                 var origin = FrontierWorldStateSupport.settlement(input.geometry().bootstrap(), home).anchor();
                 candidates = ForestKnowledge.knownBy(input.geometry(), home).stream().sorted(Comparator
@@ -72,19 +68,21 @@ final class FrontierV3OwnedForestry {
     private final Map<SubjectId, Task> tasks = new HashMap<>();
     private final Map<SubjectId, Long> nextReview = new HashMap<>();
     private final FrontierV3OwnedForestrySources sources;
+    private final FrontierV3OwnedForestryWork work;
     FrontierV3OwnedForestrySources sources() { return sources; }
     FrontierV3OwnedForestry(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
         homes = bindings.forestries().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList();
         sources = new FrontierV3OwnedForestrySources(bootstrap, bindings, system, ready);
+        work = new FrontierV3OwnedForestryWork(bootstrap, bindings, residents, system, ready);
     }
     int size() { return homes.size(); }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
         var home = homes.get(index); var state = home.state().orElse(null); var land = bindings.land().orElse(null);
         if (home.failed() || land != null && land.failed()) throw new IllegalStateException("forestry/land owner stopped");
         if (state == null || land == null || land.state().isEmpty()) return;
-        sources.advance(level, home); var id = home.owner.subject(); var task = tasks.get(id); long tick = level.getGameTime();
+        sources.advance(level, home); work.advance(level, environment, home); var id = home.owner.subject(); var task = tasks.get(id); long tick = level.getGameTime();
         if (task != null) {
             if (task.delivery != null) {
                 if (!task.delivery.isDone()) return;

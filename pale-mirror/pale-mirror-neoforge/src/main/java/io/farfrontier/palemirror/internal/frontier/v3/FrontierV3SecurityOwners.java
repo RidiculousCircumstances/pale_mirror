@@ -79,13 +79,29 @@ final class FrontierV3SecurityOwners {
         final CanonicalOwnerId owner; final ActorRef<PersistentForestry.Command> actor;
         private volatile PersistentForestry.Projection view; private volatile boolean failed;
         ForestryHandle(CanonicalOwnerId owner, ActorRef<PersistentForestry.Command> actor) { this.owner = owner; this.actor = actor; }
+        private final Map<SubjectId, UUID> preparingWork = new java.util.concurrent.ConcurrentHashMap<>();
+        void prepareColdWork(ForestryJob job, ForestryJob.Execution execution) {
+            if (execution.cold().isEmpty() || !execution.worker().controller().equals(owner) || !job.actor().equals(execution.worker().execution().actorId()))
+                throw new IllegalArgumentException("COLD forest preparation has another worker or producer");
+            var intent = execution.intent(); var old = preparingWork.putIfAbsent(job.actor(), intent);
+            if (old != null && !old.equals(intent)) throw new IllegalStateException("forestry worker already has another COLD consequence preparation");
+        }
+        void completeColdPreparation(SubjectId actor, UUID intent) { preparingWork.remove(actor, intent); }
+        boolean coldBusy(SubjectId actor) {
+            var job = state().map(value -> value.jobs().get(actor)).orElse(null);
+            return preparingWork.containsKey(actor) || job != null && (job.toolRequest().filter(ColdEquipmentUse.Prepared.class::isInstance).isPresent()
+                    || job.stock().filter(use -> use instanceof ResourceStockColdChange).isPresent()
+                    || job.phase() == ForestryJob.Phase.EFFECT && job.work().orElseThrow().execution().orElseThrow().cold().isPresent());
+        }
         Optional<ForestryOwnerState> state() { return Optional.ofNullable(view).map(PersistentForestry.Projection::state); }
         boolean failed() { return failed; }
-        void published(PersistentForestry.Projection next) {
+        synchronized void published(PersistentForestry.Projection next) {
             if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign forest publication");
             if (view != null && next.sequence() < view.sequence()) return;
             if (view != null && next.sequence() == view.sequence() && !next.state().equals(view.state())) throw new IllegalStateException("conflicting forest publication");
             view = next;
+            next.state().jobs().forEach((actor, job) -> job.work().flatMap(ForestryJob.Work::execution).filter(execution -> execution.cold().isPresent())
+                    .ifPresent(execution -> preparingWork.remove(actor, execution.intent())));
         }
     }
     static final class CultivationHandle {
@@ -627,6 +643,7 @@ final class FrontierV3SecurityOwners {
                 var household = activities.get(person.declaration().settlementId());
                 if (household != null) household.actor.tell(new PersistentSettlementActivity.AuthorityChanged(publication));
                 var cultivation = cultivations.get(person.declaration().settlementId()); if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.AuthorityChanged(publication));
+                var forest = forestries.get(person.declaration().settlementId()); if (forest != null) forest.actor.tell(new PersistentForestry.AuthorityChanged(publication));
                 if(publication.state().death().isPresent())bindings.nativeBodyReady(publication.state().owner().subject());
                 bindings.responseReady(person.declaration().settlementId()); return this;
             }).onMessage(EquipmentPublished.class, message -> {
@@ -647,6 +664,7 @@ final class FrontierV3SecurityOwners {
                 }
                 var cultivation = cultivations.get(publication.state().lastItem().economicOwnerId());
                 if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.ToolChanged(publication));
+                var forest = forestries.get(publication.state().lastItem().economicOwnerId()); if (forest != null) forest.actor.tell(new PersistentForestry.ToolChanged(publication));
                 if(!priorMenuMove.equals(item.state().map(ExactEquipmentState::containerMove)))bindings.nativeMenuMoveReady(item.owner.subject());
                 if(item.state().orElseThrow().groundPickup().pending().isPresent())bindings.nativeExactReady(item.owner.subject());
                 if(item.state().orElseThrow().playerToss().pending().isPresent())bindings.nativeTossReady(item.owner.subject());
@@ -674,6 +692,7 @@ final class FrontierV3SecurityOwners {
                 if (household != null) household.actor.tell(new PersistentSettlementActivity.StockChanged(publication.state()));
                 for (var station : homeStations.getOrDefault(handle.owner.subject(), List.of())) station.actor.tell(new PersistentProductionStation.StockChanged(publication.state()));
                 var cultivation = cultivations.get(handle.owner.subject()); if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.StockChanged(publication.state()));
+                var forest = forestries.get(handle.owner.subject()); if (forest != null) forest.actor.tell(new PersistentForestry.StockChanged(publication.state()));
                 bindings.responseReady(publication.state().owner().subject());ready.run();return this;
             }).onMessage(CombatPublished.class, message -> {
                 var state = message.projection().state(); fights.get(state.owner().subject()).published(message.projection());
@@ -826,6 +845,7 @@ final class FrontierV3SecurityOwners {
             });
             var cultivation = cultivations.get(item.seed.item().economicOwnerId());
             if (cultivation != null) cultivation.actor.tell(new PersistentCultivation.ToolRegistered(item.owner, item.actor));
+            var forest = forestries.get(item.seed.item().economicOwnerId()); if (forest != null) forest.actor.tell(new PersistentForestry.ToolRegistered(item.owner, item.actor));
             var source = resources.get(item.seed.item().economicOwnerId());
             if (source != null) item.actor.tell(new PersistentExactEquipment.BindColdSource(source.owner, source.actor));
         }
@@ -863,7 +883,9 @@ final class FrontierV3SecurityOwners {
                 cultivations.put(home.id(), new CultivationHandle(initial.owner(), actor)); getContext().watchWith(actor, new Stopped(initial.owner()));
                 if (bootstrap.ruleset().forestry().source() == ForestryRules.Source.NATIVE_TREES) {
                     var forestOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.FORESTRY, home.id());
-                    var forest = getContext().spawn(PersistentForestry.create(incarnation, ForestryOwnerState.fresh(forestOwner), land.actor, forestryPublications), "forestry-" + key(home.id()));
+                    var forestTools = fieldItems.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(item -> item.owner.subject(), item -> new PersistentForestry.ToolPeer(item.owner, item.actor)));
+                    var forestPeers = new PersistentForestry.Peers(fieldPeople, forestTools, fieldPeers.authorityViews(), fieldPeers.toolViews(), fieldPeers.stock(), fieldPeers.stockView());
+                    var forest = getContext().spawn(PersistentForestry.create(incarnation, ForestryOwnerState.fresh(forestOwner), land.actor, bootstrap.ruleset(), forestPeers, forestryPublications), "forestry-" + key(home.id()));
                     forestries.put(home.id(), new ForestryHandle(forestOwner, forest)); getContext().watchWith(forest, new Stopped(forestOwner));
                 }
             }

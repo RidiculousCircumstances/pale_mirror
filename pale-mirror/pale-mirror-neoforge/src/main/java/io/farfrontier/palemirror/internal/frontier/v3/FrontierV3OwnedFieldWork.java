@@ -88,7 +88,7 @@ final class FrontierV3OwnedFieldWork {
         CompletableFuture<Result> planning;
         CompletableFuture<PersistentCultivation.Receipt> delivery;
         java.util.function.Function<org.apache.pekko.actor.typed.ActorRef<PersistentCultivation.Receipt>, PersistentCultivation.Command> retry;
-        FrontierV3OwnedFieldCargo cargo;
+        FrontierV3OwnedCargo cargo;
         final Map<SubjectId, FrontierV3OwnedActivityNavigation> navigation = new HashMap<>();
         final Map<SubjectId, FrontierV3OwnedEquipmentExecutor> equipment = new HashMap<>();
         final Map<SubjectId, ResourceStockColdChange.Transfer> coldStock = new HashMap<>();
@@ -113,7 +113,12 @@ final class FrontierV3OwnedFieldWork {
         var state = owner.state().orElse(null); var economy = bindings.economies().get(owner.owner.subject()); var resources = bindings.resources().get(owner.owner.subject());
         if (state == null || economy == null || economy.state().isEmpty() || resources == null || resources.state().isEmpty()) return;
         var home = homes.computeIfAbsent(owner.owner.subject(), ignored -> new Home());
-        if (home.cargo == null) home.cargo = new FrontierV3OwnedFieldCargo(owner, resources, bindings, residents, system, ready);
+        if (home.cargo == null) home.cargo = new FrontierV3OwnedCargo(owner.owner,
+                () -> owner.state().map(value -> value.jobs().keySet()).orElse(Set.of()),
+                request -> owner.state().flatMap(value -> Optional.ofNullable(value.jobs().get(request.actuation().body().actorId())))
+                    .filter(job -> job.phase() == CultivationJob.Phase.DEPOSIT && job.admission().successor().equals(request.actuation().execution())
+                        && job.stock().filter(use -> use.request().equals(request)).isPresent()).isPresent(),
+                resources, bindings, residents, system, ready);
         home.cargo.advance(level);
         if (home.preparation != null) home.preparation.latestGeometry = environment.geometry();
         var nativeJobs = state.jobs().values().stream().sorted(Comparator.comparing(CultivationJob::actor)).toList();
@@ -248,10 +253,11 @@ final class FrontierV3OwnedFieldWork {
                 && (!activity.nutrition().accrueThrough(level.getGameTime(), bootstrap.ruleset().residentLife(), authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(level.getGameTime()))
                     .wantsFood(bootstrap.ruleset().residentLife()) || ResidentMealOpportunity.foodStockAbsent(resources.state().orElseThrow().resources(), owner.owner.subject(), actor,
                         bootstrap.ruleset().residentLife().foods(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList()));
-        var deposit = job != null && job.phase() == CultivationJob.Phase.SELECT_CELL ? home.cargo.destination(level, environment, job, coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
+        var deposit = job != null && job.phase() == CultivationJob.Phase.SELECT_CELL ? home.cargo.destination(level, environment, new FrontierV3OwnedCargo.Job(job.admission(), job.cargoAccount()),
+                coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
         var transfer = job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent()
-                    ? home.cargo.step(level, job, hot.orElseThrow(), body.sequence()) : Optional.<ActorItemTransferStep>empty();
+                    ? home.cargo.step(level, job.delivery().orElseThrow(), hot.orElseThrow(), body.sequence()) : Optional.<ActorItemTransferStep>empty();
         var coldTransfer = Optional.<ResourceStockColdChange.Transfer>empty();
         if (job != null && job.phase() == CultivationJob.Phase.DEPOSIT && grant != null && coldActor.isPresent() && body.body().location().supportingSurface().equals(job.delivery().orElseThrow().station())
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent()) {

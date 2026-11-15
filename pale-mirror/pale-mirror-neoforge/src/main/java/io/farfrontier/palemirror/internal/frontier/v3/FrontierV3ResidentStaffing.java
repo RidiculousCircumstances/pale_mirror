@@ -17,9 +17,10 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
  * Recruitment, tool/route searches and their delivery waits never own this lane. */
 final class FrontierV3ResidentStaffing {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body) { }
-    private record Production(SettlementActivityState household, ResourceStockState stock, int bakeries) { }
+    private record Production(SettlementActivityState household, ResourceStockState stock, int bakeries,
+            List<ProductionStationOwnerState> stations, List<ContainerRecord> containers) { }
     private record Input(FrontierWorldState geometry, SettlementEconomyState economy, GuardRecruitmentState security,
-            List<Person> people, Optional<Production> production, Optional<CultivationOwnerState> cultivation, long tick) { }
+            List<Person> people, Optional<Production> production, Optional<CultivationOwnerState> cultivation, Optional<ForestryOwnerState> forestry, long tick) { }
     private static final class Preparation {
         private final Input input;
         private ProtectionObligations.Calculation coverage;
@@ -72,11 +73,26 @@ final class FrontierV3ResidentStaffing {
                 }
                 phase++; return Optional.empty();
             }
+            if (phase == 3) {
+                if (input.production().isPresent() && input.forestry().isPresent() && rules.labour().entries().containsKey(ResidentWorkKind.FORESTRY)) {
+                    var production = input.production().orElseThrow(); var forest = input.forestry().orElseThrow();
+                    var living = input.people().stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
+                            .map(person -> person.authority().profile().orElseThrow()).toList();
+                    long missing = HouseholdFuelDemand.missingBurnTicks(rules, living, production.household(), production.stock(), production.stations(), production.containers(), input.tick());
+                    long available = forest.sources().values().stream().filter(source -> source.tree().remaining() > 0).count();
+                    int target = missing == 0 ? 0 : (int) Math.min(available, Math.min(rules.forestry().workersPerSettlement(), rules.labour().entries().get(ResidentWorkKind.FORESTRY).targetWorkers()));
+                    target = Math.max(target, forest.jobs().size());
+                    demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.FORESTRY, HumanCapability.EXTRACTION, target, target,
+                            rules.labour().entries().get(ResidentWorkKind.FORESTRY).priority(), forest.jobs().keySet()));
+                }
+                phase++; return Optional.empty();
+            }
             var workers = input.people().stream().map(person -> new SettlementStaffingPolicy.Worker(person.authority().profile().orElseThrow(),
                     person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE, true,
                     !guards.contains(person.authority().owner().subject()) && person.authority().current().isEmpty()
                         && person.authority().pending().isEmpty() && person.authority().continuations().isEmpty()
                         && input.cultivation().filter(value -> value.jobs().containsKey(person.authority().owner().subject())).isEmpty()
+                        && input.forestry().filter(value -> value.jobs().containsKey(person.authority().owner().subject())).isEmpty()
                         && input.production().flatMap(value -> Optional.ofNullable(value.household().people().get(person.authority().owner().subject())))
                             .flatMap(SettlementActivityState.Person::production).isEmpty(), false)).toList();
             var permissions = SettlementStaffingPolicy.allocate(home, input.economy().permissions(), workers, demands);
@@ -155,10 +171,13 @@ final class FrontierV3ResidentStaffing {
         if (bootstrap.ruleset().goodsTrade().supplyPlanning().reserves().isPresent()) {
             int bakeries = Math.toIntExact(resource.sources.values().stream().filter(value -> value.container().productionStation()
                     .filter(spec -> spec.capability() == ProductionStationSpec.Capability.BAKING).isPresent()).count());
-            production = Optional.of(new Production(household.state().orElseThrow(), resource.state().orElseThrow(), bakeries));
+            production = Optional.of(new Production(household.state().orElseThrow(), resource.state().orElseThrow(), bakeries,
+                    bindings.stations().values().stream().filter(value -> value.stock.owner.equals(resource.owner)).flatMap(value -> value.state().stream()).toList(),
+                    resource.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList()));
         }
         plans.put(home.id(), new Planning(new Input(environment.geometry(), state, protection, List.copyOf(people), production,
-                Optional.ofNullable(bindings.cultivations().get(home.id())).flatMap(FrontierV3SecurityOwners.CultivationHandle::state), level.getGameTime())));
+                Optional.ofNullable(bindings.cultivations().get(home.id())).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),
+                Optional.ofNullable(bindings.forestries().get(home.id())).flatMap(FrontierV3SecurityOwners.ForestryHandle::state), level.getGameTime())));
     }
     private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Staffed decision) {
         var response = org.apache.pekko.pattern.Patterns.retry(() -> AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,

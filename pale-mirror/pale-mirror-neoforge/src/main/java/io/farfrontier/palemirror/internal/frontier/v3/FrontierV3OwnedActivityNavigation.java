@@ -36,14 +36,14 @@ final class FrontierV3OwnedActivityNavigation {
         if (environment == null || resident.failed()) return Optional.empty();
         return resident.authorityView().flatMap(authority -> resident.bodyView().flatMap(body -> source.goal(authority.state(), body.state().body(), environment.geometry())));
     }
-    private Optional<FrontierV3ActorActuation.Read> read() {
+    Optional<FrontierV3ActorActuation.Read> read() {
         return resident.actuationFacts().map(facts -> new FrontierV3ActorActuation.Read(facts, new Navigation()));
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         this.environment = environment; advancedAt = level.getGameTime(); gate = "ACTUATION_UNAVAILABLE";
         var facts = resident.actuationFacts().orElse(null);
         if (facts == null || !facts.executionAdmitted() || facts.execution().filter(value -> (value.activityKind() == ActorActivityKind.MEAL || value.activityKind() == ActorActivityKind.PRODUCTION
-                || value.activityKind() == ActorActivityKind.FIELD_HARVEST)).isEmpty()) return;
+                || value.activityKind() == ActorActivityKind.FIELD_HARVEST || value.activityKind() == ActorActivityKind.FORESTRY)).isEmpty()) return;
         gate = "BODY_UNAVAILABLE";
         var entity = level.getEntity(ActorBodyId.entityId(facts.world(), facts.actorId()));
         if (!(entity instanceof Mob actor) || facts.body().filter(value -> value.phase() == FencedRecoveryPhase.RUNNING).isEmpty()) return;

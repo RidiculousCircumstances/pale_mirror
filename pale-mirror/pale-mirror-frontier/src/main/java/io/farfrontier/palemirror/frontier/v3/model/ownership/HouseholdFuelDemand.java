@@ -7,6 +7,15 @@ import java.util.*;
  * hunger with no grain creates field demand, never an arbitrary timber order. */
 public final class HouseholdFuelDemand {
     private HouseholdFuelDemand() { }
+    public static long missingBurnTicks(FrontierRuleset rules, List<ResidentProfile> living, SettlementActivityState household,
+            ResourceStockState stock, List<ProductionStationOwnerState> stations, Collection<ContainerRecord> containers, long tick) {
+        var food = HouseholdFoodDemand.calculate(rules, living, household, stock, stations.size(), tick);
+        var workers = living.stream().collect(java.util.stream.Collectors.toUnmodifiableMap(ResidentProfile::id, value -> value));
+        var inbound = new HashSet<io.farfrontier.palemirror.frontier.v3.api.SubjectId>();
+        household.people().values().stream().flatMap(person -> person.production().stream()).forEach(job ->
+                java.util.stream.Stream.concat(job.materials().stream(), job.refuelling().stream()).forEach(trip -> inbound.add(((ActorContainerItemOrder.Portion.Fungible) trip.take().portion()).destinationAccountId())));
+        return missingBurnTicks(rules, food, stock, stations, containers, inbound, workers, tick);
+    }
     public static long missingBurnTicks(FrontierRuleset rules, HouseholdFoodDemand.Demand food, ResourceStockState stock,
             List<ProductionStationOwnerState> stations, Collection<ContainerRecord> containers, Set<io.farfrontier.palemirror.frontier.v3.api.SubjectId> inboundFuelAccounts,
             Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ResidentProfile> workers, long tick) {

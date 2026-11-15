@@ -12,13 +12,14 @@ import java.util.*;
 /** Current independent forest schema; shares tree generation/mask codecs, never
  * imports the old whole-world forestry-work map or reconstructs missing logs. */
 public final class ForestryOwnerCodec {
-    private static final int FORMAT = 1, MAX_BYTES = 16 * 1024 * 1024;
+    private static final int FORMAT = 2, MAX_BYTES = 16 * 1024 * 1024;
     private ForestryOwnerCodec() { }
     public static byte[] snapshot(ForestryOwnerState state) {
         return write(out -> {
             ResidentAuthorityCodec.owner(out, state.owner()); out.writeLong(state.revision()); out.writeInt(state.sources().size());
             for (var source : state.sources().values().stream().sorted(Comparator.comparing(value -> value.tree().declaration().id())).toList()) source(out, source);
-            out.writeBoolean(state.pending().isPresent()); if (state.pending().isPresent()) pending(out, state.pending().orElseThrow()); out.writeLong(state.nextReviewTick());
+            out.writeBoolean(state.pending().isPresent()); if (state.pending().isPresent()) pending(out, state.pending().orElseThrow()); out.writeLong(state.nextReviewTick()); out.writeLong(state.workSequence());
+            out.writeInt(state.jobs().size()); for (var job : state.jobs().values().stream().sorted(Comparator.comparing(ForestryJob::actor)).toList()) ForestryJobCodec.write(out, job);
         });
     }
     public static ForestryOwnerState snapshot(byte[] bytes) {
@@ -28,7 +29,11 @@ public final class ForestryOwnerCodec {
                 var source = source(in); if (sources.putIfAbsent(source.tree().declaration().id(), source) != null) throw new IOException("duplicate owned tree");
             }
             var pending = in.readBoolean() ? Optional.of(pending(in)) : Optional.<ForestryOwnerState.Pending>empty();
-            return new ForestryOwnerState(owner, revision, sources, pending, in.readLong());
+            long review = in.readLong(), sequence = in.readLong(); var jobs = new HashMap<SubjectId, ForestryJob>();
+            for (int i = 0, count = count(in, 8); i < count; i++) {
+                var job = ForestryJobCodec.read(in); if (jobs.putIfAbsent(job.actor(), job) != null) throw new IOException("duplicate forestry worker");
+            }
+            return new ForestryOwnerState(owner, revision, sources, pending, review, sequence, jobs);
         });
     }
     public static byte[] event(ForestryOwnerState.Change event) {
@@ -41,6 +46,11 @@ public final class ForestryOwnerCodec {
                 case ForestryOwnerState.SourceCaptured value -> { out.writeByte(3); source(out, value.expected()); image(out, value.observed()); out.writeInt(value.foreignFabric().size());
                     for (int log : value.foreignFabric().stream().sorted().toList()) out.writeInt(log); }
                 case ForestryOwnerState.SourceLoading value -> { out.writeByte(4); source(out, value.expected()); column(out, value.column()); }
+                case ForestryOwnerState.LogObserved value -> { out.writeByte(8); source(out, value.expected()); out.writeInt(value.log()); ExtractionSiteStateCodec.writeBlock(out, value.actual()); }
+                case ForestryOwnerState.JobChanged value -> {
+                    out.writeByte(6); CombatWire.id(out, value.actor()); ForestryJobCodec.optional(out, value.expected()); ForestryJobCodec.optional(out, value.next());
+                }
+                case ForestryOwnerState.ChildApplied value -> { out.writeByte(7); ForestryJobCodec.write(out, value.expected()); out.writeLong(value.tick()); }
                 case ForestryOwnerState.SourcePresented value -> {
                     out.writeByte(5); source(out, value.expected()); column(out, value.column()); image(out, value.presented()); out.writeInt(value.conflicts().size());
                     for (int log : value.conflicts().stream().sorted().toList()) out.writeInt(log);
@@ -63,6 +73,9 @@ public final class ForestryOwnerCodec {
                 for (int i = 0, count = count(in, TreeBlocks.MAX_LOGS); i < count; i++) if (!conflicts.add(in.readInt())) throw new IOException("duplicate tree conflict");
                 yield new ForestryOwnerState.SourcePresented(expected, column, image, conflicts);
             }
+            case 6 -> new ForestryOwnerState.JobChanged(CombatWire.id(in), ForestryJobCodec.optional(in), ForestryJobCodec.optional(in));
+            case 7 -> new ForestryOwnerState.ChildApplied(ForestryJobCodec.read(in), in.readLong());
+            case 8 -> new ForestryOwnerState.LogObserved(source(in), in.readInt(), ExtractionSiteStateCodec.readBlock(in));
             default -> throw new IOException("unknown independent forestry event");
         });
     }

@@ -67,7 +67,7 @@ class ForestryOwnerSourceTest {
         // Isolated fixture for an already accepted cut: this test owns only its
         // ensuing source projection, not a claim about the missing worker path.
         var cut = captured.tree().extract(2, "forestry:fixture/log-2"); var pending = captured.changed(cut, captured.surface().orElseThrow().cut(cut, 2, false));
-        state = new ForestryOwnerState(state.owner(), state.revision() + 1, Map.of(TREE.id(), pending), Optional.empty(), 20);
+        state = new ForestryOwnerState(state.owner(), state.revision() + 1, Map.of(TREE.id(), pending), Optional.empty(), 20, state.workSequence(), state.jobs());
         state = persisted(state, new ForestryOwnerState.SourceLoading(pending, new ForestRegion(-1, 0)));
         var frozen = state.sources().get(TREE.id()); assertFalse(frozen.surface().orElseThrow().permitsCold(frozen.tree()));
         state = persisted(state, new ForestryOwnerState.SourcePresented(frozen, new ForestRegion(-1, 0), Map.of(), Set.of(0)));
