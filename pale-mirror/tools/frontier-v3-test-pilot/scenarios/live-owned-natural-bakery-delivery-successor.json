@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "id": "live_owned_natural_bakery_delivery_successor",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 25589,
+    "viewDistance": 8
+  },
+  "pilot": {
+    "username": "pmforksupply"
+  },
+  "setup": [
+    {
+      "type": "assert_fixture",
+      "timeoutMs": 30000,
+      "checks": [
+        {
+          "view": "actor",
+          "id": "resident:1-15",
+          "expect": {
+            "status": "ok",
+            "life": "ALIVE",
+            "homeBread": 0,
+            "homeWheat": 24,
+            "homeCoal": 4
+          }
+        }
+      ]
+    },
+    {
+      "type": "command",
+      "command": "/gamemode creative"
+    },
+    {
+      "type": "visit",
+      "dimension": "pale_mirror:frontier_graybox",
+      "position": {
+        "diagnostic": {
+          "view": "actor",
+          "id": "resident:1-15",
+          "field": "position"
+        }
+      },
+      "offset": {
+        "x": 4,
+        "y": 1,
+        "z": 0
+      },
+      "settleMs": 1000
+    }
+  ],
+  "actions": [
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-15",
+      "expect": {
+        "status": "ok",
+        "nativePresent": true,
+        "bodyPhase": "RUNNING",
+        "homeHotSources": 44,
+        "homeSourceConflicts": 0
+      },
+      "timeoutMs": 60000,
+      "causalMilestone": "declared_sources_and_actual_worker_loaded"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-15",
+      "expect": {
+        "status": "ok",
+        "productionStage": "CLEARING",
+        "homeBread": 1,
+        "homeBoundBread": 1,
+        "homeWheat": 21,
+        "homeCoal": 3,
+        "householdStockPending": false,
+        "homeSourceConflicts": 0
+      },
+      "timeoutMs": 180000,
+      "causalMilestone": "finite_input_baked_and_physically_delivered"
+    },
+    {
+      "type": "wait_until_diagnostic",
+      "view": "actor",
+      "id": "resident:1-15",
+      "expect": {
+        "status": "ok",
+        "productionStage": "ACTIVE",
+        "productionPhase": "TO_SOURCE",
+        "productionTrip": 0,
+        "homeBread": 1,
+        "homeWheat": 21,
+        "homeCoal": 3,
+        "homeSourceConflicts": 0
+      },
+      "timeoutMs": 90000,
+      "causalMilestone": "completed_first_assignment_releases_and_economy_starts_successor"
+    },
+    {
+      "type": "inspect",
+      "view": "actor",
+      "id": "resident:1-15"
+    }
+  ],
+  "assertions": [],
+  "frames": []
+}
