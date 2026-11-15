@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "source": "5970acb7063e58e679d0ad6ff14753fa9d4d059f",
+  "recordedAt": "2026-11-15T12:51:00Z",
+  "status": "HOT_SOURCE_CONNECTED_COMPONENT_VERIFIED_NATIVE_UNPROVEN",
+  "scope": [
+    "economic agriculture staffing and actual worker/tool/field goals",
+    "retained cell labour and native till/sow/harvest, shared native operation and resource consequences",
+    "actual pocket crop accrual and common resource transfer delivery, resumable receiving-port routes",
+    "loaded field biology/interference observation, generation exclusion"
+  ],
+  "checks": [
+    {
+      "name": "io.farfrontier.palemirror.internal.frontier.v3.ownership.CultivationOwnerContinuationTest",
+      "tests": "2",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "timestamp": "2026-11-15T12:47:33.883Z",
+      "realR2DBC": true,
+      "boundary": "consumer reply alone cannot stand in for Root directory/index adoption"
+    }
+  ],
+  "logs": [
+    "build/tactical-fork/economic-field-final-compile.log: main/pilot/style PASS",
+    "build/tactical-fork/economic-field-owner-test3.log: two selected tests PASS",
+    "build/tactical-fork/economic-field-guardrails.log: FAIL legacy debt collector requires removed FrontierV3SceneExecutor (deleted fdf1deca4); architecture/continuity validators PASS"
+  ],
+  "corrections": [
+    "completed native result derives its originally proven postimage; no current/dead body inventory reread",
+    "test fixture now declares bare land and evolves it through till/sow/growth; original mature declaration invalid",
+    "consumer test distinguishes original repeated Borrow from output adoption rather than consuming the first arbitrary stock message"
+  ],
+  "limits": [
+    "no current native gameplay or full joint-point recovery claim",
+    "positive saved field custody/load projection and COLD field jobs not connected",
+    "HOT growth currently observes native biology; calibrated common HOT/COLD agronomy remains",
+    "full migration/nonhive chains and MAIN deployment remain"
+  ],
+  "review": "approved read-only GPT-6.1-Sol/high found completed-postimage/body reread defect; corrected, no further evidenced adoption blocker reported"
+}
