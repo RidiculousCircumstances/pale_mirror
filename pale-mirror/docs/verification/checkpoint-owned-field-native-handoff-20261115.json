@@ -1,0 +1,75 @@
+{
+  "scope": "ordinary-native-cold-field-source-presentation",
+  "source": "4645c268c320566eb57cfa37eee03368e522c407",
+  "status": "PROVEN_NARROWER_THAN_RENEWABLE_FOOD",
+  "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r19-20261115/runtime",
+  "world": "food-r19-natural-seed140-20261115",
+  "database": "pm_food_natural_r19_20261115",
+  "namespace": "df6661fb-ab3f-44de-a78b-09689d04b34d",
+  "manifest": "8ff45d9a0b177b9756af28640226438bff98bad62361221937b9118f0447681d",
+  "native": {
+    "before": {
+      "file": "cold-before-client-3.json",
+      "tick": 2691,
+      "body": "UNMATERIALIZED",
+      "savedCells": 64,
+      "sourceCold": true,
+      "growing": 2
+    },
+    "after": {
+      "file": "after-client-resident-1-25.json",
+      "tick": 4190,
+      "body": "RUNNING",
+      "sourceCold": false,
+      "pendingColumns": 0,
+      "loadingColumns": 0,
+      "growing": 14,
+      "blocked": 0,
+      "sourceConflicts": 0
+    },
+    "tool": {
+      "file": "native-source-proof.json",
+      "item": "item:bootstrap-field-tool-settlement-1-1",
+      "kind": "minecraft:stone_hoe",
+      "damage": 8
+    },
+    "savedNative": {
+      "file": "saved-native-field-blocks.log",
+      "wheatBlocks": 15,
+      "farmlandBlocks": 18,
+      "firstCoordinate": "firstFieldCrop is the first declared cell, not the first sown cell; it remained grass/air and is not used as a false crop oracle"
+    },
+    "stop": "2026-11-15T15:44:34.817Z all dimensions saved and PMV3_OPERATION_QUIESCED pending0; server/Xvfb inactive/MainPID0; client29414 exited130"
+  },
+  "changes": [
+    "b038416a7 actual custody/current grant before field action preparation",
+    "4645c268c aligns source loader with actual physical graybox dimension; opposite inner/outer dimension guards had made it unreachable"
+  ],
+  "checks": [
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-settled-tool-preparation-test.log",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-current-grant-preparation-test3.log",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-r19-dimension-check.log",
+      "result": "PASS"
+    }
+  ],
+  "carrier": {
+    "file": "tools/frontier-v3-test-pilot/scenarios/live-natural-owned-field-cold-to-hot.json",
+    "loadedMods": "PASS authentic fullpack",
+    "setupAndObservations": "complete; exact sourceColdfalse/sourceConflicts0 wait and two inspections returned",
+    "aggregate": "NOT_PASS: launch supplied noninitialized persistent session-control directory; final control receipt failed after all observations",
+    "nextUse": "omit session-control directory for an ordinary one-shot client, or initialize through existing supervisor; no new product fix or confidence rerun solely for this"
+  },
+  "r18Discriminator": "sourceb038 client incorrectly visited Overworld; ordinary RCON actual graybox visit produced RUNNING body with genuine hoe but sourceColdtrue/pending3/conflicts6; statically opposite source guards proved cause",
+  "limits": [
+    "No shared HOT/COLD crop growth, full harvest/delivery/bread/meals or joint full-chain recovery",
+    "No scalability or MAIN deployment claim",
+    "Existing obsolete debt guardrail still open; no global-green claim"
+  ]
+}

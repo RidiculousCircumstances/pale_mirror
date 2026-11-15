@@ -1,0 +1,51 @@
+{
+  "scope": "owned-field-common-biological-clock",
+  "source": "b06e7c0862fa4ffc84a9a27a53f7f473caeb284d",
+  "status": "COMPONENT_VERIFIED_ORDINARY_NATIVE_PENDING",
+  "cultivationCodec": 6,
+  "behaviour": [
+    "Single persisted plantTick per Cultivation owner, coalesced ordinary game-time messages",
+    "FieldAgronomy owns climate-divisible elapsed boundary count; no per-cell scheduler or new pool",
+    "Actor advances biology before work review/paid plant adoption so new generations inherit no pre-plant time",
+    "Exact retained effects and loading columns are protected; landRevision is independent",
+    "Saved native predecessor is retained and columns marked pending for both COLD and HOT biology",
+    "Bounded existing field observation adapter presents only accepted same-plant age through managed writes and asks owner to acknowledge it",
+    "Observation does not import a known pending older native age as loss",
+    "NeoForge CropGrowEvent.Pre blocks duplicate random growth for positively owned managed crops; unrelated crops unaffected"
+  ],
+  "checks": [
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-native-growth-import-check.log",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-native-growth-import-gametest.log",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-owned-biology-check3.log",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-owned-biology-connected-check.log",
+      "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/field-owned-biology-r20-prepare.log",
+      "result": "PASS"
+    }
+  ],
+  "observedCoverage": "Surface5 and continuation5 including actual R2DBC were observed green in XML at16:05; later focused arithmetic/native preparation replaced Surface XML with1test, prior named logs retained. Native palette1 at6be passed monotonic growth/foreign cell/virtual drift, full snapshots/source ageing/recovery boundaries component only. Earlier style failures and one scratch-path correction retained in preceding logs.",
+  "nativePending": {
+    "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r20-20261115/runtime",
+    "world": "food-r20-natural-seed140-20261115",
+    "database": "pm_food_natural_r20_20261115",
+    "manifest": "b58867462ca5d9486b622c33f78383ea4222212f20f0dae612045f92df9d6dad"
+  },
+  "limits": [
+    "No ordinary new-code shared growth/harvest/fullfood acceptance yet",
+    "No complete fuel renewal/scale/final MAIN claim",
+    "Fresh world only, no schema migration or old-world compatibility"
+  ],
+  "method": "Approved read-only Sol review confirmed one owner cursor and identified crossed-boundary/pre-plant/older-native-observation traps; actual source connected to those fixes."
+}
