@@ -10,7 +10,9 @@ import java.util.Objects;
 final class FrontierV3ServerDiagnostic {
     static final String PREFIX = "PMV3_DIAG ";
     static final int MAX_BYTES = 8192;
-    private static final com.google.gson.Gson JSON = new com.google.gson.Gson();
+    private static final com.google.gson.Gson JSON = new com.google.gson.GsonBuilder()
+            .registerTypeHierarchyAdapter(java.util.Optional.class, (com.google.gson.JsonSerializer<java.util.Optional<?>>)
+                (value, type, context) -> value.map(context::serialize).orElse(com.google.gson.JsonNull.INSTANCE)).create();
     private FrontierV3ServerDiagnostic() { }
 
     static String render(MinecraftServer server, String view, String id) {
