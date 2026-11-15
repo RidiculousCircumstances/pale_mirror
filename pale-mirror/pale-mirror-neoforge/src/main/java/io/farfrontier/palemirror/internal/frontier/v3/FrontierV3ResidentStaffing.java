@@ -80,7 +80,8 @@ final class FrontierV3ResidentStaffing {
     private final ActorSystem<?> system;
     private final Runnable ready;
     private final Map<SubjectId, Planning> plans = new HashMap<>();
-    private final Map<SubjectId, CompletableFuture<PersistentSettlementEconomy.Receipt>> deliveries = new HashMap<>();
+    private record Delivery(SettlementEconomyEvent.Staffed decision, CompletableFuture<PersistentSettlementEconomy.Receipt> receipt) { }
+    private final Map<SubjectId, Delivery> deliveries = new HashMap<>();
     private final Map<SubjectId, Long> nextReview = new HashMap<>();
     FrontierV3ResidentStaffing(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
             Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
@@ -95,8 +96,17 @@ final class FrontierV3ResidentStaffing {
         if (state == null || protection == null) return;
         var delivery = deliveries.get(home.id());
         if (delivery != null) {
-            if (!delivery.isDone()) return;
-            var receipt = delivery.join(); deliveries.remove(home.id());
+            if (!delivery.receipt().isDone()) return;
+            deliveries.remove(home.id());
+            if (delivery.receipt().isCompletedExceptionally()) {
+                // A timeout does not prove refusal: the actor may already have
+                // accepted this predecessor. Retry the exact retained decision;
+                // a newer published policy instead requires fresh preparation.
+                if (delivery.decision().current(state)) send(home.id(), economy, delivery.decision());
+                else nextReview.remove(home.id());
+                return;
+            }
+            var receipt = delivery.receipt().join();
             economy.published(new PersistentSettlementEconomy.Projection(receipt.state().revision(), receipt.state()));
             nextReview.put(home.id(), receipt.accepted() ? level.getGameTime() + bootstrap.ruleset().cadence().strategicReviewInterval() : level.getGameTime());
             return;
@@ -112,9 +122,7 @@ final class FrontierV3ResidentStaffing {
             }
             if (!plan.future.isDone()) return;
             var decision = plan.future.join(); plans.remove(home.id());
-            var response = org.apache.pekko.pattern.Patterns.retry(() -> AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
-                    reply -> new PersistentSettlementEconomy.Staff(decision, reply), Duration.ofSeconds(3), system.scheduler()), 2, Duration.ofMillis(50), system).toCompletableFuture();
-            deliveries.put(home.id(), response); response.whenComplete((ignored, failure) -> ready.run()); return;
+            send(home.id(), economy, decision); return;
         }
         if (level.getGameTime() < nextReview.getOrDefault(home.id(), 0L)) return;
         var people = new ArrayList<Person>();
@@ -136,4 +144,10 @@ final class FrontierV3ResidentStaffing {
         }
         plans.put(home.id(), new Planning(new Input(environment.geometry(), state, protection, List.copyOf(people), production, level.getGameTime())));
     }
+    private void send(SubjectId home, FrontierV3SecurityOwners.EconomyHandle economy, SettlementEconomyEvent.Staffed decision) {
+        var response = org.apache.pekko.pattern.Patterns.retry(() -> AskPattern.<PersistentSettlementEconomy.Command, PersistentSettlementEconomy.Receipt>ask(economy.actor,
+                reply -> new PersistentSettlementEconomy.Staff(decision, reply), Duration.ofSeconds(3), system.scheduler()), 2, Duration.ofMillis(50), system).toCompletableFuture();
+        deliveries.put(home, new Delivery(decision, response)); response.whenComplete((ignored, failure) -> ready.run());
+    }
+
 }

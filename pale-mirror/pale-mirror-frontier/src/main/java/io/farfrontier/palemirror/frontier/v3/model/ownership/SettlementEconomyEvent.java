@@ -13,9 +13,11 @@ public sealed interface SettlementEconomyEvent permits SettlementEconomyEvent.Re
             Objects.requireNonNull(previous); Objects.requireNonNull(permissions);
             if (previousGuardTarget < 0 || guardTarget < 0 || expectedOfferSequence < 0) throw new IllegalArgumentException("invalid staffing predecessor");
         }
+        public boolean current(SettlementEconomyState state) {
+            return state.permissions().equals(previous) && state.guardTarget() == previousGuardTarget && state.offerSequence() == expectedOfferSequence;
+        }
         public SettlementEconomyState apply(SettlementEconomyState state) {
-            if (!state.permissions().equals(previous) || state.guardTarget() != previousGuardTarget || state.offerSequence() != expectedOfferSequence)
-                throw new IllegalArgumentException("staffing lost its permission or recruitment predecessor");
+            if (!current(state)) throw new IllegalArgumentException("staffing lost its permission or recruitment predecessor");
             return new SettlementEconomyState(state.owner(), Math.incrementExact(state.revision()), permissions, guardTarget,
                     state.offerSequence(), state.pending(), state.lastSettled());
         }
