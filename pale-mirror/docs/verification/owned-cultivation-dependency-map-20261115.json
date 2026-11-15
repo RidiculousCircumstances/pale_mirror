@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "status": "SOURCE_MAP_ONLY_NOT_IMPLEMENTED",
+  "implementation": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror",
+  "reviewedAt": "2026-11-15T04:34:00Z",
+  "gameSource": "c66e63367959d3cee75d5b5dc80ebda64e7604ab",
+  "scope": "actual food demand -> current owned land -> farmer work -> finite wheat -> existing bakery and delivery -> meals; hive excluded",
+  "boundaries": [
+    {
+      "boundary": "land rights",
+      "reuse": [
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/land/SiteUseState.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/land/NaturalSiteUsePlan.java"
+      ],
+      "fact": "Surveyed cultivation parcels are initially unclaimed and known to multiple settlements. SiteUseState.admit/bind/permits retains exclusive holder and generation.",
+      "required": "One serialized authority for grants, not a separate cloned grant table per home; field declarations retain actual operation and exact grants."
+    },
+    {
+      "boundary": "land discovery",
+      "reuse": [
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FieldDevelopmentLand.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FieldLandAdmission.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/DevelopmentGroundKnowledge.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/agriculture/CultivationAreaPlanner.java"
+      ],
+      "fact": "Survey already retains resumable flood/grid cursors and regional evidence; admission creates bare cells, not paid preparation. Current methods validate old FrontierWorldState resourceSites and siteUses.",
+      "required": "Narrow inputs to actual owned declarations/current rights plus actual geometry, exclusions and farm ports. Exclude all current managed cells. Do not manufacture old human/economy/inventory state."
+    },
+    {
+      "boundary": "biology and field work",
+      "reuse": [
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ResourceFieldCycle.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ResourceFieldWorkTarget.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FieldSowingPlan.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FieldAgronomy.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/WorkProgress.java"
+      ],
+      "fact": "Cell generations, sowing rights, till/plant/harvest and observed/COLD growth are already distinct. ResourceSiteHarvestJob is coupled to old physical intents/whole-world helpers; it is not a ready independent owner.",
+      "required": "Independent field state with sparse cell/job/growth deltas; retain actual worker/grant, exact cell target and paused progress. No per-cell actor or full-field serialization per short work interval."
+    },
+    {
+      "boundary": "staffing and body",
+      "reuse": [
+        "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedGuardEmployment.java",
+        "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResidentBodyActivities.java",
+        "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedActivityNavigation.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/HouseholdFoodDemand.java"
+      ],
+      "fact": "Current adopted allocator supplies GUARD and PRODUCTION. FIELD_HARVEST capability exists but independent resident/body/controller directory does not yet adopt it.",
+      "required": "Use actual wheatMissing and work capacity in same allocator. Register one field controller; reuse shared goal navigation, actual grant and typed 3D cell/service targets. Explicit interruption/clearance and no loan during travel/work."
+    },
+    {
+      "boundary": "exact tools",
+      "reuse": [
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ExactEquipmentChange.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ExactEquipmentState.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/tooling/ToolUse.java",
+        "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedEquipmentExecutor.java"
+      ],
+      "fact": "Reservation/native pickup/return already exist. Independent change vocabulary lacks ordinary ToolUse consequence. COLD exact pickup/source footprint has not been adopted.",
+      "required": "Actual issued tool and ordinary tool wear under same field operation; no fake melee use or copied item. First COLD issue needs actual detached source and vacant body plus load/birth footprint; absence of a UUID is insufficient."
+    },
+    {
+      "boundary": "harvest stock and native changes",
+      "reuse": [
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FieldHarvestExtraction.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/FungibleResourceLedger.java",
+        "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResourceFieldWitness.java",
+        "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResourceFieldObservation.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ResourceFieldCellTransition.java",
+        "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OperationChunks.java",
+        "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedStockOperation.java"
+      ],
+      "fact": "Extraction preparation and accrueColdActorExtractionPart/accrueObservedActorExtractionPart already own arithmetic. Current field helpers are retained vocabulary, not a connected independent executor.",
+      "required": "One admitted operation pairs actual crop change, actual carried output and exact tool consequence; stock alone issues wheat. Retain exact field/tool/resource consumer adoption before releasing the existing receipt. Shared coordinator consumes typed capabilities, not concrete job phases."
+    },
+    {
+      "boundary": "field surface custody and load",
+      "reuse": [
+        "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3ResourceSiteLedger.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ResourceFieldPhysicalSurface.java",
+        "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3StoredTerrainInspection.java"
+      ],
+      "fact": "Field native witness/partial block transitions exist. Membership still reads old WorldState descriptors. StoredTerrainInspection already queues native raw reads; container load prerequisites use ChunkMap mainThreadExecutor (0233).",
+      "required": "Positive native field custody, saved predecessor/generation and projection before chunk exposure. COLD growth/work cannot rely on absent farmer or unloaded lookup alone. Reuse exact native load executor; no server TickTask callback as synchronous chunk prerequisite."
+    },
+    {
+      "boundary": "delivery and food successor",
+      "reuse": [
+        "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/FrontierV3OwnedMaterialPlacement.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/ResourceStockColdChange.java",
+        "pale-mirror-frontier/src/main/java/io/farfrontier/palemirror/frontier/v3/model/ownership/SettlementProductionReview.java",
+        "pale-mirror-neoforge/src/main/java/io/farfrontier/palemirror/internal/frontier/v3/ownership/PersistentProductionStation.java"
+      ],
+      "fact": "Warehouse TAKE/PLACE, complete capacity proof, bakery station and meal consumer are now connected in the current candidate; HOT production is still under validation.",
+      "required": "New harvest enters the same finite custody and receiving storage; no direct wheat/bread counter, seed refill or special artificial production command."
+    }
+  ],
+  "nextSlice": "finish current native producer discriminator, stop all task game processes, then implement demand -> land admission -> actual tool -> one cell preparation/growth/harvest -> shared delivery. Broaden only through connected consumers.",
+  "validationIntent": [
+    "wrong/competing land or changed cell generation cannot mint output",
+    "interrupted attendance grants no work; stale or foreign tool grants no wear/use",
+    "actual COLD/HOT resource/crop/tool state survives same-candidate whole-point recovery",
+    "ordinary native field -> bakery -> food sink reaches terminal/successor result; prepared classes alone are insufficient"
+  ],
+  "authority": "Map records current source dependencies; it creates no approval gate, new framework, test quota or deployment authority."
+}
