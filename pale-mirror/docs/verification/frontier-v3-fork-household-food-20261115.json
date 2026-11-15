@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "scope": "checkpoint fork ordinary household HOT finite-food cycle; not complete food economy",
+  "source": "b66b32059e72ff149b5f0d77c832f91143229f5e",
+  "candidateManifestSha256": "8224fb249721e355059e2b52a46c85057f71061a8f0b67606160adf54ebc2f59",
+  "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r7-20261115/runtime",
+  "world": "food-r7-natural-seed140-20261115",
+  "database": "pm_food_natural_r7_20261115",
+  "mainServer": "unchanged, inactive",
+  "wholePoints": {
+    "completedMeal": "stop-1794700792-2f092e30",
+    "recovered": "stop-1794700992-1a1bed82"
+  },
+  "ordinary": {
+    "witness": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r7-20261115/post-oracle-actor.json",
+    "actor": "resident:1-17",
+    "mealsConsumed": 1,
+    "mealStage": "NONE",
+    "returnedFeet": {
+      "x": 3543,
+      "y": 68,
+      "z": 2310
+    },
+    "stockPending": false,
+    "homeMealsConsumed": 15,
+    "homeMealsReleased": 15,
+    "bread": 113,
+    "boundBread": 113
+  },
+  "recovery": {
+    "scenario": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r7-20261115/meal-recovery-scenario.json",
+    "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r7-20261115/client-meal-recovery.log",
+    "completedActions": 2,
+    "actorMealsConsumed": 1,
+    "actorMealStage": "NONE",
+    "homeMealsConsumed": 18,
+    "homeMealsReleased": 15,
+    "bread": 110,
+    "boundBread": 110,
+    "interpretation": "Three other meals consumed after recovery; bread delta exactly -3. Nora remains completed once; other clearing journeys were not all awaited."
+  },
+  "verification": {
+    "focused": "same-owner yielding patrol does not starve a queued meal (1); existing route memory/regional invalidation (22)",
+    "compile": "main/pilot Java, style and isolation passed",
+    "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/economic-admission-and-cache-fix.log"
+  },
+  "limits": [
+    "Initial native scenario timed out while Nora was progressing. Its wall-clock timer included asynchronous tick sprint; native completion separately witnessed afterward. This is not a passing scenario claim.",
+    "COLD stock transfer/consume missing: Stonefield remains at TAKE.",
+    "Standing authored dining only; no seat adoption or guard meal preemption.",
+    "Fields, bakery, delivery and economic food staffing remain unintegrated.",
+    "No multi-settlement load or final packaged main-server acceptance."
+  ],
+  "diagnosis": {
+    "r6Trace": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r6-20261115/food-admission.jfr",
+    "evidence": "2759 new home1 preparation attempts without RUNNING/READY; existing shared one-slot responsive admission loses caller place. Sampling caught GuardPatrol cache read; old task duration not established.",
+    "fix": "Retained bounded queue in existing Pekko owner scheduler; same CPU classes, serialization and worker count. Query-indexed cached reads before expensive scope comparisons.",
+    "r7Trace": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r7-20261115/food-progress.jfr"
+  }
+}
