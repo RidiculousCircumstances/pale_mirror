@@ -16,6 +16,11 @@
       "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/economic-body-resource-closure-check.log",
       "sha256": "e02af64a263c6bc7c5824b5c28f5192fa2b1cbf7e5eff7de9d123a4c68784beb",
       "result": "PASS"
+    },
+    {
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/tactical-fork/economic-staffing-delivery-retry-compile.log",
+      "sha256": "975c56af7ee41b9bd706892dc77d7d72dc19c81a9f24c0ede997b1637675b7fa",
+      "result": "PASS: main/style after exceptional delivery fix"
     }
   ],
   "covered": [
@@ -31,5 +36,7 @@
     "Full renewable food cycle, whole-point field recovery"
   ],
   "runtime": "all task game/client services stopped; R14 c66 remains stopped and cannot restart against changed code",
-  "uncommitted": "FieldWorkUse.java is an unconnected vocabulary sketch, excluded from source checkpoint; .serena local only"
+  "uncommitted": ".serena local only. FieldWorkUse sketch moved into ignored build/tactical-fork, excluded from source.",
+  "followup_source": "d172b5174fbe4ff14de752872529be294473b381",
+  "review": "Approved read-only Sol/high review found a permanently queued exceptional Staff future; d172b5174 retries same current decision or replans after newer publication. No further evidenced contradictions found in reviewed publication/paused-grant chain."
 }
