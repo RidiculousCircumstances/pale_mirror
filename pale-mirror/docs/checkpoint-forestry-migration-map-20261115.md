@@ -1,6 +1,6 @@
 # Fuel / forestry vertical cut — dependency map (2026-11-15)
 
-Status: design and traced dependencies, not implemented forestry. Implementation checkout is selected solely by CONTINUITY. User authorizes full tactical-fork migration; hive remains off. Current source b322220f6; all games stopped. Do not add a new physical effect WAL or preserve old-world formats.
+Status: source/land/load foundation implemented at920c6df3e; worker/tool/felling/cargo still unconnected. Implementation checkout is selected solely by CONTINUITY. User authorizes full tactical-fork migration; hive remains off. Original dependency baseline b322220f6; current source920c6df3e; all games stopped. Do not add a new physical effect WAL or preserve old-world formats.
 
 ## Concrete trigger and retained result
 
@@ -41,3 +41,9 @@ Retain every admitted TreeReference generation, ForestTree absent/extracted mask
 6. Small counterexample checks for actual fuel sufficiency/refill, competing rights/consumed generation, delayed resource adoption/source load and interrupted cargo. One fresh R21 ordinary food/fuel scenario after the connected implementation; no tests merely asserting helper shape.
 
 Unproved after this design: all forestry execution, renewed bread/fuel loop, HOT incremental crop projection,13pending birth/native operations at R20 stop, complete paired recovery, other domains and scale. Mature field re-entry is not proof of live-age projection; finite felling is not a renewable forest.
+
+## Foundation checkpoint920c6df3e
+
+Fuel/refuelling20eb6f850 and neutral native palettea3cc628a0 are committed. Source owner/land reply/complete saved native capture/independent loader/root address plumbing now exists; Source2 +FoodDemand3 +Production5 component checks and main/pilot/style pass. No worker or actual wood producer, no native R21. Source effect fixture tests only the source boundary. Receipt checkpoint-owned-forestry-sources-20261115.json.
+
+Before the worker cut: ServiceAccessDemand.Kind.FORESTRY is retained but the fork has no forestry equipment lifecycle/role schemas. Introduce explicit FORESTRY_WORK +FORESTRY_JOB/issue/return schemas and their closed registrations for the existing shared executor; do not stamp a forest job as FIELD or GUARD. Reuse MinecraftBatchExtraction contact/child validation and existing FORESTRY_BLOCK operation receipt. Add pending work drains/exact body readiness to Source BeginLoad before permitting felling, not after a native race. Root capture already waits its independently indexed source footprint; Root uses a separate source-count cache because adapters may publish the receipt into the handle before the directory receives its publication.

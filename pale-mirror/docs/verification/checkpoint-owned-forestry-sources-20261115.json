@@ -1,0 +1,38 @@
+{
+  "source": "920c6df3e",
+  "status": "SOURCE_FOUNDATION_COMPONENT_VERIFIED_NOT_TIMBER_PRODUCTION",
+  "scope": "food-backed whole-tree land admission, independent owner and saved-source native read plumbing",
+  "checks": {
+    "log": "build/tactical-fork/forestry-source-connected-check.log",
+    "ForestryOwnerSourceTest": {
+      "tests": 2,
+      "failures": 0,
+      "errors": 0
+    },
+    "HouseholdFoodDemandTest": {
+      "tests": 3,
+      "failures": 0,
+      "errors": 0
+    },
+    "ProductionStationOwnerTest": {
+      "tests": 5,
+      "failures": 0,
+      "errors": 0
+    },
+    "compileJava": "PASS",
+    "compilePilotJava": "PASS",
+    "verifyJavaStyle": "PASS"
+  },
+  "native": "Not run for forestry; last new native test was one neutral palette regression at a3cc, all saves/stopped17:14:30UTC. R21 not created.",
+  "fixture_limit": "A completed cut is initial isolated model-test state for projection; no harvested wood or native worker result is claimed.",
+  "remaining": [
+    "worker staffing and current grant",
+    "finite axe issue/return through domain-neutral owners",
+    "paid whole-tree felling and exact child consequences",
+    "source-load/body preparation exclusions during pending effects",
+    "actual cargo/delivery",
+    "one fresh native grain-timber-bread-meal cycle",
+    "full migration recovery and scale"
+  ],
+  "next_schema_seam": "ServiceAccessDemand.FORESTRY exists; physical forestry lifecycle/job/issue/return schemas do not yet exist."
+}
