@@ -1,0 +1,26 @@
+{
+  "source": "c3101ec71",
+  "status": "COMPONENT_VERIFIED_NOT_NATIVE_FORESTRY",
+  "log": "build/tactical-fork/neutral-equipment-connected-check2.log",
+  "tests": {
+    "ForestryOwnerSourceTest": 2,
+    "GuardRecruitmentProtocolTest": 10,
+    "CultivationResourceAdmissionTest": 1,
+    "MeleeEquipmentUseTest": 2,
+    "RangedEquipmentUseTest": 5
+  },
+  "failures": 0,
+  "errors": 0,
+  "build": [
+    "compileJava PASS",
+    "compilePilotJava PASS",
+    "verifyJavaStyle PASS"
+  ],
+  "changes": [
+    "neutral complete equipment visit replaces legacy PhysicalIntent on independent HOT transfer",
+    "native request fingerprint and all current guard/field callers",
+    "ExactEquipment20 GuardRecruitment12 CultivationOwner7 no compatibility",
+    "confirmed first HOT tree-cut postimage without prior COLD capture"
+  ],
+  "native": "No new game; forest worker/felling/cargo and R21 remain unimplemented."
+}
