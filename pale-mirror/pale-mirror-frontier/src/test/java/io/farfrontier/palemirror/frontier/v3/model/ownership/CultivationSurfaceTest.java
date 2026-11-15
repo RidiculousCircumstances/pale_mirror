@@ -70,4 +70,22 @@ class CultivationSurfaceTest {
         assertTrue(done.surfaces().get(SITE).pending().isEmpty()); assertTrue(done.surfaces().get(SITE).loading().isEmpty());
         assertEquals(ResourceFieldCycle.Soil.OBSTRUCTED, done.fields().cycle(SITE).cell(A).soil());
     }
+    @Test void savedNativeGrowthIsImportedButCannotReplaceAnUnprojectedVirtualConsequence() {
+        var initial = fixture(); var cycle = initial.fields().cycle(SITE).tilled(A).planted(A);
+        var planted = new CultivationOwnerState(initial.owner(), initial.revision(), initial.landRevision(), initial.fields().replace(initial.fields().site(SITE), cycle),
+                initial.grants(), initial.pending(), initial.nextReviewTick(), initial.workSequence(), initial.jobs(), Map.of());
+        var captured = event(planted, new CultivationOwnerState.SurfaceCaptured(planted.revision(), SITE, cycle.cellStates()));
+        var column = ResourceFieldPhysicalSurface.chunkOf(cycle.layout().requireCell(A));
+        var loading = event(captured, new CultivationOwnerState.SurfaceLoading(SITE, column));
+        var grown = cycle.advanceGrowth(A).advanceGrowth(A); var actual = ResourceFieldPhysicalSurface.Condition.of(grown.cell(A));
+        var exposed = event(loading, new CultivationOwnerState.SurfacePresented(SITE, loading.surfaces().get(SITE), column, Map.of(A, actual), Set.of()));
+        assertEquals(grown.cell(A), exposed.fields().cycle(SITE).cell(A));
+        assertEquals(cycle.target(A).generation(), exposed.fields().cycle(SITE).target(A).generation());
+        assertEquals(actual, exposed.surfaces().get(SITE).saved().get(A));
+        var virtual = cycle.advanceGrowth(A); var pending = captured.surfaces().get(SITE).changed(virtual, A, false).beginLoad(virtual, column);
+        assertThrows(IllegalArgumentException.class, () -> pending.loaded(virtual, column, Map.of(A, actual), Set.of()),
+                "native age cannot substitute for the exact preimage of an unprojected virtual change");
+        var lost = new ResourceFieldPhysicalSurface.Condition(ResourceFieldCycle.Soil.FARMLAND, ResourceFieldCycle.Crop.ABSENT, 0);
+        assertThrows(IllegalArgumentException.class, () -> loading.surfaces().get(SITE).loaded(cycle, column, Map.of(A, lost), Set.of()), "crop loss is not monotonic growth");
+    }
 }

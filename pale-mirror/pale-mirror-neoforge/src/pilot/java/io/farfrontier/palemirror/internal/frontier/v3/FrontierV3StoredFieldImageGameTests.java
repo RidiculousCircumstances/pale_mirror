@@ -60,6 +60,12 @@ public final class FrontierV3StoredFieldImageGameTests {
         helper.assertTrue(result.raw().getString("foreign_attachment").equals("preserve"), "unrelated native attachment survives");
         helper.assertTrue(!result.raw().contains("Heightmaps") && !result.raw().getBoolean("isLightOn") && result.raw().getBoolean("shouldSave"), "projected blocks request heightmaps, relighting and native save");
         helper.assertTrue(original.equals(raw), "a refused owner continuation retains its original saved image");
+        var unchanged = new CultivationSurface(source.generation(), source.layoutRevision(), source.saved(), Set.of(), Set.of(), false);
+        var nativeGrowth = new FrontierV3StoredFieldImage(result.raw(), column).project(ResourceSiteKind.WHEAT_FIELD, initial, unchanged.beginLoad(initial, column));
+        helper.assertTrue(nativeGrowth.presented().get(a).growthStage() == 1 && !nativeGrowth.conflicts().contains(a), "saved native growth after observation is imported without rolling its age back");
+        var virtualGrowth = new FrontierV3StoredFieldImage(result.raw(), column).project(ResourceSiteKind.WHEAT_FIELD, current.advanceGrowth(a), source.beginLoad(initial, column));
+        helper.assertTrue(virtualGrowth.conflicts().contains(a) && block(virtualGrowth.raw(), layout.requireCell(a).crop()).getValue(CropBlock.AGE) == 1,
+                "an unprojected virtual consequence still rejects a changed saved preimage");
         boolean rejected = false;
         try { new FrontierV3StoredFieldImage(raw, new ResourceFieldLayout.ChunkColumn(0, 0)); } catch (IllegalArgumentException foreign) { rejected = true; }
         helper.assertTrue(rejected, "foreign native column address is rejected before decoding");

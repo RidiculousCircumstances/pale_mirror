@@ -58,8 +58,16 @@ final class FrontierV3StoredFieldImage {
         var presented = new HashMap<ResourceFieldLayout.CellId, ResourceFieldPhysicalSurface.Condition>(); var conflicts = new HashSet<ResourceFieldLayout.CellId>();
         for (var cell : cycle.layout().cellsIn(column)) {
             var before = frozen.saved().get(cell.id()); if (before == null) continue;
-            if (!read(kind, cell).equals(Optional.of(before))) { conflicts.add(cell.id()); continue; }
             var next = ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cell.id()));
+            var actual = read(kind, cell);
+            // Native growth may have reached disk after the last observation.
+            // Import it only when this cell has no virtual consequence to project;
+            // a COLD sow/harvest still requires its exact saved preimage.
+            if (!actual.equals(Optional.of(before))) {
+                if (next.equals(before) && actual.filter(value -> value.equalsOrGrowsFrom(before)).isPresent()) presented.put(cell.id(), actual.orElseThrow());
+                else conflicts.add(cell.id());
+                continue;
+            }
             if (next.soil() != before.soil()) set(cell.soil().support(), FrontierV3FieldBlocks.soil(next.soil()));
             if (next.crop() != before.crop() || next.growthStage() != before.growthStage())
                 set(cell.crop(), next.crop() == ResourceFieldCycle.Crop.ABSENT ? Blocks.AIR.defaultBlockState() : FrontierV3FieldBlocks.crop(kind, next.growthStage()));

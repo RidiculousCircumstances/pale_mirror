@@ -37,7 +37,9 @@ public record CultivationSurface(long generation, long layoutRevision,
             Map<ResourceFieldLayout.CellId, ResourceFieldPhysicalSurface.Condition> presented, Set<ResourceFieldLayout.CellId> conflicts) {
         require(cycle);
         if (!loading.contains(column) || presented.entrySet().stream().anyMatch(entry -> !cycle.layout().cellsIn(column).stream().anyMatch(cell -> cell.id().equals(entry.getKey()))
-                || !entry.getValue().equals(ResourceFieldPhysicalSurface.Condition.of(cycle.cell(entry.getKey())))))
+                || !entry.getValue().equals(ResourceFieldPhysicalSurface.Condition.of(cycle.cell(entry.getKey())))
+                    && !(ResourceFieldPhysicalSurface.Condition.of(cycle.cell(entry.getKey())).equals(saved.get(entry.getKey()))
+                        && entry.getValue().equalsOrGrowsFrom(saved.get(entry.getKey())))))
             throw new IllegalArgumentException("field load lost its frozen complete postimage");
         var expected = new HashSet<>(saved.keySet()); expected.retainAll(cycle.layout().cellsIn(column).stream().map(ResourceFieldLayout.Cell::id).toList());
         if (!expected.containsAll(conflicts) || !Collections.disjoint(presented.keySet(), conflicts)) throw new IllegalArgumentException("foreign field conflict outside its saved footprint");

@@ -203,6 +203,8 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
                 throw new IllegalArgumentException("field presentation overtook its retained COLD work");
             var cycle = state.fields().cycle(site);
             var exposed = expected.loaded(cycle, column, presented, conflicts);
+            for (var entry : presented.entrySet()) if (!entry.getValue().equals(ResourceFieldPhysicalSurface.Condition.of(cycle.cell(entry.getKey()))))
+                cycle = cycle.observedGrowth(entry.getKey(), entry.getValue());
             for (var cell : conflicts) {
                 var before = cycle.cell(cell);
                 cycle = cycle.observedInterference(cell, new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.OBSTRUCTED, ResourceFieldCycle.Crop.OBSTRUCTED, 0,
