@@ -1,0 +1,179 @@
+{
+  "schema": 1,
+  "scope": "vacant household finite food HOT/COLD source handoff; not fields/bakery or full migration",
+  "source": "0233d56b370fed5660f2380b28e124a13986abcc",
+  "implementation": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror",
+  "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r9-20261115/runtime",
+  "world": "food-r9-natural-seed140-20261115",
+  "database": "pm_food_natural_r9_20261115",
+  "namespace": "74f3e653-7902-47da-bc79-9d68817db5eb",
+  "manifestSha256": "a2fd2f206e260504f8fb3539401216c1a25d9ea8360dc6ab9a1d279a08840d7e",
+  "checks": {
+    "frontier": {
+      "tests": 19,
+      "failed": 0,
+      "log": "build/tactical-fork/economic-cold-connected-check.log"
+    },
+    "neoforge": {
+      "tests": 12,
+      "failed": 0,
+      "log": "build/tactical-fork/economic-cold-neo-check.log"
+    },
+    "queueFixCompileStyleIsolation": "build/tactical-fork/economic-source-load-executor-fix.log"
+  },
+  "native": {
+    "cold-before.txt": {
+      "worldTick": 230,
+      "status": "ok",
+      "bodyPhase": "UNMATERIALIZED",
+      "nativePresent": false,
+      "position": {
+        "x": 3396,
+        "y": 64,
+        "z": 2814
+      },
+      "homeBread": 128,
+      "homeBoundBread": 0,
+      "homeColdSources": 38,
+      "homeHotSources": 0,
+      "homeLoadingSources": 0,
+      "homeSourceConflicts": 0,
+      "homeMealsConsumed": 0,
+      "mealsConsumed": 0,
+      "mealStage": "NONE",
+      "mealPhase": "NONE",
+      "householdStockPending": false,
+      "bodyDepartureSaved": false
+    },
+    "cold-progress.txt": {
+      "worldTick": 38605,
+      "status": "ok",
+      "bodyPhase": "UNMATERIALIZED",
+      "nativePresent": false,
+      "position": {
+        "x": 3396,
+        "y": 64,
+        "z": 2814
+      },
+      "homeBread": 106,
+      "homeBoundBread": 0,
+      "homeColdSources": 38,
+      "homeHotSources": 0,
+      "homeLoadingSources": 0,
+      "homeSourceConflicts": 0,
+      "homeMealsConsumed": 22,
+      "mealsConsumed": 1,
+      "mealStage": "NONE",
+      "mealPhase": "NONE",
+      "householdStockPending": false,
+      "bodyDepartureSaved": false
+    },
+    "detached-after-hot.txt": {
+      "worldTick": 40861,
+      "status": "ok",
+      "bodyPhase": "RETIRED",
+      "nativePresent": false,
+      "position": {
+        "x": 3396,
+        "y": 64,
+        "z": 2814
+      },
+      "homeBread": 106,
+      "homeBoundBread": 0,
+      "homeColdSources": 38,
+      "homeHotSources": 0,
+      "homeLoadingSources": 0,
+      "homeSourceConflicts": 0,
+      "homeMealsConsumed": 22,
+      "mealsConsumed": 1,
+      "mealStage": "NONE",
+      "mealPhase": "NONE",
+      "householdStockPending": false,
+      "bodyDepartureSaved": true
+    },
+    "second-cold-meal.txt": {
+      "worldTick": 67294,
+      "status": "ok",
+      "bodyPhase": "RETIRED",
+      "nativePresent": false,
+      "position": {
+        "x": 3396,
+        "y": 64,
+        "z": 2814
+      },
+      "homeBread": 84,
+      "homeBoundBread": 0,
+      "homeColdSources": 38,
+      "homeHotSources": 0,
+      "homeLoadingSources": 0,
+      "homeSourceConflicts": 0,
+      "homeMealsConsumed": 44,
+      "mealsConsumed": 2,
+      "mealStage": "NONE",
+      "mealPhase": "NONE",
+      "householdStockPending": false,
+      "bodyDepartureSaved": true
+    },
+    "second-hot-return.txt": {
+      "worldTick": 67733,
+      "status": "ok",
+      "bodyPhase": "RETIRED",
+      "nativePresent": false,
+      "position": {
+        "x": 3396,
+        "y": 64,
+        "z": 2814
+      },
+      "homeBread": 84,
+      "homeBoundBread": 84,
+      "homeColdSources": 0,
+      "homeHotSources": 38,
+      "homeLoadingSources": 0,
+      "homeSourceConflicts": 0,
+      "homeMealsConsumed": 44,
+      "mealsConsumed": 2,
+      "mealStage": "NONE",
+      "mealPhase": "NONE",
+      "householdStockPending": false,
+      "bodyDepartureSaved": true
+    },
+    "fullPackScenario": {
+      "path": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r9-20261115/cold-return-scenario.json",
+      "actions": 4,
+      "result": "PASS",
+      "log": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r9-20261115/cold-return-client.log",
+      "requiredModsVerified": true
+    },
+    "jointPoints": {
+      "first": "PMV3_CHECKPOINT {\"operation\": \"capture\", \"name\": \"stop-1794706663-d1f04433\", \"status\": \"PASS\"}",
+      "restored": "PMV3_CHECKPOINT {\"operation\": \"restore\", \"name\": \"stop-1794706663-d1f04433\", \"status\": \"PASS\"}",
+      "final": "PMV3_CHECKPOINT {\"operation\": \"capture\", \"name\": \"stop-1794706931-28a8f176\", \"status\": \"PASS\"}",
+      "normalNativeStop": true,
+      "allDimensionsSaved": true,
+      "serviceInactiveMainPid0": true,
+      "clientAndXvfbStopped": true
+    }
+  },
+  "householdRecoveredFromFinalSnapshotAndEvents": [
+    "SubjectId[value=settlement:1] people=37 meals=69 released=24 stockPending=false",
+    "SubjectId[value=settlement:2] people=22 meals=44 released=22 stockPending=false"
+  ],
+  "limits": [
+    "Only vacant-resident meal admission; guard handoff and seating are not adopted.",
+    "Current balance is one bread per meal; agreed approximately two/day and production balance remain pending.",
+    "Northwatch has13 active meals at final stop; their later completion was not awaited or claimed.",
+    "Final native stop retained19 common native operations during body return; household stock pending=false. No post-final-point replay was run.",
+    "No fields, recipe work, food staffing or delivery acceptance.",
+    "Task main server remains untouched."
+  ],
+  "diagnosedFailure": {
+    "candidate": "d758fe7af",
+    "world": "food-r8-natural-seed140-20261115",
+    "result": "FAILED second teleport; not passing scenario",
+    "cause": "getChunk pumps ServerChunkCache.MainThreadExecutor while raw-source prerequisite used MinecraftServer TickTask queue",
+    "threadDump": "build/natural-food-r8-20261115/source-load-thread-dump.txt",
+    "fix": "0233d56b3 uses existing native chunk queue for all prerequisites",
+    "r8Termination": "exact disposable service SIGKILL after retained dump; previous clean joint point preserved",
+    "harnessFailure": "initial R8 client lacked mods; repaired explicit accepted fullpack source before relevant native diagnosis"
+  }
+}
