@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "nativeSource": "51f26e6eefbbe8622d403d10e1b63288eebe81e4",
+  "currentSource": "0323544debfaed7d647df4da3170d4f044274e45",
+  "recordedAt": "2026-11-15T13:28:00Z",
+  "status": "NATIVE_HOT_TILL_SOW_OBSERVED_GUARD_PUBLICATION_FIXED_IN_COMPONENT_ONLY",
+  "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r16-20261115/runtime",
+  "world": "food-r16-natural-seed140-20261115",
+  "database": "pm_food_natural_r16_20261115",
+  "namespace": "f21d5612-6358-4c88-ba83-74a169936035",
+  "manifestSha256": "aa3fb10f59a8a617a2db753d7f406595d062e724d043853fdd06176c76bb84a3",
+  "observations": [
+    {
+      "file": "build/natural-food-r16-20261115/resident-1-25-5150.json",
+      "worldTick": 5150,
+      "bodyPhase": "RUNNING",
+      "nativePresent": true,
+      "fieldCount": 1,
+      "fieldCells": 64,
+      "fieldJobs": 2,
+      "fieldGrowing": 0,
+      "farmerPhase": "TO_CELL",
+      "farmerCellOutcome": "TILLED",
+      "farmerTarget": {
+        "x": 3588,
+        "y": 69,
+        "z": 2365
+      },
+      "homeSourceConflicts": 0
+    },
+    {
+      "file": "build/natural-food-r16-20261115/resident-1-25-6013.json",
+      "worldTick": 6013,
+      "bodyPhase": "RUNNING",
+      "nativePresent": true,
+      "fieldCount": 1,
+      "fieldCells": 64,
+      "fieldJobs": 2,
+      "fieldGrowing": 2,
+      "farmerPhase": "TO_CELL",
+      "farmerCellOutcome": "PLANTED",
+      "farmerTarget": {
+        "x": 3589,
+        "y": 70,
+        "z": 2364
+      },
+      "homeSourceConflicts": 0
+    }
+  ],
+  "checks": [
+    {
+      "name": "io.farfrontier.palemirror.frontier.v3.model.OwnedFieldLandPlanningTest",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "timestamp": "2026-11-15T13:07:39.850Z"
+    },
+    {
+      "name": "io.farfrontier.palemirror.internal.frontier.v3.ownership.GuardForeignEquipmentPublicationTest",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "timestamp": "2026-11-15T13:23:59.589Z"
+    }
+  ],
+  "nativeSetup": [
+    "one full-pack20FPSclient; loaded required mods PASS",
+    "ordinary creative observer moved through native RCON operator setup; no forced farmer/tool ownership/work command",
+    "R16 initial DSL scenario invalid because visit appears in actions; scenario rejected, no automated pilot PASS claim; player was used as connected observer",
+    "spectator intentionally provides no HOT scene demand; corrected to creative by ordinary gamemode command"
+  ],
+  "knownNativeFailure": "PersistentSettlementSecurity.currentTransfer interpreted shared FIELD_EQUIPMENT_ISSUE publication as GUARD_DUTY and restarted. Corrected0323544de first scopes exact operation producer to the security owner, then reads guard roles. New pickup/return regression PASS; not rerun native yet.",
+  "horizonDiagnosis": {
+    "R15source": "5970acb7063e58e679d0ad6ff14753fa9d4d059f",
+    "R15world": "food-r15-natural-seed140-20261115",
+    "R15namespace": "90fc33da-d860-47a5-ab7c-2f9d7957b3ec",
+    "deficits": [
+      149,
+      79
+    ],
+    "viableCandidates": [
+      64,
+      64
+    ],
+    "minFirstHarvestTicks": [
+      75548,
+      54528
+    ],
+    "wrongStabilityHorizon": 48000,
+    "registeredEconomicHorizon": 96000,
+    "beforeSelectedFields": [
+      0,
+      0
+    ],
+    "afterSelectedFields": [
+      1,
+      1
+    ],
+    "fix": "d4b08a78d",
+    "readOnlyLogs": [
+      "build/natural-food-r15-20261115/field-plan-before-fix.log",
+      "build/natural-food-r15-20261115/field-plan-after-fix.log"
+    ]
+  },
+  "diagnosticFix": "51f26e6ee Optional Gson serialization. Actual R16 performance JSON status ok, recent native tick p95 interval bounded; no scalability acceptance claim.",
+  "stop": "normal native stop13:21UTC, all dimensions saved, PMV3_OPERATION_QUIESCED pending0; client78635 exit130/Xvfb inactive; no same-world changed-code restart",
+  "notProven": [
+    "harvest/pocket delivery/bakery/meals from renewable fields",
+    "positive saved field custody and COLD farming/load projection/common growth clock",
+    "clean native run after guard publication correction",
+    "R15 bakery UNKNOWN_GEOMETRY wait not fixed",
+    "full nonhive migration or MAIN deployment"
+  ]
+}
