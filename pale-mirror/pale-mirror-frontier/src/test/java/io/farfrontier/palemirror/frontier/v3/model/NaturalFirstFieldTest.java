@@ -99,7 +99,7 @@ class NaturalFirstFieldTest {
         assertTrue(io.farfrontier.palemirror.frontier.v3.process.HiveScoutPatrolProcess.active(state,scout.id()).isEmpty());
     }
 
-    private static FrontierWorldState world(SurfaceClimate climate) {
+    static FrontierWorldState world(SurfaceClimate climate) {
         return world(climate,false);
     }
     private static FrontierWorldState world(SurfaceClimate climate,boolean foliage) {

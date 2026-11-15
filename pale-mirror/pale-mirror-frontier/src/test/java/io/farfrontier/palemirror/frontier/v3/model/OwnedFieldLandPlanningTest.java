@@ -1,0 +1,51 @@
+package io.farfrontier.palemirror.frontier.v3.model;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.worldgen.SurfaceClimate;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** A viable crop may mature after the demand stability period. That period
+ * cannot prevent all development while the declared economic horizon covers it. */
+class OwnedFieldLandPlanningTest {
+    @Test void coldWetLandDevelopsForActualFoodNeedButCoveredFoodCreatesNoField() {
+        var geometry = NaturalFirstFieldTest.world(new SurfaceClimate("test:slow-crop", 300, 200, true, false));
+        var bootstrap = geometry.bootstrap(); var home = bootstrap.settlements().getFirst(); var rules = bootstrap.ruleset();
+        var workers = home.residents().stream().map(value -> HumanPopulation.initialProfile(bootstrap, value, 0)).toList();
+        var activity = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY, home.id());
+        var stockOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home.id());
+        var household = SettlementActivityState.fresh(activity, workers.stream().map(ResidentProfile::id).toList(), rules.residentLife());
+        var stock = OwnedStockFixtures.fresh(stockOwner, FungibleResourceLedger.empty(), Map.of(activity, Set.of(ActorActivityKind.PRODUCTION)));
+        var demand = HouseholdFoodDemand.calculate(rules, workers, household, stock, 1, 0); assertTrue(demand.wheatMissing() > 0);
+        var registration = new WorldRegistration(new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:root")), UUID.randomUUID(), bootstrap.seed(), "a".repeat(64));
+        var fields = CultivationOwnerState.fresh(registration, home.id());
+        var stores = geometry.inventory().containers().values().stream().filter(value -> ResourceStorageSelection.permits(value, home.id(), "minecraft:wheat",
+                Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(value -> geometry.inventory().surfaces().get(value.id()).position()).toList();
+        var input = FieldDevelopmentLand.Input.owned(geometry, fields.fields(), geometry.siteUses(), Map.of());
+        var selected = finish(new CultivationLandPlanning(input, fields, demand, workers, SettlementDailySchedule.from(rules.residentLife()), stores));
+        assertFalse(selected.fields().declarations().isEmpty()); assertTrue(selected.request().isPresent());
+        var forecast = new FieldWorkForecast(bootstrap, SettlementDailySchedule.from(rules.residentLife()), workers, rules.fields().cultivationCrop(), stores);
+        var cell = selected.fields().cycles().values().iterator().next().layout().cells().getFirst();
+        long lead = forecast.lead(new FieldSupplyCapacity.Cell(cell.crop(), selected.fields().cycles().values().iterator().next().cell(cell.id()), true, rules.fields().cultivationCrop()));
+        assertTrue(lead > rules.fields().cultivation().orElseThrow().stableDemandDays() * rules.residentLife().dayTicks(), "the fixture must exercise growth beyond the former wrong deadline");
+        assertTrue(lead <= rules.goodsTrade().supplyPlanning().economics().orElseThrow().horizonDays() * rules.residentLife().dayTicks());
+        assertTrue(selected.fields().cycles().values().stream().flatMap(cycle -> cycle.cellStates().values().stream()).allMatch(value -> value.crop() == ResourceFieldCycle.Crop.ABSENT && !value.accounted()),
+                "a development decision owns bare land only, without free tilling, crops or harvested stock");
+        var bread = new ResourceLot(new SubjectId("lot:covered-bread"), home.id(), FoodCatalog.BREAD, Math.toIntExact(demand.breadTarget()), "test:finite-food", List.of());
+        var grain = new ResourceLot(new SubjectId("lot:covered-grain"), home.id(), "minecraft:wheat", Math.toIntExact(demand.wheatTarget()), "test:finite-food", List.of());
+        var account = new CustodyAccount(new SubjectId("custody:covered-food"), new ResourceCustody.Container(new SubjectId("container:covered-food")),
+                Map.of(bread.id(), bread.quantity(), grain.id(), grain.quantity()), Map.of());
+        var supplied = OwnedStockFixtures.fresh(stockOwner, new FungibleResourceLedger(Map.of(bread.id(), bread, grain.id(), grain), Map.of(), Map.of(account.id(), account), Map.of()),
+                Map.of(activity, Set.of(ActorActivityKind.PRODUCTION)));
+        var covered = HouseholdFoodDemand.calculate(rules, workers, household, supplied, 1, 0);
+        assertEquals(0, covered.wheatMissing());
+        assertTrue(finish(new CultivationLandPlanning(input, fields, covered, workers, SettlementDailySchedule.from(rules.residentLife()), stores)).fields().declarations().isEmpty());
+    }
+    private static CultivationLandPlanning.Result finish(CultivationLandPlanning plan) {
+        for (int portion = 0; portion < 8192; portion++) { var ready = plan.advance(128); if (ready.isPresent()) return ready.orElseThrow(); }
+        throw new AssertionError("bounded portable survey did not finish");
+    }
+}

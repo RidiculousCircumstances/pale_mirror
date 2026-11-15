@@ -56,8 +56,14 @@ public final class CultivationLandPlanning {
                 FieldAgronomy.yield(input.bootstrap(), crop, cell.crop()), forecast.lead(new FieldSupplyCapacity.Cell(cell.crop(),
                         new ResourceFieldCycle.CellState(cell.condition(), ResourceFieldCycle.Crop.ABSENT, 0, false, false), true, crop)), false, false));
         boolean safe = demand.wheatMissing() == 0;
-        var decision = new CultivationAreaPlanner().plan(new CultivationAreaPlanner.Request(demand.wheatMissing(), demand.wheatMissing(),
-                Math.multiplyExact((long) rules.stableDemandDays(), input.bootstrap().ruleset().residentLife().dayTicks()), !safe, safe, rules, candidates));
+        var policy = input.bootstrap().ruleset(); long day = policy.residentLife().dayTicks();
+        long stability = Math.multiplyExact((long) rules.stableDemandDays(), day);
+        // Demand stability governs investment, not the biological deadline.
+        // Use the same registered economic horizon as supply assessment so a
+        // viable slow crop is not excluded before a farmer can be appointed.
+        long horizon = Math.max(stability, policy.goodsTrade().supplyPlanning().economics()
+                .map(economics -> Math.multiplyExact(day, economics.horizonDays())).orElse(day));
+        var decision = new CultivationAreaPlanner().plan(new CultivationAreaPlanner.Request(demand.wheatMissing(), demand.wheatMissing(), horizon, !safe, safe, rules, candidates));
         var next = owner.fields();
         for (var field : fields) next = next.planSowing(field.id(), field.layout().cells().stream().filter(cell -> decision.sow().contains(cell.crop()))
                 .map(ResourceFieldLayout.Cell::id).collect(java.util.stream.Collectors.toSet()));
