@@ -1,0 +1,72 @@
+{
+  "source": "661e2d0c137a61d44e23d771e91e65816e144a47",
+  "runtime": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r21-20261115/runtime",
+  "world": "food-r21-natural-seed140-20261115",
+  "database": "pm_food_natural_r21_20261115",
+  "namespace": "6441ba51-880f-45ff-8152-a557b450047e",
+  "launchManifestSha256": "a69523230cd6c819255b34d49d404fa012e62e8b2d9c3d7285ba78c67690c884",
+  "status": "COLD_FOOD_FUEL_CHAIN_AND_HOT_SOURCE_PROJECTION_PROVEN_NARROW_HOT_BAKERY_BLOCKED",
+  "cold": {
+    "grainInitially": 24,
+    "coalInitially": 4,
+    "afterInitialGrainConsumed": "cold-fuel-resident-1-11.json",
+    "newGrain69Meals9": "cold-new-grain.json",
+    "treeSourceEffects": 20,
+    "stockExtractions": 20,
+    "timberFuelUses": 4,
+    "fuelKind": "minecraft:spruce_log",
+    "stockEventCounts": "timber-event-counts.jsonl",
+    "fuelEventDetail": "timber-stock-events.txt"
+  },
+  "native": {
+    "client": "ordinary full-pack client, empty scenario: no formal aggregate or visual acceptance",
+    "firstLoadedFarmer": "hot-first-resident-1-25.json",
+    "savedFieldCells": 198,
+    "pendingFieldColumns": 0,
+    "loadingFieldColumns": 0,
+    "sourceConflicts": 0,
+    "acceptedTrees": 3,
+    "cutNativePositions": 20,
+    "nativeAirPositions": 20,
+    "postimageProof": "native-cut-postimages.json",
+    "loadedGrowthBefore": "hot-first-crop.json",
+    "loadedGrowthAfter": "native-loaded-growth-current.json",
+    "growthStages": [
+      3,
+      5
+    ],
+    "intermediateObservedAge4": "tool output at109440; later fixed-age4 probe failed because crop had advanced, retained in native-loaded-growth-proof.json",
+    "growthPosition": [
+      3591,
+      68,
+      2376
+    ],
+    "loadedMeals": 12,
+    "loadedWheat": 86
+  },
+  "blocker": {
+    "actor": "resident:1-15",
+    "production": "station:structure-1-workshop-bakery",
+    "phase": "TO_DESTINATION",
+    "trip": 2,
+    "position": [
+      3568,
+      67,
+      2387
+    ],
+    "gate": "WAITING:route-UNKNOWN_GEOMETRY:ENDPOINT_LEVEL_NOT_KNOWN",
+    "samePositionBefore": "hot-first-resident-1-15.json",
+    "at101510": true,
+    "at118092": true,
+    "current": "hot-bakery-current.json",
+    "next": "static trace exact retained destination and public/interior route geometry; fix before next fresh world"
+  },
+  "stop": {
+    "atUTC": "2026-11-15T19:02:30Z",
+    "allDimensionsSaved": true,
+    "nativePending": 19,
+    "serverClientXvfb": "inactive MainPID0",
+    "cleanHotPairedRecoveryProven": false
+  },
+  "scope": "No NPC/task/stock forcing, ordinary tick rate100/200 restored20, main server untouched. HOT felling producer, full migration and scale remain unproved."
+}
