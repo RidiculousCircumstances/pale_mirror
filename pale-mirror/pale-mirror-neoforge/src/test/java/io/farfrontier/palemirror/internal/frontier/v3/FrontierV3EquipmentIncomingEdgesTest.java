@@ -16,7 +16,7 @@ class FrontierV3EquipmentIncomingEdgesTest {
                 Optional.empty(),Optional.empty(),Optional.empty(),Optional.empty(),MeleeEquipmentUse.State.empty(),EquipmentDeath.State.empty(),
                 RangedEquipmentUse.State.empty(),EquipmentGroundPickup.State.empty(), EquipmentPlayerToss.State.empty(),
                 EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty(), io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop.State.empty(),
-                io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse.State.empty());
+                io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse.State.empty(), java.util.Optional.empty());
     }
     @Test void directAcknowledgementBeforeQueuedPublicationCannotLoseOrResurrectTheIncomingOwnerAddress() {
         var world=new WorldId("test:equipment-incoming");var home=new SubjectId("settlement:one");var id=new SubjectId("item:one");

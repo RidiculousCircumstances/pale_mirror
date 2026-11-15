@@ -10,7 +10,7 @@ import java.util.UUID;
 
 /** Reserving an exact stack grants no native pickup, activity admission or change of custody. */
 public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserve, ExactEquipmentChange.Release,
-        ExactEquipmentChange.Transfer, ExactEquipmentChange.Observed, ExactEquipmentChange.Closed,
+        ExactEquipmentChange.Transfer, ExactEquipmentChange.Observed, ExactEquipmentChange.Closed, ExactEquipmentChange.WorkUsed,
         MeleeEquipmentUse.Prepared, MeleeEquipmentUse.Observed, MeleeEquipmentUse.Closed,
         EquipmentDeath.Prepared, EquipmentDeath.Observed, EquipmentDeath.Closed,
         RangedEquipmentUse.Prepared, RangedEquipmentUse.Observed, RangedEquipmentUse.Closed,
@@ -74,6 +74,28 @@ public sealed interface ExactEquipmentChange permits ExactEquipmentChange.Reserv
             return intent.kind() == PhysicalIntentKind.EQUIPMENT_ISSUE ? new InventoryCustody.Actor(actuation.body().actorId()) : slot;
         }
         public long containerEpoch() { return containerCustody.authorityEpoch(); }
+    }
+    /** Adoption of completed work, including a receipt delivered after the worker died.
+     * Live contact and attendance are checked before the effect, never re-required here. */
+    record WorkUsed(CanonicalOwnerId target, OwnerOperationId operation, OwnerOperationId reservation,
+            io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse use, OwnedWorkEffect effect) implements ExactEquipmentChange {
+        public WorkUsed {
+            Objects.requireNonNull(target); Objects.requireNonNull(operation); Objects.requireNonNull(reservation); Objects.requireNonNull(use); Objects.requireNonNull(effect);
+            if (target.kind() != CanonicalOwnerId.Kind.EXACT_CUSTODY || !target.subject().equals(use.before().id())
+                    || !target.world().equals(operation.producer().world()) || operation.kind() != OwnerOperationId.Kind.EQUIPMENT_WORK_USED
+                    || !operation.producer().equals(effect.activity().controller()) || !reservation.producer().equals(operation.producer())
+                    || reservation.kind() != OwnerOperationId.Kind.EQUIPMENT_RESERVE || operation.sequence() <= reservation.sequence()
+                    || !use.before().custody().equals(new InventoryCustody.Actor(effect.activity().execution().actorId())))
+                throw new IllegalArgumentException("work wear lost its exact held item, completed operation or borrower");
+        }
+        public boolean current(ExactEquipmentState state) {
+            return state.lastWork().filter(value -> value.effect().intent().equals(effect.intent())).isEmpty()
+                    && target.equals(state.owner()) && !state.retired() && !state.nativePending() && use.before().equals(state.item())
+                    && operation.sequence() > state.acceptedSequences().getOrDefault(operation.producer(), Long.MAX_VALUE)
+                    && state.permittedUses().getOrDefault(operation.producer(), java.util.Set.of()).contains(effect.activity().execution().activityKind())
+                    && state.reservation().filter(value -> value.operation().equals(reservation)
+                        && ExactEquipmentState.borrowerMatches(value, effect.activity().execution())).isPresent();
+        }
     }
     enum Outcome { APPLIED, UNUSED, AMBIGUOUS }
     /** UNUSED requires the native journal's positive cancellation. A timeout or matching preimage is AMBIGUOUS. */

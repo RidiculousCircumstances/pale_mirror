@@ -24,6 +24,7 @@ public final class ResourceStockRules implements AutoCloseable {
         var layout=DSL.declarationOf(ResourceStockChange.LayoutObserved.class,"layout");
         var source=DSL.declarationOf(ResourceStockSourceChange.class,"source");
         var cold=DSL.declarationOf(ResourceStockColdChange.class,"cold");
+        var extracted=DSL.declarationOf(ResourceExtractionAccrued.class,"completed-extraction");
         var station=DSL.declarationOf(StationStockCold.class,"station");
         var nativePrepared=DSL.declarationOf(ResourceStockNativeChange.Prepared.class,"nativePrepared");
         var nativeObserved=DSL.declarationOf(ResourceStockNativeChange.Observed.class,"nativeObserved");
@@ -31,6 +32,9 @@ public final class ResourceStockRules implements AutoCloseable {
         var nativeAcknowledged=DSL.declarationOf(ResourceStockNativeChange.Acknowledged.class,"nativeAcknowledged");
         var nativeUnused=DSL.declarationOf(ResourceStockNativeChange.UnusedBeforeNative.class,"nativeUnused");
         var model=new ModelImpl()
+            .addRule(PatternDSL.rule("completed extraction adopts only its exact admitted worker and account").build(
+                PatternDSL.pattern(stock), PatternDSL.pattern(extracted).expr("current completed extraction", stock, (c,s) -> c.current(s)),
+                DSL.on(extracted).execute((drools,c) -> drools.logicalInsert(new Admitted(c)))))
             .addRule(PatternDSL.rule("declared local resource owner").build(
                 PatternDSL.pattern(stock).expr("journal capacity",s->s.revision()<Long.MAX_VALUE),
                 PatternDSL.pattern(change).expr("exact local target",stock,(c,s)->c.target().equals(s.owner())),

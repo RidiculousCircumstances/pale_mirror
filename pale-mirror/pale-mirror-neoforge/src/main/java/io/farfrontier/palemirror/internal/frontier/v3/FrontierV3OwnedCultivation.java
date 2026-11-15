@@ -53,7 +53,7 @@ final class FrontierV3OwnedCultivation {
                 if (!task.delivery.isCompletedExceptionally()) { var reply = task.delivery.join(); home.published(new PersistentCultivation.Projection(reply.state().revision(), reply.state())); }
                 tasks.remove(id); return;
             }
-            if (current.revision() != task.owner.revision() || current.pending().isPresent()) {
+            if (current.landRevision() != task.owner.landRevision() || current.pending().isPresent()) {
                 if (task.future == null || task.future.isDone()) tasks.remove(id);
                 return;
             }
@@ -63,7 +63,7 @@ final class FrontierV3OwnedCultivation {
                     task.result = task.future.join(); task.future = null;
                 } else { prepare(environment, home, task); return; }
             }
-            if (task.result.request().isEmpty() && task.result.fields().equals(current.fields())) { tasks.remove(id); return; }
+            if (task.result.request().isEmpty() && CultivationOwnerState.sameLand(task.result.fields(), current.fields())) { tasks.remove(id); return; }
             var geometry = environment.geometry(); var rights = land.state().orElseThrow().rights(); var layouts = bindings.managedFields();
             // Directory publications and immutable layout views can cross in flight.
             // This is an ordinary publication gap, not corrupt owner state.
@@ -73,15 +73,15 @@ final class FrontierV3OwnedCultivation {
                     || task.validation.rights() != rights || task.validation.layouts() != layouts) {
                 task.checked = null; task.validation = new Validation(geometry, rights, layouts); var captured = task.validation; var cursor = task;
                 environment.<Boolean>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
-                        () -> Optional.of(cursor.preparation.current(FieldDevelopmentLand.Input.owned(captured.geometry(), cursor.owner.fields(), captured.rights(), captured.layouts()))))
+                        () -> Optional.of(cursor.preparation.current(FieldDevelopmentLand.Input.owned(captured.geometry(), current.fields(), captured.rights(), captured.layouts()))))
                         .ifPresent(future -> { cursor.checked = future; future.whenComplete((ignored, failure) -> ready.run()); });
                 return;
             }
             if (!task.checked.join()) { tasks.remove(id); reviews.remove(id); return; }
-            var result = task.result; long next = level.getGameTime() + bootstrap.ruleset().cadence().strategicReviewInterval();
+            var result = task.result; var base = task.owner.fields(); long next = level.getGameTime() + bootstrap.ruleset().cadence().strategicReviewInterval();
             task.delivery = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(home.actor,
-                    reply -> result.request().isPresent() ? new PersistentCultivation.Offer(current.revision(), result.fields(), result.request().orElseThrow(), next, reply)
-                            : new PersistentCultivation.Select(current.revision(), result.fields(), next, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                    reply -> result.request().isPresent() ? new PersistentCultivation.Offer(current.landRevision(), base, result.fields(), result.request().orElseThrow(), next, reply)
+                            : new PersistentCultivation.Select(current.landRevision(), base, result.fields(), next, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             task.delivery.whenComplete((ignored, failure) -> ready.run()); return;
         }
         if (current.pending().isPresent() || level.getGameTime() < current.nextReviewTick()) return;

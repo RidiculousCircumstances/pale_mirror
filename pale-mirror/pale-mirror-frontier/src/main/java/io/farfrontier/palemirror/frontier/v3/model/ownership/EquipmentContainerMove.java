@@ -182,6 +182,6 @@ public final class EquipmentContainerMove {
         }else throw new IllegalArgumentException("not an exact menu move transition");
         return new ExactEquipmentState(state.owner(),item,Math.incrementExact(state.revision()),state.permittedUses(),state.acceptedSequences(),
                 reservation,Optional.of(change),state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),
-                state.groundPickup(),state.playerToss(),state.groundLoss(),next,state.actorDrop(), state.coldUse());
+                state.groundPickup(),state.playerToss(),state.groundLoss(),next,state.actorDrop(), state.coldUse(), state.lastWork());
     }
 }

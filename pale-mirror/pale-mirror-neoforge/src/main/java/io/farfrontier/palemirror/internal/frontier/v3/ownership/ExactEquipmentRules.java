@@ -47,8 +47,12 @@ public final class ExactEquipmentRules implements AutoCloseable {
         var pickup=DSL.declarationOf(EquipmentGroundPickup.Prepared.class,"ground-pickup");
         var pickupObserved=DSL.declarationOf(EquipmentGroundPickup.Observed.class,"ground-pickup-observed");
         var pickupClosed=DSL.declarationOf(EquipmentGroundPickup.Closed.class,"ground-pickup-closed");
+        var work = DSL.declarationOf(ExactEquipmentChange.WorkUsed.class, "completed-work-use");
         var cold = DSL.declarationOf(ColdEquipmentUse.Prepared.class, "cold-item-use");
         var model = new ModelImpl()
+                .addRule(PatternDSL.rule("completed work changes only its exact held tool and retained loan").build(
+                        PatternDSL.pattern(fullState), PatternDSL.pattern(work).expr("same admitted completed work", fullState, (request, state) -> request.current(state)),
+                        DSL.on(work).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))
                 .addRule(PatternDSL.rule("COLD exact transfer requires its current owner and positive body/source proof").build(
                         PatternDSL.pattern(fullState), PatternDSL.pattern(cold).expr("current exact COLD predecessor", fullState, (request, state) -> request.current(state)),
                         DSL.on(cold).execute((drools, request) -> drools.logicalInsert(new Admitted(request)))))

@@ -33,7 +33,7 @@ class GuardColdResponseProgressTest {
                 Map.of(owner, 1L), Optional.of(loan), Optional.of(loan), Optional.empty(), Optional.empty(), MeleeEquipmentUse.State.empty(), EquipmentDeath.State.empty(), RangedEquipmentUse.State.empty(),
                 EquipmentGroundPickup.State.empty(), EquipmentPlayerToss.State.empty(),
                 EquipmentGroundLoss.State.empty(),EquipmentContainerMove.State.empty(),
-                    io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop.State.empty(), io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse.State.empty());
+                    io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop.State.empty(), io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse.State.empty(), java.util.Optional.empty());
         var duty = new GuardDuty(guard, home, acquire.successor(), weapon, source, GuardDuty.Phase.ON_DUTY, 1, CombatMethod.MELEE).withMission(post);
         var appointment = new GuardRecruitmentState.Appointment(duty, resource, loan.operation(), (duty).source());
         var target = new CombatTarget(CombatTarget.Kind.PLAYER, new UUID(1, 2), "test:world");
@@ -59,7 +59,7 @@ class GuardColdResponseProgressTest {
             assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, wrongEpoch, authority, item, 1, contact, policy, 1200)));
             var returned = new ExactEquipmentState(item.owner(), stored, item.revision() + 1, item.permittedUses(), item.acceptedSequences(),
                     item.reservation(), item.lastAccepted(), item.transfer(), item.lastSettled(), item.meleeUse(), item.death(), item.rangedUse(), item.groundPickup(), item.playerToss(), item.groundLoss(),item.containerMove(),
-                    io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop.State.empty(), io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse.State.empty());
+                    io.farfrontier.palemirror.frontier.v3.model.ownership.EquipmentActorDrop.State.empty(), io.farfrontier.palemirror.frontier.v3.model.ownership.ColdEquipmentUse.State.empty(), java.util.Optional.empty());
             assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, vacancy, authority, returned, 1, contact, policy, 1200)));
             var release = new ResidentAuthorityChange.Release(resident, new OwnerOperationId(owner, OwnerOperationId.Kind.ACTIVITY_RELEASE, 3), 1, acquire.successor());
             assertFalse(rules.admitsColdResponse(new GuardColdResponsePermission(state, event, physical, vacancy, authority.opened(release), item, 1, contact, policy, 1200)));

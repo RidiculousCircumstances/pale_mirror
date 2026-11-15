@@ -47,7 +47,7 @@ class LandUseOwnerTest {
         var bare = initial.fields().declare(new ResourceSiteDeclaration(field, home, new SubjectId("structure:farm"), ResourceSiteKind.WHEAT_FIELD,
                 new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED, soil)), ResourceFieldCycle.restore(field, layout, 1, conditions));
         var request = new LandUseOwnerState.Admit(home, Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, field), Set.of(area)));
-        var pending = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(CultivationOwnerCodec.event(CultivationOwnerCodec.event(initial.propose(bare, request, 100))).apply(initial)));
+        var pending = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(CultivationOwnerCodec.event(CultivationOwnerCodec.event(initial.propose(initial.fields(), bare, request, 100))).apply(initial)));
         assertTrue(pending.fields().declarations().isEmpty(), "proposed soil does not own land while the shared authority has not replied");
         assertThrows(IllegalArgumentException.class, () -> pending.landAnswered(true, land));
         var admitted = pending.landAnswered(true, request.apply(land)).apply(pending);
@@ -55,6 +55,40 @@ class LandUseOwnerTest {
         assertTrue(admitted.pending().isEmpty()); assertEquals(3, admitted.fields().cycle(field).layout().cells().size());
         assertTrue(admitted.fields().cycle(field).cellStates().values().stream().allMatch(cell -> cell.crop() == ResourceFieldCycle.Crop.ABSENT
                 && cell.soil() == ResourceFieldCycle.Soil.DIRT && !cell.accounted() && !cell.yielded()), "land admission performs no tilling, sowing or harvesting");
+    }
+
+    @Test void delayedLandAdvicePreservesNewerSoilAndPlantGenerations() {
+        var home = new SubjectId("settlement:one"); var field = new SubjectId("site:field"); var area = new SubjectId("land:field");
+        var world = new WorldId("test:land-and-biology"); var cell = new ResourceFieldLayout.CellId(1);
+        var support = new SurfaceAnchor(new BlockPosition(1, 64, 1));
+        var layout = new ResourceFieldLayout(1, 2, List.of(new ResourceFieldLayout.Cell(cell, support.support().offset(0, 1, 0), support, support)), List.of());
+        var declaration = new ResourceSiteDeclaration(field, home, new SubjectId("structure:farm"), ResourceSiteKind.WHEAT_FIELD,
+                new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED, Map.of(cell, ResourceFieldCycle.Soil.DIRT)));
+        var bare = new ResourceSiteState(Map.of(), Map.of(), Map.of()).declare(declaration, ResourceFieldCycle.restore(field, layout, 1,
+                Map.of(cell, new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false))));
+        var operation = new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, field);
+        var land = new LandUseOwnerState(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.LAND_USE, new SubjectId("world:land")),
+                new SiteUseState(0, Map.of(area, new SiteUseState.Area(area, operation.kind(),
+                        new BlockVolume(new BlockPosition(0, 60, 0), new BlockPosition(31, 90, 31)), Set.of(home))), Map.of()));
+        var request = new LandUseOwnerState.Admit(home, Map.of(operation, Set.of(area))); land = request.apply(land);
+        var owner = new CultivationOwnerState(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.CULTIVATION, home), 1, 1,
+                bare, Map.of(operation, land.rights().operations().get(operation)), Optional.empty(), 0);
+        var selected = bare.planSowing(field, Set.of());
+        // A real later cell consequence is represented here as an isolated owner fixture.
+        var tilled = bare.replace(bare.site(field), bare.cycle(field).tilled(cell));
+        var progressed = new CultivationOwnerState(owner.owner(), 2, owner.landRevision(), tilled, owner.grants(), Optional.empty(), 0);
+        var chosen = progressed.select(bare, selected, 100).apply(progressed);
+        assertEquals(tilled.cycle(field).cell(cell), chosen.fields().cycle(field).cell(cell));
+        assertEquals(tilled.cycle(field).generation(cell), chosen.fields().cycle(field).generation(cell));
+        assertEquals(Set.of(), chosen.fields().cycle(field).sowing().cells());
+        assertThrows(IllegalArgumentException.class, () -> chosen.select(bare, bare, 100), "newer sowing invalidates the old land decision");
+        var pending = progressed.propose(bare, selected, request, 100).apply(progressed);
+        var planted = pending.fields().replace(pending.fields().site(field), pending.fields().cycle(field).planted(cell));
+        pending = new CultivationOwnerState(pending.owner(), pending.revision() + 1, pending.landRevision(), planted, pending.grants(), pending.pending(), pending.nextReviewTick());
+        pending = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(pending));
+        var answered = pending.landAnswered(true, land).apply(pending);
+        assertEquals(planted.cycle(field).cell(cell), answered.fields().cycle(field).cell(cell));
+        assertEquals(planted.cycle(field).generation(cell), answered.fields().cycle(field).generation(cell));
     }
 
 }

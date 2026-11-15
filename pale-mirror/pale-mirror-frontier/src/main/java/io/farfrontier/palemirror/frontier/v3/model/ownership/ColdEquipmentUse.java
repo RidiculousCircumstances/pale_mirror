@@ -29,7 +29,7 @@ public final class ColdEquipmentUse {
             return state.owner().equals(target) && state.revision() == expectedRevision && !state.nativePending() && !state.retired()
                     && state.item().equals(source.item()) && operation.sequence() > state.acceptedSequences().getOrDefault(operation.producer(), Long.MAX_VALUE)
                     && state.permittedUses().getOrDefault(operation.producer(), Set.of()).contains(activity.execution().activityKind())
-                    && state.reservation().filter(claim -> claim.operation().equals(reservation) && claim.activity().successor().equals(activity.execution())
+                    && state.reservation().filter(claim -> claim.operation().equals(reservation) && ExactEquipmentState.borrowerMatches(claim, activity.execution())
                         && (source.direction() != ActorContainerItemOrder.Direction.TAKE || claim.source().equals(source.endpoint()))).isPresent();
         }
     }
@@ -74,6 +74,6 @@ public final class ColdEquipmentUse {
             }
         }
         return new ExactEquipmentState(state.owner(), item, Math.incrementExact(state.revision()), state.permittedUses(), sequences, state.reservation(), Optional.of(change),
-                state.transfer(), state.lastSettled(), state.meleeUse(), state.death(), state.rangedUse(), state.groundPickup(), state.playerToss(), state.groundLoss(), state.containerMove(), state.actorDrop(), next);
+                state.transfer(), state.lastSettled(), state.meleeUse(), state.death(), state.rangedUse(), state.groundPickup(), state.playerToss(), state.groundLoss(), state.containerMove(), state.actorDrop(), next, state.lastWork());
     }
 }

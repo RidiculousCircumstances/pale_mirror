@@ -85,12 +85,6 @@ public sealed interface ResourceStockColdChange extends ResourceStockChange perm
         };
     }
     private static FungibleResourceLedger releaseActor(FungibleResourceLedger resources, SubjectId account, Actor actor) {
-        var bindings = resources.bindingsAtAccount(account); if (bindings.isEmpty()) return resources;
-        var vacancy = actor.vacancy();
-        if (vacancy.kind() != ActorColdTravel.Vacancy.Kind.FENCED_SAVED || bindings.stream().anyMatch(binding ->
-                binding.authorityEpoch() != vacancy.physicalEpoch() || !(binding.address() instanceof PhysicalStackAddress.ActorStack stack)
-                    || !stack.actorId().equals(actor.id()) || !stack.entityId().equals(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(vacancy.owner().world(), actor.id()))))
-            throw new IllegalArgumentException("COLD resource mutation cannot release a live or foreign body presentation");
-        return resources.releaseBindings(account, vacancy.physicalEpoch());
+        return ActorCarriedResources.releaseSavedBindings(resources, account, actor.state(), actor.vacancy());
     }
 }

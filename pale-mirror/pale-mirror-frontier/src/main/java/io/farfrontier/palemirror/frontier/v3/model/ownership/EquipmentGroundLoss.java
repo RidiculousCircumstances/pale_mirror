@@ -131,6 +131,7 @@ public final class EquipmentGroundLoss {
             next=new State(Optional.empty(),Optional.of(closed));
         }else throw new IllegalArgumentException("not an exact ground loss transition");
         return new ExactEquipmentState(state.owner(),state.lastItem(),Math.incrementExact(state.revision()),state.permittedUses(),state.acceptedSequences(),
-                state.reservation(),Optional.of(change),state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),state.groundPickup(),state.playerToss(),next,state.containerMove(),state.actorDrop(), state.coldUse());
+                state.reservation(),Optional.of(change),state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),state.groundPickup(),state.playerToss(),next,state.containerMove(),state.actorDrop(),
+                        state.coldUse(), state.lastWork());
     }
 }

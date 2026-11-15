@@ -31,7 +31,7 @@ public final class CultivationLandPlanning {
         survey = FieldDevelopmentLand.prepare(input, owner.owner().subject(), crop, fields, limit);
     }
     public boolean current(FieldDevelopmentLand.Input actual) {
-        if (completed == null || proof == null || actual.resourceSites() != owner.fields()) return false;
+        if (completed == null || proof == null || !CultivationOwnerState.sameLand(actual.resourceSites(), owner.fields())) return false;
         if (completed.request().isPresent() && completed.request().orElseThrow().areas().entrySet().stream().anyMatch(entry -> entry.getValue().stream()
                 .anyMatch(area -> !actual.siteUses().available(area, entry.getKey().kind(), owner.owner().subject())))) return false;
         return proof.refreshSelected(actual, owner.owner().subject(), fields).isPresent();

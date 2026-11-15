@@ -1,0 +1,115 @@
+package io.farfrontier.palemirror.internal.frontier.v3.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import io.farfrontier.palemirror.frontier.v3.model.navigation.UnitNavigationProfile;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse;
+import io.farfrontier.palemirror.frontier.v3.persistence.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** Completed receipts can arrive after resource handoff; replay must not add wear or cargo twice. */
+class CompletedWorkConsequenceTest {
+    private record Fixture(ExactEquipmentState tool, ExactEquipmentChange.Reserve claim, ResidentAuthorityState.Grant grant,
+            ActorBodyOwnerState body, ActorColdTravel.Vacancy vacancy, ResourceStockState stock) { }
+    private static Fixture fixture() {
+        var world = ExactEquipmentOwnerRecoveryTest.registration(); var seed = ExactEquipmentOwnerRecoveryTest.fixture(world, "work-use").declaration().source();
+        var home = seed.item().economicOwnerId(); var farmer = new SubjectId("resident:farmer");
+        var controller = new CanonicalOwnerId(world.owner().world(), CanonicalOwnerId.Kind.CULTIVATION, home);
+        var acquire = new ResidentAuthorityChange.Acquire(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, farmer),
+                new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1), 0, Optional.empty(),
+                new ResidentAuthorityChange.Activity(ActorActivityKind.FIELD_HARVEST, new SubjectId("field-work:one"), ActorActivityCapability.Interruption.RETAIN_CONTINUATION),
+                ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var grant = new ResidentAuthorityState.Grant(acquire, acquire.successor());
+        var item = new ExactItemStack(seed.item().id(), home, "minecraft:stone_hoe", 1, seed.item().custody(), new ItemCondition(131, 0));
+        var initial = ExactEquipmentState.fresh(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id()), item, Map.of(controller, Set.of(ActorActivityKind.FIELD_HARVEST)));
+        var claim = OwnedFieldEquipmentVisit.reserve(initial, grant, seed.container().storage().orElseThrow().endpoint(), 2);
+        // Isolated held-item basis. This is not native pickup evidence.
+        var held = initial.apply(claim);
+        held = new ExactEquipmentState(held.owner(), item.withCustody(new InventoryCustody.Actor(farmer)), held.revision(), held.permittedUses(), held.acceptedSequences(),
+                held.reservation(), held.lastAccepted(), held.transfer(), held.lastSettled(), held.meleeUse(), held.death(), held.rangedUse(), held.groundPickup(), held.playerToss(), held.groundLoss(), held.containerMove(),
+                        held.actorDrop(), held.coldUse(), held.lastWork());
+        var bodyOwner = new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, farmer);
+        var body = new ActorBodyOwnerState(new ActorBodyState(bodyOwner, ActorLocation.standingOn(seed.serviceStation(), ActorKind.RESIDENT, UnitNavigationProfile.VILLAGER), FencedRecoveryState.empty()), Optional.empty());
+        var vacancy = new ActorColdTravel.Vacancy(bodyOwner, ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var stock = OwnedStockFixtures.fresh(new CanonicalOwnerId(controller.world(), CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home), FungibleResourceLedger.empty(), Map.of(controller, Set.of(ActorActivityKind.FIELD_HARVEST)));
+        return new Fixture(held, claim, grant, body, vacancy, stock);
+    }
+    private static OwnedWorkEffect cold(Fixture f) { return new OwnedWorkEffect(UUID.randomUUID(), f.grant(), Optional.empty(), Optional.of(new OwnedWorkEffect.ColdResult(f.body(), f.vacancy()))); }
+    private static ResourceExtractionAccrued extracted(Fixture f, ResourceStockChange.Borrow access, OwnedWorkEffect effect, int output, int total, long sequence) {
+        return new ResourceExtractionAccrued(f.stock().owner(), new OwnerOperationId(f.grant().controller(), OwnerOperationId.Kind.RESOURCE_EXTRACTION_ACCRUED, sequence), access, effect,
+                new BlockExtraction.Output("minecraft:wheat", output), new ResourceLot(new SubjectId("lot:harvest"), f.stock().owner().subject(), "minecraft:wheat", total, "test:completed-work", List.of()),
+                new SubjectId("account:harvest"), new ActorItemSlot.Pocket(0), effect.nativeResult().map(value -> new FungiblePhysicalObservation.Stack(
+                    new PhysicalStackAddress.ActorPocket(f.grant().execution().actorId(), ActorBodyId.entityId(f.stock().owner().world(), f.grant().execution().actorId()), 0), "minecraft:wheat", total)));
+    }
+    @Test void nativeWorkAdoptsWearAndCargoOnceAndRetainsTheReceiptAfterResourceHandoff() {
+        var f = fixture(); var controller = f.grant().controller(); var original = f.grant().request();
+        var resume = new ResidentAuthorityChange.Acquire(original.target(), new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_RESUME, 3), 2,
+                Optional.empty(), original.activity(), ResidentAuthorityChange.Admission.RESUME, Optional.of(f.grant().execution()));
+        var resumed = new ResidentAuthorityState.Grant(resume, resume.successor());
+        var effect = new OwnedWorkEffect(UUID.randomUUID(), resumed, Optional.of(new OwnedWorkEffect.NativeResult(UUID.randomUUID(), "b".repeat(64), 1,
+                new ActorActuationId(new ActorBodyId(f.grant().execution().actorId(), 1), resumed.execution()))), Optional.empty());
+        var work = new ExactEquipmentChange.WorkUsed(f.tool().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 3), f.claim().operation(), new ToolUse(f.tool().item(), 1), effect);
+        try (var tools = new ExactEquipmentRules(1); var stocks = new ResourceStockRules(1)) {
+            assertTrue(tools.admits(f.tool(), work));
+            var used = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(f.tool().apply(ExactEquipmentCodec.event(ExactEquipmentCodec.event(work)))));
+            assertEquals(work.use().after(), used.item()); assertSame(used, used.apply(work));
+            var repeatedEffect = new ExactEquipmentChange.WorkUsed(work.target(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 4),
+                    work.reservation(), new ToolUse(used.item(), 1), effect);
+            assertFalse(tools.admits(used, repeatedEffect)); var adoptedTool = used;
+            assertThrows(IllegalArgumentException.class, () -> adoptedTool.apply(repeatedEffect));
+            var returned = new ExactEquipmentState(used.owner(), used.item().withCustody(f.claim().expectedItem().custody()), used.revision() + 1, used.permittedUses(), used.acceptedSequences(),
+                    Optional.empty(), Optional.empty(), used.transfer(), used.lastSettled(), used.meleeUse(), used.death(), used.rangedUse(), used.groundPickup(), used.playerToss(), used.groundLoss(), used.containerMove(), used.actorDrop(),
+                            used.coldUse(), used.lastWork());
+            returned = ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(returned)); assertSame(returned, returned.apply(work), "later custody cannot erase completed work acknowledgement");
+            var wrong = new ExactEquipmentChange.WorkUsed(work.target(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_WORK_USED, 4),
+                    new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_RESERVE, 1), work.use(), effect);
+            assertFalse(tools.admits(f.tool(), wrong)); assertThrows(IllegalArgumentException.class, () -> f.tool().apply(wrong));
+            var borrow = new ResourceStockChange.Borrow(f.stock().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.RESOURCE_BORROW, 1), controller, resumed);
+            var stock = f.stock().apply(borrow); var harvest = extracted(f, borrow, effect, 2, 2, 1); assertTrue(stocks.admits(stock, harvest));
+            stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(ResourceStockCodec.event(ResourceStockCodec.event(harvest)))));
+            assertEquals(2, stock.resources().totalQuantity(controller.subject(), "minecraft:wheat")); assertEquals(1, stock.resources().bindings().size());
+            stock = stock.apply(new ResourceStockChange.Release(stock.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), borrow));
+            assertSame(stock, stock.apply(harvest), "lost acknowledgement after release cannot issue another crop lot");
+        }
+    }
+    @Test void hotCargoContinuesColdOnlyAfterItsExactSavedBodyVacancy() {
+        var f = fixture(); var controller = f.grant().controller(); var actor = f.grant().execution().actorId();
+        var access = new ResourceStockChange.Borrow(f.stock().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.RESOURCE_BORROW, 1), controller, f.grant());
+        var hot = new OwnedWorkEffect(UUID.randomUUID(), f.grant(), Optional.of(new OwnedWorkEffect.NativeResult(UUID.randomUUID(), "c".repeat(64), 1,
+                new ActorActuationId(new ActorBodyId(actor, 1), f.grant().execution()))), Optional.empty());
+        var stock = f.stock().apply(access).apply(extracted(f, access, hot, 2, 2, 1));
+        var wrong = extracted(f, access, cold(f), 1, 3, 2);
+        assertThrows(IllegalArgumentException.class, () -> stock.apply(wrong), "never-created vacancy cannot retire an actual HOT cargo binding");
+        var binding = ActorBodyId.recoveryBindingId(actor);
+        var retired = new FencedRecoveryTombstone(binding, FencedRecoveryAsset.BODY, actor, 0, 1, FencedRecoveryDisposition.RESUME_COLD, "test saved departure");
+        var body = new ActorBodyOwnerState(new ActorBodyState(f.body().body().owner(), f.body().body().location(),
+                new FencedRecoveryState(Map.of(), Map.of(binding, retired), 0)), Optional.empty());
+        var vacancy = new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.FENCED_SAVED, 1, 1, 1);
+        var cold = new OwnedWorkEffect(UUID.randomUUID(), f.grant(), Optional.empty(), Optional.of(new OwnedWorkEffect.ColdResult(body, vacancy)));
+        var next = extracted(f, access, cold, 1, 3, 2);
+        var adopted = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(next)));
+        assertEquals(3, adopted.resources().totalQuantity(controller.subject(), "minecraft:wheat")); assertTrue(adopted.resources().bindings().isEmpty());
+        assertEquals(Optional.of(new ActorItemSlot.Pocket(0)), adopted.resources().accounts().get(next.account()).actorPresentation());
+        assertSame(adopted, adopted.apply(next));
+    }
+    @Test void coldOutputKeepsItsPocketAndRejectsAnOverfilledSuccessorWithoutChangingQuantity() {
+        var f = fixture(); var controller = f.grant().controller(); var effect = cold(f);
+        var borrow = new ResourceStockChange.Borrow(f.stock().owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.RESOURCE_BORROW, 1), controller, f.grant());
+        var stock = f.stock().apply(borrow); var first = extracted(f, borrow, effect, 63, 63, 1);
+        stock = ResourceStockCodec.snapshot(ResourceStockCodec.snapshot(stock.apply(first)));
+        assertEquals(Optional.of(new ActorItemSlot.Pocket(0)), stock.resources().accounts().get(first.account()).actorPresentation()); assertTrue(stock.resources().bindings().isEmpty());
+        var overflow = extracted(f, borrow, cold(f), 2, 64, 2); var retained = stock;
+        var repeatedEffect = extracted(f, borrow, effect, 1, 64, 2);
+        assertThrows(IllegalArgumentException.class, () -> retained.apply(repeatedEffect), "another sequence cannot credit the same completed work twice");
+        assertThrows(IllegalArgumentException.class, () -> retained.apply(overflow));
+        assertEquals(63, retained.resources().totalQuantity(controller.subject(), "minecraft:wheat"));
+        assertSame(retained, retained.apply(first));
+        var moved = new ResourceExtractionAccrued(overflow.target(), overflow.operation(), borrow, overflow.effect(), overflow.output(), overflow.part(), overflow.account(), new ActorItemSlot.Pocket(1), Optional.empty());
+        assertThrows(IllegalArgumentException.class, () -> retained.apply(moved), "a new cell cannot remap existing carried cargo");
+    }
+}

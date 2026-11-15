@@ -145,7 +145,7 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
         boolean delegated = request instanceof MeleeEquipmentUse.Prepared || request instanceof RangedEquipmentUse.Prepared;
         if (!request.target().equals(state.owner()) || !physical && !delegated && !state.acceptedSequences().containsKey(request.operation().producer()))
             return Effect().reply(command.replyTo(), new Receipt(Status.REJECTED, state));
-        if (state.actorDrop().accepted(request) || state.containerMove().accepted(request) || state.groundLoss().accepted(request) || state.playerToss().accepted(request)
+        if (state.lastWork().equals(Optional.of(request)) || state.actorDrop().accepted(request) || state.containerMove().accepted(request) || state.groundLoss().accepted(request) || state.playerToss().accepted(request)
                 || state.groundPickup().accepted(request) || state.death().accepted(request) || state.meleeUse().accepted(request) || state.rangedUse().accepted(request)
                 || state.lastAccepted().equals(Optional.of(request)) || request instanceof ExactEquipmentChange.Reserve reserve && state.reservation().equals(Optional.of(reserve))
                 || request instanceof ExactEquipmentChange.Closed closed && state.lastSettled().equals(Optional.of(closed))

@@ -13,8 +13,8 @@ import org.apache.pekko.persistence.typed.javadsl.*;
 /** One independent home's field continuation. No mailbox waits for another owner. */
 public final class PersistentCultivation extends EventSourcedBehavior<PersistentCultivation.Command, CultivationOwnerState.Changed, CultivationOwnerState> {
     public sealed interface Command permits OwnerStop, Offer, Select, Read, Delivered, Retry { }
-    public record Offer(long expectedRevision, ResourceSiteState proposed, LandUseOwnerState.Admit request, long nextReviewTick, ActorRef<Receipt> reply) implements Command { }
-    public record Select(long expectedRevision, ResourceSiteState selected, long nextReviewTick, ActorRef<Receipt> reply) implements Command { }
+    public record Offer(long expectedLandRevision, ResourceSiteState base, ResourceSiteState proposed, LandUseOwnerState.Admit request, long nextReviewTick, ActorRef<Receipt> reply) implements Command { }
+    public record Select(long expectedLandRevision, ResourceSiteState base, ResourceSiteState selected, long nextReviewTick, ActorRef<Receipt> reply) implements Command { }
     public record Read(ActorRef<Receipt> reply) implements Command { }
     private record Delivered(UUID lifetime, CultivationOwnerState.PendingLand request, PersistentLandUse.Receipt receipt, Throwable failure) implements Command { }
     private enum Retry implements Command { INSTANCE }
@@ -39,16 +39,16 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                 .onCommand(OwnerStop.class, (state, command) -> Effect().stop())
                 .onCommand(Read.class, (state, command) -> Effect().reply(command.reply(), new Receipt(true, state)))
                 .onCommand(Select.class, (state, command) -> {
-                    if (state.revision() != command.expectedRevision() || state.pending().isPresent()) return Effect().reply(command.reply(), new Receipt(false, state));
+                    if (state.landRevision() != command.expectedLandRevision() || state.pending().isPresent()) return Effect().reply(command.reply(), new Receipt(false, state));
                     CultivationOwnerState.Changed change;
-                    try { change = state.select(command.selected(), command.nextReviewTick()); change.apply(state); }
+                    try { change = state.select(command.base(), command.selected(), command.nextReviewTick()); change.apply(state); }
                     catch (IllegalArgumentException changed) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
                 })
                 .onCommand(Offer.class, (state, command) -> {
-                    if (state.revision() != command.expectedRevision() || state.pending().isPresent()) return Effect().reply(command.reply(), new Receipt(false, state));
+                    if (state.landRevision() != command.expectedLandRevision() || state.pending().isPresent()) return Effect().reply(command.reply(), new Receipt(false, state));
                     CultivationOwnerState.Changed change;
-                    try { change = state.propose(command.proposed(), command.request(), command.nextReviewTick()); change.apply(state); }
+                    try { change = state.propose(command.base(), command.proposed(), command.request(), command.nextReviewTick()); change.apply(state); }
                     catch (IllegalArgumentException unavailable) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
                 })

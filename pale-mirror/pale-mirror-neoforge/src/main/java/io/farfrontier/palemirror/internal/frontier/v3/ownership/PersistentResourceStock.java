@@ -176,6 +176,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             case ResourceStockColdChange value -> Set.of(value.access().client());
             case ResourceStockSourceChange ignored -> Set.of();
             case StationStockCold value -> Set.of(value.use().producer());
+            case ResourceExtractionAccrued value -> Set.of(value.access().client());
             case ResourceStockNativeChange ignored -> Set.of();
         };
     }

@@ -31,6 +31,23 @@ public final class ActorCarriedResources {
         return binding;
     }
 
+    /** A positive saved-body vacancy retires only that incarnation's personal
+     * bindings. Absence of a body or a new activity is never sufficient. */
+    public static FungibleResourceLedger releaseSavedBindings(FungibleResourceLedger resources, SubjectId account,
+            io.farfrontier.palemirror.frontier.v3.model.ownership.ActorBodyOwnerState body,
+            io.farfrontier.palemirror.frontier.v3.model.ownership.ActorColdTravel.Vacancy vacancy) {
+        vacancy.require(body.body());
+        if (body.travel().isPresent()) throw new IllegalArgumentException("COLD resource mutation cannot occur in transit");
+        var bindings = resources.bindingsAtAccount(account); if (bindings.isEmpty()) return resources;
+        var actor = body.body().owner().subject();
+        if (vacancy.kind() != io.farfrontier.palemirror.frontier.v3.model.ownership.ActorColdTravel.Vacancy.Kind.FENCED_SAVED
+                || bindings.stream().anyMatch(binding -> binding.authorityEpoch() != vacancy.physicalEpoch()
+                    || !(binding.address() instanceof PhysicalStackAddress.ActorStack stack) || !stack.actorId().equals(actor)
+                    || !stack.entityId().equals(io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyId.entityId(vacancy.owner().world(), actor))))
+            throw new IllegalArgumentException("COLD resource mutation cannot release a live or foreign body presentation");
+        return resources.releaseBindings(account, vacancy.physicalEpoch());
+    }
+
     /** Quantity in one exact homogeneous stack account, not in another actor or a work-area counter. */
     public static int stackQuantity(FungibleResourceLedger ledger, SubjectId actorId, SubjectId accountId,
                                      SubjectId economicOwnerId, String itemKind) {

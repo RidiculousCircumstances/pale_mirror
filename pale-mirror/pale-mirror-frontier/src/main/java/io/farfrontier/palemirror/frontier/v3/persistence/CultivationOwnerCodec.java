@@ -9,14 +9,14 @@ import java.util.*;
 
 /** Land changes use the retained field grammar; work portions will carry only their own cell/job delta. */
 public final class CultivationOwnerCodec {
-    private static final int FORMAT = 1, MAX_BYTES = 16 * 1024 * 1024;
+    private static final int FORMAT = 2, MAX_BYTES = 16 * 1024 * 1024;
     private CultivationOwnerCodec() { }
     public static byte[] snapshot(CultivationOwnerState state) {
-        return write(out -> { ResidentAuthorityCodec.owner(out, state.owner()); out.writeLong(state.revision()); content(out, state.fields(), state.grants(), state.pending(), state.nextReviewTick()); });
+        return write(out -> { ResidentAuthorityCodec.owner(out, state.owner()); out.writeLong(state.revision()); out.writeLong(state.landRevision()); content(out, state.fields(), state.grants(), state.pending(), state.nextReviewTick()); });
     }
     public static CultivationOwnerState snapshot(byte[] bytes) {
-        return read(bytes, in -> { var owner = ResidentAuthorityCodec.owner(in); long revision = in.readLong(); var value = content(in);
-            return new CultivationOwnerState(owner, revision, value.fields(), value.grants(), value.pending(), value.next()); });
+        return read(bytes, in -> { var owner = ResidentAuthorityCodec.owner(in); long revision = in.readLong(); long land = in.readLong(); var value = content(in);
+            return new CultivationOwnerState(owner, revision, land, value.fields(), value.grants(), value.pending(), value.next()); });
     }
     public static byte[] event(CultivationOwnerState.Changed event) {
         return write(out -> { out.writeLong(event.expectedRevision()); content(out, event.fields(), event.grants(), event.pending(), event.nextReviewTick()); });

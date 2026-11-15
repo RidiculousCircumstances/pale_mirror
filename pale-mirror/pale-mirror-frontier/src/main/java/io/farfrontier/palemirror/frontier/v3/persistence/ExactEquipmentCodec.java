@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Exact equipment events reuse the existing item, activity and endpoint grammars. */
 public final class ExactEquipmentCodec {
-    private static final int FORMAT = 18, MAX_BYTES = 128 * 1024;
+    private static final int FORMAT = 19, MAX_BYTES = 128 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs BODIES = ActorBodyPayloadCodecs.create();
     private ExactEquipmentCodec() { }
     public static byte[] event(ExactEquipmentChange change) {
@@ -87,7 +87,7 @@ public final class ExactEquipmentCodec {
     }
     static void change(DataOutputStream out, ExactEquipmentChange change) throws IOException {
         out.writeByte(switch (change) {
-            case ExactEquipmentChange.Reserve ignored -> 1; case ExactEquipmentChange.Release ignored -> 2;
+            case ExactEquipmentChange.WorkUsed ignored -> 34; case ExactEquipmentChange.Reserve ignored -> 1; case ExactEquipmentChange.Release ignored -> 2;
             case ExactEquipmentChange.Transfer ignored -> 3; case ExactEquipmentChange.Observed ignored -> 4; case ExactEquipmentChange.Closed ignored -> 5;
             case MeleeEquipmentUse.Prepared ignored -> 6; case MeleeEquipmentUse.Observed ignored -> 7; case MeleeEquipmentUse.Closed ignored -> 8;
             case EquipmentDeath.Prepared ignored -> 9; case EquipmentDeath.Observed ignored -> 10; case EquipmentDeath.Closed ignored -> 11;
@@ -102,6 +102,9 @@ public final class ExactEquipmentCodec {
         });
         ResidentAuthorityCodec.owner(out, change.target()); ResidentAuthorityCodec.operation(out, change.operation());
         switch (change) {
+            case ExactEquipmentChange.WorkUsed request -> {
+                ResidentAuthorityCodec.operation(out, request.reservation()); ExactItemStateCodec.write(out, request.use().before()); out.writeInt(request.use().wear()); OwnedWorkEffectCodec.write(out, request.effect());
+            }
             case ColdEquipmentUse.Prepared request -> {
                 out.writeLong(request.expectedRevision()); ResidentAuthorityCodec.operation(out, request.reservation()); ResidentAuthorityCodec.grant(out, request.activity());
                 ResourceStockColdCodec.actor(out, new ResourceStockColdChange.Actor(request.actor(), request.vacancy())); ResourceStockSourceCodec.claim(out, request.source());
@@ -223,6 +226,8 @@ public final class ExactEquipmentCodec {
         if (depth > 3) throw new IOException("equipment operation nesting bound");
         int tag = in.readUnsignedByte(); var target = ResidentAuthorityCodec.owner(in); var operation = ResidentAuthorityCodec.operation(in);
         return switch (tag) {
+            case 34 -> new ExactEquipmentChange.WorkUsed(target, operation, ResidentAuthorityCodec.operation(in),
+                    new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse(ExactItemStateCodec.read(in), in.readInt()), OwnedWorkEffectCodec.read(in));
             case 31 -> {
                 long revision = in.readLong(); var reservation = ResidentAuthorityCodec.operation(in); var activity = ResidentAuthorityCodec.grant(in); var actor = ResourceStockColdCodec.actor(in);
                 yield new ColdEquipmentUse.Prepared(target, operation, revision, reservation, activity, actor.state(), actor.vacancy(), ResourceStockSourceCodec.claim(in));
@@ -475,6 +480,7 @@ public final class ExactEquipmentCodec {
             out.writeBoolean(state.actorDrop().lastClosed().isPresent());if(state.actorDrop().lastClosed().isPresent())change(out,state.actorDrop().lastClosed().orElseThrow());
 
             cold(out, state.coldUse());
+            out.writeBoolean(state.lastWork().isPresent()); if (state.lastWork().isPresent()) change(out, state.lastWork().orElseThrow());
 
         });
     }
@@ -634,8 +640,13 @@ public final class ExactEquipmentCodec {
             return new ExactEquipmentState(owner, item, revision, permissions, sequences, claim, receipt, pending, settled,
                     new MeleeEquipmentUse.State(use, used), new EquipmentDeath.State(dying, died), new RangedEquipmentUse.State(ranged, shot),
                     new EquipmentGroundPickup.State(pickup,picked),new EquipmentPlayerToss.State(toss,tossed),new EquipmentGroundLoss.State(loss,lost),
-                    new EquipmentContainerMove.State(moving,moved),new EquipmentActorDrop.State(actorDrop,actorDropped), cold(in));
+                    new EquipmentContainerMove.State(moving,moved),new EquipmentActorDrop.State(actorDrop,actorDropped), cold(in), lastWork(in));
         });
+    }
+    private static Optional<ExactEquipmentChange.WorkUsed> lastWork(DataInputStream in) throws IOException {
+        if (!in.readBoolean()) return Optional.empty();
+        if (!(change(in) instanceof ExactEquipmentChange.WorkUsed work)) throw new IOException("work adoption lost its typed receipt");
+        return Optional.of(work);
     }
     private static void cold(DataOutputStream out, ColdEquipmentUse.State state) throws IOException {
         out.writeBoolean(state.pending().isPresent());

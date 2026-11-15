@@ -149,6 +149,7 @@ public final class RangedEquipmentUse {
         } else throw new IllegalArgumentException("not a ranged weapon operation");
         return new ExactEquipmentState(state.owner(), next.pending().map(Pending::currentItem).orElse(state.item()),
                 Math.incrementExact(state.revision()), state.permittedUses(), state.acceptedSequences(), state.reservation(),
-                Optional.of(change), state.transfer(), state.lastSettled(), state.meleeUse(), state.death(), next, state.groundPickup(), state.playerToss(), state.groundLoss(),state.containerMove(),state.actorDrop(), state.coldUse());
+                Optional.of(change), state.transfer(), state.lastSettled(), state.meleeUse(), state.death(), next, state.groundPickup(), state.playerToss(), state.groundLoss(),state.containerMove(),state.actorDrop(), state.coldUse(),
+                        state.lastWork());
     }
 }

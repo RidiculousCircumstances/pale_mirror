@@ -95,6 +95,6 @@ public final class EquipmentActorDrop {
             next=new State(Optional.empty(),Optional.of(closed));
         }else throw new IllegalArgumentException("not an actor equipment drop transition");
         return new ExactEquipmentState(state.owner(),item,state.revision()+1,state.permittedUses(),sequences,state.reservation(),Optional.of(change),
-                state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),state.groundPickup(),state.playerToss(),state.groundLoss(),state.containerMove(),next, state.coldUse());
+                state.transfer(),state.lastSettled(),state.meleeUse(),state.death(),state.rangedUse(),state.groundPickup(),state.playerToss(),state.groundLoss(),state.containerMove(),next, state.coldUse(), state.lastWork());
     }
 }
