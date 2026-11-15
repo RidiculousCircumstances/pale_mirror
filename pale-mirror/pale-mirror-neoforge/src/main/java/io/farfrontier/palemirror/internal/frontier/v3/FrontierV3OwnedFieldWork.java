@@ -244,8 +244,10 @@ final class FrontierV3OwnedFieldWork {
             effect = OwnedFieldColdWork.prepare(bootstrap, state, job, grant, item, resources.state().orElseThrow(), coldActor.orElseThrow());
         var household = bindings.activities().get(owner.owner.subject()).state().orElse(null);
         var activity = household == null ? null : household.people().get(actor);
-        boolean ordinary = activity != null && !activity.nutrition().accrueThrough(level.getGameTime(), bootstrap.ruleset().residentLife(), authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(level.getGameTime()))
-                .wantsFood(bootstrap.ruleset().residentLife()) && SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime()) == SettlementDailySchedule.Window.WORK;
+        boolean ordinary = activity != null && SettlementDailySchedule.from(bootstrap.ruleset().residentLife()).windowAt(level.getGameTime()) == SettlementDailySchedule.Window.WORK
+                && (!activity.nutrition().accrueThrough(level.getGameTime(), bootstrap.ruleset().residentLife(), authority.profile().orElseThrow().characteristics().effectiveMetabolismPermille(level.getGameTime()))
+                    .wantsFood(bootstrap.ruleset().residentLife()) || ResidentMealOpportunity.foodStockAbsent(resources.state().orElseThrow().resources(), owner.owner.subject(), actor,
+                        bootstrap.ruleset().residentLife().foods(), resources.sources.values().stream().map(ResourceStockGenesis.Source::container).toList()));
         var deposit = job != null && job.phase() == CultivationJob.Phase.SELECT_CELL ? home.cargo.destination(level, environment, job, coldActor.isPresent()) : Optional.<ActorContainerItemOrder>empty();
         var transfer = job != null && job.phase() == CultivationJob.Phase.DEPOSIT && hot.isPresent() && arrival.isPresent()
                 && job.stock().filter(value -> value.request() instanceof ResourceStockChange.Borrow && resources.state().orElseThrow().accepted(value.request())).isPresent()

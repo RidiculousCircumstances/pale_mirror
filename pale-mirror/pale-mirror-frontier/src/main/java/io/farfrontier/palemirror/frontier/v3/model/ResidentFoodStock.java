@@ -29,8 +29,20 @@ final class ResidentFoodStock {
         return true;
     }
     private static boolean hasFood(FrontierWorldState state, CustodyAccount account, SubjectId owner) {
-        for (var food : state.bootstrap().ruleset().residentLife().foods().foods().values())
-            if (state.inventory().fungibleResources().unclaimedQuantity(account.id(), owner, food.itemKind()) > 0) return true;
+        return hasFood(state.inventory().fungibleResources(), account, owner, state.bootstrap().ruleset().residentLife().foods());
+    }
+    static boolean absent(FungibleResourceLedger ledger, SubjectId owner, SubjectId actor, FoodCatalog foods, Collection<ContainerRecord> sources) {
+        if (!WAREHOUSES.get(ResidentFoodStock.class, owner, List.of(sources, ledger.accounts(), ledger.lots(), ledger.claims(), foods), () -> {
+            for (var source : sources) if (ResourceStorageSelection.permitsWithdrawal(source, owner, ResidentMealOpportunity.FOOD_STORAGE))
+                for (var account : FungibleResourceReadIndex.containerAccounts(ledger, source.id())) if (hasFood(ledger, account, owner, foods)) return false;
+            return true;
+        })) return false;
+        for (var account : FungibleResourceReadIndex.actorAccounts(ledger, actor)) if (hasFood(ledger, account, owner, foods)) return false;
+        return true;
+    }
+    private static boolean hasFood(FungibleResourceLedger ledger, CustodyAccount account, SubjectId owner, FoodCatalog foods) {
+        for (var food : foods.foods().values())
+            if (ledger.unclaimedQuantity(account.id(), owner, food.itemKind()) > 0) return true;
         return false;
     }
     private ResidentFoodStock() { }

@@ -13,6 +13,12 @@ public final class ResidentMealOpportunity {
     public static boolean foodStockAbsent(FrontierWorldState state, SubjectId resident) {
         return ResidentFoodStock.absent(state, resident);
     }
+    /** Independent owners use the same absence policy over their current stock,
+     * never a cloned world or another activity owner's admission machinery. */
+    public static boolean foodStockAbsent(FungibleResourceLedger ledger, SubjectId home, SubjectId actor,
+            FoodCatalog foods, java.util.Collection<ContainerRecord> sources) {
+        return ResidentFoodStock.absent(ledger, home, actor, foods, sources);
+    }
     static final java.util.Set<ResourceStorageRole> FOOD_STORAGE =
             java.util.Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER);
 

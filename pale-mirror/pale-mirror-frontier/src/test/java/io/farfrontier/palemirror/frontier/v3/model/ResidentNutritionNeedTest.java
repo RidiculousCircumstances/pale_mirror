@@ -1,6 +1,8 @@
 package io.farfrontier.palemirror.frontier.v3.model;
 
 import org.junit.jupiter.api.Test;
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -88,4 +90,28 @@ class ResidentNutritionNeedTest {
         assertEquals(100, once.consumeBreadAt(7_100, rules).satietyUnits());
         assertThrows(IllegalArgumentException.class, () -> once.consumeNutritionAt(7_100, 0, rules, 1_000));
     }
+    @Test void independentFoodAbsenceTracksDeliveriesReservationsForeignTitleAndPersonalCustody() {
+        var state = FrontierWorldState.initial(FrontierBootstrapper.create(new WorldId("test:food-absence"), 140L, FrontierRulesets.marketQuarryGraybox()));
+        var home = state.bootstrap().settlements().getFirst(); var actor = home.residents().getFirst().id();
+        var pantry = CommunalDiningPlan.initialFoodStorage(state.bootstrap(), home.id()); var sources = state.inventory().containers().values();
+        var accountId = new SubjectId("custody:food-absence"); var lot = new SubjectId("lot:food-absence");
+        var empty = new FungibleResourceLedger(Map.of(), Map.of(), Map.of(), Map.of()); var foods = state.bootstrap().ruleset().residentLife().foods();
+        assertTrue(ResidentMealOpportunity.foodStockAbsent(empty, home.id(), actor, foods, sources), "missing food cannot block the work which obtains it");
+        var title = new ResourceLot(lot, home.id(), FoodCatalog.BREAD, 1, "real-delivery", List.of());
+        var account = new CustodyAccount(accountId, new ResourceCustody.Container(pantry), Map.of(lot, 1), Map.of());
+        var delivered = new FungibleResourceLedger(Map.of(lot, title), Map.of(), Map.of(accountId, account), Map.of());
+        assertFalse(ResidentMealOpportunity.foodStockAbsent(delivered, home.id(), actor, foods, sources), "actual local delivery restores meal priority");
+        var allocation = new ClaimAllocation(new SubjectId("claim:someone-else-meal"), home.residents().getLast().id(), home.id(), FoodCatalog.BREAD, 1, Map.of(lot, 1), ClaimPurpose.EXTERNAL_RESERVATION);
+        var reserved = delivered.reserve(allocation, accountId);
+        assertTrue(ResidentMealOpportunity.foodStockAbsent(reserved, home.id(), actor, foods, sources), "another resident's reserved food is not available lunch");
+        var released = reserved.releaseClaim(accountId, allocation.id());
+        assertFalse(ResidentMealOpportunity.foodStockAbsent(released, home.id(), actor, foods, sources), "a prior absence cannot survive release or a fresh delivery");
+        var foreign = new ResourceLot(lot, state.bootstrap().settlements().getLast().id(), FoodCatalog.BREAD, 1, "foreign-title", List.of());
+        assertTrue(ResidentMealOpportunity.foodStockAbsent(new FungibleResourceLedger(Map.of(lot, foreign), Map.of(), Map.of(accountId, account), Map.of()), home.id(), actor, foods, sources));
+        var personal = new CustodyAccount(accountId, new ResourceCustody.Actor(actor), Map.of(lot, 1), Map.of());
+        var carried = new FungibleResourceLedger(Map.of(lot, title), Map.of(), Map.of(accountId, personal), Map.of());
+        assertFalse(ResidentMealOpportunity.foodStockAbsent(carried, home.id(), actor, foods, List.of()));
+        assertTrue(ResidentMealOpportunity.foodStockAbsent(carried, home.id(), home.residents().getLast().id(), foods, List.of()), "another actor's pocket is not a communal pantry");
+    }
+
 }
