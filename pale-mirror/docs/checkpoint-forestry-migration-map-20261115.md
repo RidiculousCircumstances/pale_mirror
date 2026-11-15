@@ -1,6 +1,6 @@
 # Fuel / forestry vertical cut — dependency map (2026-11-15)
 
-Status: source/land/load foundation implemented at920c6df3e; worker/tool/felling/cargo still unconnected. Implementation checkout is selected solely by CONTINUITY. User authorizes full tactical-fork migration; hive remains off. Original dependency baseline b322220f6; current source920c6df3e; all games stopped. Do not add a new physical effect WAL or preserve old-world formats.
+Status: source foundation920c6df3e; connected worker/tool/felling/cargo5dd54bb2c component-checked; read-only diagnostics661e2d0c1. Native timber/renewed bread remains unproved. Implementation checkout is selected solely by CONTINUITY. User authorizes full tactical-fork migration; hive remains off. Original dependency baseline b322220f6; current source920c6df3e; all games stopped. Do not add a new physical effect WAL or preserve old-world formats.
 
 ## Concrete trigger and retained result
 
@@ -59,3 +59,7 @@ Read-only Sol reviewer found first-HOT cut must accept its native postimage with
 ## Neutral equipment checkpoint c3101ec71
 
 The amendment is implemented for ALL current producers/consumers. Native equipment fingerprint now includes current typed request bytes and real item NBT; the test-only PhysicalIntent overload was removed and all3native fixture callsites use the same production entry point. ExactEquipment20/GuardRecruitment12/CultivationOwner7 reject old formats. Connected main/pilot/style and20focused checks PASS neutral-equipment-connected-check2.log. Independent tuple-dimension negatives and current event/snapshot recovery are included. First-HOT cut postimage fix is also covered; no new game or actual logging result. Next implement the complete job/tool/work/cargo/source/body chain before selecting native R21.
+
+## Connected worker checkpoint5dd54bb2c
+
+The six dependency steps are connected in code: independent job/current worker+finite tool, paid whole-tree work, exact bounded native batch children and COLD output, Root-adopted resource consequences before source progression/load release, shared neutral cargo and body/navigation/preparation exclusions. Source schema2. Food-backed fuel deficit supplies ordinary staffing; no invented reserve/order/refill. HOT changed logs withdraw source without credit; filled destinations retain cargo; unfinished source is retained across interruption.18focused checks PASS19sec including actual PostgreSQL restart with delayed directory publications. No fresh native logging acceptance yet.661 adds bounded read-only forestry progress into the existing actor diagnostic. Next one NEW R21 whole geographic grain→timber→bread→meals, then address any observed concrete defect. No new native test campaign for unchanged palette/fuel/helper logic.

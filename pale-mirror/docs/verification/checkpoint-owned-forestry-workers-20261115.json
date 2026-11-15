@@ -1,0 +1,24 @@
+{
+  "source": "5dd54bb2c",
+  "diagnostics": "661e2d0c1",
+  "status": "CONNECTED_COMPONENT_VERIFIED_NATIVE_PENDING",
+  "log": "build/tactical-fork/forestry-worker-connected-check.log",
+  "tests": {
+    "ForestryOwnerSourceTest": 2,
+    "HouseholdFoodDemandTest": 3,
+    "ProductionStationOwnerTest": 5,
+    "ForestryOwnerContinuationTest": 2,
+    "CultivationOwnerContinuationTest": 5,
+    "CultivationResourceAdmissionTest": 1
+  },
+  "failures": 0,
+  "errors": 0,
+  "skipped": 0,
+  "build": [
+    "compileJava PASS",
+    "compilePilotJava PASS",
+    "verifyJavaStyle PASS"
+  ],
+  "recovery": "Actual R2DBC restart while consumer asks have succeeded but Root tool/stock publications remain withheld; source exposure waits, wear/output settle once.",
+  "native": "Not run; R21 being prepared. MAIN untouched; all games stopped."
+}
