@@ -343,8 +343,24 @@ public final class KnownPedestrianRouteKnowledge {
     }
 
     /** Cheap conservative input identity check. A miss still compares the owner's regional facts. */
-    public static boolean sameGeometryInputs(FrontierWorldState a,FrontierWorldState b) {
-        return a.bootstrap()==b.bootstrap() && a.navigationGeometry()==b.navigationGeometry()
+    public static boolean sameGeometryInputs(FrontierWorldState a, FrontierWorldState b) {
+        return a.navigationGeometry() == b.navigationGeometry() && sameStructuralGeometryInputs(a, b);
+    }
+    /** Bounded local projections depend on their complete collision halo, not remote native observations. */
+    public static boolean sameGeometryInputs(FrontierWorldState a, FrontierWorldState b, WorldBounds area) {
+        if (sameGeometryInputs(a, b)) return true;
+        if (!sameStructuralGeometryInputs(a, b) || a.navigationGeometry().definitions() != b.navigationGeometry().definitions()) return false;
+        var before = io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockMap.copyOf(a.navigationGeometry().cells());
+        var after = io.farfrontier.palemirror.frontier.v3.model.geometry.RegionalBlockMap.copyOf(b.navigationGeometry().cells());
+        for (int x = area.minX() >> 4; x <= (area.maxXExclusive() - 1) >> 4; x++)
+            for (int z = area.minZ() >> 4; z <= (area.maxZExclusive() - 1) >> 4; z++) {
+                var region = new io.farfrontier.palemirror.frontier.v3.model.navigation.PedestrianGeometryRevision.Region(x, z);
+                if (before.in(region) != after.in(region)) return false;
+            }
+        return true;
+    }
+    private static boolean sameStructuralGeometryInputs(FrontierWorldState a, FrontierWorldState b) {
+        return a.bootstrap()==b.bootstrap()
                 && a.hiveColony().addedOrgans()==b.hiveColony().addedOrgans() && a.physicalDeltas()==b.physicalDeltas()
                 && a.routeTopology()==b.routeTopology() && a.resourceSites()==b.resourceSites() && a.extractionSites()==b.extractionSites()
                 && a.inventory().surfaces()==b.inventory().surfaces() && a.inventory().containers()==b.inventory().containers()

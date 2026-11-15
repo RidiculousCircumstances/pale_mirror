@@ -40,12 +40,14 @@ final class FrontierV3ResidentBodies {
         final FrontierV3ResidentOwners.ResidentHandle resident;
         final FrontierV3OwnedBodyConfirmation confirmation;
         final FrontierV3OwnedBodyTravel travel;
+        final FrontierV3OwnedBodyPlacement placement;
         final FrontierV3OwnedActorHandoff handoff;
         Throwable conflict;
         volatile boolean fatality;
         Body(FrontierV3ResidentOwners.ResidentHandle resident, ActorSystem<?> system, Runnable ready, FrontierV3OwnedBodyTravel.Source motion) {
             this.resident = resident; confirmation = new FrontierV3OwnedBodyConfirmation(resident, system, ready);
             travel = new FrontierV3OwnedBodyTravel(resident, confirmation, motion, ready);
+            placement = new FrontierV3OwnedBodyPlacement(resident, ready);
             handoff = new FrontierV3OwnedActorHandoff(resident.bodyId(), resident.authority(), system, new FrontierV3OwnedActorHandoff.Source() {
                 public Optional<FrontierV3OwnedActorHandoff.Access> current() {
                     if (confirmation.pending() || confirmation.pinned()) return Optional.empty();
@@ -215,6 +217,7 @@ final class FrontierV3ResidentBodies {
         if (fatality(level, body, state) || state.location().condition().status() != ActorLifeStatus.ALIVE) return;
         var indexed = level.getEntity(ActorBodyId.entityId(bootstrap.worldId(), actor));
         if (indexed != null) {
+            body.placement.clear();
             if (!(indexed instanceof Mob nativeBody) || !join(level, indexed))
                 throw new IllegalStateException("indexed independent body failed exact ownership proof");
             // Vanilla may retain an indexed body in its non-ticking visible halo.
@@ -283,12 +286,11 @@ final class FrontierV3ResidentBodies {
         var facts = new FrontierV3ActorBirthFacts(state, Optional.empty(),
                 () -> KnownPedestrianRouteKnowledge.forFrontier(environment.geometry())
                     .forProfile(state.location().navigationProfile()).geometry(), nativeBody -> resources.prepareBirth(level, nativeBody, actor));
+        var placement = body.placement.read(level, environment, state, id);
         var result = FrontierV3ActorBodyController.materialize(level, facts,
                 new FrontierV3ActorBodyController.BirthRequest(FrontierV3ActorCarrierComposition.InventoryEntry.RESIDENT_BODY,
-                    FrontierV3ActorOwnerBinding.body(declaration), List.of(support),
-                    new FrontierV3NavigationScope.Restricted(LocalNavigationEnvelope.along(List.of(support), List.of(support))),
-                    FrontierV3StandingPosition::aboveExactFloor,
-                    candidate -> FrontierV3BodyPlacement.Permission.exact(candidate.equals(support)), nativeBody -> {
+                    FrontierV3ActorOwnerBinding.body(declaration), placement.surfaces(), placement.scope(),
+                    FrontierV3StandingPosition::aboveExactFloor, placement::permission, nativeBody -> {
                         nativeBody.setCustomName(Component.literal(ResidentNames.create(bootstrap.seed(), actor)));
                         nativeBody.setCustomNameVisible(true); return true;
                     }, Optional.of(state.location().body())));
