@@ -10,8 +10,10 @@ public final class DevelopmentGroundKnowledge implements KnownBlockGeometry<Navi
     private final FrontierWorldState state;
     private final RegionalColumnSet protectedColumns;
     public DevelopmentGroundKnowledge(FrontierWorldState state) {
-        this.state = Objects.requireNonNull(state);
-        var land = LandUseExclusions.columns(state);
+        this(state, LandUseExclusions.columns(state));
+    }
+    public DevelopmentGroundKnowledge(FrontierWorldState state, RegionalColumnSet land) {
+        this.state = Objects.requireNonNull(state); Objects.requireNonNull(land);
         var layouts = state.extractionSites().deposits().values().stream()
                 .sorted(Comparator.comparing(deposit -> deposit.site().id())).map(deposit -> deposit.site().layout()).toList();
         var inputs = new ArrayList<Object>(); inputs.add(land); inputs.addAll(layouts);

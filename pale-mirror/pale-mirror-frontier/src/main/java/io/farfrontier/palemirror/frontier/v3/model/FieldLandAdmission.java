@@ -5,20 +5,24 @@ import io.farfrontier.palemirror.frontier.v3.model.agriculture.CultivationRules;
 import java.util.*;
 
 /** Sole land-admission boundary: extends idle exact geometry or declares another site; never prepares soil. */
-final class FieldLandAdmission {
-    enum DeclarationCapacity { UNREAD, AVAILABLE, FULL }
+public final class FieldLandAdmission {
+    public enum DeclarationCapacity { UNREAD, AVAILABLE, FULL }
     static DeclarationCapacity declarationCapacity(ResourceSiteState sites) {
         return sites.declarations().size()<ResourceSiteState.MAX_SITES?DeclarationCapacity.AVAILABLE:DeclarationCapacity.FULL;
     }
-    record Result(ResourceSiteState sites, io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState rights, List<SubjectId> declared,
+    public record Result(ResourceSiteState sites, io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState rights, List<SubjectId> declared,
             boolean deferred,DeclarationCapacity capacity) {
-        Result { declared = List.copyOf(declared);Objects.requireNonNull(capacity); }
+        public Result { declared = List.copyOf(declared);Objects.requireNonNull(capacity); }
     }
     static Result admit(FrontierWorldState state,ResourceSiteState sites,SubjectId home,List<ResourceSite> fields,
             FieldDevelopmentLand.Survey survey,CultivationRules rules) {
         return admit(state,sites,home,state.bootstrap().ruleset().fields().cultivationCrop(),fields,survey,rules);
     }
-    static Result admit(FrontierWorldState state, ResourceSiteState sites, SubjectId home,ResourceSiteKind crop, List<ResourceSite> fields,
+    static Result admit(FrontierWorldState state, ResourceSiteState sites, SubjectId home, ResourceSiteKind crop, List<ResourceSite> fields,
+            FieldDevelopmentLand.Survey survey, CultivationRules rules) {
+        return admit(FieldDevelopmentLand.Input.snapshot(state), sites, home, crop, fields, survey, rules);
+    }
+    public static Result admit(FieldDevelopmentLand.Input state, ResourceSiteState sites, SubjectId home, ResourceSiteKind crop, List<ResourceSite> fields,
             FieldDevelopmentLand.Survey survey, CultivationRules rules) {
         survey.require(state, home, fields);
         if(survey.crop()!=crop || fields.stream().anyMatch(field->field.kind()!=crop))

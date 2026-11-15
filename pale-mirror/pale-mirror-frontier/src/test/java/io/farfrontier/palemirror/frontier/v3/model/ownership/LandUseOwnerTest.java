@@ -1,0 +1,60 @@
+package io.farfrontier.palemirror.frontier.v3.model.ownership;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
+import io.farfrontier.palemirror.frontier.v3.persistence.*;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class LandUseOwnerTest {
+    @Test void sharedLandRemainsExclusiveAndIdempotentAcrossRecoveryAndUnrelatedAdmissions() {
+        var world = new WorldId("test:land-ownership"); var first = new SubjectId("settlement:one"); var second = new SubjectId("settlement:two");
+        var a = new SubjectId("land:a"); var b = new SubjectId("land:b"); var kind = SiteUseState.Kind.CULTIVATION;
+        var bounds = new BlockVolume(new BlockPosition(0, 60, 0), new BlockPosition(31, 90, 31));
+        var state = new LandUseOwnerState(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.LAND_USE, new SubjectId("world:land")),
+                new SiteUseState(0, Map.of(a, new SiteUseState.Area(a, kind, bounds, Set.of(first, second)),
+                        b, new SiteUseState.Area(b, kind, bounds, Set.of(first, second))), Map.of()));
+        var operation = new SiteUseState.Operation(kind, new SubjectId("site:first"));
+        var request = new LandUseOwnerState.Admit(first, Map.of(operation, Set.of(a)));
+        state = LandUseOwnerCodec.snapshot(LandUseOwnerCodec.snapshot(LandUseOwnerCodec.event(LandUseOwnerCodec.event(request)).apply(state)));
+        var granted = state.rights().operations().get(operation);
+        assertSame(state, request.apply(state), "a lost reply resumes the same nominal admission without another generation");
+        var competitor = new LandUseOwnerState.Admit(second, Map.of(new SiteUseState.Operation(kind, new SubjectId("site:competitor")), Set.of(a)));
+        var recovered = state; assertThrows(IllegalArgumentException.class, () -> competitor.apply(recovered));
+        state = new LandUseOwnerState.Admit(second, Map.of(new SiteUseState.Operation(kind, new SubjectId("site:other")), Set.of(b))).apply(state);
+        assertEquals(granted, state.rights().operations().get(operation)); assertSame(state, request.apply(state), "another owner's land revision cannot revoke this completed admission");
+        assertTrue(state.rights().permits(operation, first, new BlockPosition(2, 70, 2)));
+        assertFalse(state.rights().permits(operation, second, new BlockPosition(2, 70, 2)));
+    }
+    @Test void unfinishedFieldAdmissionRecoversWithoutGrantingFreeSoilWorkOrCrops() {
+        var world = new WorldId("test:field-land-recovery"); var home = new SubjectId("settlement:one");
+        var registration = new WorldRegistration(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.WORLD_REGISTRATION, new SubjectId("world:root")), UUID.randomUUID(), 140, "a".repeat(64));
+        var initial = CultivationOwnerState.fresh(registration, home); var field = new SubjectId("site:field"); var area = new SubjectId("land:field");
+        var bounds = new BlockVolume(new BlockPosition(0, 60, 0), new BlockPosition(31, 90, 31));
+        var land = new LandUseOwnerState(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.LAND_USE, new SubjectId("world:land")),
+                new SiteUseState(0, Map.of(area, new SiteUseState.Area(area, SiteUseState.Kind.CULTIVATION, bounds, Set.of(home))), Map.of()));
+        var cells = new ArrayList<ResourceFieldLayout.Cell>(); var soil = new LinkedHashMap<ResourceFieldLayout.CellId, ResourceFieldCycle.Soil>();
+        var conditions = new LinkedHashMap<ResourceFieldLayout.CellId, ResourceFieldCycle.CellState>();
+        for (int i = 1; i <= 3; i++) {
+            var id = new ResourceFieldLayout.CellId(i); var support = new SurfaceAnchor(new BlockPosition(i, 64, 1));
+            cells.add(new ResourceFieldLayout.Cell(id, support.support().offset(0, 1, 0), support, support));
+            soil.put(id, ResourceFieldCycle.Soil.DIRT); conditions.put(id, new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.DIRT, ResourceFieldCycle.Crop.ABSENT, 0, false, false));
+        }
+        var layout = new ResourceFieldLayout(1, 4, cells, List.of());
+        var bare = initial.fields().declare(new ResourceSiteDeclaration(field, home, new SubjectId("structure:farm"), ResourceSiteKind.WHEAT_FIELD,
+                new FieldLandOrigin(FieldLandOrigin.Kind.SURVEYED, soil)), ResourceFieldCycle.restore(field, layout, 1, conditions));
+        var request = new LandUseOwnerState.Admit(home, Map.of(new SiteUseState.Operation(SiteUseState.Kind.CULTIVATION, field), Set.of(area)));
+        var pending = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(CultivationOwnerCodec.event(CultivationOwnerCodec.event(initial.propose(bare, request, 100))).apply(initial)));
+        assertTrue(pending.fields().declarations().isEmpty(), "proposed soil does not own land while the shared authority has not replied");
+        assertThrows(IllegalArgumentException.class, () -> pending.landAnswered(true, land));
+        var admitted = pending.landAnswered(true, request.apply(land)).apply(pending);
+        admitted = CultivationOwnerCodec.snapshot(CultivationOwnerCodec.snapshot(admitted));
+        assertTrue(admitted.pending().isEmpty()); assertEquals(3, admitted.fields().cycle(field).layout().cells().size());
+        assertTrue(admitted.fields().cycle(field).cellStates().values().stream().allMatch(cell -> cell.crop() == ResourceFieldCycle.Crop.ABSENT
+                && cell.soil() == ResourceFieldCycle.Soil.DIRT && !cell.accounted() && !cell.yielded()), "land admission performs no tilling, sowing or harvesting");
+    }
+
+}

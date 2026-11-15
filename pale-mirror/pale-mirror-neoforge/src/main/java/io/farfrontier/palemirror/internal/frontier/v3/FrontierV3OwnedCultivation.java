@@ -1,0 +1,121 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
+import io.farfrontier.palemirror.frontier.v3.kernel.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.ownership.*;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.server.level.ServerLevel;
+import org.apache.pekko.actor.typed.ActorSystem;
+import org.apache.pekko.actor.typed.javadsl.AskPattern;
+
+/** Bounded ready adapter. Survey and area valuation run through the existing owner-slice scheduler. */
+final class FrontierV3OwnedCultivation {
+    private static final class Task {
+        final CultivationOwnerState owner;
+        final java.util.function.Supplier<CultivationLandPlanning> factory;
+        CultivationLandPlanning preparation;
+        CultivationLandPlanning.Result result;
+        Validation validation;
+        CompletableFuture<Boolean> checked;
+        CompletableFuture<CultivationLandPlanning.Result> future;
+        CompletableFuture<PersistentCultivation.Receipt> delivery;
+        Task(CultivationOwnerState owner, java.util.function.Supplier<CultivationLandPlanning> factory) { this.owner = owner; this.factory = factory; }
+    }
+    private record Validation(FrontierWorldState geometry, io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState rights,
+            Map<SubjectId, ResourceFieldLayout> layouts) { }
+    private record Review(long stock, long household, long next) { }
+    private final FrontierBootstrap bootstrap;
+    private final FrontierV3SecurityOwners.Bindings bindings;
+    private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
+    private final ActorSystem<?> system;
+    private final Runnable ready;
+    private final List<FrontierV3SecurityOwners.CultivationHandle> homes;
+    private final Map<SubjectId, Task> tasks = new HashMap<>();
+    private final Map<SubjectId, Review> reviews = new HashMap<>();
+    FrontierV3OwnedCultivation(FrontierBootstrap bootstrap, FrontierV3SecurityOwners.Bindings bindings,
+            Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
+        this.bootstrap = bootstrap; this.bindings = bindings; this.residents = residents; this.system = system; this.ready = ready;
+        homes = bindings.cultivations().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).toList();
+    }
+    int size() { return homes.size(); }
+    void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, int index) {
+        var home = homes.get(index); var current = home.state().orElse(null); var land = bindings.land().orElse(null);
+        if (home.failed() || land != null && land.failed()) throw new IllegalStateException("cultivation/land owner stopped");
+        if (current == null || land == null || land.state().isEmpty()) return;
+        var id = home.owner.subject(); var task = tasks.get(id);
+        if (task != null) {
+            if (task.delivery != null) {
+                if (!task.delivery.isDone()) return;
+                if (!task.delivery.isCompletedExceptionally()) { var reply = task.delivery.join(); home.published(new PersistentCultivation.Projection(reply.state().revision(), reply.state())); }
+                tasks.remove(id); return;
+            }
+            if (current.revision() != task.owner.revision() || current.pending().isPresent()) {
+                if (task.future == null || task.future.isDone()) tasks.remove(id);
+                return;
+            }
+            if (task.result == null) {
+                if (task.future != null) {
+                    if (!task.future.isDone()) return;
+                    task.result = task.future.join(); task.future = null;
+                } else { prepare(environment, home, task); return; }
+            }
+            if (task.result.request().isEmpty() && task.result.fields().equals(current.fields())) { tasks.remove(id); return; }
+            var geometry = environment.geometry(); var rights = land.state().orElseThrow().rights(); var layouts = bindings.managedFields();
+            // Directory publications and immutable layout views can cross in flight.
+            // This is an ordinary publication gap, not corrupt owner state.
+            if (current.fields().cycles().entrySet().stream().anyMatch(entry -> !entry.getValue().layout().equals(layouts.get(entry.getKey())))) return;
+            if (task.checked != null && !task.checked.isDone()) return;
+            if (task.checked == null || !KnownPedestrianRouteKnowledge.sameGeometryInputs(task.validation.geometry(), geometry)
+                    || task.validation.rights() != rights || task.validation.layouts() != layouts) {
+                task.checked = null; task.validation = new Validation(geometry, rights, layouts); var captured = task.validation; var cursor = task;
+                environment.<Boolean>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
+                        () -> Optional.of(cursor.preparation.current(FieldDevelopmentLand.Input.owned(captured.geometry(), cursor.owner.fields(), captured.rights(), captured.layouts()))))
+                        .ifPresent(future -> { cursor.checked = future; future.whenComplete((ignored, failure) -> ready.run()); });
+                return;
+            }
+            if (!task.checked.join()) { tasks.remove(id); reviews.remove(id); return; }
+            var result = task.result; long next = level.getGameTime() + bootstrap.ruleset().cadence().strategicReviewInterval();
+            task.delivery = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(home.actor,
+                    reply -> result.request().isPresent() ? new PersistentCultivation.Offer(current.revision(), result.fields(), result.request().orElseThrow(), next, reply)
+                            : new PersistentCultivation.Select(current.revision(), result.fields(), next, reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+            task.delivery.whenComplete((ignored, failure) -> ready.run()); return;
+        }
+        if (current.pending().isPresent() || level.getGameTime() < current.nextReviewTick()) return;
+        var resource = bindings.resources().get(id); var activity = bindings.activities().get(id);
+        if (resource == null || resource.state().isEmpty() || activity == null || activity.state().isEmpty()) return;
+        var stock = resource.state().orElseThrow(); var household = activity.state().orElseThrow(); var prior = reviews.get(id);
+        if (prior != null && prior.stock() == stock.revision() && prior.household() == household.revision() && level.getGameTime() < prior.next()) return;
+        var living = new ArrayList<ResidentProfile>();
+        for (var person : household.people().keySet()) {
+            var resident = residents.get(person); if (resident == null || resident.authorityView().isEmpty() || resident.bodyView().isEmpty()) return;
+            var authority = resident.authorityView().orElseThrow().state();
+            if (authority.alive() && resident.bodyView().orElseThrow().state().body().location().condition().status() == ActorLifeStatus.ALIVE)
+                living.add(authority.profile().orElseThrow());
+        }
+        var definition = bootstrap.ruleset().workCatalog().require(bootstrap.ruleset().fields().cultivationCrop().resourceKind(), WorkOperation.HARVEST);
+        var workers = living.stream().filter(resident -> resident.capability(definition.capability()) > 0).toList();
+        var stores = resource.sources.values().stream().filter(source -> ResourceStorageSelection.permits(source.container(), id,
+                bootstrap.ruleset().fields().cultivationCrop().resourceKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))
+                .map(source -> source.surface().position()).toList();
+        if (stores.isEmpty()) return;
+        var geometry = environment.geometry(); var rights = land.state().orElseThrow().rights(); var layouts = bindings.managedFields(); long tick = level.getGameTime();
+        if (current.fields().cycles().entrySet().stream().anyMatch(entry -> !entry.getValue().layout().equals(layouts.get(entry.getKey())))) return;
+        task = new Task(current, () -> {
+            var demand = HouseholdFoodDemand.calculate(bootstrap.ruleset(), living, household, stock, 0, tick);
+            var input = FieldDevelopmentLand.Input.owned(geometry, current.fields(), rights, layouts);
+            return new CultivationLandPlanning(input, current, demand, workers, SettlementDailySchedule.from(bootstrap.ruleset().residentLife()), stores);
+        });
+        tasks.put(id, task); reviews.put(id, new Review(stock.revision(), household.revision(), level.getGameTime() + bootstrap.ruleset().cadence().strategicReviewInterval()));
+        prepare(environment, home, task);
+    }
+    private void prepare(FrontierV3ResidentEnvironment environment, FrontierV3SecurityOwners.CultivationHandle home, Task task) {
+        environment.<CultivationLandPlanning.Result>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, home.owner.subject()),
+                ScheduledExecutionUrgency.ORDINARY, () -> { if (task.preparation == null) task.preparation = task.factory.get(); return task.preparation.advance(128); }).ifPresent(future -> {
+                    task.future = future; future.whenComplete((ignored, failure) -> ready.run());
+                });
+    }
+}

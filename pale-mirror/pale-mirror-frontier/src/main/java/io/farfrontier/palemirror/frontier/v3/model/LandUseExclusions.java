@@ -17,9 +17,14 @@ public final class LandUseExclusions {
         // Prospect alternatives all read the same protected-land image. Avoid
         // rebuilding its field/access keys for each blueprint on one snapshot;
         // every changed immutable state still passes the existing exact proof.
-        return SNAPSHOTS.get(state,Boolean.TRUE,()->compile(state));
+        return SNAPSHOTS.get(state, Boolean.TRUE, () -> compile(state,
+                state.resourceSites().cycles().entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(
+                        Map.Entry::getKey, entry -> entry.getValue().layout()))));
     }
-    private static RegionalColumnSet compile(FrontierWorldState state) {
+    public static RegionalColumnSet columns(FrontierWorldState geometry, Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ResourceFieldLayout> fields) {
+        return compile(geometry, fields);
+    }
+    private static RegionalColumnSet compile(FrontierWorldState state, Map<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ResourceFieldLayout> layouts) {
         var base = BASE.get(List.of(state.bootstrap()), "initial", () -> {
             var positions = new HashSet<BlockPosition>();
             for (var settlement : state.bootstrap().settlements()) {
@@ -41,8 +46,6 @@ public final class LandUseExclusions {
         var organs = ORGANS.get(List.of(state.hiveColony().addedOrgans()), "added", () -> RegionalColumnSet.fromPositions(
                 FrontierGrayboxPlan.intactOrganOccupancy(List.copyOf(state.hiveColony().addedOrgans().values()))));
         var parts = new ArrayList<>(List.of(base, roads, organs));
-        var layouts = new HashMap<io.farfrontier.palemirror.frontier.v3.api.SubjectId, ResourceFieldLayout>();
-        state.resourceSites().cycles().forEach((id, cycle) -> layouts.put(id, cycle.layout()));
         FIELDS.project(state.bootstrap(), layouts, (id, layout) -> RegionalColumnSet.fromPositions(layout.managedSlots()))
                 .entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> parts.add(entry.getValue()));
         var inputs = new ArrayList<Object>(parts);

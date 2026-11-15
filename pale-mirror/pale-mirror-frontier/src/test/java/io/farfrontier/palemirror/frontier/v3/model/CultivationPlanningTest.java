@@ -3,6 +3,7 @@ package io.farfrontier.palemirror.frontier.v3.model;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.process.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.FrontierWorldStateCodec;
+import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -298,6 +299,33 @@ class CultivationPlanningTest {
         assertEquals(List.of(GoodsParticipantProcess.review(home, 4002)), SettlementEconomicReviewRequests.changed(next, withdrawn, 4001),
                 "removing future sowing remains a real capacity loss");
         new FrontierWorldStateCodec().decode(new FrontierWorldStateCodec().encode(next));
+    }
+
+    @Test void ownedLandUsesCurrentDeclarationsAndRightsWithoutUpdatingHistoricalWorldEconomy() {
+        var geometry = prepared(); var home = new SubjectId("settlement:1");
+        var fields = geometry.resourceSiteDescriptors().values().stream().filter(field -> field.settlementId().equals(home)).toList();
+        var initial = FieldDevelopmentLand.Input.owned(geometry, geometry.resourceSites(), geometry.siteUses(),
+                geometry.resourceSites().cycles().entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().layout())));
+        var survey = FieldDevelopmentLand.survey(initial, home, fields, 3);
+        var admitted = FieldLandAdmission.admit(initial, geometry.resourceSites(), home, geometry.bootstrap().ruleset().fields().cultivationCrop(), fields, survey,
+                geometry.bootstrap().ruleset().fields().cultivation().orElseThrow());
+        var layouts = admitted.sites().cycles().entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().layout()));
+        var current = FieldDevelopmentLand.Input.owned(geometry, admitted.sites(), admitted.rights(), layouts);
+        var currentFields = admitted.sites().descriptors(geometry.bootstrap()).values().stream().filter(field -> field.settlementId().equals(home)).toList();
+        assertNotEquals(fields, currentFields);
+        assertThrows(IllegalArgumentException.class, () -> survey.require(current, home, fields), "a prior survey cannot authorize another admission");
+        var next = FieldDevelopmentLand.survey(current, home, currentFields, 3);
+        assertFalse(next.cells().isEmpty());
+        var existing = layouts.values().stream().flatMap(layout -> layout.cells().stream()).map(ResourceFieldLayout.Cell::crop).collect(java.util.stream.Collectors.toSet());
+        assertTrue(next.cells().stream().noneMatch(cell -> existing.contains(cell.crop())), "current owned fields protect their actual columns even when geometry retains an older economic image");
+        assertThrows(IllegalArgumentException.class, () -> FieldDevelopmentLand.Input.owned(geometry, admitted.sites(), admitted.rights(), Map.of()));
+        assertSame(geometry.resourceSites(), initial.resourceSites()); assertSame(admitted.rights(), current.siteUses());
+        var areas = new HashMap<>(current.siteUses().areas()); var remote = new SubjectId("land:remote-unrelated");
+        areas.put(remote, new SiteUseState.Area(remote, SiteUseState.Kind.CULTIVATION,
+                new io.farfrontier.palemirror.frontier.v3.model.geometry.BlockVolume(new BlockPosition(9000, 60, 9000), new BlockPosition(9015, 90, 9015)), Set.of(home)));
+        var rights = new SiteUseState(current.siteUses().revision() + 1, areas, current.siteUses().grants(), current.siteUses().operations());
+        var unrelated = FieldDevelopmentLand.Input.owned(geometry, admitted.sites(), rights, layouts);
+        assertTrue(next.refreshSelected(unrelated, home, currentFields).isPresent(), "unrelated available land cannot cancel a valid selected admission");
     }
 
     static FrontierWorldState prepared() {

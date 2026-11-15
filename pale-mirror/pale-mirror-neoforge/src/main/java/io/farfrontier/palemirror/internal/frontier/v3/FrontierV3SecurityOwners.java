@@ -15,7 +15,7 @@ final class FrontierV3SecurityOwners {
         @Override public void close() { recruitment.close(); equipment.close(); combat.close(); encounter.close();resources.close(); }
     }
     sealed interface Command permits Open, Stop, ChildStopped, Continue, Published, EquipmentPublished, CombatPublished, EconomyPublished,
-            ResidentPublished, ActivityPublished, StationPublished, EncounterPublished, ResourcePublished,Stopped,EquipmentStopped,EquipmentPage,AdmitManufactured { }
+            ResidentPublished, ActivityPublished, StationPublished, CultivationPublished, LandPublished, EncounterPublished, ResourcePublished,Stopped,EquipmentStopped,EquipmentPage,AdmitManufactured { }
     record Open(ActorRef<Bindings> reply) implements Command { }
     record Stop() implements Command { }
     private record ChildStopped(ActorRef<?> child) implements Command { }
@@ -34,6 +34,8 @@ final class FrontierV3SecurityOwners {
     private record CombatPublished(PersistentCombat.Projection projection) implements Command { }
     private record EncounterPublished(PersistentEncounter.Projection projection) implements Command { }
     private record EconomyPublished(PersistentSettlementEconomy.Projection projection) implements Command { }
+    private record LandPublished(PersistentLandUse.Projection projection) implements Command { }
+    private record CultivationPublished(PersistentCultivation.Projection projection) implements Command { }
     private record StationPublished(PersistentProductionStation.Projection projection) implements Command { }
     private record ActivityPublished(PersistentSettlementActivity.Projection projection) implements Command { }
     private record ResidentPublished(PersistentResidentAuthority.Projection projection) implements Command { }
@@ -55,6 +57,32 @@ final class FrontierV3SecurityOwners {
                 failed = true; throw new IllegalStateException("security publications disagree at the same sequence");
             }
             view = publication;
+        }
+    }
+    static final class LandHandle {
+        final CanonicalOwnerId owner; final ActorRef<PersistentLandUse.Command> actor;
+        private volatile PersistentLandUse.Projection view; private volatile boolean failed;
+        LandHandle(CanonicalOwnerId owner, ActorRef<PersistentLandUse.Command> actor) { this.owner = owner; this.actor = actor; }
+        Optional<LandUseOwnerState> state() { return Optional.ofNullable(view).map(PersistentLandUse.Projection::state); }
+        boolean failed() { return failed; }
+        synchronized void published(PersistentLandUse.Projection next) {
+            if (!next.state().owner().equals(owner) || next.sequence() != next.state().rights().revision()) throw new IllegalArgumentException("foreign land publication");
+            if (view != null && next.sequence() < view.sequence()) return;
+            if (view != null && next.sequence() == view.sequence() && !next.state().equals(view.state())) throw new IllegalStateException("conflicting land publication");
+            view = next;
+        }
+    }
+    static final class CultivationHandle {
+        final CanonicalOwnerId owner; final ActorRef<PersistentCultivation.Command> actor;
+        private volatile PersistentCultivation.Projection view; private volatile boolean failed;
+        CultivationHandle(CanonicalOwnerId owner, ActorRef<PersistentCultivation.Command> actor) { this.owner = owner; this.actor = actor; }
+        Optional<CultivationOwnerState> state() { return Optional.ofNullable(view).map(PersistentCultivation.Projection::state); }
+        boolean failed() { return failed; }
+        synchronized void published(PersistentCultivation.Projection next) {
+            if (!next.state().owner().equals(owner) || next.sequence() != next.state().revision()) throw new IllegalArgumentException("foreign cultivation publication");
+            if (view != null && next.sequence() < view.sequence()) return;
+            if (view != null && next.sequence() == view.sequence() && !next.state().equals(view.state())) throw new IllegalStateException("conflicting cultivation publication");
+            view = next;
         }
     }
     static final class ActivityHandle {
@@ -228,6 +256,12 @@ final class FrontierV3SecurityOwners {
         private volatile Map<SubjectId, EconomyHandle> economies = Map.of();
         private volatile Map<SubjectId, ActivityHandle> activities = Map.of();
         private volatile Map<SubjectId, StationHandle> stations = Map.of();
+        private volatile Map<SubjectId, CultivationHandle> cultivations = Map.of();
+        private volatile LandHandle land;
+        private volatile Map<SubjectId, ResourceFieldLayout> managedFields = Map.of();
+        Map<SubjectId, ResourceFieldLayout> managedFields() { return managedFields; }
+        Map<SubjectId, CultivationHandle> cultivations() { return cultivations; }
+        Optional<LandHandle> land() { return Optional.ofNullable(land); }
         private final Map<SubjectId,EquipmentHandle> equipment=new java.util.concurrent.ConcurrentHashMap<>();
         private final Map<SubjectId,EquipmentContainerMove.Storage> equipmentStorages=new java.util.concurrent.ConcurrentHashMap<>();
         private final Map<SubjectId,EquipmentContainerMove.Source> equipmentSources=new java.util.concurrent.ConcurrentHashMap<>();
@@ -356,6 +390,10 @@ final class FrontierV3SecurityOwners {
         private final Map<SubjectId, EconomyHandle> economies = new LinkedHashMap<>();
         private final Map<SubjectId, ActivityHandle> activities = new LinkedHashMap<>();
         private final Map<SubjectId, StationHandle> stations = new LinkedHashMap<>();
+        private final Map<SubjectId, CultivationHandle> cultivations = new LinkedHashMap<>();
+        private final Map<SubjectId, Map<SubjectId, ResourceFieldLayout>> homeManagedFields = new HashMap<>();
+        private final ActorRef<PersistentCultivation.Projection> cultivationPublications;
+        private final LandHandle land;
         private final Map<SubjectId, List<StationHandle>> homeStations = new HashMap<>();
         private final Map<SubjectId, EquipmentHandle> items = new LinkedHashMap<>();
         private final Map<SubjectId,Map<CanonicalOwnerId,EquipmentHandle>> homeItems=new HashMap<>();
@@ -399,6 +437,16 @@ final class FrontierV3SecurityOwners {
                 throw new IllegalArgumentException("bounded equipment genesis has duplicate items");
             publications = context.messageAdapter(PersistentSettlementSecurity.Projection.class, Published::new);
             stationPublications = context.messageAdapter(PersistentProductionStation.Projection.class, StationPublished::new);
+            cultivationPublications = context.messageAdapter(PersistentCultivation.Projection.class, CultivationPublished::new);
+            if (bootstrap.ruleset().genesis().worksites() == io.farfrontier.palemirror.frontier.v3.worldgen.WorldGenesisSpec.Worksites.ECONOMIC_DEVELOPMENT
+                    && bootstrap.ruleset().fields().cultivation().isPresent()) {
+                var owner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.LAND_USE, new SubjectId("world:land"));
+                var rights = io.farfrontier.palemirror.frontier.v3.model.land.InitialSiteUsePlan.initial(bootstrap, new ResourceSiteState(Map.of(), Map.of(), Map.of()),
+                        io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionSiteState.empty());
+                var actor = context.spawn(PersistentLandUse.create(incarnation, new LandUseOwnerState(owner, rights),
+                        context.messageAdapter(PersistentLandUse.Projection.class, LandPublished::new)), "land-use");
+                land = new LandHandle(owner, actor); getContext().watchWith(actor, new Stopped(owner)); bindings.land = land;
+            } else land = null;
             activityPublications = context.messageAdapter(PersistentSettlementActivity.Projection.class, ActivityPublished::new);
             economyPublications = context.messageAdapter(PersistentSettlementEconomy.Projection.class, EconomyPublished::new);
             residentPublications = context.messageAdapter(PersistentResidentAuthority.Projection.class, ResidentPublished::new);
@@ -449,6 +497,18 @@ final class FrontierV3SecurityOwners {
                 for (var appointment : publication.state().appointments().values()) {
                     var duty = appointment.duty();
                     if (!fights.containsKey(duty.id())) spawnCombat(duty);
+                }
+                ready.run(); return this;
+            }).onMessage(LandPublished.class, message -> {
+                land.published(message.projection()); ready.run(); return this;
+            }).onMessage(CultivationPublished.class, message -> {
+                var handle = cultivations.get(message.projection().state().owner().subject()); handle.published(message.projection());
+                var state = handle.state().orElseThrow();
+                var layouts = state.fields().cycles().entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().layout()));
+                var previous = homeManagedFields.getOrDefault(handle.owner.subject(), Map.of());
+                if (!previous.equals(layouts)) {
+                    var all = new HashMap<>(bindings.managedFields); previous.keySet().forEach(all::remove); all.putAll(layouts);
+                    bindings.managedFields = Map.copyOf(all); homeManagedFields.put(handle.owner.subject(), layouts);
                 }
                 ready.run(); return this;
             }).onMessage(StationPublished.class, message -> {
@@ -525,6 +585,8 @@ final class FrontierV3SecurityOwners {
                 var owner = message.owner();
                 if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_SECURITY) homes.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) activities.get(owner.subject()).failed = true;
+                else if (owner.kind() == CanonicalOwnerId.Kind.LAND_USE) land.failed = true;
+                else if (owner.kind() == CanonicalOwnerId.Kind.CULTIVATION) cultivations.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.PRODUCTION_STATION) stations.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.SETTLEMENT_ECONOMY) economies.get(owner.subject()).failed = true;
                 else if (owner.kind() == CanonicalOwnerId.Kind.EXACT_CUSTODY) items.get(owner.subject()).failed = true;
@@ -571,7 +633,7 @@ final class FrontierV3SecurityOwners {
             int total=inputs+bootstrap.settlements().size();end=Math.min(total,offset+8);
             while(offset<end){spawn(bootstrap.settlements().get(offset-inputs));offset++;}
             if(offset<total){getContext().getSelf().tell(new Continue());return;}
-            bindings.homes=Map.copyOf(homes);bindings.economies=Map.copyOf(economies);bindings.activities=Map.copyOf(activities);bindings.stations=Map.copyOf(stations);bindings.equipment.putAll(items);
+            bindings.homes=Map.copyOf(homes);bindings.economies=Map.copyOf(economies);bindings.activities=Map.copyOf(activities);bindings.stations=Map.copyOf(stations);bindings.cultivations=Map.copyOf(cultivations);bindings.equipment.putAll(items);
             bindings.equipmentStorages.putAll(declaredStorages);bindings.equipmentSources.putAll(declaredStorages);bindings.encounters=Map.copyOf(encounters);bindings.resources=Map.copyOf(resources);
             var byContainer=new HashMap<SubjectId,List<ResourceHandle>>();
             resources.values().forEach(value->value.sources.keySet().forEach(container->byContainer.computeIfAbsent(container,missing->new ArrayList<>()).add(value)));
@@ -659,6 +721,11 @@ final class FrontierV3SecurityOwners {
             }
         }
         private void spawn(Settlement home) {
+            if (land != null) {
+                var initial = CultivationOwnerState.fresh(registration, home.id());
+                var actor = getContext().spawn(PersistentCultivation.create(incarnation, initial, land.actor, cultivationPublications), "cultivation-" + key(home.id()));
+                cultivations.put(home.id(), new CultivationHandle(initial.owner(), actor)); getContext().watchWith(actor, new Stopped(initial.owner()));
+            }
             var coordinationOwner = new CanonicalOwnerId(bootstrap.worldId(), CanonicalOwnerId.Kind.COMBAT_COORDINATION, home.id());
             var coordination = getContext().spawn(PersistentEncounter.create(incarnation, coordinationOwner, bootstrap.ruleset().melee(), rules.encounter(), encounterPublications),
                     "encounter-" + key(home.id()));
