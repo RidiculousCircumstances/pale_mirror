@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "source": "329ab45c070024dc8a81f76ad0d23bd0a6a3569b",
+  "recordedAt": "2026-11-15T11:08:00Z",
+  "status": "COMPONENT_VERIFIED_FARMER_NOT_CONNECTED",
+  "scope": [
+    "landRevision and merge of add-only geometry/sowing into current biology",
+    "neutral completed work effect -> exact ToolUse and sole-stock extraction accrual",
+    "saved-body epoch release before later COLD extraction into the same pocket"
+  ],
+  "decisions": [
+    "one retained cultivation operation and existing MinecraftOperation; no second per-resource physical WAL or new Prepared/Observed/Closed family",
+    "completed wear/output may be adopted after authority death; source producer retains its physical receipt until both adoptions",
+    "same task may resume with a newer execution generation; unrelated actor/activity/task cannot inherit tool loan",
+    "one latest tool work receipt and one latest extraction per stock client are retained across custody/stock release; duplicate effect with a new sequence is rejected"
+  ],
+  "checks": [
+    {
+      "name": "LandUseOwnerTest",
+      "tests": "3",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "timestamp": "2026-11-15T11:02:24.888Z"
+    },
+    {
+      "name": "ResourceStockColdRecoveryTest",
+      "tests": "2",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "timestamp": "2026-11-15T11:02:24.969Z"
+    },
+    {
+      "name": "CompletedWorkConsequenceTest",
+      "tests": "3",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "timestamp": "2026-11-15T11:06:27.938Z"
+    },
+    {
+      "name": "CultivationResourceAdmissionTest",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0",
+      "timestamp": "2026-11-15T11:06:28.552Z"
+    }
+  ],
+  "logs": [
+    "build/tactical-fork/economic-work-consequences-check3.log (main/pilot/style and frontier checks passed; original new body fixture ownerRevision invalid)",
+    "build/tactical-fork/economic-work-consequences-test.log (corrected component tests PASS)",
+    "build/tactical-fork/economic-work-consequences-resume-check.log (final main/pilot/style,3new+1existing component tests PASS)"
+  ],
+  "initialFailures": [
+    "ResourceStockCodec case variable shadowed method argument; corrected",
+    "line width after new constructor field; wrapped changed lines",
+    "new test missing navigation import; corrected",
+    "new saved-body fixture used ownerRevision1 instead of body contract0; corrected"
+  ],
+  "notProven": [
+    "actual farmer admission/goal/tool/work progression",
+    "native crop/tool/cargo paired effect and consumer acknowledgement",
+    "COLD field footprint and before-exposure block projection",
+    "renewable wheat -> bakery delivery or current-source PostgreSQL/native whole-point restore",
+    "no changed server/game run"
+  ],
+  "reviewer": "approved GPT-6.1-Sol/high read-only; identified retained HOT cargo binding refusing COLD progress, fixed by shared positive vacancy/epoch release; no further evidenced component defect reported",
+  "engineLead": {
+    "snapshot": "ac5901effb63c8add2e7c49e51ec16803ded5b4fa4ce09c982f62b9aa90c1075",
+    "classes": "ChunkSerializer:75-77 uses PalettedContainer.codecRW;219-239 primes absent saved heightmaps. Native block palette/load projection not implemented."
+  }
+}
