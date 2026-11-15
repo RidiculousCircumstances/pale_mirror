@@ -22,7 +22,7 @@ public final class CultivationJobCodec {
     }
     static Optional<CultivationJob> optional(DataInputStream in) throws IOException { return in.readBoolean() ? Optional.of(read(in)) : Optional.empty(); }
     static void write(DataOutputStream out, CultivationJob job) throws IOException {
-        ResidentAuthorityCodec.change(out, job.admission()); CombatWire.id(out, job.site()); out.writeUTF(job.phase().name());
+        ResidentAuthorityCodec.change(out, job.admission()); CombatWire.id(out, job.site()); out.writeByte(job.phase().wireTag());
         ExactEquipmentCodec.change(out, job.toolClaim()); ShipmentStateCodec.endpoint(out, job.toolReturn().endpoint()); slot(out, job.toolReturn().slot());
         out.writeBoolean(job.toolRequest().isPresent()); if (job.toolRequest().isPresent()) ExactEquipmentCodec.change(out, job.toolRequest().orElseThrow());
         out.writeBoolean(job.work().isPresent()); if (job.work().isPresent()) work(out, job.work().orElseThrow());
@@ -33,7 +33,7 @@ public final class CultivationJobCodec {
     }
     static CultivationJob read(DataInputStream in) throws IOException {
         if (!(ResidentAuthorityCodec.change(in) instanceof ResidentAuthorityChange.Acquire admission)) throw new IOException("farmer lost its typed admission");
-        var site = CombatWire.id(in); var phase = CultivationJob.Phase.valueOf(in.readUTF());
+        var site = CombatWire.id(in); var phase = CultivationJob.Phase.require(in.readUnsignedByte());
         if (!(ExactEquipmentCodec.change(in) instanceof ExactEquipmentChange.Reserve claim)) throw new IOException("farmer lost its typed tool loan");
         var returning = new CultivationJob.ToolReturn(ShipmentStateCodec.endpoint(in), slot(in));
         var tool = in.readBoolean() ? Optional.of(ExactEquipmentCodec.change(in)) : Optional.<ExactEquipmentChange>empty();
@@ -76,7 +76,9 @@ public final class CultivationJobCodec {
     }
     private static void execution(DataOutputStream out, CultivationJob.Execution value) throws IOException {
         ResidentAuthorityCodec.grant(out, value.worker()); out.writeBoolean(value.hot().isPresent());
-        if (value.hot().isPresent()) CombatWire.actuation(out, value.hot().orElseThrow()); else OwnedWorkEffectCodec.cold(out, value.cold().orElseThrow());
+        if (value.hot().isPresent()) CombatWire.actuation(out, value.hot().orElseThrow()); else {
+            OwnedWorkEffectCodec.cold(out, value.cold().orElseThrow()); var source = value.source().orElseThrow(); CombatWire.id(out, source.site()); out.writeLong(source.layoutRevision()); out.writeLong(source.savedGeneration());
+        }
         out.writeBoolean(value.tool().isPresent());
         if (value.tool().isPresent()) {
             var tool = value.tool().orElseThrow(); ResidentAuthorityCodec.owner(out, tool.owner()); ResidentAuthorityCodec.operation(out, tool.reservation());
@@ -92,11 +94,12 @@ public final class CultivationJobCodec {
         var worker = ResidentAuthorityCodec.grant(in); boolean hot = in.readBoolean();
         var body = hot ? Optional.of(CombatWire.actuation(in)) : Optional.<io.farfrontier.palemirror.frontier.v3.model.execution.ActorActuationId>empty();
         var cold = hot ? Optional.<OwnedWorkEffect.ColdResult>empty() : Optional.of(OwnedWorkEffectCodec.cold(in));
+        var source = hot ? Optional.<CultivationJob.Source>empty() : Optional.of(new CultivationJob.Source(CombatWire.id(in), in.readLong(), in.readLong()));
         var tool = in.readBoolean() ? Optional.of(new CultivationJob.Tool(ResidentAuthorityCodec.owner(in), ResidentAuthorityCodec.operation(in),
                 new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse(ExactItemStateCodec.read(in), in.readInt()))) : Optional.<CultivationJob.Tool>empty();
         var output = in.readBoolean() ? Optional.of(new CultivationJob.Output(ResourceStockCodec.borrow(in), ResourceLotCodec.read(in), CombatWire.id(in),
                 new ActorItemSlot.Pocket(in.readInt()), BlockExtractionStateCodec.read(in))) : Optional.<CultivationJob.Output>empty();
-        return new CultivationJob.Execution(worker, body, cold, tool, output);
+        return new CultivationJob.Execution(worker, body, cold, tool, output, source);
     }
     private static void completion(DataOutputStream out, CultivationJob.Completion value) throws IOException {
         OwnedWorkEffectCodec.write(out, value.effect()); out.writeBoolean(value.tool().isPresent());

@@ -63,7 +63,14 @@ final class FrontierV3ResidentEconomy {
         var state = fields.state().orElseThrow(); var job = state.jobs().get(actor);
         var cells = state.fields().cycles().values().stream().flatMap(cycle -> cycle.layout().cells().stream().map(cell -> cycle.cell(cell.id()))).toList();
         var first = state.fields().cycles().entrySet().stream().sorted(Map.Entry.comparingByKey()).flatMap(entry -> entry.getValue().layout().cells().stream()).findFirst();
+        var firstSource = state.fields().cycles().keySet().stream().sorted().findFirst().map(state.surfaces()::get);
         return ",\"fieldCount\":" + state.fields().declarations().size() + ",\"fieldCells\":" + cells.size() + ",\"fieldJobs\":" + state.jobs().size()
+                + ",\"fieldColdSources\":" + state.surfaces().values().stream().filter(CultivationSurface::cold).count()
+                + ",\"fieldSavedCells\":" + state.surfaces().values().stream().mapToInt(surface -> surface.saved().size()).sum()
+                + ",\"fieldPendingColumns\":" + state.surfaces().values().stream().mapToInt(surface -> surface.pending().size()).sum()
+                + ",\"fieldLoadingColumns\":" + state.surfaces().values().stream().mapToInt(surface -> surface.loading().size()).sum()
+                + ",\"fieldFirstSourceCold\":" + firstSource.filter(CultivationSurface::cold).isPresent()
+                + ",\"farmerColdBodyPinned\":" + fields.coldBusy(actor)
                 + ",\"fieldGrowing\":" + cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.GROWING).count()
                 + ",\"fieldMature\":" + cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.MATURE).count()
                 + ",\"fieldBare\":" + cells.stream().filter(cell -> cell.crop() == ResourceFieldCycle.Crop.ABSENT).count()

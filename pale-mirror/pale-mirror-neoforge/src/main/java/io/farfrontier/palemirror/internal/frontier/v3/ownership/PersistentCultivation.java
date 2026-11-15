@@ -52,6 +52,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     private final ActorRef<PersistentLandUse.Command> land;
     private final ActorRef<Projection> publications;
     private CultivationOwnerState.PendingLand delivering;
+    private Delivered deferredLand;
     private final FrontierRuleset rules;
     private final Map<SubjectId, ActorRef<PersistentResidentAuthority.Command>> residents;
     private final Map<SubjectId, ToolPeer> tools;
@@ -140,6 +141,12 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                             var next = job.transition(job.phase(), job.toolRequest(), job.work(), Optional.empty(), job.delivery(), job.release(), job.changedAt());
                             return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next))).thenRun(this::publishAndResume);
                         }
+                        if (job != null && command.request() instanceof ResourceStockColdChange.Transfer) {
+                            var access = job.stock().orElseThrow().access();
+                            var released = new CultivationJob.Stock(new ResourceStockChange.Release(access.target(), new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, access.operation().sequence() + 1), access));
+                            var next = job.transition(CultivationJob.Phase.SELECT_CELL, job.toolRequest(), Optional.empty(), Optional.of(released), Optional.empty(), job.release(), job.changedAt());
+                            return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next))).thenRun(this::publishAndResume);
+                        }
                         throw new IllegalStateException("retained farmer stock consequence was rejected: " + command.request().getClass().getSimpleName());
                     }
                     resume(state); return Effect().none();
@@ -196,6 +203,12 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                 .onCommand(WorkRetry.class, (state, command) -> {
                     for (var job : state.jobs().values()) if (readyToAdopt(job))
                         return Effect().persist(new CultivationOwnerState.CellApplied(job, job.changedAt())).thenRun(this::publishAndResume);
+                    for (var job : state.jobs().values()) if (job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().cold().isPresent()) {
+                        var stock = job.stock().map(use -> new CultivationJob.Stock(new ResourceStockChange.Release(use.access().target(),
+                                new OwnerOperationId(state.owner(), OwnerOperationId.Kind.RESOURCE_RELEASE, use.access().operation().sequence() + 1), use.access())));
+                        var next = job.transition(CultivationJob.Phase.SELECT_CELL, Optional.empty(), Optional.empty(), stock, Optional.empty(), Optional.empty(), job.changedAt());
+                        return Effect().persist(new CultivationOwnerState.JobChanged(job.actor(), Optional.of(job), Optional.of(next))).thenRun(this::publishAndResume);
+                    }
                     resume(state); return Effect().none();
                 })
                 .onCommand(Select.class, (state, command) -> {
@@ -214,7 +227,8 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                 })
                 .onCommand(Delivered.class, (state, command) -> {
                     if (!lifetime.equals(command.lifetime()) || !state.pending().equals(Optional.of(command.request()))) return Effect().none();
-                    delivering = null;
+                    if (command.failure() == null && command.receipt().accepted() && landLoadPending(state, command.request())) { deferredLand = command; return Effect().none(); }
+                    deferredLand = null; delivering = null;
                     if (command.failure() != null) {
                         context.scheduleOnce(Duration.ofMillis(200), context.getSelf(), Retry.INSTANCE); return Effect().none();
                     }
@@ -234,8 +248,13 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
         });
         ready.forEach(surfaceLoads::remove);
     }
+    private static boolean landLoadPending(CultivationOwnerState state, CultivationOwnerState.PendingLand proposal) {
+        return state.surfaces().entrySet().stream().anyMatch(entry -> !entry.getValue().loading().isEmpty()
+                && !state.fields().cycle(entry.getKey()).layout().equals(proposal.proposed().cycle(entry.getKey()).layout()));
+    }
     private void resume(CultivationOwnerState state) {
         resumeSurfaceLoads(state);
+        if (deferredLand != null && !landLoadPending(state, deferredLand.request())) { var ready = deferredLand; deferredLand = null; context.getSelf().tell(ready); }
         resumeWork(state);
         var pending = state.pending().orElse(null); if (pending == null || pending.equals(delivering)) return;
         delivering = pending;
@@ -246,6 +265,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     private void resumeWork(CultivationOwnerState state) {
         var retained = new HashSet<Object>();
         for (var job : state.jobs().values()) {
+            if (job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().cold().isPresent()) context.getSelf().tell(WorkRetry.INSTANCE);
             ResidentAuthorityChange authority = job.phase() == CultivationJob.Phase.ADMITTING ? job.admission()
                     : job.phase() == CultivationJob.Phase.RELEASING ? job.release().orElseThrow() : null;
             if (authority != null) {

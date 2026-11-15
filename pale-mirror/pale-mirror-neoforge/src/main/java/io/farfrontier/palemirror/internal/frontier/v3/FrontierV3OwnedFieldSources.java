@@ -53,8 +53,8 @@ final class FrontierV3OwnedFieldSources {
             if (!capture.delivery.isDone()) return;
             var reply = capture.delivery.join(); owner.published(new PersistentCultivation.Projection(reply.state().revision(), reply.state())); captures.remove(site); return;
         }
-        if (surface != null && (surface.cold() || !surface.pending().isEmpty() || !surface.loading().isEmpty())
-                || state.jobs().values().stream().anyMatch(job -> job.site().equals(site) && job.work().isPresent())
+        if (surface != null && (surface.cold() || !surface.loading().isEmpty())
+                || state.jobs().values().stream().anyMatch(job -> job.site().equals(site) && job.work().filter(work -> work.execution().isPresent() || work.progress().running()).isPresent())
                 || cycle.layout().occupiedChunks().stream().anyMatch(column -> !FrontierV3StoredTerrainInspection.unloaded(level, new ChunkPos(column.x(), column.z())))) {
             captures.remove(site); return;
         }

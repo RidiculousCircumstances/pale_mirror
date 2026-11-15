@@ -50,10 +50,8 @@ class ColdEquipmentUseTest {
                 ? Map.of(slot, new ContainerExactImage.Entry(item.owner(), item.item())) : Map.of());
         var publisher = new CanonicalOwnerId(stock.owner().world(), CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, stock.owner().subject());
         var capacity = new ColdContainerCapacity(publisher, source, f.item().source().container().compartmentLayout(), exact.slots().keySet());
-        var claim = new ContainerColdLease.Claim(source, new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, item.revision() + 1),
-                f.grant().execution().actorId(), item.item(), direction, slot, capacity, exact, f.reservation().source());
-        return new ColdEquipmentUse.Prepared(item.owner(), new OwnerOperationId(f.grant().controller(), OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER, sequence),
-                item.revision(), f.reservation().operation(), f.grant(), f.body(), f.vacancy(), claim);
+        return OwnedFieldEquipmentVisit.coldTransfer(item, f.grant(), f.reservation().operation(), new OwnedWorkEffect.ColdResult(f.body(), f.vacancy()), source, exact, capacity,
+                f.reservation().source(), slot, direction, sequence);
     }
     private static ExactEquipmentState persist(ExactEquipmentState state, ExactEquipmentChange event) {
         return ExactEquipmentCodec.snapshot(ExactEquipmentCodec.snapshot(state.apply(ExactEquipmentCodec.event(ExactEquipmentCodec.event(event)))));
@@ -73,9 +71,11 @@ class ColdEquipmentUseTest {
                         new OwnerOperationId(publisher, OwnerOperationId.Kind.RESOURCE_SOURCE_LOAD, frozenStock.revision() + 1), request.source().exact())));
                 item = persist(item, new ColdEquipmentUse.Applied(request, lease)); assertEquals(request.successor(), item.item());
                 assertTrue(item.nativePending(), "the body remains pinned until the source lease is actually released");
+                assertFalse(ColdEquipmentUse.issuedBeforeFirstBody(item, f.grant().execution().actorId()), "a provisional source lease cannot authorize first-body equipment");
                 stock = stock.apply(new ResourceStockSourceChange.ColdReleased(source,
                         new OwnerOperationId(item.owner(), OwnerOperationId.Kind.CONTAINER_COLD_RELEASE, request.source().operation().sequence()), lease));
                 item = persist(item, new ColdEquipmentUse.Closed(request, true)); assertFalse(item.nativePending());
+                assertEquals(direction == ActorContainerItemOrder.Direction.TAKE, ColdEquipmentUse.issuedBeforeFirstBody(item, f.grant().execution().actorId()));
                 assertSame(item, item.apply(request)); assertEquals(1, item.item().count());
             }
         }

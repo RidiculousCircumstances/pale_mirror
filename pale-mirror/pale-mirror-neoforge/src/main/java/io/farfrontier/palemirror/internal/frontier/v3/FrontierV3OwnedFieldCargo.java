@@ -21,14 +21,15 @@ final class FrontierV3OwnedFieldCargo {
         final CultivationJob job;
         final CustodyAccount cargo;
         final String kind;
+        final boolean cold;
         final ActorActuationFacts facts;
         final ResidentProfile profile;
         final List<ResourceStockGenesis.Source> stores;
         KnownPedestrianRouteKnowledge knowledge;
         List<SurfaceAnchor> contacts;
         int store, contact;
-        Plan(FrontierWorldState geometry, CultivationJob job, CustodyAccount cargo, String kind, ActorActuationFacts facts, ResidentProfile profile, List<ResourceStockGenesis.Source> stores) {
-            this.geometry = geometry; this.job = job; this.cargo = cargo; this.kind = kind; this.facts = facts; this.profile = profile; this.stores = stores;
+        Plan(FrontierWorldState geometry, CultivationJob job, CustodyAccount cargo, String kind, ActorActuationFacts facts, ResidentProfile profile, List<ResourceStockGenesis.Source> stores, boolean cold) {
+            this.cold = cold; this.geometry = geometry; this.job = job; this.cargo = cargo; this.kind = kind; this.facts = facts; this.profile = profile; this.stores = stores;
         }
         Optional<Optional<ActorContainerItemOrder>> advance() {
             if (knowledge == null) {
@@ -55,11 +56,14 @@ final class FrontierV3OwnedFieldCargo {
     private final Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents;
     private final FrontierV3OwnedResourceExecutor executor;
     private final Runnable ready;
-    private Plan plan;
-    private CompletableFuture<Optional<ActorContainerItemOrder>> preparing;
-    private Optional<ActorContainerItemOrder> selected = Optional.empty();
+    private static final class Choice {
+        Plan plan;
+        CompletableFuture<Optional<ActorContainerItemOrder>> preparing;
+        Optional<ActorContainerItemOrder> selected = Optional.empty();
+        long nextPlan;
+    }
+    private final Map<SubjectId, Choice> choices = new HashMap<>();
     private final Map<SubjectId, Long> unavailable = new HashMap<>();
-    private long nextPlan;
     FrontierV3OwnedFieldCargo(FrontierV3SecurityOwners.CultivationHandle owner, FrontierV3SecurityOwners.ResourceHandle resource,
             FrontierV3SecurityOwners.Bindings bindings, Map<SubjectId, FrontierV3ResidentOwners.ResidentHandle> residents, ActorSystem<?> system, Runnable ready) {
         this.owner = owner; this.resource = resource; this.residents = residents; this.ready = ready;
@@ -90,29 +94,44 @@ final class FrontierV3OwnedFieldCargo {
                     && job.stock().filter(use -> use.request().equals(request)).isPresent()).isPresent();
     }
     void advance(ServerLevel level) {
+        owner.state().ifPresent(state -> choices.keySet().retainAll(state.jobs().keySet()));
         if (executor.advance(level) == FrontierV3OwnedResourceExecutor.Step.CONFLICT) throw new IllegalStateException("field cargo transfer has an ambiguous native result");
     }
-    Optional<ActorContainerItemOrder> destination(ServerLevel level, FrontierV3ResidentEnvironment environment, CultivationJob job) {
+    Optional<ActorContainerItemOrder> destination(ServerLevel level, FrontierV3ResidentEnvironment environment, CultivationJob job, boolean cold) {
+        var choice = choices.computeIfAbsent(job.actor(), ignored -> new Choice());
         var stock = resource.state().orElseThrow(); var cargo = stock.resources().accounts().get(job.cargoAccount());
-        if (cargo == null) return Optional.empty();
+        if (cargo == null || cargo.lotQuantities().isEmpty()) return Optional.empty();
         var person = residents.get(job.actor()); if (person == null || person.actuationFacts().isEmpty() || person.authorityView().isEmpty()) return Optional.empty();
-        if (plan != null && (!plan.job.id().equals(job.id()) || !plan.cargo.equals(cargo)
-                || !KnownPedestrianRouteKnowledge.sameGeometryInputs(plan.geometry, environment.geometry()))) {
-            if (preparing != null) preparing.cancel(false); preparing = null; plan = null; selected = Optional.empty();
+        if (choice.plan != null && (choice.plan.cold != cold || !choice.plan.job.id().equals(job.id()) || !choice.plan.cargo.equals(cargo)
+                || !KnownPedestrianRouteKnowledge.sameGeometryInputs(choice.plan.geometry, environment.geometry()))) {
+            if (choice.preparing != null) choice.preparing.cancel(false); choice.preparing = null; choice.plan = null; choice.selected = Optional.empty();
         }
-        if (preparing != null && preparing.isDone()) { selected = preparing.join(); preparing = null; }
-        if (selected.isPresent()) return selected;
-        if (preparing != null || level.getGameTime() < nextPlan) return Optional.empty();
+        if (choice.preparing != null && choice.preparing.isDone()) { choice.selected = choice.preparing.join(); choice.preparing = null; }
+        if (choice.selected.isPresent()) {
+            var source = stock.sources().containers().get(choice.selected.orElseThrow().containerEndpoint().containerId());
+            if (source != null && (cold ? source.permitsCold() : source.phase() == ResourceStockSource.Phase.HOT)) return choice.selected;
+            choice.selected = Optional.empty(); choice.plan = null;
+        }
+        if (choice.preparing != null || level.getGameTime() < choice.nextPlan) return Optional.empty();
         var kind = stock.resources().lots().get(cargo.lotQuantities().keySet().iterator().next()).itemKind();
         var stores = resource.sources.values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), owner.owner.subject(), kind,
-                Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)) && stock.sources().hot(value.container().id())
+                Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))
+                        && (cold ? Optional.ofNullable(stock.sources().containers().get(value.container().id())).filter(ResourceStockSource::permitsCold).isPresent() : stock.sources().hot(value.container().id()))
                     && unavailable.getOrDefault(value.container().id(), 0L) <= level.getGameTime()).sorted(Comparator.comparing(value -> value.container().id())).toList();
-        plan = new Plan(environment.geometry(), job, cargo, kind, person.actuationFacts().orElseThrow(), person.authorityView().orElseThrow().state().profile().orElseThrow(), stores);
-        var retained = plan;
+        choice.plan = new Plan(environment.geometry(), job, cargo, kind, person.actuationFacts().orElseThrow(), person.authorityView().orElseThrow().state().profile().orElseThrow(), stores, cold);
+        var retained = choice.plan;
         environment.<Optional<ActorContainerItemOrder>>prepareOwnerSlices(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, owner.owner.subject()), ScheduledExecutionUrgency.ORDINARY,
-                retained::advance).ifPresent(value -> { preparing = value; value.whenComplete((ignored, failure) -> ready.run()); });
-        nextPlan = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval());
+                retained::advance).ifPresent(value -> { choice.preparing = value; value.whenComplete((ignored, failure) -> ready.run()); });
+        choice.nextPlan = level.getGameTime() + Math.max(1, environment.geometry().bootstrap().ruleset().cadence().resourceHarvestRetryInterval());
         return Optional.empty();
+    }
+    private void clear(SubjectId actor) {
+        var choice = choices.get(actor); if (choice == null) return;
+        if (choice.preparing != null) choice.preparing.cancel(false);
+        choice.preparing = null; choice.plan = null; choice.selected = Optional.empty();
+    }
+    void rejected(ActorContainerItemOrder order, long tick, FrontierRuleset rules) {
+        unavailable.put(order.containerEndpoint().containerId(), tick + Math.max(1, rules.cadence().resourceHarvestRetryInterval())); clear(order.actorId());
     }
     Optional<ActorItemTransferStep> step(ServerLevel level, CultivationJob job, ActorActuationId hot, long bodySequence) {
         var order = job.delivery().orElseThrow(); var source = resource.sources.get(order.containerEndpoint().containerId());
@@ -123,7 +142,7 @@ final class FrontierV3OwnedFieldCargo {
         var result = FrontierV3OwnedMaterialPlacement.step(level, order, hot, bodySequence, slices, resource.read().orElseThrow(), source);
         if (result.isEmpty()) {
             unavailable.put(source.container().id(), level.getGameTime() + 40);
-            selected = Optional.empty(); plan = null;
+            clear(job.actor());
         }
         return result;
     }

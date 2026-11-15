@@ -28,6 +28,8 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
                 throw new IllegalArgumentException("field owner retained another worker's job");
             if (job.work().isPresent()) {
                 var cell = job.work().orElseThrow();
+                var source = cell.execution().flatMap(CultivationJob.Execution::source).orElse(null);
+                if (source != null && (!source.site().equals(job.site()) || !source.matches(surfaces.get(source.site())))) throw new IllegalArgumentException("retained COLD work lost its saved field generation");
                 if (!occupied.add(ResourceSiteState.mutationKey(job.site(), cell.target().cellId()))
                         || !fields.cycle(job.site()).layout().requireCell(cell.target().cellId()).equals(cell.cell()))
                     throw new IllegalArgumentException("field cell has competing workers or changed geometry");
@@ -72,6 +74,12 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
                     throw new IllegalArgumentException("farmer cannot enter a field with a pending layout change");
             } else if (next.filter(value -> !value.id().equals(expected.orElseThrow().id()) || !value.site().equals(expected.orElseThrow().site())).isPresent())
                 throw new IllegalArgumentException("farmer continuation replaced its retained work identity");
+            next.flatMap(CultivationJob::work).filter(work -> work.execution().flatMap(CultivationJob.Execution::cold).isPresent()
+                    && expected.flatMap(CultivationJob::work).flatMap(CultivationJob.CellWork::execution).isEmpty()).ifPresent(work -> {
+                        var source = work.execution().orElseThrow().source().orElseThrow(); var surface = state.surfaces().get(source.site());
+                        if (!source.matches(surface) || !surface.permitsCold(state.fields().cycle(source.site()), work.target().cellId()))
+                            throw new IllegalArgumentException("COLD work lost its captured saved field before admission");
+                    });
             var jobs = new HashMap<>(state.jobs()); if (next.isPresent()) jobs.put(actor, next.orElseThrow()); else jobs.remove(actor);
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), state.fields(), state.grants(), state.pending(), state.nextReviewTick(), sequence, jobs, state.surfaces());
         }
@@ -120,8 +128,14 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
     private static Map<SubjectId, CultivationSurface> retainSurfaces(CultivationOwnerState state, ResourceSiteState fields) {
         var next = new HashMap<SubjectId, CultivationSurface>();
         state.surfaces().forEach((site, surface) -> {
-            if (fields.cycles().containsKey(site) && fields.cycle(site).layout().revision() == surface.layoutRevision()) next.put(site, surface);
-            else if (!surface.pending().isEmpty() || !surface.loading().isEmpty()) throw new IllegalArgumentException("field layout cannot discard an unexposed consequence");
+            if (!fields.cycles().containsKey(site)) throw new IllegalArgumentException("field cannot discard its retained physical footprint");
+            var cycle = fields.cycle(site);
+            if (cycle.layout().revision() == surface.layoutRevision()) next.put(site, surface);
+            else {
+                if (!surface.loading().isEmpty() || state.jobs().values().stream().anyMatch(job -> job.site().equals(site))) throw new IllegalArgumentException("field layout changed under a physical continuation");
+                for (var cell : state.fields().cycle(site).layout().cells()) if (!cycle.layout().cell(cell.id()).equals(Optional.of(cell))) throw new IllegalArgumentException("field expansion replaced a saved cell");
+                next.put(site, new CultivationSurface(Math.incrementExact(surface.generation()), cycle.layout().revision(), surface.saved(), surface.pending(), Set.of(), false));
+            }
         });
         return next;
     }
@@ -138,24 +152,34 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
         public CultivationOwnerState apply(CultivationOwnerState state) {
             var cycle = state.fields().cycle(site); var prior = state.surfaces().get(site);
             if (state.revision() != expectedRevision || observed.size() != cycle.layout().cells().size()
-                    || prior != null && (!prior.pending().isEmpty() || !prior.loading().isEmpty())
-                    || state.jobs().values().stream().anyMatch(job -> job.site().equals(site) && job.work().isPresent()))
+                    || prior != null && !prior.loading().isEmpty()
+                    || state.jobs().values().stream().anyMatch(job -> job.site().equals(site) && job.work().filter(work -> work.execution().isPresent() || work.progress().running()).isPresent()))
                 throw new IllegalArgumentException("saved field capture lost its idle current predecessor");
             var saved = new HashMap<ResourceFieldLayout.CellId, ResourceFieldPhysicalSurface.Condition>();
             for (var cell : cycle.layout().cells()) {
                 var actual = Objects.requireNonNull(observed.get(cell.id()), "saved field cell"); var before = cycle.cell(cell.id());
                 if (actual.accounted() != before.accounted() || actual.yielded() != before.yielded() || actual.workAccessBlocked() != before.workAccessBlocked())
                     throw new IllegalArgumentException("saved field observation changed work accounting");
+                boolean owned = actual.soil() != ResourceFieldCycle.Soil.OBSTRUCTED && actual.crop() != ResourceFieldCycle.Crop.OBSTRUCTED;
+                var predecessor = prior == null ? null : prior.saved().get(cell.id());
+                if (predecessor != null && prior.pending().contains(ResourceFieldPhysicalSurface.chunkOf(cell)) && !predecessor.equals(ResourceFieldPhysicalSurface.Condition.of(before))) {
+                    if (owned && predecessor.equals(ResourceFieldPhysicalSurface.Condition.of(actual))) { saved.put(cell.id(), predecessor); continue; }
+                    // This column still contains the saved preimage, not the virtual
+                    // crop. A mismatch is foreign drift, never a replayed harvest.
+                    actual = new ResourceFieldCycle.CellState(ResourceFieldCycle.Soil.OBSTRUCTED, ResourceFieldCycle.Crop.OBSTRUCTED, 0, before.accounted(), before.yielded(), before.workAccessBlocked());
+                    owned = false;
+                }
                 if (!actual.equals(before)) {
                     boolean growth = before.crop() == ResourceFieldCycle.Crop.GROWING && actual.soil() == ResourceFieldCycle.Soil.FARMLAND
                             && (actual.crop() == ResourceFieldCycle.Crop.GROWING || actual.crop() == ResourceFieldCycle.Crop.MATURE) && actual.growthStage() > before.growthStage();
                     cycle = growth ? cycle.observedGrowth(cell.id(), ResourceFieldPhysicalSurface.Condition.of(actual)) : cycle.observedInterference(cell.id(), actual);
                 }
-                if (actual.soil() != ResourceFieldCycle.Soil.OBSTRUCTED && actual.crop() != ResourceFieldCycle.Crop.OBSTRUCTED)
-                    saved.put(cell.id(), ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cell.id())));
+                if (owned) saved.put(cell.id(), ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cell.id())));
             }
+            var pending = new HashSet<ResourceFieldLayout.ChunkColumn>();
+            for (var cell : cycle.layout().cells()) if (saved.containsKey(cell.id()) && !saved.get(cell.id()).equals(ResourceFieldPhysicalSurface.Condition.of(cycle.cell(cell.id())))) pending.add(ResourceFieldPhysicalSurface.chunkOf(cell));
             var surfaces = new HashMap<>(state.surfaces()); surfaces.put(site, new CultivationSurface(prior == null ? 1 : Math.incrementExact(prior.generation()),
-                    cycle.layout().revision(), saved, Set.of(), Set.of(), true));
+                    cycle.layout().revision(), saved, pending, Set.of(), true));
             return new CultivationOwnerState(state.owner(), Math.incrementExact(state.revision()), state.landRevision(), state.fields().replace(state.fields().site(site), cycle),
                     state.grants(), state.pending(), state.nextReviewTick(), state.workSequence(), state.jobs(), surfaces);
         }
@@ -195,7 +219,8 @@ public record CultivationOwnerState(CanonicalOwnerId owner, long revision, long 
         for (var declaration : base.declarations().values()) {
             if (!declaration.equals(proposed.declarations().get(declaration.id()))) throw new IllegalArgumentException("land expansion replaced an existing declaration");
             var before = base.cycle(declaration.id()); var after = proposed.cycle(declaration.id());
-            if (!before.layout().equals(after.layout()) && jobs.values().stream().anyMatch(job -> job.site().equals(declaration.id())))
+            if (!before.layout().equals(after.layout()) && (jobs.values().stream().anyMatch(job -> job.site().equals(declaration.id()))
+                    || Optional.ofNullable(surfaces.get(declaration.id())).filter(surface -> !surface.loading().isEmpty()).isPresent()))
                 throw new IllegalArgumentException("field expansion overlaps an admitted worker's layout");
             for (var cell : before.layout().cells()) if (!after.layout().cell(cell.id()).equals(Optional.of(cell))
                     || !before.cell(cell.id()).equals(after.cell(cell.id())) || before.generation(cell.id()) != after.generation(cell.id()))

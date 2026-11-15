@@ -13,8 +13,22 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
         Optional<CellWork> work, Optional<Stock> stock, Optional<ActorContainerItemOrder> delivery, SurfaceAnchor returnTo,
         Optional<ResidentAuthorityChange.Release> release, long changedAt) {
     public enum Phase {
-        ADMITTING, RESERVING_TOOL, TO_TOOL, TAKE_TOOL, SELECT_CELL, TO_CELL, WORK, EFFECT, ACKNOWLEDGE,
-        TO_STORE, DEPOSIT, TO_RETURN_TOOL, RETURN_TOOL, RELEASE_TOOL, CLEARING, RELEASING
+        ADMITTING(1), RESERVING_TOOL(2), TO_TOOL(3), TAKE_TOOL(4), SELECT_CELL(5), TO_CELL(6), WORK(7), EFFECT(8), ACKNOWLEDGE(9),
+        TO_STORE(10), DEPOSIT(11), TO_RETURN_TOOL(12), RETURN_TOOL(13), RELEASE_TOOL(14), CLEARING(15), RELEASING(16);
+        private final int tag;
+        Phase(int tag) { this.tag = tag; }
+        public int wireTag() { return tag; }
+        public static Phase require(int tag) {
+            return switch (tag) {
+                case 1 -> ADMITTING; case 2 -> RESERVING_TOOL; case 3 -> TO_TOOL; case 4 -> TAKE_TOOL; case 5 -> SELECT_CELL; case 6 -> TO_CELL; case 7 -> WORK; case 8 -> EFFECT;
+                case 9 -> ACKNOWLEDGE; case 10 -> TO_STORE; case 11 -> DEPOSIT; case 12 -> TO_RETURN_TOOL; case 13 -> RETURN_TOOL; case 14 -> RELEASE_TOOL; case 15 -> CLEARING; case 16 -> RELEASING;
+                default -> throw new IllegalArgumentException("unknown field work phase");
+            };
+        }
+    }
+    public record Source(SubjectId site, long layoutRevision, long savedGeneration) {
+        public Source { Objects.requireNonNull(site); if (layoutRevision < 1 || savedGeneration < 1) throw new IllegalArgumentException("COLD field work requires its saved source generation"); }
+        public boolean matches(CultivationSurface surface) { return surface != null && surface.layoutRevision() == layoutRevision && surface.generation() == savedGeneration; }
     }
     public record ToolReturn(ShipmentEndpoint endpoint, InventoryCustody.ContainerSlot slot) {
         public ToolReturn {
@@ -44,10 +58,10 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
     /** Persisted before the common physical executor starts. A different current
      * body may cancel an unused intention; it cannot supply this one's effects. */
     public record Execution(ResidentAuthorityState.Grant worker, Optional<ActorActuationId> hot, Optional<OwnedWorkEffect.ColdResult> cold,
-            Optional<Tool> tool, Optional<Output> output) {
+            Optional<Tool> tool, Optional<Output> output, Optional<Source> source) {
         public Execution {
-            Objects.requireNonNull(worker); Objects.requireNonNull(hot); Objects.requireNonNull(cold); Objects.requireNonNull(tool); Objects.requireNonNull(output);
-            if (hot.isPresent() == cold.isPresent() || hot.filter(value -> !value.execution().equals(worker.execution())).isPresent()
+            Objects.requireNonNull(worker); Objects.requireNonNull(hot); Objects.requireNonNull(cold); Objects.requireNonNull(tool); Objects.requireNonNull(output); Objects.requireNonNull(source);
+            if (source.isPresent() != cold.isPresent() || hot.isPresent() == cold.isPresent() || hot.filter(value -> !value.execution().equals(worker.execution())).isPresent()
                     || cold.filter(value -> !value.actor().body().owner().subject().equals(worker.execution().actorId())
                         || !value.actor().body().owner().world().equals(worker.controller().world())).isPresent()
                     || output.filter(value -> !value.access().activity().equals(worker)).isPresent()
@@ -74,7 +88,8 @@ public record CultivationJob(ResidentAuthorityChange.Acquire admission, SubjectI
                     || execution.isPresent() && !progress.complete() || completed.isPresent() && execution.isEmpty())
                 throw new IllegalArgumentException("field operation lost its exact cell or completed labour");
             execution.ifPresent(value -> {
-                if (value.tool().isPresent() != (outcome != ResourceFieldCycle.WorkOutcome.PLANTED)
+                if (value.source().filter(source -> !source.site().equals(target.siteId()) || source.layoutRevision() != target.layoutRevision()).isPresent()
+                        || value.tool().isPresent() != (outcome != ResourceFieldCycle.WorkOutcome.PLANTED)
                         || value.output().isPresent() != (outcome == ResourceFieldCycle.WorkOutcome.HARVESTED)
                         || value.output().filter(output -> !output.extraction().operationId().equals(intent.toString()) || !output.extraction().target().equals(cell.crop())).isPresent())
                     throw new IllegalArgumentException("field effect has a foreign tool/output contract");

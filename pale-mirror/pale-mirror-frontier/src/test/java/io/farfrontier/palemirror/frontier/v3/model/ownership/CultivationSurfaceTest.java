@@ -60,8 +60,11 @@ class CultivationSurfaceTest {
         assertEquals(tilled.cell(B), exposed.fields().cycle(SITE).cell(B)); assertEquals(Set.of(bColumn), exposed.surfaces().get(SITE).pending());
         assertFalse(exposed.surfaces().get(SITE).saved().containsKey(A)); assertFalse(exposed.surfaces().get(SITE).cold());
         assertThrows(IllegalArgumentException.class, () -> presentation.apply(exposed), "a stale projection cannot overwrite the next accepted source state");
-        assertThrows(IllegalArgumentException.class, () -> new CultivationOwnerState.SurfaceCaptured(exposed.revision(), SITE, exposed.fields().cycle(SITE).cellStates()).apply(exposed),
-                "recapture must preserve another column's unprojected consequence");
+        var raw = new HashMap<>(exposed.fields().cycle(SITE).cellStates());
+        raw.put(B, cycle.cell(B)); // Actual disk still has the pre-COLD dirt.
+        var recaptured = event(exposed, new CultivationOwnerState.SurfaceCaptured(exposed.revision(), SITE, raw));
+        assertEquals(tilled.cell(B), recaptured.fields().cycle(SITE).cell(B), "recapture cannot mistake the saved preimage for loss of virtual work");
+        assertEquals(Set.of(bColumn), recaptured.surfaces().get(SITE).pending()); assertTrue(recaptured.surfaces().get(SITE).permitsCold(recaptured.fields().cycle(SITE), B));
         var second = event(exposed, new CultivationOwnerState.SurfaceLoading(SITE, bColumn));
         var done = event(second, new CultivationOwnerState.SurfacePresented(SITE, second.surfaces().get(SITE), bColumn, Map.of(B, ResourceFieldPhysicalSurface.Condition.of(tilled.cell(B))), Set.of()));
         assertTrue(done.surfaces().get(SITE).pending().isEmpty()); assertTrue(done.surfaces().get(SITE).loading().isEmpty());

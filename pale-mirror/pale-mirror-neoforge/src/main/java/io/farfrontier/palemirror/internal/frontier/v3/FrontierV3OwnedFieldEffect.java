@@ -22,8 +22,9 @@ final class FrontierV3OwnedFieldEffect {
     static Optional<CultivationJob.Execution> prepare(ServerLevel level, FrontierBootstrap bootstrap, CultivationOwnerState fields, CultivationJob job,
             ResidentAuthorityState.Grant grant, ActorActuationId hot, ExactEquipmentState tool, ResourceStockState stock, Villager body) {
         var work = job.work().orElseThrow();
-        if (work.execution().isPresent() || !work.progress().complete()) return Optional.empty();
+        if (work.execution().isPresent() || !work.progress().complete() || tool.retired() || tool.nativePending()) return Optional.empty();
         var required = FieldEquipment.requirement(fields.fields().declarations().get(job.site()).kind(), fields.fields().cycle(job.site()), work.target().cellId());
+        if (required.filter(value -> !bootstrap.ruleset().tools().serviceable(tool.item(), value)).isPresent()) return Optional.empty();
         var use = required.map(value -> new CultivationJob.Tool(tool.owner(), job.toolClaim().operation(), ToolUse.prepare(tool.item(), bootstrap.ruleset().tools(), value)));
         var output = Optional.<CultivationJob.Output>empty();
         if (work.outcome() == ResourceFieldCycle.WorkOutcome.HARVESTED) {
@@ -58,7 +59,7 @@ final class FrontierV3OwnedFieldEffect {
                     new FungiblePhysicalObservation.Stack(FrontierV3ActorResourceSlots.address(job.actor(), body, slot.orElseThrow()), part.itemKind(), part.quantity()));
             output = Optional.of(new CultivationJob.Output(loan, part, job.cargoAccount(), slot.orElseThrow(), extraction));
         }
-        return Optional.of(new CultivationJob.Execution(grant, Optional.of(hot), Optional.empty(), use, output));
+        return Optional.of(new CultivationJob.Execution(grant, Optional.of(hot), Optional.empty(), use, output, Optional.empty()));
     }
     static Outcome apply(ServerLevel level, CultivationOwnerState fields, CultivationJob job,
             FrontierV3ResidentOwners.ResidentHandle resident, ExactEquipmentState tool, ResourceStockState stock) {

@@ -76,6 +76,20 @@ final class FrontierV3SecurityOwners {
         final CanonicalOwnerId owner; final ActorRef<PersistentCultivation.Command> actor;
         private volatile PersistentCultivation.Projection view; private volatile boolean failed;
         CultivationHandle(CanonicalOwnerId owner, ActorRef<PersistentCultivation.Command> actor) { this.owner = owner; this.actor = actor; }
+        private final Map<SubjectId, UUID> preparingWork = new java.util.concurrent.ConcurrentHashMap<>();
+        void prepareColdWork(CultivationJob job, CultivationJob.Execution execution) {
+            if (execution.cold().isEmpty() || !execution.worker().controller().equals(owner) || !job.actor().equals(execution.worker().execution().actorId()))
+                throw new IllegalArgumentException("COLD field preparation has another worker or producer");
+            var intent = job.work().orElseThrow().intent(); var old = preparingWork.putIfAbsent(job.actor(), intent);
+            if (old != null && !old.equals(intent)) throw new IllegalStateException("farmer already has another COLD consequence preparation");
+        }
+        void completeColdPreparation(SubjectId actor, UUID intent) { preparingWork.remove(actor, intent); }
+        boolean coldBusy(SubjectId actor) {
+            var job = state().map(value -> value.jobs().get(actor)).orElse(null);
+            return preparingWork.containsKey(actor) || job != null && (job.toolRequest().filter(ColdEquipmentUse.Prepared.class::isInstance).isPresent()
+                    || job.stock().filter(use -> use.request() instanceof ResourceStockColdChange).isPresent()
+                    || job.phase() == CultivationJob.Phase.EFFECT && job.work().orElseThrow().execution().orElseThrow().cold().isPresent());
+        }
         Optional<CultivationOwnerState> state() { return Optional.ofNullable(view).map(PersistentCultivation.Projection::state); }
         boolean failed() { return failed; }
         synchronized void published(PersistentCultivation.Projection next) {
@@ -83,6 +97,8 @@ final class FrontierV3SecurityOwners {
             if (view != null && next.sequence() < view.sequence()) return;
             if (view != null && next.sequence() == view.sequence() && !next.state().equals(view.state())) throw new IllegalStateException("conflicting cultivation publication");
             view = next;
+            next.state().jobs().forEach((actor, job) -> job.work().filter(work -> work.execution().flatMap(CultivationJob.Execution::cold).isPresent())
+                    .ifPresent(work -> preparingWork.remove(actor, work.intent())));
         }
     }
     static final class ActivityHandle {

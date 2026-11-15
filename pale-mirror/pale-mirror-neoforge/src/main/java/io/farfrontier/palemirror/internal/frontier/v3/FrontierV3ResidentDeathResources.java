@@ -31,7 +31,8 @@ final class FrontierV3ResidentDeathResources implements FrontierV3ResidentBodies
         var current=bindings.get();return current==null?null:current.pollNativeBodyReady();
     }
     @Override public boolean prepareBirth(ServerLevel level, Mob body, io.farfrontier.palemirror.frontier.v3.api.SubjectId actor) {
-        return FrontierV3ResidentBodyActivities.prepareBirth(level, bindings.get(), actor, body);
+        var person = residents.get(actor); var authority = person == null ? null : person.authorityView().map(view -> view.state()).orElse(null);
+        return authority != null && FrontierV3ResidentBodyActivities.prepareBirth(level, bindings.get(), authority, body);
     }
     @Override public boolean departureReady(ResidentAuthorityState authority, FrontierV3ActorBodyDeparture departure) {
         return FrontierV3ResidentBodyActivities.departureReady(bindings.get(), authority, departure);

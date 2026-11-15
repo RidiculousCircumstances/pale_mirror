@@ -31,6 +31,17 @@ public final class OwnedFieldEquipmentVisit {
         return new ExactEquipmentChange.Transfer(equipment.owner(), new OwnerOperationId(grant.controller(), OwnerOperationId.Kind.EQUIPMENT_TRANSFER, sequence),
                 reservation, equipment.revision(), equipment.item(), actuation, intent, endpoint, slot, custody);
     }
+    public static ColdEquipmentUse.Prepared coldTransfer(ExactEquipmentState equipment, ResidentAuthorityState.Grant grant,
+            OwnerOperationId reservation, OwnedWorkEffect.ColdResult actor, ResourceStockSource source, ContainerExactImage exact, ColdContainerCapacity capacity,
+            ShipmentEndpoint endpoint, int slot, ActorContainerItemOrder.Direction direction, long sequence) {
+        requireField(grant);
+        if (!equipment.reservation().filter(value -> value.operation().equals(reservation) && ExactEquipmentState.borrowerMatches(value, grant.execution())).isPresent())
+            throw new IllegalArgumentException("COLD field tool visit lost its admitted reservation");
+        var claim = new ContainerColdLease.Claim(source, new OwnerOperationId(equipment.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, equipment.revision() + 1),
+                grant.execution().actorId(), equipment.item(), direction, slot, capacity, exact, endpoint);
+        return new ColdEquipmentUse.Prepared(equipment.owner(), new OwnerOperationId(grant.controller(), OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER, sequence),
+                equipment.revision(), reservation, grant, actor.actor(), actor.vacancy(), claim);
+    }
     private static void requireField(ResidentAuthorityState.Grant grant) {
         if (grant.controller().kind() != CanonicalOwnerId.Kind.CULTIVATION || grant.execution().activityKind() != ActorActivityKind.FIELD_HARVEST)
             throw new IllegalArgumentException("tool service lacks its independent cultivation grant");

@@ -10,6 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class FrontierV3TestPilotScenarioTest {
+    @Test void fieldCarrierResolvesItsActualPublishedCropPosition() throws java.io.IOException {
+        var source = java.nio.file.Files.readString(java.nio.file.Path.of("..", "tools", "frontier-v3-test-pilot", "scenarios", "live-natural-owned-field-cold-to-hot.json"));
+        assertDoesNotThrow(() -> FrontierV3TestPilotScenario.parse(source));
+        assertThrows(IllegalArgumentException.class, () -> FrontierV3TestPilotScenario.parse(source.replace("firstFieldCrop", "unpublishedFieldPosition")));
+    }
     @Test void rangedCoverCarrierRejectsUnboundedAndForeignPlacementAnchors() throws java.io.IOException {
         var source=java.nio.file.Files.readString(java.nio.file.Path.of("..","tools","frontier-v3-test-pilot","scenarios","live-owned-guard-ranged-cover-window.json"));
         assertDoesNotThrow(()->FrontierV3TestPilotScenario.parse(source));

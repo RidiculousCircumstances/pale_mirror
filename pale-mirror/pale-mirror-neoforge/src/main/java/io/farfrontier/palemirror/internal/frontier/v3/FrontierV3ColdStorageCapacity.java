@@ -9,7 +9,11 @@ import java.util.*;
 final class FrontierV3ColdStorageCapacity {
     private FrontierV3ColdStorageCapacity() { }
     static Optional<ColdContainerCapacity> capture(FrontierV3SecurityOwners.Bindings bindings, FrontierV3SecurityOwners.ResourceHandle stock,
-            ResourceStockSource source, String incoming) {
+            ResourceStockSource source, String incoming) { return capture(bindings, stock, source, Optional.of(incoming)); }
+    static Optional<ColdContainerCapacity> captureExact(FrontierV3SecurityOwners.Bindings bindings, FrontierV3SecurityOwners.ResourceHandle stock, ResourceStockSource source) {
+        return capture(bindings, stock, source, Optional.empty());
+    }
+    private static Optional<ColdContainerCapacity> capture(FrontierV3SecurityOwners.Bindings bindings, FrontierV3SecurityOwners.ResourceHandle stock, ResourceStockSource source, Optional<String> incoming) {
         if (!source.permitsCold()) return Optional.empty();
         var installed = stock.sources.get(source.container()); var read = stock.state().orElse(null);
         if (installed == null || read == null || !source.equals(read.sources().containers().get(source.container()))) return Optional.empty();
@@ -18,7 +22,7 @@ final class FrontierV3ColdStorageCapacity {
             var item = handle.state().orElse(null); if (item == null || handle.failed()) return Optional.empty();
             if (!item.retired() && item.item().custody() instanceof InventoryCustody.ContainerSlot slot && slot.containerId().equals(source.container())) occupied.add(slot.slot());
         }
-        var kinds = new HashSet<String>(); kinds.add(incoming);
+        var kinds = new HashSet<String>(); incoming.ifPresent(kinds::add);
         for (var account : read.resources().accounts().values()) if (account.custody() instanceof ResourceCustody.Container container && container.containerId().equals(source.container()))
             account.lotQuantities().keySet().forEach(id -> kinds.add(read.resources().lots().get(id).itemKind()));
         if (kinds.stream().anyMatch(kind -> FrontierV3FungibleItemStacks.stack(kind, 1).getMaxStackSize() != 64)) return Optional.empty();

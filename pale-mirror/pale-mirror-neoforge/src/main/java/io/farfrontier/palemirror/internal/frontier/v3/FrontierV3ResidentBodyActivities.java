@@ -17,14 +17,15 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         Optional<FrontierV3OwnedBodyTravel.Goal> read(FrontierV3ResidentBodyActivities composition, ResidentAuthorityState authority,
                 ActorBodyState body, FrontierWorldState geometry, ResidentAuthorityState.Grant grant);
     }
-    private record Capability(GoalFactory goal, java.util.function.BiPredicate<FrontierV3SecurityOwners.Bindings, ResidentAuthorityState.Grant> departure) { }
+    private record Capability(GoalFactory goal, java.util.function.BiPredicate<FrontierV3SecurityOwners.Bindings, ResidentAuthorityState.Grant> departure,
+            java.util.function.BiPredicate<FrontierV3SecurityOwners.Bindings, ResidentAuthorityState.Grant> birth) { }
     /** Family adapters are named only here; shared body/travel code consumes this contract. */
     private static final Map<ActorActivityKind, Capability> CAPABILITIES = Map.of(
-            ActorActivityKind.PRESENCE, new Capability(FrontierV3ResidentBodyActivities::presence, (addresses, grant) -> true),
-            ActorActivityKind.MEAL, new Capability(FrontierV3ResidentBodyActivities::meal, (addresses, grant) -> true),
-            ActorActivityKind.PRODUCTION, new Capability(FrontierV3ResidentBodyActivities::production, (addresses, grant) -> true),
-            ActorActivityKind.FIELD_HARVEST, new Capability(FrontierV3ResidentBodyActivities::field, FrontierV3ResidentBodyActivities::fieldDeparture),
-            ActorActivityKind.GUARD, new Capability(FrontierV3ResidentBodyActivities::guard, FrontierV3ResidentBodyActivities::guardDeparture));
+            ActorActivityKind.PRESENCE, new Capability(FrontierV3ResidentBodyActivities::presence, (addresses, grant) -> true, (addresses, grant) -> true),
+            ActorActivityKind.MEAL, new Capability(FrontierV3ResidentBodyActivities::meal, (addresses, grant) -> true, (addresses, grant) -> true),
+            ActorActivityKind.PRODUCTION, new Capability(FrontierV3ResidentBodyActivities::production, (addresses, grant) -> true, (addresses, grant) -> true),
+            ActorActivityKind.FIELD_HARVEST, new Capability(FrontierV3ResidentBodyActivities::field, FrontierV3ResidentBodyActivities::fieldDeparture, FrontierV3ResidentBodyActivities::fieldBirth),
+            ActorActivityKind.GUARD, new Capability(FrontierV3ResidentBodyActivities::guard, FrontierV3ResidentBodyActivities::guardDeparture, (addresses, grant) -> true));
     private final Supplier<FrontierV3SecurityOwners.Bindings> bindings;
     FrontierV3ResidentBodyActivities(Supplier<FrontierV3SecurityOwners.Bindings> bindings) { this.bindings = bindings; }
     private static Capability require(ActorActivityKind kind) {
@@ -101,6 +102,10 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                     ActorActuationFacts.owned(body.owner(), body.location(), Optional.ofNullable(body.recovery().current().get(ActorBodyId.recoveryBindingId(grant.execution().actorId()))), authority), passages);
         }));
     }
+    private static boolean fieldBirth(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
+        var home = addresses.cultivations().get(grant.controller().subject());
+        return home != null && home.owner.equals(grant.controller()) && !home.failed() && home.state().isPresent() && !home.coldBusy(grant.execution().actorId());
+    }
     private static boolean fieldDeparture(FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState.Grant grant) {
         var home = addresses.cultivations().get(grant.controller().subject());
         if (home == null || home.failed() || !home.owner.equals(grant.controller()) || home.state().isEmpty()) return false;
@@ -115,7 +120,7 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if (home == null || home.failed() || !home.owner.equals(grant.controller())) return Optional.empty();
         var job = home.state().map(value -> value.jobs().get(authority.owner().subject())).orElse(null);
         if (job == null || !job.admission().successor().equals(grant.execution()) || job.goal().isEmpty() || job.toolRequest().isPresent()) return Optional.empty();
-        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), job.actor(), job.phase().ordinal() + 1L,
+        var order = new io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder(job.id(), job.actor(), job.phase().wireTag(),
                 job.work().map(value -> value.target().generation() + 1).orElse(1L), List.of(job.goal().orElseThrow()), TraversalCapability.PEDESTRIAN,
                 io.farfrontier.palemirror.frontier.v3.model.navigation.MovementOrder.ArrivalPolicy.EXACT_STATION);
         long ticks = Math.max(1L, (long) Math.ceil(1.0 / ResidentWalkingPace.read(geometry.bootstrap().ruleset(), authority.profile().orElseThrow(), LocomotionMode.WALK).blocksPerTick()));
@@ -165,7 +170,10 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
                     && value.reservation().filter(loan -> loan.operation().equals(appointment.reservation())).isPresent()).isPresent()
                 && (fight == null || fight.state().filter(value -> !value.busy()).isPresent());
     }
-    static boolean prepareBirth(ServerLevel level, FrontierV3SecurityOwners.Bindings addresses, SubjectId actor, Mob body) {
+    static boolean prepareBirth(ServerLevel level, FrontierV3SecurityOwners.Bindings addresses, ResidentAuthorityState authority, Mob body) {
+        var actor = authority.owner().subject();
+        if (addresses == null || java.util.stream.Stream.concat(authority.current().stream(), authority.continuations().stream())
+                .anyMatch(grant -> !require(grant.execution().activityKind()).birth().test(addresses, grant))) return false;
         if (addresses == null || addresses.actorEquipment(actor).stream().anyMatch(item -> item.preparingCold() || item.failed()
                 || item.state().isEmpty() || item.state().orElseThrow().nativePending())) return false;
         var carried=FrontierV3OwnedBodyStock.expected(addresses,actor);
@@ -183,9 +191,9 @@ final class FrontierV3ResidentBodyActivities implements FrontierV3OwnedBodyTrave
         if (permit == null || !permit.binding().equals(binding) || !permit.current(ledger)
                 || level.getEntity(declaration.entityId()) != null) return false;
         var adoption = ledger.pendingAdoption(actor).orElse(null);
-        // A first private body can carry genuinely acquired COLD resources too. It
-        // cannot issue equipment; reconstruction retains its exact adoption.
-        boolean firstResources = permit.admission() == FrontierV3ActorBodyController.Admission.FIRST && item == null;
+        // A first private body can carry genuinely acquired COLD resources/tools.
+        // Later reconstruction still requires its exact native adoption.
+        boolean firstResources = permit.admission() == FrontierV3ActorBodyController.Admission.FIRST && (item == null || ColdEquipmentUse.issuedBeforeFirstBody(item, actor));
         if (!firstResources && (adoption == null || !adoption.admittedBinding().equals(binding))) return false;
         if(!FrontierV3OwnedBodyStock.previousIncarnationReleased(addresses,actor,body))return false;
         var supported=FrontierV3ActorResourceSlots.supportedSlots(body);
