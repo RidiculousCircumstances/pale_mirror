@@ -50,6 +50,18 @@ class ExtractionOwnerSourceTest {
         for (var point : MiningSurface.footprint(deposit)) result.put(point, CAVE_AIR);
         ExtractionWorksiteBlocks.declared(deposit).forEach(value -> result.put(value.position(), value.block())); return result;
     }
+    @Test void newRemoteFieldDoesNotCancelAnOpeningButItsSurfaceAndIrrigationColumnsRemainProtected() {
+        var layout = site().layout(); var soil = new SurfaceAnchor(new BlockPosition(32, 80, 0));
+        var cell = new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(1), soil.support().offset(0, 1, 0), soil, soil);
+        var remote = new ResourceFieldLayout(1, 2, List.of(cell), List.of());
+        assertTrue(NativeMiningBlueprint.avoidsFields(layout, List.of(remote)), "another field cannot cancel an unrelated surveyed face");
+        var aboveOre = new SurfaceAnchor(new BlockPosition(ORE.x(), 80, ORE.z()));
+        var intruding = new ResourceFieldLayout(1, 2, List.of(new ResourceFieldLayout.Cell(new ResourceFieldLayout.CellId(1),
+                aboveOre.support().offset(0, 1, 0), aboveOre, soil)), List.of());
+        assertFalse(NativeMiningBlueprint.avoidsFields(layout, List.of(remote, intruding)), "an underground ore source cannot bypass protected field columns");
+        var irrigationAtEntrance = new ResourceFieldLayout(2, 2, List.of(cell), List.of(ENTRANCE.support().offset(0, 16, 0)));
+        assertFalse(NativeMiningBlueprint.avoidsFields(layout, List.of(irrigationAtEntrance)), "access substrate is protected even without a crop directly above it");
+    }
     @Test void preparedNewFaceSurvivesOtherSourceProgressButNotChangedDeclarationsOrPendingAdmission() {
         var state = admitted(); var basis = state.sourceDeclarations(); long preparedRevision = state.revision();
         var original = state.sources().get(SITE);

@@ -18,6 +18,14 @@ public final class NativeMiningBlueprint {
         public Input { Objects.requireNonNull(geometry); Objects.requireNonNull(rights); Objects.requireNonNull(ground); }
     }
     private NativeMiningBlueprint() { }
+    /** New fields invalidate this opening only when their protected columns
+     * meet its excavation, access or retained substrate. Walking to the opening
+     * remains the ordinary navigation owner's responsibility. */
+    public static boolean avoidsFields(ExtractionLayout layout, Collection<ResourceFieldLayout> fields) {
+        var columns = ExtractionLandProtection.of(layout).developmentColumns();
+        return fields.stream().flatMap(field -> field.managedSlots().stream())
+                .noneMatch(point -> columns.contains(new TerrainColumn(point.x(), point.z())));
+    }
     public static Optional<Plan> compile(FrontierWorldState state, SubjectId home, NativeMineralTarget target) {
         return compile(new Input(state, state.siteUses(), new DevelopmentGroundKnowledge(state)), home, target);
     }

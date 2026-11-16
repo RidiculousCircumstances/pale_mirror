@@ -202,7 +202,8 @@ final class FrontierV3OwnedMining {
             var selected = step.observation().result().orElseThrow();
             FrontierV3ResidentNavigation.releaseNative(task.key);
             String invalid = !state.sourceDeclarations().equals(task.cursor.input.mines().sourceDeclarations()) ? "SOURCE_DECLARATIONS_CHANGED"
-                    : state.pending().isPresent() ? "PENDING_OFFER" : !bindings.managedFields().equals(task.cursor.input.fields()) ? "FIELD_LAYOUTS_CHANGED" : "";
+                    : state.pending().isPresent() ? "PENDING_OFFER"
+                    : selected.filter(value -> !NativeMiningBlueprint.avoidsFields(value.site().layout(), bindings.managedFields().values())).isPresent() ? "FIELD_COLUMN_CONFLICT" : "";
             if (!invalid.isEmpty()) {
                 admission(task, state, invalid);
                 tasks.remove(id); nextReview.remove(id); return;

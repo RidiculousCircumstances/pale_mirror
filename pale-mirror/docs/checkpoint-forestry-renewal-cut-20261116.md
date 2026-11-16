@@ -135,3 +135,37 @@ mining-admission-dependencies-check.log:6ExtractionOwnerSource+4ForestryRenewal
 counterexamples PASS, main/pilot compilation, Java style, architecture, JAR and
 native preparation PASS. Full shared guardrails retain known unrelated deleted
 SceneExecutor debt; this is a scoped check, not full-green readiness.
+
+## R52: actual remaining field invalidator
+
+Fresh07bc5b700/worldforestry-r52-natural-seed140-20261116/DBr52,
+namespace4ef45299-bc3e-41d2-b1f5-2c7f40b436bd. The first coal source accepted.
+Prepared iron candidate32 then explicitly discarded FIELD_LAYOUTS_CHANGED at
+owner revision63(prepared63): not an actor revision race in this instance.
+Stopped early after this discriminator instead of repeating a known rejection.
+7completecaptures107071events inclstopped-final; field-admission-gap.json.
+Observerstopped/rate20ack/traceclosed, allSaved16:36:54.477/quiescedpending0at.684,
+JVM0 and all8compiledrootsunchanged beforeedit. No axe or HOT proof.
+
+Static field dependency: NativeMiningBlueprint.compile reads PUBLIC permission
+from DevelopmentGroundKnowledge; LandUseExclusions projects managed crop/soil/
+irrigation into protected columns. Prepared route to the entrance uses ordinary
+pedestrian navigation, not this development exclusion. Main admission now uses
+NativeMiningBlueprint.avoidsFields: compare current managed field columns with
+existing ExtractionLandProtection.developmentColumns of the selected layout
+(cuts, access surfaces, fixed blocks, retained substrate). A far-away field
+change cannot invalidate an opening; actual overlap still produces explicit
+FIELD_COLUMN_CONFLICT. Existing land admission and work/body/collision/preimage
+checks remain. The selection's field snapshot stays immutable; no main-thread
+recompile, synchronous route search or new field authority.
+
+Counterexample enters that actual admission predicate: remote new field allowed,
+field above underground source rejected, irrigation above entrance rejected.
+This preserves the existing whole-column protection even at different heights.
+The discarded R52 plan's footprint was not retained; do not retrospectively
+assert it did not intersect. R53 distinguishes actual overlap from overbroad
+map comparison through the new admission reason and subsequent source adoption.
+
+mining-field-footprint-check.log:7ExtractionOwnerSource checks PASS including
+current-field admission and unchanged exact-predecessor cases; main/pilot,
+style/architecture, JAR and native environment preparation PASS.
