@@ -19,6 +19,17 @@ class ActivityTraceTest {
     private static ActivityTrace.Session start(Path file) throws java.io.IOException {
         return ActivityTrace.start(SCOPE,file,Duration.ofMinutes(1),1024*1024,Map.of("fixture",true));
     }
+    @Test void commandConsumesNamespacedHomeBeforeOptionalRetentionArguments() throws Exception {
+        var root=io.farfrontier.palemirror.internal.frontier.v3.FrontierV3ActivityTrace.branch().build();
+        var argument=(com.mojang.brigadier.tree.ArgumentCommandNode<?,?>)root.getChild("start").getChild("settlement");
+        var reader=new com.mojang.brigadier.StringReader("settlement:1 120 64");
+        assertEquals("settlement:1",argument.getType().parse(reader).toString());
+        reader.skipWhitespace();
+        assertEquals("120 64",reader.getRemaining());
+        assertNotNull(argument.getCommand());
+        assertNotNull(argument.getChild("minutes").getCommand());
+        assertNotNull(argument.getChild("minutes").getChild("mib").getCommand());
+    }
     @Test void concurrentOwnersAreFilteredByIncarnationAndHomeAndFinishKeepsTheirEffects(@TempDir Path dir) throws Exception {
         var file=dir.resolve("concurrent.jfr");
         try(var trace=start(file);var pool=Executors.newVirtualThreadPerTaskExecutor()) {

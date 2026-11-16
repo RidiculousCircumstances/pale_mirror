@@ -1,7 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.ResourceLocationArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.farfrontier.palemirror.PaleMirrorMod;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
@@ -42,12 +42,12 @@ public final class FrontierV3ActivityTrace {
     }
     public static LiteralArgumentBuilder<CommandSourceStack> branch() {
         return Commands.literal("activity_trace").requires(source -> source.hasPermission(4))
-                .then(Commands.literal("start").then(Commands.argument("settlement", StringArgumentType.word())
-                    .executes(c -> start(c.getSource(), StringArgumentType.getString(c,"settlement"), 120, 64))
+                .then(Commands.literal("start").then(Commands.argument("settlement", ResourceLocationArgument.id())
+                    .executes(c -> start(c.getSource(), ResourceLocationArgument.getId(c,"settlement").toString(), 120, 64))
                     .then(Commands.argument("minutes", IntegerArgumentType.integer(1,1440))
-                        .executes(c -> start(c.getSource(), StringArgumentType.getString(c,"settlement"), IntegerArgumentType.getInteger(c,"minutes"),64))
+                        .executes(c -> start(c.getSource(), ResourceLocationArgument.getId(c,"settlement").toString(), IntegerArgumentType.getInteger(c,"minutes"),64))
                         .then(Commands.argument("mib",IntegerArgumentType.integer(1,256))
-                            .executes(c -> start(c.getSource(),StringArgumentType.getString(c,"settlement"),IntegerArgumentType.getInteger(c,"minutes"),IntegerArgumentType.getInteger(c,"mib")))))))
+                            .executes(c -> start(c.getSource(),ResourceLocationArgument.getId(c,"settlement").toString(),IntegerArgumentType.getInteger(c,"minutes"),IntegerArgumentType.getInteger(c,"mib")))))))
                 .then(Commands.literal("status").executes(c -> reply(c.getSource(), status(c.getSource().getServer()))))
                 .then(Commands.literal("dump").executes(c -> export(c.getSource(),false)))
                 .then(Commands.literal("stop").executes(c -> export(c.getSource(),true)));
