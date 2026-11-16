@@ -122,6 +122,14 @@ record FrontierV3ActorBodyDeparture(FrontierV3ActorCarrierComposition.Declaratio
                 && FrontierV3ActorBodyRecognition.declaration(state, identity.liveBody(identity.owner(), 0L, identity.epoch()));
     }
 
+    /** Activity may have changed while the exact native save was completing. Keep the captured context. */
+    io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyUnloaded unload(ActorBodyOwnerState owner) {
+        if(!current(owner))throw new IllegalArgumentException("departure lost its exact physical body publication");
+        var state=owner.body();
+        return new io.farfrontier.palemirror.frontier.v3.model.execution.ActorBodyUnloaded(new ActorBodyId(identity.actorId(),identity.epoch()),
+                state.location().body(),state.location().condition().health(),observed.body(),observed.health(),executionAtCapture,state.location().departurePose(),departurePose);
+    }
+
     /** A dependent saved inventory may drain after body retirement, never after reincarnation. */
     boolean retainedForDependentCheckpoint(FrontierWorldState state) {
         if (current(state)) return true;

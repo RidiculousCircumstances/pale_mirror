@@ -47,6 +47,7 @@ public final class FrontierV3HotRegion {
         Phase phase = Phase.PREPARING;
         String reason = "REQUESTED";
         int cursor, ready, drainingBodies;
+        List<String> waitingFor = List.of();
         long activeAt, drainingAt;
         boolean failed;
         Region(ServerLevel level, ActivityTrace.Scope scope, FrontierV3HotRegionBounds bounds, int seconds) {
@@ -186,25 +187,28 @@ public final class FrontierV3HotRegion {
     }
     private static int remaining(Region r) {
         var host=FrontierV3PersistentHosts.get(r.level.getServer());if(host==null)return r.bodies.size();
-        int count=0;
+        int count=0;var waiting=new ArrayList<String>();
         for(var entry:r.bodies.entrySet()) {
             var resident=host.residents().get(entry.getKey());var view=resident==null?null:resident.bodyView().orElse(null);
-            if(view==null){count++;continue;}
+            if(view==null){count++;if(waiting.size()<16)waiting.add(entry.getKey().value()+":OWNER_UNAVAILABLE");continue;}
             var body=view.state();var binding=body.body().recovery().current().get(ActorBodyId.recoveryBindingId(entry.getKey()));
             if(body.body().location().condition().status()!=ActorLifeStatus.ALIVE || binding!=null && binding.authorityEpoch()!=entry.getValue().physicalEpoch())continue;
             var entity=r.level.getEntity(ActorBodyId.entityId(r.scope.world(),entry.getKey()));
             if(entity!=null && r.level.getChunkSource().chunkMap.getDistanceManager().inEntityTickingRange(entity.chunkPosition().toLong())
                     && r.level.players().stream().anyMatch(player->!player.isSpectator() && player.getChunkTrackingView().contains(entity.chunkPosition().x,entity.chunkPosition().z)))continue;
-            if(FrontierV3BodyVacancy.read(r.level,body).isEmpty())count++;
+            if(FrontierV3BodyVacancy.read(r.level,body).isEmpty()){count++;if(waiting.size()<16)waiting.add(entry.getKey().value()+":AWAITING_NATIVE_ABSENCE");}
         }
-        return count;
+        r.waitingFor=List.copyOf(waiting);return count;
     }
     private static String status(MinecraftServer server) {
         var r=REGIONS.get(server);if(r==null)return "PMV3_HOT_REGION {}";
         var value=new TreeMap<String,Object>();value.put("id",r.id.toString());value.put("phase",r.phase.name());value.put("reason",r.reason);
         value.put("dimension",r.level.dimension().location().toString());value.put("settlement",r.scope.settlement().value());value.put("bounds",r.bounds);
         value.put("coreColumns",r.core.size());value.put("fullColumns",r.full.size());value.put("heldTickets",r.held.size());value.put("ready",r.ready);
-        value.put("remainingBodies",r.drainingBodies);value.put("trackedBodies",r.bodies.size());
+        value.put("remainingBodies",r.drainingBodies);value.put("trackedBodies",r.bodies.size());value.put("waitingFor",r.waitingFor);
+        value.put("loadedCore",r.core.stream().filter(column->r.level.getChunkSource().getChunkNow(column.x,column.z)!=null).count());
+        value.put("loadedFull",r.full.stream().filter(column->r.level.getChunkSource().getChunkNow(column.x,column.z)!=null).count());
+        value.put("tickingCore",r.core.stream().filter(column->r.level.getChunkSource().chunkMap.getDistanceManager().inEntityTickingRange(column.toLong())).count());
         value.put("activeMillis",r.activeAt==0?0:((r.drainingAt==0?System.nanoTime():r.drainingAt)-r.activeAt)/1_000_000);value.put("activeLimitMillis",r.duration/1_000_000);
         value.put("trace",FrontierV3ActivityTrace.status(server));return "PMV3_HOT_REGION "+JSON.toJson(value);
     }

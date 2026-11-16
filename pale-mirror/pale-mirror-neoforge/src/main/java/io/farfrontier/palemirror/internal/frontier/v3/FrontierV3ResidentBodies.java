@@ -199,9 +199,14 @@ final class FrontierV3ResidentBodies {
         var currentBody = state.recovery().current().get(ActorBodyId.recoveryBindingId(actor));
         var retiredBody = state.recovery().tombstones().get(ActorBodyId.recoveryBindingId(actor));
         long physicalEpoch = currentBody != null ? currentBody.authorityEpoch() : retiredBody != null ? retiredBody.retiredEpoch() : 0L;
-        if (physicalEpoch > 0 && FrontierV3OperationConfirmation.resumeBound(level, body.confirmation,
-                FrontierV3OperationReceipt.Protocol.BODY_DEPARTURE, actor,
-                bootstrap.worldId().value() + "/epoch:" + physicalEpoch + "/residence:" + ledger.bodyResidence(actor), ready)) return;
+        if(physicalEpoch>0) {
+            var operations=FrontierV3OperationLedger.get(level);
+            var key=bootstrap.worldId().value()+"/epoch:"+physicalEpoch+"/residence:"+ledger.bodyResidence(actor);
+            operations.find(FrontierV3OperationReceipt.Protocol.BODY_DEPARTURE,actor,key).filter(FrontierV3OperationReceipt::ownerClosed).ifPresent(closed->{
+                operations.retire(closed.ticket());operations.setDirty();
+            });
+            if(FrontierV3OperationConfirmation.resumeBound(level,body.confirmation,FrontierV3OperationReceipt.Protocol.BODY_DEPARTURE,actor,key,ready))return;
+        }
         if (state.recovery().current().isEmpty() && state.recovery().tombstones().isEmpty() && state.recovery().retiredEpochFloor()==0
                 && ledger.firstAdmission(actor).filter(permission -> permission.attemptGeneration() > 0).isPresent())
             throw new IllegalStateException("native body history outlived its PostgreSQL owner history");
@@ -270,11 +275,8 @@ final class FrontierV3ResidentBodies {
                 && body.resident.authorityView().filter(view -> resources.departureReady(view.state(), departure)).isPresent()) {
             var physical = state.recovery().current().get(ActorBodyId.recoveryBindingId(actor));
             if (physical != null && (physical.phase() == FencedRecoveryPhase.RUNNING || physical.phase() == FencedRecoveryPhase.AMBIGUOUS)) {
-                var currentExecution = body.resident.authorityView().flatMap(value -> value.state().current()).map(ResidentAuthorityState.Grant::execution);
-                if (!currentExecution.equals(departure.executionAtCapture())) return;
                 if (!ledger.fence(departure.identity(), departure.identity().epoch(), 0L)) return;
-                var unloaded = new ActorBodyUnloaded(new ActorBodyId(actor, physical.authorityEpoch()), state.location().body(), state.location().condition().health(),
-                        departure.observed().body(), departure.observed().health(), currentExecution, state.location().departurePose(), departure.departurePose());
+                var unloaded=departure.unload(owner);
                 FrontierV3BodyDepartureOperation.confirm(level, bootstrap.worldId(), body.confirmation, departure, unloaded,
                         () -> ledger.savedBodyDeparture(departure) && ledger.currentBodyResidence(actor, departure.residenceGeneration())
                             && departure.current(body.confirmation.published().orElseThrow())

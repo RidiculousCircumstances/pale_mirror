@@ -58,5 +58,11 @@ class FrontierV3IndependentStoredBodyTest {
         var next = new FrontierV3StoredBodyDeparture.Access(new ActorBodyOwnerState(state, Optional.empty()), Optional.of(successor));
         assertEquals(receipt, FrontierV3StoredBodyDeparture.forConfirmation(next, id, saved, Optional.of(receipt)).orElseThrow(),
                 "positive disk proof confirms the captured departure, not a later activity");
+        var unloaded=receipt.unload(next.owner());
+        assertEquals(Optional.of(first),unloaded.expectedExecution(),"a new activity cannot restamp the captured physical departure");
+        assertTrue(state.unloaded(unloaded,new WorldBounds(-10,-10,30,30)).recovery().current().isEmpty(),"a later task cannot pin an already saved body");
+        var wrong=state.inspected(new ActorBodyInspected(id,ActorBodyInspected.Source.INDEXED_LIVING,state.location().body(),state.location().condition().health(),
+                new BodyPosition(3,64,4),state.location().condition().health(),Optional.of(successor),Optional.empty(),Optional.empty()),new WorldBounds(-10,-10,30,30));
+        assertThrows(IllegalArgumentException.class,()->receipt.unload(new ActorBodyOwnerState(wrong,Optional.empty())),"changed task does not excuse a changed physical body");
     }
 }
