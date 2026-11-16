@@ -43,6 +43,31 @@ are still checked; saved inventory cannot be restamped as a successor's effect.
 Acknowledged BODY_DEPARTURE observations are retired by their common body producer.
 This neither completes nor cancels the later activity.
 
+### Historical stored body rows and diagnostic recording — 2026-11-16
+
+A body-owner's positive retired-epoch publication may qualify its own historical
+native row out of a no-load current-body census. The declaration must retain full
+identity, carrier ownership, kind/representation and a known native residence.
+UUID equality or a smaller number alone cannot classify a row as retired.
+The exact current body's unique saved image, unchanged owner publication and
+current disk stamps are still required before accepting departure. Unknown,
+foreign, unretired, current or future duplicates remain conflicts. No row is
+deleted by inspection and no absence is fabricated from such an exclusion.
+Fully loaded native section inventories may supersede their previous disk
+snapshots, including after a same-epoch body moved to another column. Such
+observations include hidden/unindexed entities, are retained with the census and
+are rechecked before acceptance; PENDING/unloaded columns never override disk
+rows. An inventory observation alone cannot supply the required saved current
+body. Row qualification occurs on the server owner between bounded I/O batches
+before duplicate truncation. The generic census consumes an explicit producer
+classifier and owns no resident activity, family stage or resource policy.
+
+High-volume causal JFR event families require explicit enablement through their
+existing profile. Starting a passive activity capture must not implicitly enable
+those event families. JFR chunks are shared across recordings, so an independently
+active profile can still consume the configured size limit; incomplete windows
+remain visible and cannot be relabelled complete.
+
 ## Persistent owner runtime amendment, 2026-11-12
 
 Accepted target; implementation and native acceptance are in progress. This
