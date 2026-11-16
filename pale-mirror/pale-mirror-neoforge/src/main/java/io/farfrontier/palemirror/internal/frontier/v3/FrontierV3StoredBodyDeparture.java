@@ -20,6 +20,21 @@ final class FrontierV3StoredBodyDeparture {
     }
     private FrontierV3StoredBodyDeparture() { }
 
+    /** Same positive retirement boundary as rejection of a late loaded body.
+     * Mere UUID equality, an older number or absence never excludes a disk row. */
+    static boolean retired(ActorBodyState state, long knownResidence, FrontierV3StoredBodyImage saved) {
+        var actor = state.owner().subject();
+        var retired = state.recovery().tombstones().get(ActorBodyId.recoveryBindingId(actor));
+        return state.location().condition().status() == ActorLifeStatus.ALIVE && retired != null
+                && saved.id().equals(ActorBodyId.entityId(state.owner().world(), actor))
+                && saved.actor().equals(actor.value()) && saved.kind().equals(state.location().kind().name())
+                && saved.owner().equals(FrontierV3ActorCarrierComposition.Owner.ACTOR_BODY.name())
+                && saved.representation().equals(FrontierV3ActorCarrierComposition.Representation.LIVE_BODY.name())
+                && saved.type().equals(FrontierV3ActorCarrierFactory.entityType(state.location().kind()))
+                && saved.revision() == 0 && saved.epoch() > 0 && saved.epoch() <= retired.retiredEpoch()
+                && saved.residenceGeneration() > 0 && saved.residenceGeneration() <= knownResidence;
+    }
+
     static boolean rejectRetired(ServerLevel level, ActorBodyState state, net.minecraft.world.entity.Entity entity) {
         if (state.location().condition().status() != ActorLifeStatus.ALIVE
                 || !(entity instanceof net.minecraft.world.entity.Mob body) || body.level() != level || body.isRemoved()) return false;

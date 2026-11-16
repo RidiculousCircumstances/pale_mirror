@@ -9,7 +9,11 @@ import java.util.concurrent.CompletableFuture;
 final class FrontierV3StoredBodyEvidence {
     private FrontierV3StoredBodyEvidence() { }
     static CompletableFuture<Proof> inspect(ServerLevel level, Set<UUID> ids) {
-        return FrontierV3StoredEntityCensus.scan(level, ids).thenComposeAsync(census -> {
+        return inspect(level, ids, Map.of());
+    }
+    static CompletableFuture<Proof> inspect(ServerLevel level, Set<UUID> ids,
+            Map<UUID, java.util.function.Predicate<net.minecraft.nbt.CompoundTag>> retired) {
+        return FrontierV3StoredEntityCensus.scan(level, ids, retired).thenComposeAsync(census -> {
             Map<ChunkPos, Set<UUID>> columns = new HashMap<>();
             for (UUID id : ids) {
                 var matches = census.sightings().getOrDefault(id, Set.of());

@@ -111,7 +111,14 @@ final class FrontierV3BodyStoredRecovery {
         });
         var ids = selected.values().stream().map(Probe::candidate).map(Candidate::entity).collect(java.util.stream.Collectors.toSet());
         queue.lastStartedAt = level.getGameTime();
-        queue.active = new Batch(selected, FrontierV3StoredBodyEvidence.inspect(level, ids));
+        var retired = new HashMap<UUID, java.util.function.Predicate<net.minecraft.nbt.CompoundTag>>();
+        selected.values().forEach(probe -> probe.independent().ifPresent(access -> {
+            var body = access.body();
+            long residence = FrontierV3AmbientCarrierLedger.get(level, body.owner().world()).bodyResidence(body.owner().subject());
+            retired.put(probe.candidate().entity(), raw -> FrontierV3StoredBodyImage.from(raw)
+                    .filter(saved -> FrontierV3StoredBodyDeparture.retired(body, residence, saved)).isPresent());
+        }));
+        queue.active = new Batch(selected, FrontierV3StoredBodyEvidence.inspect(level, ids, retired));
     }
 
     private static void unresolved(Candidate candidate, String reason) {

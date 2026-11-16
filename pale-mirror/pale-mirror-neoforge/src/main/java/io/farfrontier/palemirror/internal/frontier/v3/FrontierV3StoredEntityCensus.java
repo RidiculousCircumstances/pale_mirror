@@ -28,6 +28,13 @@ final class FrontierV3StoredEntityCensus {
     private FrontierV3StoredEntityCensus() { }
 
     static CompletableFuture<Result> scan(ServerLevel level, Set<UUID> targets) {
+        return scan(level, targets, Map.of());
+    }
+
+    /** An owner may exclude only rows it positively identifies as retired.
+     * The caller retains/rechecks that immutable owner publication with the proof. */
+    static CompletableFuture<Result> scan(ServerLevel level, Set<UUID> targets,
+            Map<UUID, java.util.function.Predicate<CompoundTag>> retired) {
         Objects.requireNonNull(level); Objects.requireNonNull(targets);
         if (!FrontierV3PhysicalWorld.isPhysical(level) || targets.isEmpty() || targets.size() > MAX_TARGETS)
             throw new IllegalArgumentException("invalid bounded entity census");
@@ -41,24 +48,32 @@ final class FrontierV3StoredEntityCensus {
         Path directory = DimensionType.getStorageFolder(level.dimension(),
                 level.getServer().getWorldPath(LevelResource.ROOT)).resolve("entities");
         Set<UUID> selected = Set.copyOf(targets);
+        var exclusions = Map.copyOf(retired);
+        if (!selected.containsAll(exclusions.keySet())) throw new IllegalArgumentException("retired row policy names an unselected entity");
         return access.frontierV3$synchronizeStoredEntities()
                 .thenCompose(ignored -> CompletableFuture.supplyAsync(() -> {
                     try { return FrontierV3SavedEntityColumns.enumerate(directory); }
                     catch (IOException failure) { throw new UncheckedIOException(failure); }
                 }, net.minecraft.Util.ioPool()))
-                .thenCompose(columns -> scanBatch(access, columns, selected, 0, new HashMap<>()))
+                .thenCompose(columns -> scanBatch(access, columns, selected, 0, new HashMap<>(), exclusions))
                 .thenApplyAsync(sightings -> new Result(sightings, before.orElseThrow()), level.getServer());
     }
 
     static CompletableFuture<Map<UUID, Set<ChunkPos>>> scanBatch(FrontierV3StoredEntityInventoryAccess access,
             List<ChunkPos> columns, Set<UUID> targets, int offset, Map<UUID, Set<ChunkPos>> sightings) {
+        return scanBatch(access, columns, targets, offset, sightings, Map.of());
+    }
+
+    static CompletableFuture<Map<UUID, Set<ChunkPos>>> scanBatch(FrontierV3StoredEntityInventoryAccess access,
+            List<ChunkPos> columns, Set<UUID> targets, int offset, Map<UUID, Set<ChunkPos>> sightings,
+            Map<UUID, java.util.function.Predicate<CompoundTag>> retired) {
         if (offset == columns.size()) return CompletableFuture.completedFuture(Map.copyOf(sightings));
         int end = Math.min(columns.size(), offset + BATCH);
         var reads = new ArrayList<CompletableFuture<Column>>(end - offset);
         for (int index = offset; index < end; index++) {
             ChunkPos chunk = columns.get(index);
             reads.add(access.frontierV3$readOrderedEntityChunk(chunk)
-                    .thenApplyAsync(raw -> select(raw, chunk, targets), net.minecraft.Util.backgroundExecutor()));
+                    .thenApplyAsync(raw -> select(raw, chunk, targets, retired), net.minecraft.Util.backgroundExecutor()));
         }
         return CompletableFuture.allOf(reads.toArray(CompletableFuture[]::new)).thenCompose(ignored -> {
             for (var read : reads) {
@@ -70,18 +85,26 @@ final class FrontierV3StoredEntityCensus {
             }
             if (sightings.values().stream().anyMatch(positions -> positions.size() > 1))
                 return CompletableFuture.completedFuture(Map.copyOf(sightings));
-            return scanBatch(access, columns, targets, end, sightings);
+            return scanBatch(access, columns, targets, end, sightings, retired);
         });
     }
 
     static Column select(Optional<CompoundTag> raw, ChunkPos chunk, Set<UUID> targets) {
+        return select(raw, chunk, targets, Map.of());
+    }
+
+    static Column select(Optional<CompoundTag> raw, ChunkPos chunk, Set<UUID> targets,
+            Map<UUID, java.util.function.Predicate<CompoundTag>> retired) {
         var data = raw.orElse(null);
         if (!FrontierV3StoredEntityInventory.matchesStoredChunk(data, chunk))
             throw new IllegalStateException("misplaced stored entity column in identity census");
         var entities = FrontierV3StoredEntityInventory.serializedEntities(data)
                 .orElseThrow(() -> new IllegalStateException("invalid stored entity column in identity census"));
         var present = new HashSet<UUID>();
-        for (var id : targets) if (entities.containsKey(id)) present.add(id);
+        for (var id : targets) {
+            var row = entities.get(id); var policy = retired.get(id);
+            if (row != null && (policy == null || !policy.test(row))) present.add(id);
+        }
         return new Column(chunk, Set.copyOf(present));
     }
 

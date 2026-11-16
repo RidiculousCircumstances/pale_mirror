@@ -47,6 +47,7 @@ class FrontierV3StoredEntityCensusTest {
             @Override public CompletableFuture<Optional<CompoundTag>> frontierV3$readOrderedEntityChunk(ChunkPos chunk) {
                 var data = new CompoundTag(); data.putIntArray("Position", new int[]{chunk.x, chunk.z});
                 var body = new CompoundTag(); body.putUUID("UUID", BODY);
+                body.putLong("fixtureRetiredEpoch", chunk.equals(first) ? 1 : 2);
                 var entities = new ListTag(); entities.add(body); data.put("Entities", entities);
                 return CompletableFuture.completedFuture(Optional.of(data));
             }
@@ -58,5 +59,11 @@ class FrontierV3StoredEntityCensusTest {
                 Set.of(BODY), 0, new java.util.HashMap<>()).join();
         assertEquals(Set.of(first, second), sightings.get(BODY));
         assertFalse(new FrontierV3StoredEntityCensus.Result(sightings, 0).uniqueAt(BODY, first));
+        var current = FrontierV3StoredEntityCensus.scanBatch(reader, java.util.List.of(first, second),
+                Set.of(BODY), 0, new java.util.HashMap<>(), Map.of(BODY, row -> row.getLong("fixtureRetiredEpoch") == 1)).join();
+        assertEquals(Set.of(second), current.get(BODY), "the caller's positive retirement classification cannot hide the current column");
+        var duplicateCurrent = FrontierV3StoredEntityCensus.scanBatch(reader, java.util.List.of(first, second),
+                Set.of(BODY), 0, new java.util.HashMap<>(), Map.of(BODY, row -> false)).join();
+        assertEquals(Set.of(first, second), duplicateCurrent.get(BODY), "unclassified rows must still prevent uniqueness");
     }
 }

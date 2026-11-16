@@ -19,7 +19,7 @@ public final class ActivityTrace {
         public Scope { Objects.requireNonNull(incarnation); Objects.requireNonNull(world); Objects.requireNonNull(settlement); }
     }
     public enum Kind { STATE, SAMPLE, DECISION, EVENT, CAPTURE }
-    @Name("pale_mirror.ResidentActivity") @Label("Resident activity observation") @Category("Pale Mirror") @StackTrace(false)
+    @Name("pale_mirror.ResidentActivity") @Label("Resident activity observation") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     public static final class Point extends Event {
         public int schema = 1;
         public long sequence, tick, revision, generation = -1;

@@ -25,30 +25,30 @@ final class FrontierV3DelayTrace {
     private static final EventType STAGES = EventType.getEventType(Stage.class);
     private FrontierV3DelayTrace() { }
 
-    @Name("pale_mirror.DelayPoint") @Label("Simulation dependency lifecycle") @Category("Pale Mirror") @StackTrace(false)
+    @Name("pale_mirror.DelayPoint") @Label("Simulation dependency lifecycle") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     static final class Point extends Event {
         long sequence, monotonicNanos, cpuNanos, id, parent, observedBy, causedBy, turn, advance, observedTurn, observedAdvance, revision, tick, value;
         String world, action, kind, subject, type, phase, reference, detail, executionOwnerKind, executionOwnerSubject;
     }
-    @Name("pale_mirror.ClockTurn") @Label("Simulation owner turn and following gate") @Category("Pale Mirror") @StackTrace(false)
+    @Name("pale_mirror.ClockTurn") @Label("Simulation owner turn and following gate") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     static final class Turn extends Event {
         long sequence, id, parent, previousTurn, previousAdvance, previousCause, startedNanos, endedNanos, startedCpuNanos, endedCpuNanos, beforeTick, afterTick, beforeDebt, debt, revision, dependency;
         int actionsLeft, weightLeft, classificationsLeft, executionsLeft;
         String world, gate, action, budgetCause;
     }
-    @Name("pale_mirror.ClockAttempt") @Label("Requested and achieved simulation advance") @Category("Pale Mirror") @StackTrace(false)
+    @Name("pale_mirror.ClockAttempt") @Label("Requested and achieved simulation advance") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     static final class Attempt extends Event {
         long sequence, id, parent, turn, previousAdvance, previousCause, startedNanos, endedNanos, startedCpuNanos, endedCpuNanos, beforeTick, afterTick, targetTick, debt;
         int actions, weight, classifications, executions, transactions;
         int actionsLimit, weightLimit, classificationsLimit, executionsLimit;
         String world, deferred;
     }
-    @Name("pale_mirror.ExecutionStage") @Label("Correlated simulation execution stage") @Category("Pale Mirror") @StackTrace(false)
+    @Name("pale_mirror.ExecutionStage") @Label("Correlated simulation execution stage") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     static final class Stage extends Event {
         long sequence, startedNanos, endedNanos, startedCpuNanos, endedCpuNanos, attempt, turn, advance, revision, tick;
         String action, world, stage, kind, subject;
     }
-    @Name("pale_mirror.SchedulePressure") @Label("Exact schedule pressure") @Category("Pale Mirror") @StackTrace(false)
+    @Name("pale_mirror.SchedulePressure") @Label("Exact schedule pressure") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     static final class Pressure extends Event {
         long monotonicNanos, tick, readyLag, deadlineLag;
         int total, ready, held, future, checking;
@@ -224,7 +224,7 @@ final class FrontierV3DelayTrace {
             event.commit();
         } catch (RuntimeException ignored) { }
     }
-    @Name("pale_mirror.ClockState") @Label("Observed clock gate change") @Category("Pale Mirror") @StackTrace(false)
+    @Name("pale_mirror.ClockState") @Label("Observed clock gate change") @Category("Pale Mirror") @StackTrace(false) @Enabled(false)
     static final class State extends Event {
         long sequence, monotonicNanos, tick, debt, dependency, turn, advance;
         boolean allowance, conditionsKnown, exactPending, commitPending, walPending;

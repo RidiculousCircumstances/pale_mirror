@@ -64,5 +64,19 @@ class FrontierV3IndependentStoredBodyTest {
         var wrong=state.inspected(new ActorBodyInspected(id,ActorBodyInspected.Source.INDEXED_LIVING,state.location().body(),state.location().condition().health(),
                 new BodyPosition(3,64,4),state.location().condition().health(),Optional.of(successor),Optional.empty(),Optional.empty()),new WorldBounds(-10,-10,30,30));
         assertThrows(IllegalArgumentException.class,()->receipt.unload(new ActorBodyOwnerState(wrong,Optional.empty())),"changed task does not excuse a changed physical body");
+
+        assertFalse(FrontierV3StoredBodyDeparture.retired(state, 3, saved), "an older-looking row without retirement remains a live duplicate");
+        var successorBody = state.unloaded(receipt.unload(access.owner()), new WorldBounds(-10,-10,30,30))
+                .prepare(new ActorBodyId(actor, 2)).running(new ActorBodyId(actor, 2));
+        assertTrue(FrontierV3StoredBodyDeparture.retired(successorBody, 3, saved), "a saved predecessor cannot pin a later physical lifetime");
+        assertFalse(FrontierV3StoredBodyDeparture.retired(successorBody, 2, saved), "an unknown native residence is not obsolete evidence");
+        for (long epoch : List.of(2L, 3L)) {
+            var currentOrFuture = new FrontierV3StoredBodyImage(saved.id(), saved.type(), saved.actor(), saved.kind(), saved.owner(), saved.representation(),
+                    saved.revision(), epoch, saved.residenceGeneration(), saved.body(), saved.health(), saved.offhand(), saved.mainhand());
+            assertFalse(FrontierV3StoredBodyDeparture.retired(successorBody, 3, currentOrFuture), "duplicate current or future bodies remain conflicts");
+        }
+        var foreign = new FrontierV3StoredBodyImage(saved.id(), saved.type(), "resident:foreign", saved.kind(), saved.owner(), saved.representation(),
+                saved.revision(), saved.epoch(), saved.residenceGeneration(), saved.body(), saved.health(), saved.offhand(), saved.mainhand());
+        assertFalse(FrontierV3StoredBodyDeparture.retired(successorBody, 3, foreign), "UUID reuse cannot borrow another actor's retirement");
     }
 }

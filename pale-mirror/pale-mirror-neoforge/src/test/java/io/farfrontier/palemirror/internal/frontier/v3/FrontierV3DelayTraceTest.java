@@ -10,6 +10,27 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FrontierV3DelayTraceTest {
+    @Test void activityCaptureDoesNotImplicitlyEnableHighVolumeProfiling() throws Exception {
+        var path = Files.createTempFile("pm-activity-isolation-", ".jfr");
+        var scope = new io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.Scope(
+                UUID.randomUUID(), new WorldId("frontier:activity"), new SubjectId("settlement:1"));
+        try {
+            try (var trace = io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace.start(
+                    scope, path, java.time.Duration.ofMinutes(1), 1024 * 1024, Map.of())) {
+                assertFalse(new FrontierV3DelayTrace.Point().isEnabled());
+                assertFalse(new FrontierV3DelayTrace.Stage().isEnabled());
+                var task = FrontierV3DelayTrace.task("MUST_REMAIN_DISABLED", scope.world().value());
+                for (int i = 0; i < 1000; i++) task.mark("READY");
+                trace.dump(path.resolveSibling(path.getFileName() + ".live"));
+            }
+            var events = RecordingFile.readAllEvents(path);
+            assertEquals(2, events.stream().filter(e -> e.getEventType().getName().equals("pale_mirror.ResidentActivity")).count());
+            assertTrue(events.stream().noneMatch(e -> e.getEventType().getName().equals("pale_mirror.DelayPoint")
+                    || e.getEventType().getName().equals("pale_mirror.ExecutionStage")));
+        } finally {
+            Files.deleteIfExists(path); Files.deleteIfExists(path.resolveSibling(path.getFileName() + ".live"));
+        }
+    }
     @Test void notificationCoalescingAndNestedAdvanceRetainExplicitParentsAndRestoreOnFailure() throws Exception {
         var path = Files.createTempFile("pm-causal-trace-", ".jfr");
         var queue = new ArrayDeque<Runnable>(); var resumed = new java.util.concurrent.atomic.AtomicInteger();
