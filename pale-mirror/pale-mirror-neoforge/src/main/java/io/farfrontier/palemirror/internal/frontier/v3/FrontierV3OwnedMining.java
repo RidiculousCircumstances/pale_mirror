@@ -8,6 +8,7 @@ import io.farfrontier.palemirror.frontier.v3.model.land.SiteUseState;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentExtraction;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -32,20 +33,40 @@ final class FrontierV3OwnedMining {
         NativeMiningBlueprint.Plan plan;
         NativeMineralTarget target;
         int candidate, direction, distance = 1, departure;
+        int rejectedBlueprints, rejectedRoutes;
+        volatile ActivityTrace.Scope traceScope;
+        String traceGate = "DEMAND_SELECTION";
+        List<String> requested = List.of();
         Preparation(Input input) { this.input = input; geometry = input.geometry(); latestGeometry = geometry; }
         Optional<Optional<ExtractionOwnerState.Pending>> advance() {
+            var result = advanceStep();
+            if (ActivityTrace.enabled(traceScope)) {
+                var facts = new TreeMap<String, Object>();
+                facts.put("requested", requested); facts.put("missing", missing == null ? Map.of() : missing);
+                facts.put("candidates", candidates == null ? -1 : candidates.size()); facts.put("candidateCursor", candidate);
+                facts.put("directionCursor", direction); facts.put("distance", distance); facts.put("departureCursor", departure);
+                facts.put("blueprintsRejected", rejectedBlueprints); facts.put("routesRejected", rejectedRoutes);
+                if (candidates != null && candidate < candidates.size()) facts.put("material", candidates.get(candidate).material().id());
+                ActivityTrace.record(traceScope, null, "mining-selection", ActivityTrace.Kind.DECISION,
+                        result.isEmpty() ? "PREPARING" : result.orElseThrow().isEmpty() ? "NO_CANDIDATE" : "OFFERED", traceGate,
+                        "source-selection", input.manufacturing().tick(), input.mines().revision(), "", facts);
+            }
+            return result;
+        }
+        private Optional<Optional<ExtractionOwnerState.Pending>> advanceStep() {
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latestGeometry)) {
                 geometry = latestGeometry; target = null; plan = null; departure = 0;
                 if (candidates != null) ground = new DevelopmentGroundKnowledge(geometry, LandUseExclusions.columns(geometry, input.fields()));
             }
             var bootstrap = geometry.bootstrap(); var policy = bootstrap.ruleset().extraction().nativeSources().orElseThrow(); var home = input.mines().owner().subject();
             if (candidates == null) {
-                missing = input.manufacturing().calculate().rawShortfalls();
+                var demand = input.manufacturing().calculate(); missing = demand.rawShortfalls();
+                requested = demand.requests().stream().map(value -> value.recipe().id().value() + ":" + value.inputsReady()).toList();
                 var reservedProducts = input.mines().sources().values().stream().flatMap(source -> source.deposit().site().layout().cells().stream()
                         .filter(cell -> source.deposit().cells().get(cell.id()).disposition() == ExtractionDeposit.Disposition.PRESENT).flatMap(cell -> cell.definition().coldOutput().stream()))
                         .map(BlockExtraction.Output::itemKind).collect(java.util.stream.Collectors.toSet());
                 if (input.mines().sources().size() >= policy.maximumSitesPerSettlement() && input.mines().sources().values().stream()
-                        .noneMatch(this::canExtend)) return Optional.of(Optional.empty());
+                        .noneMatch(this::canExtend)) { traceGate = "SOURCE_BUDGET_EXHAUSTED"; return Optional.of(Optional.empty()); }
                 candidates = NativeMineralProspects.read(bootstrap, input.rights(), home).stream().filter(prospect -> prospect.material().coldOutput().stream()
                         .anyMatch(output -> missing.getOrDefault(output.itemKind(), 0L) > 0 && !reservedProducts.contains(output.itemKind())))
                         .filter(prospect -> input.mines().sources().values().stream().noneMatch(source -> source.deposit().site().layout().cellsByPosition().containsKey(prospect.source())))
@@ -53,6 +74,7 @@ final class FrontierV3OwnedMining {
                 ground = new DevelopmentGroundKnowledge(geometry, LandUseExclusions.columns(geometry, input.fields()));
                 departures = FrontierWorldStateSupport.settlement(bootstrap, home).structures().stream().flatMap(facility -> FrontierTraversalPlan.facilityPorts(facility).stream()
                         .flatMap(port -> port.exteriorApproach().stream())).distinct().toList();
+                traceGate = candidates.isEmpty() ? "NO_NEEDED_UNADMITTED_PROSPECT" : "SELECTING_BLUEPRINT";
                 return Optional.empty();
             }
             var budget = PreparationSliceBudget.bounded(128);
@@ -66,14 +88,18 @@ final class FrontierV3OwnedMining {
                     if (height.isEmpty() || height.getAsInt() != source.y() + distance - 2) { next(policy); continue; }
                     var selection = new NativeMineralTarget(prospect.area(), prospect.material().id(), source, outward, new SurfaceAnchor(new BlockPosition(x, height.getAsInt(), z)));
                     var compiled = NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(geometry, input.rights(), ground), home, selection);
-                    if (compiled.isEmpty()) { next(policy); continue; }
+                    if (compiled.isEmpty()) { rejectedBlueprints++; traceGate = "BLUEPRINT_REJECTED"; next(policy); continue; }
                     target = selection; plan = compiled.orElseThrow(); departure = 0;
                     departures = departures.stream().sorted(Comparator.comparingLong(value -> value.manhattanDistance(target.entrance()))).toList();
                 }
                 if (departure >= departures.size()) { next(policy); continue; }
                 var knowledge = KnownPedestrianRouteKnowledge.forSettlement(geometry, home, List.of());
                 try { knowledge.plannedBetween(departures.get(departure), target.entrance()); }
-                catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.status() == PedestrianRouteResult.Status.NO_PATH) departure++; return Optional.empty(); }
+                catch (KnownPedestrianNavigation.RouteUnavailable wait) {
+                    traceGate = "ROUTE_" + wait.status();
+                    if (wait.status() == PedestrianRouteResult.Status.NO_PATH) { departure++; rejectedRoutes++; }
+                    return Optional.empty();
+                }
                 var predecessor = Optional.<ExtractionOwnerState.Source>empty();
                 if (input.mines().sources().size() >= policy.maximumSitesPerSettlement()) {
                     predecessor = input.mines().sources().values().stream().filter(this::canExtend)
@@ -91,6 +117,7 @@ final class FrontierV3OwnedMining {
                     site = new ExtractionSite(id, home, plan.layout(), Set.of(), new ExtractionOrigin.Surveyed(survey.producer(), bootstrap.worldId(), survey.data().sha256(), target));
                 }
                 plan.areas().forEach(value -> areas.put(value, input.rights().areas().get(value)));
+                traceGate = "SURVEYED_FACE_SELECTED";
                 return Optional.of(Optional.of(new ExtractionOwnerState.Pending(site, new SiteUseState.Operation(SiteUseState.Kind.EXTRACTION, site.id()), areas, predecessor)));
             }
             return candidate >= candidates.size() ? Optional.of(Optional.empty()) : Optional.empty();
@@ -135,6 +162,7 @@ final class FrontierV3OwnedMining {
         sources.advance(level, home); work.advance(level, environment, home); var id = home.owner.subject(); var task = tasks.get(id); long tick = level.getGameTime();
         if (task != null) {
             task.cursor.latestGeometry = environment.geometry();
+            task.cursor.traceScope = FrontierV3ActivityTrace.scope(level, id);
             if (task.delivery != null) {
                 if (!task.delivery.isDone()) return;
                 if (task.delivery.isCompletedExceptionally()) { tasks.remove(id); nextReview.remove(id); return; }

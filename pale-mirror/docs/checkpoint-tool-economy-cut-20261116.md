@@ -277,3 +277,46 @@ missing test import, corrected locally. After complete execution/goal identity,
 `tool-staffing-supply-check.log` PASS: independent economy3 + wait-index4 + native
 supply identity1; main/pilot compile, style/architecture, packagedJar/nativeprep.
 No native progress claim yet. No route solver/cost/food-balance relaxation.
+
+### R40 connected progression and remaining source-admission boundary
+
+Clean b6dd95e98, fresh tools-r40-natural-seed140-20261116 / DB
+pm_tools_natural_r40_20261116 / namespace3e2281e7-8678-4953-ae8c-f452e988e4e7.
+All8class/resource roots rehashed unchanged after saved exit12:24:59.551UTC /
+quiescedpending0at.766. MAIN untouched. Three bounded1000TPS windows each
+acknowledged rate20 in finally; last actor snapshot world248327. No HOT or
+performance acceptance from this acceleration. Finite initial food basis unchanged.
+
+Actual own crops harvested200, planted270, tilled172. Closed PLACE deliveries
+include bread34 (beyond initial8), wheat305, oakplanks8/sticks4 and native timber.
+These sums include station/warehouse stages: not unique raw production totals.
+Producer reached planks/sticks; later resident1-27 resumed bread from own crops
+and finite wood after startupcoal. R38-style lost material continuation resolved.
+No staffing retained-worker exception. Actual no mining work/new tool: initial
+coalcut8cells/rev3 only. Hoes at final trace damage130(PENDING)/123/119 of131;
+production cursor requests3,ready1,bread at248327. This is a real renewal/source
+boundary, not proof that idle coal itself is wrong. Next actual discriminator is
+source planner demand, candidates, blueprint/route gate; no forced mining job,
+material/top-up/recipe change, and no more blind accelerated wait.
+
+Capture a8fe5835-fa55-4a63-914e-73f21560798f has83077events/START+END/0gaps,
+loss/errors/duplicate/conflicting effects, but statesTruncated=true and therefore
+completeCapture=false. Keep this limitation: state summary exceeded aggregation
+bound, not missing accepted effect events. bounded-result.json retains status.
+
+Minimal read-only transfer for next diagnostic: existing OwnedMining.Preparation
+already owns actual demand result/candidate-direction-distance/departure cursor.
+Record these meanings through existing ActivityTrace (like field-selection), not
+another economy calculation or main-thread scan. Scope published by main; cursor
+facts read on its computing worker; no effects or branching changes. Retain both
+actual requested recipes/readiness and raw shortfalls, candidate count and last
+blueprint/route reason. Native follow-up must act on that gate before adding any
+supply mechanism. Read-only reviewer reused for this bounded source boundary.
+
+Read-only review agrees raw demand→source admission must be discriminated first;
+initial coal does not suppress iron/cobble via reservedProducts. It also found
+route classification only advances NO_PATH and may poll terminal SAFETY_LIMIT
+forever. This is a concrete static defect, but not established R40 cause. Direct
+planner.query does acquire a live search; missing awaitNative is not proof of no
+search. Native selection diagnostic compile/pilot/style/architecture/package/
+nativeprep PASS in tool-mining-selection-check.log. No behavioural change yet.
