@@ -351,3 +351,27 @@ main/pilot compile/style/architecture/package/nativeprep. Actual classification
 is asserted through plannedBetween and its recorded dependency, not a copy of
 source branch logic. Added bounded routeReason/routeAwaitable to existing trace
 for any remaining native refusal; final packaging check retained separately.
+
+### R42: terminal refusal advances; finished route phases retained too long
+
+Clean277050a86 newworld/DBr42, namespace85c98ff4-b2ab-4f18-b1de-ec37c5d0202b.
+Actual iron cursor passes old departure14 and reaches65, proving R41 fixed its
+terminal-wait stall. At108884 shutdown: nativeWaitIndex.changed tries to retain
+133118 fact units beyond131072; this source cursor retained all rejected route
+facts despite retaining the algorithmic departure cursor. No increased-memory
+solution: call existing retireCompletedReadPhase when a route is terminally
+rejected, a candidate is abandoned, or geometry restarts that phase. Pending
+current route retains its reads/wake. Existing shared retirement/late-delivery
+tests cover the mechanism; no second memory cache or search/retry loop.
+Native saved12:42:07.808/quiescedpending0at.977/JVM0;8roots rehashed unchanged.
+Acceleration finally could not restore rate20 after server exit, recordfailure.
+Capture hasSTART+END/noerrorsloss but state-summarytruncated =>completefalse.
+No iron source/job/material/tool proof yet. Details retained bounded-result.json.
+
+Actual terminal reasons in R42:47NO_CONNECTED_KNOWN_REGION_PATH,
+12KNOWN_ISOLATED_TARGET_COMPONENT,8ENDPOINT_KNOWN_BLOCKED_SUPPORT across emitted
+cursor changes. Thus rejected geographic alternatives really must be discarded;
+not justification to force a path or remove geometry validation.
+Shared PedestrianPlanningDemandTest retirement checks/main+pilot/style/architecture/
+package/nativeprep PASS tool-mining-read-retirement-check.log. Only three explicit
+phase-retirement calls added; no new per-helper test or increased memory cap.

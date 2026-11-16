@@ -58,6 +58,7 @@ final class FrontierV3OwnedMining {
         }
         private Optional<Optional<ExtractionOwnerState.Pending>> advanceStep() {
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latestGeometry)) {
+                PedestrianRoutePlanning.retireCompletedReadPhase();
                 geometry = latestGeometry; target = null; plan = null; departure = 0;
                 if (candidates != null) ground = new DevelopmentGroundKnowledge(geometry, LandUseExclusions.columns(geometry, input.fields()));
             }
@@ -102,7 +103,7 @@ final class FrontierV3OwnedMining {
                     traceGate = "ROUTE_" + wait.status() + (wait.awaitable() ? "_WAIT" : "_TERMINAL");
                     routeReason = Objects.toString(wait.getMessage(), ""); if (routeReason.length() > 256) routeReason = routeReason.substring(0, 256);
                     routeAwaitable = wait.awaitable();
-                    if (!wait.awaitable()) { departure++; rejectedRoutes++; }
+                    if (!wait.awaitable()) { PedestrianRoutePlanning.retireCompletedReadPhase(); departure++; rejectedRoutes++; }
                     return Optional.empty();
                 }
                 var predecessor = Optional.<ExtractionOwnerState.Source>empty();
@@ -133,6 +134,7 @@ final class FrontierV3OwnedMining {
                     && input.mines().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.site().equals(source.deposit().site().id()));
         }
         private void next(NativeMineralRules policy) {
+            PedestrianRoutePlanning.retireCompletedReadPhase();
             target = null; plan = null; departure = 0;
             if (++distance > policy.maximumInitialDepth() + 2) { distance = 1; if (++direction == OUTWARD.size()) { direction = 0; candidate++; } }
         }
