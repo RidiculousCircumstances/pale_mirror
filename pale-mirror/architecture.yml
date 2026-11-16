@@ -232,6 +232,8 @@ runtime_transitions:
       - V2 runtime removal requires the automated, performance, restart, physical-world and player-product gates in the Frontier v3 implementation plan.
 
 invariants:
+  - id: "frontier-v3-economic-dependency-projection"
+    statement: "Operator economy graphs derive recipe/input/fuel alternatives from the current ruleset and handler connectivity from the actual registered resident-economy steps. They retain independent owner publication identities, revisions and unknown/failed gaps; no global atomic revision or successful progress is inferred. Snapshot capture does not query native terrain or load chunks; graph construction/export runs off the game thread. Source/consumer observation coverage is explicit, alternatives remain alternatives and tool wear does not fabricate renewal orders. The projection owns no economic decision, canonical mutation or scheduling authority. See implementation docs/economy-dependency-graph.md."
   - id: "frontier-v3-current-image-initial-preparation"
     lifecycle: "source-implemented-native-field-slice-verified-full-pack-open"
     statement: "Initial field preparation retains the accepted canonical cell image and epoch rather than replaying plant history. Its physical owner persists bounded batches with exact captured predecessors before writes; a matching prepared postcondition may reconcile progress without attributing a writer or awarding labour/resources. Foreign or ambiguous states cannot be overwritten. Chunk persistence is separate from the intent ledger. The shared physical-turn count/time budget, parked-unloaded wake and fair queue bound work; the existing field readiness owner and chunk packet gate remain authoritative. This does not establish a measured full-pack latency gain."

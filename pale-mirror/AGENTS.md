@@ -140,6 +140,17 @@ deployment. A reference-reading sequence is not an implementation gate.
   graphical evidence still use the existing client/pilot; no new client harness
   or mandatory test campaign is introduced.
 
+- For economic-chain migration/addition and production stalls, use the existing
+  operator `economy graph <settlement>` projection described in the implementation
+  checkout's `docs/economy-dependency-graph.md` when it answers the dependency or
+  connection question. Inspect the relevant existing export or obtain a fresh one
+  after material source/wiring/state changes; no per-edit export ceremony or
+  mandatory server launch is introduced. Distinguish catalog descriptions,
+  registered execution paths, independent-owner publication gaps and actual
+  progress. Follow retained execution IDs into `activity_trace` when advancement
+  or confirmed effects are at issue. The graph is advisory and read-only; never
+  duplicate recipes or turn it into a second planner or acceptance authority.
+
 ## Sources of truth
 
 ### Current execution authority
