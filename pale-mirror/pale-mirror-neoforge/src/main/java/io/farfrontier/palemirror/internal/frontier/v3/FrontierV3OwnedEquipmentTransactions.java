@@ -43,7 +43,7 @@ final class FrontierV3OwnedEquipmentTransactions {
         if (entry.reply != null && entry.reply.isDone()) {
             try {
                 var receipt = entry.reply.join(); handle.published(new PersistentExactEquipment.Projection(receipt.state().revision(), receipt.state()));
-                entry.rejected = receipt.status() == PersistentExactEquipment.Status.COMPLETED ? null : entry.sent;
+                entry.rejected = receipt.status() == PersistentExactEquipment.Status.REJECTED ? entry.sent : null;
             } catch (java.util.concurrent.CompletionException unavailable) { entry.sent = null; }
             entry.reply = null;
         }

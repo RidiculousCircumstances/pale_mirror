@@ -11,12 +11,6 @@ final class ProductionEquipmentReview {
         var item = input.equipment().filter(value -> value.owner().equals(delivery.target())).orElse(null);
         if (item == null) return Optional.empty();
         var claim = delivery.reservation().orElse(null); var pending = delivery.request().orElse(null); long tick = input.tick();
-        if (pending != null && input.equipmentRejected().filter(pending::equals).isPresent() && !item.nativePending()) {
-            if (pending instanceof ExactEquipmentChange.Reserve)
-                return Optional.of(job.equipment(delivery.progress(Optional.empty(), Optional.empty()), HouseholdProductionJob.Phase.WORK, tick));
-            return Optional.of(job.equipment(delivery.progress(delivery.reservation(), Optional.empty()), job.phase() == HouseholdProductionJob.Phase.TAKE
-                    ? HouseholdProductionJob.Phase.TO_SOURCE : job.phase() == HouseholdProductionJob.Phase.PLACE ? HouseholdProductionJob.Phase.TO_DESTINATION : job.phase(), tick));
-        }
         if (pending instanceof ExactEquipmentChange.Release && item.reservation().filter(value -> value.operation().equals(claim.operation())).isEmpty())
             return Optional.of(job.equipment(delivery.progress(Optional.empty(), Optional.empty()), job.phase(), tick).clearing(tick));
         if (pending instanceof ExactEquipmentChange.Reserve && item.reservation().equals(Optional.of(claim)))
@@ -28,6 +22,12 @@ final class ProductionEquipmentReview {
         if (pending instanceof ColdEquipmentUse.Prepared transfer && !item.nativePending()) {
             var closed = item.coldUse().last().filter(value -> value.request().equals(transfer)).orElse(null);
             if (closed != null) return Optional.of(transferred(job, item, transfer.source().direction(), closed.applied(), tick));
+        }
+        if (pending != null && input.equipmentRejected().filter(pending::equals).isPresent() && !item.nativePending()) {
+            if (pending instanceof ExactEquipmentChange.Reserve)
+                return Optional.of(job.equipment(delivery.progress(Optional.empty(), Optional.empty()), HouseholdProductionJob.Phase.WORK, tick));
+            return Optional.of(job.equipment(delivery.progress(delivery.reservation(), Optional.empty()), job.phase() == HouseholdProductionJob.Phase.TAKE
+                    ? HouseholdProductionJob.Phase.TO_SOURCE : job.phase() == HouseholdProductionJob.Phase.PLACE ? HouseholdProductionJob.Phase.TO_DESTINATION : job.phase(), tick));
         }
         if (pending != null && !(pending instanceof ExactEquipmentChange.Reserve)) return Optional.empty();
         if (!input.authority().alive()) {

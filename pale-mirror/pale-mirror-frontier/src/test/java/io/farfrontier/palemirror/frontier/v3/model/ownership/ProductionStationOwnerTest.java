@@ -134,6 +134,27 @@ class ProductionStationOwnerTest {
         var retry = SettlementProductionReview.review(reserving, stale).orElseThrow().apply(reserving).people().get(ACTOR).production().orElseThrow();
         assertEquals(HouseholdProductionJob.Phase.WORK, retry.phase(), "a refused stale claim must reconsider instead of waiting forever");
         assertTrue(((HouseholdProductionJob.EquipmentDelivery) retry.output()).reservation().isEmpty());
+        // Arranged canonical receipt, not a native lease/actor test: the parent's
+        // transport feedback must not override the exact owner's settled result.
+        var reservedItem = restored.initial().apply(request);
+        var base = outputLease(f, reservedItem.item(), delivery.source(), f.station().station().outputSlot(), true).claim();
+        var sourceUse = new ContainerColdLease.Claim(base.source(), new OwnerOperationId(reservedItem.owner(), OwnerOperationId.Kind.CONTAINER_COLD_USE, reservedItem.revision() + 1),
+                base.actor(), base.item(), base.direction(), base.slot(), base.capacity(), base.exact(), base.endpoint());
+        var body = f.attendance().body();
+        var vacancy = new ActorColdTravel.Vacancy(body.body().owner(), ActorColdTravel.Vacancy.Kind.NEVER_CREATED, 0, 0, 0);
+        var coldUse = new ColdEquipmentUse.Prepared(reservedItem.owner(), new OwnerOperationId(HOUSE, OwnerOperationId.Kind.EQUIPMENT_COLD_TRANSFER, 2),
+                reservedItem.revision(), request.operation(), f.attendance().authority().current().orElseThrow(), body, vacancy, sourceUse);
+        var completed = reservedItem.apply(coldUse).apply(new ColdEquipmentUse.Applied(coldUse, new ContainerColdLease(sourceUse, 1)))
+                .apply(new ColdEquipmentUse.Closed(coldUse, true));
+        var pendingJob = deliveryJob.equipment(delivery.progress(delivery.reservation(), Optional.of(coldUse)), HouseholdProductionJob.Phase.TAKE, 10002);
+        var pendingPerson = person.withProduction(Optional.of(pendingJob));
+        var pendingHome = new SettlementActivityState(HOUSE, 2, Map.of(ACTOR, pendingPerson), Optional.empty());
+        var lateFeedback = new SettlementProductionReview.Input(pendingPerson, f.attendance().authority(), body, materialsState, economy,
+                Optional.of(machineState), Optional.empty(), Optional.empty(), Optional.of(new ResourceStockColdChange.Actor(body, vacancy)),
+                Optional.empty(), Optional.empty(), Optional.empty(), false, 10003, Optional.empty(), Optional.of((StationEquipmentOrigin) restored.source()),
+                Optional.of(completed), Optional.empty(), Optional.of(coldUse));
+        var progressed = SettlementProductionReview.review(pendingHome, lateFeedback).orElseThrow().apply(pendingHome).people().get(ACTOR).production().orElseThrow();
+        assertEquals(HouseholdProductionJob.Phase.TO_DESTINATION, progressed.phase(), "a positively completed pickup cannot become another wait at its empty source");
         var acknowledged = state.machine().acknowledgeOutput(restored);
         assertSame(acknowledged, acknowledged.acknowledgeOutput(restored));
         assertSame(state, review(f, state, stock, 10001, false), "an uncollected exact output cannot be cleared as an empty fungible port");

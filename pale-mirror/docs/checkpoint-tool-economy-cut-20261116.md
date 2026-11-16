@@ -781,3 +781,28 @@ PLACE8sprucelogs to depot at19:48:53.290→unreservedreturnrev16at.333. Shared c
 adoption requires stockoutput+equipment work together. Missing per-log points
 may lie in543ms capture gap; absence was not an extraction failure. COLD axe
 output/return is positive, HOT/per-log timing remains unproved.
+
+### R60: pending acknowledgement is not a rejected transfer
+
+731841a31/namespace8b4503c7-a119-4822-bf88-3e6773bd091d: producer27 actually
+reserved and COLD took stonepick lot:production-resident-1-27-3 at20:31:05.506.
+It then stayed at forge3580,72,2296, phaseTAKE/trip1, bodyIDLE/no travel/stockidle
+at94752ticks. producer-read.json retains this discriminator. New port incorrectly
+classified every reply except COMPLETED as rejection, including legitimate
+PersistentExactEquipment.PENDING from a prepared COLD operation. The item owner
+completed pickup, but parent returned to the now-empty source while already
+holding it. No new nav/source defect is inferred.
+
+Stopped early with20TPSack/currenttrace saved/graph; nativeallSaved20:34:03.566,
+quiesced0at.794/JVM0/eightrootsrehashed BEFORE edits. diagnostic-stop.json and
+immutable-exit.json. Actual warehouse delivery/newpick work/HOT remain unproved.
+
+Only REJECTED replies are negative now; PENDING keeps the same continuation.
+Authoritative matching settled item receipts are adopted before late transport
+negative feedback. Added canonical-COLD closure counterexample to existing station
+coverage: before fix expectedTO_DESTINATION but gotTO_SOURCE
+(production-pending-receipt-before.log). Nine station cases PASS0skipped after
+fix, style/architecture/main/pilot/packagedJAR/nativeprep PASS
+(production-pending-receipt-check.log). The arranged canonical receipt tests the
+consumer, not native leases/actor admission. Fresh R61 must establish the complete
+producer delivery and mining continuation with SAME finite setup, not more stock.
