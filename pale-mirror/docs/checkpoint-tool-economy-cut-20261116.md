@@ -480,3 +480,38 @@ close completed trace stages instead of waiting beyond recorder report bound.
 Final ceiling candidate compile/pilot/style/architecture/package/nativeprep PASS
 `tool-mining-ceiling-final.log`; source-only diagnostic counts do not rerun COLD
 permission predicate. Native run remains next acceptance boundary.
+
+### R46: actual miner tool/presence/labour; stock Drools client declaration missed
+
+Fresh e82d17b35/world+DBr46/namespaceec3de489-69f5-4977-a12d-3009f6bf797e.
+COLD geometry passes; actual resident1-1 MiningJob1 admitted28635, reserves tool,
+TO_TOOL28665→TAKE_TOOL30264→TO_FACE30270→WORK30481. Real shovel picked and body
+at face. Work reaches40000/40000 by30526. No block applied;~735proposed/745unchanged
+review cycles until normalworkwindowends36001 and jobdrains/releases37866.
+Thus not inadequate skill, lost labour or still-blocked geometry.
+
+Exact static root: ResourceStockGenesis/State/Borrow support EXTRACTION, but native
+ResourceStockRules Drools complete-client switch lists only SETTLEMENT_ACTIVITY,
+CULTIVATION,FORESTRY. Borrow is REFUSED before any stock-access trace, controller
+clears declined loan and repeats. This closed rule was missed during wiring.
+Map: actual model admit→native Drools rule→PersistentResourceStock.Change→loan
+publication→OwnedMiningWork.cold. Add nominal EXTRACTION to same local-client
+branch; keep exact controller, target, activity and loan-replacement conditions.
+Native rules sweep found no other FORESTRY-specific closed branch in ownership
+*Rules.java. Focused regression must enter actual KIE rule with legal extraction
+loan, show model apply succeeds but old Drools rejects, and exercise release/
+competing request; no test claiming native effect from model alone.
+
+NativeR46normalstop saved/quiescedpending0/JVM0;8rootsrehashedunchangedBEFOREedit.
+Finalcapture48ba304d-7ef7-45b6-85bf-76712d07a7a6/event27354 retained actualsummary
+flag in bounded-result. Rate20 acknowledgedbothwindows. No actualore/loot/tool
+manufacture yet; source/worker/labour now separately proved. Contextindexrefreshed
+e82d17 at13:27UTC67062nodes683890edges/moderate/7knownpartial0unusable.
+
+Before-fix actual KIE regression fails on model-legal extraction loan line25,
+not setup/compile (`tool-mining-stock-rule-before.log`). Rule adds EXTRACTION to
+same local-controller clause. Afterfix both ResourceStockNativeRules tests PASS,
+including competing retained loan/release/new sequence and existing native
+resource outcome cases; mainpilot/stylearchitecture/package/nativeprep PASS
+`tool-mining-stock-rule-check.log`. No wider permission relaxation or new retry
+manager. Next native acceptance remains actual block/resource adoption.

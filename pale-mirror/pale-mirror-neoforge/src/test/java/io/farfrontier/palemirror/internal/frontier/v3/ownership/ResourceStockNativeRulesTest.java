@@ -9,6 +9,29 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResourceStockNativeRulesTest {
+    @Test void declaredMiningClientCanBorrowAndReleaseThroughTheActualRulesWithoutReplacingARetainedLoan() {
+        var world = new WorldId("test:stock-mining-client"); var home = new SubjectId("settlement:mine");
+        var stock = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, home);
+        var mine = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.EXTRACTION, home);
+        var actor = new CanonicalOwnerId(world, CanonicalOwnerId.Kind.ACTOR_EXECUTION, new SubjectId("resident:miner"));
+        var activity = new ResidentAuthorityChange.Acquire(actor, new OwnerOperationId(mine, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, 1),
+                0, Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.EXTRACTION, new SubjectId("mining-work:one"),
+                    io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
+        var grant = new ResidentAuthorityState.Grant(activity, activity.successor());
+        var state = io.farfrontier.palemirror.frontier.v3.model.OwnedStockFixtures.fresh(stock, FungibleResourceLedger.empty(), Map.of(mine, Set.of(ActorActivityKind.EXTRACTION)));
+        var borrow = new ResourceStockChange.Borrow(stock, new OwnerOperationId(mine, OwnerOperationId.Kind.RESOURCE_BORROW, 1), mine, grant);
+        var borrowed = state.apply(borrow);
+        try (var rules = new ResourceStockRules(1)) {
+            assertTrue(rules.admits(state, borrow), "model-declared extraction access must also be accepted by the real Drools boundary");
+            var competing = new ResourceStockChange.Borrow(stock, new OwnerOperationId(mine, OwnerOperationId.Kind.RESOURCE_BORROW, 2), mine, grant);
+            assertFalse(rules.admits(borrowed, competing));
+            var release = new ResourceStockChange.Release(stock, new OwnerOperationId(mine, OwnerOperationId.Kind.RESOURCE_RELEASE, 2), borrow);
+            assertTrue(rules.admits(borrowed, release));
+            var released = borrowed.apply(release);
+            assertTrue(rules.admits(released, new ResourceStockChange.Borrow(stock, new OwnerOperationId(mine, OwnerOperationId.Kind.RESOURCE_BORROW, 3), mine, grant)));
+            assertFalse(rules.admits(released, borrow), "release cannot recycle the older access sequence");
+        }
+    }
     @Test void compiledRulesAdmitExactContinuationButNotCompetingPermissionOrRecycledNativeSequence() {
         var world=new WorldId("test:stock-native-rules");var home=new SubjectId("settlement:stock");
         var owner=new CanonicalOwnerId(world,CanonicalOwnerId.Kind.RESOURCE_CUSTODY,home);

@@ -78,7 +78,7 @@ public final class ResourceStockRules implements AutoCloseable {
                     .expr("complete client declaration",c->switch(c.client().kind()) {
                         case COMBAT -> c.client().subject().equals(c.activity().execution().activityOwnerId())
                             && c.activity().controller().kind()==CanonicalOwnerId.Kind.SETTLEMENT_SECURITY && c.activity().execution().activityKind()==ActorActivityKind.GUARD;
-                        case SETTLEMENT_ACTIVITY, CULTIVATION, FORESTRY -> c.client().equals(c.activity().controller());
+                        case SETTLEMENT_ACTIVITY, CULTIVATION, FORESTRY, EXTRACTION -> c.client().equals(c.activity().controller());
                         default -> false;
                     }),
                 DSL.on(borrow).execute((drools,c)->drools.logicalInsert(new Admitted(c)))))
