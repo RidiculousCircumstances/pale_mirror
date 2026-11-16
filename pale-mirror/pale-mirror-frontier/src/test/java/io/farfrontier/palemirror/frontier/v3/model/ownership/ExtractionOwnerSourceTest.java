@@ -50,6 +50,38 @@ class ExtractionOwnerSourceTest {
         for (var point : MiningSurface.footprint(deposit)) result.put(point, CAVE_AIR);
         ExtractionWorksiteBlocks.declared(deposit).forEach(value -> result.put(value.position(), value.block())); return result;
     }
+    @Test void preparedNewFaceSurvivesOtherSourceProgressButNotChangedDeclarationsOrPendingAdmission() {
+        var state = admitted(); var basis = state.sourceDeclarations(); long preparedRevision = state.revision();
+        var original = state.sources().get(SITE);
+        state = apply(state, new ExtractionOwnerState.SourceCaptured(original, observed(original.deposit()), Set.of()));
+        var captured = state.sources().get(SITE); var deposit = captured.deposit().extracted(1, 1, "test:other-face-cut");
+        var depleted = captured.changed(deposit, captured.surface().orElseThrow().extracted(deposit, 1, false));
+        state = new ExtractionOwnerState(state.owner(), state.revision() + 1, Map.of(SITE, depleted), Optional.empty(), 20, 0, Map.of());
+        assertNotEquals(original, state.sources().get(SITE));
+        assertEquals(basis, state.sourceDeclarations());
+
+        var nextId = new SubjectId("mine:second"); var nextAreaId = new SubjectId("area:second");
+        var prior = site(); var entrance = new SurfaceAnchor(ENTRANCE.support().offset(32, 0, 0));
+        var cells = prior.layout().cells().stream().map(cell -> new ExtractionLayout.Cell(cell.id(), cell.source().offset(32, 0, 0),
+                new SurfaceAnchor(cell.workstation().support().offset(32, 0, 0)), cell.definition(), cell.prerequisites())).toList();
+        var layout = ExtractionLayout.surveyed(cells, List.of(entrance), entrance, Map.of(entrance.support(), STONE));
+        var target = new NativeMineralTarget(nextAreaId, "test:iron", ORE.offset(32, 0, 0), FacilityFacing.WEST, entrance);
+        var nextSite = new ExtractionSite(nextId, HOME, layout, Set.of(),
+                new ExtractionOrigin.Surveyed(WorldTerrainSurvey.Producer.NATIVE_GENERATOR, WORLD, "a".repeat(64), target));
+        var area = new SiteUseState.Area(nextAreaId, SiteUseState.Kind.EXTRACTION,
+                new BlockVolume(new BlockPosition(16, 60, 0), new BlockPosition(47, 80, 15)), Set.of(HOME));
+        var proposal = new ExtractionOwnerState.Pending(nextSite, new SiteUseState.Operation(SiteUseState.Kind.EXTRACTION, nextId), Map.of(nextAreaId, area));
+        var progressed = state;
+        assertThrows(IllegalArgumentException.class, () -> new ExtractionOwnerState.Offered(preparedRevision, proposal, 40).apply(progressed), "old global revision rejects unrelated work");
+        var event = state.offer(basis, proposal, 40);
+        assertEquals(state.revision(), event.expectedRevision(), "the actor stamps the event after checking relevant dependencies");
+        var offered = apply(state, event);
+        assertThrows(IllegalArgumentException.class, () -> offered.offer(basis, proposal, 40), "one pending admission cannot be overtaken");
+        var accepted = apply(offered, new ExtractionOwnerState.LandAnswered(proposal, Set.of(new SiteUseState.Grant(nextAreaId, SiteUseState.Kind.EXTRACTION, HOME, 2)), 40));
+        assertEquals(depleted, accepted.sources().get(SITE), "admitting a new face must preserve previous depletion");
+        assertThrows(IllegalArgumentException.class, () -> accepted.offer(basis, proposal, 40), "new source declarations invalidate the prepared basis");
+        assertThrows(IllegalArgumentException.class, () -> accepted.offer(accepted.sourceDeclarations(), proposal, 40), "current basis does not permit duplicate source identity");
+    }
     @Test void workerSelectionFollowsTheNeededProductWithoutSkippingItsClearingPrerequisites() {
         var state = admitted();
         var faces = OwnedMiningWork.candidates(state, Map.of("minecraft:raw_iron", 1L));
@@ -119,7 +151,10 @@ class ExtractionOwnerSourceTest {
         var areas = new HashMap<>(predecessor.areas()); areas.put(newAreaId, nextArea);
         var site = new ExtractionSite(SITE, HOME, layout, Set.of(), predecessor.deposit().site().origin());
         var proposed = new ExtractionOwnerState.Pending(site, predecessor.operation(), areas, Optional.of(predecessor));
-        state = apply(state, new ExtractionOwnerState.Offered(state.revision(), proposed, 40));
+        var stalePredecessor = apply(state, new ExtractionOwnerState.SourceCaptured(predecessor, observed, Set.of()));
+        var declarationBasis = state.sourceDeclarations();
+        assertThrows(IllegalArgumentException.class, () -> stalePredecessor.offer(declarationBasis, proposed, 40), "extension still depends on its exact predecessor");
+        state = apply(state, state.offer(declarationBasis, proposed, 40));
         var grants = new HashSet<>(predecessor.grants()); grants.add(new SiteUseState.Grant(newAreaId, SiteUseState.Kind.EXTRACTION, HOME, 3));
         state = apply(state, new ExtractionOwnerState.LandAnswered(proposed, grants, 40)); var extended = state.sources().get(SITE);
         assertEquals(1, state.sources().size()); assertEquals(4, extended.deposit().cells().size());

@@ -91,3 +91,47 @@ and retained capacity without ordering a spare item. Four forestry boundary test
 +twoOwnedProductionDemand cases PASS forestry-continuing-capital-check.log;
 mainpilot/stylearchitecture/jar/nativeprep PASS. All read callers changed, no old
 API overload/compatibility. R51native COLD+laterHOT remain next proof boundaries.
+
+## R51: prepared iron sources lost to unrelated mining progress
+
+Runtime01860be, freshworldforestry-r51-natural-seed140-20261116,
+DBpm_forestry_natural_r51_20261116, namespace80c1ade7-bbb5-45fb-bbcf-fddf32ebfc0e.
+Early economic axe request atinput48644/15:57:14.271 while initial axes retained
+10/15wear in stage2. Continuing-capital fix therefore exposed actual demand before
+exhaustion, but did not complete renewal.27individuallycompletecaptures343050events,
+no manufactured axe. One rawiron/ingot; iron source proposals prepared atinputs
+153264/299458/424077/710962/921352 without subsequent source admission. Coal
+sources did advance. Do not infer iron candidate starvation: iron plans existed.
+Native allSaved16:14:28.696/quiescedpending0at.934, both owned services inactive,
+8compiledrootsunchanged afterstop/beforeedit. Retainedadoption-gap.json.
+
+Connected static map: NativeMineralProspects/NativeMiningBlueprint + retained
+pedestrian preparation -> FrontierV3OwnedMining prepared result guard ->
+PersistentExtraction.Offer -> ExtractionOwnerState.Offered -> independent land
+owner -> LandAnswered -> source capture -> actual work. Two overbroad invalidators:
+main compared entire source-map identity (changed by SourceCaptured/ChildApplied),
+actor required global revision (also changed by independent worker progress).
+Both discarded expensive valid preparation rather than allowing a new face.
+
+Fix: compare immutable admitted source declarations (IDs/layouts/origins) on
+main and actor admission. The actor stamps the persisted Offered event with its
+current revision after semantic validation. Source addition/extension invalidates
+preparation because candidates and next IDs depend on it; ordinary depletion,
+load/capture and worker state on another source do not. Exact extension
+predecessor, pending proposal, ownership, world, source budget, field layout,
+land grants and subsequent physical capture/work checks remain. No revision
+relaxation for persisted events, schema migration, new planner or resource grants.
+An actor refusal still triggers a fresh selection; ordinary unrelated revision
+changes no longer cause that refusal. Existing ActivityTrace gains one
+mining-admission decision with acceptance or concrete invalidation reason.
+
+Regression enters the exact state.offer factory used by the actor, roundtrips
+its event/snapshot, and proves a shifted new face survives old-source capture
+and depletion while preserving them. Pending/changed declaration/duplicate ID
+are rejected. Existing extension test also rejects an exact predecessor change
+with unchanged declarations. Local tests are not native axe/HOT proof.
+
+mining-admission-dependencies-check.log:6ExtractionOwnerSource+4ForestryRenewal
+counterexamples PASS, main/pilot compilation, Java style, architecture, JAR and
+native preparation PASS. Full shared guardrails retain known unrelated deleted
+SceneExecutor debt; this is a scoped check, not full-green readiness.

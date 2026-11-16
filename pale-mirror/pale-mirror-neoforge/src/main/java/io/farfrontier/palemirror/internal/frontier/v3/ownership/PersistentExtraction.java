@@ -39,7 +39,9 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
     }
     public record ObserveBlock(ExtractionOwnerState.BlockObserved observation, ActorRef<Receipt> reply) implements Command { }
     public record Read(ActorRef<Receipt> reply) implements Command { }
-    public record Offer(long expectedRevision, ExtractionOwnerState.Pending proposal, long nextReviewTick, ActorRef<Receipt> reply) implements Command { }
+    public record Offer(Map<SubjectId, ExtractionSite> expectedDeclarations, ExtractionOwnerState.Pending proposal, long nextReviewTick, ActorRef<Receipt> reply) implements Command {
+        public Offer { expectedDeclarations = Map.copyOf(expectedDeclarations); }
+    }
     public record Capture(ExtractionOwnerState.SourceCaptured observation, ActorRef<Receipt> reply) implements Command { }
     public record BeginLoad(SubjectId site, ExtractionRegion column, ActorRef<Receipt> reply) implements Command { }
     public record Presented(ExtractionOwnerState.SourcePresented observation, ActorRef<Receipt> reply) implements Command { }
@@ -205,8 +207,9 @@ public final class PersistentExtraction extends EventSourcedBehavior<PersistentE
                     var policy = rules.extraction().nativeSources().orElseThrow();
                     if (command.proposal().predecessor().isEmpty() && state.sources().size() >= policy.maximumSitesPerSettlement()
                             || command.proposal().site().layout().cells().size() > policy.maximumCellsPerSite()) return Effect().reply(command.reply(), new Receipt(false, state));
-                    var change = new ExtractionOwnerState.Offered(command.expectedRevision(), command.proposal(), command.nextReviewTick());
-                    try { change.apply(state); } catch (IllegalArgumentException stale) { return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    ExtractionOwnerState.Offered change;
+                    try { change = state.offer(command.expectedDeclarations(), command.proposal(), command.nextReviewTick()); }
+                    catch (IllegalArgumentException stale) { return Effect().reply(command.reply(), new Receipt(false, state)); }
                     return Effect().persist(change).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
                 })
                 .onCommand(ObserveBlock.class, (state, command) -> {

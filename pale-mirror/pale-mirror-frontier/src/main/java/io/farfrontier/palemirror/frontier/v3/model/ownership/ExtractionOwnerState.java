@@ -77,6 +77,16 @@ public record ExtractionOwnerState(CanonicalOwnerId owner, long revision, Map<Su
             throw new IllegalArgumentException("mine offer reuses a source or foreign home");
     }
     public static ExtractionOwnerState fresh(CanonicalOwnerId owner) { return new ExtractionOwnerState(owner, 0, Map.of(), Optional.empty(), 0, 0, Map.of()); }
+    /** Source selection depends on admitted layouts, not progress on other cuts. */
+    public Map<SubjectId, ExtractionSite> sourceDeclarations() {
+        return sources.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().deposit().site()));
+    }
+    public Offered offer(Map<SubjectId, ExtractionSite> expectedDeclarations, Pending proposal, long reviewTick) {
+        if (!sourceDeclarations().equals(expectedDeclarations)) throw new IllegalArgumentException("mining source declarations changed during preparation");
+        var event = new Offered(revision, proposal, reviewTick);
+        event.apply(this); // Exact predecessor, pending offer and owner checks still apply.
+        return event;
+    }
     private ExtractionOwnerState replace(Source before, Source after) {
         if (!before.equals(sources.get(before.deposit().site().id()))) throw new IllegalArgumentException("mining source changed during preparation");
         return new ExtractionOwnerState(owner, Math.incrementExact(revision), ImmutableLookupMap.withEntry(sources, before.deposit().site().id(), after), pending, nextReviewTick, workSequence, jobs);

@@ -180,6 +180,7 @@ final class FrontierV3OwnedMining {
                 if (!task.delivery.isDone()) return;
                 if (task.delivery.isCompletedExceptionally()) { tasks.remove(id); nextReview.remove(id); return; }
                 var receipt = task.delivery.join(); if (!receipt.accepted()) nextReview.remove(id);
+                admission(task, receipt.state(), receipt.accepted() ? "ACCEPTED" : "OWNER_REFUSED");
                 home.published(new PersistentExtraction.Projection(receipt.state().revision(), receipt.state())); tasks.remove(id); return;
             }
             if (task.waiting && !FrontierV3ResidentNavigation.nativeReady(task.key)) return;
@@ -200,13 +201,16 @@ final class FrontierV3OwnedMining {
             }
             var selected = step.observation().result().orElseThrow();
             FrontierV3ResidentNavigation.releaseNative(task.key);
-            if (state.sources() != task.cursor.input.mines().sources() || state.pending().isPresent() || !bindings.managedFields().equals(task.cursor.input.fields())) {
+            String invalid = !state.sourceDeclarations().equals(task.cursor.input.mines().sourceDeclarations()) ? "SOURCE_DECLARATIONS_CHANGED"
+                    : state.pending().isPresent() ? "PENDING_OFFER" : !bindings.managedFields().equals(task.cursor.input.fields()) ? "FIELD_LAYOUTS_CHANGED" : "";
+            if (!invalid.isEmpty()) {
+                admission(task, state, invalid);
                 tasks.remove(id); nextReview.remove(id); return;
             }
             nextReview.put(id, tick + bootstrap.ruleset().extraction().reviewTicks());
             if (selected.isEmpty()) { tasks.remove(id); return; }
             task.delivery = AskPattern.<PersistentExtraction.Command, PersistentExtraction.Receipt>ask(home.actor,
-                    reply -> new PersistentExtraction.Offer(state.revision(), selected.orElseThrow(), nextReview.get(id), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
+                    reply -> new PersistentExtraction.Offer(task.cursor.input.mines().sourceDeclarations(), selected.orElseThrow(), nextReview.get(id), reply), Duration.ofSeconds(3), system.scheduler()).toCompletableFuture();
             task.delivery.whenComplete((ignored, error) -> ready.run()); return;
         }
         if (state.pending().isPresent() || tick < Math.max(state.nextReviewTick(), nextReview.getOrDefault(id, 0L))) return;
@@ -221,5 +225,10 @@ final class FrontierV3OwnedMining {
         var containers = stock.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
         tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), bindings.managedFields(),
                 FrontierV3OwnedManufacturing.capture(bootstrap, bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick))));
+    }
+    private static void admission(Task task, ExtractionOwnerState current, String reason) {
+        ActivityTrace.record(task.cursor.traceScope, null, "mining-admission", ActivityTrace.Kind.DECISION,
+                reason.equals("ACCEPTED") ? "ACCEPTED" : "DISCARDED", reason, "source-admission", task.cursor.input.manufacturing().tick(), current.revision(), "",
+                Map.of("preparedRevision", task.cursor.input.mines().revision(), "currentRevision", current.revision()));
     }
 }
