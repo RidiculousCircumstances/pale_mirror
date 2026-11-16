@@ -129,6 +129,17 @@ deployment. A reference-reading sequence is not an implementation gate.
   long-lived TUI that cannot refresh its MCP catalog; a missing named surface
   does not require a session restart when the CLI provides the capability.
 
+- For resident work/navigation observation and tracing without required player
+  packets or rendering, prefer the operator `hot_region` + existing activity
+  trace in the implementation checkout's `docs/resident-activity-tracing.md`.
+  This is the user-accepted 2026-11-16 diagnostic exception for explicit bounded
+  player-free HOT demand, not automatic loading by inspection. Select a finite
+  area/lifetime, distinguish PREPARING/ACTIVE from accepted commands, and inspect
+  body release, own-ticket counts and saved trace on stop/expiry. It changes no
+  economic assignment or resource input. Actual player interaction, packet and
+  graphical evidence still use the existing client/pilot; no new client harness
+  or mandatory test campaign is introduced.
+
 ## Sources of truth
 
 ### Current execution authority

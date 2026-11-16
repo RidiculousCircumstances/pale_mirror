@@ -9,6 +9,40 @@ invariants, and `frontier-v3-seamless-foundation.md` owns implementation order.
 This document specifies their shared HOT/COLD acceptance semantics. Historical
 implementation descriptions are not exceptions to these requirements.
 
+## Operator-scoped HOT diagnostics — accepted 2026-11-16
+
+An explicit operator request may temporarily prepare and retain a bounded physical
+area without a player. This is diagnostic HOT demand, distinct from ordinary
+observer identities and from canonical task/economic/resource authority. Passive
+inspection or activity tracing alone still cannot load chunks or enable HOT.
+The registered command names the physical dimension, bounds, trace settlement and
+finite ACTIVE lifetime. Native ticking tickets, ordinary source preparation,
+body admission, navigation and observed physical effects remain the existing paths.
+Preparation must not synchronously wait for chunk I/O/generation on the server
+thread. Capacity, readiness, expiry, failure and outstanding native release are
+visible. Transient tickets do not create a persistent forced-load configuration.
+
+Withdrawal removes only diagnostic demand and its own native tickets. It does
+not discard/teleport bodies, fabricate physical absence, cancel another player's
+or loader's demand, or award work. Existing body and source owners retain their
+independent physical obligations; COLD resumes only from their positive native
+save/release evidence. Recording continues through observed body release; an
+unresolved release is visible as failure, never relabelled as successful COLD.
+
+A never-inserted PREPARED body can be cancelled by the common body producer only
+after proving the exact insertion permission unused and restoring it through the
+existing controller. Canonical cancellation preserves any last actual saved-body
+absence and advances the unused epoch floor, so a late presence is stale without
+losing the older saved counterpart. Running or ambiguous native attempts are not
+unstarted cancellation evidence. The current body-owner codec rejects older formats.
+
+A saved body occurrence retains the execution context captured with it. A later
+economic assignment alone cannot prevent that same exact incarnation/residence,
+pose, health and inventory from being unloaded. Current resource-owner obligations
+are still checked; saved inventory cannot be restamped as a successor's effect.
+Acknowledged BODY_DEPARTURE observations are retired by their common body producer.
+This neither completes nor cancels the later activity.
+
 ## Persistent owner runtime amendment, 2026-11-12
 
 Accepted target; implementation and native acceptance are in progress. This
