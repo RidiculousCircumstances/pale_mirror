@@ -20,7 +20,7 @@ Five capabilities compose without sharing authority:
 2. `verification_selector.py` maps repository-relative changed paths to a
    deterministic advisory test plan. It prints commands and never executes them.
 3. pinned Serena provides on-demand LSP symbol, reference, implementation,
-   diagnostics and refactoring operations to a future Codex session.
+   diagnostics and refactoring operations to the active Codex session.
 4. ArchUnit enforces selected stable Frontier v3 dependency boundaries during
    the ordinary pure-Java test task.
 5. a pinned async-profiler wrapper validates one explicit same-user Java PID,
@@ -31,6 +31,32 @@ The separately accepted repository-context engine is the sixth development
 capability in the complete active toolkit. It supplies canonical/structural
 task, path, change, trace and impact context and is governed by
 `docs/repository-context-engine.md`.
+
+## Task-to-tool entry points
+
+Resolve the active implementation from `CONTINUITY.md`. Paths marked
+`implementation` below belong to that checkout. This table is a selection aid,
+not a required invocation sequence or an instruction to launch Minecraft.
+
+| Question | Entry point | Reference |
+| --- | --- | --- |
+| Code ownership, related implementations and cross-module impact | `pale-mirror-context` path/search/trace/impact; Codebase Memory includes semantic edges | `docs/repository-context-engine.md` |
+| Exact Java declarations, callers, implementations or symbol edits | `pale-mirror-serena` Java LSP | implementation `tools/engineering/context/README.md` |
+| What happened in retained runtime evidence? | `pale-mirror-runtime-context` status/index/timeline/why; direct bounded files when their exact paths are already known | This document; implementation `tools/engineering/` |
+| Which economic dependencies exist, are connected or await inputs? | Operator `pale_mirror v3 economy graph <settlement>` and `economy status`, through the existing authenticated RCON adapter | implementation `docs/economy-dependency-graph.md` |
+| How do resident jobs actually advance in HOT without a player? | Operator `hot_region` plus `activity_trace`; retained execution IDs correlate with the economy graph | implementation `docs/resident-activity-tracing.md` |
+| Layout, furniture, block states or real client images | VibeCraft MCP when its client bridge is connected | implementation `tools/vibecraft/README.md` |
+| Repeatable player combat or simulation setup | Existing native pilot, prepared-input runner and VibeCraft combat controller | implementation `tools/frontier-v3-test-pilot/README.md` |
+| Actual Minecraft/NeoForge dependency behavior | `pale-mirror-modlens` through `pm-engine-source` | `docs/modding-assistance.md` |
+| Affected checks, dependency constraints or a named CPU hypothesis | Advisory change selector; ordinary ArchUnit gate; existing JFR/jcmd, then scoped async-profiler when needed | This document |
+| Authoring entity assets or reviewing recorded visuals | Project Blender tools and the matching asset/visual/video skill | `AGENTS.md` project reference skills |
+
+Documented commands are not automatically separate MCP tools. Economy graphs,
+HOT regions and activity captures are ordinary operator commands exposed through
+the existing RCON adapter, not new MCP registrations. Likewise, installed client
+bridge code does not prove VibeCraft is visible in the current tool catalog or
+connected to Minecraft. Check the relevant availability only when needed and
+state a concrete limitation rather than silently claiming the tool was used.
 
 ## Operational availability
 

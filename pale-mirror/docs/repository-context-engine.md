@@ -57,12 +57,15 @@ Alternatives remain deliberately uninstalled:
   current PolyForm Noncommercial license and broad automatic setup are a poor
   default for the project; its Java control-flow graph is also not yet the full
   implementation offered for TypeScript/JavaScript.
-- Serena is an excellent LSP-level symbol/reference/refactoring companion, but
-  it is not the persistent process/impact graph needed here. It is a future
-  fallback only if the selected engine proves a concrete Java-resolution gap.
 - Sourcegraph MCP and Augment Context Engine add managed-service, account,
   pricing or deployment dependencies that are unnecessary for this local
   repository.
+
+Serena is installed and integrated as the active Java LSP companion to Codebase
+Memory, not an uninstalled alternative. Use it for precise declarations,
+references, implementations and symbol edits; the persistent graph supplies
+broader process/impact and semantic discovery. See `docs/agent-assist-toolchain.md`
+and the implementation's `tools/engineering/context/README.md`.
 
 Do not run a comparative benchmark campaign. Replace the selected engine only
 after one concrete unsupported requirement or reliability failure.
