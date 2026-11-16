@@ -4,6 +4,7 @@ import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.ActorActivityKind;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
+import io.farfrontier.palemirror.frontier.v3.model.supply.SupplyPlanner;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,6 +23,9 @@ class OwnedProductionDemandTest {
         return ProductionStationOwnerState.fresh(registration, HOME, spec);
     }
     private static OwnedProductionDemand.Result demand(Map<String, Integer> materials, ResourceCustody custody) {
+        return demand(materials, custody, new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 1, 10), false);
+    }
+    private static OwnedProductionDemand.Result demand(Map<String, Integer> materials, ResourceCustody custody, EquipmentDemand need, boolean futureCoal) {
         var worker = HumanPopulation.initialProfile(BOOTSTRAP, BOOTSTRAP.settlements().getFirst().residents().getFirst(), 0);
         var household = SettlementActivityState.fresh(HOUSE, List.of(worker.id()), RULES.residentLife());
         var lots = new TreeMap<SubjectId, ResourceLot>(); var quantities = new TreeMap<SubjectId, Integer>();
@@ -33,11 +37,12 @@ class OwnedProductionDemandTest {
         var stock = OwnedStockFixtures.fresh(STOCK, ledger, Map.of(HOUSE, Set.of(ActorActivityKind.PRODUCTION)));
         var store = ContainerRecord.storage(STORE, HOME, 27, StorageBlockKind.BARREL, new ResourceStoragePolicy(
                 new ShipmentEndpoint.Storage(HOME, STORE, FLOOR, Optional.empty(), FLOOR), ResourceStorageFilter.all(), 0, ResourceStorageRole.WAREHOUSE));
-        var need = new EquipmentDemand("field", List.of(new ToolRequirement(ToolAbilities.TILL, 0, 1)), 1, 1, 10);
+        var sources = futureCoal ? List.of(new SupplyPlanner.Process("test:coal-prospect", "minecraft:coal", 1, Map.of(), 0, Map.of(), 0,
+                200, 200, 32, 200, Map.of(worker.id().value(), (long) RULES.residentLife().workTicks()))) : List.<SupplyPlanner.Process>of();
         return OwnedProductionDemand.calculate(new OwnedProductionDemand.Input(RULES, HOME, stock, List.of(store), List.of(need), List.of(), household,
                 List.of(station("forge", ProductionEquipment.FORGE, ProductionStationSpec.Capability.FABRICATION),
                         station("wood", ProductionEquipment.WOODWORKING, ProductionStationSpec.Capability.WOODWORKING),
-                        station("smelt", ProductionEquipment.SMELTER, ProductionStationSpec.Capability.SMELTING)), List.of(worker), Map.of(), List.of(), 0));
+                        station("smelt", ProductionEquipment.SMELTER, ProductionStationSpec.Capability.SMELTING)), List.of(worker), Map.of(), sources, 0));
     }
     private static String diagnostic(OwnedProductionDemand.Result result) {
         return result.requests().stream().map(value -> value.recipe().id().value() + "=" + value.batches() + "/ready:" + value.inputsReady()).toList()
@@ -56,5 +61,13 @@ class OwnedProductionDemandTest {
         assertFalse(result.requests().stream().anyMatch(request -> request.recipe().product().itemKind().endsWith("_planks")), () -> diagnostic(result));
         assertTrue(result.requests().stream().noneMatch(OwnedProductionDemand.Request::inputsReady), "a carrier is not a withdrawable warehouse");
         assertTrue(result.rawShortfalls().isEmpty());
+    }
+    @Test void lostWorkingEquipmentCanUseAPresentNoncombustionAlternativeInsteadOfWaitingForItsOwnFuel() {
+        var need = new EquipmentDemand("mining:dig", List.of(new ToolRequirement(ToolAbilities.DIG, 0, 1)), 1, 4, 200);
+        var result = demand(Map.of("minecraft:cobblestone", 4, "minecraft:iron_ingot", 12, "minecraft:stick", 16),
+                new ResourceCustody.Container(STORE), need, true);
+        assertTrue(result.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:stone_shovel") && request.inputsReady()),
+                () -> "restore a missing working unit with actual present materials; a coal prospect cannot fuel its own supplier: " + diagnostic(result));
+        assertFalse(result.requests().stream().anyMatch(request -> request.recipe().product().itemKind().equals("minecraft:iron_shovel")));
     }
 }

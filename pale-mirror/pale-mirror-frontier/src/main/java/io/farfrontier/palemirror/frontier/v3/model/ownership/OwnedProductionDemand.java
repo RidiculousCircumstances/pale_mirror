@@ -138,8 +138,14 @@ public final class OwnedProductionDemand {
                     && deficit.demand().supports(input.rules().tools().require(recipe.product().itemKind())) && useful(recipe, deficit.demand()) > 0).toList();
             var feasible = new HashSet<ProductionRecipe.Id>();
             for (var recipe : candidates) if (capacity.allocate(recipe.product().itemKind(), 1, Long.MAX_VALUE, Set.of(recipe.id().value())).quantity() == 1) feasible.add(recipe.id());
+            // Lost productive units must be restorable from actual inputs. A
+            // forecast supplier cannot provide the fuel needed to equip itself.
+            var ready = new HashSet<ProductionRecipe.Id>();
+            if (deficit.immediate()) for (var recipe : candidates) if (input.stations().stream()
+                    .anyMatch(station -> ready(input.rules(), input.stock(), input.stores(), station, recipe, 1000, input.tick()))) ready.add(recipe.id());
             var selected = candidates.stream().min((a, b) -> {
-                int ready = Boolean.compare(feasible.contains(b.id()), feasible.contains(a.id())); if (ready != 0) return ready;
+                int immediate = Boolean.compare(ready.contains(b.id()), ready.contains(a.id())); if (immediate != 0) return immediate;
+                int backed = Boolean.compare(feasible.contains(b.id()), feasible.contains(a.id())); if (backed != 0) return backed;
                 int cost = BigInteger.valueOf(costs.get(a.id().value())).multiply(BigInteger.valueOf(useful(b, deficit.demand())))
                         .compareTo(BigInteger.valueOf(costs.get(b.id().value())).multiply(BigInteger.valueOf(useful(a, deficit.demand()))));
                 return cost != 0 ? cost : a.id().value().compareTo(b.id().value());

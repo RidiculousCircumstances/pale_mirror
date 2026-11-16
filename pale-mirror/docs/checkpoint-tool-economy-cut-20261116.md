@@ -666,3 +666,31 @@ also serves the preexisting food fixture; generic issuance does not belong to fo
 forestry or guards. The setup is solely for new manufacture→pickup→use→return;
 it does NOT establish iron/cobble self-supply, sustainable economic balance or HOT.
 Actual native supplier adoption remains to be observed after this local gate.
+
+### R57: supplier restart exposed a recipe-choice deadlock
+
+b3151ab2b, namespace1cef2db5-07af-4b5d-8862-a7d430bc6341, fresh
+world tools-r57-natural-seed140-20261116. Six complete captures23140events;
+only two old-shovel dirt cuts, no new equipment. 2304 TOOL_UNAVAILABLE event
+samples are not2304 independent jobs. Final need requested iron_shovel=false,
+rawcoal6 while an input-ready noncombustion stone shovel was possible. Main
+stopped this discriminator early instead of waiting the rest of its six-minute
+real-time bound.20TPS acknowledged, graph exported/currenttrace saved, native
+allSaved19:41:48.094/quiesced0at.316/JVM0/eight roots unchanged BEFORE edits.
+restart-selection-analysis.json/diagnostic-stop.json/immutable-exit.json retain it.
+
+OwnedProductionDemand considered future coal-source capacity feasible, then
+selected the iron tool by cost/wear even when its actual fuel was absent. That
+supplier could not restart its own fuel chain. The actual demand regression
+fails before the fix:4cobble12ingots16sticks+future coal process requests only
+iron_shovel readyfalse/rawcoal1 (tool-restart-recipe-before.log).
+
+For an IMMEDIATE missing working unit, existing actual station/input/fuel-ready
+provider recipes now rank before future-feasible alternatives. If no such
+provider exists, previous feasible/cost/wear selection remains; advance wear-only
+renewal retains it too. No order, resource or output is forced, no physical gate
+is weakened, and no second dependency solver is introduced. Three production
+checks (including both preexisting upstream/cargo boundaries) plus three mining
+coverage checks PASS0skipped; style/architecture/main/pilot/packagedJAR/nativeprep
+PASS (tool-restart-recipe-check.log). R58 must use the SAME finite prerequisites;
+new equipment COLD/HOT and sustainable raw-material renewal remain unproved.
