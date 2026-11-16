@@ -1,0 +1,88 @@
+{
+  "scope": "Read-only operator economy dependency graph; diagnostic deployment only",
+  "codeSource": "7511712105393a6be3ce8e88d66e06a6e023a06f",
+  "world": "food-r37-natural-seed140-20261116",
+  "database": "pm_food_natural_r37_20261116",
+  "incarnation": "d917a7a5-0a37-44d9-bfb6-3817d6b67876",
+  "worldTick": 56,
+  "manifestSha256": "87c08a8486755731ae1e40bb300f1ab0581d8ac8d4000c9181b40c33dd32d906",
+  "classResources": {
+    "pale-mirror-neoforge/build/classes/java/main": "c1e805b43163f8f4c81def70a08b3d182dfab3eb87a79192cf715e35d27fb000",
+    "pale-mirror-neoforge/build/resources/main": "73c1a218b0015a05ef5d4d6f41a776618deaa3a0388ced04db0666ccd0525653",
+    "pale-mirror-neoforge/build/classes/java/pilot": "6bf8a8254094a9ffc03be80e86b9fcd1744cc7f5193f91c680c8b509dcae20a0",
+    "pale-mirror-neoforge/build/resources/pilot": "eb75dbaf2fe0b78191ce702bd4a9256d37fc316d98c73f869411821b55100767",
+    "pale-mirror-frontier/build/classes/java/main": "3d005ace21f94ef9dd6c62937ca60e6d7ca477fcbfdc8368f5de01429d3c1e94",
+    "pale-mirror-frontier/build/resources/main": "2557139007d0ed29184dfeb8debc60c59075c6a546fde194610318247cf692fd",
+    "pale-mirror-domain/build/classes/java/main": "db8ca6e3de460d5b8b720b470308aee986ae46c83d1d92df399fb95f1512a300",
+    "pale-mirror-api/build/classes/java/main": "33e10b027d85a2bfd33d01d74a90d968de232115a26ad56012778068c9a83039"
+  },
+  "compiledRootsRecheckedAfterExit": true,
+  "jarSha256": "40ac82d577b4a8e5e977eec7b251f64a58d4409d72a63c222e1490b11d96cc3a",
+  "checks": [
+    "compilePilotJava",
+    "verifyJavaStyle",
+    "verifyArchitecture",
+    "verifyPackagedJar",
+    "prepareFrontierV3PilotNativeEnvironment"
+  ],
+  "checkLog": "build/tactical-fork/r37-economy-check.log",
+  "focusedTests": [
+    {
+      "name": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3EconomyGraphTest",
+      "tests": "4",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    },
+    {
+      "name": "io.farfrontier.palemirror.internal.frontier.v3.FrontierV3BuildingCommandsTest",
+      "tests": "1",
+      "failures": "0",
+      "errors": "0",
+      "skipped": "0"
+    }
+  ],
+  "native": {
+    "nodes": 161,
+    "edges": 485,
+    "allPublicationsReady": true,
+    "unknownSettlementRejected": true,
+    "breadConnection": "CONNECTED",
+    "nutrition": {
+      "wheatMissing": 146,
+      "demandKnown": true,
+      "breadMissing": 29,
+      "wheatTarget": 170,
+      "breadTarget": 29,
+      "livingResidents": 37
+    },
+    "recipesWithoutRegisteredPlanner": 38,
+    "exportFile": "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r37-20261116/runtime/debug/pale-mirror/economy/economy-2f36b9c3-bb12-4d79-86a2-7cbaf31450ac.json",
+    "allEdgeEndpointsPresent": true,
+    "companions": [
+      ".txt",
+      ".mmd"
+    ],
+    "nativeSaved": true,
+    "taskService": "inactive MainPID=0",
+    "mainServer": "untouched inactive",
+    "client": "not started"
+  },
+  "evidenceSha256": {
+    "build/natural-food-r37-20261116/frozen-candidate.json": "ee4bf9ff23d5cc85c410a6198e55ad4b174a2e6dacdc2f8cbe2ec021f32d3cc8",
+    "build/natural-food-r37-20261116/graph-result.json": "d9a15aa54652671f755669fbd4e48260fab7b55e62537a9e550c75aeb4c06e3e",
+    "build/natural-food-r37-20261116/graph-observation.jsonl": "e83b0a8f574f354db3463bc31f8c31a1f3ef650d521b7435b3e85707061451fd",
+    "build/natural-food-r37-20261116/check-graph.mjs": "2e9f99bf7fc47c74600af64c4cecd107e3e9dcf371656a80407b127f88033830",
+    "build/natural-food-r37-20261116/runtime/logs/latest.log": "6ba852fc379eb167faf0a00e1817c3e3896c2f7015d2520915572bb815bf22c8",
+    "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r37-20261116/runtime/debug/pale-mirror/economy/economy-2f36b9c3-bb12-4d79-86a2-7cbaf31450ac.json": "51451eb89d0d8293c95bcf6767bfbd5b162013df0f7723dd99b02f7c9bbca33f",
+    "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r37-20261116/runtime/debug/pale-mirror/economy/economy-2f36b9c3-bb12-4d79-86a2-7cbaf31450ac.json.mmd": "3df2b6688a8307d02a1e9c40c696d089a8783663771b9515a568c6eb6cdae802",
+    "/home/rd/proj/pale-mirror-work/checkpoint-resident-fork-20261114/pale-mirror/build/natural-food-r37-20261116/runtime/debug/pale-mirror/economy/economy-2f36b9c3-bb12-4d79-86a2-7cbaf31450ac.json.txt": "01ff47aa1245e18df91891a41bbb8f233d3fc8e73ba00e4bdba7d82a11f8c87c"
+  },
+  "limits": [
+    "Observed at fresh-world startup; no sustained-work or harvest acceptance",
+    "Observed sources cultivation/forestry, consumer nutrition; catalog includes other recipes",
+    "CONNECTED is registered wiring; RETAINED_WORK is a phase, not proof of progress",
+    "Per-owner read models, no global atomic checkpoint",
+    "Known unchanged whole-guardrails SceneExecutor debt check remains outside passed checks"
+  ]
+}
