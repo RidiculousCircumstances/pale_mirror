@@ -15,8 +15,7 @@ public final class OwnedMiningEquipmentDemand {
         if (workers == 0) return List.of();
         var wear = new HashMap<ToolRequirement, Long>(); var effort = new HashMap<ToolRequirement, Long>(); var uses = new HashMap<ToolRequirement, Integer>();
         for (var source : mines.sources().values()) {
-            if (source.deposit().site().layout().cells().stream().noneMatch(cell -> source.deposit().cells().get(cell.id()).disposition() == ExtractionDeposit.Disposition.PRESENT
-                    && cell.definition().coldOutput().stream().anyMatch(output -> missing.getOrDefault(output.itemKind(), 0L) > 0))) continue;
+            if (!OwnedMiningWork.needed(source.deposit(), missing)) continue;
             for (var cell : source.deposit().site().layout().cells()) {
                 if (source.deposit().cells().get(cell.id()).disposition() != ExtractionDeposit.Disposition.PRESENT) continue;
                 var tool = cell.definition().toolRequirement(); wear.merge(tool, (long) tool.wear(), Math::addExact); uses.merge(tool, 1, Math::addExact);

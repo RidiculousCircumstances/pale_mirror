@@ -2,7 +2,7 @@ package io.farfrontier.palemirror.frontier.v3.model.ownership;
 
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
-import io.farfrontier.palemirror.frontier.v3.model.extraction.BlockExtraction;
+import io.farfrontier.palemirror.frontier.v3.model.extraction.*;
 import io.farfrontier.palemirror.frontier.v3.model.tooling.ToolUse;
 import java.util.*;
 
@@ -10,6 +10,19 @@ import java.util.*;
  * Planning credits nothing; the owning continuation retains actual completion. */
 public final class OwnedMiningWork {
     private OwnedMiningWork() { }
+    public record Candidate(ExtractionOwnerState.Source source, ExtractionLayout.Cell cell) { }
+    public static boolean needed(ExtractionDeposit deposit, Map<String, Long> missing) {
+        return deposit.site().layout().cells().stream().anyMatch(cell -> deposit.cells().get(cell.id()).disposition() == ExtractionDeposit.Disposition.PRESENT
+                && cell.definition().coldOutput().stream().anyMatch(output -> missing.getOrDefault(output.itemKind(), 0L) > 0));
+    }
+    /** A needed ore may still require soil/stone clearing. Unrelated admitted
+     * sources do not become work merely because the home has a miner offer. */
+    public static List<Candidate> candidates(ExtractionOwnerState state, Map<String, Long> missing) {
+        var occupied = state.jobs().values().stream().flatMap(value -> value.work().stream()).map(MiningJob.Work::site).collect(java.util.stream.Collectors.toSet());
+        return state.sources().values().stream().filter(source -> !occupied.contains(source.deposit().site().id()) && needed(source.deposit(), missing))
+                .sorted(Comparator.comparing(source -> source.deposit().site().id()))
+                .flatMap(source -> source.deposit().available(Set.of()).stream().map(cell -> new Candidate(source, cell))).toList();
+    }
     public static Optional<MiningJob.Execution> cold(FrontierRuleset rules, ExtractionOwnerState state, MiningJob job,
             ResidentAuthorityState.Grant grant, ExactEquipmentState tool, ResourceStockState stock, OwnedWorkEffect.ColdResult actor) {
         var work = job.work().orElseThrow(); var source = state.sources().get(work.site());

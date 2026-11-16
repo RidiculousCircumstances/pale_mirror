@@ -515,3 +515,42 @@ including competing retained loan/release/new sequence and existing native
 resource outcome cases; mainpilot/stylearchitecture/package/nativeprep PASS
 `tool-mining-stock-rule-check.log`. No wider permission relaxation or new retry
 manager. Next native acceptance remains actual block/resource adoption.
+
+### R47: first finite mineral deliveries and actual smelting; next admission follows need
+
+Clean3ff89bc64, worldtools-r47-natural-seed140-20261116,
+DBpm_tools_natural_r47_20261116/namespace634c1dd3-3162-45e7-909e-cf0da738064e.
+Stage1 capture14038c56-3859-410f-8a03-cc353f90a18f complete15272events,
+START+END/0loss/errors/gaps/conflicts. Five dirt+one coal extracted COLD and
+OWNER_CLOSED PLACE into depot; raw records/hash receipts archived before rotation
+under build/natural-tools-r47-20261116/completed-stage-coal.
+Stage2 capturef052df01-fc2b-4a2f-93e8-1bde40055a00 has94409events/START+END/
+0loss/errors/gaps/conflicts, BUT statesTruncatedtrue/completeCapturefalse.
+Observed exact effects, not complete-lifecycle acceptance:13dirt/1coal/13stone/
+1rawiron; rawiron mining-work:settlement-1-12 at266533, depotPLACE14:00:31UTC.
+Production resident1-9 work:production-resident-1-9-31 TAKES same rawiron from
+warehouse, PLACES into smeltery14:00:34UTC, TAKES ingot14:00:49, PLACES warehouse
+14:01:59UTC. Do not count summary item aggregates as extra independent units:
+correlated rawiron is ONE. No manufactured tool observed. COLD effects do not
+prove HOT physical mining. Finite initial24wheat4coal basis, no forced ore/tool/jobs.
+Native saved14:03:29UTC/quiescedpending0/JVM0;8roots rehashed unchanged BEFORE
+source/build changes (immutable-exit-r47.json). All clock windows restored20TPS.
+
+Concrete source-selection defect: generic miner permission was caused by iron
+shortage, but FrontierV3OwnedMiningWork enumerated every admitted source ordered
+by site ID. Resident1-11 selected leftover coal source1 before needed iron2.
+Source admission and staffing already used raw shortages. Fix map:
+shared immutable manufacturing capture -> off-thread calculation only for an
+eligible worker -> OwnedMiningWork.candidates -> existing retained route scan ->
+current permission/authority admission. Use one mining-owned needed(deposit,
+missing) predicate for staffing, tool wear and candidates. Do not filter out
+soil/stone prerequisites of needed ore; do not mutate retained jobs on changing
+forecasts. No alternate solver, inventory, priority or job issuance.
+
+Expanded source-boundary test enters actual candidate function used by native
+adapter: iron demand selects soil prerequisite; coal-only/covered demand selects
+nothing; externally lost ore cannot justify leftover cover. Existing four source
+identity/COLD/exposure/depletion/recovery tests retained. Five tests PASS plus
+main/pilot compile/style/architecture/jar/nativeprep in
+build/tactical-fork/tool-mining-demand-selection-check.log. These tests prove
+selection policy, not subsequent tool manufacture or HOT behavior.

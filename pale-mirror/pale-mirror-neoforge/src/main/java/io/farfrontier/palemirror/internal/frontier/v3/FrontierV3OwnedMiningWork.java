@@ -22,15 +22,15 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedMiningWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold) { }
-    private record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SettlementEconomyState economy, List<Person> people, List<Tool> tools, long tick) { }
-    private record Face(ExtractionOwnerState.Source source, io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionLayout.Cell cell) { }
+    private record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SettlementEconomyState economy, List<Person> people, List<Tool> tools, Optional<FrontierV3OwnedManufacturing.Input> manufacturing, long tick) { }
     private record Result(Optional<MiningJob> job) { }
     private static final class Preparation {
         final Input input;
         volatile FrontierWorldState latestGeometry;
         FrontierWorldState geometry;
         List<Person> people;
-        List<Face> faces;
+        List<OwnedMiningWork.Candidate> faces;
+        Map<String, Long> missing = Map.of();
         KnownPedestrianRouteKnowledge knowledge;
         int person, tool, face;
         volatile ActivityTrace.Scope traceScope;
@@ -45,7 +45,7 @@ final class FrontierV3OwnedMiningWork {
                 var facts = new TreeMap<String, Object>();
                 facts.put("peopleEligible", people == null ? -1 : people.size()); facts.put("tools", input.tools().size()); facts.put("faces", faces == null ? -1 : faces.size());
                 facts.put("personCursor", person); facts.put("toolCursor", tool); facts.put("faceCursor", face); facts.put("routeReason", routeReason);
-                facts.put("source", traceSource); facts.put("sourceCold", traceCold); facts.put("sourceBlocked", traceBlocked); facts.put("sourceSaved", traceSaved);
+                facts.put("missing", missing); facts.put("source", traceSource); facts.put("sourceCold", traceCold); facts.put("sourceBlocked", traceBlocked); facts.put("sourceSaved", traceSaved);
                 ActivityTrace.record(traceScope, result.flatMap(Result::job).map(job -> job.admission().successor()).orElse(null), "mining-work-selection", ActivityTrace.Kind.DECISION,
                         result.isEmpty() ? "PREPARING" : result.orElseThrow().job().isPresent() ? "OFFERED" : "NO_CANDIDATE", traceGate,
                         "worker-selection", input.tick(), input.mines().revision(), "", facts);
@@ -60,9 +60,8 @@ final class FrontierV3OwnedMiningWork {
                         && input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, value.authority().owner().subject())
                         && value.authority().current().isEmpty() && value.authority().pending().isEmpty() && value.authority().continuations().isEmpty()
                         && !input.mines().jobs().containsKey(value.authority().owner().subject())).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
-                var occupied = input.mines().jobs().values().stream().flatMap(value -> value.work().stream()).map(MiningJob.Work::site).collect(java.util.stream.Collectors.toSet());
-                faces = input.mines().sources().values().stream().filter(value -> !occupied.contains(value.deposit().site().id()))
-                        .sorted(Comparator.comparing(value -> value.deposit().site().id())).flatMap(value -> value.deposit().available(Set.of()).stream().map(cell -> new Face(value, cell))).toList();
+                if (!people.isEmpty() && input.manufacturing().isPresent()) missing = input.manufacturing().orElseThrow().calculate().rawShortfalls();
+                faces = OwnedMiningWork.candidates(input.mines(), missing);
                 return Optional.empty();
             }
             if (person >= people.size() || faces.isEmpty() || input.mines().jobs().size() >= rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers()) return Optional.of(new Result(Optional.empty()));
@@ -212,7 +211,16 @@ final class FrontierV3OwnedMiningWork {
                     if (storage != null && returning.isPresent()) tools.add(new Tool(value, storage, returning.orElseThrow(), resources.state().orElseThrow().sources().hot(slot.containerId()),
                             Optional.ofNullable(resources.state().orElseThrow().sources().containers().get(slot.containerId())).filter(ResourceStockSource::permitsCold).isPresent()));
                 });
-                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), level.getGameTime()));
+                var household = bindings.activities().get(owner.owner.subject());
+                var manufacturing = Optional.<FrontierV3OwnedManufacturing.Input>empty();
+                if (household != null && household.state().isPresent()) {
+                    var stores = resources.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
+                    var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(resources.owner)).flatMap(value -> value.state().stream()).toList();
+                    var living = people.stream().filter(value -> value.authority().alive()).map(value -> value.authority().profile().orElseThrow()).toList();
+                    manufacturing = Optional.of(FrontierV3OwnedManufacturing.capture(bootstrap, bindings, owner.owner.subject(), resources.state().orElseThrow(), stores,
+                            household.state().orElseThrow(), stations, living, level.getGameTime()));
+                }
+                home.preparation = new Preparation(new Input(environment.geometry(), state, economy.state().orElseThrow(), List.copyOf(people), List.copyOf(tools), manufacturing, level.getGameTime()));
             }
             var preparation = home.preparation;
             preparation.traceScope = FrontierV3ActivityTrace.scope(level, owner.owner.subject());

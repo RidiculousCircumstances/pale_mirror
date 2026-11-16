@@ -101,9 +101,7 @@ final class FrontierV3ResidentStaffing {
                     var mines = input.extraction().orElseThrow();
                     if (manufacturing == null) manufacturing = input.production().orElseThrow().manufacturing().calculate();
                     var missing = manufacturing.rawShortfalls();
-                    long available = mines.sources().values().stream().filter(source -> source.deposit().site().layout().cells().stream()
-                            .anyMatch(cell -> source.deposit().cells().get(cell.id()).disposition() == io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionDeposit.Disposition.PRESENT
-                                && cell.definition().coldOutput().stream().anyMatch(output -> missing.getOrDefault(output.itemKind(), 0L) > 0))).count();
+                    long available = mines.sources().values().stream().filter(source -> OwnedMiningWork.needed(source.deposit(), missing)).count();
                     int target = Math.max(mines.jobs().size(), Math.toIntExact(Math.min(available, rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers())));
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.EXTRACTION, HumanCapability.EXTRACTION, target, target,
                             rules.labour().entries().get(ResidentWorkKind.EXTRACTION).priority(), mines.jobs().keySet()));

@@ -50,6 +50,18 @@ class ExtractionOwnerSourceTest {
         for (var point : MiningSurface.footprint(deposit)) result.put(point, CAVE_AIR);
         ExtractionWorksiteBlocks.declared(deposit).forEach(value -> result.put(value.position(), value.block())); return result;
     }
+    @Test void workerSelectionFollowsTheNeededProductWithoutSkippingItsClearingPrerequisites() {
+        var state = admitted();
+        var faces = OwnedMiningWork.candidates(state, Map.of("minecraft:raw_iron", 1L));
+        assertEquals(List.of(1L), faces.stream().map(value -> value.cell().id()).toList());
+        assertEquals("minecraft:dirt", faces.getFirst().cell().definition().coldOutput().getFirst().itemKind(), "ore demand must permit its prerequisite clearing");
+        assertTrue(OwnedMiningWork.candidates(state, Map.of("minecraft:coal", 1L)).isEmpty(), "an unrelated shortage cannot order clearing at this iron source");
+        assertTrue(OwnedMiningWork.candidates(state, Map.of("minecraft:raw_iron", 0L)).isEmpty(), "covered demand cannot admit another job");
+        var source = state.sources().get(SITE);
+        state = apply(state, new ExtractionOwnerState.SourceCaptured(source, observed(source.deposit()), Set.of(ORE)));
+        assertTrue(OwnedMiningWork.candidates(state, Map.of("minecraft:raw_iron", 1L)).isEmpty(), "a lost ore cannot justify mining its leftover cover");
+        assertTrue(state.jobs().isEmpty(), "selection cannot create assignments or extracted resources");
+    }
     @Test void landAndSourceIdentityCannotBeCompletedFromCoordinatesOrAHistoricalOffer() {
         var accepted = admitted(); var proposal = proposal();
         assertThrows(IllegalArgumentException.class, () -> new ExtractionOwnerState.Offered(accepted.revision(), proposal, 30).apply(accepted));
