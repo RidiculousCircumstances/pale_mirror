@@ -48,7 +48,8 @@ final class FrontierV3ResidentEconomy {
         homes = bindings.activities().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
         forestry = new FrontierV3OwnedForestry(bootstrap, bindings, residents, system, ready);
         var registered = new LinkedHashMap<CanonicalOwnerId, RegisteredStep>();
-        homes.forEach(home -> register(registered, home.home.owner, home::advance, Set.of(FrontierV3OwnedProductionPlanning.RECIPE)));
+        homes.forEach(home -> register(registered, home.home.owner, home::advance, bootstrap.ruleset().production().recipes().stream().filter(recipe -> !(recipe.outcome() instanceof ProductionRecipeOutcome.Repair))
+                .map(ProductionRecipe::id).collect(java.util.stream.Collectors.toSet())));
         var stationOwners = bindings.stations().keySet().stream().sorted().toList();
         for (int i = 0; i < stationOwners.size(); i++) { int index = i; register(registered, bindings.stations().get(stationOwners.get(i)).owner, (level, environment, budget) -> stations.advance(level, index)); }
         var fieldOwners = bindings.cultivations().keySet().stream().sorted().toList();
@@ -385,7 +386,9 @@ final class FrontierV3ResidentEconomy {
                 var stations = machines.stream().flatMap(value -> value.state().stream()).toList();
                 var busy = state.people().values().stream().flatMap(value -> value.production().stream()).map(value -> value.station().id()).collect(java.util.stream.Collectors.toSet());
                 offer = producers.computeIfAbsent(actor, ignored -> new FrontierV3OwnedProductionPlanning(ready)).advance(environment,
-                        new FrontierV3OwnedProductionPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, stations, living, state, busy), level.getGameTime());
+                        new FrontierV3OwnedProductionPlanning.Input(environment.geometry(), home.owner, authority, facts, stock.read().orElseThrow(), stock.sources, stations, living, state, busy,
+                            FrontierV3OwnedManufacturing.capture(bootstrap.ruleset(), bindings, home.owner.subject(), stock.state().orElseThrow(),
+                                stock.sources.values().stream().map(ResourceStockGenesis.Source::container).toList(), state, stations, living, level.getGameTime())), level.getGameTime());
                 if (offer.isEmpty()) { schedule(actor, producers.get(actor).nextReviewTick(level.getGameTime())); return; }
             }
             var retained = job == null ? offer.orElseThrow() : job;

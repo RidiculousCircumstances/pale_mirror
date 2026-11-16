@@ -5,6 +5,7 @@ import java.util.*;
 /** Ephemeral forecast allocation, not inventory custody. Unknown arrivals cannot fund timed output. */
 final class SupplyResources {
     private final Map<String, NavigableMap<Long, Long>> available = new HashMap<>();
+    private final Map<String, Long> undated = new HashMap<>();
     private final Map<String, String> fuels = new HashMap<>();
     private final Map<String, Long> processReady = new HashMap<>();
     private final Map<String, Long> inputRequirements = new HashMap<>();
@@ -51,6 +52,7 @@ final class SupplyResources {
             var quantities = new TreeMap<Long, Long>(); quantities.put(0L, stock.available());
             stock.arrivals().forEach(arrival -> quantities.merge(arrival.afterTicks(), arrival.quantity(), Math::addExact));
             available.put(item, quantities);
+            undated.put(item, Math.addExact(stock.promisedProduction(), stock.incoming() - stock.arrivals().stream().mapToLong(SupplyPlanner.Arrival::quantity).sum()));
             // This is dated forecast allocation only, not a resource claim or
             // an export ban. Unknown future purchases cannot back another recipe.
             consume(item, directUses.getOrDefault(item, 0L));
@@ -92,7 +94,8 @@ final class SupplyResources {
         String item = fuels.computeIfAbsent(process.id(), ignored -> process.fuels().keySet().stream()
                 .sorted(Comparator.<String>comparingLong(key -> Math.multiplyExact(available.get(key).values().stream()
                                 .reduce(0L, Math::addExact), process.fuels().get(key)))
-                        .reversed().thenComparing(java.util.function.Function.identity())).findFirst().orElseThrow());
+                        .reversed().thenComparing(Comparator.<String>comparingLong(key -> Math.multiplyExact(undated.get(key), process.fuels().get(key))).reversed())
+                        .thenComparing(java.util.function.Function.identity())).findFirst().orElseThrow());
         return Optional.of(new FuelRequirement(item, Math.ceilDiv(heat, process.fuels().get(item))));
     }
 

@@ -10,13 +10,13 @@ import io.farfrontier.palemirror.internal.frontier.v3.ownership.PersistentResour
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
-/** Food policy reuses the actual stock-source cursor and shared resumable route
+/** Demand-driven manufacture reuses the actual stock-source cursor and shared resumable route
  * preparation. Its cursor survives unrelated stock publications. */
 final class FrontierV3OwnedProductionPlanning {
     static final ProductionRecipe.Id RECIPE = BakeryRecipes.BREAD;
     record Input(FrontierWorldState geometry, CanonicalOwnerId controller, ResidentAuthorityState authority, ActorActuationFacts body,
             PersistentResourceStock.Indexed stock, Map<SubjectId,ResourceStockGenesis.Source> sources, List<ProductionStationOwnerState> stations,
-            List<ResidentProfile> living, SettlementActivityState household, Set<SubjectId> busyStations) { }
+            List<ResidentProfile> living, SettlementActivityState household, Set<SubjectId> busyStations, FrontierV3OwnedManufacturing.Input manufacturing) { }
     private record Need(String kind, int count, ActorContainerItemOrder.StationPort port) { }
     private record Result(boolean finished, Optional<HouseholdProductionJob> job) { }
     private final class Planning {
@@ -40,13 +40,13 @@ final class FrontierV3OwnedProductionPlanning {
         List<SurfaceAnchor> contacts;
         Planning(Input input, long tick) {
             this.input = input; this.tick = tick; sequence = input.authority().acceptedSequences().getOrDefault(input.controller(), 0L) + 1;
-            claim = new SubjectId("work:bread-" + input.authority().owner().subject().value().replace(':', '-') + "-" + sequence);
-            outputLot = new SubjectId("lot:bread-" + input.authority().owner().subject().value().replace(':', '-') + "-" + sequence);
+            claim = new SubjectId("work:production-" + input.authority().owner().subject().value().replace(':', '-') + "-" + sequence);
+            outputLot = new SubjectId("lot:production-" + input.authority().owner().subject().value().replace(':', '-') + "-" + sequence);
             execution = new ActorExecutionId(input.authority().owner().subject(), ActorActivityKind.PRODUCTION, claim, input.authority().generation() + 1);
             key = new PedestrianPreparationWaitIndex.Key(new ScheduledExecutionOwner(ScheduledExecutionOwner.Kind.SETTLEMENT, input.controller().subject()),
-                    new CommandId("executor:bread-plan/" + claim.value().replace(':', '/')));
+                    new CommandId("executor:production-plan/" + claim.value().replace(':', '/')));
         }
-        SubjectId pocket(int index) { return new SubjectId("custody:bread-" + execution.actorId().value().replace(':', '-') + "-" + sequence + "-" + index); }
+        SubjectId pocket(int index) { return new SubjectId("custody:production-" + execution.actorId().value().replace(':', '-') + "-" + sequence + "-" + index); }
         KnownPedestrianRouteKnowledge knowledge() {
             var passages = new ArrayList<>(PedestrianLocalDeparture.interiorPassages(input.geometry(), input.controller().subject(), input.body().location().supportingSurface()));
             passages.addAll(PedestrianLocalDeparture.interiorPassages(input.geometry(), input.controller().subject(), station.workerStation()));
@@ -54,12 +54,14 @@ final class FrontierV3OwnedProductionPlanning {
                     passages.addAll(ShipmentEndpointComposition.passages(input.geometry(), value.container().storage().orElseThrow().endpoint())));
             return PedestrianLocalDeparture.forOwnedResident(input.geometry(), input.authority().profile().orElseThrow(), input.body(), passages);
         }
+        private Map<String, Integer> materialsAt(ProductionStationSpec candidate) {
+            return OwnedProductionDemand.materialsAt(input.stock().state(), input.sources().values().stream().map(ResourceStockGenesis.Source::container).toList(), candidate);
+        }
         Optional<Result> advance() {
             var rules = input.geometry().bootstrap().ruleset(); var resources = input.stock().state().resources();
             if (needs == null) {
-                var demand = HouseholdFoodDemand.calculate(rules, input.living(), input.household(), input.stock().state(), input.stations().size(), tick);
                 var completed = input.stations().stream().filter(value -> !input.busyStations().contains(value.station().id()))
-                        .filter(value -> value.machine().operation().filter(operation -> operation.transformed() && operation.recipeId().equals(RECIPE)).isPresent())
+                        .filter(value -> value.machine().operation().filter(operation -> operation.transformed() && rules.production().require(operation.recipeId()).outcome() instanceof ProductionRecipeOutcome.Fungible).isPresent())
                         .filter(value -> resources.accounts().containsKey(ContainerResourceAccounts.id(value.station().custody(ActorContainerItemOrder.StationPort.OUTPUT))))
                         .min(Comparator.comparing(value -> value.station().id())).orElse(null);
                 if (completed != null) {
@@ -67,14 +69,20 @@ final class FrontierV3OwnedProductionPlanning {
                     execution = new ActorExecutionId(input.authority().owner().subject(), ActorActivityKind.PRODUCTION, claim, input.authority().generation() + 1);
                     recipe = rules.production().require(existingOutput.recipeId()); needs = List.of(); knowledge = knowledge(); return Optional.of(new Result(false, Optional.empty()));
                 }
-                if (demand.breadMissing() == 0) return Optional.of(new Result(true, Optional.empty()));
-                recipe = rules.production().require(RECIPE);
-                station = input.stations().stream().filter(value -> value.machine().operation().isEmpty() && !input.busyStations().contains(value.station().id())
-                        && value.station().capability() == recipe.capability()).map(ProductionStationOwnerState::station)
-                        .min(Comparator.comparingLong((ProductionStationSpec value) -> value.workerStation().manhattanDistance(input.body().location().supportingSurface())).thenComparing(ProductionStationSpec::id)).orElse(null);
+                var demand = input.manufacturing().calculate();
+                for (var request : demand.requests()) {
+                    var selected = request.recipe();
+                    var candidate = input.stations().stream().filter(value -> value.machine().operation().isEmpty() && value.machine().outputAdmission().isEmpty()
+                            && !input.busyStations().contains(value.station().id()) && OwnedProductionDemand.ready(rules, input.stock().state(), input.manufacturing().stores(), value, selected,
+                                ResidentWorkStatistics.speedPermille(input.authority().profile().orElseThrow(), rules.workCatalog().require(selected.product().itemKind(), WorkOperation.PRODUCE), rules.workCatalog()), tick))
+                            .map(ProductionStationOwnerState::station).filter(value -> selected.allocate(materialsAt(value), 1).isPresent())
+                            .min(Comparator.comparingLong((ProductionStationSpec value) -> value.workerStation().manhattanDistance(input.body().location().supportingSurface()))
+                                .thenComparing(ProductionStationSpec::id)).orElse(null);
+                    if (candidate != null) { recipe = selected; station = candidate; break; }
+                }
                 if (station == null) return Optional.of(new Result(true, Optional.empty()));
                 needs = new ArrayList<>();
-                var quantities = ProductionRecipeInputs.select(recipe, kind -> -resources.totalQuantity(input.controller().subject(), kind));
+                var quantities = recipe.allocate(materialsAt(station), 1).orElseThrow().quantities();
                 for (var item : new TreeMap<>(quantities).entrySet()) {
                     var account = ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.INPUT));
                     int available = Math.min(item.getValue(), resources.accounts().containsKey(account) ? resources.unclaimedQuantity(account, input.controller().subject(), item.getKey()) : 0);
@@ -135,7 +143,7 @@ final class FrontierV3OwnedProductionPlanning {
             var allocation = new ProductionOperation.FungibleInput(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.INPUT)),
                     existingOutput == null ? inputLots : ((ProductionOperation.FungibleInput) existingOutput.inputCustody()).lots(), Map.of());
             return existingOutput != null ? existingOutput : new ProductionOperation(
-                    new ProductionOperation.Id(new SubjectId("production:bread-" + execution.actorId().value().replace(':', '-') + "-" + sequence)), station.id(), claim, recipe.id(), allocation,
+                    new ProductionOperation.Id(new SubjectId("production:owned-" + execution.actorId().value().replace(':', '-') + "-" + sequence)), station.id(), claim, recipe.id(), allocation,
                     outputLot, recipe.inputUnitsPerBatch(), recipe.product().quantity(), Optional.empty(), false, new ProductionOperation.SettlementInitiator(input.controller().subject()), Optional.empty());
         }
         private HouseholdProductionJob job(ResourceStockGenesis.Source store, SurfaceAnchor point) {

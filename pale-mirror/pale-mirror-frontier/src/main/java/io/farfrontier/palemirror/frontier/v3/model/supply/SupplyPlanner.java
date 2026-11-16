@@ -297,7 +297,7 @@ public final class SupplyPlanner {
             missing = Math.max(missing, required.map(value -> value.quantity() - stock.covered()).orElse(0L));
             missing = Math.max(missing, urgent);
             var retained = demands.get(entry.getKey());
-            missing = Math.max(0, missing - retained.purchase() - retained.production());
+            missing = Math.max(0, missing - plannedCoverage(retained));
             if (missing == 0) continue;
             var reasons = EnumSet.of(Reason.STOCK_REPLENISHMENT);
             long deadline = Math.min(stock.policy().essential() ? stock.deadline() : Long.MAX_VALUE,
@@ -387,12 +387,12 @@ public final class SupplyPlanner {
         combined.addAll(previous.reasons()); combined.addAll(reasons);
         if (purchased > 0) combined.add(Reason.ECONOMIC_PURCHASE);
         if (recovery > 0) combined.add(Reason.UNSECURED_PRODUCTION);
-        demands.put(item, new Demand(Math.addExact(previous.purchase(), requested - produced),
+        demands.put(item, new Demand(Math.addExact(previous.purchase(), Math.max(0, requested - produced)),
                 Math.addExact(previous.production(), produced),
                 Math.addExact(previous.recoveryProduction(), recovery), previous.protectedInput(),
                 Math.min(previous.deadlineTicks(), deadline), combined,
                 produced + recovery > 0 ? Optional.of(selected.orElseThrow().id()) : previous.process(),
-                Math.min(Math.addExact(previous.purchase(), requested - produced), Math.max(previous.urgentPurchase(),
+                Math.min(Math.addExact(previous.purchase(), Math.max(0, requested - produced)), Math.max(previous.urgentPurchase(),
                         consumptionShortfall(stock, Math.addExact(previous.production(), produced))))));
         ancestors.remove(item);
     }
@@ -416,19 +416,25 @@ public final class SupplyPlanner {
         if (missing > 0 && deadline <= stock.policy().leadTicks()) combined.add(Reason.CRITICAL_PRODUCTION_DEADLINE);
         demands.put(item, new Demand(previous.purchase(), previous.production(), previous.recoveryProduction(), protection,
                 Math.min(previous.deadlineTicks(), deadline), combined, previous.process(), previous.urgentPurchase()));
-        long additional = Math.max(0, missing - previous.purchase() - previous.production());
+        long additional = Math.max(0, missing - plannedCoverage(previous));
         if (additional > 0) {
             combined.addAll(reasons); combined.add(dependency);
             if (deadline <= stock.policy().leadTicks()) combined.add(Reason.CRITICAL_PRODUCTION_DEADLINE);
             expand(stocks, capacities, demands, allocatedBatches, resources, item, additional, deadline, combined, ancestors, sourcing);
         }
         var result = demands.get(item);
-        demands.put(item, new Demand(result.purchase(), result.production(), result.recoveryProduction(), result.protectedInput(),
-                result.deadlineTicks(), result.reasons(), result.process(), Math.min(result.purchase(),
+        long fallback = Math.max(result.purchase(), Math.max(0, missing - result.production()));
+        demands.put(item, new Demand(fallback, result.production(), result.recoveryProduction(), result.protectedInput(),
+                result.deadlineTicks(), result.reasons(), result.process(), Math.min(fallback,
                 Math.max(result.urgentPurchase(), urgentMissing - result.production()))));
     }
+    /** Recovery production and its purchase fallback describe alternatives.
+     * Include the last whole batch's surplus without counting those alternatives twice. */
+    private static long plannedCoverage(Demand demand) {
+        return Math.addExact(demand.production(), Math.max(demand.purchase(), demand.recoveryProduction()));
+    }
     private static long potentialBatches(Process process, long allocated, long amount, SupplyResources resources) {
-        return Math.min(resources.labourBatches(process), Math.min(process.maximumBatches() - allocated, amount / process.outputPerBatch()));
+        return Math.min(resources.labourBatches(process), Math.min(process.maximumBatches() - allocated, Math.ceilDiv(amount, process.outputPerBatch())));
     }
     /** Only logistics-timed inputs may fund forecast output; normative lead time ranks intent only. */
     private static long feasibleBatches(Process process, SupplyResources resources, long allocated, long amount, long deadline) {

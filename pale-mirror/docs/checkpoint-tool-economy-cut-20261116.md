@@ -92,3 +92,37 @@ registered planner; do not advertise other recipes as connected yet. The first
 unwired demand draft is abandoned in favour of existing supply/chain allocation.
 Shared `SupplyPlanner` currently rounds a positive sub-batch requirement down;
 fix that arithmetic before integrating four-plank/four-stick upstream recipes.
+
+## Component checkpoint: common demand and production wiring
+
+`OwnedProductionDemand` adapts immutable resource/equipment/station/job facts to
+`SupplyPlanner`, `SourcingValuation`, `ProductionReachability` and
+`ProductionChainAllocation`. The abandoned draft's private recursion is gone.
+Actual output/cargo covers demand but cannot fund immediate work; exact tools
+and their retained production promises are deduplicated by output identity.
+Alternative recipes for the same product prefer chains backed by present raw
+stock, then attainable declared sources/cargo. This avoids an unfunded oak-only
+stick chain when spruce is actually available. Finite source processes remain
+forecasts, never extraction effects or stock.
+
+Shared supply arithmetic now rounds positive sub-batch requirements up to one
+whole recipe, shares recovery surplus between consumers and preserves the
+purchase fallback without treating that future production as present stock.
+Undated fuel can rank alternatives but cannot fund a dated output.
+
+Cultivation and forestry supply separate equipment-demand adapters. The existing
+owned production selector now serves manufacturing requests and all non-repair
+outputs through the same material/route cursor. Staffing and forest admission
+use the same immutable manufacturing inputs; tooling demand does not depend on
+hunger. Production admission requires actual local materials and finite heat,
+including the selected machine's own input/fuel ports, at the selected worker's
+speed. Only real exact-child publication finishes an equipment job.
+
+Local evidence `build/tactical-fork/tool-manufacturing-wiring-check.log`: focused
+station, owned production demand and supply tests; main+pilot compile;
+JavaStyle/Architecture PASS. `tool-demand-check3.log` specifically covers
+spruce/ore upstream selection, carried intermediates, partial batches and the
+existing supply cases. No native game run for this batch. The graph registration
+now reports the actual generic non-repair planner; registration still does not
+prove an executed recipe. Independent mineral ownership/execution and connected
+fresh-world/tool-use acceptance remain unfinished.

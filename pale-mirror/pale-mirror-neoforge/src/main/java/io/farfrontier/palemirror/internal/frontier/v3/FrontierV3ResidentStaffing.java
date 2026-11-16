@@ -18,7 +18,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3ResidentStaffing {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body) { }
     private record Production(SettlementActivityState household, ResourceStockState stock, int bakeries,
-            List<ProductionStationOwnerState> stations, List<ContainerRecord> containers) { }
+            List<ProductionStationOwnerState> stations, List<ContainerRecord> containers, FrontierV3OwnedManufacturing.Input manufacturing) { }
     private record Input(FrontierWorldState geometry, SettlementEconomyState economy, GuardRecruitmentState security,
             List<Person> people, Optional<Production> production, Optional<CultivationOwnerState> cultivation, Optional<ForestryOwnerState> forestry, long tick) { }
     private static final class Preparation {
@@ -26,6 +26,7 @@ final class FrontierV3ResidentStaffing {
         private ProtectionObligations.Calculation coverage;
         private final List<SettlementStaffingPort.Demand> demands = new ArrayList<>();
         private int phase, guardTarget;
+        private OwnedProductionDemand.Result manufacturing;
         Preparation(Input input) { this.input = input; }
         Optional<SettlementEconomyEvent.Staffed> advance() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.economy().owner().subject();
@@ -52,9 +53,15 @@ final class FrontierV3ResidentStaffing {
                     var living = input.people().stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
                             .map(person -> person.authority().profile().orElseThrow()).toList();
                     var food = HouseholdFoodDemand.calculate(rules, living, production.household(), production.stock(), production.bakeries(), input.tick());
+                    manufacturing = production.manufacturing().calculate();
+                    long ready = production.stations().stream().filter(station -> manufacturing.requests().stream().anyMatch(request -> request.inputsReady()
+                            && OwnedProductionDemand.supports(rules.production(), station.station(), request.recipe()))
+                            || station.machine().operation().filter(ProductionOperation::transformed).isPresent()
+                                && production.stock().resources().accounts().containsKey(ContainerResourceAccounts.id(station.station().custody(ActorContainerItemOrder.StationPort.OUTPUT)))).count();
+                    int target = Math.max(food.bakers(), Math.toIntExact(Math.min(ready, rules.labour().entries().get(ResidentWorkKind.PRODUCTION).targetWorkers())));
                     var retained = production.household().people().entrySet().stream().filter(entry -> entry.getValue().production().isPresent()).map(Map.Entry::getKey)
                             .collect(java.util.stream.Collectors.toSet());
-                    demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, food.bakers(), food.bakers(),
+                    demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.PRODUCTION, HumanCapability.INDUSTRY, target, target,
                             rules.labour().entries().get(ResidentWorkKind.PRODUCTION).priority(), retained));
                 }
                 phase++; return Optional.empty();
@@ -79,8 +86,10 @@ final class FrontierV3ResidentStaffing {
                     var living = input.people().stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
                             .map(person -> person.authority().profile().orElseThrow()).toList();
                     long missing = HouseholdFuelDemand.missingBurnTicks(rules, living, production.household(), production.stock(), production.stations(), production.containers(), input.tick());
+                    if (manufacturing == null) manufacturing = production.manufacturing().calculate();
+                    boolean timber = missing > 0 || production.manufacturing().timberMissing(manufacturing) > 0;
                     long available = forest.sources().values().stream().filter(source -> source.tree().remaining() > 0).count();
-                    int target = missing == 0 ? 0 : (int) Math.min(available, Math.min(rules.forestry().workersPerSettlement(), rules.labour().entries().get(ResidentWorkKind.FORESTRY).targetWorkers()));
+                    int target = !timber ? 0 : (int) Math.min(available, Math.min(rules.forestry().workersPerSettlement(), rules.labour().entries().get(ResidentWorkKind.FORESTRY).targetWorkers()));
                     target = Math.max(target, forest.jobs().size());
                     demands.add(new SettlementStaffingPort.Demand(ResidentWorkKind.FORESTRY, HumanCapability.EXTRACTION, target, target,
                             rules.labour().entries().get(ResidentWorkKind.FORESTRY).priority(), forest.jobs().keySet()));
@@ -171,9 +180,13 @@ final class FrontierV3ResidentStaffing {
         if (bootstrap.ruleset().goodsTrade().supplyPlanning().reserves().isPresent()) {
             int bakeries = Math.toIntExact(resource.sources.values().stream().filter(value -> value.container().productionStation()
                     .filter(spec -> spec.capability() == ProductionStationSpec.Capability.BAKING).isPresent()).count());
-            production = Optional.of(new Production(household.state().orElseThrow(), resource.state().orElseThrow(), bakeries,
-                    bindings.stations().values().stream().filter(value -> value.stock.owner.equals(resource.owner)).flatMap(value -> value.state().stream()).toList(),
-                    resource.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList()));
+            var machines = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(resource.owner)).flatMap(value -> value.state().stream()).toList();
+            var stores = resource.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
+            var living = people.stream().filter(person -> person.authority().alive() && person.body().body().location().condition().status() == ActorLifeStatus.ALIVE)
+                    .map(person -> person.authority().profile().orElseThrow()).toList();
+            production = Optional.of(new Production(household.state().orElseThrow(), resource.state().orElseThrow(), bakeries, machines, stores,
+                    FrontierV3OwnedManufacturing.capture(bootstrap.ruleset(), bindings, home.id(), resource.state().orElseThrow(), stores,
+                        household.state().orElseThrow(), machines, living, level.getGameTime())));
         }
         plans.put(home.id(), new Planning(new Input(environment.geometry(), state, protection, List.copyOf(people), production,
                 Optional.ofNullable(bindings.cultivations().get(home.id())).flatMap(FrontierV3SecurityOwners.CultivationHandle::state),

@@ -14,11 +14,11 @@ import net.minecraft.server.level.ServerLevel;
 import org.apache.pekko.actor.typed.ActorSystem;
 import org.apache.pekko.actor.typed.javadsl.AskPattern;
 
-/** Food-backed source admission. Survey/choice uses ordinary owner slices;
+/** Economically requested timber source admission. Survey/choice uses ordinary owner slices;
  * current land rights alone grant a tree, not discovery or an artificial order. */
 final class FrontierV3OwnedForestry {
     private record Input(FrontierWorldState geometry, ForestryOwnerState forest, SiteUseState rights, SettlementActivityState household, ResourceStockState stock,
-            List<ResidentProfile> living, List<ProductionStationOwnerState> stations, List<ContainerRecord> containers, long tick) { }
+            List<ResidentProfile> living, List<ProductionStationOwnerState> stations, List<ContainerRecord> containers, long tick, FrontierV3OwnedManufacturing.Input manufacturing) { }
     private static final class Preparation {
         final Input input;
         List<GrayboxForestPlan.Header> candidates;
@@ -27,10 +27,11 @@ final class FrontierV3OwnedForestry {
         Optional<Optional<ForestryOwnerState.Pending>> advance() {
             var rules = input.geometry().bootstrap().ruleset(); var home = input.forest().owner().subject();
             if (candidates == null) {
-                if (HouseholdFuelDemand.missingBurnTicks(rules, input.living(), input.household(), input.stock(), input.stations(), input.containers(), input.tick()) == 0
-                        || input.forest().sources().values().stream().anyMatch(source -> source.tree().remaining() > 0
-                            && input.forest().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.felling().tree().equals(source.tree().reference()))))
+                if (input.forest().sources().values().stream().anyMatch(source -> source.tree().remaining() > 0
+                        && input.forest().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.felling().tree().equals(source.tree().reference()))))
                     return Optional.of(Optional.empty());
+                long fuel = HouseholdFuelDemand.missingBurnTicks(rules, input.living(), input.household(), input.stock(), input.stations(), input.containers(), input.tick());
+                if (fuel == 0 && input.manufacturing().timberMissing(input.manufacturing().calculate()) == 0) return Optional.of(Optional.empty());
                 var origin = FrontierWorldStateSupport.settlement(input.geometry().bootstrap(), home).anchor();
                 candidates = ForestKnowledge.knownBy(input.geometry(), home).stream().sorted(Comparator
                         .comparingLong((GrayboxForestPlan.Header value) -> Math.abs((long)value.origin().x() - origin.x()) + Math.abs((long)value.origin().z() - origin.z()))
@@ -114,6 +115,7 @@ final class FrontierV3OwnedForestry {
         }
         var stations = bindings.stations().values().stream().filter(value -> value.stock.owner.equals(stock.owner)).flatMap(value -> value.state().stream()).toList();
         var containers = stock.sources.values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList();
-        tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), household.state().orElseThrow(), stock.state().orElseThrow(), living, stations, containers, tick)));
+        tasks.put(id, new Task(new Input(environment.geometry(), state, land.state().orElseThrow().rights(), household.state().orElseThrow(), stock.state().orElseThrow(), living, stations, containers, tick,
+                FrontierV3OwnedManufacturing.capture(bootstrap.ruleset(), bindings, id, stock.state().orElseThrow(), containers, household.state().orElseThrow(), stations, living, tick))));
     }
 }
