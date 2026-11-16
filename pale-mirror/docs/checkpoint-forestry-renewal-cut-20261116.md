@@ -221,3 +221,33 @@ preparation-retirement regression, main/pilot compilation, style, architecture,
 JAR/nativeprep PASS. Earlier attempts exposed missing geometry imports and an
 invalid two-point test-route hop; corrected test input, no production relaxation.
 No measured native speedup or new-axe/HOT acceptance claim yet.
+
+## R54 discriminator: serial acquisition still dominated
+
+Freshbd4cbfdcf/namespacebbc9ede7-828d-4006-9f68-fdcc8711802a. Warmup60kticks,
+then20TPS. The initial coal offer accepted, but iron-origin scans still advanced
+roughly100terminalorigins/minute because each unresolved request was acquired
+alone. Stopped the probe early once this was clear; no sufficient native speedup
+or iron/newaxe/HOT acceptance claim.8completecaptures25847events, savedstopped-final,
+serial-route-gap.json. Native allSaved18:42:39.128/quiescedpending0at.373/JVM0;
+all8compiledrootsunchanged before next edit.
+
+The existing PedestrianPreparationWaitIndex already wakes a retained caller on
+ANY matching delivered result. Selection now keeps at most4pending origin
+indices over that same shared planner. It tries ready alternatives within the
+same cooperative budget, and registers their pending dependencies only if no
+ready origin was selected. A selected result never waits for an unused pending
+alternative. No new scheduler/thread/route authority. Known terminal failures
+retire their completed read phase as before. Source/target changes still withdraw
+advice; global geometry refresh recompiles the one current blueprint and keeps
+its origin window if the plan is semantically unchanged. Routes are queried in
+the current geometry. This supersedes the previous fixed-image description:
+coherent current images and local plan comparison preserve progress, not a
+permanently old navigation view. Complete negative selection is reviewed again
+normally, never timeless absence authority.
+
+mining-origin-window-check.log:4selectorcases (including pending-origin/ready-
+alternative with no stray dependency),7sourcechecks, native retirement regression,
+main/pilot/style/architecture/JAR/nativeprep PASS. Native timing/adoption still
+requires the next scoped source probe. Current product and paused full migration
+remain incomplete; do not substitute source Offer acceptance for material supply.

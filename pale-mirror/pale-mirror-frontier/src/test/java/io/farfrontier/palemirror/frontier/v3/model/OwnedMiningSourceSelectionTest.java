@@ -54,16 +54,27 @@ class OwnedMiningSourceSelectionTest {
         var selection = selection(); var deniedOrigin = new AtomicReference<SurfaceAnchor>(); var retainedOrigin = new AtomicReference<SurfaceAnchor>();
         park(selection, (geometry, from, to) -> {
             if (deniedOrigin.compareAndSet(null, from)) return denied();
-            retainedOrigin.set(from); return waiting();
+            retainedOrigin.compareAndSet(null, from); return waiting();
         });
         assertNotEquals(deniedOrigin.get(), retainedOrigin.get());
         var remote = WORLD.bootstrap().settlements().getLast().anchor().offset(0, 16, 0);
         var changed = WORLD.withChanges(FrontierWorldStateUpdate.begin().navigationGeometry(new NavigationGeometryState(1,
                 Map.of(remote, NavigationObservation.unavailable(NavigationObservation.Kind.NOT_OBSERVED)))));
         var checked = new ArrayList<SurfaceAnchor>();
-        var observed = step(selection, changed, (geometry, from, to) -> { checked.add(from); return found(from, to); });
+        var currentKnowledge = KnownPedestrianRouteKnowledge.forSettlement(changed, changed.bootstrap().settlements().getFirst().id(), List.of());
+        var observed = step(selection, changed, (geometry, from, to) -> {
+            assertEquals(currentKnowledge.routeRequest(from, to, PedestrianRouteExtent.COMPLETE).version(), geometry.version());
+            checked.add(from); return found(from, to);
+        });
         assertTrue(observed.result().orElseThrow().isPresent());
-        assertEquals(List.of(retainedOrigin.get(), retainedOrigin.get()), checked, "revalidate the selected route; do not rewind a rejected unrelated origin");
+        assertEquals(List.of(retainedOrigin.get()), checked, "use the current route without rewinding a rejected unrelated origin");
+    }
+    @Test void onePendingOriginCannotHideAnotherReadyOriginOrBecomeItsDependency() {
+        var selection = selection(); var first = new AtomicReference<SurfaceAnchor>();
+        park(selection, (geometry, from, to) -> { first.compareAndSet(null, from); return waiting(); });
+        var observed = step(selection, WORLD, (geometry, from, to) -> from.equals(first.get()) ? waiting() : found(from, to));
+        assertTrue(observed.result().orElseThrow().isPresent(), "one pending alternative cannot block a ready supported alternative");
+        assertTrue(observed.requests().isEmpty(), "unused speculative waits cannot suspend an accepted selection");
     }
     @Test void aChangedSelectedEntranceCannotBorrowTheOldPositivePlan() {
         var selection = selection(); var entrance = new AtomicReference<SurfaceAnchor>();
