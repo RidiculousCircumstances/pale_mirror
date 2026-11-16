@@ -20,7 +20,7 @@ final class FrontierV3ToolRenewalFixture {
         var equipment = new ArrayList<ExactEquipmentGenesis>(); var changed = new TreeMap<String, Integer>();
         for (var source : initial.equipment()) {
             String kind = source.item().itemKind();
-            int remaining = kind.endsWith("_axe") ? 3 : kind.endsWith("_pickaxe") || kind.endsWith("_shovel") ? 2 : 0;
+            int remaining = kind.endsWith("_axe") ? 3 : kind.endsWith("_pickaxe") || kind.endsWith("_shovel") ? 1 : 0;
             if (remaining > 0 && source.item().economicOwnerId().equals(home)) {
                 var condition = source.item().condition(); remaining = Math.min(remaining, condition.remaining());
                 equipment.add(new ExactEquipmentGenesis(source.item().withCondition(new ItemCondition(condition.maximumDamage(), condition.maximumDamage() - remaining)),
@@ -30,7 +30,7 @@ final class FrontierV3ToolRenewalFixture {
         if (changed.keySet().stream().noneMatch(value -> value.endsWith("_pickaxe")) || changed.keySet().stream().noneMatch(value -> value.endsWith("_shovel")))
             throw new IllegalArgumentException("tool renewal fixture has no declared mining capital");
         FrontierV3PersistentHosts.start(server, genesis, equipment, initial.stock());
-        io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TOOL_RENEWAL_INPUT home={} wornEquipment={} axeRemaining=3 miningRemaining=2 materials={} forcedJobs=false replacementTools=false rawMaterialSelfSupplyAcceptance=false",
+        io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_TOOL_RENEWAL_INPUT home={} wornEquipment={} axeRemaining=3 miningRemaining=1 materials={} forcedJobs=false replacementTools=false rawMaterialSelfSupplyAcceptance=false",
                 home, changed, additions);
     }
 }

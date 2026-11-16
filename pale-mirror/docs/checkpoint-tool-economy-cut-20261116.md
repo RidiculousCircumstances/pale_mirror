@@ -694,3 +694,25 @@ checks (including both preexisting upstream/cargo boundaries) plus three mining
 coverage checks PASS0skipped; style/architecture/main/pilot/packagedJAR/nativeprep
 PASS (tool-restart-recipe-check.log). R58 must use the SAME finite prerequisites;
 new equipment COLD/HOT and sustainable raw-material renewal remain unproved.
+
+### R58: actual shovel adoption and remaining setup boundary
+
+5af51bac4, namespacee2df6639-36a5-42a7-b507-c827d450a513, same finite
+material/condition basis as R57. Eight complete captures26376events. New stone
+shovel lot:production-resident-1-15-3 was born at station output, acquired and
+actually worn for four OWNER_APPLIED dirt cuts, then returned unreserved to depot
+at a higher revision. adoption-evidence.json owns exact use/effect/return IDs;
+this is actual COLD supplier-tool use, not just manufacture/ownership. Overall
+six dirt/two coal cuts. New iron axes were made/worn but no forestry-effect was
+recorded; no axe-work claim. Both old picks funded those two coal cuts and raw
+mineral demand became covered, so no new pick was demanded. Longer waiting
+would not establish the intended replacement boundary without a new need.
+
+Stopped early:20TPS ack/currenttrace saved, allSaved19:51:37.083,
+quiesced0at.298/JVM0/eightroots unchanged BEFORE edits. native-analysis.json/
+diagnostic-stop.json/immutable-exit.json. No product change from this result:
+next pilot basis leaves only maintenance reserve(1remaining) in initial mining
+tools, forcing actual renewal before this same coal work. SAME finite material
+inputs, no replacement/job issued. Observation warmup ends at the next WORK
+boundary rather than90k/FREE. This explicit setup adjustment cannot establish
+ordinary unarranged replacement timing or sustainable raw-input balance.

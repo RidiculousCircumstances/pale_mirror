@@ -529,7 +529,8 @@ This proves that input path, not complete security or abrupt-crash recovery.
 
 For an ordinary persistent disposable world, the exclusive opt-in
 `-Dpale_mirror.frontier_v3.pilot.tool_renewal_input=true` starts home one's
-existing axes at3remaining and mining picks/shovels at2remaining. It removes
+existing axes at3remaining and mining picks/shovels at1remaining (maintenance
+reserve, no working capacity). It removes
 starting bread and adds24wheat,1coal,12iron_ingots,4cobblestone,16sticks through
 ordinary eligible warehouse custody. Other initial stock/settlements remain.
 It is mutually exclusive with food/guard/forestry input fixtures, supplies no
