@@ -58,3 +58,36 @@ First native discriminator is COLD newaxe manufacturing→pickup→treeeffect/we
 →return in ordinary fresh geographic world. Keep that COLD receipt before HOT;
 choose HOT target and WORK window from actual resulting state rather than repeat
 R48's FREE-only window. COLD native and HOT adoption remain UNPROVED until traces.
+
+## R50 found continuing-capital gap; not accepted as completed renewal
+
+Fresh85a4c949d/worldforestry-r50-natural-seed140-20261116/DBr50,
+namespacefd2ce461-d81d-40ed-89fe-3b1522a5f4c6. Fixtureactual2wornaxes32,
+24wheat4coal/nojobs/metals/replacements. TraceRECORDING15:43:41capture947acd65.
+Atstage1axesremaining24/27;stage2remaining5/16;stage5remaining5/1. No axe recipe
+in retained source-selection demand snapshots while wood inventory backed fuel.
+Immediate missingLogs-only demand vanished even though productive tools were
+wearing out. Native+static finding, not a successful axe-renewal acceptance.
+Explicit observer stop then rate20ack/traceclose/native stop. Finalcapture9cddcf73
+19397events/complete/0errorslossgaps; allSaved15:50:02/quiescedpending0/JVM0.
+All8roots rehashed unchanged BEFOREedit, stopped-reorder-gap.json. Earlierclosed
+stages remain archived; finalrawtrace retained. No HOT performed.
+
+Correction: separate immediate timber deficit from continuing-industry capital.
+Actual published residents' bread reserve target + installed fuel-burning bakery
+establish continuing wood/fuel need; not a fabricated manufacturing order.
+Known remaining harvestable trees still bound demand. With timber covered,
+maintain executable batch capacity for actual workers; during needed extraction,
+retain one next batch per worker after the funded current queue. This is wear
+capacity derived from tree size/workers, not one arbitrary spare axe per worker.
+Healthy durable tools can cover both; no work/known-source/continuing consumption
+means no idle capital demand. Shared recipe/material/source/assignment owners
+still decide execution. No unconditional infinite forest, metal or tool creation.
+
+New counterexample enters actual demand+coverage: covered timber with last axe
+below fullbatch cannot hide lost productive capacity; last6usable axe/current
+6-logtree triggers missingWear6 while missingUnits0; a12usable axe covers work
+and retained capacity without ordering a spare item. Four forestry boundary tests
++twoOwnedProductionDemand cases PASS forestry-continuing-capital-check.log;
+mainpilot/stylearchitecture/jar/nativeprep PASS. All read callers changed, no old
+API overload/compatibility. R51native COLD+laterHOT remain next proof boundaries.

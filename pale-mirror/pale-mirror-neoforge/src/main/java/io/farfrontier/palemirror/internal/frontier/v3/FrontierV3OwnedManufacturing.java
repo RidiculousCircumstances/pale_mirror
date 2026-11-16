@@ -28,10 +28,12 @@ final class FrontierV3OwnedManufacturing {
             sources.addAll(mining.map(this::mineralCapacity).orElse(List.of()));
             long fuel = HouseholdFuelDemand.missingBurnTicks(rules, living, activities, stock, stations, stores, tick);
             long burn = rules.forestry().harvests().stream().mapToLong(profile -> rules.production().requireFuel(profile.outputItem()).burnTicks()).min().orElseThrow();
-            var needs = new ArrayList<>(fields); needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn))).orElse(List.of()));
+            boolean continuingTimber = food.breadTarget() > 0 && rules.production().require(BakeryRecipes.BREAD).requiresCombustion()
+                    && stations.stream().anyMatch(station -> station.station().capability() == ProductionStationSpec.Capability.BAKING);
+            var needs = new ArrayList<>(fields); needs.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, Math.ceilDiv(fuel, burn), continuingTimber)).orElse(List.of()));
             var result = plan(food, needs, sources);
             long logs = Math.max(Math.ceilDiv(fuel, burn), timberMissing(result));
-            var withTimber = new ArrayList<>(fields); withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs)).orElse(List.of()));
+            var withTimber = new ArrayList<>(fields); withTimber.addAll(forest.map(value -> OwnedForestryEquipmentDemand.read(rules, value, living, logs, continuingTimber)).orElse(List.of()));
             withTimber.addAll(mining.map(value -> OwnedMiningEquipmentDemand.read(rules, value.sources(), living, result.rawShortfalls())).orElse(List.of()));
             return withTimber.equals(needs) ? result : plan(food, withTimber, sources);
         }

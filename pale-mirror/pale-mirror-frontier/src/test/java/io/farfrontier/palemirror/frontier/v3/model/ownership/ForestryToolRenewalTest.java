@@ -38,7 +38,7 @@ class ForestryToolRenewalTest {
                 new ItemCondition(definition.durability(), definition.durability() - definition.maintenanceReserve() - usableWear));
     }
     @Test void oneMissingLogCannotBeFundedByPoolingAxesUnableToStartItsWholeTree() {
-        var demand = OwnedForestryEquipmentDemand.read(RULES, forest(), LIVING, 1);
+        var demand = OwnedForestryEquipmentDemand.read(RULES, forest(), LIVING, 1, false);
         assertEquals(3, demand.getFirst().plannedWear(), "the actual next extraction batch is three logs, even if only one is missing");
         var weak = List.of(axe("weak-a", 2), axe("weak-b", 2));
         var deficit = EquipmentStockProjection.deficits(RULES.tools(), weak, demand).getFirst();
@@ -46,22 +46,36 @@ class ForestryToolRenewalTest {
         assertTrue(EquipmentStockProjection.deficits(RULES.tools(), List.of(axe("exact-batch", 3)), demand).isEmpty());
     }
     @Test void individuallyUsableAxesCannotCoverAThirdTreeWithTheirCombinedUnusableRemainders() {
-        var demands = OwnedForestryEquipmentDemand.read(RULES, forest(6, 6, 6), LIVING, 13);
+        var demands = OwnedForestryEquipmentDemand.read(RULES, forest(6, 6, 6), LIVING, 13, false);
         assertEquals(18, demands.getFirst().plannedWear());
         var units = List.of(axe("ten", 10), axe("eight", 8));
         var deficit = EquipmentStockProjection.deficits(RULES.tools(), units, demands).getFirst();
         assertEquals(0, deficit.missingUnits(), "both axes can still begin work, so this is advance renewal rather than already lost workers");
         assertEquals(6, deficit.missingWear(), "after two whole trees the remainders four and two cannot fund the third");
     }
+    @Test void continuingIndustryKeepsBatchCapacityWhileTimberIsCoveredAndReordersBeforeItsLastBatchIsSpent() {
+        var oneTree = forest(6);
+        var covered = OwnedForestryEquipmentDemand.read(RULES, oneTree, LIVING, 0, true);
+        assertEquals(1, covered.getFirst().concurrentUnits());
+        assertFalse(EquipmentStockProjection.deficits(RULES.tools(), List.of(axe("not-batch-capable", 5)), covered).isEmpty(),
+                "stocked logs cannot hide lost productive equipment for a continuing food/fuel industry");
+        var active = OwnedForestryEquipmentDemand.read(RULES, oneTree, LIVING, 1, true);
+        var deficit = EquipmentStockProjection.deficits(RULES.tools(), List.of(axe("last-batch", 6)), active).getFirst();
+        assertEquals(0, deficit.missingUnits()); assertEquals(6, deficit.missingWear(), "replacement is requested before the last executable batch is consumed");
+        assertTrue(EquipmentStockProjection.deficits(RULES.tools(), List.of(axe("two-batches", 12)), active).isEmpty(),
+                "the reserve is usable work, not an order for one spare item regardless of durability");
+        assertTrue(OwnedForestryEquipmentDemand.read(RULES, oneTree, LIVING, 0, false).isEmpty());
+        assertTrue(OwnedForestryEquipmentDemand.read(RULES, ForestryOwnerState.fresh(oneTree.owner()), LIVING, 0, true).isEmpty());
+    }
     @Test void parallelWorkRequestsRenewalBeforeLastServiceableAxeIsGoneAndDoesNotCreateIdleSpareDemand() {
-        var demand = OwnedForestryEquipmentDemand.read(RULES, forest(), LIVING, 4);
+        var demand = OwnedForestryEquipmentDemand.read(RULES, forest(), LIVING, 4, false);
         assertEquals(2, demand.getFirst().concurrentUnits()); assertEquals(6, demand.getFirst().plannedWear());
         assertTrue(EquipmentStockProjection.deficits(RULES.tools(), List.of(axe("a", 3), axe("b", 3)), demand).isEmpty());
         var units = List.of(axe("a", 2), axe("b", 3));
         var deficit = EquipmentStockProjection.deficits(RULES.tools(), units, demand).getFirst();
         assertEquals(1, deficit.missingUnits());
         assertTrue(units.stream().allMatch(value -> value.condition().usable()), "renewal is requested while both physical axes still exist");
-        assertTrue(OwnedForestryEquipmentDemand.read(RULES, forest(), LIVING, 0).isEmpty());
-        assertTrue(OwnedForestryEquipmentDemand.read(RULES, ForestryOwnerState.fresh(forest().owner()), LIVING, 1).isEmpty());
+        assertTrue(OwnedForestryEquipmentDemand.read(RULES, forest(), LIVING, 0, false).isEmpty());
+        assertTrue(OwnedForestryEquipmentDemand.read(RULES, ForestryOwnerState.fresh(forest().owner()), LIVING, 1, false).isEmpty());
     }
 }
