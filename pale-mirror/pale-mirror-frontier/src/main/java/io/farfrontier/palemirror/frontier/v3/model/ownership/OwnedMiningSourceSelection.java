@@ -18,6 +18,8 @@ public final class OwnedMiningSourceSelection {
     private static final List<FacilityFacing> OUTWARD = List.of(FacilityFacing.NORTH, FacilityFacing.EAST, FacilityFacing.SOUTH, FacilityFacing.WEST);
     private static final int MAX_PENDING_ORIGINS = 4;
     private final NavigableSet<Integer> pendingOrigins = new TreeSet<>();
+    private final Set<Object> rejectedComponents = new HashSet<>();
+    private int equivalentOriginsSkipped;
     private final Input input;
     private FrontierWorldState geometry;
     private final Map<String, Long> missing;
@@ -37,7 +39,7 @@ public final class OwnedMiningSourceSelection {
         facts.put("missing", missing); facts.put("candidates", candidates == null ? -1 : candidates.size()); facts.put("candidateCursor", candidate);
         facts.put("directionCursor", direction); facts.put("distance", distance); facts.put("departureCursor", departure); facts.put("pendingOrigins", pendingOrigins.size());
         facts.put("blueprintsRejected", rejectedBlueprints); facts.put("routesRejected", rejectedRoutes); facts.put("targetsRejected", rejectedTargets);
-        facts.put("routeReason", routeReason); facts.put("routeAwaitable", routeAwaitable);
+        facts.put("routeReason", routeReason); facts.put("routeAwaitable", routeAwaitable); facts.put("equivalentOriginsSkipped", equivalentOriginsSkipped);
         if (candidates != null && candidate < candidates.size()) facts.put("material", candidates.get(candidate).material().id());
         return Map.copyOf(facts);
     }
@@ -46,7 +48,7 @@ public final class OwnedMiningSourceSelection {
             var currentGround = new DevelopmentGroundKnowledge(latestGeometry, LandUseExclusions.columns(latestGeometry, input.fields()));
             var currentPlan = target == null ? Optional.<NativeMiningBlueprint.Plan>empty()
                     : NativeMiningBlueprint.compile(new NativeMiningBlueprint.Input(latestGeometry, input.rights(), currentGround), input.mines().owner().subject(), target);
-            geometry = latestGeometry; ground = currentGround;
+            geometry = latestGeometry; ground = currentGround; rejectedComponents.clear();
             if (target != null && (currentPlan.isEmpty() || !currentPlan.orElseThrow().equals(plan))) {
                 rejectedBlueprints++; traceGate = "SELECTED_BLUEPRINT_CHANGED";
                 next(geometry.bootstrap().ruleset().extraction().nativeSources().orElseThrow());
@@ -91,14 +93,25 @@ public final class OwnedMiningSourceSelection {
             if (routeGeometry.supportExcluded(entrance) || routeGeometry.knowsSupport(entrance) && routeGeometry.clearanceKnown(entrance) && routeGeometry.blocked(entrance)) {
                 rejectedTargets++; traceGate = "TARGET_KNOWN_BLOCKED"; next(policy); continue;
             }
+            var retainedPending = Set.copyOf(pendingOrigins);
             var probes = new ArrayList<>(pendingOrigins); pendingOrigins.clear();
             while (probes.size() < MAX_PENDING_ORIGINS && departure < departures.size()) probes.add(departure++);
             var waits = new ArrayList<PedestrianRouteRequest>(); boolean reachable = false;
             for (int n = 0; n < probes.size(); n++) {
-                if (!budget.tryAcquire()) { pendingOrigins.addAll(probes.subList(n, probes.size())); break; }
+                if (!budget.tryAcquire()) {
+                    for (int unseen : probes.subList(n, probes.size())) {
+                        if (retainedPending.contains(unseen)) pendingOrigins.add(unseen);
+                        else departure = Math.min(departure, unseen);
+                    }
+                    break;
+                }
                 int index = probes.get(n); PedestrianRouteRequest request; PedestrianRouteResult result;
                 try {
                     request = knowledge.routeRequest(departures.get(index), entrance, PedestrianRouteExtent.COMPLETE);
+                    var component = PedestrianRoutePlanning.knownComponent(request.geometry(), request.start());
+                    if (!retainedPending.contains(index) && component.filter(rejectedComponents::contains).isPresent()) {
+                        equivalentOriginsSkipped++; continue;
+                    }
                     result = KnownPedestrianNavigation.queryBetween(request.geometry(), request.start(), request.target());
                 } catch (KnownPedestrianNavigation.RouteUnavailable blockedOrigin) {
                     routeReason = Objects.toString(blockedOrigin.getMessage(), ""); routeAwaitable = false;
@@ -108,7 +121,12 @@ public final class OwnedMiningSourceSelection {
                 traceGate = "ROUTE_" + result.status() + (result.awaitable() ? "_WAIT" : "_TERMINAL");
                 if (result.status() == PedestrianRouteResult.Status.FOUND) { reachable = true; break; }
                 if (result.awaitable()) { pendingOrigins.add(index); waits.add(request); }
-                else { rejectedRoutes++; PedestrianRoutePlanning.retireCompletedReadPhase(); }
+                else {
+                    rejectedRoutes++;
+                    if (result.status() == PedestrianRouteResult.Status.NO_PATH || result.status() == PedestrianRouteResult.Status.UNKNOWN_GEOMETRY)
+                        PedestrianRoutePlanning.knownComponent(request.geometry(), request.start()).ifPresent(rejectedComponents::add);
+                    PedestrianRoutePlanning.retireCompletedReadPhase();
+                }
             }
             if (!reachable) {
                 if (!waits.isEmpty()) {
@@ -148,7 +166,7 @@ public final class OwnedMiningSourceSelection {
     }
     private void next(NativeMineralRules policy) {
         PedestrianRoutePlanning.retireCompletedReadPhase();
-        target = null; plan = null; departure = 0; pendingOrigins.clear();
+        target = null; plan = null; departure = 0; pendingOrigins.clear(); rejectedComponents.clear();
         if (++distance > policy.maximumInitialDepth() + 2) { distance = 1; if (++direction == OUTWARD.size()) { direction = 0; candidate++; } }
     }
 }

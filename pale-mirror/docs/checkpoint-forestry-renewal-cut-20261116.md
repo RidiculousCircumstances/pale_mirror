@@ -251,3 +251,45 @@ alternative with no stray dependency),7sourcechecks, native retirement regressio
 main/pilot/style/architecture/JAR/nativeprep PASS. Native timing/adoption still
 requires the next scoped source probe. Current product and paused full migration
 remain incomplete; do not substitute source Offer acceptance for material supply.
+
+## R55 and completed-component reuse
+
+Fresh99f85e3fd/namespacea7d1509e-4645-45f1-a298-ab016f2e938c also failed the
+six-minute iron-Offer criterion after warmup:8completecaptures25487events,
+714rejectedroutecounter, cursor12/256, pending4. selection-analysis.json.
+Receipt finished18:57:17.933UTC after native saved/quiesced stop; all8compiledroots rehashed unchanged before further edits. This is
+not native completion or a measured speedup. Sole scoped read-only reviewer
+confirmed that terminal UNKNOWN/NO_CONNECTED_KNOWN_REGION_PATH dominates the
+retained event sample; these are event counts, not unique independent searches.
+No simpler dominant source-path break was found in that scoped review.
+
+New read-only knownComponent capability exposes only already-completed immutable
+PedestrianRegionCache graphs. It builds no region, reads no terrain, acquires no
+search, and changes no cache capacity. Keys include exact query scope, geometry
+scope and actual graph/component identity; different disconnected parts of one
+chunk are not interchangeable. Cold/evicted/unversioned/certified-plane-without-
+retained-graph cases simply lack this optional hint and use normal route queries.
+The common live planner, detached preparation view and retained-read wrapper
+forward this same cache fact; no duplicate navigation graph is introduced.
+
+For one current opening/image, the mining chooser remembers components which
+already exhausted their known route search. It skips only NEW equivalent origins,
+not already in-flight requests. Both NO_PATH and non-awaitable UNKNOWN are local
+negative known-route advice; their statuses are not converted to physical
+unreachability. SAFETY_LIMIT is not reused as disconnection. Target or geometry
+refresh clears these negatives. Only same-chunk mutual components are grouped;
+there is no claim of one global settlement component or optimal search count.
+Existing exact positive/current blueprint and route/land/effect checks remain.
+
+A regression also caught CPU-deferred unqueried origins being labelled as
+in-flight. Their next-unseen cursor now rewinds only the reserved but unprocessed
+suffix; actual pending origins retain their existing dependency. This preserves
+reuse across CPU yields without dropping acquired waits.
+
+mining-component-reuse-check4.log:6actualselector cases (terminal UNKNOWN reuse,
+SAFETY_LIMIT alternative, budget resume, pending/ready and current-entrance
+boundaries),2shared-cache/reader cases (no build, disconnected/scope/revision/
+bounds fences and detached live-planner graph),7sourcechecks, native phase
+regression/mainpilot/style/architecture/JAR/nativeprep PASS. Controlled route
+receipts use adjacent edges including elevation; these are not native movement
+proof. Native adoption/performance still needs the next focused fresh-world trace.

@@ -26,7 +26,8 @@ class OwnedMiningSourceSelectionTest {
         var path = new ArrayList<SurfaceAnchor>(); var point = from; path.add(point);
         while (!point.equals(to)) {
             int x = Integer.compare(to.x(), point.x()), z = x == 0 ? Integer.compare(to.z(), point.z()) : 0;
-            int y = x == 0 && z == 0 ? Integer.compare(to.y(), point.y()) : 0;
+            if (x == 0 && z == 0) x = 1; // Vertical contact changes still require a horizontal pedestrian edge.
+            int y = Integer.compare(to.y(), point.y());
             point = new SurfaceAnchor(point.support().offset(x, y, z)); path.add(point);
         }
         return new PedestrianRouteResult(PedestrianRouteResult.Status.FOUND, path, 1, 1, "test:route-port-result");
@@ -36,11 +37,12 @@ class OwnedMiningSourceSelectionTest {
         return PedestrianRoutePlanning.prepare(routes, () -> selection.advance(current)).observation();
     }
     private static void park(OwnedMiningSourceSelection selection, PedestrianRoutePlanner routes) {
-        for (;;) {
+        while (!Thread.currentThread().isInterrupted()) {
             var observed = step(selection, WORLD, routes);
             assertFalse(observed.result().isPresent(), "fixture must reach an actual pending route, not manufacture a selected source");
             if (!observed.requests().isEmpty()) return;
         }
+        fail("selector did not reach an observable route wait");
     }
     @Test void completedNegativeOriginDoesNotDelayAnotherAlreadyReadyOrigin() {
         var selection = selection(); park(selection, (geometry, from, to) -> waiting());
@@ -75,6 +77,40 @@ class OwnedMiningSourceSelectionTest {
         var observed = step(selection, WORLD, (geometry, from, to) -> from.equals(first.get()) ? waiting() : found(from, to));
         assertTrue(observed.result().orElseThrow().isPresent(), "one pending alternative cannot block a ready supported alternative");
         assertTrue(observed.requests().isEmpty(), "unused speculative waits cannot suspend an accepted selection");
+    }
+    @Test void anExhaustedKnownComponentDoesNotStartTheSameSearchFromEveryEquivalentOrigin() {
+        var selection = selection(); var firstTarget = new AtomicReference<SurfaceAnchor>(); var firstQueries = new HashMap<List<Object>, Integer>();
+        PedestrianRoutePlanner routes = new PedestrianRoutePlanner() {
+            public Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) { return Optional.of("test:proven-mutual-component"); }
+            public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor from, SurfaceAnchor to) {
+                firstTarget.compareAndSet(null, to);
+                if (to.equals(firstTarget.get())) {
+                    var progress = selection.progress();
+                    firstQueries.merge(List.of(progress.get("candidateCursor"), progress.get("directionCursor"), progress.get("distance")), 1, Math::addExact);
+                    return new PedestrianRouteResult(PedestrianRouteResult.Status.UNKNOWN_GEOMETRY, List.of(), 1, 1, "NO_CONNECTED_KNOWN_REGION_PATH");
+                }
+                return found(from, to);
+            }
+        };
+        Optional<Optional<ExtractionOwnerState.Pending>> result = Optional.empty();
+        while (result.isEmpty() && !Thread.currentThread().isInterrupted()) result = step(selection, WORLD, routes).result();
+        var source = result.orElseThrow().orElseThrow();
+        assertNotEquals(firstTarget.get(), source.site().layout().entrance());
+        assertTrue(firstQueries.values().stream().allMatch(count -> count <= 4), "a source opening only probes its bounded window; equivalent new origins need no new search: " + firstQueries);
+        assertTrue((int) selection.progress().get("equivalentOriginsSkipped") > 0);
+    }
+    @Test void aSearchSafetyLimitIsNotANegativeConnectivityProofForOtherOrigins() {
+        var selection = selection(); var calls = new AtomicInteger();
+        PedestrianRoutePlanner routes = new PedestrianRoutePlanner() {
+            public Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) { return Optional.of("test:same-component"); }
+            public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor from, SurfaceAnchor to) {
+                return calls.incrementAndGet() == 1
+                        ? new PedestrianRouteResult(PedestrianRouteResult.Status.SAFETY_LIMIT, List.of(), 1, 1, "test:search-limit") : found(from, to);
+            }
+        };
+        Optional<Optional<ExtractionOwnerState.Pending>> result = Optional.empty();
+        while (result.isEmpty() && !Thread.currentThread().isInterrupted()) result = step(selection, WORLD, routes).result();
+        assertTrue(result.orElseThrow().isPresent()); assertEquals(2, calls.get());
     }
     @Test void aChangedSelectedEntranceCannotBorrowTheOldPositivePlan() {
         var selection = selection(); var entrance = new AtomicReference<SurfaceAnchor>();

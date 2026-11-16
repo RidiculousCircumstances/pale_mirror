@@ -382,6 +382,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 .filter(read -> read.matches(request)).findFirst();
     }
     /** Snapshot publication does not expose or mutate the live calculation queue. */
+    @Override public java.util.Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) {
+        return regions.knownComponent(geometry, at);
+    }
     @Override public synchronized PedestrianRoutePlanner readView() {
         if (completedView != null) return completedView;
         var retained = java.util.List.copyOf(completed.entrySet().stream()
@@ -393,6 +396,9 @@ public final class CooperativePedestrianPlanner implements PedestrianRoutePlanne
                 .collect(java.util.stream.Collectors.groupingBy(PedestrianCalculationMemory.Read::query,
                         java.util.stream.Collectors.toUnmodifiableList()));
         completedView = new PedestrianRoutePlanner() {
+            @Override public java.util.Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) {
+                return regions.knownComponent(geometry, at);
+            }
             @Override public PedestrianRouteResult query(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target) {
                 return query(geometry, start, target, PedestrianRouteExtent.COMPLETE);
             }

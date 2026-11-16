@@ -93,6 +93,9 @@ public final class PedestrianRoutePlanning {
                 if (prior.isPresent()) return prior.orElseThrow().result();
                 return view.query(geometry, start, target, extent);
             }
+            @Override public java.util.Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) {
+                return view.knownComponent(geometry, at);
+            }
             @Override public java.util.Optional<PedestrianCalculationMemory.Read> readFact(PedestrianRouteRequest request) {
                 return memory.find(request).or(() -> view.readFact(request));
             }
@@ -240,6 +243,9 @@ public final class PedestrianRoutePlanning {
         public java.util.Optional<PedestrianCalculationMemory.Read> readFact(PedestrianRouteRequest request) {
             return memory.find(request).or(() -> delegate.readFact(request));
         }
+        public java.util.Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) {
+            return delegate.knownComponent(geometry, at);
+        }
         public boolean hasCalculation(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target, PedestrianRouteExtent extent) {
             return memory.find(PedestrianRouteRequest.of(geometry, start, target, extent)).isPresent()
                     || delegate.hasCalculation(geometry, start, target, extent);
@@ -289,6 +295,12 @@ public final class PedestrianRoutePlanning {
         public PedestrianCalculationMemory reads() { return update.result(); }
     }
 
+    public static java.util.Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) {
+        var context = CONTEXT.get(); PedestrianRoutePlanner planner;
+        synchronized (PedestrianRoutePlanning.class) { planner = context.readBinding == null ? current : context.readBinding; }
+        return planner.knownComponent(geometry, at);
+    }
+
     /** Read retained evidence without starting a search. */
     public static java.util.Optional<PedestrianRouteResult> peek(PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target) {
         return peek(geometry, start, target, PedestrianRouteExtent.COMPLETE);
@@ -336,6 +348,9 @@ public final class PedestrianRoutePlanning {
         private final Map<RegionalQuery, PedestrianRouteResult> regional = new LinkedHashMap<>();
         private final PedestrianRegionCache regions = new PedestrianRegionCache();
         private Object version;
+        @Override public java.util.Optional<Object> knownComponent(PedestrianRouteGeometry geometry, SurfaceAnchor at) {
+            return regions.knownComponent(geometry, at);
+        }
         @Override public synchronized java.util.Optional<PedestrianRouteResult> peek(
                 PedestrianRouteGeometry geometry, SurfaceAnchor start, SurfaceAnchor target) {
             return peek(geometry, start, target, PedestrianRouteExtent.COMPLETE);

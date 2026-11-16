@@ -120,6 +120,19 @@ final class PedestrianRegionCache {
         var field = goalFields.completed(region, to, from);
         return field == null ? null : region.refine(from, to, field);
     }
+    private record Component(Object scope, Object geometryScope, PedestrianRegion region, int index) { }
+    /** Completed immutable graph only: no build, terrain read or search acquisition. */
+    synchronized Optional<Object> knownComponent(PedestrianRouteGeometry geometry,
+            io.farfrontier.palemirror.frontier.v3.model.SurfaceAnchor at) {
+        if (geometry.regionalRevision().isEmpty()) return Optional.empty();
+        var revision = geometry.regionalRevision().orElseThrow(); var bucket = scoped.get(revision.geometryScope());
+        if (bucket == null) return Optional.empty();
+        var tile = PedestrianRegion.Tile.at(at);
+        var entry = bucket.entries.get(new RegionalKey(tile, revision.baseline(), revision.at(tile.x(), tile.z()), geometry.bounds()));
+        var region = entry == null ? null : entry.region;
+        int component = region == null ? -1 : region.component(at);
+        return component < 0 ? Optional.empty() : Optional.of(new Component(revision.scope(), revision.geometryScope(), region, component));
+    }
     Map<String, Long> goalFieldDiagnostic() { return goalFields.diagnostic(); }
     private synchronized Bucket<RegionalKey> regionalScope(PedestrianGeometryRevision revision) {
         if (scoped.size() >= 64 && !scoped.containsKey(revision.geometryScope()))
