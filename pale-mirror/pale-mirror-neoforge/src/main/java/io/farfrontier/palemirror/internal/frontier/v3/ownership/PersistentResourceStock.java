@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3.ownership;
 
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceOwners;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
@@ -75,8 +77,10 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
             throw new IllegalArgumentException("resource stock requires its exact fresh genesis");
         return Behaviors.setup(context->new PersistentResourceStock(context,incarnation,initial,genesis,rules,production,work,publications));
     }
+    private final ActivityTrace.Scope traceScope;
     private PersistentResourceStock(ActorContext<Command> context,UUID incarnation,ResourceStockState initial,ResourceStockGenesis genesis,ResourceStockRules rules,ProductionCatalog production,WorkCatalog work,ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation,initial.owner(),OwnerPersistenceIds.Record.RESOURCES),SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200),Duration.ofSeconds(5),0.2));
+        this.traceScope=new ActivityTrace.Scope(incarnation,initial.owner().world(),initial.owner().subject());
         this.context=context;this.initial=initial;this.genesis=genesis;this.rules=rules;this.production=Objects.requireNonNull(production);this.work=Objects.requireNonNull(work);this.publications=publications;
     }
     @Override public ResourceStockState emptyState(){return initial;}
@@ -137,7 +141,7 @@ public final class PersistentResourceStock extends EventSourcedBehavior<Persiste
         if(!rules.admits(state,command.request()))return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));
         try {state.apply(command.request());}
         catch(IllegalArgumentException unavailable){return Effect().reply(command.reply(),new Receipt(Status.REFUSED,state));}
-        return Effect().persist(command.request()).thenRun(next->publish(next,clients(command.request()))).thenReply(command.reply(),next->new Receipt(Status.CURRENT,next));
+        return Effect().persist(command.request()).thenRun(next->{ActivityTraceOwners.stock(traceScope,command.request(),next.revision());publish(next,clients(command.request()));}).thenReply(command.reply(),next->new Receipt(Status.CURRENT,next));
     }
     private boolean stationScope(ResourceStockChange change, ResourceStockState state) {
         var use = change instanceof StationStockCold cold ? cold.use()

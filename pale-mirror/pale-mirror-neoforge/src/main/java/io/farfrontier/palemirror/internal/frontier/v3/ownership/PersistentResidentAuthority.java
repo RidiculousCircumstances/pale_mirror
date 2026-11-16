@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3.ownership;
 
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceOwners;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.ResidentAuthorityCodec;
 import java.util.ArrayList;
@@ -67,10 +69,12 @@ public final class PersistentResidentAuthority extends EventSourcedBehavior<Pers
                 new PersistentResidentAuthority(context, worldIncarnation, initial, rules, publications)))
                 .onFailure(SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), 0.2));
     }
+    private final UUID traceIncarnation;
     private PersistentResidentAuthority(ActorContext<Command> context, UUID worldIncarnation,
             ResidentAuthorityState initial, ResidentAuthorityRules rules, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(worldIncarnation, initial.owner(), OwnerPersistenceIds.Record.ACTIVITY),
                 SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), 0.2));
+        this.traceIncarnation = worldIncarnation;
         this.context = context; this.initial = initial; this.rules = rules; this.publications = publications;
         deathProducerId = PersistentBodyOwner.deathDeliveryId(worldIncarnation, new CanonicalOwnerId(initial.owner().world(),
                 CanonicalOwnerId.Kind.PHYSICAL_EXECUTION, initial.owner().subject())).id();
@@ -166,6 +170,7 @@ public final class PersistentResidentAuthority extends EventSourcedBehavior<Pers
     }
     private void publish(ResidentAuthorityState state) {
         publications.tell(new Projection(lastSequenceNumber(context), state));
+        ActivityTraceOwners.authority(traceIncarnation, state);
     }
     @Override public EventHandler<ResidentAuthorityState, ResidentAuthorityEvent> eventHandler() {
         return newEventHandlerBuilder().forAnyState().onAnyEvent((state, event) -> event.apply(state));

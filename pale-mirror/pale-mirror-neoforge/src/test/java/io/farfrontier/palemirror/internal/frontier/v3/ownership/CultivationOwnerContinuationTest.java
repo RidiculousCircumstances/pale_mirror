@@ -1,6 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3.ownership;
 
 import com.typesafe.config.ConfigFactory;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.*;
 import io.farfrontier.palemirror.frontier.v3.api.*;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
@@ -147,8 +148,12 @@ class CultivationOwnerContinuationTest {
         assertTrue(f.job().activeGrant(eating).isEmpty(), "a retained field job cannot borrow the meal grant which currently controls its actor");
     }
     @Test @Timeout(35) @EnabledIfEnvironmentVariable(named = "PM_OWNER_JOURNAL_TEST_CONFIG", matches = ".+")
-    void consumerRepliesDoNotReleaseTheFieldBeforeBothDirectoryPublications() throws Exception {
+    void consumerRepliesDoNotReleaseTheFieldBeforeBothDirectoryPublications(@org.junit.jupiter.api.io.TempDir Path directory) throws Exception {
         var f = fixture(); var tools = new AtomicReference<>(f.resources().tool()); var stock = new AtomicReference<>(f.stock());
+        var incarnation=UUID.randomUUID();
+        var scope=new ActivityTrace.Scope(incarnation,f.fields().owner().world(),f.fields().owner().subject());
+        var recording=directory.resolve("field.jfr");
+        var trace=ActivityTrace.start(scope,recording,Duration.ofMinutes(1),1024*1024,Map.of("fixture",true));
         var toolReceived = new ArrayBlockingQueue<ExactEquipmentState>(1); var stockReceived = new ArrayBlockingQueue<ResourceStockState>(1);
         var publications = new LinkedBlockingQueue<PersistentCultivation.Projection>(); var address = new CompletableFuture<ActorRef<PersistentCultivation.Command>>();
         var config = ConfigFactory.parseFile(Path.of(System.getenv("PM_OWNER_JOURNAL_TEST_CONFIG")).toFile())
@@ -173,7 +178,7 @@ class CultivationOwnerContinuationTest {
             var sink = context.spawnAnonymous(Behaviors.<PersistentCultivation.Projection>receiveMessage(value -> { publications.add(value); return Behaviors.same(); }));
             var peers = new PersistentCultivation.Peers(Map.of(), Map.of(f.resources().tool().owner().subject(), new PersistentCultivation.ToolPeer(f.resources().tool().owner(), item)), List.of(),
                     List.of(new PersistentExactEquipment.Projection(f.resources().tool().revision(), f.resources().tool())), resources, Optional.of(f.stock()));
-            address.complete(context.spawnAnonymous(PersistentCultivation.create(UUID.randomUUID(), f.fields(), land,
+            address.complete(context.spawnAnonymous(PersistentCultivation.create(incarnation, f.fields(), land,
                     FrontierBootstrapper.create(f.fields().owner().world(), 140L, FrontierRulesets.installed("frontier-v3-clinical-care-r35")), peers, sink)));
             return Behaviors.ignore();
         });
@@ -188,6 +193,8 @@ class CultivationOwnerContinuationTest {
             actor.tell(new PersistentCultivation.ToolChanged(new PersistentExactEquipment.Projection(tools.get().revision(), tools.get())));
             var waiting = AskPattern.<PersistentCultivation.Command, PersistentCultivation.Receipt>ask(actor, PersistentCultivation.Read::new, Duration.ofSeconds(5), system.scheduler()).toCompletableFuture().get(8, TimeUnit.SECONDS);
             assertEquals(CultivationJob.Phase.EFFECT, waiting.state().jobs().get(f.job().actor()).phase(), "even successful asks cannot publish a native body against stale resource indexes");
+            var pendingReport=ActivityTraceReport.write(trace.dump(directory.resolve("pending.jfr")));
+            assertFalse(pendingReport.getAsJsonObject("confirmedEvents").has("field-effect:HARVESTED:OWNER_APPLIED"), "peer replies are not an applied field consequence");
             assertFalse(loading.isDone(), "chunk exposure must wait for root-adopted COLD consequences, not just successful peer asks");
             var completion = waiting.state().jobs().get(f.job().actor()).work().orElseThrow().completed().orElseThrow();
             assertEquals(completion.tool(), tools.get().lastWork());
@@ -205,6 +212,9 @@ class CultivationOwnerContinuationTest {
             assertTrue(exposed.accepted()); assertTrue(exposed.state().surfaces().get(f.job().site()).pending().isEmpty());
             assertEquals(1, stock.get().resources().totalQuantity(f.fields().owner().subject(), "minecraft:wheat"));
             assertEquals(f.completion().tool().orElseThrow().use().after(), tools.get().item());
-        } finally { system.terminate(); system.getWhenTerminated().toCompletableFuture().get(10, TimeUnit.SECONDS); }
+        } finally { system.terminate(); system.getWhenTerminated().toCompletableFuture().get(10, TimeUnit.SECONDS); trace.finish(); }
+        var report=ActivityTraceReport.write(recording);
+        assertTrue(report.get("completeCapture").getAsBoolean());
+        assertEquals(1,report.getAsJsonObject("confirmedEvents").get("field-effect:HARVESTED:OWNER_APPLIED").getAsInt());
     }
 }

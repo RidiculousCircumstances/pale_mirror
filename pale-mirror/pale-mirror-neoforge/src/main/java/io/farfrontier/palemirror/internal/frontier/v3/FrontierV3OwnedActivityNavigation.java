@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.execution.*;
 import io.farfrontier.palemirror.frontier.v3.model.navigation.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.server.level.ServerLevel;
@@ -63,6 +64,15 @@ final class FrontierV3OwnedActivityNavigation {
         return resident.actuationFacts().map(facts -> new FrontierV3ActorActuation.Read(facts, new Navigation()));
     }
     void advance(ServerLevel level, FrontierV3ResidentEnvironment environment) {
+        try { advanceOwned(level, environment); }
+        finally {
+            var scope = FrontierV3ActivityTrace.scope(level, resident.declaration().settlementId());
+            if (scope != null) resident.actuationFacts().flatMap(ActorActuationFacts::execution).ifPresent(execution ->
+                    ActivityTrace.record(scope, execution, "navigation-gate", ActivityTrace.Kind.STATE, gate, "", "owned-navigation", advancedAt, -1, "",
+                            Map.of("knowledgePending", preparing != null, "knowledgeReady", preparing != null && preparing.isDone(), "knowledgeAdopted", knowledge != null)));
+        }
+    }
+    private void advanceOwned(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         this.environment = environment; advancedAt = level.getGameTime(); gate = "ACTUATION_UNAVAILABLE";
         var facts = resident.actuationFacts().orElse(null);
         if (facts == null || !facts.executionAdmitted() || facts.execution().filter(value -> (value.activityKind() == ActorActivityKind.MEAL || value.activityKind() == ActorActivityKind.PRODUCTION

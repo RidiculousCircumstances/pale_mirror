@@ -1,0 +1,71 @@
+package io.farfrontier.palemirror.internal.frontier.v3.trace;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.execution.*;
+import java.nio.file.*;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import jdk.jfr.consumer.RecordingFile;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ActivityTraceTest {
+    private static final ActivityTrace.Scope SCOPE = new ActivityTrace.Scope(UUID.randomUUID(), new WorldId("world:activity"), new SubjectId("settlement:1"));
+    private static ActorExecutionId execution(ActorActivityKind kind, int id) {
+        return new ActorExecutionId(new SubjectId("resident:"+id),kind,new SubjectId("activity:"+id),1);
+    }
+    private static ActivityTrace.Session start(Path file) throws java.io.IOException {
+        return ActivityTrace.start(SCOPE,file,Duration.ofMinutes(1),1024*1024,Map.of("fixture",true));
+    }
+    @Test void concurrentOwnersAreFilteredByIncarnationAndHomeAndFinishKeepsTheirEffects(@TempDir Path dir) throws Exception {
+        var file=dir.resolve("concurrent.jfr");
+        try(var trace=start(file);var pool=Executors.newVirtualThreadPerTaskExecutor()) {
+            var wrong=new ActivityTrace.Scope(UUID.randomUUID(),SCOPE.world(),SCOPE.settlement());
+            var otherHome=new ActivityTrace.Scope(SCOPE.incarnation(),SCOPE.world(),new SubjectId("settlement:2"));
+            ActivityTrace.record(wrong,null,"wrong",ActivityTrace.Kind.EVENT,"APPLIED","","wrong",0,0,"",Map.of());
+            ActivityTrace.record(otherHome,null,"wrong",ActivityTrace.Kind.EVENT,"APPLIED","","wrong",0,0,"",Map.of());
+            var a=pool.submit(()->emit(execution(ActorActivityKind.FIELD_HARVEST,1)));
+            var b=pool.submit(()->emit(execution(ActorActivityKind.FORESTRY,2)));
+            a.get(5,TimeUnit.SECONDS);b.get(5,TimeUnit.SECONDS);
+            trace.finish();trace.finish();assertEquals(true,trace.status().get("closed"));
+        }
+        var report=ActivityTraceReport.write(file);
+        assertTrue(report.get("completeCapture").getAsBoolean());
+        assertEquals(500,report.getAsJsonObject("confirmedEvents").get("work:APPLIED:").getAsInt());
+        assertEquals(502,report.get("events").getAsInt());
+        assertTrue(RecordingFile.readAllEvents(file).stream().noneMatch(e->e.getEventType().getName().equals("pale_mirror.ResidentActivity") && e.getString("component").equals("wrong")));
+    }
+    private static void emit(ActorExecutionId execution) {
+        for(int i=0;i<250;i++)ActivityTrace.record(SCOPE,execution,"work",ActivityTrace.Kind.EVENT,"APPLIED","","effect:"+i,i,i,"COLD",Map.of());
+    }
+    @Test void liveWindowAndRepeatedOrConflictingReceiptsCannotPretendToBeCompleteWork(@TempDir Path dir) throws Exception {
+        var file=dir.resolve("effects.jfr");var execution=execution(ActorActivityKind.FIELD_HARVEST,1);
+        try(var trace=start(file)) {
+            ActivityTrace.record(SCOPE,execution,"job",ActivityTrace.Kind.STATE,"WORK","","job",0,1,"",Map.of());
+            ActivityTrace.record(SCOPE,execution,"job",ActivityTrace.Kind.STATE,"WORK","","job",1,1,"",Map.of());
+            var snapshot=ActivityTraceReport.write(trace.dump(dir.resolve("live.jfr")));
+            assertFalse(snapshot.get("containsEnd").getAsBoolean());assertFalse(snapshot.get("completeCapture").getAsBoolean());
+            assertEquals(0,snapshot.getAsJsonObject("confirmedEvents").size());
+            for(int quantity:List.of(3,3,4))ActivityTrace.record(SCOPE,execution,"transfer",ActivityTrace.Kind.EVENT,"OWNER_CLOSED","APPLIED","operation:1",2,2,"COLD",
+                    Map.of("direction","PLACE","item","minecraft:wheat","quantity",quantity));
+        }
+        var report=ActivityTraceReport.write(file);
+        assertEquals(3,report.getAsJsonObject("confirmedPlacedItems").get("minecraft:wheat").getAsInt());
+        assertEquals(2,report.get("duplicateEffects").getAsInt());assertEquals(1,report.get("conflictingEffects").getAsInt());
+        assertFalse(report.get("completeCapture").getAsBoolean());
+    }
+    @Test void diagnosticLossAndDamagedFilesAreVisibleInsteadOfAHealthySummary(@TempDir Path dir) throws Exception {
+        var file=dir.resolve("loss.jfr");
+        try(var trace=start(file)) {
+            ActivityTrace.record(SCOPE,null,"job",ActivityTrace.Kind.STATE,"WORK","","",0,0,"",Map.of("tooLarge","x".repeat(5000)));
+            ActivityTrace.record(SCOPE,null,"capture",ActivityTrace.Kind.CAPTURE,"SAMPLE_FAILED","test","",0,0,"",Map.of());
+        }
+        var report=ActivityTraceReport.write(file);
+        assertEquals(2,report.get("producerErrors").getAsInt());assertFalse(report.get("completeCapture").getAsBoolean());
+        var damaged=dir.resolve("damaged.jfr");var bytes=Files.readAllBytes(file);Files.write(damaged,Arrays.copyOf(bytes,50));
+        assertThrows(java.io.IOException.class,()->ActivityTraceReport.write(damaged));
+        assertFalse(Files.exists(Path.of(damaged+".summary.json")));
+    }
+}

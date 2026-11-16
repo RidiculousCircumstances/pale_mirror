@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3.ownership;
 
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTraceOwners;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.ExactEquipmentOwnerCodec;
 import java.time.Duration;
@@ -211,7 +213,7 @@ public final class PersistentExactEquipment extends EventSourcedBehavior<Persist
         if(lastSequenceNumber(context)!=envelope.journalSequence())throw new IllegalStateException("equipment journal diverged from initialization plus domain revision");
         var state=envelope.equipment().orElseThrow();return new Projection(state.revision(),state);
     }
-    private void publish(ExactEquipmentOwnerRecord.State state){publications.tell(projection(state));}
+    private void publish(ExactEquipmentOwnerRecord.State state){var current=projection(state);publications.tell(current);ActivityTraceOwners.equipment(address.world().incarnation(),current.state());}
     private void recovered(ExactEquipmentOwnerRecord.State state) {
         if(state.declaration().isEmpty()) {
             var declared=initial.orElseThrow(()->new IllegalStateException("discovered equipment journal has no definition or snapshot"));

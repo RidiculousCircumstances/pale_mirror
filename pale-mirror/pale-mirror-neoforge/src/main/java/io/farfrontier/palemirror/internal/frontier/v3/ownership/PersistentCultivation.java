@@ -1,5 +1,7 @@
 package io.farfrontier.palemirror.internal.frontier.v3.ownership;
 
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.CultivationActivityTrace;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
@@ -49,6 +51,8 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     public record Receipt(boolean accepted, CultivationOwnerState state) { }
     public record Projection(long sequence, CultivationOwnerState state) { }
     private final ActorContext<Command> context;
+    private final ActivityTrace.Scope traceScope;
+    private long traceTick = -1;
     private final UUID lifetime = UUID.randomUUID();
     private final CultivationOwnerState initial;
     private final ActorRef<PersistentLandUse.Command> land;
@@ -69,6 +73,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
     }
     private PersistentCultivation(ActorContext<Command> context, UUID incarnation, CultivationOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierBootstrap bootstrap, Peers peers, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.CULTIVATION), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
+        this.traceScope = new ActivityTrace.Scope(incarnation, initial.owner().world(), initial.owner().subject());
         this.context = context; this.initial = initial; this.land = land; this.publications = publications;
         this.bootstrap = bootstrap; this.rules = bootstrap.ruleset(); residents = peers.residents(); tools = new HashMap<>(peers.tools()); stockPeer = peers.stock(); stock = peers.stockView().orElse(null);
         peers.authorityViews().forEach(value -> authorities.put(value.state().owner().subject(), value));
@@ -131,13 +136,15 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                             .thenRun(this::publishAndResume).thenReply(command.reply(), value -> new Receipt(true, value));
                 })
                 .onCommand(ReviewWork.class, (state, command) -> {
+                    traceTick = Math.max(traceTick, command.input().tick());
                     var growth = CultivationGrowth.advance(bootstrap, state, command.input().tick());
                     if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume).thenRun(next -> context.getSelf().tell(command));
                     Optional<CultivationOwnerState.JobChanged> changed;
                     try { changed = CultivationWorkReview.review(state, rules, command.input()); if (changed.isPresent()) changed.orElseThrow().apply(state); }
-                    catch (IllegalArgumentException overtaken) { return Effect().reply(command.reply(), new Receipt(false, state)); }
-                    if (changed.isEmpty()) { resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
-                    return Effect().persist(changed.orElseThrow()).thenRun(this::publishAndResume).thenReply(command.reply(), next -> new Receipt(true, next));
+                    catch (IllegalArgumentException overtaken) { CultivationActivityTrace.decision(traceScope,state,command.input(),"OVERTAKEN"); return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    if (changed.isEmpty()) { CultivationActivityTrace.decision(traceScope,state,command.input(),"NO_CHANGE"); resume(state); return Effect().reply(command.reply(), new Receipt(false, state)); }
+                    return Effect().persist(changed.orElseThrow()).thenRun(next -> { CultivationActivityTrace.decision(traceScope,state,command.input(),"ACCEPTED"); publishAndResume(next); })
+                            .thenReply(command.reply(), next -> new Receipt(true, next));
                 })
                 .onCommand(StockChanged.class, (state, command) -> {
                     var next = command.publication();
@@ -218,7 +225,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                     for (var job : state.jobs().values()) if (readyToAdopt(job)) {
                         var growth = CultivationGrowth.advance(bootstrap, state, job.changedAt());
                         if (growth.isPresent()) return Effect().persist(growth.orElseThrow()).thenRun(this::publishAndResume).thenRun(next -> context.getSelf().tell(WorkRetry.INSTANCE));
-                        return Effect().persist(new CultivationOwnerState.CellApplied(job, job.changedAt())).thenRun(this::publishAndResume);
+                        return Effect().persist(new CultivationOwnerState.CellApplied(job, job.changedAt())).thenRun(next -> { CultivationActivityTrace.applied(traceScope,job,next.revision()); publishAndResume(next); });
                     }
                     for (var job : state.jobs().values()) if (job.phase() == CultivationJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().cold().isPresent()) {
                         var stock = job.stock().map(use -> new CultivationJob.Stock(new ResourceStockChange.Release(use.access().target(),
@@ -254,7 +261,7 @@ public final class PersistentCultivation extends EventSourcedBehavior<Persistent
                 })
                 .onCommand(Retry.class, (state, command) -> { resume(state); return Effect().none(); }).build();
     }
-    private void publishAndResume(CultivationOwnerState state) { publications.tell(new Projection(state.revision(), state)); resume(state); }
+    private void publishAndResume(CultivationOwnerState state) { publications.tell(new Projection(state.revision(), state)); CultivationActivityTrace.state(traceScope,state,traceTick); resume(state); }
     private void resumeSurfaceLoads(CultivationOwnerState state) {
         var ready = new ArrayList<SurfaceColumn>();
         surfaceLoads.forEach((key, replies) -> {
