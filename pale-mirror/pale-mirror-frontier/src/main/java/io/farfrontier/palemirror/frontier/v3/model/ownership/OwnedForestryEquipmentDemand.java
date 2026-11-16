@@ -8,13 +8,22 @@ import java.util.*;
 public final class OwnedForestryEquipmentDemand {
     private OwnedForestryEquipmentDemand() { }
     public static List<EquipmentDemand> read(FrontierRuleset rules, ForestryOwnerState forest, List<ResidentProfile> living, long missingLogs) {
-        long logs = Math.min(missingLogs, forest.sources().values().stream().mapToLong(value -> value.tree().remaining()).sum());
+        if (missingLogs <= 0) return List.of();
+        var trees = forest.sources().values().stream().filter(value -> value.tree().remaining() > 0 && value.tree().remaining() <= rules.forestry().cargoItems())
+                .sorted(Comparator.comparing(value -> value.tree().declaration().id())).toList();
         int workers = Math.toIntExact(Math.min(living.stream().filter(value -> value.capability(HumanCapability.EXTRACTION) > 0).count(),
-                Math.min(rules.forestry().workersPerSettlement(), forest.sources().values().stream().filter(value -> value.tree().remaining() > 0).count())));
-        workers = Math.toIntExact(Math.min(workers, logs));
-        if (logs == 0 || workers == 0) return List.of();
+                Math.min(rules.forestry().workersPerSettlement(), trees.size())));
+        workers = Math.toIntExact(Math.min(workers, missingLogs));
+        if (workers == 0) return List.of();
+        long logs = 0; int batches = 0, largest = 0;
+        for (var source : trees) {
+            logs = Math.addExact(logs, source.tree().remaining()); largest = Math.max(largest, source.tree().remaining()); batches++;
+            if (logs >= missingLogs && batches >= workers) break;
+        }
+        var operation = new io.farfrontier.palemirror.frontier.v3.model.tooling.ToolRequirement(rules.forestry().tool().ability(),
+                rules.forestry().tool().minimumGrade(), Math.multiplyExact(largest, rules.forestry().tool().wear()));
         long effort = rules.forestry().harvests().stream().mapToLong(value -> rules.workCatalog().require(value.logKind(), WorkOperation.EXTRACT).workUnits()).max().orElseThrow();
-        return List.of(new EquipmentDemand("forestry", List.of(rules.forestry().tool()), workers, Math.multiplyExact(logs, rules.forestry().tool().wear()),
+        return List.of(new EquipmentDemand("forestry", List.of(operation), workers, Math.multiplyExact(logs, rules.forestry().tool().wear()),
                 Math.max(1, Math.ceilDiv(effort, rules.forestry().tool().wear()))));
     }
 }

@@ -1,0 +1,60 @@
+# Owned forestry tool renewal cut
+
+Direct user authorization2026-11-16: close wood/fuel -> smelting -> replacement axe
+-> actual forestry pickup/use, COLD and HOT. Then pick/shovel as following scope;
+no hive/repair/trade/compatibility work or automatic push. Prior hoe COLD chain
+proved R49; that does not prove supplier-tool renewal.
+
+Static connected map before edits: finite native trees/land -> ForestryOwnerState
+sources -> OwnedForestryEquipmentDemand -> FrontierV3OwnedManufacturing ->
+OwnedProductionDemand / shared EquipmentStockProjection + SupplyPlanner -> raw
+shortfalls -> mining/wood; production request -> generic production/station ->
+exact StationEquipmentOrigin -> EquipmentSourceAccess -> owned forestry worker
+reservation -> common cold/hot equipment owner -> tree work -> ToolUse + finite
+resource children -> source depletion/cargo/depot. Existing ColdHeld source gate
+already fixed777d; no new inventory/lease/planner/executor needed.
+
+Concrete mismatch: demand min(missingLogs,knownLogs) says1wear is enough while
+native work requires a whole tree's remaining wear. EquipmentDemand.usableWear
+only checks ability/grade and remaining-reserve, ignoring its operation's minimum
+wear. Multiple weak axes may count as usable concurrent workers although none
+can start the batch. Fix shared operational serviceability and derive forestry
+wear from a finite prefix of whole admitted harvestable trees, matching native
+ID order and actual parallel worker count. Do not declare arbitrary spare axes
+or synthetic renewable forest quantities. Cost/material choice stays shared.
+
+Existing EquipmentRenewalForecast is aggregate legacy financial reserve input,
+not an independent-owner executor; don't bring aggregate state back. This cut
+uses existing shared demand/supply primitives. Retained forestry route preparation
+has older status polling; don't claim it fixed or change it speculatively. If
+native new-tool route fails, classify its actual gate with existing tracer.
+
+Native setup will expose worn finite starting axes (not generated replacements,
+ore/ingots, manufacturing orders or worker assignments), preserve the existing
+finite food starter basis, fresh geographic world+DB. Observe exact new axe ID
+through pickup, real wear/tree effects and return; HOT evidence requires work
+while its semantic work window is active. Stop/saved proof before any source or
+build change, no game/client JVM left while editing.
+
+Read-only reviewer found second reachable boundary: three6-logtrees/need13/two
+axes usable10+8. Minimum6 alone still sums18, but after two trees remainder4+2
+cannot execute third. Actual demand+coverage regression fails before fix
+forestry-batch-remainder-before.log. Shared usableWear now credits only whole
+operations (remaining rounded down to its required operation wear). Largest
+selected forestry batch is a conservative common service requirement; varied
+batch sizes can leave uncredited fragments, not invented usable work. No packing
+solver/new stock manager. Three forestry boundary tests +two owned manufacturing
+checks PASS forestry-renewal-final-check2.log. Mainpilot/stylearchitecture/jar/
+nativeprep PASS; prior final check stopped on long fixture log line, wrapped only.
+
+Opt-in pilot fixture composes existing finite food inputs factory and wears only
+existinghome-one2starteraxes32remaining each (ironreserve1→31usable). No new tool,
+metal, jobs, worker or growth shortcut. Runtime logs actualday/workwindow for
+later HOT scheduling. Added one existing ActivityTrace forestry-effect point
+AFTERpersisted/adopted ChildApplied with per-log output/position/HOT-COLD; unlike
+cargo total this quantity is the actual cut. No new tracing transport/state.
+
+First native discriminator is COLD newaxe manufacturing→pickup→treeeffect/wear
+→return in ordinary fresh geographic world. Keep that COLD receipt before HOT;
+choose HOT target and WORK window from actual resulting state rather than repeat
+R48's FREE-only window. COLD native and HOT adoption remain UNPROVED until traces.

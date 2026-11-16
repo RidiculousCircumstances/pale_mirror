@@ -5,6 +5,7 @@ import io.farfrontier.palemirror.frontier.v3.model.*;
 import io.farfrontier.palemirror.frontier.v3.api.SubjectId;
 import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
 import io.farfrontier.palemirror.frontier.v3.persistence.ForestryOwnerCodec;
+import io.farfrontier.palemirror.internal.frontier.v3.trace.ActivityTrace;
 import java.time.Duration;
 import java.util.*;
 import org.apache.pekko.actor.typed.*;
@@ -47,6 +48,7 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
     public record Projection(long sequence, ForestryOwnerState state) { }
     private final ActorContext<Command> context;
     private final ForestryOwnerState initial;
+    private final ActivityTrace.Scope traceScope;
     private final ActorRef<PersistentLandUse.Command> land;
     private final ActorRef<Projection> publications;
     private final UUID lifetime = UUID.randomUUID();
@@ -66,6 +68,7 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
     }
     private PersistentForestry(ActorContext<Command> context, UUID incarnation, ForestryOwnerState initial, ActorRef<PersistentLandUse.Command> land, FrontierRuleset rules, Peers peers, ActorRef<Projection> publications) {
         super(OwnerPersistenceIds.id(incarnation, initial.owner(), OwnerPersistenceIds.Record.FORESTRY), SupervisorStrategy.restartWithBackoff(Duration.ofMillis(200), Duration.ofSeconds(5), .2));
+        this.traceScope = new ActivityTrace.Scope(incarnation, initial.owner().world(), initial.owner().subject());
         this.context = context; this.initial = initial; this.land = Objects.requireNonNull(land); this.publications = publications; this.rules = rules;
         this.residents = peers.residents(); this.tools = new HashMap<>(peers.tools()); stockPeer = peers.stock(); stock = peers.stockView().orElse(null);
         peers.authorityViews().forEach(value -> authorities.put(value.state().owner().subject(), value));
@@ -183,7 +186,7 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                 })
                 .onCommand(WorkRetry.class, (state, command) -> {
                     for (var job : state.jobs().values()) if (readyToAdopt(job)) {
-                        return Effect().persist(new ForestryOwnerState.ChildApplied(job, job.changedAt())).thenRun(this::publishAndResume);
+                        return Effect().persist(new ForestryOwnerState.ChildApplied(job, job.changedAt())).thenRun(next -> { traceApplied(job, next.revision()); publishAndResume(next); });
                     }
                     for (var job : state.jobs().values()) if (job.phase() == ForestryJob.Phase.ACKNOWLEDGE && job.work().orElseThrow().execution().orElseThrow().cold().isPresent()) {
                         var next = acknowledged(job, job.changedAt());
@@ -231,6 +234,14 @@ public final class PersistentForestry extends EventSourcedBehavior<PersistentFor
                     return Effect().persist(new ForestryOwnerState.LandAnswered(expected, grant, state.nextReviewTick())).thenRun(this::publishAndResume);
                 })
                 .onCommand(Retry.class, (state, ignored) -> { resume(state); return Effect().none(); }).build();
+    }
+    private void traceApplied(ForestryJob job, long revision) {
+        if (!ActivityTrace.enabled(traceScope)) return;
+        var work = job.work().orElseThrow(); var completed = work.completed().orElseThrow(); var extraction = work.execution().orElseThrow().extraction();
+        ActivityTrace.record(traceScope, job.admission().successor(), "forestry-effect", ActivityTrace.Kind.EVENT, "EXTRACTED", "OWNER_APPLIED",
+                completed.effect().intent().toString(), job.changedAt(), revision, completed.effect().nativeResult().isPresent() ? "HOT" : "COLD",
+                Map.of("tree", work.felling().tree().id().toString(), "position", extraction.target().toString(),
+                        "item", completed.output().output().itemKind(), "quantity", completed.output().output().quantity()));
     }
     private void publishAndResume(ForestryOwnerState state) { publications.tell(new Projection(state.revision(), state)); resume(state); }
     private void resumeSourceLoads(ForestryOwnerState state) {

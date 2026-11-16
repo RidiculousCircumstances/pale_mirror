@@ -40,8 +40,10 @@ public final class FrontierV3PilotFixtureBootstrap {
             var rules = ordinaryRuleset();
             boolean supply = Boolean.getBoolean(FrontierV3GuardSupplyFixture.PROPERTY);
             boolean food = Boolean.getBoolean(FrontierV3FoodProductionFixture.PROPERTY);
-            if (supply && food) throw new IllegalArgumentException("select one declared finite stock setup");
-            if (food) FrontierV3FoodProductionFixture.start(event.getServer(), rules);
+            boolean forestry = Boolean.getBoolean(FrontierV3ForestryRenewalFixture.PROPERTY);
+            if ((supply ? 1 : 0) + (food ? 1 : 0) + (forestry ? 1 : 0) > 1) throw new IllegalArgumentException("select one declared finite stock setup");
+            if (forestry) FrontierV3ForestryRenewalFixture.start(event.getServer(), rules);
+            else if (food) FrontierV3FoodProductionFixture.start(event.getServer(), rules);
             else if (supply) FrontierV3GuardSupplyFixture.start(event.getServer(), rules);
             else FrontierV3ServerLifecycle.start(event.getServer());
             FrontierV3PilotLifecycleSignal.serverRunReady(event.getServer());

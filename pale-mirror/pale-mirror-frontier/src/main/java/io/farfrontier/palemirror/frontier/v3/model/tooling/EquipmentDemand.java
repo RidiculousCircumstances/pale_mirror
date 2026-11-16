@@ -23,6 +23,10 @@ public record EquipmentDemand(String pool, List<EquipmentRequirement> requiremen
     public long labourTicksPerWear() { return workWear.map(Wear::labourTicksPerUnit).orElse(0L); }
     public boolean supports(ToolDefinition definition) { return requirements.stream().allMatch(requirement -> requirement.supports(definition)); }
     public long usableWear(ToolDefinition definition, io.farfrontier.palemirror.frontier.v3.model.ItemCondition condition) {
-        return supports(definition) ? Math.max(0, condition.remaining() - definition.maintenanceReserve()) : 0;
+        long minimum = requirements.stream().filter(EquipmentRequirement.Operation.class::isInstance).map(EquipmentRequirement.Operation.class::cast)
+                .mapToLong(value -> value.requirement().wear()).max().orElse(1);
+        long remaining = Math.max(0, condition.remaining() - definition.maintenanceReserve());
+        // Fragments below one whole operation cannot fund another batch.
+        return supports(definition) ? remaining - remaining % minimum : 0;
     }
 }

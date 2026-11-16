@@ -14,6 +14,11 @@ final class FrontierV3FoodProductionFixture {
     private FrontierV3FoodProductionFixture() { }
     static void start(MinecraftServer server, FrontierRuleset rules) {
         var level = FrontierV3PhysicalWorld.require(server); var genesis = FrontierV3WorldGenesis.prepare(level, rules);
+        var initial = inputs(genesis);
+        FrontierV3PersistentHosts.start(server, genesis, initial.equipment(), initial.stock());
+        io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_FOOD_PRODUCTION_INPUT home={} bread=0 addedWheat=24 addedCoal=4 forcedJobs=false renewableFieldAcceptance=false", genesis.bootstrap().settlements().getFirst().id());
+    }
+    static FrontierV3InitialResources inputs(FrontierV3WorldGenesis.Prepared genesis) {
         var initial = FrontierV3WorldGenesis.initialResources(genesis); var home = genesis.bootstrap().settlements().getFirst();
         var stocks = new ArrayList<ResourceStockGenesis>();
         for (var seed : initial.stock()) {
@@ -39,7 +44,6 @@ final class FrontierV3FoodProductionFixture {
             }
             stocks.add(new ResourceStockGenesis(home.id(), ledger, seed.sources()));
         }
-        FrontierV3PersistentHosts.start(server, genesis, initial.equipment(), stocks);
-        io.farfrontier.palemirror.PaleMirrorMod.LOGGER.info("PMV3_FOOD_PRODUCTION_INPUT home={} bread=0 addedWheat=24 addedCoal=4 forcedJobs=false renewableFieldAcceptance=false", home.id());
+        return new FrontierV3InitialResources(initial.equipment(), stocks);
     }
 }
