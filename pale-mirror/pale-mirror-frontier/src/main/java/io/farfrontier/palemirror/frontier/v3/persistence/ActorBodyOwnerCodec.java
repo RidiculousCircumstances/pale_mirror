@@ -15,7 +15,7 @@ import java.util.Map;
 
 /** Bounded owner envelopes reuse the existing body, pose, profile and recovery formats. */
 public final class ActorBodyOwnerCodec {
-    private static final int FORMAT = 2, MAX_BYTES = 32 * 1024, MAX_EXPANDED_BYTES = 256 * 1024;
+    private static final int FORMAT = 3, MAX_BYTES = 32 * 1024, MAX_EXPANDED_BYTES = 256 * 1024;
     private static final io.farfrontier.palemirror.frontier.v3.kernel.PayloadCodecs PAYLOADS = ActorBodyPayloadCodecs.create();
     private ActorBodyOwnerCodec() { }
     public static byte[] event(ActorBodyOwnerEvent event) {
@@ -25,6 +25,8 @@ public final class ActorBodyOwnerCodec {
             out.writeLong(event.predecessorSequence());
             if (event.change() instanceof ActorBodyOwnerEvent.Prepared prepared) {
                 out.writeByte(1); FrontierWorldStateCodec.writeString(out, prepared.body().actorId().value()); out.writeLong(prepared.body().physicalEpoch());
+            } else if (event.change() instanceof ActorBodyOwnerEvent.PreparationCancelled cancelled) {
+                out.writeByte(5); FrontierWorldStateCodec.writeString(out, cancelled.body().actorId().value()); out.writeLong(cancelled.body().physicalEpoch());
             } else if (event.change() instanceof ActorBodyOwnerEvent.TravelStarted started) {
                 out.writeByte(3); travel(out, started.travel());
             } else if (event.change() instanceof ActorBodyOwnerEvent.TravelCheckpointed checkpoint) {
@@ -42,6 +44,8 @@ public final class ActorBodyOwnerCodec {
             var operation = new java.util.UUID(in.readLong(), in.readLong()); long predecessor = in.readLong();
             return switch (in.readUnsignedByte()) {
                 case 1 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.Prepared(new ActorBodyId(
+                        new SubjectId(FrontierWorldStateCodec.readString(in)), in.readLong())));
+                case 5 -> new ActorBodyOwnerEvent(owner, operation, predecessor, new ActorBodyOwnerEvent.PreparationCancelled(new ActorBodyId(
                         new SubjectId(FrontierWorldStateCodec.readString(in)), in.readLong())));
                 case 2 -> {
                     var type = FrontierWorldStateCodec.readString(in); int length = in.readInt();

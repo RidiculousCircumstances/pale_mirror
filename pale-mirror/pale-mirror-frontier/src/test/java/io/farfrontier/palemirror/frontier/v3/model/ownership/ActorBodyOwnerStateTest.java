@@ -32,6 +32,35 @@ class ActorBodyOwnerStateTest {
         return new ActorBodyInspected(body, ActorBodyInspected.Source.INDEXED_LIVING, at.body(), at.condition().health(), to,
                 at.condition().health(), Optional.empty(), Optional.empty(), Optional.empty());
     }
+    @Test void cancellingUnstartedBirthFencesLatePresenceWithoutInventingASavedDeparture() throws Exception {
+        var before=fresh();before=before.apply(event(before,new ActorBodyOwnerEvent.Prepared(BODY)),BOUNDS);
+        var cancelled=event(before,new ActorBodyOwnerEvent.PreparationCancelled(BODY));
+        var after=ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(before.apply(ActorBodyOwnerCodec.event(ActorBodyOwnerCodec.event(cancelled)),BOUNDS)));
+        assertTrue(after.body().recovery().current().isEmpty());assertTrue(after.body().recovery().tombstones().isEmpty());
+        assertEquals(2,after.body().recovery().nextEpoch(ActorBodyId.recoveryBindingId(PERSON)));
+        new ActorColdTravel.Vacancy(OWNER,ActorColdTravel.Vacancy.Kind.NEVER_CREATED,0,0,0).require(after.body());
+        var at=after.body().location();
+        var late=event(after,new ActorBodyOwnerEvent.Observed(new ActorBodyPresent(BODY,at.body(),at.condition().health(),at.body(),at.condition().health(),Optional.empty(),Optional.empty())));
+        assertThrows(IllegalArgumentException.class,()->after.apply(late,BOUNDS));
+        assertThrows(IllegalArgumentException.class,()->after.apply(event(after,new ActorBodyOwnerEvent.Prepared(BODY)),BOUNDS));
+        var live=running();assertThrows(IllegalArgumentException.class,()->live.apply(event(live,new ActorBodyOwnerEvent.PreparationCancelled(BODY)),BOUNDS));
+        var current=ActorBodyOwnerCodec.snapshot(after);
+        var expanded=new java.util.zip.InflaterInputStream(new java.io.ByteArrayInputStream(current)).readAllBytes();expanded[0]=2;
+        var bytes=new java.io.ByteArrayOutputStream();try(var compressed=new java.util.zip.DeflaterOutputStream(bytes)){compressed.write(expanded);}
+        assertThrows(java.io.UncheckedIOException.class,()->ActorBodyOwnerCodec.snapshot(bytes.toByteArray()),"old schema requires a fresh world");
+    }
+    @Test void cancellingAReconstructionPreservesTheLastActualSavedBodyAndSkipsOnlyItsUnusedEpoch() {
+        var state=running();var at=state.body().location();
+        state=state.apply(event(state,new ActorBodyOwnerEvent.Observed(new ActorBodyUnloaded(BODY,at.body(),at.condition().health(),
+                at.body(),at.condition().health(),Optional.empty(),Optional.empty(),Optional.empty()))),BOUNDS);
+        var saved=state.body().recovery().tombstones();var next=new ActorBodyId(PERSON,2);
+        state=state.apply(event(state,new ActorBodyOwnerEvent.Prepared(next)),BOUNDS);
+        var cancelled=event(state,new ActorBodyOwnerEvent.PreparationCancelled(next));
+        var after=ActorBodyOwnerCodec.snapshot(ActorBodyOwnerCodec.snapshot(state.apply(cancelled,BOUNDS)));
+        assertEquals(saved,after.body().recovery().tombstones());
+        assertEquals(3,after.body().recovery().nextEpoch(ActorBodyId.recoveryBindingId(PERSON)));
+        new ActorColdTravel.Vacancy(OWNER,ActorColdTravel.Vacancy.Kind.FENCED_SAVED,1,1,1).require(after.body());
+    }
     @Test void exactRetrySurvivesSnapshotButCannotRebaseOrReuseItsIdentity() {
         var state = running(); var move = event(state, new ActorBodyOwnerEvent.Observed(inspection(state, BODY, new BodyPosition(1, 76, 1))));
         var after = state.apply(move, BOUNDS);

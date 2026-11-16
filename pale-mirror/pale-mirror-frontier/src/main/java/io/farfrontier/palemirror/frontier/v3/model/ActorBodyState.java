@@ -42,6 +42,10 @@ public record ActorBodyState(CanonicalOwnerId owner, ActorLocation location, Fen
         return new ActorBodyState(owner, location, recovery.prepare(FencedRecoveryBinding.prepared(key,
                 FencedRecoveryAsset.BODY, owner.subject(), 0, body.physicalEpoch(), true)));
     }
+    public ActorBodyState cancelPreparation(ActorBodyId body) {
+        requireLiving();require(body);
+        return new ActorBodyState(owner,location,recovery.cancelBodyPreparation(ActorBodyId.recoveryBindingId(body.actorId()),body.physicalEpoch(),owner.subject()));
+    }
     public ActorBodyState running(ActorBodyId body) {
         requireLiving(); var binding = require(body);
         return new ActorBodyState(owner, location, recovery.running(binding.bindingId(), body.physicalEpoch()));

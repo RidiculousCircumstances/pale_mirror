@@ -144,6 +144,14 @@ public record FencedRecoveryState(Map<SubjectId, FencedRecoveryBinding> current,
             throw new IllegalArgumentException("settled owner retirement has a foreign effect fence");
         return retire(binding, FencedRecoveryDisposition.ABANDON, "owner-aftermath-settled");
     }
+    /** Retain the last real saved-body absence while fencing a skipped, never-inserted incarnation. */
+    FencedRecoveryState cancelBodyPreparation(SubjectId bindingId, long epoch, SubjectId actor) {
+        var binding=requireCurrent(bindingId,epoch);
+        if(binding.asset()!=FencedRecoveryAsset.BODY || binding.phase()!=FencedRecoveryPhase.PREPARED || !binding.ownerId().equals(actor))
+            throw new IllegalArgumentException("body preparation cancellation lacks its exact unstarted incarnation");
+        var next=new LinkedHashMap<>(current);next.remove(bindingId);
+        return new FencedRecoveryState(next,tombstones,Math.max(retiredEpochFloor,epoch));
+    }
     public static final String CANCELLED_BEFORE_EFFECT = "cancelled-before-effect";
     /** A distinct durable fact: the physical attempt was never begun. */
     public FencedRecoveryState cancelBeforeEffect(SubjectId bindingId, long epoch) {

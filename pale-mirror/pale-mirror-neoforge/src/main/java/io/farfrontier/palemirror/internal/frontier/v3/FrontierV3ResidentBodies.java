@@ -202,7 +202,7 @@ final class FrontierV3ResidentBodies {
         if (physicalEpoch > 0 && FrontierV3OperationConfirmation.resumeBound(level, body.confirmation,
                 FrontierV3OperationReceipt.Protocol.BODY_DEPARTURE, actor,
                 bootstrap.worldId().value() + "/epoch:" + physicalEpoch + "/residence:" + ledger.bodyResidence(actor), ready)) return;
-        if (state.recovery().current().isEmpty() && state.recovery().tombstones().isEmpty()
+        if (state.recovery().current().isEmpty() && state.recovery().tombstones().isEmpty() && state.recovery().retiredEpochFloor()==0
                 && ledger.firstAdmission(actor).filter(permission -> permission.attemptGeneration() > 0).isPresent())
             throw new IllegalStateException("native body history outlived its PostgreSQL owner history");
         FrontierV3BodyOperationIntegration.recover(level, bootstrap.worldId(), Optional.of(state.location()), ledger, actor);
@@ -239,6 +239,17 @@ final class FrontierV3ResidentBodies {
                 return;
             }
             observe(level, body, state, nativeBody); return;
+        }
+        if(currentBody!=null && currentBody.phase()==FencedRecoveryPhase.PREPARED
+                && !FrontierV3SceneDemand.observe(level,state.location().supportingSurface().support()).active()) {
+            var unused=FrontierV3BodyInsertionPermit.get(level,bootstrap.worldId(),actor);
+            if(unused!=null){FrontierV3BodyInsertionPermit.reject(level,ledger,unused);return;}
+            var id=new ActorBodyId(actor,currentBody.authorityEpoch());
+            if(!FrontierV3OperationLedger.get(level).hasOpenEntity(ActorBodyId.entityId(bootstrap.worldId(),actor))
+                    && FrontierV3ActorBodyCustody.unstartedEvidence(id,state.location().kind(),ActorBodyId.entityId(bootstrap.worldId(),actor),
+                        ledger.firstAdmission(actor),ledger.inactiveCarrier(actor),ledger.pendingAdoption(actor).isPresent() || ledger.bodyOperation(actor).isPresent() || ledger.hasDepartureConflict(actor))) {
+                body.confirmation.change(command("body-cancel-preparation",actor,id.physicalEpoch()),new ActorBodyOwnerEvent.PreparationCancelled(id));return;
+            }
         }
         FrontierV3BodyStoredRecovery.offerIndependent(level, environment, () -> storedAccess(body));
         var departure = ledger.bodyDeparture(actor).orElse(null);

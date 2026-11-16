@@ -8,7 +8,7 @@ import java.util.Objects;
 
 /** Body-only canonical facts. Native operation witnesses remain with the physical executor. */
 public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operation, long predecessorSequence, Change change) {
-    public sealed interface Change permits Prepared, Observed, TravelStarted, TravelCheckpointed { }
+    public sealed interface Change permits Prepared, PreparationCancelled, Observed, TravelStarted, TravelCheckpointed { }
     public record TravelStarted(ActorColdTravel travel) implements Change {
         public TravelStarted { Objects.requireNonNull(travel); }
     }
@@ -22,6 +22,10 @@ public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operati
     }
     public record Prepared(ActorBodyId body) implements Change {
         public Prepared { Objects.requireNonNull(body); }
+    }
+    /** Published by the common native body controller after proving no insertion was attempted. */
+    public record PreparationCancelled(ActorBodyId body) implements Change {
+        public PreparationCancelled { Objects.requireNonNull(body); }
     }
     public record Observed(FrontierPayload observation) implements Change {
         public Observed {
@@ -38,6 +42,7 @@ public record ActorBodyOwnerEvent(CanonicalOwnerId owner, java.util.UUID operati
     public ActorBodyState apply(ActorBodyState state, WorldBounds bounds) {
         if (!state.owner().equals(owner)) throw new IllegalArgumentException("body event belongs to a foreign canonical owner");
         if (change instanceof Prepared prepared) return state.prepare(prepared.body());
+        if (change instanceof PreparationCancelled cancelled) return state.cancelPreparation(cancelled.body());
         if (!(change instanceof Observed observed)) throw new IllegalArgumentException("travel must be applied by the complete body owner");
         var observation = observed.observation();
         if (observation instanceof ActorBodyPresent present) return state.present(present, bounds);
