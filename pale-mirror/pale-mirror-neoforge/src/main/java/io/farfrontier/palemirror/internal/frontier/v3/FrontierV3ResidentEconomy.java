@@ -84,10 +84,14 @@ final class FrontierV3ResidentEconomy {
         var resident = residents.get(actor); if (resident == null) return "";
         var home = homes.stream().filter(value -> value.home.owner.subject().equals(resident.declaration().settlementId())).findFirst().orElse(null);
         if (home == null) return "";
-        var due = home.scheduled.get(actor); var navigation = home.navigation.get(actor);
+        var due = home.scheduled.get(actor); var navigation = home.navigation.get(actor); var producer = home.producers.get(actor);
+        var economy = bindings.economies().get(resident.declaration().settlementId()).state().orElse(null);
         return ",\"householdReviewTick\":" + home.reviewedAt.getOrDefault(actor, -1L) + ",\"householdReviewPending\":" + home.reviews.containsKey(actor)
                 + ",\"householdNextReview\":" + (due == null ? -1 : due.tick()) + ",\"bodyStockIdle\":" + FrontierV3OwnedBodyStock.idle(bindings, actor)
                 + ",\"householdColdRequest\":" + home.coldPins.containsKey(actor)
+                + ",\"productionPermitted\":" + (economy != null && economy.permissions().permits(ResidentWorkKind.PRODUCTION, actor))
+                + ",\"miningPermitted\":" + (economy != null && economy.permissions().permits(ResidentWorkKind.EXTRACTION, actor))
+                + (producer == null ? "" : producer.diagnostic())
                 + (navigation == null ? "" : navigation.diagnostic()) + fieldDiagnostic(resident.declaration().settlementId(), actor)
                 + forestDiagnostic(resident.declaration().settlementId(), actor) + miningDiagnostic(resident.declaration().settlementId(), actor);
     }

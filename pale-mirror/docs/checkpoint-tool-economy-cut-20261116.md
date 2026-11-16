@@ -175,3 +175,43 @@ main+pilot compile, JavaStyle/Architecture. Source owner format2 deliberately
 supports only current schema. No game run, physical/performance or full-migration
 claim. The next evidence is source→smelting→manufacture→consumer work plus
 resource deficit/recovery in a fresh geographic world.
+
+## R38: actual admission, production advancement still blocked
+
+Candidate `bb03c2bab21f63e73389f92cb3ec87112202dbe3`, fresh geographic
+world `tools-r38-natural-seed140-20261116`, namespace
+`7d9eb7c2-65b4-441d-95e8-b6d69557601b`. Retained basis is explicit finite
+24 wheat/4 coal and existing starter tools; no ore, ingots, replacement tool or
+forced work was introduced. Player-free bounded 1000-TPS acceleration is lifecycle
+evidence only; each window restored20. No HOT or performance acceptance.
+
+Existing trace `build/natural-tools-r38-20261116/runtime/debug/pale-mirror/activities/activity-0907d167-ae3f-4ca0-9b77-785bec1a8001.jfr.summary.json`:
+23869 events, completeCapture, START+END, zero missing/lost/conflicting effects;
+186TILLED,189PLANTED,84HARVESTED,27spruce+9acacia extraction and actual delivery.
+A coal cut with eight declared blocks was independently land-admitted/captured,
+but no mining job or new equipment advanced. After four initial loaves and coal
+exhaustion, stored grain81 and logs36 did not yield another observed bread job.
+Final graph `economy-10415121-ab3e-4bbb-ad8a-b7c11d96e297.json` has breadTarget66;
+all37 resident production phases were NONE. This is a retained contradiction,
+not a successful tool-chain receipt.
+
+Saved stop16:48:07.324 local/11:48:07.324UTC, quiescedpending0at.561; taskservice
+MainPID0, MAIN/client untouched. All eight frozen roots rehashed unchanged.
+`bounded-result.json`, operator log, graph, before-stop roster and full trace retain
+inputs/outcomes. No source/build/fixture edits while gameJVM alive.
+
+Static analysis could not distinguish missing staffing from pending production
+preparation. A focused pure discriminator with grain/wood/no coal and breadTarget66,
+including finite coal/timber forecasting with the actual shared work horizon,
+still proposed ready bread. Initial source-horizon9000 versus rules horizon was
+an invalid fixture, not a product failure. Both discriminators retained under
+ignored `build/tactical-fork`; no speculative regression test was added permanently.
+
+The existing production cursor now exposes read-only stage, actual request/ready
+counts, whether bread was requested, selected recipe, material cursor, supply gate,
+route wait and future readiness. Household inspection reports actual production
+and extraction permissions. This observes the existing calculation; it neither
+reruns planning nor changes admission. Compile/pilot/style/architecture/package/
+nativeprep PASS in `build/tactical-fork/tool-production-admission-diagnostic-check.log`.
+Next native discriminator will identify the actual admission gate before any
+behavioural repair or longer campaign. Root remains unproved.

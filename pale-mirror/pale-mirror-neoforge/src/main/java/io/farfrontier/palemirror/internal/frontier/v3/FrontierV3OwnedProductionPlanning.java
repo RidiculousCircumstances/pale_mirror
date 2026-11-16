@@ -35,6 +35,9 @@ final class FrontierV3OwnedProductionPlanning {
         FrontierV3OwnedSupplyPlanning.Selection selected;
         CompletableFuture<PedestrianRoutePlanning.Prepared<Optional<Result>>> future;
         boolean waiting;
+        volatile Observation observation = new Observation("SELECTING_RECIPE", 0, 0, false, "", "", 0, 0);
+        int requested, readyRequests; boolean breadRequested; String supplyGate = "";
+        void note(String stage) { observation = new Observation(stage, requested, readyRequests, breadRequested, recipe == null ? "" : recipe.id().value(), supplyGate, material, needs == null ? 0 : needs.size()); }
         int material, source, contact;
         List<ResourceStockGenesis.Source> receiving;
         List<SurfaceAnchor> contacts;
@@ -70,6 +73,9 @@ final class FrontierV3OwnedProductionPlanning {
                     recipe = rules.production().require(existingOutput.recipeId()); needs = List.of(); knowledge = knowledge(); return Optional.of(new Result(false, Optional.empty()));
                 }
                 var demand = input.manufacturing().calculate();
+                requested = demand.requests().size(); readyRequests = Math.toIntExact(demand.requests().stream().filter(OwnedProductionDemand.Request::inputsReady).count());
+                breadRequested = demand.requests().stream().anyMatch(request -> request.recipe().id().equals(BakeryRecipes.BREAD));
+                note("SELECTING_READY_STATION");
                 for (var request : demand.requests()) {
                     var selected = request.recipe();
                     var candidate = input.stations().stream().filter(value -> value.machine().operation().isEmpty() && value.machine().outputAdmission().isEmpty()
@@ -80,7 +86,7 @@ final class FrontierV3OwnedProductionPlanning {
                                 .thenComparing(ProductionStationSpec::id)).orElse(null);
                     if (candidate != null) { recipe = selected; station = candidate; break; }
                 }
-                if (station == null) return Optional.of(new Result(true, Optional.empty()));
+                if (station == null) { note("NO_READY_STATION"); return Optional.of(new Result(true, Optional.empty())); }
                 needs = new ArrayList<>();
                 var quantities = recipe.allocate(materialsAt(station), 1).orElseThrow().quantities();
                 for (var item : new TreeMap<>(quantities).entrySet()) {
@@ -97,10 +103,11 @@ final class FrontierV3OwnedProductionPlanning {
                             input.sources().values().stream().filter(value -> value.surface().status() == ContainerSurfaceStatus.ACTIVE).map(ResourceStockGenesis.Source::container).toList(), speed, tick)
                             .ifPresent(fuel -> needs.add(new Need(fuel.item(), Math.toIntExact(fuel.quantity()), ActorContainerItemOrder.StationPort.FUEL)));
                 }
-                knowledge = knowledge(); return Optional.of(new Result(false, Optional.empty()));
+                knowledge = knowledge(); note("SELECTING_MATERIAL_SOURCE"); return Optional.of(new Result(false, Optional.empty()));
             }
             if (material < needs.size()) {
-                if (selected == null) return Optional.of(new Result(false, Optional.empty()));
+                if (selected == null) { note("SELECTING_MATERIAL_SOURCE"); return Optional.of(new Result(false, Optional.empty())); }
+                note("CHECKING_MATERIAL_ROUTE");
                 try {
                     knowledge.plannedBetween(selected.order().station(), station.workerStation());
                     knowledge.plannedBetween(station.workerStation(), selected.order().station());
@@ -118,9 +125,12 @@ final class FrontierV3OwnedProductionPlanning {
                 if (need.port() == ActorContainerItemOrder.StationPort.INPUT) portion.lotQuantities().forEach((id, count) -> inputLots.merge(id, count, Math::addExact));
                 selected = null; material++; return Optional.of(new Result(false, Optional.empty()));
             }
-            if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual)
+            if (recipe.outcome() instanceof ProductionRecipeOutcome.Individual) {
+                note("EQUIPMENT_OFFER_READY");
                 return Optional.of(new Result(true, Optional.of(job(operation(), new HouseholdProductionJob.EquipmentBirth(
                         new CanonicalOwnerId(input.controller().world(), CanonicalOwnerId.Kind.EXACT_CUSTODY, outputLot))))));
+            }
+            note("SELECTING_OUTPUT_STORAGE");
             if (receiving == null) receiving = input.sources().values().stream().filter(value -> ResourceStorageSelection.permits(value.container(), input.controller().subject(), recipe.product().itemKind(),
                     Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).sorted(Comparator.comparing(value -> value.container().id())).toList();
             var budget = PreparationSliceBudget.bounded(128);
@@ -132,12 +142,12 @@ final class FrontierV3OwnedProductionPlanning {
                     if (!knowledge.surfacesAt(point.x(), point.z()).contains(point) || !knowledge.clearStation(point)) { contact++; continue; }
                     try { knowledge.plannedBetween(station.workerStation(), point); }
                     catch (KnownPedestrianNavigation.RouteUnavailable unavailable) { if (unavailable.status() == PedestrianRouteResult.Status.NO_PATH) { contact++; continue; } return Optional.empty(); }
-                    return Optional.of(new Result(true, Optional.of(job(store, point))));
+                    note("RESOURCE_OFFER_READY"); return Optional.of(new Result(true, Optional.of(job(store, point))));
                 }
                 if (contact < contacts.size()) return Optional.empty();
                 source++; contact = 0; contacts = null;
             }
-            return Optional.of(new Result(true, Optional.empty()));
+            note("NO_OUTPUT_STORAGE_STATION"); return Optional.of(new Result(true, Optional.empty()));
         }
         private ProductionOperation operation() {
             var allocation = new ProductionOperation.FungibleInput(ContainerResourceAccounts.id(station.custody(ActorContainerItemOrder.StationPort.INPUT)),
@@ -167,6 +177,18 @@ final class FrontierV3OwnedProductionPlanning {
                     trips.isEmpty() ? HouseholdProductionJob.Phase.WORK : HouseholdProductionJob.Phase.TO_SOURCE, input.body().location().supportingSurface(), Optional.empty(), tick, 1, Optional.empty());
         }
     }
+    /** Read-only observation of the existing cursor, never a second calculation. */
+    private record Observation(String stage, int requests, int readyRequests, boolean breadRequested, String recipe, String supplyGate, int material, int materials) { }
+    private Observation last = new Observation("NOT_STARTED", 0, 0, false, "", "", 0, 0);
+    String diagnostic() {
+        var current = task; var view = current == null ? last : current.observation;
+        return ",\"productionPlannerStage\":\"" + view.stage() + "\",\"productionPlannerRequests\":" + view.requests()
+                + ",\"productionPlannerReadyRequests\":" + view.readyRequests() + ",\"productionPlannerBreadRequested\":" + view.breadRequested()
+                + ",\"productionPlannerRecipe\":\"" + FrontierV3ServerDiagnostic.quote(view.recipe()) + "\",\"productionPlannerSupplyGate\":\"" + view.supplyGate() + "\""
+                + ",\"productionPlannerMaterial\":" + view.material() + ",\"productionPlannerMaterials\":" + view.materials()
+                + ",\"productionPlannerRouteWait\":" + (current != null && current.waiting)
+                + ",\"productionPlannerFuturePending\":" + (current != null && current.future != null && !current.future.isDone());
+    }
     private final FrontierV3OwnedSupplyPlanning supply;
     private final Runnable ready;
     private Planning task;
@@ -194,6 +216,7 @@ final class FrontierV3OwnedProductionPlanning {
             var result = supply.advance(environment, new FrontierV3OwnedSupplyPlanning.Input(cursor.input.geometry(), cursor.input.controller().subject(), cursor.execution,
                     cursor.material * 10L + 2, cursor.material + 1, cursor.pocket(cursor.material), need.kind(), cursor.input.body(), cursor.input.stock(), cursor.input.sources(),
                     cursor::knowledge, need.count(), need.count(), Set.of(), Optional.of(cursor.station.workerStation())), tick);
+            cursor.supplyGate = result.gate(); cursor.note("SELECTING_MATERIAL_SOURCE");
             if (result.selected().isEmpty()) {
                 if (result.gate().equals("NO_REACHABLE_STOCK_SOURCE") || result.gate().equals("NO_STOCK_POCKET")) { clear(); retryAfter = tick + 40; }
                 return Optional.empty();
@@ -208,5 +231,5 @@ final class FrontierV3OwnedProductionPlanning {
         return Optional.empty();
     }
     long nextReviewTick(long tick) { return Math.max(tick + 1, retryAfter); }
-    void clear() { supply.clear(); var old = task; task = null; if (old != null) { if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
+    void clear() { supply.clear(); var old = task; task = null; if (old != null) { last = old.observation; if (old.future != null) old.future.cancel(false); FrontierV3ResidentNavigation.releaseNative(old.key); } }
 }
