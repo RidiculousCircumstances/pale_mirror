@@ -1,0 +1,72 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.api.*;
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import java.util.*;
+
+/** Immutable independent-owner publications, captured once on the server thread.
+ * No global revision, actor asks, native inspection, routes or chunk demand. */
+record FrontierV3EconomyGraphSnapshot(UUID incarnation, WorldId world, SubjectId home, long tick, FrontierRuleset rules,
+        List<FrontierV3ResidentEconomy.Binding> bindings, List<Publication> publications,
+        Optional<ResourceStockState> stock, List<ContainerRecord> stores, Optional<SettlementActivityState> household,
+        List<ResidentProfile> living, Optional<SettlementEconomyState> staffing, List<ProductionStationOwnerState> stations,
+        Optional<CultivationOwnerState> fields, Optional<ForestryOwnerState> forest, List<ExactEquipmentState> equipment) {
+    record Publication(CanonicalOwnerId owner, long revision, String status) { }
+    FrontierV3EconomyGraphSnapshot {
+        bindings = List.copyOf(bindings); publications = List.copyOf(publications); stores = List.copyOf(stores);
+        living = List.copyOf(living); stations = List.copyOf(stations); equipment = List.copyOf(equipment);
+    }
+    static FrontierV3EconomyGraphSnapshot capture(FrontierV3PersistentHost host, SubjectId home, long tick) {
+        var declaration = host.bootstrap().settlements().stream().filter(value -> value.id().equals(home)).findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Unknown settlement: " + home.value()));
+        var owners = host.diagnosticOwners().orElseThrow(() -> new IllegalStateException("Persistent owners not ready"));
+        var publications = new ArrayList<Publication>();
+        var resource = owners.resources().get(home);
+        var stock = resource == null ? Optional.<ResourceStockState>empty() : resource.state();
+        if (resource != null) publications.add(new Publication(resource.owner, stock.map(ResourceStockState::revision).orElse(-1L), status(resource.failed(), stock.isPresent())));
+        var activity = owners.activities().get(home);
+        var household = activity == null ? Optional.<SettlementActivityState>empty() : activity.state();
+        if (activity != null) publications.add(new Publication(activity.owner, household.map(SettlementActivityState::revision).orElse(-1L), status(activity.failed(), household.isPresent())));
+        var economy = owners.economies().get(home);
+        var staffing = economy == null ? Optional.<SettlementEconomyState>empty() : economy.state();
+        if (economy != null) publications.add(new Publication(economy.owner, staffing.map(SettlementEconomyState::revision).orElse(-1L), status(economy.failed(), staffing.isPresent())));
+        var cultivation = owners.cultivations().get(home);
+        var fields = cultivation == null ? Optional.<CultivationOwnerState>empty() : cultivation.state();
+        if (cultivation != null) publications.add(new Publication(cultivation.owner, fields.map(CultivationOwnerState::revision).orElse(-1L), status(cultivation.failed(), fields.isPresent())));
+        var forestry = owners.forestries().get(home);
+        var forest = forestry == null ? Optional.<ForestryOwnerState>empty() : forestry.state();
+        if (forestry != null) publications.add(new Publication(forestry.owner, forest.map(ForestryOwnerState::revision).orElse(-1L), status(forestry.failed(), forest.isPresent())));
+        var stations = new ArrayList<ProductionStationOwnerState>();
+        for (var station : owners.stations().values()) if (station.stock.owner.subject().equals(home)) {
+            var state = station.state(); state.ifPresent(stations::add);
+            publications.add(new Publication(station.owner, state.map(ProductionStationOwnerState::revision).orElse(-1L), status(station.failed(), state.isPresent())));
+        }
+        var living = new ArrayList<ResidentProfile>();
+        for (var person : declaration.residents()) {
+            var resident = host.residents().get(person.id());
+            if (resident == null) {
+                publications.add(new Publication(new CanonicalOwnerId(host.worldId(), CanonicalOwnerId.Kind.ACTOR_EXECUTION, person.id()), -1, "PENDING"));
+                continue;
+            }
+            var authority = resident.authorityView(); var body = resident.bodyView();
+            publications.add(new Publication(resident.authorityId(), authority.map(value -> value.sequence()).orElse(-1L), status(resident.failed(), authority.isPresent())));
+            publications.add(new Publication(resident.bodyId(), body.map(value -> value.sequence()).orElse(-1L), status(resident.failed(), body.isPresent())));
+            authority.filter(value -> value.state().alive()).flatMap(value -> value.state().profile())
+                    .filter(value -> body.filter(p -> p.state().body().location().condition().status() == ActorLifeStatus.ALIVE).isPresent()).ifPresent(living::add);
+        }
+        var equipment = new ArrayList<ExactEquipmentState>();
+        for (var item : owners.homeEquipment(home)) {
+            var state = item.state(); state.ifPresent(equipment::add);
+            publications.add(new Publication(item.owner, state.map(ExactEquipmentState::revision).orElse(-1L), status(item.failed(), state.isPresent())));
+        }
+        var services = host.economy() == null ? List.<FrontierV3ResidentEconomy.Binding>of() : host.economy().bindings();
+        var homeStations = owners.stations().values().stream().filter(value -> value.stock.owner.subject().equals(home))
+                .map(value -> value.owner).collect(java.util.stream.Collectors.toSet());
+        return new FrontierV3EconomyGraphSnapshot(host.incarnation(), host.worldId(), home, tick, host.bootstrap().ruleset(),
+                services.stream().filter(value -> value.owner().subject().equals(home) || homeStations.contains(value.owner())).toList(), publications,
+                stock, resource == null ? List.of() : resource.sources.values().stream().map(value -> value.container()).toList(),
+                household, living, staffing, stations, fields, forest, equipment);
+    }
+    private static String status(boolean failed, boolean published) { return failed ? "FAILED" : published ? "PUBLISHED" : "PENDING"; }
+}

@@ -25,6 +25,12 @@ final class FrontierV3ResidentEconomy {
     private final List<Home> homes;
     private int cursor;
     @FunctionalInterface private interface ReadyStep { void advance(ServerLevel level, FrontierV3ResidentEnvironment environment, FrontierV3PhysicalTransitionBudget budget); }
+    record Binding(CanonicalOwnerId owner, Set<ProductionRecipe.Id> plannedRecipes) {
+        Binding { plannedRecipes = Set.copyOf(plannedRecipes); }
+    }
+    private record RegisteredStep(Binding binding, ReadyStep step) { }
+    private final List<Binding> bindingsView;
+    List<Binding> bindings() { return bindingsView; }
     private final List<ReadyStep> steps;
     private final FrontierV3OwnedProductionStations stations;
     private final FrontierV3OwnedCultivation cultivation;
@@ -40,8 +46,8 @@ final class FrontierV3ResidentEconomy {
         cultivation = new FrontierV3OwnedCultivation(bootstrap, bindings, residents, system, ready);
         homes = bindings.activities().values().stream().sorted(Comparator.comparing(value -> value.owner.subject())).map(Home::new).toList();
         forestry = new FrontierV3OwnedForestry(bootstrap, bindings, residents, system, ready);
-        var registered = new LinkedHashMap<CanonicalOwnerId, ReadyStep>();
-        homes.forEach(home -> register(registered, home.home.owner, home::advance));
+        var registered = new LinkedHashMap<CanonicalOwnerId, RegisteredStep>();
+        homes.forEach(home -> register(registered, home.home.owner, home::advance, Set.of(FrontierV3OwnedProductionPlanning.RECIPE)));
         var stationOwners = bindings.stations().keySet().stream().sorted().toList();
         for (int i = 0; i < stationOwners.size(); i++) { int index = i; register(registered, bindings.stations().get(stationOwners.get(i)).owner, (level, environment, budget) -> stations.advance(level, index)); }
         var fieldOwners = bindings.cultivations().keySet().stream().sorted().toList();
@@ -50,10 +56,14 @@ final class FrontierV3ResidentEconomy {
         for (int i = 0; i < forestOwners.size(); i++) { int index = i; register(registered, bindings.forestries().get(forestOwners.get(i)).owner, (level, environment, budget) -> forestry.advance(level, environment, index)); }
         for (int i = 0; i < bootstrap.settlements().size(); i++) { int index = i;
             register(registered, bindings.economies().get(bootstrap.settlements().get(i).id()).owner, (level, environment, budget) -> staffing.advance(level, environment, index)); }
-        steps = List.copyOf(registered.values());
+        steps = registered.values().stream().map(RegisteredStep::step).toList();
+        bindingsView = registered.values().stream().map(RegisteredStep::binding).toList();
     }
-    private static void register(Map<CanonicalOwnerId, ReadyStep> registered, CanonicalOwnerId owner, ReadyStep step) {
-        if (registered.putIfAbsent(owner, step) != null) throw new IllegalArgumentException("duplicate resident economy owner adapter");
+    private static void register(Map<CanonicalOwnerId, RegisteredStep> registered, CanonicalOwnerId owner, ReadyStep step) {
+        register(registered, owner, step, Set.of());
+    }
+    private static void register(Map<CanonicalOwnerId, RegisteredStep> registered, CanonicalOwnerId owner, ReadyStep step, Set<ProductionRecipe.Id> plannedRecipes) {
+        if (registered.putIfAbsent(owner, new RegisteredStep(new Binding(owner, plannedRecipes), step)) != null) throw new IllegalArgumentException("duplicate resident economy owner adapter");
     }
     void tick(ServerLevel level, FrontierV3ResidentEnvironment environment) {
         int count = steps.size(); if (count == 0) return;

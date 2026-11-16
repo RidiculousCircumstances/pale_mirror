@@ -13,6 +13,7 @@ import java.util.concurrent.CompletableFuture;
 /** Food policy reuses the actual stock-source cursor and shared resumable route
  * preparation. Its cursor survives unrelated stock publications. */
 final class FrontierV3OwnedProductionPlanning {
+    static final ProductionRecipe.Id RECIPE = BakeryRecipes.BREAD;
     record Input(FrontierWorldState geometry, CanonicalOwnerId controller, ResidentAuthorityState authority, ActorActuationFacts body,
             PersistentResourceStock.Indexed stock, Map<SubjectId,ResourceStockGenesis.Source> sources, List<ProductionStationOwnerState> stations,
             List<ResidentProfile> living, SettlementActivityState household, Set<SubjectId> busyStations) { }
@@ -58,7 +59,7 @@ final class FrontierV3OwnedProductionPlanning {
             if (needs == null) {
                 var demand = HouseholdFoodDemand.calculate(rules, input.living(), input.household(), input.stock().state(), input.stations().size(), tick);
                 var completed = input.stations().stream().filter(value -> !input.busyStations().contains(value.station().id()))
-                        .filter(value -> value.machine().operation().filter(operation -> operation.transformed() && operation.recipeId().equals(BakeryRecipes.BREAD)).isPresent())
+                        .filter(value -> value.machine().operation().filter(operation -> operation.transformed() && operation.recipeId().equals(RECIPE)).isPresent())
                         .filter(value -> resources.accounts().containsKey(ContainerResourceAccounts.id(value.station().custody(ActorContainerItemOrder.StationPort.OUTPUT))))
                         .min(Comparator.comparing(value -> value.station().id())).orElse(null);
                 if (completed != null) {
@@ -67,7 +68,7 @@ final class FrontierV3OwnedProductionPlanning {
                     recipe = rules.production().require(existingOutput.recipeId()); needs = List.of(); knowledge = knowledge(); return Optional.of(new Result(false, Optional.empty()));
                 }
                 if (demand.breadMissing() == 0) return Optional.of(new Result(true, Optional.empty()));
-                recipe = rules.production().require(BakeryRecipes.BREAD);
+                recipe = rules.production().require(RECIPE);
                 station = input.stations().stream().filter(value -> value.machine().operation().isEmpty() && !input.busyStations().contains(value.station().id())
                         && value.station().capability() == recipe.capability()).map(ProductionStationOwnerState::station)
                         .min(Comparator.comparingLong((ProductionStationSpec value) -> value.workerStation().manhattanDistance(input.body().location().supportingSurface())).thenComparing(ProductionStationSpec::id)).orElse(null);

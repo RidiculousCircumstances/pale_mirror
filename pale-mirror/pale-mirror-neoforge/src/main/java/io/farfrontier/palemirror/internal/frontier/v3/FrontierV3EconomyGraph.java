@@ -1,0 +1,224 @@
+package io.farfrontier.palemirror.internal.frontier.v3;
+
+import io.farfrontier.palemirror.frontier.v3.model.*;
+import io.farfrontier.palemirror.frontier.v3.model.ownership.*;
+import io.farfrontier.palemirror.frontier.v3.model.tooling.*;
+import java.util.*;
+
+/** Read-only dependency projection. Recipes retain AND inputs and OR alternatives;
+ * retained phases are observations, never proof of progress or successful execution. */
+final class FrontierV3EconomyGraph {
+    record Node(String id, String kind, String label, String connection, String observation,
+            List<String> reasons, Map<String, Object> facts) { }
+    record Edge(String from, String to, String relation, long quantity, String unit) { }
+    record Graph(Map<String, Object> metadata, List<Node> nodes, List<Edge> edges) { }
+    private final FrontierV3EconomyGraphSnapshot snapshot;
+    private final Map<String, Node> nodes = new TreeMap<>();
+    private final List<Edge> edges = new ArrayList<>();
+    private final Map<String, Integer> available = new TreeMap<>();
+    private final boolean complete;
+    private HouseholdFoodDemand.Demand food;
+    private String demandProblem = "";
+
+    private FrontierV3EconomyGraph(FrontierV3EconomyGraphSnapshot snapshot) {
+        this.snapshot = snapshot;
+        complete = snapshot.stock().isPresent() && snapshot.household().isPresent() && snapshot.staffing().isPresent()
+                && snapshot.publications().stream().allMatch(value -> value.status().equals("PUBLISHED"));
+    }
+    static Graph build(FrontierV3EconomyGraphSnapshot snapshot) { return new FrontierV3EconomyGraph(snapshot).build(); }
+    private Graph build() {
+        storedInputs();
+        if (complete) {
+            try { food = HouseholdFoodDemand.calculate(snapshot.rules(), snapshot.living(), snapshot.household().orElseThrow(),
+                    snapshot.stock().orElseThrow(), snapshot.stations().size(), snapshot.tick()); }
+            catch (IllegalArgumentException gap) { demandProblem = gap.getMessage(); }
+        }
+        for (var recipe : snapshot.rules().production().recipes().stream().sorted(Comparator.comparing(value -> value.id().value())).toList()) recipe(recipe);
+        nutrition(); fields(); forest();
+        for (var item : snapshot.rules().tools().definitions().keySet().stream().sorted().toList()) item(item);
+        annotateProducers();
+        var metadata = row("schema", 1, "incarnation", snapshot.incarnation().toString(), "world", snapshot.world().value(),
+                "settlement", snapshot.home().value(), "worldTick", snapshot.tick(), "ruleset", snapshot.rules().id(),
+                "consistency", "INDEPENDENT_OWNER_PUBLICATIONS", "allCapturedPublicationsReady", complete,
+                "publications", snapshot.publications(), "registeredServices", snapshot.bindings(),
+                "limits", List.of("No route or native reachability checks", "Retained jobs do not prove forward progress",
+                        "No historical success inferred; correlate execution with activity_trace", "Missing publications remain unknown",
+                        "Source adapters in this export: cultivation and forestry; other source/consumer domains remain outside observation scope"));
+        return new Graph(metadata, List.copyOf(nodes.values()), edges.stream().distinct().sorted(Comparator.comparing(Edge::from)
+                .thenComparing(Edge::to).thenComparing(Edge::relation)).toList());
+    }
+    private void storedInputs() {
+        snapshot.stock().ifPresent(stock -> {
+            var stores = snapshot.stores().stream().filter(container -> ResourceStorageSelection.permitsWithdrawal(container, snapshot.home(),
+                    Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))).map(ContainerRecord::id).collect(java.util.stream.Collectors.toSet());
+            for (var account : stock.resources().accounts().values()) if (account.custody() instanceof ResourceCustody.Container container && stores.contains(container.containerId())) {
+                var kinds = new TreeSet<String>();
+                account.lotQuantities().keySet().forEach(id -> kinds.add(stock.resources().lots().get(id).itemKind()));
+                for (var kind : kinds) available.merge(kind, stock.resources().unclaimedQuantity(account.id(), snapshot.home(), kind), Math::addExact);
+            }
+        });
+    }
+    private String item(String kind) {
+        String id = "item:" + kind;
+        if (!nodes.containsKey(id)) {
+            var facts = row("item", kind, "stockObserved", snapshot.stock().isPresent(), "storedUnclaimed", available.getOrDefault(kind, 0));
+            snapshot.stock().ifPresent(stock -> facts.put("totalOwned", stock.resources().totalQuantity(snapshot.home(), kind)));
+            facts.put("exactItems", snapshot.equipment().stream().filter(state -> state.currentItem().filter(value -> value.itemKind().equals(kind)).isPresent()).count());
+            node(id, "ITEM", kind, "NOT_APPLICABLE", snapshot.stock().isPresent() ? "OBSERVED" : "UNKNOWN", List.of(), facts);
+        }
+        return id;
+    }
+    private void recipe(ProductionRecipe recipe) {
+        String id = "recipe:" + recipe.id().value(); var reasons = new ArrayList<String>();
+        boolean planner = snapshot.bindings().stream().anyMatch(binding -> binding.plannedRecipes().contains(recipe.id()));
+        var stations = snapshot.stations().stream().filter(value -> value.station().capability() == recipe.capability()).toList();
+        boolean executor = stations.stream().anyMatch(station -> registered(station.owner()));
+        if (!planner) reasons.add("NO_REGISTERED_RECIPE_PLANNER");
+        if (stations.isEmpty()) reasons.add("NO_PUBLISHED_COMPATIBLE_STATION");
+        else if (!executor) reasons.add("NO_REGISTERED_STATION_EXECUTOR");
+        if (!complete) reasons.add("OWNER_PUBLICATION_INCOMPLETE_OR_FAILED");
+        boolean connected = planner && executor;
+        var jobs = new ArrayList<Map<String, Object>>();
+        snapshot.household().ifPresent(household -> household.people().forEach((actor, person) -> person.production()
+                .filter(job -> job.operation().recipeId().equals(recipe.id())).ifPresent(job -> jobs.add(row("actor", actor.value(),
+                        "execution", job.admission().successor().toString(), "phase", job.phase().name(), "stage", job.stage().name(),
+                        "changedAt", job.changedAt(), "phaseAgeTicks", Math.max(0, snapshot.tick() - job.changedAt()), "station", job.station().id().value())))));
+        var machines = stations.stream().filter(station -> station.machine().operation().filter(value -> value.recipeId().equals(recipe.id())).isPresent())
+                .map(station -> row("station", station.station().id().value(), "revision", station.revision(),
+                        "transformed", station.machine().operation().orElseThrow().transformed(), "burnRemaining", station.machine().burnRemaining(snapshot.tick()))).toList();
+        String observed = !jobs.isEmpty() || !machines.isEmpty() ? "RETAINED_WORK" : !complete ? "UNKNOWN" : "IDLE";
+        if (connected && complete && jobs.isEmpty() && machines.isEmpty()) {
+            if (recipe.id().equals(FrontierV3OwnedProductionPlanning.RECIPE) && food == null) {
+                reasons.add("DEMAND_PUBLICATION_UNKNOWN"); observed = "UNKNOWN";
+            } else if (recipe.id().equals(FrontierV3OwnedProductionPlanning.RECIPE) && food.breadMissing() == 0) {
+                reasons.add("FOOD_TARGET_SATISFIED"); observed = "SATISFIED";
+            } else {
+                if (recipe.allocate(available, 1).isEmpty()) reasons.add("INSUFFICIENT_UNCLAIMED_STORED_INPUTS");
+                boolean fuel = snapshot.rules().production().fuels().stream().anyMatch(value -> available.getOrDefault(value.itemKind(), 0) > 0)
+                        || stations.stream().anyMatch(value -> value.machine().burnRemaining(snapshot.tick()) > 0);
+                if (recipe.requiresCombustion() && !fuel) reasons.add("NO_STORED_FUEL_OR_REMAINING_BURN");
+                if (snapshot.staffing().orElseThrow().permissions().workers().getOrDefault(ResidentWorkKind.PRODUCTION, Set.of()).isEmpty()) reasons.add("NO_CURRENT_PRODUCTION_STAFF");
+                if (!reasons.isEmpty()) observed = "WAITING";
+            }
+        }
+        var facts = row("recipe", recipe.id().value(), "capability", recipe.capability().name(), "processingMode", recipe.processingMode().name(),
+                "jobs", jobs, "machines", machines, "outputPerBatch", recipe.product().quantity(), "ingredientRule", "ALL_GROUPS; ACCEPTED_ITEM_MIX_WITHIN_GROUP",
+                "nativeCraftingRecipes", recipe.nativeCraftingRecipe().map(value -> value.candidates().stream().map(ProductionRecipe.Id::value).toList()).orElse(List.of()));
+        node(id, "RECIPE", recipe.id().value(), connected ? "CONNECTED" : !complete && planner ? "UNKNOWN" : "NOT_CONNECTED", observed, reasons, facts);
+        String capability = "capability:" + recipe.capability().name();
+        node(capability, "CAPABILITY", recipe.capability().name(), "NOT_APPLICABLE", "DESCRIBED", List.of(), Map.of());
+        edge(capability, id, "REQUIRES_CAPABILITY", 0, "capability");
+        for (var input : recipe.ingredients()) {
+            String group = id + "/input/" + input.id().value();
+            node(group, "INPUT_CHOICE", "accepted mix: " + input.id().value(), "NOT_APPLICABLE", "DESCRIBED", List.of(), row("quantityPerBatch", input.quantity()));
+            for (var kind : input.acceptedItems().stream().sorted().toList()) edge(item(kind), group, "ACCEPTED_INPUT", 0, "contributes_to_group_quantity");
+            edge(group, id, "REQUIRED_INPUT", input.quantity(), "items_per_batch");
+        }
+        if (recipe.requiresCombustion()) {
+            String group = id + "/fuel";
+            node(group, "FUEL_CHOICE", "fuel alternatives", "NOT_APPLICABLE", "DESCRIBED", List.of(), row("burnTicksPerBatch", recipe.nominalBurnTicksPerBatch(snapshot.rules().workCatalog())));
+            for (var fuel : snapshot.rules().production().fuels().stream().sorted(Comparator.comparing(ProductionCatalog.Fuel::itemKind)).toList()) edge(item(fuel.itemKind()), group, "FUEL_ALTERNATIVE", fuel.burnTicks(), "burn_ticks_per_item");
+            edge(group, id, "REQUIRES_HEAT", recipe.nominalBurnTicksPerBatch(snapshot.rules().workCatalog()), "baseline_burn_ticks_per_batch");
+        }
+        for (var station : stations) {
+            String stationId = "station:" + station.station().id().value();
+            node(stationId, "STATION", station.station().id().value(), registered(station.owner()) ? "CONNECTED" : "NOT_CONNECTED", "OBSERVED", List.of(), row("revision", station.revision(), "capability", station.station().capability().name()));
+            edge(stationId, id, "COMPATIBLE_STATION_ALTERNATIVE", 0, "capability");
+        }
+        edge(id, item(recipe.product().itemKind()), "PRODUCES", recipe.product().quantity(), "items_per_batch");
+    }
+    private void nutrition() {
+        var facts = row("livingResidents", snapshot.living().size(), "demandKnown", food != null);
+        if (food != null) facts.putAll(row("breadTarget", food.breadTarget(), "breadMissing", food.breadMissing(), "wheatTarget", food.wheatTarget(), "wheatMissing", food.wheatMissing()));
+        if (!demandProblem.isEmpty()) facts.put("demandReadFailure", demandProblem);
+        node("need:nutrition", "CONSUMER", "resident nutrition", service(CanonicalOwnerId.Kind.SETTLEMENT_ACTIVITY) ? "CONNECTED" : "NOT_CONNECTED",
+                food == null ? "UNKNOWN" : food.breadMissing() > 0 ? "DEMAND" : "SATISFIED", food == null ? List.of("DEMAND_PUBLICATION_UNKNOWN") : List.of(), facts);
+        edge(item(FoodCatalog.BREAD), "need:nutrition", "CONSUMED_BY", 0, "metabolism");
+    }
+    private void fields() {
+        for (var policy : snapshot.rules().fields().crops()) {
+            var kind = policy.kind(); String id = "source:field:" + kind.name();
+            var state = snapshot.fields().orElse(null); var reasons = new ArrayList<String>(); var jobs = new ArrayList<Map<String, Object>>();
+            long cells = 0;
+            if (state != null) {
+                var sites = state.fields().declarations().values().stream().filter(value -> value.kind() == kind).map(value -> value.id()).collect(java.util.stream.Collectors.toSet());
+                cells = sites.stream().mapToLong(site -> state.fields().cycle(site).layout().cells().size()).sum();
+                state.jobs().forEach((actor, job) -> { if (sites.contains(job.site())) jobs.add(row("actor", actor.value(), "execution", job.admission().successor().toString(), "phase", job.phase().name(), "changedAt", job.changedAt())); });
+                if (cells == 0) reasons.add("NO_ADMITTED_FIELD");
+                if (state.pending().isPresent()) reasons.add("LAND_REPLY_PENDING");
+            } else reasons.add("FIELD_PUBLICATION_UNKNOWN");
+            var requirements = FieldEquipment.requirements(kind);
+            tool(id, requirements, "field tool", reasons);
+            var facts = row("crop", kind.name(), "cells", cells, "jobs", jobs, "economicAreaCrop", snapshot.rules().fields().cultivationCrop() == kind);
+            if (food != null && kind.resourceKind().equals("minecraft:wheat")) facts.put("missingOutput", food.wheatMissing());
+            node(id, "EXTRACTION", kind.name(), service(CanonicalOwnerId.Kind.CULTIVATION) ? "CONNECTED" : "NOT_CONNECTED",
+                    state == null ? "UNKNOWN" : jobs.isEmpty() ? "IDLE" : "RETAINED_WORK", reasons, facts);
+            edge(id, item(kind.resourceKind()), "HARVESTS", 0, "crop_policy");
+            if (kind.resourceKind().equals("minecraft:wheat")) edge(id, "need:nutrition", "FOOD_DEMAND_PROVIDER", 0, "policy");
+        }
+    }
+    private void forest() {
+        String id = "source:forestry"; var reasons = new ArrayList<String>(); var facts = row("jobs", List.of());
+        snapshot.forest().ifPresentOrElse(state -> {
+            facts.put("admittedTrees", state.sources().size()); facts.put("remainingLogs", state.sources().values().stream().mapToLong(value -> value.tree().remaining()).sum());
+            facts.put("jobs", state.jobs().values().stream().map(job -> row("actor", job.actor().value(), "execution", job.admission().successor().toString(), "phase", job.phase().name(), "changedAt", job.changedAt())).toList());
+            if (state.sources().isEmpty()) reasons.add("NO_ADMITTED_TREE");
+            if (state.pending().isPresent()) reasons.add("LAND_REPLY_PENDING");
+        }, () -> reasons.add("FORESTRY_PUBLICATION_UNKNOWN"));
+        tool(id, EquipmentRequirements.allOf(Set.of(snapshot.rules().forestry().tool())), "felling tool", reasons);
+        if (complete && food != null) {
+            long heat = HouseholdFuelDemand.missingBurnTicks(snapshot.rules(), snapshot.living(), snapshot.household().orElseThrow(),
+                    snapshot.stock().orElseThrow(), snapshot.stations(), snapshot.stores(), snapshot.tick());
+            facts.put("foodFuelMissingBurnTicks", heat);
+        }
+        node(id, "EXTRACTION", "forestry", service(CanonicalOwnerId.Kind.FORESTRY) ? "CONNECTED" : "NOT_CONNECTED",
+                snapshot.forest().isEmpty() ? "UNKNOWN" : snapshot.forest().orElseThrow().jobs().isEmpty() ? "IDLE" : "RETAINED_WORK", reasons, facts);
+        for (var harvest : snapshot.rules().forestry().harvests()) edge(id, item(harvest.outputItem()), "HARVEST_ALTERNATIVE", 1, "item_per_log");
+    }
+    private void tool(String consumer, EquipmentRequirements requirements, String label, List<String> reasons) {
+        String group = consumer + "/tool";
+        var candidates = snapshot.rules().tools().definitions().values().stream().filter(requirements::supports).sorted(Comparator.comparing(ToolDefinition::itemKind)).toList();
+        boolean serviceable = snapshot.equipment().stream().flatMap(state -> state.currentItem().stream()).anyMatch(value -> requirements.serviceable(snapshot.rules().tools(), value));
+        node(group, "TOOL_CHOICE", label, "NOT_APPLICABLE", complete ? serviceable ? "OBSERVED" : "WAITING" : "UNKNOWN", List.of(),
+                row("serviceableItemObserved", serviceable, "availability", "Home item condition only; custody, loans and reachability are not admission", "renewalDemand", "UNKNOWN", "requirements", requirements));
+        if (complete && !serviceable) reasons.add("NO_SERVICEABLE_TOOL_IN_HOME_PUBLICATIONS");
+        for (var candidate : candidates) edge(item(candidate.itemKind()), group, "TOOL_ALTERNATIVE", 0, "equipment");
+        edge(group, consumer, "REQUIRES_TOOL", 1, "serviceable_tool");
+        // Wear creates a dependency on renewal, not an assertion that a replacement order exists.
+        for (var candidate : candidates) edge(consumer, item(candidate.itemKind()), "WEAR_REQUIRES_RENEWAL", 0, "definition_only");
+    }
+    private void annotateProducers() {
+        var incoming = new HashMap<String, List<Node>>();
+        for (var edge : edges) if (Set.of("PRODUCES", "HARVESTS", "HARVEST_ALTERNATIVE").contains(edge.relation()))
+            incoming.computeIfAbsent(edge.to(), ignored -> new ArrayList<>()).add(nodes.get(edge.from()));
+        for (var node : List.copyOf(nodes.values())) if (node.kind().equals("ITEM")) {
+            var producers = incoming.getOrDefault(node.id(), List.of());
+            var facts = new LinkedHashMap<>(node.facts());
+            facts.put("describedProducers", producers.stream().map(Node::id).distinct().sorted().toList());
+            facts.put("connectedProducers", producers.stream().filter(value -> value.connection().equals("CONNECTED")).map(Node::id).distinct().sorted().toList());
+            facts.put("sourceCoverage", producers.isEmpty() ? "NO_PRODUCER_IN_EXPORT_SCOPE" : "DESCRIBED");
+            nodes.put(node.id(), new Node(node.id(), node.kind(), node.label(), node.connection(), node.observation(), node.reasons(), Map.copyOf(facts)));
+        }
+    }
+    private boolean registered(CanonicalOwnerId owner) { return snapshot.bindings().stream().anyMatch(value -> value.owner().equals(owner)); }
+    private boolean service(CanonicalOwnerId.Kind kind) { return snapshot.bindings().stream().anyMatch(value -> value.owner().kind() == kind); }
+    private void node(String id, String kind, String label, String connection, String observation, List<String> reasons, Map<String, Object> facts) {
+        nodes.put(id, new Node(id, kind, label, connection, observation, List.copyOf(reasons), Map.copyOf(facts)));
+    }
+    private void edge(String from, String to, String relation, long quantity, String unit) { edges.add(new Edge(from, to, relation, quantity, unit)); }
+    static Map<String, Object> row(Object... entries) {
+        var result = new LinkedHashMap<String, Object>();
+        for (int i = 0; i < entries.length; i += 2) result.put((String) entries[i], entries[i + 1]);
+        return result;
+    }
+    private static String escape(String value) { return value.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", " ").replace("\r", " "); }
+    static String mermaid(Graph graph) {
+        var text = new StringBuilder("flowchart LR\n"); var ids = new HashMap<String, String>();
+        for (var node : graph.nodes()) {
+            String id = "n" + ids.size(); ids.put(node.id(), id);
+            text.append("  ").append(id).append("[\"").append(escape(node.label() + " | " + node.connection() + " | " + node.observation())).append("\"]\n");
+        }
+        for (var edge : graph.edges()) text.append("  ").append(ids.get(edge.from())).append(" -->|\"").append(edge.relation()).append(edge.quantity() > 0 ? " " + edge.quantity() : "").append("\"| ").append(ids.get(edge.to())).append('\n');
+        return text.toString();
+    }
+}
