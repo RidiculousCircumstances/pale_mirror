@@ -68,13 +68,16 @@ public record ResourceStockGenesis(SubjectId settlement,FungibleResourceLedger r
     public boolean admits(ResourceStockSourceChange change, WorldId world) {
         return change.target().equals(new CanonicalOwnerId(world, CanonicalOwnerId.Kind.RESOURCE_CUSTODY, settlement))
                 && sources.stream().anyMatch(source -> source.container().id().equals(change.expected().container())
-                    && (!(change instanceof ResourceStockSourceChange.ColdHeld held) || source.container().storage().isPresent()
-                        && source.container().compartmentLayout().equals(held.claim().capacity().layout())
-                        && source.container().storage().orElseThrow().endpoint().withStation(held.claim().endpoint().station()).equals(held.claim().endpoint())
+                    && (!(change instanceof ResourceStockSourceChange.ColdHeld held) || source.container().compartmentLayout().equals(held.claim().capacity().layout())
                         && io.farfrontier.palemirror.frontier.v3.model.geometry.BlockInteractionReach.VANILLA_ADULT_PEDESTRIAN.contains(held.claim().endpoint().station(), source.surface().position())
-                        && (held.claim().direction() == ActorContainerItemOrder.Direction.TAKE
-                            ? ResourceStorageSelection.permitsWithdrawal(source.container(), settlement, Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))
-                            : ResourceStorageSelection.permits(source.container(), settlement, held.claim().item().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER)))))
+                        && (held.claim().endpoint() instanceof ShipmentEndpoint.ProductionPort
+                            ? EquipmentSourceAccess.permits(source.container(), held.claim().item(), held.claim().endpoint(), held.claim().slot(),
+                                held.claim().direction() == ActorContainerItemOrder.Direction.TAKE)
+                            : source.container().storage().isPresent()
+                                && source.container().storage().orElseThrow().endpoint().withStation(held.claim().endpoint().station()).equals(held.claim().endpoint())
+                                && (held.claim().direction() == ActorContainerItemOrder.Direction.TAKE
+                                    ? ResourceStorageSelection.permitsWithdrawal(source.container(), settlement, Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))
+                                    : ResourceStorageSelection.permits(source.container(), settlement, held.claim().item().itemKind(), Set.of(ResourceStorageRole.WAREHOUSE, ResourceStorageRole.LOCAL_BUFFER))))))
                 && (!(change instanceof ResourceStockSourceChange.Loaded loaded) || loaded.layouts().stream().allMatch(layout -> admits(layout, world)));
     }
     public boolean admits(StationStockUse use, WorldId world) {

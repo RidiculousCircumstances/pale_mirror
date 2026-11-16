@@ -133,6 +133,40 @@ class ProductionStationOwnerTest {
         var source = new EquipmentContainerMove.StationOutput(f.installed().container(), f.installed().surface(), f.installed().custody());
         assertTrue(EquipmentSourceAccess.returning(List.of(source), item).isEmpty(), "a workshop output is never a warehouse return");
     }
+    private static ResourceStockSourceChange.ColdHeld outputLease(Fixture f, ExactItemStack item, ShipmentEndpoint endpoint, int slot, boolean taking) {
+        var source = f.stock().sources().containers().get(f.installed().container().id());
+        var owner = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.EXACT_CUSTODY, item.id());
+        var exact = new ContainerExactImage(f.stock().owner(), source.container(), taking ? Map.of(slot, new ContainerExactImage.Entry(owner, item)) : Map.of());
+        var publisher = new CanonicalOwnerId(WORLD, CanonicalOwnerId.Kind.RESOURCE_PHYSICAL_EXECUTION, HOME);
+        var capacity = new ColdContainerCapacity(publisher, source, f.installed().container().compartmentLayout(), exact.slots().keySet());
+        var claim = new ContainerColdLease.Claim(source, new OwnerOperationId(owner, OwnerOperationId.Kind.CONTAINER_COLD_USE, 1), ACTOR, item,
+                taking ? ActorContainerItemOrder.Direction.TAKE : ActorContainerItemOrder.Direction.PLACE, slot, capacity, exact, endpoint);
+        return new ResourceStockSourceChange.ColdHeld(source, claim.operation(), claim);
+    }
+    @Test void coldPickupEntersTheActualSourceAdmissionGateAndCannotTurnOtherMachinePortsIntoStorage() {
+        var f = productFixture("minecraft:iron_hoe", ProductionEquipment.FORGE); var spec = f.station().station();
+        var item = ProductionIndividualResult.resolve(RULES.production().require(f.station().machine().operation().orElseThrow().recipeId()), RULES.tools(),
+                new SubjectId("item:leased-output"), HOME, new InventoryCustody.ContainerSlot(spec.containerId(), spec.outputSlot()), Optional.empty());
+        var endpoint = new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.OUTPUT, spec.workerStation());
+        var genesis = new ResourceStockGenesis(HOME, f.stock().resources(), List.of(f.installed()));
+        var held = outputLease(f, item, endpoint, spec.outputSlot(), true);
+        assertTrue(genesis.admits(held, WORLD), "the real stock owner checks genesis before applying even a model-legal source lease");
+        var stock = genesis.initial(WORLD).apply(ResourceStockCodec.event(ResourceStockCodec.event(held)));
+        var source = stock.sources().containers().get(spec.containerId());
+        assertEquals(held.claim(), source.coldLease().orElseThrow().claim());
+        assertSame(stock, stock.apply(held), "redelivery must not allocate another source lease");
+        assertFalse(genesis.admits(held, new WorldId("test:other-world")));
+        assertFalse(genesis.admits(outputLease(f, item, new ShipmentEndpoint.ProductionPort(HOME, spec, ActorContainerItemOrder.StationPort.INPUT,
+                spec.workerStation()), spec.outputSlot(), true), WORLD));
+        int input = spec.inputSlots().getFirst();
+        assertFalse(genesis.admits(outputLease(f, item.withCustody(new InventoryCustody.ContainerSlot(spec.containerId(), input)), endpoint, input, true), WORLD));
+        assertFalse(genesis.admits(outputLease(f, item.withCustody(new InventoryCustody.Actor(ACTOR)), endpoint, spec.outputSlot(), false), WORLD));
+        var far = new ResourceStockGenesis.Source(f.installed().container(), new ContainerSurface(spec.containerId(), spec.socketSurface().support().offset(32, 1, 0),
+                ContainerSurfaceStatus.ACTIVE), f.installed().custody());
+        assertFalse(new ResourceStockGenesis(HOME, f.stock().resources(), List.of(far)).admits(held, WORLD), "station pickup still requires physical reach");
+        assertThrows(IllegalArgumentException.class, () -> outputLease(f, item, new ShipmentEndpoint.ProductionPort(new SubjectId("settlement:other"), spec,
+                ActorContainerItemOrder.StationPort.OUTPUT, spec.workerStation()), spec.outputSlot(), true));
+    }
     @Test void automaticSmeltingWaitsForFiniteFuelAndThenAdvancesWithoutAttendance() {
         var f = productFixture("minecraft:iron_ingot", ProductionEquipment.SMELTER);
         var fuel = ContainerResourceAccounts.id(f.station().station().custody(ActorContainerItemOrder.StationPort.FUEL));

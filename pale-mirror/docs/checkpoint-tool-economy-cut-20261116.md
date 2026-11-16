@@ -554,3 +554,48 @@ identity/COLD/exposure/depletion/recovery tests retained. Five tests PASS plus
 main/pilot compile/style/architecture/jar/nativeprep in
 build/tactical-fork/tool-mining-demand-selection-check.log. These tests prove
 selection policy, not subsequent tool manufacture or HOT behavior.
+
+### R48: manufactured iron hoe; COLD output-source lease rejects actual pickup
+
+R48 c94f69465/worldDBr48/namespace2b37e0ec-659e-4907-b2d1-1c6c8dfd8e1a,
+17 individually complete captures/293757events/0loss/errors/gaps/conflicts; deliberate
+between-capture gaps are not continuous coverage. Actual COLD2rawiron/20stone/
+23dirt. Work production-resident-1-15-107 supplied2ingots+2sticks+finitewoodfuel;
+new ironhoe lot:production-resident-1-15-107 born forge outputslot9 at14:22:54UTC.
+Farmer13 reserves fieldjob76, but COLD pickup repeats:6381equipment publications,
+PENDING/SETTLED retains same outputslot, condition250/0. HOT14:24:11 finally
+settledActorcustody, then FREE work window drains job and returns depot15at14:27:52.
+No tool wear or field effect. HOT480sec released all tickets/bodies, tracecomplete;
+normalnativeallSaved14:32:21/quiescedpending0. All8roots rehashed unchanged after
+stop before any source edit. analysis-result.json binds exact tool history.
+
+Static connected map BEFORE fix: OwnedFieldEquipmentVisit.coldTransfer ->
+ColdEquipmentUse.Prepared -> PersistentExactEquipment.resumeCold -> stock.Change
+ColdHeld -> ResourceStockGenesis.admits(sourceChange) -> ResourceStockRules ->
+source.apply/hold -> item.Applied -> projectionadopt -> source.release -> item.Closed
+-> cultivation advances. Existing EquipmentSourceAccess.permits supports OUTPUT
+TAKE and exact slot/home, but Genesis ColdHeld branch requires storage().present;
+productionStation has no storage. Thus stock refuses before KIE/model while
+unit ColdEquipmentUseTest had bypassed actualgenesis by direct stock.apply.
+Genesis is also checked by stock replay handler (Serena verified both callers).
+
+Fix only actualgenesis scope: retain warehouse/localbuffer logic, common exact
+compartment/reach checks; station OUTPUT TAKE uses existing EquipmentSourceAccess.
+No station input/fuel/maintenance/PLACE admission, no new lease or fallback.
+Regression must enter actualgenesis and real stock/item actors, not just primitive
+model apply. Preserve existing held-lease/load exclusion/recovery semantics.
+
+Regression before fix fails exactly actualgenesis output-lease assertion153
+(tool-output-cold-before.log). Fixed actualgenesis uses common compartment/reach,
+existing EquipmentSourceAccess.permits for ProductionPort; original warehouse/
+localbuffer branch preserved. Source gate positive+dedup/modelhold/codec and
+negative inputport/wrongslot/PLACE/foreignhome/world/outofreach pass. Nine station
+tests PASS tool-output-cold-fix-check.log. Existing3ColdEquipmentUse tests including
+real stock/item actors held-lease/load exclusion/restart finish PASS,0skipped,
+tool-output-cold-actor-check.log. This actor case is warehouse provenance, not
+proof of native newly-manufactured output pickup; fresh ordinary world remains
+next boundary. First actor invocation used relative configpath, missing journal
+plugin; invocation corrected to absolute config without codechange. Mainpilot/
+stylearchitecture/jar/nativeprep PASS. No wholemilestone/fullHOT/scale claim.
+Next observation ends on exact newtool pickup+wear linked to COLDfield effect;
+reuse old HOT pickup proof, don't spend a FREE-only8minute HOT window again.
