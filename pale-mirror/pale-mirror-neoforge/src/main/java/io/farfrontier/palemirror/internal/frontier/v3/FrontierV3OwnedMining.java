@@ -44,7 +44,8 @@ final class FrontierV3OwnedMining {
                 var reservedProducts = input.mines().sources().values().stream().flatMap(source -> source.deposit().site().layout().cells().stream()
                         .filter(cell -> source.deposit().cells().get(cell.id()).disposition() == ExtractionDeposit.Disposition.PRESENT).flatMap(cell -> cell.definition().coldOutput().stream()))
                         .map(BlockExtraction.Output::itemKind).collect(java.util.stream.Collectors.toSet());
-                if (input.mines().sources().size() >= ExtractionOwnerState.MAX_SOURCES) return Optional.of(Optional.empty());
+                if (input.mines().sources().size() >= policy.maximumSitesPerSettlement() && input.mines().sources().values().stream()
+                        .noneMatch(this::canExtend)) return Optional.of(Optional.empty());
                 candidates = NativeMineralProspects.read(bootstrap, input.rights(), home).stream().filter(prospect -> prospect.material().coldOutput().stream()
                         .anyMatch(output -> missing.getOrDefault(output.itemKind(), 0L) > 0 && !reservedProducts.contains(output.itemKind())))
                         .filter(prospect -> input.mines().sources().values().stream().noneMatch(source -> source.deposit().site().layout().cellsByPosition().containsKey(prospect.source())))
@@ -73,13 +74,31 @@ final class FrontierV3OwnedMining {
                 var knowledge = KnownPedestrianRouteKnowledge.forSettlement(geometry, home, List.of());
                 try { knowledge.plannedBetween(departures.get(departure), target.entrance()); }
                 catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.status() == PedestrianRouteResult.Status.NO_PATH) departure++; return Optional.empty(); }
-                var id = new SubjectId(home.value() + "/native-mine/" + (input.mines().sources().size() + 1));
+                var predecessor = Optional.<ExtractionOwnerState.Source>empty();
+                if (input.mines().sources().size() >= policy.maximumSitesPerSettlement()) {
+                    predecessor = input.mines().sources().values().stream().filter(this::canExtend)
+                            .filter(source -> source.deposit().site().layout().cells().size() + plan.layout().cells().size() <= policy.maximumCellsPerSite())
+                            .sorted(Comparator.comparing(source -> source.deposit().site().id())).findFirst();
+                    if (predecessor.isEmpty()) { next(policy); continue; }
+                }
                 var survey = bootstrap.terrain().surveyedTerrain().orElseThrow();
-                var site = new ExtractionSite(id, home, plan.layout(), Set.of(), new ExtractionOrigin.Surveyed(survey.producer(), bootstrap.worldId(), survey.data().sha256(), target));
-                var areas = plan.areas().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(value -> value, value -> input.rights().areas().get(value)));
-                return Optional.of(Optional.of(new ExtractionOwnerState.Pending(site, new SiteUseState.Operation(SiteUseState.Kind.EXTRACTION, id), areas)));
+                ExtractionSite site; var areas = new HashMap<SubjectId, SiteUseState.Area>();
+                if (predecessor.isPresent()) {
+                    var before = predecessor.orElseThrow(); var prior = before.deposit().site(); areas.putAll(before.areas());
+                    site = new ExtractionSite(prior.id(), home, NativeMiningBlueprint.append(prior.layout(), plan.layout()), prior.mineralDeposits(), prior.origin());
+                } else {
+                    var id = new SubjectId(home.value() + "/native-mine/" + (input.mines().sources().size() + 1));
+                    site = new ExtractionSite(id, home, plan.layout(), Set.of(), new ExtractionOrigin.Surveyed(survey.producer(), bootstrap.worldId(), survey.data().sha256(), target));
+                }
+                plan.areas().forEach(value -> areas.put(value, input.rights().areas().get(value)));
+                return Optional.of(Optional.of(new ExtractionOwnerState.Pending(site, new SiteUseState.Operation(SiteUseState.Kind.EXTRACTION, site.id()), areas, predecessor)));
             }
             return candidate >= candidates.size() ? Optional.of(Optional.empty()) : Optional.empty();
+        }
+        private boolean canExtend(ExtractionOwnerState.Source source) {
+            return source.deposit().cells().values().stream().noneMatch(cell -> cell.disposition() == ExtractionDeposit.Disposition.PRESENT)
+                    && source.deposit().site().layout().cells().size() < input.geometry().bootstrap().ruleset().extraction().nativeSources().orElseThrow().maximumCellsPerSite()
+                    && input.mines().jobs().values().stream().flatMap(job -> job.work().stream()).noneMatch(work -> work.site().equals(source.deposit().site().id()));
         }
         private void next(NativeMineralRules policy) {
             target = null; plan = null; departure = 0;

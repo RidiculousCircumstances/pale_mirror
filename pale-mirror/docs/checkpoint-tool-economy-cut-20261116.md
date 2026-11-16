@@ -161,8 +161,17 @@ arranged depletion tests only the source boundary, not worker scheduling, native
 loot, acquisition or the economic chain. Earlier failures include local import/
 rename/style errors; they are not evidence of a deployed regression. No game run.
 
-Remaining before native acceptance: carry over append-only face extension of a
-retained mine (the current source-count bound must not replace the existing native
-site policy with a few one-block lifetime sites), then inspect actual economy
-and execute source→smelting→manufacture→consumer work plus deficit/recovery in a
-fresh geographic world. No server deployment or full migration completion claim.
+The native site-count/cell policy is now retained. After finite faces are
+exhausted, `NativeMiningBlueprint.append` and `ExtractionDeposit.extend` add a
+new selected face without renumbering old cells, resetting depletion or losing
+unpresented COLD predecessors. New cells require a fresh complete saved capture
+before COLD work. Land admission uses the actual union of held grants; source
+column routing follows layout changes, not just source count. A work-only
+publication does not scan or hash source layouts.
+
+`build/tactical-fork/tool-mining-extension-check.log` PASS: SourceTest4 (including
+old virtual cuts/new chunk/new tool frontier), existing economy graph cases,
+main+pilot compile, JavaStyle/Architecture. Source owner format2 deliberately
+supports only current schema. No game run, physical/performance or full-migration
+claim. The next evidence is source→smelting→manufacture→consumer work plus
+resource deficit/recovery in a fresh geographic world.

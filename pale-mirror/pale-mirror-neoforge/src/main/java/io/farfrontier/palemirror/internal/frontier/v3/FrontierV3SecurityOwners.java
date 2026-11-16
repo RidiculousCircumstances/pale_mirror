@@ -517,7 +517,8 @@ final class FrontierV3SecurityOwners {
         private final Map<SubjectId, Map<SubjectId, ResourceFieldLayout>> homeManagedFields = new HashMap<>();
         private final ActorRef<PersistentCultivation.Projection> cultivationPublications;
         private final Map<SubjectId, ExtractionHandle> extractions = new LinkedHashMap<>();
-        private final Map<SubjectId, Integer> indexedMiningCounts = new HashMap<>();
+        private final Map<SubjectId, Map<SubjectId, ExtractionOwnerState.Source>> indexedMiningSources = new HashMap<>();
+        private final Map<SubjectId, Map<SubjectId, ExtractionLayout>> indexedMiningLayouts = new HashMap<>();
         private final ActorRef<PersistentExtraction.Projection> extractionPublications;
         private final Map<SubjectId, ForestryHandle> forestries = new LinkedHashMap<>();
         private final ActorRef<PersistentForestry.Projection> forestryPublications;
@@ -652,17 +653,21 @@ final class FrontierV3SecurityOwners {
             }).onMessage(ExtractionPublished.class, message -> {
                 var handle = extractions.get(message.projection().state().owner().subject()); handle.published(message.projection());
                 var state = handle.state().orElseThrow();
-                // Sources are retained permanently. Footprint membership changes
-                // only on admission, never on a cut, observation or load reply.
-                if (indexedMiningCounts.getOrDefault(handle.owner.subject(), -1) != state.sources().size()) {
-                    var columns = new HashMap<ExtractionGeometryIndex.Chunk, List<MiningColumn>>();
-                    extractions.values().forEach(home -> home.state().ifPresent(forest -> forest.sources().values().forEach(source -> {
-                        var declaration = new MiningColumn(home, source.deposit().site().id());
-                        MiningSurface.regions(source.deposit()).forEach(column -> columns.computeIfAbsent(new ExtractionGeometryIndex.Chunk(column.chunkX(), column.chunkZ()), ignored -> new ArrayList<>()).add(declaration));
-                    })));
-                    indexedMiningCounts.put(handle.owner.subject(), state.sources().size());
-                    bindings.miningColumns = columns.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
-                            entry -> entry.getValue().stream().sorted(Comparator.comparing(value -> value.site())).toList()));
+                if (indexedMiningSources.get(handle.owner.subject()) != state.sources()) {
+                    // Admission/face extension changes source-column membership;
+                    // depletion and load/work replies do not rebuild this index.
+                    var layouts = state.sources().entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> entry.getValue().deposit().site().layout()));
+                    if (!layouts.equals(indexedMiningLayouts.get(handle.owner.subject()))) {
+                        var columns = new HashMap<ExtractionGeometryIndex.Chunk, List<MiningColumn>>();
+                        extractions.values().forEach(home -> home.state().ifPresent(mines -> mines.sources().values().forEach(source -> {
+                            var declaration = new MiningColumn(home, source.deposit().site().id());
+                            MiningSurface.regions(source.deposit()).forEach(column -> columns.computeIfAbsent(new ExtractionGeometryIndex.Chunk(column.chunkX(), column.chunkZ()), ignored -> new ArrayList<>()).add(declaration));
+                        })));
+                        indexedMiningLayouts.put(handle.owner.subject(), layouts);
+                        bindings.miningColumns = columns.entrySet().stream().collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
+                                entry -> entry.getValue().stream().sorted(Comparator.comparing(value -> value.site())).toList()));
+                    }
+                    indexedMiningSources.put(handle.owner.subject(), state.sources());
                 }
                 if (opened && extractions.values().stream().allMatch(value -> value.state().isPresent())) bindings.minesRecovered.complete(null);
                 ready.run(); return this;

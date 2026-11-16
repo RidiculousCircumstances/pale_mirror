@@ -93,4 +93,33 @@ class ExtractionOwnerSourceTest {
         var next = apply(state, new ExtractionOwnerState.SourceCaptured(withdrawn, image, Set.of()));
         assertEquals(ExtractionDeposit.Disposition.EXTERNALLY_CHANGED, next.sources().get(SITE).deposit().cells().get(2L).disposition());
     }
+    @Test void anotherFacePreservesDepletionAndVirtualPredecessorsInsteadOfReissuingASite() {
+        var state = admitted(); var original = state.sources().get(SITE); var observed = observed(original.deposit());
+        state = apply(state, new ExtractionOwnerState.SourceCaptured(original, observed, Set.of())); var source = state.sources().get(SITE);
+        var cut = source.deposit().extracted(1, 1, "test:arranged-cover").extracted(2, 1, "test:arranged-ore");
+        var predecessor = source.changed(cut, source.surface().orElseThrow().extracted(cut, 1, false).extracted(cut, 2, false));
+        state = new ExtractionOwnerState(state.owner(), state.revision() + 1, Map.of(SITE, predecessor), Optional.empty(), 20, 0, Map.of());
+        var station = new SurfaceAnchor(new BlockPosition(15, 64, 0)); var old = source.deposit().site().layout();
+        var addition = ExtractionLayout.surveyed(List.of(new ExtractionLayout.Cell(1, new BlockPosition(16, 65, 0), station, old.require(1).definition(), Set.of()),
+                new ExtractionLayout.Cell(2, new BlockPosition(16, 64, 0), station, old.require(2).definition(), Set.of(1L))), List.of(station), station, Map.of(station.support(), STONE));
+        var layout = NativeMiningBlueprint.append(old, addition); var newAreaId = new SubjectId("area:next-face");
+        var nextArea = new SiteUseState.Area(newAreaId, SiteUseState.Kind.EXTRACTION, new BlockVolume(new BlockPosition(16, 60, 0), new BlockPosition(31, 80, 15)), Set.of(HOME));
+        var areas = new HashMap<>(predecessor.areas()); areas.put(newAreaId, nextArea);
+        var site = new ExtractionSite(SITE, HOME, layout, Set.of(), predecessor.deposit().site().origin());
+        var proposed = new ExtractionOwnerState.Pending(site, predecessor.operation(), areas, Optional.of(predecessor));
+        state = apply(state, new ExtractionOwnerState.Offered(state.revision(), proposed, 40));
+        var grants = new HashSet<>(predecessor.grants()); grants.add(new SiteUseState.Grant(newAreaId, SiteUseState.Kind.EXTRACTION, HOME, 3));
+        state = apply(state, new ExtractionOwnerState.LandAnswered(proposed, grants, 40)); var extended = state.sources().get(SITE);
+        assertEquals(1, state.sources().size()); assertEquals(4, extended.deposit().cells().size());
+        assertEquals(cut.cells().get(1L), extended.deposit().cells().get(1L)); assertEquals(cut.cells().get(2L), extended.deposit().cells().get(2L));
+        assertEquals(List.of(3L), extended.deposit().available(Set.of()).stream().map(ExtractionLayout.Cell::id).toList());
+        assertEquals(predecessor.surface().orElseThrow().saved(), extended.surface().orElseThrow().saved());
+        assertFalse(extended.surface().orElseThrow().permitsCold(extended.deposit()), "new blocks have no saved predecessor yet");
+        assertTrue(MiningSurface.regions(extended.deposit()).contains(new ExtractionRegion(SITE, 1, 0)), "extension owns the new source column");
+        var nativeImage = observed(extended.deposit()); nativeImage.put(FIRST, DIRT); nativeImage.put(ORE, block("iron_ore"));
+        state = apply(state, new ExtractionOwnerState.SourceCaptured(extended, nativeImage, Set.of()));
+        var captured = state.sources().get(SITE); assertTrue(captured.surface().orElseThrow().permitsCold(captured.deposit()));
+        assertEquals(cut.cells().get(2L), captured.deposit().cells().get(2L), "an old unpresented cut still cannot regenerate ore");
+    }
+
 }

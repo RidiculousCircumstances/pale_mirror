@@ -11,7 +11,7 @@ import java.util.*;
 /** Independent surveyed-source state, reusing immutable source and land
  * grammars. No old extraction work, replica custody or whole-world journal. */
 public final class ExtractionOwnerCodec {
-    private static final int FORMAT = 1, MAX_BYTES = 16 * 1024 * 1024;
+    private static final int FORMAT = 2, MAX_BYTES = 16 * 1024 * 1024;
     private ExtractionOwnerCodec() { }
     public static byte[] snapshot(ExtractionOwnerState state) {
         return write(out -> {
@@ -71,11 +71,12 @@ public final class ExtractionOwnerCodec {
         var roots = value.site().layout().cells().stream().filter(cell -> cell.prerequisites().isEmpty()).map(ExtractionLayout.Cell::id).collect(java.util.stream.Collectors.toSet());
         ExtractionSiteStateCodec.writeDeposit(out, ExtractionDeposit.initial(value.site(), roots));
         operation(out, value.operation()); rights(out, value.areas(), value.operation(), Set.of());
+        out.writeBoolean(value.predecessor().isPresent()); if (value.predecessor().isPresent()) source(out, value.predecessor().orElseThrow());
     }
     private static ExtractionOwnerState.Pending pending(DataInputStream in) throws IOException {
         var site = ExtractionSiteStateCodec.readDeposit(in); var operation = operation(in); var rights = SiteUseStateCodec.read(in);
         if (!rights.grants().isEmpty() || !rights.operations().isEmpty()) throw new IOException("unadmitted mining proposal contains rights");
-        return new ExtractionOwnerState.Pending(site.site(), operation, rights.areas());
+        return new ExtractionOwnerState.Pending(site.site(), operation, rights.areas(), in.readBoolean() ? Optional.of(source(in)) : Optional.empty());
     }
     private static void source(DataOutputStream out, ExtractionOwnerState.Source value) throws IOException {
         ExtractionSiteStateCodec.writeDeposit(out, value.deposit()); operation(out, value.operation()); rights(out, value.areas(), value.operation(), value.grants());

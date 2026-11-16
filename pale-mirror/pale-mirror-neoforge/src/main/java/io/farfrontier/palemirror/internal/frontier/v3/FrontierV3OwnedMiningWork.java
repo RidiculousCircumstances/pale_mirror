@@ -21,7 +21,7 @@ import org.apache.pekko.actor.typed.javadsl.AskPattern;
 final class FrontierV3OwnedMiningWork {
     private record Person(ResidentAuthorityState authority, ActorBodyOwnerState body, ActorActuationFacts facts, boolean hot, Optional<OwnedWorkEffect.ColdResult> cold) { }
     private record Tool(ExactEquipmentState state, EquipmentContainerMove.Source storage, EquipmentContainerMove.Storage returning, boolean hot, boolean cold) { }
-    private record Input(FrontierWorldState geometry, ExtractionOwnerState forest, SettlementEconomyState economy, List<Person> people, List<Tool> tools, long tick) { }
+    private record Input(FrontierWorldState geometry, ExtractionOwnerState mines, SettlementEconomyState economy, List<Person> people, List<Tool> tools, long tick) { }
     private record Face(ExtractionOwnerState.Source source, io.farfrontier.palemirror.frontier.v3.model.extraction.ExtractionLayout.Cell cell) { }
     private record Result(Optional<MiningJob> job) { }
     private static final class Preparation {
@@ -34,19 +34,19 @@ final class FrontierV3OwnedMiningWork {
         int person, tool, face;
         Preparation(Input input) { this.input = input; geometry = input.geometry(); latestGeometry = geometry; }
         Optional<Result> advance() {
-            var rules = input.geometry().bootstrap().ruleset(); var home = input.forest().owner().subject();
+            var rules = input.geometry().bootstrap().ruleset(); var home = input.mines().owner().subject();
             if (!KnownPedestrianRouteKnowledge.sameGeometryInputs(geometry, latestGeometry)) { geometry = latestGeometry; knowledge = null; }
             if (people == null) {
                 people = input.people().stream().filter(value -> (value.hot() || value.cold().isPresent()) && value.authority().alive()
                         && input.economy().permissions().permits(ResidentWorkKind.EXTRACTION, value.authority().owner().subject())
                         && value.authority().current().isEmpty() && value.authority().pending().isEmpty() && value.authority().continuations().isEmpty()
-                        && !input.forest().jobs().containsKey(value.authority().owner().subject())).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
-                var occupied = input.forest().jobs().values().stream().flatMap(value -> value.work().stream()).map(MiningJob.Work::site).collect(java.util.stream.Collectors.toSet());
-                faces = input.forest().sources().values().stream().filter(value -> !occupied.contains(value.deposit().site().id()))
+                        && !input.mines().jobs().containsKey(value.authority().owner().subject())).sorted(Comparator.comparing(value -> value.authority().owner().subject())).toList();
+                var occupied = input.mines().jobs().values().stream().flatMap(value -> value.work().stream()).map(MiningJob.Work::site).collect(java.util.stream.Collectors.toSet());
+                faces = input.mines().sources().values().stream().filter(value -> !occupied.contains(value.deposit().site().id()))
                         .sorted(Comparator.comparing(value -> value.deposit().site().id())).flatMap(value -> value.deposit().available(Set.of()).stream().map(cell -> new Face(value, cell))).toList();
                 return Optional.empty();
             }
-            if (person >= people.size() || faces.isEmpty() || input.forest().jobs().size() >= rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers()) return Optional.of(new Result(Optional.empty()));
+            if (person >= people.size() || faces.isEmpty() || input.mines().jobs().size() >= rules.labour().entries().get(ResidentWorkKind.EXTRACTION).targetWorkers()) return Optional.of(new Result(Optional.empty()));
             if (face >= faces.size()) { person++; tool = 0; face = 0; knowledge = null; return Optional.empty(); }
             if (tool >= input.tools().size()) { face++; tool = 0; knowledge = null; return Optional.empty(); }
             var worker = people.get(person); var selected = faces.get(face); var source = input.tools().get(tool); var item = source.state();
@@ -69,9 +69,9 @@ final class FrontierV3OwnedMiningWork {
             var station = selected.cell().workstation();
             try { knowledge.plannedBetween(endpoint.station(), station); }
             catch (KnownPedestrianNavigation.RouteUnavailable wait) { if (wait.status() == PedestrianRouteResult.Status.NO_PATH) { tool++; knowledge = null; } return Optional.empty(); }
-            var controller = input.forest().owner(); var acquire = new ResidentAuthorityChange.Acquire(worker.authority().owner(),
+            var controller = input.mines().owner(); var acquire = new ResidentAuthorityChange.Acquire(worker.authority().owner(),
                     new OwnerOperationId(controller, OwnerOperationId.Kind.ACTIVITY_ACQUIRE, worker.authority().acceptedSequences().getOrDefault(controller, 0L) + 1),
-                    worker.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.EXTRACTION, input.forest().jobId(input.forest().workSequence() + 1),
+                    worker.authority().generation(), Optional.empty(), new ResidentAuthorityChange.Activity(ActorActivityKind.EXTRACTION, input.mines().jobId(input.mines().workSequence() + 1),
                         ActorActivityCapability.Interruption.RETAIN_CONTINUATION), ResidentAuthorityChange.Admission.VACANT, Optional.empty());
             var claim = new ExactEquipmentChange.Reserve(item.owner(), new OwnerOperationId(controller, OwnerOperationId.Kind.EQUIPMENT_RESERVE,
                     item.acceptedSequences().getOrDefault(controller, 0L) + 1), item.revision(), item.item(), acquire, endpoint);
