@@ -524,3 +524,16 @@ weapon and all quantity fragments to their existing owners' ground custody.
 The paired recovery scenario opens the same frozen runtime/world/database and
 must retain the absent chest and both outcomes without refilling the fixture.
 This proves that input path, not complete security or abrupt-crash recovery.
+
+### Finite tool-renewal prerequisites
+
+For an ordinary persistent disposable world, the exclusive opt-in
+`-Dpale_mirror.frontier_v3.pilot.tool_renewal_input=true` starts home one's
+existing axes at3remaining and mining picks/shovels at2remaining. It removes
+starting bread and adds24wheat,1coal,12iron_ingots,4cobblestone,16sticks through
+ordinary eligible warehouse custody. Other initial stock/settlements remain.
+It is mutually exclusive with food/guard/forestry input fixtures, supplies no
+replacement tools/jobs and is excluded from the packaged mod. Use existing
+activity_trace to correlate newly manufactured item identity, actor custody,
+condition wear, actual domain effect and later release. Arranged materials are
+prerequisites, never proof of raw-material self-supply or steady-state balance.

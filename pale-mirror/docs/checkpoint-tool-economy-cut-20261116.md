@@ -629,3 +629,40 @@ first-used-tool.json chooses latest matching use, not chronologically first
 (the actual first wear is farmer25job67 as above). Fix's native COLD source scope
 and economic first replacement pickup/use are now positive. No fullHOT/visual,
 sustainedfoodbalance, all supplier-toolrenewal/scale/fullmigration claim.
+
+## Supplier equipment renewal: mixed-source demand
+
+Static connected path: FrontierV3OwnedManufacturing.Input.calculate reads the
+extraction owner's sources plus actual raw shortfalls; OwnedMiningEquipmentDemand
+feeds the existing EquipmentStockProjection and OwnedProductionDemand/SupplyPlanner.
+Existing production stations create exact equipment; common EquipmentSourceAccess,
+ExactEquipment/ToolUse and FrontierV3OwnedMiningWork own pickup/use/cargo. There
+is no new mining tool executor, allocator, persistence or cross-domain ownership.
+
+Counterexample: stone MINEgrade0/wear1 and iron MINEgrade1/wear2 have the SAME
+supported provider kinds in the installed catalog, but were separate exclusive
+equipment demands. One healthy pick could be consumed by stone coverage and
+reported missing for iron. Cell count also incorrectly requested multiple picks
+for one exclusively worked source. MiningToolRenewalTest failed all three relevant
+coverage assertions before the correction (mining-tool-renewal-before.log).
+
+Mining now groups only the same ability and exact admitted provider sets, keeps
+max grade/operation wear, sums all actual remaining operation wear, and bounds
+concurrent tools by distinct needed sources and capable workers. Empty provider
+sets keep unsupported grades distinct. No claim of globally optimal allocation
+for partially overlapping heterogeneous provider sets is made. Whole-operation
+usable-wear rounding prevents one-wear fragments from funding a two-wear iron cut.
+Three mining boundary tests plus four unchanged forestry-capital tests PASS,
+0skipped (mining-tool-renewal-check.log). These tests issue no stock/work/output.
+Style/architecture/main/pilot/JAR packaging/native launch preparation PASS in
+tool-renewal-native-prep-check.log; existing whole-guardrails deleted SceneExecutor
+debt remains, not a full-suite claim.
+
+An explicit pilot-only tool_renewal_input setup wears only home's existing axes
+(3remaining), picks/shovels(2remaining), removes starting bread and supplies finite
+24wheat/1coal/12iron_ingots/4cobble/16sticks to eligible ordinary warehouses.
+It supplies no replacement equipment or job. Neutral FrontierV3PilotStockInputs
+also serves the preexisting food fixture; generic issuance does not belong to food,
+forestry or guards. The setup is solely for new manufacture→pickup→use→return;
+it does NOT establish iron/cobble self-supply, sustainable economic balance or HOT.
+Actual native supplier adoption remains to be observed after this local gate.

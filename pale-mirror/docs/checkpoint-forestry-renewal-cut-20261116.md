@@ -293,3 +293,19 @@ bounds fences and detached live-planner graph),7sourcechecks, native phase
 regression/mainpilot/style/architecture/JAR/nativeprep PASS. Controlled route
 receipts use adjacent edges including elevation; these are not native movement
 proof. Native adoption/performance still needs the next focused fresh-world trace.
+
+## R56 bounded native source result
+
+Current a037afd08, namespace a1623a7b-e100-4029-bcc2-0652353abcf5,
+world forestry-r56-natural-seed140-20261116. Six individually complete captures,
+23480 events; build/natural-forestry-r56-20261116/selection-analysis.json owns
+chronologically sorted identities and compiled-root hashes. Warmup ended
+19:24:13.764UTC/tick60534 at acknowledged20TPS. Iron source OFFERED at
+19:27:47.868 and main admission ACCEPTED at19:27:47.967, prepared63/current64.
+430 equivalent origins were skipped. This is a bounded positive Offer result,
+not a latency target: real-time phase still took about3m34s; no isolated speedup
+ratio can be inferred from differing source schedules. R55 had not reached this
+boundary within its six-minute real-time observation. No iron output, replacement
+axe/use or HOT acceptance is claimed by R56. Native saved19:28:20.750,
+quiescedpending0 at.997; both task units inactive/MainPID0. All eight compiled
+roots rehashed unchanged BEFORE the next source edit. MAIN was untouched.
